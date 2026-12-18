@@ -6,7 +6,10 @@ name = "atomos-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
-license = "Apache-2.0"
+# Apache-2.0 for atomos's own targets; GPL-3.0-or-later for the target that
+# feeds a crate of the atomos Desktop that ports GNOME (decision 0103), which
+# says so in its header.
+license = "Apache-2.0 AND GPL-3.0-or-later"
 
 [dependencies]
 afl = "0.18.2"
@@ -63,6 +66,12 @@ atomos-feeds = { path = "../crates/atomos-feeds" }
 # (`read_proxy`), the heads atomos exchanges with a proxy
 # (`judge_proxy_heads`), and a `Retry-After` (`reckon_retry_after`).
 atomos-https = { path = "../crates/atomos-https" }
+# A PO file, as the atomos Desktop's translations are read
+# (`read_po_catalogue`).
+atomos-gettext = { path = "../crates/atomos-gettext" }
+# An expression typed into the Calculator, the store's files and the
+# display's presses (`evaluate_expression`).
+atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
@@ -387,3 +396,11 @@ path = "targets/judge_proxy_heads.rs"
 [[bin]]
 name = "reckon_retry_after"
 path = "targets/reckon_retry_after.rs"
+
+[[bin]]
+name = "read_po_catalogue"
+path = "targets/read_po_catalogue.rs"
+
+[[bin]]
+name = "evaluate_expression"
+path = "targets/evaluate_expression.rs"

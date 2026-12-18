@@ -1,0 +1,2360 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-08-21 21:08+0200\n"
+"Last-Translator: Guillaume Bernard\n"
+"Language-Team: French\n"
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "Modificateur inverse [MAJ]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Sinus"
+
+msgid "Inverse Sine"
+msgstr "Sinus inverse"
+
+msgid "Hyperbolic Sine"
+msgstr "Sinus hyperbolique"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "Sinus hyperbolique inverse"
+
+msgid "Cosine"
+msgstr "Cosinus"
+
+msgid "Inverse Cosine"
+msgstr "Cosinus inverse"
+
+msgid "Hyperbolic Cosine"
+msgstr "Cosinus hyperbolique"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "Cosinus hyperbolique inverse"
+
+msgid "Tangent"
+msgstr "Tangente"
+
+msgid "Inverse Tangent"
+msgstr "Tangente inverse"
+
+msgid "Hyperbolic Tangent"
+msgstr "Tangente hyperbolique"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "Tangente hyperbolique inverse"
+
+msgid "Square [Ctrl+2]"
+msgstr "Carré [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "Racine carrée (√)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "Racine carrée [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "Racine carrée"
+
+msgid "Exponent [^ or **]"
+msgstr "Exposant [^ ou **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "Énième racine"
+
+msgid "Logarithm"
+msgstr "Logarithme décimal"
+
+msgid "Common Logarithm"
+msgstr "Logarithme décimal"
+
+msgid "Base-10 Exponential"
+msgstr "Exponentiel base 10"
+
+msgid "Natural Logarithm"
+msgstr "Logarithme népérien (base e)"
+
+msgid "Natural Exponential"
+msgstr "Exponentiel naturel"
+
+msgid "Complex Conjugate"
+msgstr "Complexe conjugué"
+
+msgid "Complex Argument"
+msgstr "Argument complexe"
+
+msgid "Real Component"
+msgstr "Partie réelle"
+
+msgid "Imaginary Component"
+msgstr "Partie imaginaire"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Inverse [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "Inverse"
+
+msgid "Round [[]]"
+msgstr "Arrondi [[]]"
+
+msgid "Round"
+msgstr "Arrondi"
+
+msgid "Absolute Value [||]"
+msgstr "Valeur absolue [||]"
+
+msgid "Absolute Value"
+msgstr "Valeur absolue"
+
+msgid "Factorial [!]"
+msgstr "Factorielle [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Nombre pi [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Pi"
+
+msgid "Euler’s Number"
+msgstr "Nombre d’Euler"
+
+msgid "Imaginary Unit"
+msgstr "Unité imaginaire"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Factoriser [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "Factoriser"
+
+msgid "Clear Display [Escape]"
+msgstr "Efface l’affichage [Échap]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "Efface l’affichage"
+
+msgid "Switch Conversion Units"
+msgstr "Inverse les unités de conversion"
+
+msgid "Backspace"
+msgstr "Retour arrière"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "Degrés, minutes, secondes"
+
+msgid "Change Sign"
+msgstr "Modifier le signe"
+
+msgid "_Copy"
+msgstr "_Copier"
+
+msgid "_Paste"
+msgstr "C_oller"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "Équation"
+
+msgid "Calculating"
+msgstr "Calcul en cours"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Durée"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Durée de capitalisation"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Amort. DD"
+
+msgid "Double Declining Depreciation"
+msgstr "Amortissement dégressif à taux double"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "VF"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Valeur future"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Marge"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Marge brute"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Annuité"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Paiement périodique"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "VA"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Valeur actuelle"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Taux"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Taux d’intérêt périodique"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Amort.L"
+
+msgid "Straight Line Depreciation"
+msgstr "Amortissement linéaire"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Amort.Softy"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Amortissement Softy"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Échéances"
+
+msgid "Financial Term"
+msgstr "Valeur à terme"
+
+msgid "_Cancel"
+msgstr "A_nnuler"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "C_alculer"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Calcule le nombre de périodes de composition nécessaires pour porter un investissement d’une valeur de départ à une valeur donnée à terme compte tenu d’un taux d’intérêt fixe par période de composition."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Amortissement dégressif à taux double"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Calcule la dotation aux amortissements pour un actif sur une période donnée de temps avec la méthode d’amortissement dégressif à taux double."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Coût"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Durée de vie"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Période"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Calcule la valeur à venir d’un placement, constitué par une série de versements égaux rémunérés à taux d’intérêt fixe par période durant le nombre de périodes prévues pour le mener à terme."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Nombre d’échéances"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Calcule le prix de vente d’un produit compte tenu du coût de production et de la marge brute souhaitée."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Marge"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Calcule le montant du versement périodique pour le remboursement d’un emprunt dans lequel les paiements sont effectués à terme échu."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Principal"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Calcule la valeur initiale d’un investissement fondé sur une série de paiements égaux escomptés avec un taux d’intérêt périodique donné compte tenu du nombre de périodes de versement jusqu’à son terme."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Calcule le taux d’intérêt par période nécessaire pour porter un investissement à une valeur donnée à terme compte tenu du nombre de périodes de composition."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Amortissement linéaire"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Calcule l’amortissement linéaire d’un actif sur une période donnée. Cette méthode répartit la valeur d’amortissement de manière uniforme sur la durée de vie utile de l’actif. La vie utile correspond au nombre de périodes, généralement annuelles, sur lesquelles l’actif est amorti."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Valeur résiduelle"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Amortissement Softy"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Calcule la dotation aux amortissements pour un actif sur une période donnée de temps avec la méthode d’amortissement comptable Softy. Cette méthode accélère le taux d’amortissement : les dotations sont plus élevées en début de période qu’en fin. La durée de vie représente le nombre de périodes, généralement annuelles, sur lesquelles l’actif est amorti."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Période de paiement"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Calcule le nombre d’échéances nécessaires sur une durée de rente ordinaire, pour accumuler un capital à terme, à un taux d’intérêt périodique donné."
+
+msgid "Function name"
+msgstr "Nom de la fonction"
+
+msgid "Select no. of arguments"
+msgstr "Sélectionner le nombre d’arguments"
+
+msgid "Add function"
+msgstr "Ajouter une fonction"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Mode exposant [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "Entrer les exposants"
+
+msgid "Subscript Mode [Alt]"
+msgstr "Mode indice [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "Entrer les indices"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "Variables et constantes"
+
+msgid "Additional Functions"
+msgstr "Fonctions supplémentaires"
+
+msgid "Divide [/]"
+msgstr "Division [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "Division (÷)"
+
+msgid "Multiply [*]"
+msgstr "Multiplication [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "Multiplication [×]"
+
+msgid "Subtract [-]"
+msgstr "Soustraction [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Addition [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Opération modulo"
+
+msgid "Percentage [%]"
+msgstr "Pourcentage [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "Groupement [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Calcule le résultat"
+
+msgid "General"
+msgstr "Général"
+
+msgid "Number of _Decimals"
+msgstr "Nombre de _décimales"
+
+msgid "Trailing _Zeroes"
+msgstr "_Zéros après la virgule"
+
+msgid "_Group Digits"
+msgstr "_Grouper les chiffres"
+
+msgid "_Angle Units"
+msgstr "Unités d’_angle"
+
+msgid "Radians"
+msgstr "Radians"
+
+msgid "Degrees"
+msgstr "Degrés"
+
+msgid "Gradians"
+msgstr "Grades"
+
+msgid "_Word Size"
+msgstr "Taille de _mot"
+
+msgid "8-bit"
+msgstr "8 bits"
+
+msgid "16-bit"
+msgstr "16 bits"
+
+msgid "32-bit"
+msgstr "32 bits"
+
+msgid "64-bit"
+msgstr "64 bits"
+
+msgid "Bitwise AND"
+msgstr "AND (ET) bit à bit"
+
+msgid "Bitwise NAND"
+msgstr "NAND (NON-ET) bit à bit"
+
+msgid "Bitwise OR"
+msgstr "OR (OU) bit à bit"
+
+msgid "Bitwise NOR"
+msgstr "NOR (NON-OU) bit à bit"
+
+msgid "Bitwise NOT"
+msgstr "NOT (NON) bit à bit"
+
+msgid "Bitwise Exclusive OR"
+msgstr "OR (OU) exclusif bit à bit"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "NOR (NON-OU) exclusif bit à bit"
+
+msgid "Left Shift [<<]"
+msgstr "Décalage à gauche [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "Décalage à droite [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "Décalage binaire à droite non signé [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "Logarithme binaire"
+
+msgid "Base-2 Exponential"
+msgstr "Exposant base-2"
+
+msgid "Two’s Complement"
+msgstr "Complément à deux"
+
+msgid "Swap Endianness"
+msgstr "Inverser le boutisme"
+
+msgid "Integer Component"
+msgstr "Partie entière"
+
+msgid "Fractional Component"
+msgstr "Partie fractionnaire"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "Partie entière supérieure [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "Partie entière supérieure"
+
+msgid "Floor [Alt+[]]"
+msgstr "Partie entière inférieure [Alt+[]]"
+
+msgid "Floor"
+msgstr "Partie entière"
+
+msgid "Change Base"
+msgstr "Changer de base"
+
+msgid "Change Word Size"
+msgstr "Modifier la taille de mot"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Insertion d’un code de caractère"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Caractère"
+
+msgid "Convert to"
+msgstr "Convertir en"
+
+msgid "Unicode Code Point"
+msgstr "Point de code unicode"
+
+msgid "UTF-8 Encoding"
+msgstr "Encodage UTF-8"
+
+msgid "UTF-16 Encoding"
+msgstr "Encodage UTF-16"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Insérer"
+
+msgid "Binary"
+msgstr "Binaire"
+
+msgid "Octal"
+msgstr "Octal"
+
+msgid "Decimal"
+msgstr "Décimal"
+
+msgid "Hexadecimal"
+msgstr "Hexadécimal"
+
+msgid "Constants"
+msgstr "Constantes"
+
+msgid "Variable name"
+msgstr "Nom de variable"
+
+msgid "Store value into existing or new variable"
+msgstr "Enregistrer la valeur dans une variable existante ou en créer une nouvelle"
+
+msgid "_Basic"
+msgstr "_Basique"
+
+msgid "_Advanced"
+msgstr "_Avancé"
+
+msgid "_Financial"
+msgstr "_Financier"
+
+msgid "_Programming"
+msgstr "_Programmation"
+
+msgid "_Keyboard"
+msgstr "_Clavier"
+
+msgid "_Conversion"
+msgstr "_Conversion"
+
+msgid "_New Window"
+msgstr "_Nouvelle fenêtre"
+
+msgid "_Clear History"
+msgstr "_Effacer l’historique"
+
+msgid "Result Format"
+msgstr "Format des résultats"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Automatique"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Fixe"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Scientifique"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "Ingéni_erie"
+
+msgid "_Preferences"
+msgstr "_Préférences"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Raccourcis _clavier"
+
+msgid "_Help"
+msgstr "Aid_e"
+
+msgid "A_bout Calculator"
+msgstr "À _propos de Calculatrice"
+
+msgid "Calculator"
+msgstr "Calculatrice"
+
+msgid "Mode Selection"
+msgstr "Sélection du mode"
+
+msgid "Undo"
+msgstr "Annuler"
+
+msgid "Redo"
+msgstr "Rétablir"
+
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Acres"
+
+msgid "Angle"
+msgstr "Angle"
+
+msgid "Area"
+msgstr "Surface"
+
+msgid "Argument not defined for zero"
+msgstr "L’argument d’un nombre complexe nul est indéfini"
+
+msgid "Astronomical Units"
+msgstr "Unités astronomiques"
+
+msgid "Atomic & Nuclear"
+msgstr "Atomique et nucléaire"
+
+msgid "Atomic Mass Unit"
+msgstr "Unité de masse atomique"
+
+msgid "Average"
+msgstr "Moyenne"
+
+msgid "Avogadro’s Number"
+msgstr "Nombre d’Avogadro"
+
+msgid "Bars"
+msgstr "Bars"
+
+msgid "Bits"
+msgstr "Bits"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "Le AND (ET) bit à bit n’est défini que pour des entiers non-négatifs"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "Le NAND (NON-ET) bit à bit n’est défini que pour des entiers non-négatifs"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "Le NOR (NON-OU) bit à bit n’est défini que pour des entiers non-négatifs"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "Le NON bit à bit n’est défini que pour des entiers non-négatifs"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "Le OR (OU) bit à bit n’est défini que pour des entiers non-négatifs"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "Le XNOR (NON-OU) exclusif bit à bit n’est défini que pour des entiers non-négatifs"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "Le XOR (OU exclusif) bit à bit n’est défini que pour des entiers non-négatifs"
+
+msgid "Boltzmann Constant"
+msgstr "Constante de Boltzmann"
+
+msgid "British Gallons"
+msgstr "Gallons britanniques"
+
+msgid "British Pints"
+msgstr "Pintes britanniques"
+
+msgid "British Thermal Units"
+msgstr "Unités britanniques de température"
+
+msgid "Bytes"
+msgstr "Octets"
+
+msgid "Cables"
+msgstr "Encablures"
+
+msgid "Calories"
+msgstr "Calories"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "La partie entière supérieure n’est définie que pour les réels positifs"
+
+msgid "Celsius"
+msgstr "Degré Celsius"
+
+msgid "Centimeters"
+msgstr "Centimètres"
+
+msgid "Centuries"
+msgstr "Siècles"
+
+msgid "Combination"
+msgstr "Combinaison"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "La combinaison n’est définie que pour les entiers non-négatifs"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "La combinaison n’est pas définie si n est inférieur à r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "Comparaison (delta de Kronecker)"
+
+msgid "Complex"
+msgstr "Complexe"
+
+msgid "Cubic Meters"
+msgstr "Mètre cube"
+
+msgid "Days"
+msgstr "Jours"
+
+msgid "Decades"
+msgstr "Décénies"
+
+msgid "Degrees (Decimal)"
+msgstr "Degrés (décimaux)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "Degrés (D°M′S″)"
+
+msgid "Desktop Publishing Points"
+msgstr "Points pica"
+
+msgid "Digital Storage"
+msgstr "Stockage numérique"
+
+msgid "Division by zero is undefined"
+msgstr "La division par zéro n’est pas définie"
+
+msgid "Duration"
+msgstr "Temps"
+
+msgid "Earth Acceleration"
+msgstr "Pesanteur terrestre"
+
+msgid "Electromagnetism"
+msgstr "Électromagnétisme"
+
+msgid "Electron Mass"
+msgstr "Masse de l’électron"
+
+msgid "Electron Volts"
+msgstr "Électrons-volts"
+
+msgid "Elementary Charge"
+msgstr "Charge élémentaire"
+
+msgid "Energy"
+msgstr "Énergie"
+
+msgid "Ergs"
+msgstr "Ergs"
+
+msgid "Error: the number of periods must be positive"
+msgstr "Erreur : le nombre d’échéances doit être positif"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Exabits"
+
+msgid "Exabytes"
+msgstr "Exaoctets"
+
+msgid "Exbibits"
+msgstr "Exbibits"
+
+msgid "Exbibytes"
+msgstr "Exbioctets"
+
+msgid "Exponent is too large"
+msgstr "L’exposant est trop grand"
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr "La factorielle est trop grande"
+
+msgid "Factorial is undefined for negative integers"
+msgstr "La factorielle n’est pas définie pour les entiers négatifs"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "La factorielle des nombres complexes n’est pas prise en charge"
+
+msgid "Fahrenheit"
+msgstr "Fahrenheit"
+
+msgid "Fathoms"
+msgstr "Brasses"
+
+msgid "Feet"
+msgstr "Pieds"
+
+msgid "Feet per Second"
+msgstr "Pieds par seconde"
+
+msgid "Fine-Structure Constant"
+msgstr "Constante de structure fine"
+
+msgid "Floor is only defined for real numbers"
+msgstr "La partie entière n’est définie que pour les réels positifs"
+
+msgid "Foot-Pounds"
+msgstr "Pied-Livres"
+
+msgid "Frequency"
+msgstr "Fréquence"
+
+msgid "Function “%s” is missing arguments"
+msgstr "La fonction « %s » manque d’arguments"
+
+msgid "Function “%s” is not defined"
+msgstr "La fonction « %s » n’est pas définie"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "La fonction « %s » prend %d argument"
+msgstr[1] "La fonction « %s » prend %d arguments"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "La fonction « %s » prend 1 argument"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "La fonction « %s » prend 1 ou 2 arguments"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "La fonction « %s » prend au moins 2 arguments"
+
+msgid "Gibibits"
+msgstr "Gibibits"
+
+msgid "Gibibytes"
+msgstr "Gibioctets"
+
+msgid "Gigabits"
+msgstr "Gigabits"
+
+msgid "Gigabytes"
+msgstr "Gigaoctets"
+
+msgid "Gigahertz"
+msgstr "Gigahertz"
+
+msgid "Golden Ratio"
+msgstr "Nombre d’or"
+
+msgid "Grams"
+msgstr "Grammes"
+
+msgid "Gravitation"
+msgstr "Gravitation"
+
+msgid "Gravitational Constant"
+msgstr "Constante gravitationnelle"
+
+msgid "Greatest Common Divisor"
+msgstr "Plus grand commun diviseur"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "Le plus grand commun diviseur n’est défini que sur des entiers"
+
+msgid "Hectares"
+msgstr "Hectares"
+
+msgid "Hectopascals"
+msgstr "Hectopascals"
+
+msgid "Hertz"
+msgstr "Hertz"
+
+msgid "Hours"
+msgstr "Heures"
+
+msgid "Impedance of Vacuum"
+msgstr "Impédance caractéristique du vide"
+
+msgid "Inches"
+msgstr "Pouces"
+
+msgid "Inches of Mercury"
+msgstr "Pouces de mercure"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "L’arc cosinus n’est pas défini pour les valeurs hors du segment [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "L’argument cosinus hyperbolique n’est pas défini pour les valeurs inférieures à un"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "L’argument tangente hyperbolique n’est pas défini pour les valeurs en dehors du segment [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "L’arc sinus n’est pas défini pour les valeurs hors du segment [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "L’arc tangente n’est pas défini pour les valeurs i et -i"
+
+msgid "Joules"
+msgstr "Joules"
+
+msgid "Kelvin"
+msgstr "Kelvin"
+
+msgid "Kibibits"
+msgstr "Kibibits"
+
+msgid "Kibibytes"
+msgstr "Kibioctets"
+
+msgid "Kilobits"
+msgstr "Kilobits"
+
+msgid "Kilobytes"
+msgstr "Kilooctets"
+
+msgid "Kilocalories"
+msgstr "Kilocalories"
+
+msgid "Kilograms"
+msgstr "Kilogrammes"
+
+msgid "Kilohertz"
+msgstr "Kilohertz"
+
+msgid "Kilojoules"
+msgstr "Kilojoules"
+
+msgid "Kilometers"
+msgstr "Kilomètres"
+
+msgid "Kilometers per Hour"
+msgstr "Kilomètres par heure"
+
+msgid "Kilopascals"
+msgstr "Kilopascals"
+
+msgid "Kilowatt-Hours"
+msgstr "Kilowatt-heures"
+
+msgid "Knots"
+msgstr "Nœuds"
+
+msgid "Least Common Multiple"
+msgstr "Plus petit commun multiple"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "Le plus petit commun multiple n’est défini que sur des entiers"
+
+msgid "Length"
+msgstr "Longueur"
+
+msgid "Light Speed"
+msgstr "Vitesse de la lumière"
+
+msgid "Light Years"
+msgstr "Années-lumière"
+
+msgid "Liters"
+msgstr "Litres"
+
+msgid "Logarithm of zero is undefined"
+msgstr "Le logarithme de zéro n’est pas défini"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "Le logarithme en base 0 ou 1 n’est pas défini"
+
+msgid "Malformed expression"
+msgstr "Expression incorrecte"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Masse"
+
+msgid "Mathematics"
+msgstr "Mathématiques"
+
+msgid "Maximum Value"
+msgstr "Valeur maximale"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "La valeur maximale n’est définie que pour les nombres réels"
+
+msgid "Mebibits"
+msgstr "Mébibits"
+
+msgid "Mebibytes"
+msgstr "Mébioctets"
+
+msgid "Median"
+msgstr "Médiane"
+
+msgid "Median is only defined for real numbers"
+msgstr "La médiane n’est définie que pour les nombres réels"
+
+msgid "Megabits"
+msgstr "Mégabits"
+
+msgid "Megabytes"
+msgstr "Mégaoctets"
+
+msgid "Megahertz"
+msgstr "Mégahertz"
+
+msgid "Megajoules"
+msgstr "Mégajoules"
+
+msgid "Meters"
+msgstr "Mètres"
+
+msgid "Meters per Second"
+msgstr "Mètres par seconde"
+
+msgid "Metric Cups"
+msgstr "Tasses métriques"
+
+msgid "Micrograms"
+msgstr "Microgrammes"
+
+msgid "Microliters"
+msgstr "Microlitres"
+
+msgid "Micrometers"
+msgstr "Micromètres"
+
+msgid "Microseconds"
+msgstr "Microsecondes"
+
+msgid "Miles"
+msgstr "Milles"
+
+msgid "Miles per Hour"
+msgstr "Milles par heure"
+
+msgid "Milligrams"
+msgstr "Milligrammes"
+
+msgid "Milliliters"
+msgstr "Millilitres"
+
+msgid "Millimeters"
+msgstr "Millimètres"
+
+msgid "Millimeters of Mercury"
+msgstr "Millimètres de mercure"
+
+msgid "Milliseconds"
+msgstr "Millisecondes"
+
+msgid "Minimum Value"
+msgstr "Valeur minimale"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "La valeur minimale n’est définie que pour les nombres réels"
+
+msgid "Minutes"
+msgstr "Minutes"
+
+msgid "Missing digits after decimal point"
+msgstr "Il manque des chiffres après la virgule"
+
+msgid "Missing digits after minus sign"
+msgstr "Il manque des chiffres après le signe négatif"
+
+msgid "Missing minute symbol (′)"
+msgstr "Symbole minute (') manquant"
+
+msgid "Missing second symbol (″)"
+msgstr "Symbole seconde (\") manquant"
+
+msgid "Modular Exponentiation"
+msgstr "Exponentiation modulaire"
+
+msgid "Modular exponent is too large"
+msgstr "L’exposant modulaire est trop grand"
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "L’opération modulo n’est définie que pour les nombres réels"
+
+msgid "Molar Gas Constant"
+msgstr "Constante universelle des gaz parfaits"
+
+msgid "Months"
+msgstr "Mois"
+
+msgid "Nanometers"
+msgstr "Nanomètres"
+
+msgid "Nanoseconds"
+msgstr "Nanosecondes"
+
+msgid "Nautical Miles"
+msgstr "Milles marins"
+
+msgid "Need an integer to factorize"
+msgstr "Seuls les nombres entiers sont factorisables"
+
+msgid "Nibbles"
+msgstr "Quartets (nibbles)"
+
+msgid "No redo history"
+msgstr "Aucun historique à rétablir"
+
+msgid "No sane value to store"
+msgstr "Aucune valeur correcte à mémoriser"
+
+msgid "No undo history"
+msgstr "Aucun historique d’annulation"
+
+msgid "Number Base"
+msgstr "Base de numération"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Onces"
+
+msgid "Overflow error"
+msgstr "Erreur de dépassement de capacité vers le haut"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Dépassement de capacité. Essayez avec une taille de mot plus grande"
+
+msgid "Parsecs"
+msgstr "Parsecs"
+
+msgid "Pascals"
+msgstr "Pascals"
+
+msgid "Pebibits"
+msgstr "Pébibits"
+
+msgid "Pebibytes"
+msgstr "Pébioctets"
+
+msgid "Permeability of Vacuum"
+msgstr "Perméabilité du vide"
+
+msgid "Permittivity of Vacuum"
+msgstr "Permittivité du vide"
+
+msgid "Permutation"
+msgstr "Permutation"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "La permutation n’est définie que pour les entiers non-négatifs"
+
+msgid "Permutation is too large"
+msgstr "La permutation est trop grande"
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "La permutation n’est pas définie si n est inférieur à r"
+
+msgid "Petabits"
+msgstr "Pétabits"
+
+msgid "Petabytes"
+msgstr "Pétaoctets"
+
+msgid "Planck’s Constant"
+msgstr "Constante de Planck"
+
+msgid "Population Standard Deviation"
+msgstr "Écart-type de la population"
+
+msgid "Population Variance"
+msgstr "Variance de la population"
+
+msgid "Pounds"
+msgstr "Livres"
+
+msgid "Pounds per Square Inch"
+msgstr "Livre-forces par pouce carré"
+
+msgid "Pressure"
+msgstr "Pression"
+
+msgid "Programming"
+msgstr "Programmation"
+
+msgid "Proton Mass"
+msgstr "Masse du proton"
+
+msgid "Rack Units"
+msgstr "Unités de rack"
+
+msgid "Rankine"
+msgstr "Rankine"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr "La racine est trop grande"
+
+msgid "Round is only defined for real numbers"
+msgstr "L’arrondi n’est défini que pour les réels positifs"
+
+msgid "Rounding"
+msgstr "Arrondi"
+
+msgid "Sample Standard Deviation"
+msgstr "Écart-type de l’échantillon"
+
+msgid "Sample Variance"
+msgstr "Variance de l’échantillon"
+
+msgid "Seconds"
+msgstr "Secondes"
+
+msgid "Shift is only possible on integers"
+msgstr "Le décalage n’est possible que sur des entiers"
+
+msgid "Signum"
+msgstr "Fonction signe"
+
+msgid "Speed"
+msgstr "Vitesse"
+
+msgid "Square Centimeters"
+msgstr "Centimètres carrés"
+
+msgid "Square Feet"
+msgstr "Pieds carrés"
+
+msgid "Square Kilometers"
+msgstr "Kilomètres carrés"
+
+msgid "Square Meters"
+msgstr "Mètres carrés"
+
+msgid "Square Miles"
+msgstr "Miles carrés"
+
+msgid "Square Millimeters"
+msgstr "Millimètres carrés"
+
+msgid "Standard Atmospheres"
+msgstr "Atmosphères standard"
+
+msgid "Statistics"
+msgstr "Statistiques"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "Constante de Stefan-Boltzmann"
+
+msgid "Stone"
+msgstr "Stone"
+
+msgid "Sum"
+msgstr "Somme"
+
+msgid "Sum of Squares"
+msgstr "Somme des carrés"
+
+msgid "Sundry"
+msgstr "Divers"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "L’inversion du boutisme n’est possible que sur des entiers"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "La tangente n’est pas définie pour les angles égaux à π∕2 (90°) + ou - un nombre entier de fois π (180°)"
+
+msgid "Tau"
+msgstr "Tau"
+
+msgid "Tebibits"
+msgstr "Tébibits"
+
+msgid "Tebibytes"
+msgstr "Tébioctets"
+
+msgid "Temperature"
+msgstr "Température"
+
+msgid "Terabits"
+msgstr "Térabits"
+
+msgid "Terabytes"
+msgstr "Téraoctets"
+
+msgid "Terahertz"
+msgstr "Térahertz"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "La puissance de zéro n’est pas définie pour des exposants négatifs"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "Le résultat est trop long pour être affiché avec le format défini. Essayez d’autres formats"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "La racine zéro d’un nombre n’est pas définie"
+
+msgid "Thermodynamics"
+msgstr "Thermodynamique"
+
+msgid "Tonnes"
+msgstr "Tonnes"
+
+msgid "Trigonometry"
+msgstr "Trigonométrie"
+
+msgid "Troy Ounces"
+msgstr "Onces de Troyes"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "Le complément à deux n’est défini que pour des entiers non-négatifs"
+
+msgid "US Gallons"
+msgstr "Gallons US"
+
+msgid "US Pints"
+msgstr "Pintes US"
+
+msgid "US Quarts"
+msgstr "Quarts US"
+
+msgid "Underflow error"
+msgstr "Erreur de dépassement de capacité vers le bas"
+
+msgid "Unknown conversion"
+msgstr "Conversion inconnue"
+
+msgid "Unknown unit “%s”"
+msgstr "Unité « %s » inconnue"
+
+msgid "Unknown variable “%s”"
+msgstr "Variable « %s » inconnue"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Weeks"
+msgstr "Semaines"
+
+msgid "Yards"
+msgstr "Yards"
+
+msgid "Years"
+msgstr "Années"
+
+msgid "Yobibits"
+msgstr "Yobibits"
+
+msgid "Yobibytes"
+msgstr "Yobioctets"
+
+msgid "Yottabits"
+msgstr "Yottabits"
+
+msgid "Yottabytes"
+msgstr "Yottaoctets"
+
+msgid "Zebibits"
+msgstr "Zebibits"
+
+msgid "Zebibytes"
+msgstr "Zebioctets"
+
+msgid "Zero raised to zero is undefined"
+msgstr "Zéro élevé à zéro n’est pas défini"
+
+msgid "Zettabits"
+msgstr "Zettabits"
+
+msgid "Zettabytes"
+msgstr "Zettaoctets"
+
+msgid "in"
+msgstr "en"
+
+msgid "to"
+msgstr "vers"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar, bar"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hectopascal,hectopascal,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Pouce de mercure,pouce de mercure,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule,joules"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojoules,kilojoule"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,mégajoules,mégajoule"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Millimètre de mercure,millimètre de mercure,mmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Livre-force par pouce carré,livre-force par pouce carré,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Atmosphère standard,atmosphère standard,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "once de Troyes,onces de Troyes,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "acre,acres"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "ua"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,bits,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "octet,octets,o"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "encablure,encablures"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "calories,calorie,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "centimètre,centimètres,centimetres,centimetres,cm"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "siècle,siècles"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "tasse,tasses"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "jour,jours"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "décennie,décennies"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "degC,˚C,°C,C,c,Celsius,celsius"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "degF,˚F,°F,F,f,Fahrenheit,fahrenheit"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,˚R,°R,˚Ra,°Ra,r,R,Rankine,rankine"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "degré,degrés,degres,deg"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "électronvolt,électronvolts,eV"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergs,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,exabits,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exaoctet,exaoctets,Eo"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,exbibits,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbioctet,exbioctets,Eio"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "brasse,brasses"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "pied,pieds,pi"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "pied-livre,pied-livres,fb-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "pips,pieds par seconde"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "pi²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "gallon,gallons,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibits,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibioctet,gibioctets,Gio"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabits,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigaoctet,gigaoctets,Go"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "grade,grades,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gramme,grammes,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hectare,hectares,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "heure,heures"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "imp_gallon,imp_gallons,imp_gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "imp_pinte,imp_pintes,imp_pte"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "pouce,pouces,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibits,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibioctet,kibioctets,Kio"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobits,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilooctet,kilooctets,ko,Ko"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilocalories,kilocalorie,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogramme,kilogrammes,kg,Kgs"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilomètre,kilomètres,kilometre,kilometres,km,kms"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilomètre par heure,kilomètres par heure,kilomètre heure,kilomètres heure,kilometre par heure,kilometres par heure,kilometre heure,kilometres heure,kmph,kmh,km/h"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,nds,nœud,noeud,nœuds,noeuds"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatt-heure,kilowattheure"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "année-lumière,années-lumière,année lumière,années lumière,annee lumiere,annees lumiere,al"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "litre,litres,L"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mébibit,mébibits,mebibit,mebibits,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mébioctet,mébioctets,mebioctet,mebioctets,Mio"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "mégabit,mégabits,megabit,megabits,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "mégaoctet,mégaoctets,megaoctet,megaoctets,Mo"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "mètre,metre,mètres,metres,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "mètres par seconde,metres par seconde,mètres seconde,metres seconde,mps,m/s"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "microgramme,microgrammes,µg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "micromètre,micromètres,micrometre,micrometres,μm"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "microseconde,microsecondes,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "mille,milles,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "millesph,milles par heure,milles heure,mi/h,miph,mih"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "milligramme,milligrammes,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "millilitre,millilitres,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "millimètre,millimètres,millimetre,millimetres,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "milliseconde,millisecondes,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "minute,minutes"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "mois"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanomètre,nanomètres,nanometre,nanometres,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanoseconde,nanosecondes,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "quartet,quartets"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "once,onces,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsec,parsecs,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pébibit,pébibits,pebibit,pebibits,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pébioctet,pébioctets,pebioctet,pebioctets,Pio"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "pétabit,pétabits,petabit,petabits,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "pétaoctet,pétaoctets,petaoctet,petaoctets,Po"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pinte,pintes,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "point,pt,points,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "livre,livres"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "quart,quarts,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radian,radians,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "seconde,secondes,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "stone,st,stones"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tébibit,tébibits,tebibit,tebibits,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tébioctet,tébioctets,tebioctet,tebioctets,Tio"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "térabit,térabits,terabit,terabits,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "téraoctet,téraoctets,teraoctet,teraoctets,To"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tonne,tonnes"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "semaine,semaines"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "yard,yards,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "an,ans,annee,annees,année,années"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,yobibits,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobioctet,yobioctets,Yio"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,yottabits,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "Yottaoctet,yottaoctets,Yo"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibits,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebioctet,zebioctets,Zio"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,zettabits,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettaoctet,zettaoctets,Zo"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Laurent Richard\n"
+"Gildas Guillemot\n"
+"Vincent Carriere\n"
+"Christophe Merlet\n"
+"Robert-André Mauchin\n"
+"Jonathan Ernst\n"
+"Stéphane Raimbault\n"
+"Claude Paroz\n"
+"Bruno Brouard\n"
+"Laurent Coudeur\n"
+"Gérard Baylard\n"
+"Julien Hardelin\n"
+"Guillaume Bernard\n"
+"Julien Humbert\n"
+"Thibault Martin\n"
+"Jean-Marc Tissières\n"
+"Lucien Ouoba"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Effectue des calculs arithmétiques, scientifiques ou financiers"
+
+msgid "Basic"
+msgstr "Basique"
+
+msgid "Advanced"
+msgstr "Avancé"
+
+msgid "Financial"
+msgstr "Financier"
+
+msgid "Keyboard"
+msgstr "Clavier"
+
+msgid "Conversion"
+msgstr "Conversion"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "Démarrer dans le mode indiqué (basic, advanced, financial, programming, keyboard, conversion)"
+
+msgid "Solve given equation"
+msgstr "Résoudre l’équation donnée"
+
+msgid "Start with given equation"
+msgstr "Démarrer avec l’équation donnée"
+
+msgid "Show release version"
+msgstr "Afficher les informations de version"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "Unité d’angle : %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d bit"
+msgstr[1] "%d bits"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Tout fermer ?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Voulez-vous vraiment fermer toutes les fenêtres ouvertes ?"
+
+msgid "Close _All"
+msgstr "_Tout fermer"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "Erreur"
+
+msgid "Edit"
+msgstr "Modifier"
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Can not use defined variable or constant names"
+msgstr "Impossible d’utiliser les noms de variables ou de constantes définis"
+
+msgid "Can not use built-in function or operator names"
+msgstr "Impossible d’utiliser les noms de fonctions ou d’opérateurs intégrés"
+
+msgid "Function name can not start with a digit"
+msgstr "Le nom de la fonction ne peut commencer par un chiffre"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "Le nom de la fonction ne peut contenir que des chiffres, des lettres et des tirets du bas"
+
+msgid "Can not use defined function or operator names"
+msgstr "Impossible d’utiliser les noms de fonctions ou d’opérateurs définis"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "Impossible d’utiliser les noms de variables ou de constantes intégrées"
+
+msgid "Variable name can not start with a digit"
+msgstr "Le nom de la variable ne peut commencer par un chiffre"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "Le nom de la variable ne peut contenir que des chiffres, des lettres et des tirets du bas"
+
+msgid "Defined Functions"
+msgstr "Fonctions définies"
+
+msgid "Built-in Keywords"
+msgstr "Mots-clés intégrés"
+
+msgid "Defined Variables"
+msgstr "Variables définies"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Général"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "Ouvrir une nouvelle fenêtre"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "Fermer la fenêtre actuelle"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "Quitter l’application"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Afficher l’aide"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Ouvrir le menu"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "Afficher les préférences"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Raccourcis clavier"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "Effacer l’historique"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "Changement de mode"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "Basculer vers le mode basique"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "Basculer vers le mode avancé"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "Basculer vers le mode financier"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "Basculer vers le mode programmation"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "Basculer vers le mode clavier"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "Basculer vers le mode de conversion"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "Mode programmation"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "Basculer vers la représentation binaire"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "Basculer vers la représentation octale"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "Basculer vers la représentation décimale"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "Basculer vers la représentation hexadécimale"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "Saisie clavier"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "Racine carrée (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "Pi (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Tau (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "Degrés (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "Partie entière inférieure (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "Partie entière supérieure (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "Entrer des nombres en écriture scientifique"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "Entrer le signe négatif en exposant"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Copier"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Coller"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Annuler"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Rétablir"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "Équation précédente"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "Équation suivante"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "calcul;arithmétique;scientifique;finances;financier;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "La Calculatrice est une application pour résoudre des équations mathématiques. Bien qu’elle apparaisse initialement comme une simple calculatrice avec uniquement les opérations arithmétiques de base, vous pouvez basculer dans les modes Avancé, Financier ou Programmation pour découvrir un nombre surprenant de fonctionnalités."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "La calculatrice avancée prend en charge beaucoup d’opérations, y compris les logarithmes, les factorielles, les fonctions trigonométriques et hyperboliques, l’opération modulo, les nombres complexes, la génération de nombres aléatoires et la factorisation en nombres premiers."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "Le mode financier permet plusieurs calculs dont le taux d’intérêt périodique, la valeur présente et future, l’amortissement dégressif et linéaire, et d’autres."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "Le mode programmation permet de calculer au moyen des bases usuelles (binaire, octale, décimale et hexadécimale), les opérations bit à bit, le complément à deux, la conversion de caractères en codes numériques, et plus encore."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr "Historique persistant"
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr "Les entrées d’historiques sont sauvegardées entre les sessions sous forme de paires (équation, réponse). Elles sont écrites lors de la fermeture de la fenêtre. Les entrées sont supprimées lorsque l’utilisateur nettoie l’historique."
+
+msgid "Accuracy value"
+msgstr "Précision"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "Le nombre de chiffres affichés après la virgule"
+
+msgid "Word size"
+msgstr "Taille de mot"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "La taille de mot informatique utilisée pour les opérations bit à bit"
+
+msgid "Numeric base"
+msgstr "Base de numération"
+
+msgid "The numeric base"
+msgstr "La base de numération"
+
+msgid "Group digits"
+msgstr "Grouper les chiffres"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "Indique si les chiffres sont groupés dans les grands nombres."
+
+msgid "Show trailing zeroes"
+msgstr "Afficher les zéros après la virgule"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Indique si la valeur affichée doit comporter des zéros de queue après la virgule décimale."
+
+msgid "Number format"
+msgstr "Format des nombres"
+
+msgid "The format to display numbers in"
+msgstr "Le format d’affichage des nombres"
+
+msgid "Angle units"
+msgstr "Unités d’angle"
+
+msgid "The angle units to use"
+msgstr "L’unité d’angle à utiliser"
+
+msgid "Enabled completions"
+msgstr "Complétions activées"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "Les types de propositions de complétion à afficher dans la liste des autocomplétions."
+
+msgid "Button mode"
+msgstr "Mode des boutons"
+
+msgid "The button mode"
+msgstr "Le mode des boutons"
+
+msgid "Unit category"
+msgstr "Catégorie d’unité"
+
+msgid "Currently selected unit category in the converter"
+msgstr "Catégorie d’unité actuellement sélectionnée dans le convertisseur"
+
+msgid "Source units"
+msgstr "Unités sources"
+
+msgid "Currently selected source units in the converter"
+msgstr "Unités sources actuellement sélectionnées dans le convertisseur"
+
+msgid "Target units"
+msgstr "Unités cibles"
+
+msgid "Currently selected target units in the converter"
+msgstr "Unités cibles actuellement sélectionnées dans le convertisseur"
+
+msgid "Internal precision"
+msgstr "Précision interne"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "Précision interne utilisée par la bibliothèque MPFR"
+
+msgid "Window maximized"
+msgstr "Fenêtre maximisée"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Indique si la dernière fenêtre fermée était maximisée."
+
+msgid "Window size"
+msgstr "Taille de la fenêtre"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Taille de la dernière fenêtre fermée (largeur et hauteur)."

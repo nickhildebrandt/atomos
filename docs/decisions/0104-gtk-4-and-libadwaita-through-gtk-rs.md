@@ -1,0 +1,108 @@
+# 0104 -- The atomos Desktop is built on GTK 4 and libadwaita through gtk-rs, and tested on a headless display of its own
+
+**Date:** 2026-12-18 · **Status:** accepted (the coordinator's, within the
+owner's decision of 2026-12-18: the GNOME desktop rewritten in Rust, GTK 4
+and libadwaita only, nothing deprecated) · **Paragraphs:** §3, §4, §5, §7,
+§14 · [the desktop's rulebook](../desktop/rules.md)
+
+## Context
+
+The owner decided that the atomos Desktop is GNOME rewritten in Rust,
+GTK 4 and libadwaita only -- no GTK 2 or 3, nothing deprecated -- and
+built against the Debian 13 every image is made of: GTK 4.18.6,
+libadwaita 1.7.6, GLib 2.84.4 and GtkSourceView 5.16. Its apps must be
+tested as every atomos crate is: every line covered by tests that assert,
+including what a person sees and what a screen reader reads.
+
+## Decision
+
+1. **The bindings are gtk-rs's**, at the feature level of Debian 13, so
+   that the `deprecated` lint, which clippy's `-D warnings` makes an error,
+   fires for everything deprecated up to those versions:
+   - `gtk4` 0.11 with `gnome_48`;
+   - `libadwaita` 0.9 with `v1_7` and `gtk_v4_18`, the latter so that
+     libadwaita's types carry GTK 4.18's interfaces; the workspace names
+     it `adw`, as its own documentation and every example do;
+   - `glib` and `gio` 0.22 with `v2_84`;
+   - `sourceview5` 0.11 with `v5_16`.
+
+   They link Debian's libraries dynamically (decision 0039).
+2. **Translations through the C library**, with `gettext-rs` 0.9 and its
+   `gettext-system` feature:
+   - On glibc its build script runs nothing.
+   - Only its safe `bindtextdomain` and `bind_textdomain_codeset` are
+     called. GTK sets the locale in `gtk_init`, so nothing calls
+     `setlocale`, which gettext-rs marks `unsafe`.
+   - Every message is looked up with its domain named (`dgettext`,
+     `dngettext`, `dpgettext2`), as GtkBuilder does for an interface whose
+     `<interface domain="...">` names one.
+   - The catalogues are atomos's own (decision 0105).
+3. **Interfaces are GtkBuilder XML**, embedded with
+   `#[template(file = ...)]`, which is `include_bytes!` underneath. Blueprint
+   is refused: its own documentation calls it experimental, and every path
+   to it runs its Python compiler, the gtk4 crate's `blueprint` feature at
+   macro expansion included (§3). Nothing is a GResource: templates and
+   stylesheets are compiled in, so there is no resource compiler and no
+   build script.
+4. **No `unsafe`**: every desktop crate is `#![forbid(unsafe_code)]`.
+   - A GObject type is subclassed only where GTK must see it, through
+     gtk-rs's macros.
+   - Neither Rust base classes nor GObject interfaces of our own are
+     written (both need `unsafe impl`), and `set_data` is not called.
+   - Composition takes their place.
+5. **Window tests run on a headless display of their own**
+   (`atomos-desktop-testkit`), in a `harness = false` target driven by
+   `libtest-mimic` 0.8:
+   - GTK is started once per process, and every call into it is made from
+     that thread. libtest's runner gives each test a thread, so
+     libtest-mimic runs the tests on the main thread, with libtest's
+     arguments and output.
+   - The target's process starts Weston's headless backend and a private
+     `dbus-daemon` in a runtime directory of its own, then starts itself
+     again with an environment written whole. A process cannot change its
+     own environment once it has threads.
+   - In that environment:
+     - GTK draws with its Cairo renderer (the same pixels run after run);
+     - its default settings and no portal;
+     - its test accessibility backend;
+     - GSettings in memory;
+     - one pinned font family;
+     - a messages locale of the test's own (`qaa`, which ISO 639-2 reserves
+       for local use). The C library translates nothing in `C.UTF-8`.
+   - A widget is held to a reference picture with a tolerance. Its
+     accessibility tree is held to a golden. A control nobody can name to a
+     screen reader fails.
+6. **Desktop crates run async on GLib's main context** (CONTRIBUTING §14's
+   amendment): `glib::spawn_future_local` for what waits, and
+   `gio::spawn_blocking` for what computes, with a panic it returns mapped
+   to an error.
+
+## Consequences
+
+- The build machines carry GTK 4, libadwaita and GtkSourceView's
+  development packages, Weston, the bus daemon, the DejaVu fonts and the
+  Adwaita icons (`ci/host-setup.sh`). The mechanism stage refuses to run
+  without them.
+- `atomos-desktop-testkit` starts two programs and the test binary itself.
+  It is in no image and is only ever a development dependency, like
+  `atomos-testkit`, whose timeouts it waits by (§3, §5d rule 3).
+- GtkShortcutsWindow is deprecated in GTK 4.18, and AdwShortcutsDialog only
+  arrives in libadwaita 1.8. So the kit draws the shortcuts dialog itself,
+  from libadwaita 1.7's widgets, in the shape of AdwShortcutsDialog's API.
+  The move to 1.8 swaps one for the other.
+
+## Alternatives
+
+- **Blueprint, compiled once and checked in**: the generated XML would be
+  what is reviewed and tested anyway, and the `.blp` beside it a second
+  source of truth.
+- **A GResource made by `gvdb` in a build script**: it buys nothing an
+  app here needs. The Calculator ships no icon of its own, and templates
+  and stylesheets compile in without it. It is taken up when an app has
+  resources that must be one.
+- **`#[gtk::test]`**: it runs every test of a binary on one thread of a
+  pool, in the developer's own session, with whatever display, bus, fonts
+  and settings that session has. A reference picture made there is
+  nobody else's.
+- **cargo-nextest, a process per test**: a compositor per test, and a
+  runner the workspace does not otherwise use.

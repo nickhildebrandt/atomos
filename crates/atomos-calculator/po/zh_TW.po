@@ -1,0 +1,2347 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-02-10 00:51+0000\n"
+"Last-Translator: Weblate Admin\n"
+"Language-Team: Chinese (Traditional Han script) <http://darkbear.duckdns.org/projects/gnome-50/gnome-calculator-po-ui-main-zh_tw/zh_Hant/>\n"
+"Language: zh_TW\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "反向修飾鍵 [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "正弦"
+
+msgid "Inverse Sine"
+msgstr "反轉正弦"
+
+msgid "Hyperbolic Sine"
+msgstr "雙曲正弦"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "反雙曲正弦"
+
+msgid "Cosine"
+msgstr "餘弦"
+
+msgid "Inverse Cosine"
+msgstr "反轉餘弦"
+
+msgid "Hyperbolic Cosine"
+msgstr "雙曲餘弦"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "反雙曲餘弦"
+
+msgid "Tangent"
+msgstr "正切"
+
+msgid "Inverse Tangent"
+msgstr "反轉正切"
+
+msgid "Hyperbolic Tangent"
+msgstr "雙曲正切"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "反雙曲正切"
+
+msgid "Square [Ctrl+2]"
+msgstr "平方 [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "平方 (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "平方根 [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "平方根"
+
+msgid "Exponent [^ or **]"
+msgstr "指數 [^ 或 **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "第 n 次方根"
+
+msgid "Logarithm"
+msgstr "對數"
+
+msgid "Common Logarithm"
+msgstr "常用對數"
+
+msgid "Base-10 Exponential"
+msgstr "十進制指數"
+
+msgid "Natural Logarithm"
+msgstr "自然對數"
+
+msgid "Natural Exponential"
+msgstr "自然指數"
+
+msgid "Complex Conjugate"
+msgstr "共軛複數"
+
+msgid "Complex Argument"
+msgstr "複數輻角"
+
+msgid "Real Component"
+msgstr "實數部分"
+
+msgid "Imaginary Component"
+msgstr "虛數部分"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "反轉 [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "倒數 (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "四捨五入 [[]]"
+
+msgid "Round"
+msgstr "四捨五入"
+
+msgid "Absolute Value [||]"
+msgstr "絕對值 [||]"
+
+msgid "Absolute Value"
+msgstr "絕對值"
+
+msgid "Factorial [!]"
+msgstr "階乘 [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "圓周率 [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Pi"
+
+msgid "Euler’s Number"
+msgstr "歐拉數"
+
+msgid "Imaginary Unit"
+msgstr "虛數單位"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "因數分解 [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "因數分解"
+
+msgid "Clear Display [Escape]"
+msgstr "清除顯示 [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "清除顯示"
+
+msgid "Switch Conversion Units"
+msgstr "切換換算單位"
+
+msgid "Backspace"
+msgstr "倒退鍵"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "度、分、秒"
+
+msgid "Change Sign"
+msgstr "變更簽名"
+
+msgid "_Copy"
+msgstr "複製(_C)"
+
+msgid "_Paste"
+msgstr "貼上(_P)"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "算式"
+
+msgid "Calculating"
+msgstr "正在計算"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "複利期間"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "雙倍餘額遞減法折舊"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "終值"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "毛利率"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "定期付款"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "現值"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Rate"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "定期利率"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "直線法折舊"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "年數總和法折舊"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Term"
+
+msgid "Financial Term"
+msgstr "理財期數"
+
+msgid "_Cancel"
+msgstr "取消(_C)"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "計算(_A)"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "計算一項投資的現值要至達某未來值所需的複利期數，每個複利期間的利率為固定的。"
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "雙倍餘額遞減法"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "計算在指定的期間中某資產的折舊免稅額，使用雙倍餘額遞減法。"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "花費"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "年限"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "週期"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "計算投資的未來值，根據一系列等額付款，按照約定付款期數的定期利率。"
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "週期數"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "根據產品成本和希望的毛利，率計算轉售價格的產品。"
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "盈餘"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "計算貸款的每期應付款金額，此還款方式是在每個還款期末支付。"
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "本金"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "依固定利率將一系列等額付款按期數折現，計算其現值。"
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "計算投資要達到未來特定價值，在指定複利期數下所需的每期利率。"
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "直線法折舊"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "計算資產單一期間的直線折舊額。直線折舊法是將資產的可折舊成本在其耐用年限內平均分攤。耐用年限是指資產進行折舊的期間數，通常以年為單位。"
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "剩餘價值"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "年數總和法折舊"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "使用年數合計法計算資產在特定期間的折舊額。這種折舊方法採用加速折舊的概念，使前期的折舊費用高於後期。耐用年限是指資產進行折舊的期間數，通常以年為單位。"
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "付款期間"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "計算普通年金累積至未來值所需的付款期數，按照某一定期利率。"
+
+msgid "Function name"
+msgstr "函式名稱"
+
+msgid "Select no. of arguments"
+msgstr "選取參數編號"
+
+msgid "Add function"
+msgstr "新增函式"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "上標數字模式 [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "輸入上標數字"
+
+msgid "Subscript Mode [Alt]"
+msgstr "下標數字模式 [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "輸入下標數字"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "變數與常數"
+
+msgid "Additional Functions"
+msgstr "額外的函數"
+
+msgid "Divide [/]"
+msgstr "除號 [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "除號 (÷)"
+
+msgid "Multiply [*]"
+msgstr "乘號 [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "乘號 (×)"
+
+msgid "Subtract [-]"
+msgstr "減號 [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "加號 [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "餘數除法"
+
+msgid "Percentage [%]"
+msgstr "百分比 [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr ""
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "＝"
+
+msgid "Calculate Result"
+msgstr "計算結果"
+
+msgid "General"
+msgstr "一般"
+
+msgid "Number of _Decimals"
+msgstr "小數位數(_D)"
+
+msgid "Trailing _Zeroes"
+msgstr "顯示末端的 0 (_Z)"
+
+msgid "_Group Digits"
+msgstr "分組數字(_G)"
+
+msgid "_Angle Units"
+msgstr "角度單位(_A)"
+
+msgid "Radians"
+msgstr "弧度"
+
+msgid "Degrees"
+msgstr "度"
+
+msgid "Gradians"
+msgstr "梯度"
+
+msgid "_Word Size"
+msgstr "文字長度(_W)"
+
+msgid "8-bit"
+msgstr "8 位元"
+
+msgid "16-bit"
+msgstr "16 位元"
+
+msgid "32-bit"
+msgstr "32 位元"
+
+msgid "64-bit"
+msgstr "64 位元"
+
+msgid "Bitwise AND"
+msgstr "位元 AND 運算"
+
+msgid "Bitwise NAND"
+msgstr "位元 NAND 運算"
+
+msgid "Bitwise OR"
+msgstr "位元 OR 運算"
+
+msgid "Bitwise NOR"
+msgstr "位元 NOR 運算"
+
+msgid "Bitwise NOT"
+msgstr "位元 NOT 運算"
+
+msgid "Bitwise Exclusive OR"
+msgstr "位元 OR"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "位元 NOR 運算"
+
+msgid "Left Shift [<<]"
+msgstr "左移鍵 [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "右移鍵 [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "未簽名的右移 [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "位元組對數"
+
+msgid "Base-2 Exponential"
+msgstr "二進制指數"
+
+msgid "Two’s Complement"
+msgstr "2 的補數"
+
+msgid "Swap Endianness"
+msgstr "交換字節序"
+
+msgid "Integer Component"
+msgstr "整數部分"
+
+msgid "Fractional Component"
+msgstr "小數部分"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "上限 [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "上限"
+
+msgid "Floor [Alt+[]]"
+msgstr "下限 [Alt+[]]"
+
+msgid "Floor"
+msgstr "下限"
+
+msgid "Change Base"
+msgstr "變更基礎"
+
+msgid "Change Word Size"
+msgstr "更改字組長度"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "插入字元代碼"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "字元"
+
+msgid "Convert to"
+msgstr "轉換為"
+
+msgid "Unicode Code Point"
+msgstr "Unicode 碼點"
+
+msgid "UTF-8 Encoding"
+msgstr "UTF-8 編碼"
+
+msgid "UTF-16 Encoding"
+msgstr "UTF-16 編碼"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "插入(_I)"
+
+msgid "Binary"
+msgstr "二進位"
+
+msgid "Octal"
+msgstr "八進位"
+
+msgid "Decimal"
+msgstr "十進位"
+
+msgid "Hexadecimal"
+msgstr "十六進位"
+
+msgid "Constants"
+msgstr "常數"
+
+msgid "Variable name"
+msgstr "變數名稱"
+
+msgid "Store value into existing or new variable"
+msgstr "將數值儲存至現有或新的變數"
+
+msgid "_Basic"
+msgstr "基本模式(_B)"
+
+msgid "_Advanced"
+msgstr "進階模式(_A)"
+
+msgid "_Financial"
+msgstr "財務模式(_F)"
+
+msgid "_Programming"
+msgstr "程式設計模式(_P)"
+
+msgid "_Keyboard"
+msgstr "鍵盤模式(_K)"
+
+msgid "_Conversion"
+msgstr "換算(_C)"
+
+msgid "_New Window"
+msgstr "新視窗(_N)"
+
+msgid "_Clear History"
+msgstr "清除紀錄(_C)"
+
+msgid "Result Format"
+msgstr "結果格式"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "自動(_A)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "固定數字(_F)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "科學記號(_S)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "工程記號(_N)"
+
+msgid "_Preferences"
+msgstr "偏好設定(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "鍵盤快捷鍵(_K)"
+
+msgid "_Help"
+msgstr "求助(_H)"
+
+msgid "A_bout Calculator"
+msgstr "關於計算機(_B)"
+
+msgid "Calculator"
+msgstr "計算機"
+
+msgid "Mode Selection"
+msgstr "模式選擇"
+
+msgid "Undo"
+msgstr "還原"
+
+msgid "Redo"
+msgstr "重做"
+
+msgid "Main Menu"
+msgstr "主選單"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "英畝"
+
+msgid "Angle"
+msgstr "角度"
+
+msgid "Area"
+msgstr "面積"
+
+msgid "Argument not defined for zero"
+msgstr "引數不能用於 0"
+
+msgid "Astronomical Units"
+msgstr "天文單位"
+
+msgid "Atomic & Nuclear"
+msgstr "原子與核能"
+
+msgid "Atomic Mass Unit"
+msgstr "原子質量單位"
+
+msgid "Average"
+msgstr "平均"
+
+msgid "Avogadro’s Number"
+msgstr "阿伏伽德羅常數"
+
+msgid "Bars"
+msgstr "酒吧"
+
+msgid "Bits"
+msgstr "位元"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "位元 AND 運算僅定義於非負整數"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "位元 NAND 僅定義於非負整數"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "位元 NOR 僅定義於非負整數"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "位元 NOT 運算僅定義於非負整數"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "位元 OR 運算僅定義於非負整數"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "位元 XNOR 僅定義於非負整數"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "位元 XOR 僅定義於非負整數"
+
+msgid "Boltzmann Constant"
+msgstr "玻爾茲曼常數"
+
+msgid "British Gallons"
+msgstr "加侖（英制）"
+
+msgid "British Pints"
+msgstr "英式品脫"
+
+msgid "British Thermal Units"
+msgstr "英制熱單位"
+
+msgid "Bytes"
+msgstr "位元組"
+
+msgid "Cables"
+msgstr "鏈"
+
+msgid "Calories"
+msgstr "卡路里"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "上限函數僅定義於實數"
+
+msgid "Celsius"
+msgstr "攝氏溫標"
+
+msgid "Centimeters"
+msgstr "公分"
+
+msgid "Centuries"
+msgstr "世紀"
+
+msgid "Combination"
+msgstr "組合"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "組合僅定義於非負整數"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "若 n 小於 r，則組合未定義"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "比較（克羅內克爾三角）"
+
+msgid "Complex"
+msgstr "複雜"
+
+msgid "Cubic Meters"
+msgstr "立方公尺"
+
+msgid "Days"
+msgstr "日"
+
+msgid "Decades"
+msgstr "年代"
+
+msgid "Degrees (Decimal)"
+msgstr "度（十進制）"
+
+msgid "Degrees (D°M′S″)"
+msgstr "度數 (D°M′S″)"
+
+msgid "Desktop Publishing Points"
+msgstr "桌面出版點"
+
+msgid "Digital Storage"
+msgstr "資訊量"
+
+msgid "Division by zero is undefined"
+msgstr "除以 0 並無意義"
+
+msgid "Duration"
+msgstr "時間"
+
+msgid "Earth Acceleration"
+msgstr "地球加速"
+
+msgid "Electromagnetism"
+msgstr "電磁學"
+
+msgid "Electron Mass"
+msgstr "電子質量"
+
+msgid "Electron Volts"
+msgstr "電子伏特"
+
+msgid "Elementary Charge"
+msgstr "基礎電荷"
+
+msgid "Energy"
+msgstr "能量"
+
+msgid "Ergs"
+msgstr "Ergs"
+
+msgid "Error: the number of periods must be positive"
+msgstr "錯誤：週期數必須為正"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "艾位元"
+
+msgid "Exabytes"
+msgstr "艾位元組"
+
+msgid "Exbibits"
+msgstr "Exbibits"
+
+msgid "Exbibytes"
+msgstr "Exbibytes"
+
+msgid "Exponent is too large"
+msgstr ""
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr ""
+
+msgid "Factorial is undefined for negative integers"
+msgstr "階乘函數對負整數無定義"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "複數的階乘功能不被支援"
+
+msgid "Fahrenheit"
+msgstr "華氏溫標"
+
+msgid "Fathoms"
+msgstr "英尋"
+
+msgid "Feet"
+msgstr "英尺"
+
+msgid "Feet per Second"
+msgstr "每秒英尺"
+
+msgid "Fine-Structure Constant"
+msgstr "細結構常數"
+
+msgid "Floor is only defined for real numbers"
+msgstr "下限函數僅定義於實數"
+
+msgid "Foot-Pounds"
+msgstr "英尺磅"
+
+msgid "Frequency"
+msgstr "頻率"
+
+msgid "Function “%s” is missing arguments"
+msgstr "函式「%s」缺少參數"
+
+msgid "Function “%s” is not defined"
+msgstr "尚未定義函數「%s」"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "函式「%s」接受%d個參數"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "函式「%s」接受 1 個參數"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "函式「%s」接受 1 或 2 個參數"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "函式「%s」至少需傳入 2 個參數"
+
+msgid "Gibibits"
+msgstr "Gibibits"
+
+msgid "Gibibytes"
+msgstr "Gibibytes"
+
+msgid "Gigabits"
+msgstr "吉位元"
+
+msgid "Gigabytes"
+msgstr "吉位元組"
+
+msgid "Gigahertz"
+msgstr "吉赫"
+
+msgid "Golden Ratio"
+msgstr "黃金比例"
+
+msgid "Grams"
+msgstr "公克"
+
+msgid "Gravitation"
+msgstr "引力"
+
+msgid "Gravitational Constant"
+msgstr "引力常數"
+
+msgid "Greatest Common Divisor"
+msgstr "最大公因數"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "最大公因數僅對整數定義"
+
+msgid "Hectares"
+msgstr "公頃"
+
+msgid "Hectopascals"
+msgstr "百帕斯卡"
+
+msgid "Hertz"
+msgstr "赫茲"
+
+msgid "Hours"
+msgstr "小時"
+
+msgid "Impedance of Vacuum"
+msgstr "真空阻抗"
+
+msgid "Inches"
+msgstr "英寸"
+
+msgid "Inches of Mercury"
+msgstr "英吋汞柱"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "反餘弦不能用於超過 [-1, 1] 的數值"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "反雙曲餘弦不能用於小於 1 的數值"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "反雙曲正切不能用於超過 [-1, 1] 的數值"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "反正弦不能用於超過 [-1, 1] 的數值"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "反正切函數在數值 i 與 -i 處未定義"
+
+msgid "Joules"
+msgstr "焦耳"
+
+msgid "Kelvin"
+msgstr "克耳文溫標"
+
+msgid "Kibibits"
+msgstr "Kibibits"
+
+msgid "Kibibytes"
+msgstr "Kibibytes"
+
+msgid "Kilobits"
+msgstr "千位元"
+
+msgid "Kilobytes"
+msgstr "千位元組"
+
+msgid "Kilocalories"
+msgstr "千卡路里"
+
+msgid "Kilograms"
+msgstr "公斤"
+
+msgid "Kilohertz"
+msgstr "千赫"
+
+msgid "Kilojoules"
+msgstr "千焦耳"
+
+msgid "Kilometers"
+msgstr "公里"
+
+msgid "Kilometers per Hour"
+msgstr "每小時公里數"
+
+msgid "Kilopascals"
+msgstr "千帕斯卡"
+
+msgid "Kilowatt-Hours"
+msgstr "千瓦時"
+
+msgid "Knots"
+msgstr "節"
+
+msgid "Least Common Multiple"
+msgstr "最小公倍數"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "最小公倍數僅對整數進行定義"
+
+msgid "Length"
+msgstr "長度"
+
+msgid "Light Speed"
+msgstr "光速"
+
+msgid "Light Years"
+msgstr "光年"
+
+msgid "Liters"
+msgstr "公升"
+
+msgid "Logarithm of zero is undefined"
+msgstr "0 的對數並無意義"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "以 0 或 1 為底的對數未定義"
+
+msgid "Malformed expression"
+msgstr "算式錯誤"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "質量"
+
+msgid "Mathematics"
+msgstr "數學"
+
+msgid "Maximum Value"
+msgstr "最大值"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "最大值僅定義於實數"
+
+msgid "Mebibits"
+msgstr "Mebibits"
+
+msgid "Mebibytes"
+msgstr "Mebibytes"
+
+msgid "Median"
+msgstr "中位數"
+
+msgid "Median is only defined for real numbers"
+msgstr "中位數僅定義於實數"
+
+msgid "Megabits"
+msgstr "百萬位元"
+
+msgid "Megabytes"
+msgstr "百萬位元組"
+
+msgid "Megahertz"
+msgstr "百萬赫"
+
+msgid "Megajoules"
+msgstr "百萬焦耳"
+
+msgid "Meters"
+msgstr "公尺"
+
+msgid "Meters per Second"
+msgstr "每秒公尺"
+
+msgid "Metric Cups"
+msgstr "量杯"
+
+msgid "Micrograms"
+msgstr "微克"
+
+msgid "Microliters"
+msgstr "微升"
+
+msgid "Micrometers"
+msgstr "微米"
+
+msgid "Microseconds"
+msgstr "微秒"
+
+msgid "Miles"
+msgstr "英里"
+
+msgid "Miles per Hour"
+msgstr "每小時英里數"
+
+msgid "Milligrams"
+msgstr "毫克"
+
+msgid "Milliliters"
+msgstr "毫升"
+
+msgid "Millimeters"
+msgstr "公釐"
+
+msgid "Millimeters of Mercury"
+msgstr "毫米汞柱"
+
+msgid "Milliseconds"
+msgstr "亳秒"
+
+msgid "Minimum Value"
+msgstr "最小值"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "最小值僅定義於實數"
+
+msgid "Minutes"
+msgstr "分鐘"
+
+msgid "Missing digits after decimal point"
+msgstr "小數點後位數不足"
+
+msgid "Missing digits after minus sign"
+msgstr "負號後缺失的數字"
+
+msgid "Missing minute symbol (′)"
+msgstr "缺少分鐘符號 (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "缺少秒鐘符號 (″)"
+
+msgid "Modular Exponentiation"
+msgstr "模數冪運算"
+
+msgid "Modular exponent is too large"
+msgstr ""
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "模數除法僅對實數定義"
+
+msgid "Molar Gas Constant"
+msgstr "摩爾氣體常數"
+
+msgid "Months"
+msgstr "月"
+
+msgid "Nanometers"
+msgstr "奈米"
+
+msgid "Nanoseconds"
+msgstr "奈秒"
+
+msgid "Nautical Miles"
+msgstr "海里"
+
+msgid "Need an integer to factorize"
+msgstr "需要整數才能因數分解"
+
+msgid "Nibbles"
+msgstr "半位元組"
+
+msgid "No redo history"
+msgstr "沒有重做紀錄"
+
+msgid "No sane value to store"
+msgstr "沒有正常數值可以儲存"
+
+msgid "No undo history"
+msgstr "沒有還原紀錄"
+
+msgid "Number Base"
+msgstr "進位制"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "盎司"
+
+msgid "Overflow error"
+msgstr "溢位錯誤"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "溢位；請嘗試更大的字組大小"
+
+msgid "Parsecs"
+msgstr "秒差距"
+
+msgid "Pascals"
+msgstr "帕斯卡"
+
+msgid "Pebibits"
+msgstr "Pebibits"
+
+msgid "Pebibytes"
+msgstr "Pebibytes"
+
+msgid "Permeability of Vacuum"
+msgstr "真空的滲透性"
+
+msgid "Permittivity of Vacuum"
+msgstr "真空介電常數"
+
+msgid "Permutation"
+msgstr "排列組合"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "排列僅對非負整數定義"
+
+msgid "Permutation is too large"
+msgstr ""
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "若 n 小於 r，則排列未定義"
+
+msgid "Petabits"
+msgstr "拍位元"
+
+msgid "Petabytes"
+msgstr "拍位元組"
+
+msgid "Planck’s Constant"
+msgstr "普朗克常數"
+
+msgid "Population Standard Deviation"
+msgstr "人口標準差"
+
+msgid "Population Variance"
+msgstr "人口變異"
+
+msgid "Pounds"
+msgstr "磅"
+
+msgid "Pounds per Square Inch"
+msgstr "磅/平方英吋"
+
+msgid "Pressure"
+msgstr "壓力"
+
+msgid "Programming"
+msgstr "程式設計模式"
+
+msgid "Proton Mass"
+msgstr "質子質量"
+
+msgid "Rack Units"
+msgstr "機架單位"
+
+msgid "Rankine"
+msgstr "蘭金溫標"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr ""
+
+msgid "Round is only defined for real numbers"
+msgstr "四捨五入僅定義於實數"
+
+msgid "Rounding"
+msgstr "四捨五入"
+
+msgid "Sample Standard Deviation"
+msgstr "樣本標準差"
+
+msgid "Sample Variance"
+msgstr "樣本變異"
+
+msgid "Seconds"
+msgstr "秒"
+
+msgid "Shift is only possible on integers"
+msgstr "位移只能用在整數值"
+
+msgid "Signum"
+msgstr "符號"
+
+msgid "Speed"
+msgstr "速度"
+
+msgid "Square Centimeters"
+msgstr "平方公分"
+
+msgid "Square Feet"
+msgstr "平方英尺"
+
+msgid "Square Kilometers"
+msgstr "平方公里"
+
+msgid "Square Meters"
+msgstr "平方公尺"
+
+msgid "Square Miles"
+msgstr "平方英里"
+
+msgid "Square Millimeters"
+msgstr "平方公釐"
+
+msgid "Standard Atmospheres"
+msgstr "標準大氣壓"
+
+msgid "Statistics"
+msgstr "統計"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "史蒂芬-玻爾茲曼常數"
+
+msgid "Stone"
+msgstr "英石"
+
+msgid "Sum"
+msgstr "總計"
+
+msgid "Sum of Squares"
+msgstr "平方和"
+
+msgid "Sundry"
+msgstr "雜項"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "交換字節序僅適用於整數"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "正切對於角度 (n+1/2)*π (90°、270°…) 並無意義"
+
+msgid "Tau"
+msgstr ""
+
+msgid "Tebibits"
+msgstr "Tebibits"
+
+msgid "Tebibytes"
+msgstr "Tebibytes"
+
+msgid "Temperature"
+msgstr "溫度"
+
+msgid "Terabits"
+msgstr "兆位元"
+
+msgid "Terabytes"
+msgstr "兆位元組"
+
+msgid "Terahertz"
+msgstr "兆赫"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "0 的負數次方並無意義"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "結果過長無法以固定格式顯示。請嘗試其他結果格式"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "數字的零次方根沒有定義"
+
+msgid "Thermodynamics"
+msgstr "熱力學"
+
+msgid "Tonnes"
+msgstr "公噸"
+
+msgid "Trigonometry"
+msgstr "三角學"
+
+msgid "Troy Ounces"
+msgstr "金衡盎司"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "二進位補碼僅定義於非負整數"
+
+msgid "US Gallons"
+msgstr "加侖（美制）"
+
+msgid "US Pints"
+msgstr "品脫（美制）"
+
+msgid "US Quarts"
+msgstr "夸脫（美制）"
+
+msgid "Underflow error"
+msgstr "不足位錯誤"
+
+msgid "Unknown conversion"
+msgstr "不明的換算"
+
+msgid "Unknown unit “%s”"
+msgstr "不明的單元「%s」"
+
+msgid "Unknown variable “%s”"
+msgstr "不明的變數「%s」"
+
+msgid "Volume"
+msgstr "容積"
+
+msgid "Weeks"
+msgstr "星期"
+
+msgid "Yards"
+msgstr "碼"
+
+msgid "Years"
+msgstr "年"
+
+msgid "Yobibits"
+msgstr "Yobibits"
+
+msgid "Yobibytes"
+msgstr "Yobibytes"
+
+msgid "Yottabits"
+msgstr "佑位元"
+
+msgid "Yottabytes"
+msgstr "佑位元組"
+
+msgid "Zebibits"
+msgstr "Zebibits"
+
+msgid "Zebibytes"
+msgstr "Zebibytes"
+
+msgid "Zero raised to zero is undefined"
+msgstr "對 0 求冪並無意義"
+
+msgid "Zettabits"
+msgstr "皆位元"
+
+msgid "Zettabytes"
+msgstr "皆位元組"
+
+msgid "in"
+msgstr "換算為"
+
+msgid "to"
+msgstr "換算為"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar,bar,巴"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hectopascal,hectopascal,hPa,百帕"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Inch of Mercury,inch of mercury,inHg,英吋汞柱高"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule,joules,焦耳"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojoules,kilojoule,千焦耳"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa,千帕"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,megajoules,megajoule,百萬焦耳"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Millimetre of Mercury,millimetre of mercury,mmHg,毫米汞柱"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa,帕斯卡,帕"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Pound per Square Inch,pound per square inch,psi,磅/平方英吋"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm,標準大氣壓"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Troy ounce,Troy ounces,ozt,金衡盎司"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U,機架單位"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "acre,acres,英畝"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au,天文單位"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,bits,b,位元"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "byte,bytes,B,位元組"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "cable,cables,cb,鏈"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "calories,calorie,cal,卡路里"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "centimeter,centimeters,cm,cms,公分"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "century,centuries,世紀"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²,平方公分"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "cup,cups,cp,量杯"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "day,days,天,日"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "decade,decades,年代"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "degC,°C,˚C,C,c,Celsius,celsius,攝氏"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "degF,°F,˚F,F,f,Fahrenheit,fahrenheit,華氏"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine,蘭氏度"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "degree,degrees,deg,度"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "electronvolt,electronvolts,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergs,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,exabits,Eb,艾位元"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exabyte,exabytes,EB,艾位元組"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,exbibits,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbibyte,exbibytes,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "fathom,fathoms,ftm,英尋"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "foot,feet,ft,英尺"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "foot-pound,foot-pounds,ft-lb,ft-lbs,英尺-磅"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,feet per second,feetps,英尺每秒"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²,平方英尺"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "gallon,gallons,gal,加侖"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibits,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibyte,gibibytes,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabits,Gb,吉位元"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabyte,gigabytes,GB,吉位元組"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz,吉赫"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradian,gradians,grad,梯度"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gram,grams,gramme,grammes,g,公克"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hectare,hectares,ha,公頃"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz,赫茲"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "hour,hours,小時"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "imp_gallon,imp_gallons,imp_gal,英制加侖"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "imp_pint,imp_pints,imp_pt,英制品脫"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "inch,inches,in,英寸"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin,克耳文,克耳文溫標"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibits,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibyte,kibibytes,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobits,kb,Kb,千位元"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobyte,kilobytes,kB,KB,千位元組"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilocalories,kilocalorie,kcal,千卡路里"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs,公斤"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz,千赫"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilometer,kilometers,km,kms,公里"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometers per hour,kmph,kmh,kph,公里每小時"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,knot,knots,節"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatt-hour,kilowatthour,千瓦時"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "lightyear,lightyears,ly,光年"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "litre,litres,liter,liters,L,公升"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,mebibits,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibyte,mebibytes,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,megabits,Mb,百萬位元"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabyte,megabytes,MB,百萬位元組"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz,百萬赫"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "meter,meters,m,米,公尺"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "meters per second,mps,公尺每秒"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "microgram,micrograms,microgramme,microgrammes,μg,ug,微克"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "micrometer,micrometers,um,微米"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "microsecond,microseconds,us,μs,微秒"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "mile,miles,mi,英里"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "milesph,miles per hour,mi/h,miph,mph,英里每小時"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "milligram,milligrams,milligramme,milligrammes,mg,毫克"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "millilitre,millilitres,milliliter,milliliters,mL,cm³,毫升"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "millimeter,millimeters,mm,毫米,公釐"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "millisecond,milliseconds,ms,毫秒"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "minute,minutes,分鐘"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²,平方公釐"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL,微升"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "month,months,月"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²,平方公尺"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³,立方公尺"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometer,nanometers,nm,奈米"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanosecond,nanoseconds,ns,奈秒"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "nibble,nibbles,半位元組"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi,海里"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "ounce,ounces,oz,盎司"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsec,parsecs,pc,秒差距"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,pebibits,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibyte,pebibytes,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,petabits,Pb,拍位元"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabyte,petabytes,PB,拍位元組"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pint,pints,pt,品脫"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "point,pt,points,pts,點"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "pound,pounds,lb,lbs,磅"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "quart,quarts,qt,夸脫"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radian,radians,rad,弧度"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "second,seconds,s,秒鐘,秒"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "stone,st,stones,英石"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,tebibits,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibyte,tebibytes,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,terabits,Tb,兆位元"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabyte,terabytes,TB,兆位元組"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertz,THz,兆赫"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tonne,tonnes,公噸"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "week,weeks,星期"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "yard,yards,yd,碼"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "year,years,年"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,yobibits,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobibyte,yobibytes,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,yottabits,Yb,佑位元"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "yottabyte,yottabytes,YB,佑位元組"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibits,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibyte,zebibytes,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,zettabits,Zb,皆位元"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettabyte,zettabytes,ZB,皆位元組"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"如對翻譯有任何意見，請送一封電子郵件給\n"
+"以下地址，GNOME 翻譯團隊會盡快回覆您：\n"
+"Abel Cheung, 2003, 05, 07.\n"
+"Ching-Hung Lin, 2004.\n"
+"Freddy Cheng, 2022.\n"
+"Yi-Jyun Pan, 2025."
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "進行數字、科學或財務計算"
+
+msgid "Basic"
+msgstr "基本模式"
+
+msgid "Advanced"
+msgstr "進階模式"
+
+msgid "Financial"
+msgstr "財務模式"
+
+msgid "Keyboard"
+msgstr "鍵盤模式"
+
+msgid "Conversion"
+msgstr "換算"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "以指定模式啟動（基本、進階、財務、程式設計、鍵盤、轉換）"
+
+msgid "Solve given equation"
+msgstr "計算指定算式"
+
+msgid "Start with given equation"
+msgstr "以指定算式啟動程式"
+
+msgid "Show release version"
+msgstr "輸出版本資訊"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "角度單位：%s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d 位元"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "確定全部關閉？"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "確定關閉所有視窗？"
+
+msgid "Close _All"
+msgstr "全部關閉(_A)"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "錯誤"
+
+msgid "Edit"
+msgstr "編輯"
+
+msgid "Delete"
+msgstr "刪除"
+
+msgid "Can not use defined variable or constant names"
+msgstr "無法使用已定義的變數或常數名稱"
+
+msgid "Can not use built-in function or operator names"
+msgstr "不可使用內建函式或運算子名稱"
+
+msgid "Function name can not start with a digit"
+msgstr "函式名稱不可以數字開頭"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "函式名稱僅可包含數字、字母及底線"
+
+msgid "Can not use defined function or operator names"
+msgstr "無法使用已定義的函數或運算子名稱"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "不可使用內建變數或常數名稱"
+
+msgid "Variable name can not start with a digit"
+msgstr "變數不能以數字開頭"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "變數只能有數字、字母和底線"
+
+msgid "Defined Functions"
+msgstr "定義的函數"
+
+msgid "Built-in Keywords"
+msgstr "內建關鍵字"
+
+msgid "Defined Variables"
+msgstr "定義的變數"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "一般"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "開啟新視窗"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "關閉目前視窗"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "退出應用程式"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "顯示求助說明"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "開啟選單"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "顯示偏好設定"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "鍵盤快捷鍵"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "清除紀錄"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "切換模式"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "切換至基本模式"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "切換至進階模式"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "切換至財務模式"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "切換至程式設計模式"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "切換至鍵盤模式"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "切換至換算模式"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "程式設計模式"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "切換至二進位"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "切換至八進位"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "切換至十進位"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "切換至十六進位"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "鍵盤項目"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "平方根 (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "圓周率(π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Tau (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "度 (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "下限 (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "上限 (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "以科學記號格式輸入數字"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "輸入上標減號"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "複製"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "貼上"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "還原"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "重做"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "上一條算式"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "下一條算式"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "calculation;arithmetic;scientific;financial;科學;金融;財務;計算;計算機;數字;數學;算數;算術;程式設計;單位轉換;轉換;單位換算;換算;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "計算機是用來解決數學算式的應用程式。看似只能進行基本的運算，一旦切換至進階模式、財務模式或程式設計模式，就會被它強大的功能所震撼。"
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "進階計算機支援多種運算功能，包括：對數、階乘、三角函數與雙曲函數、模數除法、複數運算、隨機數生成及質因數分解。"
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "財務模式支援多種運算，包含定期利率、現值和終值、雙倍餘額遞減法和直線法折舊等運算方式。"
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "程式設計模式支援使用常見進制（二進制、八進制、十進制及十六進制）進行計算、位元運算、二進制補碼、字元到字元編碼轉換等功能。"
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr ""
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Accuracy value"
+msgstr "精確度數值"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "小數點後要顯示的位數"
+
+msgid "Word size"
+msgstr "字組長度"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "在位元運算使用的字組大小"
+
+msgid "Numeric base"
+msgstr "數基"
+
+msgid "The numeric base"
+msgstr "數字基底"
+
+msgid "Group digits"
+msgstr "分組數字"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "指示數字是否在大型數字中分組顯示。"
+
+msgid "Show trailing zeroes"
+msgstr "顯示尾隨零"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "表示在顯示的數值中是否要顯示小數點後的 0。"
+
+msgid "Number format"
+msgstr "數字格式"
+
+msgid "The format to display numbers in"
+msgstr "顯示數字所用的格式"
+
+msgid "Angle units"
+msgstr "角度單位"
+
+msgid "The angle units to use"
+msgstr "要使用的角度單位"
+
+msgid "Enabled completions"
+msgstr "啟用自動補齊功能"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "自動補齊列表中將顯示的完成建議類型。"
+
+msgid "Button mode"
+msgstr "模式按鈕"
+
+msgid "The button mode"
+msgstr "模式的按鈕"
+
+msgid "Unit category"
+msgstr "單元類別"
+
+msgid "Currently selected unit category in the converter"
+msgstr "轉換器中目前選取的單元類別"
+
+msgid "Source units"
+msgstr "來源單位"
+
+msgid "Currently selected source units in the converter"
+msgstr "轉換器中目前選取的來源單元"
+
+msgid "Target units"
+msgstr "目標單位"
+
+msgid "Currently selected target units in the converter"
+msgstr "轉換器中目前選取的目標單元"
+
+msgid "Internal precision"
+msgstr "內部精度"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "MPFR 函式庫使用的內部精度"
+
+msgid "Window maximized"
+msgstr "視窗最大化"
+
+msgid "Whether the last closed window was maximized."
+msgstr "最後關閉的視窗是否最大化。"
+
+msgid "Window size"
+msgstr "視窗大小"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "最後開關視窗的視窗位置（寬度與高度）。"

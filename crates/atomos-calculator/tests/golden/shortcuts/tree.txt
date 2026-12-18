@@ -1,0 +1,359 @@
+Dialog AdwDialog [named]
+  Generic AdwBreakpointBin
+    Generic AdwBottomSheet
+      Generic AdwBin
+      Generic AdwGizmo
+      Generic AdwGizmo
+        Group GtkStack
+          TabPanel GtkStackPage
+            Generic AdwGizmo
+              Generic AdwBreakpointBin
+                Group AdwToolbarView
+                  Group AdwPreferencesPage [described]
+                    Generic GtkScrolledWindow
+                      Generic GtkViewport
+                        Group AdwClamp
+                          Generic GtkBox
+                            Group AdwPreferencesGroup
+                              Generic GtkBox
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "General" [named]
+                                Generic GtkBox
+                                  List GtkListBox [named] [described]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Open a New Window" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+N" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Close Current Window" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+W" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Quit the Application" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Q" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Show Help" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "F1" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Open Menu" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "F10" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Show Preferences" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+," [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Keyboard Shortcuts" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+?" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Clear History" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Escape" [named]
+                            Group AdwPreferencesGroup
+                              Generic GtkBox
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Switching Modes" [named]
+                                Generic GtkBox
+                                  List GtkListBox [named] [described]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to Basic Mode" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Alt+B" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to Advanced Mode" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Alt+A" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to Financial Mode" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Alt+F" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to Programming Mode" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Alt+P" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to Keyboard Mode" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Alt+K" [named]
+                                            Label GtkLabel "Ctrl+Alt+T" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to Conversion Mode" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Alt+C" [named]
+                            Group AdwPreferencesGroup
+                              Generic GtkBox
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Programming Mode" [named]
+                                Generic GtkBox
+                                  List GtkListBox [named] [described]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to Binary" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+B" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to Octal" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+O" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to Decimal" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+D" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Switch to Hexadecimal" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+H" [named]
+                            Group AdwPreferencesGroup
+                              Generic GtkBox
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Keyboard Entry" [named]
+                                Generic GtkBox
+                                  List GtkListBox [named] [described]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Multiply (\u{d7})" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "*" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Divide (\u{f7})" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "/" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Square (\u{b2})" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+2" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Square Root (\u{221a})" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+R" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Inverse (\u{207b}\u{b9})" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+I" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Pi (\u{3c0})" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+P" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Tau (\u{3c4})" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+T" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Degree (\u{b0})" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+\'" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Floor (\u{230a}\u{230b})" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Alt+[" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Ceiling (\u{2308}\u{2309})" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+[" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Enter Numbers in Scientific Format" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+E" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Enter Subscript Numbers" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Alt+0" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Enter Superscript Numbers" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+0" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Enter Superscript Minus Sign" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+-" [named]
+                            Group AdwPreferencesGroup
+                              Generic GtkBox
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Equation" [named]
+                                Generic GtkBox
+                                  List GtkListBox [named] [described]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Copy" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+C" [named]
+                                            Label GtkLabel "Copy" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Paste" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+V" [named]
+                                            Label GtkLabel "Paste" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Undo" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Z" [named]
+                                            Label GtkLabel "Undo" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Redo" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Shift+Ctrl+Z" [named]
+                                            Label GtkLabel "Redo" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Previous Equation" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Alt+Left" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Next Equation" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Alt+Right" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Clear Display" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Escape" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Factorize" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+F" [named]
+                      Scrollbar GtkScrollbar
+                        Generic GtkRange
+                          None GtkGizmo
+                            Generic GtkGizmo
+                  Group GtkRevealer
+                    Generic GtkWindowHandle
+                      Generic GtkBox
+                        Group AdwHeaderBar
+                          Generic GtkWindowHandle
+                            Generic GtkCenterBox
+                              Generic AdwGizmo
+                              Generic AdwBin
+                                Label GtkLabel "Keyboard Shortcuts" [named]
+                              Generic AdwGizmo
+                                Generic GtkBox
+                                  Group AdwSheetControls
+                                    Button GtkButton [named] [described]
+                                      Presentation GtkImage
+                  Group GtkRevealer
+                    Generic GtkWindowHandle
+                      Generic GtkBox
+          TabPanel GtkStackPage
+        Generic AdwGizmo

@@ -1,0 +1,2345 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2024-07-05 22:03+0530\n"
+"Last-Translator: Scrambled777\n"
+"Language-Team: Hindi\n"
+"Language: hi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr ""
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "ज्या"
+
+msgid "Inverse Sine"
+msgstr ""
+
+msgid "Hyperbolic Sine"
+msgstr "अतिपरवलयिक ज्या"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr ""
+
+msgid "Cosine"
+msgstr "कोज्या"
+
+msgid "Inverse Cosine"
+msgstr ""
+
+msgid "Hyperbolic Cosine"
+msgstr "अतिपरवलयिक कोज्या"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr ""
+
+msgid "Tangent"
+msgstr "स्पर्शज्या"
+
+msgid "Inverse Tangent"
+msgstr ""
+
+msgid "Hyperbolic Tangent"
+msgstr "अतिपरवलयिक स्पर्शज्या"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr ""
+
+msgid "Square [Ctrl+2]"
+msgstr "वर्ग [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr ""
+
+msgid "Square Root [Ctrl+R]"
+msgstr ""
+
+msgid "Square Root"
+msgstr ""
+
+msgid "Exponent [^ or **]"
+msgstr "घातांक [^ or **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr ""
+
+msgid "Logarithm"
+msgstr "लघुगणक"
+
+msgid "Common Logarithm"
+msgstr ""
+
+msgid "Base-10 Exponential"
+msgstr ""
+
+msgid "Natural Logarithm"
+msgstr "प्राकृतिक लघुगणक"
+
+msgid "Natural Exponential"
+msgstr ""
+
+msgid "Complex Conjugate"
+msgstr "जटिल सन्युग्म"
+
+msgid "Complex Argument"
+msgstr "जटिल तर्क"
+
+msgid "Real Component"
+msgstr "वास्तविक घटक"
+
+msgid "Imaginary Component"
+msgstr "काल्पनिक घटक"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "व्युत्क्रम [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr ""
+
+msgid "Round [[]]"
+msgstr ""
+
+msgid "Round"
+msgstr "गोल"
+
+msgid "Absolute Value [||]"
+msgstr ""
+
+msgid "Absolute Value"
+msgstr ""
+
+msgid "Factorial [!]"
+msgstr "फैक्टोरियल [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Pi [Ctrl+P]"
+
+msgid "Pi"
+msgstr ""
+
+msgid "Euler’s Number"
+msgstr "यूलर की संख्या"
+
+msgid "Imaginary Unit"
+msgstr "काल्पनिक इकाई"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "गुणनखंडन करें [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr ""
+
+msgid "Clear Display [Escape]"
+msgstr "प्रदर्शन साफ करें [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr ""
+
+msgid "Switch Conversion Units"
+msgstr ""
+
+msgid "Backspace"
+msgstr ""
+
+msgid "Degrees, Minutes, Seconds"
+msgstr ""
+
+msgid "Change Sign"
+msgstr ""
+
+msgid "_Copy"
+msgstr ""
+
+msgid "_Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr ""
+
+msgid "Calculating"
+msgstr "गणना कर रहा है"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "यौगिक अवधि"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "दोहरी गिरावट मूल्यह्रास"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "भविष्य मान"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "सकल लाभ हाशिया"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "आवधिक भुगतान"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "वर्तमान मान"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "रेट"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "आवधिक ब्याज दर"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "सीधी रेखा मूल्यह्रास"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "वर्षों के अंक मूल्यह्रास का योग"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "अवधि"
+
+msgid "Financial Term"
+msgstr "वित्तीय अवधि"
+
+msgid "_Cancel"
+msgstr "रद्द (_C)"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "गणना करें (_a)"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "प्रति चक्रवृद्धि अवधि में एक निश्चित ब्याज दर पर वर्तमान मूल्य के निवेश को भविष्य के मूल्य तक बढ़ाने के लिए आवश्यक चक्रवृद्धि अवधियों की संख्या की गणना करता है।"
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "दोहरी-गिरावट मूल्यह्रास"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "दोहरे-गिरावट संतुलन पद्धति का उपयोग करके, किसी निर्दिष्ट अवधि के लिए किसी परिसंपत्ति पर मूल्यह्रास भत्ते की गणना करता है।"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr ""
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr ""
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr ""
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "अवधि में भुगतान अवधि की संख्या पर आवधिक ब्याज दर पर समान भुगतान की श्रृंखला के आधार पर निवेश के भविष्य के मूल्य की गणना करता है।"
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr ""
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "उत्पाद की लागत और वांछित सकल लाभ मार्जिन के आधार पर किसी उत्पाद के पुनर्विक्रय मूल्य की गणना करता है।"
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr ""
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr ""
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr ""
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr ""
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr ""
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "सीधी-रेखा मूल्यह्रास"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr ""
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr ""
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "वर्षों-के-अंकों-का-योग मूल्यह्रास"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr ""
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "भुगतान अवधि"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "आवधिक ब्याज दर पर, भविष्य के मूल्य को संचित करने के लिए, सामान्य वार्षिकी की अवधि के दौरान आवश्यक भुगतान अवधि की संख्या की गणना करता है।"
+
+msgid "Function name"
+msgstr ""
+
+msgid "Select no. of arguments"
+msgstr "तर्कों की संख्या चुनें"
+
+msgid "Add function"
+msgstr ""
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "सुपरस्क्रिप्ट मोड [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr ""
+
+msgid "Subscript Mode [Alt]"
+msgstr "सबस्क्रिप्ट मोड [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr ""
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr ""
+
+msgid "Additional Functions"
+msgstr "अतिरिक्त प्रकार्य"
+
+msgid "Divide [/]"
+msgstr "भाग [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr ""
+
+msgid "Multiply [*]"
+msgstr "गुणा [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr ""
+
+msgid "Subtract [-]"
+msgstr "घटाना [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "जोड़ें [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "मापांक विभाजन"
+
+msgid "Percentage [%]"
+msgstr "प्रतिशत [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr ""
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "परिणाम गणना"
+
+msgid "General"
+msgstr ""
+
+msgid "Number of _Decimals"
+msgstr ""
+
+msgid "Trailing _Zeroes"
+msgstr ""
+
+msgid "_Group Digits"
+msgstr ""
+
+msgid "_Angle Units"
+msgstr ""
+
+msgid "Radians"
+msgstr "रेडियंस"
+
+msgid "Degrees"
+msgstr "डिग्री"
+
+msgid "Gradians"
+msgstr "ग्रेडियन्स"
+
+msgid "_Word Size"
+msgstr ""
+
+msgid "8-bit"
+msgstr "8-बिट"
+
+msgid "16-bit"
+msgstr "16-बिट"
+
+msgid "32-bit"
+msgstr "32-बिटs"
+
+msgid "64-bit"
+msgstr "64-बिट"
+
+msgid "Bitwise AND"
+msgstr ""
+
+msgid "Bitwise NAND"
+msgstr ""
+
+msgid "Bitwise OR"
+msgstr ""
+
+msgid "Bitwise NOR"
+msgstr ""
+
+msgid "Bitwise NOT"
+msgstr ""
+
+msgid "Bitwise Exclusive OR"
+msgstr ""
+
+msgid "Bitwise Exclusive NOR"
+msgstr ""
+
+msgid "Left Shift [<<]"
+msgstr ""
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr ""
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr ""
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "बाइनरी लघुगणक"
+
+msgid "Base-2 Exponential"
+msgstr ""
+
+msgid "Two’s Complement"
+msgstr "दो का पूरक"
+
+msgid "Swap Endianness"
+msgstr ""
+
+msgid "Integer Component"
+msgstr "पूर्णांक घटक"
+
+msgid "Fractional Component"
+msgstr "भिन्नात्मक घटक"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr ""
+
+msgid "Ceiling"
+msgstr "छत"
+
+msgid "Floor [Alt+[]]"
+msgstr ""
+
+msgid "Floor"
+msgstr "फर्श"
+
+msgid "Change Base"
+msgstr ""
+
+msgid "Change Word Size"
+msgstr ""
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "वर्ण कोड डालें"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr ""
+
+msgid "Convert to"
+msgstr ""
+
+msgid "Unicode Code Point"
+msgstr ""
+
+msgid "UTF-8 Encoding"
+msgstr ""
+
+msgid "UTF-16 Encoding"
+msgstr ""
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "प्रविष्ट करें (_I)"
+
+msgid "Binary"
+msgstr "द्विचर"
+
+msgid "Octal"
+msgstr "ओक्टल"
+
+msgid "Decimal"
+msgstr "दशांश"
+
+msgid "Hexadecimal"
+msgstr "षोडश आधारी"
+
+msgid "Constants"
+msgstr ""
+
+msgid "Variable name"
+msgstr "चर का नाम"
+
+msgid "Store value into existing or new variable"
+msgstr "मौजूदा या नए चर में मान संग्रहीत करें"
+
+msgid "_Basic"
+msgstr ""
+
+msgid "_Advanced"
+msgstr ""
+
+msgid "_Financial"
+msgstr ""
+
+msgid "_Programming"
+msgstr ""
+
+msgid "_Keyboard"
+msgstr ""
+
+msgid "_Conversion"
+msgstr ""
+
+msgid "_New Window"
+msgstr "नई खिड़की (_N)"
+
+msgid "_Clear History"
+msgstr ""
+
+msgid "Result Format"
+msgstr ""
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "स्वचालित (_A)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "स्थिर (_F)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "वैज्ञानिक (_S)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "अभियांत्रिकी (_E)"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "सहायता (_H)"
+
+msgid "A_bout Calculator"
+msgstr ""
+
+msgid "Calculator"
+msgstr "कैलकुलेटर"
+
+msgid "Mode Selection"
+msgstr "चयन मोड"
+
+msgid "Undo"
+msgstr ""
+
+msgid "Redo"
+msgstr ""
+
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "एकड़"
+
+msgid "Angle"
+msgstr "कोण"
+
+msgid "Area"
+msgstr "क्षेत्र"
+
+msgid "Argument not defined for zero"
+msgstr "शून्य के लिए तर्क परिभाषित नहीं है"
+
+msgid "Astronomical Units"
+msgstr "खगोलीय इकाइयां"
+
+msgid "Atomic & Nuclear"
+msgstr ""
+
+msgid "Atomic Mass Unit"
+msgstr ""
+
+msgid "Average"
+msgstr ""
+
+msgid "Avogadro’s Number"
+msgstr ""
+
+msgid "Bars"
+msgstr ""
+
+msgid "Bits"
+msgstr "बिट्स"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Boltzmann Constant"
+msgstr ""
+
+msgid "British Gallons"
+msgstr ""
+
+msgid "British Pints"
+msgstr ""
+
+msgid "British Thermal Units"
+msgstr ""
+
+msgid "Bytes"
+msgstr "बाइट्स"
+
+msgid "Cables"
+msgstr "केबल"
+
+msgid "Calories"
+msgstr ""
+
+msgid "Ceiling is only defined for real numbers"
+msgstr ""
+
+msgid "Celsius"
+msgstr "सेल्सियस"
+
+msgid "Centimeters"
+msgstr "सेन्टीमीटर"
+
+msgid "Centuries"
+msgstr "सदियां"
+
+msgid "Combination"
+msgstr ""
+
+msgid "Combination is only defined for non-negative integers"
+msgstr ""
+
+msgid "Combination is undefined if n is less than r"
+msgstr ""
+
+msgid "Comparison (Kronecker Delta)"
+msgstr ""
+
+msgid "Complex"
+msgstr ""
+
+msgid "Cubic Meters"
+msgstr "घन मीटर"
+
+msgid "Days"
+msgstr "दिन"
+
+msgid "Decades"
+msgstr "दशक"
+
+msgid "Degrees (Decimal)"
+msgstr ""
+
+msgid "Degrees (D°M′S″)"
+msgstr ""
+
+msgid "Desktop Publishing Points"
+msgstr ""
+
+msgid "Digital Storage"
+msgstr "डिजिटल भंडारण"
+
+msgid "Division by zero is undefined"
+msgstr "शून्य से भाग अपरिभाषित है"
+
+msgid "Duration"
+msgstr "अवधि"
+
+msgid "Earth Acceleration"
+msgstr ""
+
+msgid "Electromagnetism"
+msgstr ""
+
+msgid "Electron Mass"
+msgstr ""
+
+msgid "Electron Volts"
+msgstr ""
+
+msgid "Elementary Charge"
+msgstr ""
+
+msgid "Energy"
+msgstr "ऊर्जा"
+
+msgid "Ergs"
+msgstr ""
+
+msgid "Error: the number of periods must be positive"
+msgstr "त्रुटि: अवधियों की संख्या सकारात्मक होनी चाहिए"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "एक्साबिट्स"
+
+msgid "Exabytes"
+msgstr "एक्साबाइट"
+
+msgid "Exbibits"
+msgstr "एक्सिबिट्स"
+
+msgid "Exbibytes"
+msgstr "एक्सबीबाइट्स"
+
+msgid "Exponent is too large"
+msgstr ""
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr ""
+
+msgid "Factorial is undefined for negative integers"
+msgstr ""
+
+msgid "Factorial of complex numbers is not supported"
+msgstr ""
+
+msgid "Fahrenheit"
+msgstr "फारेनहाइट"
+
+msgid "Fathoms"
+msgstr "फैदम"
+
+msgid "Feet"
+msgstr "फीट"
+
+msgid "Feet per Second"
+msgstr ""
+
+msgid "Fine-Structure Constant"
+msgstr ""
+
+msgid "Floor is only defined for real numbers"
+msgstr ""
+
+msgid "Foot-Pounds"
+msgstr ""
+
+msgid "Frequency"
+msgstr "आवृत्ति"
+
+msgid "Function “%s” is missing arguments"
+msgstr ""
+
+msgid "Function “%s” is not defined"
+msgstr "प्रकार्य “%s” परिभाषित नहीं"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Function “%s” takes 1 argument"
+msgstr ""
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr ""
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr ""
+
+msgid "Gibibits"
+msgstr "गिबिबिट्स"
+
+msgid "Gibibytes"
+msgstr "गिबिबाइट्स"
+
+msgid "Gigabits"
+msgstr "गीगाबिट्स"
+
+msgid "Gigabytes"
+msgstr "गीगाबाइट्स"
+
+msgid "Gigahertz"
+msgstr "गीगाहर्ट्ज़"
+
+msgid "Golden Ratio"
+msgstr ""
+
+msgid "Grams"
+msgstr "ग्राम"
+
+msgid "Gravitation"
+msgstr ""
+
+msgid "Gravitational Constant"
+msgstr ""
+
+msgid "Greatest Common Divisor"
+msgstr ""
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr ""
+
+msgid "Hectares"
+msgstr "हेक्टेयर"
+
+msgid "Hectopascals"
+msgstr ""
+
+msgid "Hertz"
+msgstr "हर्ट्ज"
+
+msgid "Hours"
+msgstr "घंटे"
+
+msgid "Impedance of Vacuum"
+msgstr ""
+
+msgid "Inches"
+msgstr "इंचेस"
+
+msgid "Inches of Mercury"
+msgstr ""
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "[-1, 1] के बाहर के मानों के लिए व्युत्क्रम कोज्या अपरिभाषित है"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "एक से कम मानों के लिए व्युत्क्रम अतिपरवलयिक कोज्या अपरिभाषित है"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "व्युत्क्रम अतिपरवलयिक स्पर्शज्या बाहरी मान के लिए [-1, 1] अपरिभाषित है"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "[-1,1] के बाहर के मानों के लिए व्युत्क्रम ज्या अपरिभाषित है"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr ""
+
+msgid "Joules"
+msgstr ""
+
+msgid "Kelvin"
+msgstr "केल्विन"
+
+msgid "Kibibits"
+msgstr "किबिबिट्स"
+
+msgid "Kibibytes"
+msgstr "किबिबाइट्स"
+
+msgid "Kilobits"
+msgstr "किलोबिट्स"
+
+msgid "Kilobytes"
+msgstr "किलोबाइट्स"
+
+msgid "Kilocalories"
+msgstr ""
+
+msgid "Kilograms"
+msgstr "किलोग्राम"
+
+msgid "Kilohertz"
+msgstr "किलोहर्ट्ज"
+
+msgid "Kilojoules"
+msgstr "किलोजूल्स"
+
+msgid "Kilometers"
+msgstr "किलोमीटर"
+
+msgid "Kilometers per Hour"
+msgstr ""
+
+msgid "Kilopascals"
+msgstr ""
+
+msgid "Kilowatt-Hours"
+msgstr ""
+
+msgid "Knots"
+msgstr "Knots"
+
+msgid "Least Common Multiple"
+msgstr ""
+
+msgid "Least common multiple is only defined for integers"
+msgstr ""
+
+msgid "Length"
+msgstr "लंबाई"
+
+msgid "Light Speed"
+msgstr ""
+
+msgid "Light Years"
+msgstr "प्रकाश वर्ष"
+
+msgid "Liters"
+msgstr "लीटर"
+
+msgid "Logarithm of zero is undefined"
+msgstr "शून्य का लघुगुणक अपरिभाषित है"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr ""
+
+msgid "Malformed expression"
+msgstr "विकृत अभिव्यक्ति"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "द्रव्यमान"
+
+msgid "Mathematics"
+msgstr ""
+
+msgid "Maximum Value"
+msgstr ""
+
+msgid "Maximum value is only defined for real numbers"
+msgstr ""
+
+msgid "Mebibits"
+msgstr "मेबिबिट्स"
+
+msgid "Mebibytes"
+msgstr "मेबीबाइट्स"
+
+msgid "Median"
+msgstr ""
+
+msgid "Median is only defined for real numbers"
+msgstr ""
+
+msgid "Megabits"
+msgstr "मेगाबिट्स"
+
+msgid "Megabytes"
+msgstr "मेगाबाइट्स"
+
+msgid "Megahertz"
+msgstr "मेगाहर्ट्ज़"
+
+msgid "Megajoules"
+msgstr "मेगाजूल्स"
+
+msgid "Meters"
+msgstr "मीटर"
+
+msgid "Meters per Second"
+msgstr ""
+
+msgid "Metric Cups"
+msgstr "मीट्रिक कप"
+
+msgid "Micrograms"
+msgstr ""
+
+msgid "Microliters"
+msgstr "माइक्रोलीटर"
+
+msgid "Micrometers"
+msgstr "माइक्रोमीटर"
+
+msgid "Microseconds"
+msgstr "माइक्रोसेंकेंड"
+
+msgid "Miles"
+msgstr "मील"
+
+msgid "Miles per Hour"
+msgstr ""
+
+msgid "Milligrams"
+msgstr ""
+
+msgid "Milliliters"
+msgstr "मिलीलीटर"
+
+msgid "Millimeters"
+msgstr "मिलीमीटर्स"
+
+msgid "Millimeters of Mercury"
+msgstr ""
+
+msgid "Milliseconds"
+msgstr "मिलीसेंकेंड"
+
+msgid "Minimum Value"
+msgstr ""
+
+msgid "Minimum value is only defined for real numbers"
+msgstr ""
+
+msgid "Minutes"
+msgstr "मिनट"
+
+msgid "Missing digits after decimal point"
+msgstr ""
+
+msgid "Missing digits after minus sign"
+msgstr ""
+
+msgid "Missing minute symbol (′)"
+msgstr ""
+
+msgid "Missing second symbol (″)"
+msgstr ""
+
+msgid "Modular Exponentiation"
+msgstr ""
+
+msgid "Modular exponent is too large"
+msgstr ""
+
+msgid "Modulus division is only defined for real numbers"
+msgstr ""
+
+msgid "Molar Gas Constant"
+msgstr ""
+
+msgid "Months"
+msgstr "महीने"
+
+msgid "Nanometers"
+msgstr "नैनोमीटर"
+
+msgid "Nanoseconds"
+msgstr ""
+
+msgid "Nautical Miles"
+msgstr "समुद्री मील"
+
+msgid "Need an integer to factorize"
+msgstr "गुणनखंडन के लिए एक पूर्णांक की आवश्यकता है"
+
+msgid "Nibbles"
+msgstr "निबल्स"
+
+msgid "No redo history"
+msgstr "कोई पुनः करें इतिहास नहीं"
+
+msgid "No sane value to store"
+msgstr "भंडारन के लिये कोई सेन मान नहीं"
+
+msgid "No undo history"
+msgstr "कोई पूर्ववत इतिहास नहीं"
+
+msgid "Number Base"
+msgstr ""
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "औंस"
+
+msgid "Overflow error"
+msgstr "अतिप्रवाह त्रुटि"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "अतिप्रवाह। किसी बड़े शब्द आकार आजमाएँ"
+
+msgid "Parsecs"
+msgstr "पारसेक"
+
+msgid "Pascals"
+msgstr ""
+
+msgid "Pebibits"
+msgstr "पेबिबिट्स"
+
+msgid "Pebibytes"
+msgstr "पेबिबाइट्स"
+
+msgid "Permeability of Vacuum"
+msgstr ""
+
+msgid "Permittivity of Vacuum"
+msgstr ""
+
+msgid "Permutation"
+msgstr ""
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr ""
+
+msgid "Permutation is too large"
+msgstr ""
+
+msgid "Permutation is undefined if n is less than r"
+msgstr ""
+
+msgid "Petabits"
+msgstr "पेटाबिट्स"
+
+msgid "Petabytes"
+msgstr "पेटाबाइट्स"
+
+msgid "Planck’s Constant"
+msgstr ""
+
+msgid "Population Standard Deviation"
+msgstr ""
+
+msgid "Population Variance"
+msgstr ""
+
+msgid "Pounds"
+msgstr "पाउंड"
+
+msgid "Pounds per Square Inch"
+msgstr ""
+
+msgid "Pressure"
+msgstr ""
+
+msgid "Programming"
+msgstr "प्रोग्रामिंग"
+
+msgid "Proton Mass"
+msgstr ""
+
+msgid "Rack Units"
+msgstr "रैक इकाइयां"
+
+msgid "Rankine"
+msgstr "रैंकिन"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr ""
+
+msgid "Round is only defined for real numbers"
+msgstr ""
+
+msgid "Rounding"
+msgstr ""
+
+msgid "Sample Standard Deviation"
+msgstr ""
+
+msgid "Sample Variance"
+msgstr ""
+
+msgid "Seconds"
+msgstr "सेकेंड"
+
+msgid "Shift is only possible on integers"
+msgstr ""
+
+msgid "Signum"
+msgstr "सिग्नम"
+
+msgid "Speed"
+msgstr "गति"
+
+msgid "Square Centimeters"
+msgstr "वर्ग सेन्टीमीटर"
+
+msgid "Square Feet"
+msgstr ""
+
+msgid "Square Kilometers"
+msgstr ""
+
+msgid "Square Meters"
+msgstr "वर्ग मीटर"
+
+msgid "Square Miles"
+msgstr ""
+
+msgid "Square Millimeters"
+msgstr "वर्ग मिलीमीटर"
+
+msgid "Standard Atmospheres"
+msgstr ""
+
+msgid "Statistics"
+msgstr ""
+
+msgid "Stefan-Boltzmann Constant"
+msgstr ""
+
+msgid "Stone"
+msgstr "स्टोन"
+
+msgid "Sum"
+msgstr ""
+
+msgid "Sum of Squares"
+msgstr ""
+
+msgid "Sundry"
+msgstr ""
+
+msgid "Swap endianness is only possible on integers"
+msgstr ""
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "स्पर्शज्या उन कोणों के लिए अपरिभाषित है जो π (180°) से π∕2 (90°) के बीच गुणक हैं"
+
+msgid "Tau"
+msgstr ""
+
+msgid "Tebibits"
+msgstr "टेबिबिट्स"
+
+msgid "Tebibytes"
+msgstr "टेबीबाइट्स"
+
+msgid "Temperature"
+msgstr "तापमान"
+
+msgid "Terabits"
+msgstr "टेराबिट्स"
+
+msgid "Terabytes"
+msgstr "टेराबाइट्स"
+
+msgid "Terahertz"
+msgstr "टेराहर्ट्ज़"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "नकारात्मक घातांक के लिए शून्य का घात अपरिभाषित है"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr ""
+
+msgid "The zeroth root of a number is undefined"
+msgstr "किसी संख्या का शून्यवाँ मूल अपरिभाषित होता है"
+
+msgid "Thermodynamics"
+msgstr ""
+
+msgid "Tonnes"
+msgstr "टन"
+
+msgid "Trigonometry"
+msgstr ""
+
+msgid "Troy Ounces"
+msgstr "ट्रॉय औंस"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr ""
+
+msgid "US Gallons"
+msgstr "यूएस गैलन"
+
+msgid "US Pints"
+msgstr "यूएस पिंट्स"
+
+msgid "US Quarts"
+msgstr "यूएस क्वार्ट्स"
+
+msgid "Underflow error"
+msgstr "अधःप्रवाह त्रुटि"
+
+msgid "Unknown conversion"
+msgstr "अज्ञात रूपांतरण"
+
+msgid "Unknown unit “%s”"
+msgstr ""
+
+msgid "Unknown variable “%s”"
+msgstr "अज्ञात चर “%s”"
+
+msgid "Volume"
+msgstr "आवाज़"
+
+msgid "Weeks"
+msgstr "हफ्ते"
+
+msgid "Yards"
+msgstr "गज"
+
+msgid "Years"
+msgstr "वर्ष"
+
+msgid "Yobibits"
+msgstr "योबिबिट्स"
+
+msgid "Yobibytes"
+msgstr "योबिबाइट्स"
+
+msgid "Yottabits"
+msgstr "योट्टाबिट्स"
+
+msgid "Yottabytes"
+msgstr "योट्टाबाइट्स"
+
+msgid "Zebibits"
+msgstr "ज़ेबिबिट्स"
+
+msgid "Zebibytes"
+msgstr "ज़ेबीबाइट्स"
+
+msgid "Zero raised to zero is undefined"
+msgstr "शून्य पर शून्य अपरिभाषित है"
+
+msgid "Zettabits"
+msgstr "ज़ेटाबिट्स"
+
+msgid "Zettabytes"
+msgstr "ज़ेटाबाइट्स"
+
+msgid "in"
+msgstr "में"
+
+msgid "to"
+msgstr "से"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "जूल,J"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,किलोजूल्स,किलोजूल"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,मेगाजूल"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "ट्रॉय औंस,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "एकड़,एकड़"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "बिट,बिट्स,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "बाइट,बाइट्स,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "केबल,केबल्स,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "कैलोरी,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "सेंटीमीटर,cm,cms"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "सदी,सदियां"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "कप,cp"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "दिन,दिनों"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "दशक,दशकों"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "डिग्री,deg"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "इलेक्ट्रॉनवोल्ट,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergs,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "एक्साबिट,एक्साबिट्स,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "एक्साबाइट,एक्साबाइट,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "एक्सिबिट,एक्सिबिट्स,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "एक्सबीबाइट,एक्सबीबाइट्स,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "फैदम,फैदम्स,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "फुट,फीट,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "फ़ुट-पाउंड,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,फुट प्रति सेकंड,feetps"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "गैलन,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "गिबिबिट,गिबिबिट्स,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "गिबिबाइट,गिबिबाइट्स,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "गीगाबिट,गीगाबिट्स,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "गीगाबाइट,गीगाबाइट्स,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "गीगाहर्ट्ज़,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "ग्रेडियन,ग्रेडियन्स,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "ग्राम,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "हेक्टेयर,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "हर्ट्ज,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "घंटा,घंटे"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "इंच,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,केल्विन"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "किबिबिट,किबिबिट्स,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "किबिबाइट,किबिबाइट्स,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "किलोबिट,किलोबिट्स,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "किलोबाइट,किलोबाइट्स,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "किलोग्राम,kg,kgs"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "किलोमीटर,किलोमीटर,km,kms"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "किलोमीटर प्रति घंटा,kmph,kmh,kph"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,knot,knots"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,किलोवाटऑवर"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "प्रकाशवर्ष,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "लीटर,लीटर्स,L"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "मेबिबिट,मेबिबिट्स,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "मेबिबाइट,मेबीबाइट्स,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "मेगाबिट,मेगाबिट्स,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "मेगाबाइट,मेगाबाइट्स,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "मेगाहर्ट्ज़,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "मीटर,मीटर्स,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "मीटर प्रति सेकंड,mps"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "माइक्रोमीटर,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "माइक्रोसेंकेंड,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "मील,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "milesph,मील प्रति घंटा,mi/h,miph,mph"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "मिलीलीटर,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "मिलीमीटर,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "मिलीसेंकेंड,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "मिनट,मिनटों"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "महीना,महीने"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "नैनोमीटर,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "निबल,निबल्स"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "औंस,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "पारसेक,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "पेबिबिट,पेबिबिट्स,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "पेबिबाइट,पेबिबाइट्स,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "पेटाबिट,पेटाबिट्स,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "पेटाबाइट,पेटाबाइट्स,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "पिंट,पिंट्स,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "बिंदु,pt,बिंदु,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "पाउंड,lb"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "क्वार्ट,क्वार्ट्स,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "रेडियन,रेडियंस,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "सेकंड,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "स्टोन,st"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "टेबिबिट,टेबिबिट्स,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "टेबीबाइट,टेबीबाइट्स,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "टेराबिट,टेराबिट्स,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "टेराबाइट,टेराबाइट्स,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "टेराहर्ट्ज़,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "टन"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "हफ्ता,हफ्ते"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "गज,गज,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "वर्ष,वर्षों"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "योबिबिट,योबिबिट्स,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "योबिबाइट,योबिबाइट्स,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "योट्टाबिट,योट्टाबिट्स,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "योट्टाबाइट,योट्टाबाइट्स,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "ज़ेबीबिट,ज़ेबिबिट्स,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "ज़ेबीबाइट,ज़ेबीबाइट्स,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "ज़ेटाबिट,ज़ेटाबिट्स,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "ज़ेटाबाइट,ज़ेटाबाइट्स,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट"
+
+msgid "translator-credits"
+msgstr ""
+"राजेश रंजन,\n"
+"Scrambled777"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "अंकगणित, वैज्ञानिक या वित्तीय गणना करें"
+
+msgid "Basic"
+msgstr "बुनियादी"
+
+msgid "Advanced"
+msgstr "उन्नत"
+
+msgid "Financial"
+msgstr "वित्तीय"
+
+msgid "Keyboard"
+msgstr "कीबोर्ड"
+
+msgid "Conversion"
+msgstr ""
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr ""
+
+msgid "Solve given equation"
+msgstr "दिए गए समीकरण सुलझाओ"
+
+msgid "Start with given equation"
+msgstr "दिए गए समीकरण के साथ प्रारंभ करें"
+
+msgid "Show release version"
+msgstr "रिलीज़ संस्करण दिखायें"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr ""
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-bit"
+msgstr[1] "%d-bit"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "सभी बंद करें?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "क्या आप वाकई सभी खुली हुई खिड़की बंद करना चाहते हैं?"
+
+msgid "Close _All"
+msgstr "सभी बंद करें (_A)"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Can not use defined variable or constant names"
+msgstr ""
+
+msgid "Can not use built-in function or operator names"
+msgstr ""
+
+msgid "Function name can not start with a digit"
+msgstr ""
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr ""
+
+msgid "Can not use defined function or operator names"
+msgstr ""
+
+msgid "Can not use built-in variable or constant names"
+msgstr ""
+
+msgid "Variable name can not start with a digit"
+msgstr ""
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr ""
+
+msgid "Defined Functions"
+msgstr "परिभाषित प्रकार्य"
+
+msgid "Built-in Keywords"
+msgstr ""
+
+msgid "Defined Variables"
+msgstr "परिभाषित चर"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "गणना;अंकगणित;वैज्ञानिक;वित्तीय;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "कैलकुलेटर एक ऐसा अनुप्रयोग है जो गणितीय समीकरणों को हल करता है। हालाँकि यह पहली नज़र में केवल बुनियादी अंकगणितीय ऑपरेशनों वाला एक साधारण कैलकुलेटर प्रतीत होता है, लेकिन आप उन्नत, वित्तीय या प्रोग्रामिंग मोड में स्विच करके आश्चर्यजनक क्षमताओं का एक सेट पा सकते हैं।"
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr ""
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "वित्तीय मोड कई गणनाओं का समर्थन करता है, जिसमें आवधिक ब्याज दर, वर्तमान और भावी मूल्य, दोहरी गिरावट और सीधी रेखा मूल्यह्रास, और कई अन्य शामिल हैं।"
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr ""
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr ""
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Accuracy value"
+msgstr "शुद्धता मान"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "सांख्यिक बिंदु के बाद दिखाए गए अंको की संख्या"
+
+msgid "Word size"
+msgstr "शब्द आकार"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "बिटवाइज संक्रिया में प्रयुक्त शब्द का आकार"
+
+msgid "Numeric base"
+msgstr ""
+
+msgid "The numeric base"
+msgstr "सांख्यिक बेस"
+
+msgid "Group digits"
+msgstr ""
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr ""
+
+msgid "Show trailing zeroes"
+msgstr ""
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "बताता है कि कोई पश्चगामी शून्य जिसके बाद संख्या बिंदु को प्रदर्शन मान में दिखाया जाना चाहिए।"
+
+msgid "Number format"
+msgstr "संख्या प्रारूप"
+
+msgid "The format to display numbers in"
+msgstr "प्रारूप जिसमें संख्या को दिखाना है"
+
+msgid "Angle units"
+msgstr "कोण इकाई"
+
+msgid "The angle units to use"
+msgstr "उपयोग के लिए कोण इकाई"
+
+msgid "Enabled completions"
+msgstr ""
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr ""
+
+msgid "Button mode"
+msgstr "बटन विधि"
+
+msgid "The button mode"
+msgstr "बटन विधि"
+
+msgid "Unit category"
+msgstr ""
+
+msgid "Currently selected unit category in the converter"
+msgstr ""
+
+msgid "Source units"
+msgstr "स्रोत इकाई"
+
+msgid "Currently selected source units in the converter"
+msgstr ""
+
+msgid "Target units"
+msgstr "लक्ष्य इकाई"
+
+msgid "Currently selected target units in the converter"
+msgstr ""
+
+msgid "Internal precision"
+msgstr "आंतरिक परिशुद्धता"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "MPFR लाइब्रेरी के साथ उपयोग की जाने वाली आंतरिक परिशुद्धता"
+
+msgid "Window maximized"
+msgstr "खिड़की अधिकतमीकृत"
+
+msgid "Whether the last closed window was maximized."
+msgstr "क्या अंतिम बंद खिड़की को अधिकतम किया गया था।"
+
+msgid "Window size"
+msgstr "खिड़की का आकार"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "अंतिम बंद खिड़की का खिड़की आकार (चौड़ाई और ऊंचाई)।"

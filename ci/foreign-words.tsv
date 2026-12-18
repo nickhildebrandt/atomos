@@ -8,6 +8,10 @@
 # which fails an identifier with such a word that no entry covers, and an
 # entry that covers nothing, so that the list only shrinks.
 Err	std's Result::Err
+Center	GTK's GtkAlign and GtkJustification, whose members gtk-rs names Center
+Initializing	gtk-rs's subclass::InitializingObject, which a template's class_init hands every widget type
+maximized	GTK's GtkWindow property maximized (is_maximized, set_maximized), whose state upstream's settings key window-maximized keeps
+color_scheme	libadwaita's adw::ColorScheme and its StyleManager's color-scheme property
 path_buf	std's PathBuf and Path::to_path_buf
 buf_read	std::io::BufRead
 buf_reader	std::io::BufReader

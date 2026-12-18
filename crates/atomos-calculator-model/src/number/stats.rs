@@ -1,0 +1,378 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The functions of several numbers and the integer functions of
+//! lib/number.vala: sums and statistics, the greatest common divisor and
+//! least common multiple, combinations, permutations, modular
+//! exponentiation, the signum and the Kronecker delta.
+//!
+//! Combinations, permutations and modular exponentiation of integers are
+//! computed exactly with GMP's integers (the porting specification, 13 #13
+//! and #14): upstream multiplied 64-bit integers that wrapped above 2^63,
+//! and its modular exponentiation took a negative exponent through a
+//! fractional reciprocal. A combination or permutation too large to be held
+//! exactly is taken through the logarithm of the gamma function, at the
+//! precision.
+
+use std::cmp::Ordering;
+
+use rug::{Float, Integer, Rational};
+
+use crate::budget::{Budget, exhausted};
+use crate::error::Error;
+use crate::number::{EXACT_BITS, Number};
+use crate::text;
+
+impl Number {
+    /// `sgn x`: -1, 0 or 1 for a real, `x / |x|` for a complex number.
+    #[must_use]
+    pub fn signum(&self) -> Self {
+        if self.is_complex() {
+            return self.quotient(&self.absolute());
+        }
+        let sign = match self.real().cmp0() {
+            Some(Ordering::Less) => -1,
+            Some(Ordering::Greater) => 1,
+            _ => 0,
+        };
+        Self::integer(self.precision(), sign)
+    }
+
+    /// One where both are equal, else zero (`cmp`).
+    #[must_use]
+    pub fn kronecker_delta(&self, other: &Self) -> Self {
+        Self::integer(self.precision(), i64::from(self.equals(other)))
+    }
+
+    /// The checks of `ncr` and `npr`: both natural, `n` not less than `r`.
+    fn combinatorial_operands(
+        &self,
+        chosen: &Self,
+        natural: text::Message,
+        order: text::Message,
+        budget: &mut Budget,
+    ) -> Result<(), Error> {
+        budget.charge(1)?;
+        if !self.is_natural() || !chosen.is_natural() {
+            return Err(Error::mathematical(natural));
+        }
+        self.check_integer_bits(budget)?;
+        if self.compare(chosen) == Ordering::Less {
+            return Err(Error::mathematical(order));
+        }
+        // Upstream bounds both operands; `r` is not above `n` here, so the
+        // bound of `n` bounds both.
+        let limit = budget.limits().permutation;
+        if limit > 0 && self.compare(&Self::unsigned(self.precision(), limit)) == Ordering::Greater
+        {
+            return Err(exhausted(text::PERMUTATION_TOO_LARGE));
+        }
+        Ok(())
+    }
+
+    /// The operands as integers, and whether a result of `chosen` factors
+    /// of `total`'s size stays within [`EXACT_BITS`].
+    fn combinatorial_integers(&self, chosen: &Self) -> (Integer, Integer, bool) {
+        let total = self.to_big_integer();
+        let taken = chosen.to_big_integer();
+        let size =
+            u64::from(total.significant_bits()).saturating_mul(taken.to_u64().unwrap_or(u64::MAX));
+        (total, taken, size <= u64::from(EXACT_BITS))
+    }
+
+    /// `ln \u{393}(x + 1)` of an integer, at the precision.
+    fn log_factorial(precision: u32, integer: &Integer) -> Float {
+        Float::with_val(precision, Float::with_val(precision, integer) + 1u32)
+            .ln_abs_gamma()
+            .0
+    }
+
+    /// `nCr`, the number of ways to choose `r` of `n`.
+    ///
+    /// # Errors
+    ///
+    /// An operand is no natural number or `n` is less than `r`; an operand
+    /// beyond the budget; a result beyond the exponent range.
+    pub fn combination(&self, chosen: &Self, budget: &mut Budget) -> Result<Self, Error> {
+        self.combinatorial_operands(
+            chosen,
+            text::COMBINATION_NATURAL,
+            text::COMBINATION_ORDER,
+            budget,
+        )?;
+        let precision = self.precision();
+        let (total, taken, exact) = self.combinatorial_integers(chosen);
+        let smaller = taken.clone().min(Integer::from(&total - &taken));
+        if exact && let Some(small) = smaller.to_u32() {
+            return Ok(Self::of_rational(
+                precision,
+                Rational::from(total.binomial(small)),
+            ));
+        }
+        let logarithm = Self::log_factorial(precision, &total)
+            - Self::log_factorial(precision, &taken)
+            - Self::log_factorial(precision, &Integer::from(&total - &taken));
+        Self::of_real(logarithm.exp().round()).checked()
+    }
+
+    /// `nPr`, the number of ordered choices of `r` of `n`.
+    ///
+    /// # Errors
+    ///
+    /// An operand is no natural number or `n` is less than `r`; an operand
+    /// beyond the budget; a result beyond the exponent range.
+    pub fn permutation(&self, chosen: &Self, budget: &mut Budget) -> Result<Self, Error> {
+        self.combinatorial_operands(
+            chosen,
+            text::PERMUTATION_NATURAL,
+            text::PERMUTATION_ORDER,
+            budget,
+        )?;
+        let precision = self.precision();
+        let (total, taken, exact) = self.combinatorial_integers(chosen);
+        if exact && let Some(small) = taken.to_u32() {
+            let ways = total.binomial(small) * Integer::from(Integer::factorial(small));
+            return Ok(Self::of_rational(precision, Rational::from(ways)));
+        }
+        let logarithm = Self::log_factorial(precision, &total)
+            - Self::log_factorial(precision, &Integer::from(&total - &taken));
+        Self::of_real(logarithm.exp().round()).checked()
+    }
+
+    /// `x^e mod m`: for integers exact, a negative exponent through the
+    /// base's inverse modulo `m`; for others upstream's square-and-multiply
+    /// of floored modulos. The result has the sign of `m`.
+    ///
+    /// # Errors
+    ///
+    /// The modulus is zero; a negative exponent of a base without inverse;
+    /// an exponent beyond the budget; the budget spent.
+    pub fn modular_exponentiation(
+        &self,
+        exponent: &Self,
+        modulus: &Self,
+        budget: &mut Budget,
+    ) -> Result<Self, Error> {
+        budget.charge(1)?;
+        let precision = self.precision();
+        let limit = budget.limits().modular_exponent;
+        if limit > 0
+            && exponent.is_integer()
+            && exponent
+                .absolute()
+                .compare(&Self::unsigned(precision, limit))
+                == Ordering::Greater
+        {
+            return Err(exhausted(text::MODULAR_EXPONENT_TOO_LARGE));
+        }
+        if modulus.is_zero() {
+            return Err(Error::mathematical(text::DIVISION_BY_ZERO));
+        }
+        for operand in [self, exponent, modulus] {
+            operand.check_integer_bits(budget)?;
+        }
+        if self.is_integer() && exponent.is_integer() && modulus.is_integer() {
+            let divisor = modulus.to_big_integer();
+            let residue = self
+                .to_big_integer()
+                .pow_mod(&exponent.to_big_integer(), &divisor)
+                .map_err(|_| Error::mathematical(text::MODULAR_INVERSE))?;
+            let floored = if divisor.cmp0() == Ordering::Less && residue.cmp0() == Ordering::Greater
+            {
+                residue + divisor
+            } else {
+                residue
+            };
+            return Ok(Self::of_rational(precision, Rational::from(floored)));
+        }
+        let mut base = if exponent.is_negative() {
+            self.reciprocal()
+        } else {
+            self.clone()
+        };
+        let mut remaining = exponent.absolute();
+        let mut result = Self::integer(precision, 1);
+        let two = Self::integer(precision, 2);
+        while !remaining.is_zero() {
+            budget.charge(1)?;
+            if !remaining.modulus(&two)?.is_zero() {
+                result = result.multiply(&base).modulus(modulus)?;
+            }
+            base = base.multiply(&base).modulus(modulus)?;
+            remaining = remaining.quotient_integer(2).floor_real();
+        }
+        result.modulus(modulus)
+    }
+
+    /// The operands' integers, each an integer, else the error.
+    fn integers(
+        arguments: &[Self],
+        message: text::Message,
+        budget: &mut Budget,
+    ) -> Result<Vec<Integer>, Error> {
+        budget.charge(1)?;
+        if arguments.iter().any(|argument| !argument.is_integer()) {
+            return Err(Error::mathematical(message));
+        }
+        for argument in arguments {
+            argument.check_integer_bits(budget)?;
+        }
+        Ok(arguments.iter().map(Self::to_big_integer).collect())
+    }
+
+    /// The greatest common divisor of the arguments, which are at least
+    /// one.
+    ///
+    /// # Errors
+    ///
+    /// An argument is no integer; the budget spent.
+    pub fn greatest_common_divisor(arguments: &[Self], budget: &mut Budget) -> Result<Self, Error> {
+        let integers = Self::integers(arguments, text::GCD_INTEGER, budget)?;
+        let divisor = integers
+            .into_iter()
+            .fold(Integer::new(), |divisor, integer| divisor.gcd(&integer));
+        Ok(Self::of_rational(
+            first_precision(arguments),
+            Rational::from(divisor),
+        ))
+    }
+
+    /// The least common multiple of the arguments, which are at least one;
+    /// zero where one is zero.
+    ///
+    /// # Errors
+    ///
+    /// An argument is no integer; the budget spent.
+    pub fn least_common_multiple(arguments: &[Self], budget: &mut Budget) -> Result<Self, Error> {
+        let integers = Self::integers(arguments, text::LCM_INTEGER, budget)?;
+        let mut integers = integers.into_iter();
+        let first = integers.next().unwrap_or_default().abs();
+        let multiple = integers.fold(first, |multiple, integer| multiple.lcm(&integer));
+        Ok(Self::of_rational(
+            first_precision(arguments),
+            Rational::from(multiple),
+        ))
+    }
+
+    /// The sum of the arguments.
+    #[must_use]
+    pub fn sum(arguments: &[Self]) -> Self {
+        let zero = Self::integer(first_precision(arguments), 0);
+        arguments
+            .iter()
+            .fold(zero, |sum, argument| sum.add(argument))
+    }
+
+    /// The sum of the arguments' squares.
+    ///
+    /// # Errors
+    ///
+    /// The budget is spent.
+    pub fn sum_of_squares(arguments: &[Self], budget: &mut Budget) -> Result<Self, Error> {
+        let mut sum = Self::integer(first_precision(arguments), 0);
+        for argument in arguments {
+            sum = sum.add(&argument.square(budget)?);
+        }
+        Ok(sum)
+    }
+
+    /// `x^2`, which no number can fail but the budget.
+    fn square(&self, budget: &mut Budget) -> Result<Self, Error> {
+        self.power_integer(2, budget)
+    }
+
+    /// The arithmetic mean of the arguments, which are at least one.
+    #[must_use]
+    pub fn average(arguments: &[Self]) -> Self {
+        Self::sum(arguments).quotient_integer(count(arguments))
+    }
+
+    /// Whether every argument is real, else the error.
+    fn reals(arguments: &[Self], message: text::Message) -> Result<(), Error> {
+        if arguments.iter().any(Self::is_complex) {
+            return Err(Error::mathematical(message));
+        }
+        Ok(())
+    }
+
+    /// The median of the arguments, which are at least one: the middle
+    /// one, or the mean of the middle two.
+    ///
+    /// # Errors
+    ///
+    /// An argument is complex.
+    pub fn median(arguments: &[Self]) -> Result<Self, Error> {
+        Self::reals(arguments, text::MEDIAN_REAL)?;
+        let mut sorted = arguments.to_vec();
+        sorted.sort_by(Self::compare);
+        let middle = sorted.len() / 2;
+        if sorted.len() % 2 == 1 {
+            return Ok(sorted.swap_remove(middle));
+        }
+        Ok(sorted[middle].add(&sorted[middle - 1]).quotient_integer(2))
+    }
+
+    /// The least of the arguments, which are at least one.
+    ///
+    /// # Errors
+    ///
+    /// An argument is complex.
+    pub fn minimum(arguments: &[Self]) -> Result<Self, Error> {
+        Self::reals(arguments, text::MINIMUM_REAL)?;
+        Ok(extreme(arguments, Ordering::Less))
+    }
+
+    /// The greatest of the arguments, which are at least one.
+    ///
+    /// # Errors
+    ///
+    /// An argument is complex.
+    pub fn maximum(arguments: &[Self]) -> Result<Self, Error> {
+        Self::reals(arguments, text::MAXIMUM_REAL)?;
+        Ok(extreme(arguments, Ordering::Greater))
+    }
+
+    /// The variance of the arguments: of a sample, divided by one less than
+    /// their count, else by their count.
+    ///
+    /// # Errors
+    ///
+    /// The variance of a sample of one divides by zero; the budget is spent.
+    pub fn variance(arguments: &[Self], sample: bool, budget: &mut Budget) -> Result<Self, Error> {
+        let mean = Self::average(arguments);
+        let mut sum = Self::integer(first_precision(arguments), 0);
+        for argument in arguments {
+            sum = sum.add(&argument.subtract(&mean).absolute().square(budget)?);
+        }
+        let divisor = if sample {
+            count(arguments) - 1
+        } else {
+            count(arguments)
+        };
+        sum.divide_integer(divisor)
+    }
+}
+
+/// The argument that compares as `wanted` against every other, the first
+/// of equals.
+fn extreme(arguments: &[Number], wanted: Ordering) -> Number {
+    let mut chosen = &arguments[0];
+    for argument in arguments {
+        if argument.compare(chosen) == wanted {
+            chosen = argument;
+        }
+    }
+    chosen.clone()
+}
+
+/// The arguments' count, as the divisor of a mean.
+fn count(arguments: &[Number]) -> i64 {
+    i64::try_from(arguments.len()).unwrap_or(i64::MAX)
+}
+
+/// The precision of the first argument, or the program's default where
+/// there is none.
+fn first_precision(arguments: &[Number]) -> u32 {
+    arguments
+        .first()
+        .map_or(crate::number::DEFAULT_PRECISION, Number::precision)
+}

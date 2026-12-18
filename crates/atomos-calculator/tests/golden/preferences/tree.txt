@@ -1,0 +1,120 @@
+Dialog AtomosCalculatorPreferences [named]
+  Generic AdwBreakpointBin
+    Generic AdwBottomSheet
+      Generic AdwBin
+      Generic AdwGizmo
+      Generic AdwGizmo
+        Group GtkStack
+          TabPanel GtkStackPage
+            Generic AdwGizmo
+              Generic AdwBreakpointBin
+                Group AdwToastOverlay
+                  Group AdwNavigationView
+                    Group AdwNavigationPage [named]
+                      Generic AdwBreakpointBin
+                        Group AdwToolbarView
+                          Group GtkStack
+                            TabPanel GtkStackPage
+                              Group AdwToolbarView
+                                Group AdwViewStack
+                                  TabPanel AdwViewStackPage [named]
+                                    Group AdwPreferencesPage [described]
+                                      Generic GtkScrolledWindow
+                                        Generic GtkViewport
+                                          Group AdwClamp
+                                            Generic GtkBox
+                                              Group AdwPreferencesGroup
+                                                Generic GtkBox
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "General" [named]
+                                                  Generic GtkBox
+                                                    List GtkListBox [named] [described]
+                                                      Presentation AdwSpinRow "9" [named] [described]
+                                                        Generic GtkBox
+                                                          Generic GtkBox
+                                                            Label GtkLabel "Number of _Decimals" [named]
+                                                          Generic GtkBox
+                                                            SpinButton GtkSpinButton "9" [named] [described]
+                                                              None GtkText "9"
+                                                              None GtkButton
+                                                                Presentation GtkImage
+                                                              None GtkButton
+                                                                Presentation GtkImage
+                                                      Switch AdwSwitchRow [named] [described]
+                                                        Generic GtkBox
+                                                          Generic GtkBox
+                                                            Label GtkLabel "Trailing _Zeroes" [named]
+                                                          Generic GtkBox
+                                                            Switch GtkSwitch [named] [described]
+                                                              None GtkImage
+                                                              None GtkImage
+                                                              None GtkGizmo
+                                                      Switch AdwSwitchRow [named] [described]
+                                                        Generic GtkBox
+                                                          Generic GtkBox
+                                                            Label GtkLabel "_Group Digits" [named]
+                                                          Generic GtkBox
+                                                            Switch GtkSwitch [named] [described]
+                                                              None GtkImage
+                                                              None GtkImage
+                                                              None GtkGizmo
+                                                      ComboBox AdwComboRow [named] [described]
+                                                        Generic GtkBox
+                                                          Generic GtkBox
+                                                            Label GtkLabel "_Angle Units" [named]
+                                                          Generic GtkBox
+                                                            List GtkListView
+                                                              ListItem GtkListItemWidget
+                                                                Generic GtkBox
+                                                                  Label GtkLabel "Degrees" [named]
+                                                            Generic GtkBox
+                                                              Presentation GtkImage
+                                                      ComboBox AdwComboRow [named] [described]
+                                                        Generic GtkBox
+                                                          Generic GtkBox
+                                                            Label GtkLabel "_Word Size" [named]
+                                                          Generic GtkBox
+                                                            List GtkListView
+                                                              ListItem GtkListItemWidget
+                                                                Generic GtkBox
+                                                                  Label GtkLabel "64-bit" [named]
+                                                            Generic GtkBox
+                                                              Presentation GtkImage
+                                Group GtkRevealer
+                                  Generic GtkWindowHandle
+                                    Generic GtkBox
+                                Group GtkRevealer
+                                  Generic GtkWindowHandle
+                                    Generic GtkBox
+                                      Generic AdwViewSwitcherBar
+                                        Generic GtkActionBar
+                                          Group GtkRevealer
+                            TabPanel GtkStackPage
+                          Group GtkRevealer
+                            Generic GtkWindowHandle
+                              Generic GtkBox
+                                Group AdwHeaderBar
+                                  Generic GtkWindowHandle
+                                    Generic GtkCenterBox
+                                      Generic AdwGizmo
+                                      Generic AdwBin
+                                        Group GtkStack
+                                          TabPanel GtkStackPage
+                                            Group GtkStack
+                                              TabPanel GtkStackPage
+                                              TabPanel GtkStackPage
+                                                Generic AdwWindowTitle
+                                                  Generic GtkBox
+                                                    Label GtkLabel "Preferences" [named]
+                                          TabPanel GtkStackPage
+                                      Generic AdwGizmo
+                                        Generic GtkBox
+                                          Group AdwSheetControls
+                                            Button GtkButton [named] [described]
+                                              Presentation GtkImage
+                          Group GtkRevealer
+                            Generic GtkWindowHandle
+                              Generic GtkBox
+          TabPanel GtkStackPage
+        Generic AdwGizmo

@@ -368,6 +368,19 @@ stage_commit() {
 # is read as it ships rather than transliterated. Adding a path here is a
 # visible diff.
 LANGUAGE_ALLOWLIST=("crates/atomos-config/data/iso3166.tab")
+# A message catalogue is a translation by definition: atomos Desktop ships
+# every language (docs/desktop/rules.md section 9, decision 0105), so a
+# catalogue -- a desktop crate's po/<language>.po, or a test's catalogue
+# fixture -- is the one kind of file whose text is not English. The patterns
+# name the place and the extension, nothing wider.
+LANGUAGE_PATTERNS=("crates/atomos-*/po/*.po" "crates/atomos-*/tests/fixtures/translation/*.po"
+                   # The authors of what a desktop crate ports, by their names
+                   # as they spell them (§11, decision 0103).
+                   "crates/atomos-*/ATTRIBUTION.md")
+# Letters that are symbols, not words: the constants pi and tau, and the
+# prefix micro (Greek mu and the micro sign), as a calculator's keys, units
+# and expressions write them. Spelled as escapes, so this file stays ASCII.
+LANGUAGE_SYMBOLS='\x{3C0}\x{3C4}\x{3BC}\x{B5}'
 
 check_language() {
     # §1: English throughout. Non-ASCII *letters* are the signal; typographic
@@ -379,6 +392,8 @@ check_language() {
         local allowed entry
         allowed=0
         for entry in "${LANGUAGE_ALLOWLIST[@]}"; do [ "$relpath" = "$entry" ] && allowed=1; done
+        # shellcheck disable=SC2053 # the right side is a pattern on purpose
+        for entry in "${LANGUAGE_PATTERNS[@]}"; do [[ "$relpath" == $entry ]] && allowed=1; done
         [ "$allowed" -eq 1 ] && continue
         # -I: a binary file -- a fuzz corpus entry, a compressed layer -- is
         # not a text in any language.
@@ -394,7 +409,7 @@ check_language() {
             while IFS= read -r hit; do note "${hit%%:*}"; done <<<"$unseen"
             action "remove it; if it was meant, write what it means in words"
         fi
-        local hits; hits="$(grep -nIP '(?=[^\x00-\x7F])\p{L}' "$file" 2>/dev/null | head -3)"
+        local hits; hits="$(grep -nIP "(?=[^\\x00-\\x7F])(?![$LANGUAGE_SYMBOLS])\\p{L}" "$file" 2>/dev/null | head -3)"
         [ -z "$hits" ] && continue
         fail "$relpath contains non-ASCII letters (§1: English throughout, no exempt path)"
         while IFS= read -r hit; do note "$hit"; done <<<"$hits"
@@ -457,23 +472,58 @@ check_toolchain() {
     done < <(rust_sources)
 }
 
+# The crates of the atomos Desktop that port GNOME (§11, decision 0103):
+# licensed GPL-3.0-or-later from their first commit, as their manifests say.
+# One list, so that adding one is a visible diff here; the deps stage holds
+# it to the manifests and to what links them (ci/licence-boundary.py).
+GPL_CRATES=(atomos-calculator atomos-calculator-model)
+
+# The crates of the atomos Desktop (§14, decision 0103): the GPL ones and
+# atomos's own Apache-2.0 kit and harness. Their programs run on
+# GLib's main loop, and theirs alone may be async on it.
+DESKTOP_CRATES=(atomos-desktop-kit atomos-desktop-testkit "${GPL_CRATES[@]}")
+
+# The licence a source file carries (§11): GPL-3.0-or-later in a crate of
+# GPL_CRATES, and in the fuzz target that feeds one; Apache-2.0 everywhere
+# else.
+licence_of() {
+    local relpath="${1#"$REPO_ROOT"/}" crate
+    for crate in "${GPL_CRATES[@]}"; do
+        case "$relpath" in crates/"$crate"/*) printf 'GPL-3.0-or-later'; return ;; esac
+    done
+    case "$relpath" in
+        fuzz/targets/*)
+            if grep -qE "(^|[^a-z_])($(printf '%s|' "${GPL_CRATES[@]//-/_}" | sed 's/|$//'))::" "$1"; then
+                printf 'GPL-3.0-or-later'; return
+            fi ;;
+    esac
+    printf 'Apache-2.0'
+}
+
 check_license_headers() {
     # §11: every source file carries the licence notice -- the scripts and the
-    # hooks as well as the Rust, in each one's comment syntax.
+    # hooks as well as the Rust, in each one's comment syntax -- and the
+    # notice is its crate's licence: GPL-3.0-or-later where it ports GNOME
+    # (decision 0103), Apache-2.0 everywhere else.
     local carried=0
     while IFS= read -r file; do
-        local opening; opening="$(head -5 "$file")"
-        if grep -q 'SPDX-License-Identifier: Apache-2.0' <<<"$opening"; then
+        local opening licence; opening="$(head -5 "$file")"
+        licence="$(licence_of "$file")"
+        if grep -qx "\(//\|#\) SPDX-License-Identifier: $licence" <<<"$opening"; then
             carried=$((carried + 1))
             continue
         fi
-        fail "$(rel "$file") is missing the SPDX licence header (§11)"
+        if grep -q 'SPDX-License-Identifier:' <<<"$opening"; then
+            fail "$(rel "$file") carries another licence than its crate's, $licence (§11, decision 0103)"
+        else
+            fail "$(rel "$file") is missing the SPDX licence header (§11)"
+        fi
         case "$file" in
-            *.rs) action "add: // SPDX-License-Identifier: Apache-2.0" ;;
-            *) action "add, below the #! line: # SPDX-License-Identifier: Apache-2.0" ;;
+            *.rs) action "add: // SPDX-License-Identifier: $licence" ;;
+            *) action "add, below the #! line: # SPDX-License-Identifier: $licence" ;;
         esac
     done < <(rust_sources; tracked_files '*.sh' '.githooks/*')
-    note "$carried sources and scripts carry the licence notice"
+    note "$carried sources and scripts carry their licence notice, GPL-3.0-or-later in ${#GPL_CRATES[@]} crate(s) of the atomos Desktop"
 }
 
 check_anyhow() {
@@ -497,11 +547,17 @@ check_anyhow() {
 
 check_no_async() {
     # §14: synchronous with threads; async is confined to atomos-oci and does
-    # not cross that crate boundary.
+    # not cross that crate boundary -- and to the atomos Desktop's crates,
+    # whose futures run on GLib's own main loop, the one a GTK program is
+    # (decision 0103): no executor of their own, and no runtime crate below.
     local async_crate="crates/atomos-oci"
     while IFS= read -r file; do
-        local relpath; relpath="$(rel "$file")"
+        local relpath desktop=0 crate; relpath="$(rel "$file")"
         case "$relpath" in "$async_crate"/*) continue ;; esac
+        for crate in "${DESKTOP_CRATES[@]}"; do
+            case "$relpath" in crates/"$crate"/*) desktop=1 ;; esac
+        done
+        [ "$desktop" -eq 1 ] && continue
         if grep -qE '(^|[^[:alnum:]_])async[[:space:]]+(fn|move|\{)' "$file"; then
             fail "$relpath declares async (§14 keeps the engine tree synchronous)"
             action "the engine waits on processes, not on sockets; use threads"
@@ -525,7 +581,7 @@ check_no_async() {
         action "keep the runtime inside; expose blocking functions"
     fi
 
-    note "the tree outside atomos-oci is synchronous"
+    note "the tree outside atomos-oci and the desktop's crates is synchronous; no crate pulls in a runtime"
 }
 
 check_allow_comments() {
@@ -562,9 +618,12 @@ check_dependency_direction() {
     # §5: the direction between the thirty-five crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     #
-    # atomos-testkit is on no line's right-hand side: the harness is only ever
-    # a development dependency (§5d rule 3), and what the product needs from
-    # it is the product's -- atomos-qemu's, which the harness uses.
+    # atomos-testkit is on the right-hand side of one line, the other
+    # harness's: the harness is only ever a development dependency (§5d rule
+    # 3), and what the product needs from it is the product's -- atomos-qemu's,
+    # which the harness uses. atomos-desktop-testkit is a harness too, and
+    # waits by atomos-testkit's timeouts (§5d rule 35); a harness may be
+    # built on the harness.
     local crates_seen=0 edges_seen=0 build_only="atomos-epoch atomos-revision"
     local allowed_table=(
         # atomos-vault is on this line because the vault is *edited* through
@@ -768,6 +827,21 @@ check_dependency_direction() {
         # says an OpenSSL error in (§5d rule 39) -- atomos-init stays free
         # of OpenSSL.
         "atomos-cryptography: atomos-journal"
+        # The atomos Desktop (decision 0103): a family nothing else of atomos
+        # depends on. GNU gettext's catalogues, a file format both a test and
+        # the build write: a leaf. The kit every app is built on: the identity
+        # its about dialog shows and an error said whole (§5d rule 39). An
+        # app's model depends on no GTK and nothing of this project but the
+        # catalogues' leaf, whose printf filler is the desktop's one (rules
+        # R9.2); its program on its model, the kit and the same leaves. The harness,
+        # atomos-desktop-testkit, is on no line's right-hand side: it is only
+        # ever a development dependency (§5d rule 3); it is built on the
+        # harness of atomos-testkit, whose timeouts it waits by.
+        "atomos-gettext:"
+        "atomos-desktop-kit: atomos-journal atomos-version"
+        "atomos-desktop-testkit: atomos-gettext atomos-testkit"
+        "atomos-calculator-model: atomos-gettext"
+        "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -1553,6 +1627,17 @@ check_no_external_commands() {
     # file's code outside its tests is refused as anywhere else. A build
     # never does. One path and three programs, so widening either is a
     # visible diff here.
+    # The atomos Desktop's harness, for the reason the QEMU driver is
+    # excepted: in no image and linked into no product binary, only ever a
+    # development dependency (§5d rule 3). It starts the headless compositor
+    # and the bus a test of a window draws and registers on, and the test
+    # binary again with the environment written whole (decision 0104) --
+    # each under setpriv, so that none outlives a killed harness, by the one
+    # function of the one file that builds that command. One path and one
+    # program.
+    local desktop_display_path="crates/atomos-desktop-testkit/src/display.rs"
+    local desktop_programs='Command::new\(SETPRIV\)'
+
     local testing_path="crates/atomos-cli/src/testing/qemu.rs"
     local testing_programs='Command::new\((QEMU|SWTPM|SWTPM_SETUP)\)'
 
@@ -1577,6 +1662,9 @@ check_no_external_commands() {
             # nothing else there.
             if [ "$relpath" = "$testing_path" ]; then
                 printf '%s' "$text" | grep -qE "$testing_programs" && continue
+            fi
+            if [ "$relpath" = "$desktop_display_path" ]; then
+                printf '%s' "$text" | grep -qE "$desktop_programs" && continue
             fi
             fail "$relpath:$line invokes an external command (§3)"
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
@@ -2409,7 +2497,10 @@ check_test_gates() {
     # once per file -- #![cfg(feature = "...")] before the file's first item,
     # or required-features for a harness = false target -- so a cfg(feature
     # anywhere else in a crate's tests/ fails. Comments are blanked first, so
-    # that an #[ignore] a comment speaks of is not one.
+    # that an #[ignore] a comment speaks of is not one. A test of a harness =
+    # false target of the atomos Desktop is ignored the same way, by
+    # `Test::ignored("<name>", "<reason>", ...)` (decision 0104): its name
+    # and reason are read from the call, held to the same two forms.
     have_python "the tests' gates" || return
     local listed="$REPO_ROOT/ci/ignore-reasons.tsv"
     local -A excepted=()
@@ -2433,6 +2524,7 @@ root, paths = sys.argv[1], sys.argv[2:]
 token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
                    r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
 ignore = re.compile(r"#\s*\[\s*ignore\s*(?:=\s*\"((?:[^\"\\]|\\.)*)\"\s*)?\]")
+harnessed = re.compile(r"\bTest::ignored\(\s*\"(\w+)\"\s*,\s*\"((?:[^\"\\]|\\.)*)\"")
 function = re.compile(r"\s*(?:#\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*(?:pub(?:\s*\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)")
 forms = [re.compile(r"an oracle: needs \S.*, and the mechanism stage runs it"),
          re.compile(r"a measurement: run it with --ignored when \S.*")]
@@ -2451,17 +2543,23 @@ ignored = 0
 for path in paths:
     where = os.path.relpath(path, root)
     code = uncommented(open(path, encoding="utf-8").read())
+    found = []
     for m in ignore.finditer(code):
-        ignored += 1
-        reason = m.group(1)
         follows = function.match(code, m.end())
-        name = follows.group(1) if follows else "?"
+        found.append((m.start(), m.group(1), follows.group(1) if follows else "?"))
+    # The literals are kept by uncommented(), so the call reads whole. A
+    # harnessed test is a target under tests/; the unit tests of the harness
+    # build Test values as data, which gate nothing.
+    if where.split(os.sep)[2:3] == ["tests"]:
+        found += [(m.start(), m.group(2), m.group(1)) for m in harnessed.finditer(code)]
+    for start, reason, name in sorted(found):
+        ignored += 1
         if reason is not None and any(form.fullmatch(reason) for form in forms):
             print(f"FORMED\t{where}\t{name}")
             if forms[0].fullmatch(reason):
                 print(f"ORACLE\t{where}\t{name}\t{where.split(os.sep)[1]}")
         else:
-            print(f"IGNORE\t{where}\t{name}\t{code.count(chr(10), 0, m.start()) + 1}\t{reason or str()}")
+            print(f"IGNORE\t{where}\t{name}\t{code.count(chr(10), 0, start) + 1}\t{reason or str()}")
     if where.split(os.sep)[2:3] != ["tests"]:
         continue
     if where.endswith("_oracle.rs"):
@@ -2651,7 +2749,8 @@ check_text_methods() {
     # Display, and the sentence it gives the log beside it `said()`. So an
     # `as_str(self)` or a `name(self)` that returns a `&'static str` fails --
     # it is `word` -- and so does a function called `shown`, `described` or
-    # `describe` that returns text: it is `said`, the value's Display, or a
+    # `describe` that returns text, or text where there is any: it is
+    # `said`, the value's Display, or a
     # name for what else it makes. Comments and literals are masked first.
     have_python "the text methods" || return
     local sources=() found
@@ -2663,7 +2762,7 @@ root, paths = sys.argv[1], sys.argv[2:]
 token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
                    r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
 word = re.compile(r"\bfn\s+(as_str|name)\s*\(\s*self\s*\)\s*->\s*&\s*\x27static\s+str\b")
-said = re.compile(r"\bfn\s+(shown|described|describe)\s*(?:<[^>]*>)?\s*\([^)]*\)\s*->\s*(?:String\b|&\s*(?:\x27\w+\s+)?str\b)")
+said = re.compile(r"\bfn\s+(shown|described|describe)\s*(?:<[^>]*>)?\s*\([^)]*\)\s*->\s*(?:Option\s*<\s*)?(?:String\b|&\s*(?:\x27\w+\s+)?str\b)")
 
 def masked(text):
     out, last = [], 0
@@ -4267,7 +4366,9 @@ check_one_way_of_speaking() {
     # rather than a person, and are the named exception; so is the one line
     # the inside of the build sandbox says to the build that started it, which
     # that build says as a warning.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress)/'
+    # And the atomos Desktop's one journal line (§5d rule 27): every app
+    # inside an image says it through the kit's `journal::say`, one file.
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress)/|^crates/atomos-desktop-kit/src/journal\.rs$'
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0
@@ -4610,6 +4711,28 @@ stage_unsafe() {
     else
         note "$unsafe_uses unsafe use(s), each in the allowlisted syscall module under a SAFETY comment"
     fi
+    check_gtk_macros
+}
+
+check_gtk_macros() {
+    # The desktop's rulebook R6.5 (desktop-quality US-16): gtk-rs's macros
+    # expand to unsafe blocks that #![forbid(unsafe_code)] lets through, as
+    # another crate's; only those ci/gtk-macros.tsv allows are written.
+    have_python "the gtk-rs macros" || return
+    local sources=() found status=0 line
+    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
+    found="$(python3 -I "$REPO_ROOT/ci/gtk-macros.py" "$REPO_ROOT" "${sources[@]}")" || status=$?
+    if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+        fail "the gtk-rs macros: ci/gtk-macros.py could not read what it checks (exit $status); its error is above"
+        return
+    fi
+    local where why
+    while IFS=$'\t' read -r line where why; do
+        case "$line" in
+            FAIL) fail "$where $why (rules R6.5)" ;;
+            NOTE) note "$where" ;;
+        esac
+    done <<<"$found"
 }
 
 # ---------------------------------------------------------------------------
@@ -4780,7 +4903,7 @@ start = text.index("\n## §5 ")
 section = text[start:text.index("\n## ", start + 1)]
 sentences = {}
 for line in section.splitlines():
-    row = re.fullmatch(r"\| `(atomos-[a-z]+)` \| (.*) \|", line)
+    row = re.fullmatch(r"\| `(atomos-[a-z]+(?:-[a-z]+)*)` \| (.*) \|", line)
     if row:
         sentences[row.group(1)] = row.group(2)
 
@@ -4893,8 +5016,14 @@ import copy, sys, tomllib
 with open(sys.argv[1], "rb") as file:
     config = tomllib.load(file)
 
+# The atomos Desktop's grant (decision 0103) is held by what Cargo resolved,
+# in check_licence_boundary, not by a fence: a GPL crate's dependents are
+# GPL crates, wherever they are.
+DESKTOP_GRANT = {"GPL-3.0-or-later", "LGPL-3.0-or-later", "LGPL-3.0-only", "CC-BY-SA-3.0"}
+
 def faults(config):
-    excepted = {entry["crate"] for entry in config.get("licenses", {}).get("exceptions", [])}
+    excepted = {entry["crate"] for entry in config.get("licenses", {}).get("exceptions", [])
+                if not set(entry.get("allow", [])) <= DESKTOP_GRANT}
     fenced = {entry["crate"]: entry.get("wrappers") for entry in config.get("bans", {}).get("deny", [])}
     for crate in sorted(excepted):
         if crate not in fenced or not fenced[crate]:
@@ -4906,7 +5035,8 @@ def faults(config):
 
 for fault in faults(config):
     print(f"FAIL\t{fault}")
-excepted = config.get("licenses", {}).get("exceptions", [])
+excepted = [entry for entry in config.get("licenses", {}).get("exceptions", [])
+            if not set(entry.get("allow", [])) <= DESKTOP_GRANT]
 if excepted:
     first = excepted[0]["crate"]
     unfenced = copy.deepcopy(config)
@@ -4958,11 +5088,64 @@ check_build_time_only() {
     note "gitoxide, sha1dc and zlib-rs are linked by atomos-revision alone, a build dependency"
 }
 
+# §11 and decision 0103: the atomos Desktop's crates that port GNOME are
+# GPL-3.0-or-later, and nothing of atomos's Apache-2.0 links them.
+# ci/licence-boundary.py holds it on what Cargo resolved for both workspaces
+# with every feature on -- each member's licence, each copyleft package
+# granted by deny.toml and no further, every edge of every kind into one,
+# and a GPL crate's attribution -- and asks itself its FIXED cases first.
+check_licence_boundary() {
+    have_python "the licence boundary" || return
+    local scratch said line wrong=0 status=0
+    scratch="$(mktemp -d)"
+    if ! (cd "$REPO_ROOT" && cargo metadata --format-version 1 --locked --offline --all-features >"$scratch/metadata.json" 2>"$scratch/error") \
+        || ! (cd "$REPO_ROOT/fuzz" && cargo metadata --format-version 1 --locked --offline --all-features >"$scratch/fuzz.json" 2>>"$scratch/error"); then
+        fail "the licence boundary: cargo metadata could not say what is resolved: $(head -c 400 "$scratch/error")"
+        rm -r -- "$scratch"
+        return
+    fi
+    said="$(python3 -I "$REPO_ROOT/ci/licence-boundary.py" "$REPO_ROOT" "$scratch/metadata.json" "$scratch/fuzz.json")" || status=$?
+    rm -r -- "$scratch"
+    # 1 is a finding, said in FAIL lines; anything else -- a traceback, a
+    # usage error -- is a script that could not read what it holds.
+    if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+        fail "the licence boundary: ci/licence-boundary.py could not read what it checks (exit $status); its error is above"
+        return
+    fi
+    while IFS= read -r line; do
+        case "$line" in
+            FAIL$'\t'*) fail "${line#FAIL$'\t'}"; wrong=1 ;;
+            NOTE$'\t'*) note "${line#NOTE$'\t'}" ;;
+        esac
+    done <<<"$said"
+    if [ "$status" -eq 1 ] && [ "$wrong" -eq 0 ]; then
+        fail "the licence boundary: ci/licence-boundary.py failed and said no finding"
+    fi
+    [ "$wrong" -eq 0 ] || action "license what ports GNOME GPL-3.0-or-later, grant its copyleft dependencies in deny.toml, and depend on it from GPL crates alone (decision 0103)"
+    local crate manifest listed
+    for crate in "${GPL_CRATES[@]}"; do
+        grep -qx 'license = "GPL-3.0-or-later"' "$REPO_ROOT/crates/$crate/Cargo.toml" 2>/dev/null && continue
+        fail "crates/$crate/Cargo.toml does not say license = \"GPL-3.0-or-later\", and run-all.sh's GPL_CRATES names it (decision 0103)"
+    done
+    # The other way: a member licensed GPL that GPL_CRATES does not name would
+    # escape the header check, which reads the list.
+    for manifest in "$REPO_ROOT"/crates/*/Cargo.toml; do
+        grep -qx 'license = "GPL-3.0-or-later"' "$manifest" || continue
+        crate="$(basename "$(dirname "$manifest")")" listed=0
+        for entry in "${GPL_CRATES[@]}"; do [ "$entry" = "$crate" ] && listed=1; done
+        [ "$listed" -eq 1 ] && continue
+        fail "crates/$crate is licensed GPL-3.0-or-later, and run-all.sh's GPL_CRATES does not name it (decision 0103)"
+        action "add it to GPL_CRATES, so that its files are held to the GPL header"
+    done
+    [ -f "$REPO_ROOT/LICENSES/GPL-3.0-or-later.txt" ] || fail "LICENSES/GPL-3.0-or-later.txt is missing, and ${#GPL_CRATES[@]} crate(s) are licensed under it (§11)"
+}
+
 stage_deps() {
     check_manifests
     check_dependency_docs
     check_linked_from_debian
     check_licence_fence
+    check_licence_boundary
     check_build_time_only
     cargo_step "cargo deny"  cargo-deny  cargo deny check || true
     cargo_step "cargo audit" cargo-audit cargo audit || true
@@ -6025,6 +6208,21 @@ past_deadline() {
 oracle_groups() {
     ORACLE_GROUPS=(
         "atomos-image:unsquashfs mksquashfs mdir mtype minfo"
+        # GNU gettext's compiler, whose MO file atomos-gettext's is held to
+        # byte for byte (decision 0105); and GLib's schema compiler, whose
+        # output the committed fixture the kit's settings are opened from
+        # is held to (decision 0104).
+        "atomos-gettext:msgfmt"
+        "atomos-desktop-kit:/usr/bin/glib-compile-schemas"
+        # Debian's GNOME Calculator, whose --solve the Calculator's engine is
+        # held to on the expressions both releases answer alike (decision
+        # 0106).
+        "atomos-calculator-model:/usr/bin/gnome-calculator"
+        # The Calculator's settings schema, compiled by GLib's compiler, held
+        # to the committed fixture its window tests open settings from: a
+        # test of a harness = false target, which runs whole in the crate's
+        # general group and takes no filter.
+        "atomos-calculator:/usr/bin/glib-compile-schemas"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
         "atomos-modules:/usr/sbin/nft unshare"
@@ -6674,6 +6872,19 @@ stage_mechanism() {
     for program in /usr/bin/swtpm /usr/bin/swtpm_setup; do
         if [ ! -x "$program" ]; then
             fail "L1-L2 tests: $program is not installed, and the unit tests of atomos-testkit and atomos test start it: run ci/host-setup.sh"
+            return 1
+        fi
+    done
+    # And what the atomos Desktop's UI tests draw on (decision 0104): the
+    # headless compositor and the bus daemon atomos-desktop-testkit starts,
+    # the one font family a reference picture is drawn in, and the messages
+    # category of the C library's C.UTF-8, which the tests' own locale is.
+    local needed
+    for needed in /usr/bin/weston /usr/bin/dbus-daemon /usr/bin/setpriv \
+                  /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
+                  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES; do
+        if [ ! -e "$needed" ]; then
+            fail "L1-L2 tests: $needed is not installed, and the atomos Desktop's UI tests draw with it: run ci/host-setup.sh"
             return 1
         fi
     done

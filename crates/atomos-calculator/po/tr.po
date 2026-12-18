@@ -1,0 +1,2346 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-08-28 08:00+0300\n"
+"Last-Translator: Emin Tufan Çetin\n"
+"Language-Team: Turkish\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "Ters Değiştirici [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Sinüs"
+
+msgid "Inverse Sine"
+msgstr "Ters Sinüs"
+
+msgid "Hyperbolic Sine"
+msgstr "Hiperbolik Sinüs"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "Ters Hiperbolik Sinüs"
+
+msgid "Cosine"
+msgstr "Kosinüs"
+
+msgid "Inverse Cosine"
+msgstr "Ters Kosinüs"
+
+msgid "Hyperbolic Cosine"
+msgstr "Hiperbolik Kosinüs"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "Ters Hiperbolik Kosinüs"
+
+msgid "Tangent"
+msgstr "Tanjant"
+
+msgid "Inverse Tangent"
+msgstr "Ters Tanjant"
+
+msgid "Hyperbolic Tangent"
+msgstr "Hiperbolik Tanjant"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "Ters Hiperbolik Tanjant"
+
+msgid "Square [Ctrl+2]"
+msgstr "Kare [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "Kare (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "Karekök [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "Kare Kök"
+
+msgid "Exponent [^ or **]"
+msgstr "Kuvvet (Üs) [^ ya da **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "N’inci Kök"
+
+msgid "Logarithm"
+msgstr "Logaritma"
+
+msgid "Common Logarithm"
+msgstr "Ortak Logaritma"
+
+msgid "Base-10 Exponential"
+msgstr "Taban-10 Üstel"
+
+msgid "Natural Logarithm"
+msgstr "Doğal Logaritma"
+
+msgid "Natural Exponential"
+msgstr "Doğal Üstel"
+
+msgid "Complex Conjugate"
+msgstr "Karmaşık Eşlenik"
+
+msgid "Complex Argument"
+msgstr "Karmaşık Bağımsız Değişken"
+
+msgid "Real Component"
+msgstr "Gerçel Bileşen"
+
+msgid "Imaginary Component"
+msgstr "Sanal Bileşen"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Tersi [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "Tersini Al (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "Yuvarla [[]]"
+
+msgid "Round"
+msgstr "Yuvarla"
+
+msgid "Absolute Value [||]"
+msgstr "Mutlak Değer [||]"
+
+msgid "Absolute Value"
+msgstr "Mutlak Değer"
+
+msgid "Factorial [!]"
+msgstr "Faktöriyel [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Pi [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Pi"
+
+msgid "Euler’s Number"
+msgstr "Euler Sayıları"
+
+msgid "Imaginary Unit"
+msgstr "Sanal Birim"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Çarpanlara Ayır [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "Çarpanlara Ayır"
+
+msgid "Clear Display [Escape]"
+msgstr "Ekranı Temizle [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "Ekranı Temizle"
+
+msgid "Switch Conversion Units"
+msgstr "Dönüşüm Birimlerini Yer Değiştir"
+
+msgid "Backspace"
+msgstr "Geri silme tuşu"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "Derece, Dakika, Saniye"
+
+msgid "Change Sign"
+msgstr "İşaret Değiştir"
+
+msgid "_Copy"
+msgstr "_Kopyala"
+
+msgid "_Paste"
+msgstr "_Yapıştır"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "Denklem"
+
+msgid "Calculating"
+msgstr "Hesaplanıyor"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Bileşik Vade"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "Çift Azalan Amortisman"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Gelecek Değer"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Brüt Kar Marjı"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Dönemsel Ödeme"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Bugünkü Değer"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Oran"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Dönemsel Faiz Oranı"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "Doğrusal Amortisman"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Yılların-Toplamı Amortisman"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Vade"
+
+msgid "Financial Term"
+msgstr "Finansal Vade"
+
+msgid "_Cancel"
+msgstr "İ_ptal"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "_Hesapla"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Bir yatırımın bugünkü değerini bir gelecek değere, bileşik dönem başına sabit bir faiz oranı ile artırmak için gerekli bileşik dönem sayısını hesaplar."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Çift Azalan Amortisman"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Belli bir süre için bir varlık üzerinde, çift azalan bakiye yöntemini kullanarak amortisman parası hesaplar."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Maliyet"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Yaşam"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Dönem"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Bir yatırımın gelecekteki değerini bir dizi eşit ödeme vadesinde ödeme dönemlerinin sayısı üzerinden dönemsel faiz oranı tabanında hesaplar."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Dönem Sayısı"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Bir ürünün ürün maliyetine dayalı satış fiyatı ve istenen brüt kar marjını hesaplar."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Marj"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Burada ödemeler her ödeme dönemi sonunda yapılan kredinin periyodik ödeme miktarını hesaplar."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Temel"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Bir yatırımın mevcut değerini vadesi içerisinde ödeme dönemleri üzerinden dönemsel faiz oranı düşürülerek eşit ödemelere göre hesaplar."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Bileşik yıllar boyunca bir yatırımı gelecekteki bir değere yükseltmek için gereken periyodik faizi hesaplar."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Doğrusal Amortisman"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Bir dönem için bir varlığın doğrusal amortismanını hesaplar. Doğrusal yöntemli amortisman bir varlığın faydalı ömrü üzerinden amortisman maliyetini eşit olarak böler. Yararlı yaşam süresi genellikle yıl olarak bir varlığın amortisman uygulanacağı süreyi belirtir."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Hurda"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Yılların-Toplamı Amortisman"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Belli bir süre için bir varlık üzerinde,Yılların-Toplamı yöntemi kullanarak amortisman miktarını hesaplar. Bu yöntemli amortismanda amortisman oranı hızlandırılır, böylece sonra olanlardan daha çok amortisman gideri daha önceki dönemlerde oluşur. Yararlı yaşam süresi genellikle yıl üzerinden varlığın amortisman edileceği süreyi belirtir."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Ödeme Dönemi"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Dönemsel faiz oranıyla, gelecekteki bir değere ulaşması için, sıradan bir rant dönemi süresince gereken ödeme dönemlerinin sayısını hesaplar."
+
+msgid "Function name"
+msgstr "Fonksiyon adı"
+
+msgid "Select no. of arguments"
+msgstr "Bağımsız değişken sayısı seç"
+
+msgid "Add function"
+msgstr "Fonksiyon ekle"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Üstsimge Kipi [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "Üst Simge Sayılarını Gir"
+
+msgid "Subscript Mode [Alt]"
+msgstr "Altsimge Kipi [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "Alt Simge Sayılarını Gir"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "Değişkenler ve Sabitler"
+
+msgid "Additional Functions"
+msgstr "Ek Fonksiyonlar"
+
+msgid "Divide [/]"
+msgstr "Böl [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "Böl (÷)"
+
+msgid "Multiply [*]"
+msgstr "Çarp [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "Çarp (×)"
+
+msgid "Subtract [-]"
+msgstr "Çıkart [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Topla [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Modül Bölümü"
+
+msgid "Percentage [%]"
+msgstr "Yüzde [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "Grup [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Sonucu Hesapla"
+
+msgid "General"
+msgstr "Genel"
+
+msgid "Number of _Decimals"
+msgstr "Ondalık _Basamak Sayısı"
+
+msgid "Trailing _Zeroes"
+msgstr "Takip Eden _Sıfırlar"
+
+msgid "_Group Digits"
+msgstr "Haneleri _Grupla"
+
+msgid "_Angle Units"
+msgstr "_Açı Birimleri"
+
+msgid "Radians"
+msgstr "Radyan"
+
+msgid "Degrees"
+msgstr "Derece"
+
+msgid "Gradians"
+msgstr "Grad"
+
+msgid "_Word Size"
+msgstr "_Sözcük Boyutu"
+
+msgid "8-bit"
+msgstr "8-bit"
+
+msgid "16-bit"
+msgstr "16-bit"
+
+msgid "32-bit"
+msgstr "32-bit"
+
+msgid "64-bit"
+msgstr "64-bit"
+
+msgid "Bitwise AND"
+msgstr "Bitsel VE"
+
+msgid "Bitwise NAND"
+msgstr "Bitsel VE DEĞİL"
+
+msgid "Bitwise OR"
+msgstr "Bitsel VEYA"
+
+msgid "Bitwise NOR"
+msgstr "Bitsel VEYA DEĞİL"
+
+msgid "Bitwise NOT"
+msgstr "Bitsel DEĞİL"
+
+msgid "Bitwise Exclusive OR"
+msgstr "Bitsel Dışlayıcı VEYA"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "Bitsel Dışlayıcı VEYA DEĞİL"
+
+msgid "Left Shift [<<]"
+msgstr "Sola Kaydır [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "Sağa Kaydır [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "İşaretsiz Sağa Kaydır [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "İkili Logaritma"
+
+msgid "Base-2 Exponential"
+msgstr "Taban-2 Üstel"
+
+msgid "Two’s Complement"
+msgstr "İki’nin Tümleyeni"
+
+msgid "Swap Endianness"
+msgstr "Endian Sırasını Değiştir"
+
+msgid "Integer Component"
+msgstr "Tamsayı Bileşeni"
+
+msgid "Fractional Component"
+msgstr "Kesirli Bileşen"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "Yukarı Yuvarla [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "Yukarı Yuvarla"
+
+msgid "Floor [Alt+[]]"
+msgstr "Aşağı Yuvarla [Alt+[]]"
+
+msgid "Floor"
+msgstr "Aşağı Yuvarla"
+
+msgid "Change Base"
+msgstr "Tabanı Değiştir"
+
+msgid "Change Word Size"
+msgstr "Sözcük Boyutunu Değiştir"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Karakter Kodu Ekle"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Karakter"
+
+msgid "Convert to"
+msgstr "Şuna Dönüştür"
+
+msgid "Unicode Code Point"
+msgstr "Unicode Kod Noktası"
+
+msgid "UTF-8 Encoding"
+msgstr "UTF-8 Kodlaması"
+
+msgid "UTF-16 Encoding"
+msgstr "UTF-16 Kodlaması"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Ekle"
+
+msgid "Binary"
+msgstr "İkilik"
+
+msgid "Octal"
+msgstr "Sekizlik"
+
+msgid "Decimal"
+msgstr "Ondalık"
+
+msgid "Hexadecimal"
+msgstr "Onaltılık"
+
+msgid "Constants"
+msgstr "Sabitler"
+
+msgid "Variable name"
+msgstr "Değişken adı"
+
+msgid "Store value into existing or new variable"
+msgstr "Değeri var olan veya yeni değişkene sakla"
+
+msgid "_Basic"
+msgstr "_Temel"
+
+msgid "_Advanced"
+msgstr "_Gelişmiş"
+
+msgid "_Financial"
+msgstr "_Finansal"
+
+msgid "_Programming"
+msgstr "_Programlama"
+
+msgid "_Keyboard"
+msgstr "_Klavye"
+
+msgid "_Conversion"
+msgstr "_Dönüşüm"
+
+msgid "_New Window"
+msgstr "_Yeni Pencere"
+
+msgid "_Clear History"
+msgstr "Geçmişi _Temizle"
+
+msgid "Result Format"
+msgstr "Sonuç Biçimi"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Kendiliğinden"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Sabit"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Bilimsel"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_Mühendislik"
+
+msgid "_Preferences"
+msgstr "_Tercihler"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klavye Kısayolları"
+
+msgid "_Help"
+msgstr "_Yardım"
+
+msgid "A_bout Calculator"
+msgstr "Hesap Makinesi _Hakkında"
+
+msgid "Calculator"
+msgstr "Hesap Makinesi"
+
+msgid "Mode Selection"
+msgstr "Kip Seçimi"
+
+msgid "Undo"
+msgstr "Geri Al"
+
+msgid "Redo"
+msgstr "Yinele"
+
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Akre"
+
+msgid "Angle"
+msgstr "Açı"
+
+msgid "Area"
+msgstr "Alan"
+
+msgid "Argument not defined for zero"
+msgstr "Bağımsız değişken, sıfır değeri için tanımlı değil"
+
+msgid "Astronomical Units"
+msgstr "Astronomik Birimler"
+
+msgid "Atomic & Nuclear"
+msgstr "Atomik ve Nükleer"
+
+msgid "Atomic Mass Unit"
+msgstr "Atomik Kütle Birimi"
+
+msgid "Average"
+msgstr "Ortalama"
+
+msgid "Avogadro’s Number"
+msgstr "Avogadro Sayısı"
+
+msgid "Bars"
+msgstr "Bar"
+
+msgid "Bits"
+msgstr "Bit"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "Bitsel VE yalnızca negatif olmayan tamsayılar için tanımlıdır"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "Bitsel VE DEĞİL yalnızca negatif olmayan tamsayılar için tanımlıdır"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "Bitsel VEYA DEĞİL yalnızca negatif olmayan tamsayılar için tanımlıdır"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "Bitsel DEĞİL yalnızca negatif olmayan tamsayılar için tanımlıdır"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "Bitsel VEYA yalnızca negatif olmayan tamsayılar için tanımlıdır"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "Bitsel ÖZEL VEYA DEĞİL yalnızca negatif olmayan tamsayılar için tanımlıdır"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "Bitsel ÖZEL VEYA yalnızca negatif olmayan tamsayılar için tanımlıdır"
+
+msgid "Boltzmann Constant"
+msgstr "Boltzmann Sabiti"
+
+msgid "British Gallons"
+msgstr "İngiliz Galonu"
+
+msgid "British Pints"
+msgstr "İngiliz Pinti"
+
+msgid "British Thermal Units"
+msgstr "İngiliz Isı Birimi"
+
+msgid "Bytes"
+msgstr "Bayt"
+
+msgid "Cables"
+msgstr "Gomina"
+
+msgid "Calories"
+msgstr "Kalori"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "Yukarı Yuvarla yalnızca gerçek sayılar için tanımlıdır"
+
+msgid "Celsius"
+msgstr "Santigrat"
+
+msgid "Centimeters"
+msgstr "Santimetre"
+
+msgid "Centuries"
+msgstr "Yüzyıl"
+
+msgid "Combination"
+msgstr "Kombinasyon"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "Kombinasyon yalnızca negatif olmayan tam sayılar için tanımlıdır"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "n, rʼden küçükse kombinasyon tanımsızdır"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "Karşılaştırma (Kronecker Deltası)"
+
+msgid "Complex"
+msgstr "Karmaşık"
+
+msgid "Cubic Meters"
+msgstr "Metreküp"
+
+msgid "Days"
+msgstr "Gün"
+
+msgid "Decades"
+msgstr "On yıl"
+
+msgid "Degrees (Decimal)"
+msgstr "Derece (Ondalık)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "Derece (D°M′S″)"
+
+msgid "Desktop Publishing Points"
+msgstr "Masaüstü Yayınlama Puntosu"
+
+msgid "Digital Storage"
+msgstr "Sayısal Depolama"
+
+msgid "Division by zero is undefined"
+msgstr "Sıfıra bölüm tanımsızdır"
+
+msgid "Duration"
+msgstr "Süre"
+
+msgid "Earth Acceleration"
+msgstr "Kütleçekim İvmesi"
+
+msgid "Electromagnetism"
+msgstr "Elektromanyetizma"
+
+msgid "Electron Mass"
+msgstr "Elektron Kütlesi"
+
+msgid "Electron Volts"
+msgstr "Elektron Volt"
+
+msgid "Elementary Charge"
+msgstr "Temel Yük"
+
+msgid "Energy"
+msgstr "Enerji"
+
+msgid "Ergs"
+msgstr "Erg"
+
+msgid "Error: the number of periods must be positive"
+msgstr "Hata: Dönemlerin toplamı sıfırdan büyük olmalıdır"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Exabit"
+
+msgid "Exabytes"
+msgstr "Exabayt"
+
+msgid "Exbibits"
+msgstr "Exbibit"
+
+msgid "Exbibytes"
+msgstr "Exbibayt"
+
+msgid "Exponent is too large"
+msgstr "Kuvvet çok büyük"
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr "Faktöriyel çok büyük"
+
+msgid "Factorial is undefined for negative integers"
+msgstr "Faktöriyel negatif tam sayılar için tanımsızdır"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "Karmaşık sayıların faktöriyeli desteklenmiyor"
+
+msgid "Fahrenheit"
+msgstr "Fahrenhayt"
+
+msgid "Fathoms"
+msgstr "Kulaç"
+
+msgid "Feet"
+msgstr "Fit"
+
+msgid "Feet per Second"
+msgstr "Fit Bölü Saniye"
+
+msgid "Fine-Structure Constant"
+msgstr "İnce Yapı Sabiti"
+
+msgid "Floor is only defined for real numbers"
+msgstr "Aşağı Yuvarla yalnızca gerçek sayılar için tanımlıdır"
+
+msgid "Foot-Pounds"
+msgstr "Fit-Pound"
+
+msgid "Frequency"
+msgstr "Frekans"
+
+msgid "Function “%s” is missing arguments"
+msgstr "“%s” fonksiyonun bağımsız değişkeni eksik"
+
+msgid "Function “%s” is not defined"
+msgstr "“%s” fonksiyonu tanımlı değil"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "“%s” fonksiyonu %d bağımsız değişken alır"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "“%s” fonksiyonu 1 bağımsız değişken alır"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "“%s” fonksiyonu 1 ya da 2 bağımsız değişken alır"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "“%s” fonksiyonu en az 2 bağımsız değişken alır"
+
+msgid "Gibibits"
+msgstr "Gibibit"
+
+msgid "Gibibytes"
+msgstr "Gibibayt"
+
+msgid "Gigabits"
+msgstr "Gigabit"
+
+msgid "Gigabytes"
+msgstr "Gigabayt"
+
+msgid "Gigahertz"
+msgstr "Gigahertz"
+
+msgid "Golden Ratio"
+msgstr "Altın Oran"
+
+msgid "Grams"
+msgstr "Gram"
+
+msgid "Gravitation"
+msgstr "Kütleçekim"
+
+msgid "Gravitational Constant"
+msgstr "Kütleçekim Sabiti"
+
+msgid "Greatest Common Divisor"
+msgstr "En Büyük Ortak Bölen"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "En büyük ortak bölen yalnızca tam sayılar için tanımlıdır"
+
+msgid "Hectares"
+msgstr "Hektar"
+
+msgid "Hectopascals"
+msgstr "Hectopascal"
+
+msgid "Hertz"
+msgstr "Hertz"
+
+msgid "Hours"
+msgstr "Saat"
+
+msgid "Impedance of Vacuum"
+msgstr "Vakum Empedansı"
+
+msgid "Inches"
+msgstr "İnç"
+
+msgid "Inches of Mercury"
+msgstr "İnç Cıva"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "[-1, 1] aralığı dışındaki değerler için ters kosinüs tanımsızdır"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "Birden küçük değerler için ters hiperbolik kosinüs tanımsızdır"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "[-1, 1] aralığının dışındaki değerler için ters hiperbolik tanjant tanımsızdır"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "[-1, 1] aralığı dışındaki değerler için ters sinüs tanımsızdır"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "i ve -i değerleri için ters tanjant fonksiyonu tanımsızdır"
+
+msgid "Joules"
+msgstr "Jul"
+
+msgid "Kelvin"
+msgstr "Kelvin"
+
+msgid "Kibibits"
+msgstr "Kibibit"
+
+msgid "Kibibytes"
+msgstr "Kibibayt"
+
+msgid "Kilobits"
+msgstr "Kilobit"
+
+msgid "Kilobytes"
+msgstr "Kilobayt"
+
+msgid "Kilocalories"
+msgstr "Kilokalori"
+
+msgid "Kilograms"
+msgstr "Kilogram"
+
+msgid "Kilohertz"
+msgstr "Kilohertz"
+
+msgid "Kilojoules"
+msgstr "Kilojoule"
+
+msgid "Kilometers"
+msgstr "Kilometre"
+
+msgid "Kilometers per Hour"
+msgstr "Kilometre Bölü Saat"
+
+msgid "Kilopascals"
+msgstr "Kilopascal"
+
+msgid "Kilowatt-Hours"
+msgstr "Kilowatt-Saat"
+
+msgid "Knots"
+msgstr "Knot"
+
+msgid "Least Common Multiple"
+msgstr "En Küçük Ortak Kat"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "En küçük ortak kat yalnızca tam sayılar için tanımlıdır"
+
+msgid "Length"
+msgstr "Uzunluk"
+
+msgid "Light Speed"
+msgstr "Işık Hızı"
+
+msgid "Light Years"
+msgstr "Işık Yılı"
+
+msgid "Liters"
+msgstr "Litre"
+
+msgid "Logarithm of zero is undefined"
+msgstr "Sıfırın logaritması tanımsızdır"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "Tabanı 0 veya 1 olan logaritma tanımsızdır"
+
+msgid "Malformed expression"
+msgstr "Hatalı kurulan ifade"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Kütle"
+
+msgid "Mathematics"
+msgstr "Matematik"
+
+msgid "Maximum Value"
+msgstr "En Büyük Değer"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "En büyük değer yalnızca gerçek sayılar için tanımlıdır"
+
+msgid "Mebibits"
+msgstr "Mebibit"
+
+msgid "Mebibytes"
+msgstr "Mebibayt"
+
+msgid "Median"
+msgstr "Medyan"
+
+msgid "Median is only defined for real numbers"
+msgstr "Medyan yalnızca gerçek sayılar için tanımlıdır"
+
+msgid "Megabits"
+msgstr "Megabit"
+
+msgid "Megabytes"
+msgstr "Megabayt"
+
+msgid "Megahertz"
+msgstr "Megahertz"
+
+msgid "Megajoules"
+msgstr "Megajoule"
+
+msgid "Meters"
+msgstr "Metre"
+
+msgid "Meters per Second"
+msgstr "Metre Bölü Saniye"
+
+msgid "Metric Cups"
+msgstr "Metrik Küp"
+
+msgid "Micrograms"
+msgstr "Mikrogram"
+
+msgid "Microliters"
+msgstr "Mikrolitre"
+
+msgid "Micrometers"
+msgstr "Mikrometre"
+
+msgid "Microseconds"
+msgstr "Mikrosaniye"
+
+msgid "Miles"
+msgstr "Mil"
+
+msgid "Miles per Hour"
+msgstr "Mil Bölü Saat"
+
+msgid "Milligrams"
+msgstr "Miligram"
+
+msgid "Milliliters"
+msgstr "Mililitre"
+
+msgid "Millimeters"
+msgstr "Milimetre"
+
+msgid "Millimeters of Mercury"
+msgstr "Milimetre Cıva"
+
+msgid "Milliseconds"
+msgstr "Milisaniye"
+
+msgid "Minimum Value"
+msgstr "En Küçük Değer"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "En küçük değer yalnızca gerçek sayılar için tanımlıdır"
+
+msgid "Minutes"
+msgstr "Dakika"
+
+msgid "Missing digits after decimal point"
+msgstr "Ondalık noktasından sonra eksik rakamlar"
+
+msgid "Missing digits after minus sign"
+msgstr "Eksi işaretinden sonra eksik rakamlar"
+
+msgid "Missing minute symbol (′)"
+msgstr "Eksik dakika sembolü (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "Eksik saniye sembolü (″)"
+
+msgid "Modular Exponentiation"
+msgstr "Modüler Üs Alma"
+
+msgid "Modular exponent is too large"
+msgstr "Modüler üst çok büyük"
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "Modüler bölme işlemi yalnızca gerçek sayılar için tanımlıdır"
+
+msgid "Molar Gas Constant"
+msgstr "Molar Gaz Sabiti"
+
+msgid "Months"
+msgstr "Ay"
+
+msgid "Nanometers"
+msgstr "Nanometre"
+
+msgid "Nanoseconds"
+msgstr "Nanosaniye"
+
+msgid "Nautical Miles"
+msgstr "Deniz Mili"
+
+msgid "Need an integer to factorize"
+msgstr "Çarpanlara ayırmak için bir tamsayıya ihtiyaç var"
+
+msgid "Nibbles"
+msgstr "Dörtlü"
+
+msgid "No redo history"
+msgstr "Yineleme geçmişi yok"
+
+msgid "No sane value to store"
+msgstr "Saklanacak mantıklı bir değer yok"
+
+msgid "No undo history"
+msgstr "Geri al geçmişi yok"
+
+msgid "Number Base"
+msgstr "Sayı Tabanı"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Ons"
+
+msgid "Overflow error"
+msgstr "Taşma hatası"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Taşma. Daha büyük bir sözcük boyutu deneyin"
+
+msgid "Parsecs"
+msgstr "Parsek"
+
+msgid "Pascals"
+msgstr "Pascal"
+
+msgid "Pebibits"
+msgstr "Pebibit"
+
+msgid "Pebibytes"
+msgstr "Pebibayt"
+
+msgid "Permeability of Vacuum"
+msgstr "Vakumun Manyetik Geçirgenliği"
+
+msgid "Permittivity of Vacuum"
+msgstr "Vakumum Elektriksel Geçirgenliği"
+
+msgid "Permutation"
+msgstr "Permütasyon"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "Permütasyon yalnızca negatif olmayan tam sayılar için tanımlıdır"
+
+msgid "Permutation is too large"
+msgstr "Permütasyon çok büyük"
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "n, rʼden küçükse permütasyon tanımsızdır"
+
+msgid "Petabits"
+msgstr "Petabit"
+
+msgid "Petabytes"
+msgstr "Petabayt"
+
+msgid "Planck’s Constant"
+msgstr "Planck Sabiti"
+
+msgid "Population Standard Deviation"
+msgstr "Ana Kütle Standart Sapması"
+
+msgid "Population Variance"
+msgstr "Ana Kütle Varyansı"
+
+msgid "Pounds"
+msgstr "Pound"
+
+msgid "Pounds per Square Inch"
+msgstr "İnç Kare Başına Pound"
+
+msgid "Pressure"
+msgstr "Basınç"
+
+msgid "Programming"
+msgstr "Programlama"
+
+msgid "Proton Mass"
+msgstr "Proton Kütlesi"
+
+msgid "Rack Units"
+msgstr "Raf Üniteleri"
+
+msgid "Rankine"
+msgstr "Rankin"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr "Kök çok büyük"
+
+msgid "Round is only defined for real numbers"
+msgstr "Yuvarla yalnızca gerçek sayılar için tanımlıdır"
+
+msgid "Rounding"
+msgstr "Yuvarlama"
+
+msgid "Sample Standard Deviation"
+msgstr "Örneklem Standart Sapması"
+
+msgid "Sample Variance"
+msgstr "Örneklem Varyansı"
+
+msgid "Seconds"
+msgstr "Saniye"
+
+msgid "Shift is only possible on integers"
+msgstr "Kaydırma yalnızca tamsayılarda yapılabilir"
+
+msgid "Signum"
+msgstr "İşaret Fonksiyonu"
+
+msgid "Speed"
+msgstr "Hız"
+
+msgid "Square Centimeters"
+msgstr "Santimetrekare"
+
+msgid "Square Feet"
+msgstr "Fitkare"
+
+msgid "Square Kilometers"
+msgstr "Kilometrekare"
+
+msgid "Square Meters"
+msgstr "Metrekare"
+
+msgid "Square Miles"
+msgstr "Milkare"
+
+msgid "Square Millimeters"
+msgstr "Milimetrekare"
+
+msgid "Standard Atmospheres"
+msgstr "Standart Atmosfer"
+
+msgid "Statistics"
+msgstr "İstatistik"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "Stefan-Boltzmann Sabiti"
+
+msgid "Stone"
+msgstr "Stone"
+
+msgid "Sum"
+msgstr "Toplam"
+
+msgid "Sum of Squares"
+msgstr "Kareler Toplamı"
+
+msgid "Sundry"
+msgstr "Muhtelif"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "Endian Sırasını Değiştirme yalnızca tamsayılar üzerinde olabilir"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "Tanjan, π∕2 (90°)’den π (180°)’ye kadar olan açıların katları için tanımlı değildir"
+
+msgid "Tau"
+msgstr "Tau"
+
+msgid "Tebibits"
+msgstr "Tebibit"
+
+msgid "Tebibytes"
+msgstr "Tebibayt"
+
+msgid "Temperature"
+msgstr "Sıcaklık"
+
+msgid "Terabits"
+msgstr "Terabit"
+
+msgid "Terabytes"
+msgstr "Terabayt"
+
+msgid "Terahertz"
+msgstr "Terahertz"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "Negatif bir üs için sıfırın kuvveti tanımsızdır"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "Sonuç, sabit biçimde görüntülenemeyecek kadar uzun. Diğer sonuç biçimlerini deneyin"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "Sayıların sıfırıncı kökleri tanımsızdır"
+
+msgid "Thermodynamics"
+msgstr "Termodinamik"
+
+msgid "Tonnes"
+msgstr "Ton"
+
+msgid "Trigonometry"
+msgstr "Trigonometri"
+
+msgid "Troy Ounces"
+msgstr "Troy Ons"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "İkiye tümleyen yalnızca negatif olmayan tamsayılar için tanımlıdır"
+
+msgid "US Gallons"
+msgstr "ABD Galonu"
+
+msgid "US Pints"
+msgstr "ABD Pinti"
+
+msgid "US Quarts"
+msgstr "ABD Kuart"
+
+msgid "Underflow error"
+msgstr "Aşağı taşma hatası"
+
+msgid "Unknown conversion"
+msgstr "Bilinmeyen dönüşüm"
+
+msgid "Unknown unit “%s”"
+msgstr "Bilinmeyen birim “%s”"
+
+msgid "Unknown variable “%s”"
+msgstr "Bilinmeyen “%s” değişkeni"
+
+msgid "Volume"
+msgstr "Hacim"
+
+msgid "Weeks"
+msgstr "Hafta"
+
+msgid "Yards"
+msgstr "Yarda"
+
+msgid "Years"
+msgstr "Yıl"
+
+msgid "Yobibits"
+msgstr "Yobibit"
+
+msgid "Yobibytes"
+msgstr "Yobibayt"
+
+msgid "Yottabits"
+msgstr "Yottabit"
+
+msgid "Yottabytes"
+msgstr "Yottabayt"
+
+msgid "Zebibits"
+msgstr "Zebibit"
+
+msgid "Zebibytes"
+msgstr "Zebibayt"
+
+msgid "Zero raised to zero is undefined"
+msgstr "Sıfır üzeri sıfır tanımsızdır"
+
+msgid "Zettabits"
+msgstr "Zettabit"
+
+msgid "Zettabytes"
+msgstr "Zettabayt"
+
+msgid "in"
+msgstr "kaç"
+
+msgid "to"
+msgstr "şuna"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar,bar"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hektopaskal,hektopaskal,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "İnç Cıva,inç cıva,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule,joules,Jul,jul"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojoules,kilojoule,Kilojul,kilojul"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,megajoules,megajoule"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Milimetre Cıva,milimetre cıva,mmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "İnç Kare Başına Pound,inç kare başına pound,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Standart Atmosfer,Standart atmosfer,standart atmosfer,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Troy ons,Troy ons,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "akre,akre"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,bit,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "bayt,bayt,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "gomina,gomina,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "kalori,kalori,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "santimetre,santimetre,cm,cm"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "yüzyıl,yüzyıl"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "küp,küp,cp"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "gün,gün"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "on yıl,on yıl"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "santigrat derece,˚C,C,c,Santigrat,santigrat"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "fahrenhayt derece,˚F,F,f,Fahrenhayt,fahrenhayt"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "rankin derece,°R,˚R,°Ra,˚Ra,r,R,Rankin,rankin"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "derece,derece,der"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "elektronvolt,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergs,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,exabit,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exabayt,exabayt,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,exbibit,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbibayt,exbibayt,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "kulaç,kulaç,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "ayak,ayak,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "foot-pound,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,fit bölü saniye,fit saniye,fit/saniye,feetps"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "galon,galon,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibit,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibayt,gibibayt,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabit,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabayt,gigabayt,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "grad,grad,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gram,gram,gram,gram,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hektar,hektar,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "saat,saat"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "imp_gallon,imp_gallons,imp_gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "imp_pint,imp_pints,imp_pt"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "inç,inç,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibit,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibayt,kibibayt,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobit,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobayt,kilobayt,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilokalori,kilokalori,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogram,kilogram,kilogram,kilogram,kg,kg"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilometre,kilometre,km,km"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometre bölü saat,kilometre/saat,kmph,kmh,kph"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,knot,knots"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatt-saat,kilowattsaat"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "ışıkyılı,ışıkyılı,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "litre,litre,litre,litre,L"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,mebibit,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibayt,mebibayt,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,megabit,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabayt,megabayt,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "metre,metre,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "metre bölü saniye,metre saniye,metre/saniye,mps"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "mikrogram,mikrogram,mikrogram,mikrogram,μg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "mikrometre,mikrometre,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "mikrosaniye,mikrosaniye,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "mil,mil,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "mil bölü saat,mil/saat,milesph,mi/h,mi/s,miph,mph"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "miligram,miligram,miligram,miligram,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "mililitre,mililitre,mililitre,mililitre,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "milimetre,milimetre,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "milisaniye,milisaniye,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "dakika,dakika"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "ay,aylar"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometre,nanometre,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanosaniye,nanosaniye,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "dörtlü,dörtlü"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "ons,ons,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsek,parsek,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,pebibit,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibayt,pebibayt,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,petabit,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabayt,petabayt,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pint,pint,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "punto,pt,punto,pt"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "pound,pound,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "kuart,kuart,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radyan,radyan,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "saniye,saniye,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "stone,st"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,tebibit,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibayt,tebibayt,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,terabit,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabayt,terabayt,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "ton,ton"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "hafta,hafta"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "yarda,yarda,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "yıl,yıl"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,yobibit,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobibayt,yobibayt,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,yottabit,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "yottabayt,yottabayt,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibit,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibayt,zebibayt,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,zettabit,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettabayt,zettabayt,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Muhammet Kara\n"
+"Emin Tufan Çetin\n"
+"Sabri Ünal\n"
+"Barış Çiçek\n"
+"Burçin Dönmez"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Aritmetik, bilimsel ve finansal hesaplamalar gerçekleştirir"
+
+msgid "Basic"
+msgstr "Temel"
+
+msgid "Advanced"
+msgstr "Gelişmiş"
+
+msgid "Financial"
+msgstr "Finansal"
+
+msgid "Keyboard"
+msgstr "Klavye"
+
+msgid "Conversion"
+msgstr "Dönüşüm"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "Belirli bir kipte başlat (basic [temel], advanced [gelişmiş], financial [finansal], programming [programlama], keyboard [klavye], conversion [dönüşüm])"
+
+msgid "Solve given equation"
+msgstr "Verilen denklemi çöz"
+
+msgid "Start with given equation"
+msgstr "Verilen denklem ile başla"
+
+msgid "Show release version"
+msgstr "Dağıtım sürümünü göster"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "Açı Birimi: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-bit"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Tümü Kapatılsın Mı?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Tüm açık pencereleri kapatmak istediğinize emin misiniz?"
+
+msgid "Close _All"
+msgstr "Tümünü K_apat"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "Hata"
+
+msgid "Edit"
+msgstr "Düzenle"
+
+msgid "Delete"
+msgstr "Sil"
+
+msgid "Can not use defined variable or constant names"
+msgstr "Tanımlı değişken ya da sabit adları kullanılamaz"
+
+msgid "Can not use built-in function or operator names"
+msgstr "Yerleşik fonksiyon ya da operatör adları kullanılamaz"
+
+msgid "Function name can not start with a digit"
+msgstr "Fonksiyon adı rakamla başlayamaz"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "Fonksiyon adı yalnızca rakam, harf ve alt çizgi içerebilir"
+
+msgid "Can not use defined function or operator names"
+msgstr "Tanımlanmış fonksiyon ya da operatör adları kullanılamaz"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "Yerleşik değişken ya da sabit adları kullanılamaz"
+
+msgid "Variable name can not start with a digit"
+msgstr "Değişken adı rakamla başlayamaz"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "Değişken adı yalnızca rakam, harf ve alt çizgi içerebilir"
+
+msgid "Defined Functions"
+msgstr "Tanımlı Fonksiyonlar"
+
+msgid "Built-in Keywords"
+msgstr "Yerleşik Anahtar Sözcükler"
+
+msgid "Defined Variables"
+msgstr "Tanımlı Değişkenler"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "Yeni Pencere Aç"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "Geçerli Pencereyi Kapat"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "Uygulamadan Çık"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Yardımı Göster"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Menüyü Aç"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "Tercihleri Göster"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye Kısayolları"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "Geçmişi Temizle"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "Kip Değiştirme"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "Temel Kipe Geç"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "Gelişmiş Kipe Geç"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "Finansal Kipe Geç"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "Programlama Kipine Geç"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "Klavye Kipine Geç"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "Dönüşüm Kipine Geç"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "Programlama Kipi"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "İkilik Tabana Geç"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "Sekizlik Tabana Geç"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "Onluk Tabana Geç"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "Onaltılık Tabana Geç"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "Klavye Girişi"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "Karekök (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "Pi (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Tau (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "Derece (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "Aşağı Yuvarla (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "Yukarı Yuvarla (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "Sayıları Bilimsel Biçemde Gir"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "Üst Simge Eksi İşaretini Gir"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopyala"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Yapıştır"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Geri Al"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Yinele"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "Önceki Denklem"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "Sonraki Denklem"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "calculator;calculation;arithmetic;scientific;financial;hesaplama;aritmetik;bilimsel;finansal;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "Hesap Makinesi matematiksel denklemleri çözen bir uygulamadır. Başlangıçta yalnızca temel aritmetik işlemleri yapabileceğiniz basit hesap makinesi gibi görünse de Gelişmiş, Finansal ve Programlama kiplerine geçerek şaşırtıcı türlü yeteneklerini bulabilirsiniz."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "Gelişmiş hesap makinesi bir çok işlemi destekler, örneğin: logaritmalar, faktöriyeller, trigonometrik ve hiperbolik fonksiyonlar, modüler bölme, karmaşık sayılar, rastgele sayı üretimi ve asal çarpanlara ayırma."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "Finansal kip çeşitli hesaplamaları destekler, örneğin: dönemsel faiz oranı, mevcut ve gelecekteki değer, çift düşüş ve doğrusal düşüş ve birçok benzer hesaplama."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "Programlama kipi yaygın sayı tabanlarını (ikilik, sekizlik, onluk ve on altılık) kullanarak hesaplamayı, bit işlemleri, ikinin tümleyenini, karakterden karaktere kod dönüşümü ve daha fazlasını destekler."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr "Kalıcı geçmiş sargısı"
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr "Geçmiş girdiler oturumlar arasında (denklem, yanıt) eşleri olarak kaydedilir. Pencere kapatılınca yazılır. Kullanıcı geçmişi temizlediğinde silinir."
+
+msgid "Accuracy value"
+msgstr "Doğruluk değeri"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "Virgülden sonra gösterilen hane sayısı"
+
+msgid "Word size"
+msgstr "Sözcük boyutu"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "Bitsel işlemlerde kullanılan sözcük uzunluğu"
+
+msgid "Numeric base"
+msgstr "Sayı tabanı"
+
+msgid "The numeric base"
+msgstr "Sayısal taban"
+
+msgid "Group digits"
+msgstr "Haneleri grupla"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "Büyük sayılarda hanelerin gruplanıp gruplanmayacağını belirtir."
+
+msgid "Show trailing zeroes"
+msgstr "Takip eden sıfırları göster"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Virgülden sonra sayının sağındaki sıfırların  gösterilip gösterilmeyeceğini belirtir."
+
+msgid "Number format"
+msgstr "Sayı biçimi"
+
+msgid "The format to display numbers in"
+msgstr "Sayıların gösterileceği biçim"
+
+msgid "Angle units"
+msgstr "Açı birimleri"
+
+msgid "The angle units to use"
+msgstr "Kullanılacak açı birimleri"
+
+msgid "Enabled completions"
+msgstr "Etkin tamamlamalar"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "Kendiliğinden tamamlama listesinde gösterilecek tamamlama önerilerinin türleri."
+
+msgid "Button mode"
+msgstr "Düğme kipi"
+
+msgid "The button mode"
+msgstr "Düğme kipi"
+
+msgid "Unit category"
+msgstr "Birim kategorisi"
+
+msgid "Currently selected unit category in the converter"
+msgstr "Dönüştürücüde o anda seçili olan birim kategorisi"
+
+msgid "Source units"
+msgstr "Kaynak birimleri"
+
+msgid "Currently selected source units in the converter"
+msgstr "Dönüştürücüde o anda seçili olan kaynak birimleri"
+
+msgid "Target units"
+msgstr "Hedef birimleri"
+
+msgid "Currently selected target units in the converter"
+msgstr "Dönüştürücüde o anda seçili olan hedef birimleri"
+
+msgid "Internal precision"
+msgstr "İç duyarlılık"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "MPFR kitaplığı ile kullanılan iç duyarlılık"
+
+msgid "Window maximized"
+msgstr "Pencere ekranı kapladı"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Son kapatılan pencerenin büyütülme durumu."
+
+msgid "Window size"
+msgstr "Pencere boyutu"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Son kapatılan pencerenin pencere boyutu (genişlik ve yükseklik)."

@@ -1,0 +1,2356 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-06-20 10:43+0200\n"
+"Last-Translator: Antonio Marin\n"
+"Language-Team: Romanian\n"
+"Language: ro\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "Modificator Invers [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Sinus"
+
+msgid "Inverse Sine"
+msgstr "Arcsinus"
+
+msgid "Hyperbolic Sine"
+msgstr "Sinus hiperbolic"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "Arcsinus hiperbolic"
+
+msgid "Cosine"
+msgstr "Cosinus"
+
+msgid "Inverse Cosine"
+msgstr "Arccosinus"
+
+msgid "Hyperbolic Cosine"
+msgstr "Cosinus hiperbolic"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "Arccosinus hiperbolic"
+
+msgid "Tangent"
+msgstr "Tangentă"
+
+msgid "Inverse Tangent"
+msgstr "Arctangentă"
+
+msgid "Hyperbolic Tangent"
+msgstr "Tangentă hiperbolică"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "Arctangentă hiperbolică"
+
+msgid "Square [Ctrl+2]"
+msgstr "La pătrat [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "La pătrat (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "Radical [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "Radical"
+
+msgid "Exponent [^ or **]"
+msgstr "Exponent [^ sau **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "Radical de ordinul n"
+
+msgid "Logarithm"
+msgstr "Logaritm"
+
+msgid "Common Logarithm"
+msgstr "Logaritm zecimal"
+
+msgid "Base-10 Exponential"
+msgstr "Exponențială în baza 10"
+
+msgid "Natural Logarithm"
+msgstr "Logaritm natural"
+
+msgid "Natural Exponential"
+msgstr "Exponențială naturală"
+
+msgid "Complex Conjugate"
+msgstr "Conjugatul complex"
+
+msgid "Complex Argument"
+msgstr "Argumentul complex"
+
+msgid "Real Component"
+msgstr "Componenta reală"
+
+msgid "Imaginary Component"
+msgstr "Componenta imaginară"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Inversă [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "Inversă (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "Rotunjire [[]]"
+
+msgid "Round"
+msgstr "Rotunjire"
+
+msgid "Absolute Value [||]"
+msgstr "Valoare absolută [||]"
+
+msgid "Absolute Value"
+msgstr "Valoare absolută"
+
+msgid "Factorial [!]"
+msgstr "Factorial [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Pi [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Pi"
+
+msgid "Euler’s Number"
+msgstr "Numărul lui Euler"
+
+msgid "Imaginary Unit"
+msgstr "Unitate imaginară"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Factorizează [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "Factorizează"
+
+msgid "Clear Display [Escape]"
+msgstr "Șterge [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "Șterge"
+
+msgid "Switch Conversion Units"
+msgstr "Inversează unitățile de conversie"
+
+msgid "Backspace"
+msgstr "Șterge"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "Grade, Minute, Secunde"
+
+msgid "Change Sign"
+msgstr "Schimbă semnul"
+
+msgid "_Copy"
+msgstr "_Copiază"
+
+msgid "_Paste"
+msgstr "_Lipește"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "Ecuație"
+
+msgid "Calculating"
+msgstr "Se calculează"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "TrmC"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Termen compus"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Amd"
+
+msgid "Double Declining Depreciation"
+msgstr "Amortizare dublu-regresivă"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Vv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Valoare viitoare"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Mpb"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Marjă de profit brut"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pp"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Plată periodică"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Vp"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Valoare prezentă"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Rată"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Rata de dobândă periodică"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Ald"
+
+msgid "Straight Line Depreciation"
+msgstr "Amortizare liniară"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Sca"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Amortizare prin metoda sumei cifrelor anilor („SOFTY”)"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Scadențe"
+
+msgid "Financial Term"
+msgstr "Termen financiar"
+
+msgid "_Cancel"
+msgstr "_Anulează"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "C_alculează"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Calculează numărul de perioade de compunere necesar pentru a crește o investiție de valoarea actuală la o valoare viitoare, la o rată fixă a dobânzii pe perioada de compunere."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Amortizare dublu-regresivă"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Calculează indemnizația de amortizare pe un activ pentru o anumită perioadă de timp, utilizând metoda balanței dublu-declin."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Cost"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Viață"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Perioadă"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Calculează valoare viitoare a unei investiții bazându-se pe o serie de plăți egale cu o rată periodică a dobânzii peste numărul de perioade de plată din termen."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Număr de perioade"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Calculează prețul de revânzare al unui produs pe baza costului produsului și a marjei de profit brut dorite."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Marjă"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Calculează suma plății periodice a unui împrumut, unde plățile se efectuează la sfârșitul fiecărui interval de plată."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Principal"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Calculează valoarea actuală a unei investiții, pe baza plăților regulate și a ratei dobânzii periodice, ținând cont de numărul de perioade de plată până la termen."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Calculează dobânda periodică necesară pentru a crește o investiție la o valoare viitoare, pe parcursul numărului de perioade de capitalizare. "
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Amortizare liniară"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Calculează amortizarea liniară a unui activ pentru o perioadă. Metoda liniară de amortizare împarte costul amortizabil în mod egal pe durata de viață utilă a unui activ. Durata de viață utilă este numărul de perioade, de obicei ani, în care un activ este amortizat."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Valoare reziduală"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Amortizare prin metoda sumei cifrelor anilor („SOFTY”)"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Calculează indemnizația de amortizare pe un activ pentru o anumită perioadă de timp, utilizând metoda sumei cifrelor anilor („SOFTY”). Această metodă de amortizare accelerează rata amortizării, astfel încât amortizarea este mai rapidă la începutul perioadei și mai lentă la sfârșit. Durata de viață utilă este numărul de perioade, de obicei ani, în care un activ este amortizat. "
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Perioada de plată"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Calculează numărul de perioade de plată care sunt necesare într-o perioadă de anuitate obișnuită, pentru a acumula o valoare viitoare, cu o dobândă periodică."
+
+msgid "Function name"
+msgstr "Numele funcției"
+
+msgid "Select no. of arguments"
+msgstr "Alege nr. de argumente"
+
+msgid "Add function"
+msgstr "Adaugă funcția"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Mod exponent [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "Introduce numere exponent"
+
+msgid "Subscript Mode [Alt]"
+msgstr "Mod indice [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "Introduce numere indice"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "Variabile și Constante"
+
+msgid "Additional Functions"
+msgstr "Funcții suplimentare"
+
+msgid "Divide [/]"
+msgstr "Împărțire [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "Împarte (÷)"
+
+msgid "Multiply [*]"
+msgstr "Înmulțire [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "Înmulțește (×)"
+
+msgid "Subtract [-]"
+msgstr "Scădere [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Adunare [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Restul împărțirii"
+
+msgid "Percentage [%]"
+msgstr "Procentaj [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "Grupare [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Calculează rezultatul"
+
+msgid "General"
+msgstr "Generale"
+
+msgid "Number of _Decimals"
+msgstr "Număr de _zecimale"
+
+msgid "Trailing _Zeroes"
+msgstr "_Zerouri după virgulă"
+
+msgid "_Group Digits"
+msgstr "_Grupează cifrele"
+
+msgid "_Angle Units"
+msgstr "Unități pentru ung_hi"
+
+msgid "Radians"
+msgstr "Radiani"
+
+msgid "Degrees"
+msgstr "Grade"
+
+msgid "Gradians"
+msgstr "Gradiani"
+
+msgid "_Word Size"
+msgstr "_Mărimea cuvântului"
+
+msgid "8-bit"
+msgstr "8 biți"
+
+msgid "16-bit"
+msgstr "16 biți"
+
+msgid "32-bit"
+msgstr "32 biți"
+
+msgid "64-bit"
+msgstr "64 biți"
+
+msgid "Bitwise AND"
+msgstr "AND cu biți"
+
+msgid "Bitwise NAND"
+msgstr "NAND cu biți"
+
+msgid "Bitwise OR"
+msgstr "OR cu biți"
+
+msgid "Bitwise NOR"
+msgstr "NOR cu biți"
+
+msgid "Bitwise NOT"
+msgstr "NOT cu biți"
+
+msgid "Bitwise Exclusive OR"
+msgstr "XOR cu biți"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "XNOR cu biți"
+
+msgid "Left Shift [<<]"
+msgstr "Deplasare stânga [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "Deplasare dreapta [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "Deplasare dreapta fără semn [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "Logaritm binar"
+
+msgid "Base-2 Exponential"
+msgstr "Exponențial baza 2"
+
+msgid "Two’s Complement"
+msgstr "Complement față de 2"
+
+msgid "Swap Endianness"
+msgstr "Schimbă ordinea octeților"
+
+msgid "Integer Component"
+msgstr "Partea întreagă"
+
+msgid "Fractional Component"
+msgstr "Partea fracționară"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "Rotunjire la partea întreagă superioară [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "Parte întreagă superioară"
+
+msgid "Floor [Alt+[]]"
+msgstr "Rotunjire la partea întreagă inferioară [Alt+[]]"
+
+msgid "Floor"
+msgstr "Parte întreagă inferioară"
+
+msgid "Change Base"
+msgstr "Schimbă baza"
+
+msgid "Change Word Size"
+msgstr "Schimbă mărimea cuvântului"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Introdu codul caracterului"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Caracter"
+
+msgid "Convert to"
+msgstr "Conversie în"
+
+msgid "Unicode Code Point"
+msgstr "Punct de cod Unicode"
+
+msgid "UTF-8 Encoding"
+msgstr "Codare UTF-8"
+
+msgid "UTF-16 Encoding"
+msgstr "Codare UTF-16"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Introdu"
+
+msgid "Binary"
+msgstr "Binar"
+
+msgid "Octal"
+msgstr "Octal"
+
+msgid "Decimal"
+msgstr "Zecimal"
+
+msgid "Hexadecimal"
+msgstr "Hexazecimal"
+
+msgid "Constants"
+msgstr "Constante"
+
+msgid "Variable name"
+msgstr "Nume variabilă"
+
+msgid "Store value into existing or new variable"
+msgstr "Stochează valoarea într-o variabilă existentă sau nouă"
+
+msgid "_Basic"
+msgstr "_Simplu"
+
+msgid "_Advanced"
+msgstr "_Avansat"
+
+msgid "_Financial"
+msgstr "_Financiar"
+
+msgid "_Programming"
+msgstr "_Programare"
+
+msgid "_Keyboard"
+msgstr "_Tastatură"
+
+msgid "_Conversion"
+msgstr "_Conversie"
+
+msgid "_New Window"
+msgstr "Fereastră _nouă"
+
+msgid "_Clear History"
+msgstr "Șterge _cronologia"
+
+msgid "Result Format"
+msgstr "Formatul rezultatului"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Automat"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Fix"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "Ș_tiințific"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "Ingin_erie"
+
+msgid "_Preferences"
+msgstr "_Preferințe"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Scur_tături"
+
+msgid "_Help"
+msgstr "_Ajutor"
+
+msgid "A_bout Calculator"
+msgstr "_Despre Calculator"
+
+msgid "Calculator"
+msgstr "Calculator"
+
+msgid "Mode Selection"
+msgstr "Alege modul"
+
+msgid "Undo"
+msgstr "Anulează"
+
+msgid "Redo"
+msgstr "Reface"
+
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Acri"
+
+msgid "Angle"
+msgstr "Unghi"
+
+msgid "Area"
+msgstr "Arie"
+
+msgid "Argument not defined for zero"
+msgstr "Argumentul nu este definit pentru zero"
+
+msgid "Astronomical Units"
+msgstr "Unități astronomice"
+
+msgid "Atomic & Nuclear"
+msgstr "Atomic și Nuclear"
+
+msgid "Atomic Mass Unit"
+msgstr "Unitate de masă atomică"
+
+msgid "Average"
+msgstr "Media"
+
+msgid "Avogadro’s Number"
+msgstr "Numărul lui Avogadro"
+
+msgid "Bars"
+msgstr "Bari"
+
+msgid "Bits"
+msgstr "Biți"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "AND cu biți este definit doar pentru numere întregi pozitive și zero"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "NAND cu biți este definit doar pentru numere întregi pozitive și zero"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "NOR cu biți este definit doar pentru numere întregi pozitive și zero"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "NOT cu biți este definit doar pentru numere întregi pozitive și zero"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "OR cu biți este definit doar pentru numere întregi pozitive și zero"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "XNOR cu biți este definit doar pentru numere întregi pozitive și zero"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "XOR cu biți este definit doar pentru numere întregi pozitive și zero"
+
+msgid "Boltzmann Constant"
+msgstr "Constanta lui Boltzmann"
+
+msgid "British Gallons"
+msgstr "Galoane britanice"
+
+msgid "British Pints"
+msgstr "Pinte britanice"
+
+msgid "British Thermal Units"
+msgstr "Unități termice britanice"
+
+msgid "Bytes"
+msgstr "Octeți"
+
+msgid "Cables"
+msgstr "Cabluri"
+
+msgid "Calories"
+msgstr "Calorii"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "Rotunjirea la partea întreagă superioară este doar pentru numerele reale"
+
+msgid "Celsius"
+msgstr "Celsius"
+
+msgid "Centimeters"
+msgstr "Centimetri"
+
+msgid "Centuries"
+msgstr "Secole"
+
+msgid "Combination"
+msgstr "Combinare"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "Combinarea este definită doar pentru numere întregi pozitive și zero"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "Combinarea nu este definită dacă n este mai mic decât r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "Comparație (Delta Kronecker)"
+
+msgid "Complex"
+msgstr "Număr complex"
+
+msgid "Cubic Meters"
+msgstr "Metri cubi"
+
+msgid "Days"
+msgstr "Zile"
+
+msgid "Decades"
+msgstr "Decenii"
+
+msgid "Degrees (Decimal)"
+msgstr "Grade (Zecimal)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "Grade (G°M′S″)"
+
+msgid "Desktop Publishing Points"
+msgstr "Puncte tipografice"
+
+msgid "Digital Storage"
+msgstr "Stocare digitală"
+
+msgid "Division by zero is undefined"
+msgstr "Împărțirea la zero nu este definită"
+
+msgid "Duration"
+msgstr "Durată"
+
+msgid "Earth Acceleration"
+msgstr "Accelerația Pământului"
+
+msgid "Electromagnetism"
+msgstr "Electromagnetism"
+
+msgid "Electron Mass"
+msgstr "Masa electronului"
+
+msgid "Electron Volts"
+msgstr "Electronvolți"
+
+msgid "Elementary Charge"
+msgstr "Sarcina elementară"
+
+msgid "Energy"
+msgstr "Energie"
+
+msgid "Ergs"
+msgstr "Ergi"
+
+msgid "Error: the number of periods must be positive"
+msgstr "Eroare: numărul de perioade trebuie să fie pozitiv"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Exabiți"
+
+msgid "Exabytes"
+msgstr "Exaocteți"
+
+msgid "Exbibits"
+msgstr "Exbibiți"
+
+msgid "Exbibytes"
+msgstr "Exbiocteți"
+
+msgid "Exponent is too large"
+msgstr "Exponentul este prea mare"
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr "Factorialul este prea mare"
+
+msgid "Factorial is undefined for negative integers"
+msgstr "Factorialul nu este definit pentru numere întregi negative"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "Factorialul numerelor complexe nu este implementat"
+
+msgid "Fahrenheit"
+msgstr "Fahrenheit"
+
+msgid "Fathoms"
+msgstr "Stânjeni"
+
+msgid "Feet"
+msgstr "Picioare"
+
+msgid "Feet per Second"
+msgstr "Picioare pe secundă"
+
+msgid "Fine-Structure Constant"
+msgstr "Constanta structurii fine"
+
+msgid "Floor is only defined for real numbers"
+msgstr "Rotunjirea la partea întreagă inferioară este doar pentru numerele reale"
+
+msgid "Foot-Pounds"
+msgstr "Picior-livre"
+
+msgid "Frequency"
+msgstr "Frecvență"
+
+msgid "Function “%s” is missing arguments"
+msgstr "Funcției „%s\" îi lipsesc argumentele"
+
+msgid "Function “%s” is not defined"
+msgstr "Funcția „%s” nu este definită"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "Funcția „%s\" acceptă %d argument"
+msgstr[1] "Funcția „%s\" acceptă %d argumente"
+msgstr[2] "Funcția „%s\" acceptă %d de argumente"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "Funcția „%s\" acceptă 1 argument"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "Funcția „%s\" acceptă 1 sau 2 argumente"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "Funcția „%s\" acceptă cel puțin 2 argumente"
+
+msgid "Gibibits"
+msgstr "Gibibiți"
+
+msgid "Gibibytes"
+msgstr "Gibiocteți"
+
+msgid "Gigabits"
+msgstr "Gigabiți"
+
+msgid "Gigabytes"
+msgstr "Gigaocteți"
+
+msgid "Gigahertz"
+msgstr "Gigahertz"
+
+msgid "Golden Ratio"
+msgstr "Raportul de aur"
+
+msgid "Grams"
+msgstr "Grame"
+
+msgid "Gravitation"
+msgstr "Gravitația"
+
+msgid "Gravitational Constant"
+msgstr "Constanta gravitațională"
+
+msgid "Greatest Common Divisor"
+msgstr "Cel mai mare divizor comun"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "Cel mai mare divizor comun este definit doar pentru numere întregi"
+
+msgid "Hectares"
+msgstr "Hectare"
+
+msgid "Hectopascals"
+msgstr "Hectopascali"
+
+msgid "Hertz"
+msgstr "Hertz"
+
+msgid "Hours"
+msgstr "Ore"
+
+msgid "Impedance of Vacuum"
+msgstr "Impedanța vidului"
+
+msgid "Inches"
+msgstr "Țoli"
+
+msgid "Inches of Mercury"
+msgstr "Țoli coloană de mercur"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "Arccosinus nu este definit pentru valori din afara intervalului [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "Arccosinus hiperbolic este nu este definit pentru valori mai mici decât unu"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "Arctangenta hiperbolică nu este definită pentru valori în afara intervalului [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "Arcsinus nu este definit pentru valori din afara intervalului [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "Arctangenta nu este definită pentru valorile i și -i"
+
+msgid "Joules"
+msgstr "Jouli"
+
+msgid "Kelvin"
+msgstr "Kelvin"
+
+msgid "Kibibits"
+msgstr "Kibibiți"
+
+msgid "Kibibytes"
+msgstr "Kibiocteți"
+
+msgid "Kilobits"
+msgstr "Kilobiți"
+
+msgid "Kilobytes"
+msgstr "Kiloocteți"
+
+msgid "Kilocalories"
+msgstr "Kilocalorii"
+
+msgid "Kilograms"
+msgstr "Kilograme"
+
+msgid "Kilohertz"
+msgstr "Kilohertz"
+
+msgid "Kilojoules"
+msgstr "Kilojouli"
+
+msgid "Kilometers"
+msgstr "Kilometeri"
+
+msgid "Kilometers per Hour"
+msgstr "Kilometri pe oră"
+
+msgid "Kilopascals"
+msgstr "Kilopascali"
+
+msgid "Kilowatt-Hours"
+msgstr "Kilowattore"
+
+msgid "Knots"
+msgstr "Noduri"
+
+msgid "Least Common Multiple"
+msgstr "Cel mai mic multiplu comun"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "Cel mai mic multiplu comun este definit doar pentru numere întregi"
+
+msgid "Length"
+msgstr "Lungime"
+
+msgid "Light Speed"
+msgstr "Viteza luminii"
+
+msgid "Light Years"
+msgstr "Ani lumină"
+
+msgid "Liters"
+msgstr "Litri"
+
+msgid "Logarithm of zero is undefined"
+msgstr "Logaritmul lui zero nu este definit"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "Logaritmul cu baza 0 sau 1 este nu este definit"
+
+msgid "Malformed expression"
+msgstr "Expresie eronată"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Masă"
+
+msgid "Mathematics"
+msgstr "Matematică"
+
+msgid "Maximum Value"
+msgstr "Valoarea maximă"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "Valoarea maximă este definită doar pentru numere reale"
+
+msgid "Mebibits"
+msgstr "Mebibiți"
+
+msgid "Mebibytes"
+msgstr "Mebiocteți"
+
+msgid "Median"
+msgstr "Mediană"
+
+msgid "Median is only defined for real numbers"
+msgstr "Mediana este definită doar pentru numere reale"
+
+msgid "Megabits"
+msgstr "Megabiți"
+
+msgid "Megabytes"
+msgstr "Megaocteți"
+
+msgid "Megahertz"
+msgstr "Megahertz"
+
+msgid "Megajoules"
+msgstr "Megajouli"
+
+msgid "Meters"
+msgstr "Metri"
+
+msgid "Meters per Second"
+msgstr "Metri pe secundă"
+
+msgid "Metric Cups"
+msgstr "Cupe metrice"
+
+msgid "Micrograms"
+msgstr "Micrograme"
+
+msgid "Microliters"
+msgstr "Microlitri"
+
+msgid "Micrometers"
+msgstr "Micrometri"
+
+msgid "Microseconds"
+msgstr "Microsecunde"
+
+msgid "Miles"
+msgstr "Mile"
+
+msgid "Miles per Hour"
+msgstr "Mile pe oră"
+
+msgid "Milligrams"
+msgstr "Miligrame"
+
+msgid "Milliliters"
+msgstr "Mililitri"
+
+msgid "Millimeters"
+msgstr "Milimetri"
+
+msgid "Millimeters of Mercury"
+msgstr "Milimetri coloană de mercur"
+
+msgid "Milliseconds"
+msgstr "Milisecunde"
+
+msgid "Minimum Value"
+msgstr "Valoarea minimă"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "Valoarea minimă este definită doar pentru numere reale"
+
+msgid "Minutes"
+msgstr "Minute"
+
+msgid "Missing digits after decimal point"
+msgstr "Lipsesc cifrele după virgulă"
+
+msgid "Missing digits after minus sign"
+msgstr "Cifre lipsă după semnul minus"
+
+msgid "Missing minute symbol (′)"
+msgstr "Lipsește simbolul de minut (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "Lipsește al doilea simbol (″)"
+
+msgid "Modular Exponentiation"
+msgstr "Exponențiere modulară"
+
+msgid "Modular exponent is too large"
+msgstr "Exponentul modular este prea mare"
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "Împărțirea care dă restul este definită doar pentru numere reale"
+
+msgid "Molar Gas Constant"
+msgstr "Constanta molară a gazelor"
+
+msgid "Months"
+msgstr "Luni"
+
+msgid "Nanometers"
+msgstr "Nanometri"
+
+msgid "Nanoseconds"
+msgstr "Nanosecunde"
+
+msgid "Nautical Miles"
+msgstr "Mile marine"
+
+msgid "Need an integer to factorize"
+msgstr "Este nevoie de un întreg pentru factorizare"
+
+msgid "Nibbles"
+msgstr "Nibbles"
+
+msgid "No redo history"
+msgstr "Nu există cronologie pentru refaceri"
+
+msgid "No sane value to store"
+msgstr "Nu există o valoare validă de stocat"
+
+msgid "No undo history"
+msgstr "Nu există cronologie pentru anulări"
+
+msgid "Number Base"
+msgstr "Bază numerică"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Uncii"
+
+msgid "Overflow error"
+msgstr "Eroare de depășire"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Depășire. Trebuie o lungime mai mare a cuvântului"
+
+msgid "Parsecs"
+msgstr "Parseci"
+
+msgid "Pascals"
+msgstr "Pascali"
+
+msgid "Pebibits"
+msgstr "Pebibiți"
+
+msgid "Pebibytes"
+msgstr "Pebiocteți"
+
+msgid "Permeability of Vacuum"
+msgstr "Permeabilitatea vidului"
+
+msgid "Permittivity of Vacuum"
+msgstr "Permitivitatea vidului"
+
+msgid "Permutation"
+msgstr "Permutare"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "Permutarea este definită doar pentru numere întregi pozitive și zero"
+
+msgid "Permutation is too large"
+msgstr "Permutarea este prea mare"
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "Permutarea nu este definită dacă n este mai mic decât r"
+
+msgid "Petabits"
+msgstr "Petabiți"
+
+msgid "Petabytes"
+msgstr "Petaocteți"
+
+msgid "Planck’s Constant"
+msgstr "Constanta lui Planck"
+
+msgid "Population Standard Deviation"
+msgstr "Abaterea standard a populației"
+
+msgid "Population Variance"
+msgstr "Dispersia populației"
+
+msgid "Pounds"
+msgstr "Livre"
+
+msgid "Pounds per Square Inch"
+msgstr "Livră pe țol la pătrat"
+
+msgid "Pressure"
+msgstr "Presiune"
+
+msgid "Programming"
+msgstr "Programare"
+
+msgid "Proton Mass"
+msgstr "Masa protonului"
+
+msgid "Rack Units"
+msgstr "Unități de rack"
+
+msgid "Rankine"
+msgstr "Rankine"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr "Radicalul este prea mare"
+
+msgid "Round is only defined for real numbers"
+msgstr "Rotunjirea este doar pentru numerele reale"
+
+msgid "Rounding"
+msgstr "Rotunjire"
+
+msgid "Sample Standard Deviation"
+msgstr "Abaterea standard a eșantionului"
+
+msgid "Sample Variance"
+msgstr "Dispersia eșantionului"
+
+msgid "Seconds"
+msgstr "Secunde"
+
+msgid "Shift is only possible on integers"
+msgstr "Deplasarea este posibilă doar pentru numere întregi"
+
+msgid "Signum"
+msgstr "Semn"
+
+msgid "Speed"
+msgstr "Viteză"
+
+msgid "Square Centimeters"
+msgstr "Centimetri pătrați"
+
+msgid "Square Feet"
+msgstr "Picioare pătrate"
+
+msgid "Square Kilometers"
+msgstr "Kilometri pătrați"
+
+msgid "Square Meters"
+msgstr "Metri pătrați"
+
+msgid "Square Miles"
+msgstr "Mile pătrate"
+
+msgid "Square Millimeters"
+msgstr "Milimetri pătrați"
+
+msgid "Standard Atmospheres"
+msgstr "Atmosferă standard"
+
+msgid "Statistics"
+msgstr "Statistici"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "Constanta Stefan-Boltzmann"
+
+msgid "Stone"
+msgstr "Stone"
+
+msgid "Sum"
+msgstr "Suma"
+
+msgid "Sum of Squares"
+msgstr "Suma pătratelor"
+
+msgid "Sundry"
+msgstr "Diverse"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "Schimbarea ordinii octeților este posibilă doar pentru numere întregi"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "Tangenta nu este definită pentru unghiuri care sunt multipli de π (180°) de la π∕2 (90°)"
+
+msgid "Tau"
+msgstr "Tau"
+
+msgid "Tebibits"
+msgstr "Tebibiți"
+
+msgid "Tebibytes"
+msgstr "Tebiocteți"
+
+msgid "Temperature"
+msgstr "Temperatură"
+
+msgid "Terabits"
+msgstr "Terabiți"
+
+msgid "Terabytes"
+msgstr "Teraocteți"
+
+msgid "Terahertz"
+msgstr "Terrahertz"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "Puterea lui zero nu este definită pentru exponenți negativi"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "Rezultatul este prea lung pentru a fi afișat în format fix. Încearcă alte formate de rezultat"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "Rădăcina zero a unui număr nu este definită"
+
+msgid "Thermodynamics"
+msgstr "Termodinamică"
+
+msgid "Tonnes"
+msgstr "Tone"
+
+msgid "Trigonometry"
+msgstr "Trigonometrie"
+
+msgid "Troy Ounces"
+msgstr "Uncii troy"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "Complementul față de 2 este definit doar pentru numere întregi pozitive și zero"
+
+msgid "US Gallons"
+msgstr "Galoane americane"
+
+msgid "US Pints"
+msgstr "Pinte americane"
+
+msgid "US Quarts"
+msgstr "Quarturi americane (sferturi de galon)"
+
+msgid "Underflow error"
+msgstr "Eroare de subapreciere"
+
+msgid "Unknown conversion"
+msgstr "Conversie necunoscută"
+
+msgid "Unknown unit “%s”"
+msgstr "Unitate necunoscută „%s”"
+
+msgid "Unknown variable “%s”"
+msgstr "Variabilă necunoscută „%s”"
+
+msgid "Volume"
+msgstr "Volum"
+
+msgid "Weeks"
+msgstr "Săptămâni"
+
+msgid "Yards"
+msgstr "Yarzi"
+
+msgid "Years"
+msgstr "Ani"
+
+msgid "Yobibits"
+msgstr "Yobibiți"
+
+msgid "Yobibytes"
+msgstr "Yobiocteți"
+
+msgid "Yottabits"
+msgstr "Yottabiți"
+
+msgid "Yottabytes"
+msgstr "Yottaocteți"
+
+msgid "Zebibits"
+msgstr "Zebibiți"
+
+msgid "Zebibytes"
+msgstr "Zebiocteți"
+
+msgid "Zero raised to zero is undefined"
+msgstr "Zero ridicat la puterea zero nu este definit"
+
+msgid "Zettabits"
+msgstr "Zettabiți"
+
+msgid "Zettabytes"
+msgstr "Zettaocteți"
+
+msgid "in"
+msgstr "în"
+
+msgid "to"
+msgstr "la"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar,bar"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hectopascal,hectopascal,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Țol coloană de mercur,Țol coloană de mercur,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule,jouli"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojouli,kilojoule"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,megajouli,megajoule"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Milimetru coloană de mercur,milimetru coloană de mercur,mmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Livră pe țol la pătrat,livră pe țol la pătrat,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Atmosferă standard,atmosferă standard,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Uncie troy,uncii troy,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "acru,acri,ac"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au,ua"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,biți,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "octet,octeți,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "cablu,cabluri,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "calorii,calorie,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "centimetru,centimetri,cm"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "secol,secole"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "cup,cups,cp;cupă;cupe"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "zi,zile"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "deceniu,decenii"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "gradC,°C,˚C,C,c,Celsius,celsius"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "gradF,˚F,F,f,Fahrenheit,fahrenheit"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "gradR,˚R,˚Ra,r,R,Rankine,rankine"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "grad,grade,grd"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "electronvolt,electronvolts,ev;electrovolți"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergi,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,exabiți,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exaoctet,exaocteți,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,exbibiți,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbioctet,exbiocteți,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "stânjen,stânjeni,stej"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "picior,picioare,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "picior-livră,picior-livre,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,picioare pe secundă,feetps"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "galon,galoane,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibiți,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibioctet,gibiocteți,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabiți,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigaoctet,gigaocteți,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradian,gradiani,gradian"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gram,grame,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hectar,hectare,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "oră,ore"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "gal_imp,galoane_imp,gal_imp"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "pint_imp,pinte_imp,pt_imp"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "țol,țoli,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibiți,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibioctet,kibiocteți,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobiți,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilooctet,kiloocteți,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilocalorii,kilocalorie,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogram,kilograme,kg"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilometru,kilometri,km"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometri pe oră,kmph,kmh,kph"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,nod,noduri"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatt-oră,kilowattoră"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "an lumină,ani lumină,al"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "litru,litri,l"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,mebibiți,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebioctet,mebiocteți,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,megabiți,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megaoctet,megaocteți,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "metru,metri,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "metri pe secundă, mps"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "microgram,micrograme,μg"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "micrometru,micrometri,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "microsecundă,microsecunde,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "milă,mile,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "mileph,mile pe oră,mi/h,miph,mph"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "miligram,miligrame,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "mililitru, mililitri,ml,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "milimetru,milimetri,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "milisecundă,milisecunde,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "minut,minute"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "lună,luni"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometru,nanometri,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanosecundă,nanosecunde,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "nibble,nibbles"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "uncie,uncii,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsec,parseci,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,pebibiți,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebioctet,pebiocteți,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,petabiți,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petaoctet,petaocteți,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pintă,pinte,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "punct,pt,puncte,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "livră,livre,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "quart,quarți,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radian,radiani,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "secundă,secunde,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "stone,st,stones"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,tebibiți,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebioctet,tebiocteți,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,terabiți,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "teraoctet,teraocteți,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terrahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tonă,tone"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "săptămână,săptămâni"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "yard,yarzi,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "an,ani"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,yobibiți,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobioctet,yobiocteți,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,yottabiți,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "yottaoctet,yottaocteți,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibiți,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebioctet,zebiocteți,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,zettabiți,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettaoctet,zettaocteți,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Mișu Moldovan\n"
+"Lucian Adrian Grijincu\n"
+"Daniel Șerbănescu\n"
+"Florentina Mușat\n"
+"Antonio Marin\n"
+"\n"
+"Launchpad Contributions:\n"
+"  Adi Roiban https://launchpad.net/~adiroiban\n"
+"  Adrian Harabulă https://launchpad.net/~opensoft\n"
+"  Ionuț Jula https://launchpad.net/~ionutjula\n"
+"  Mircea MITU https://launchpad.net/~mache"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Efectuează calcule aritmetice, științifice și financiare"
+
+msgid "Basic"
+msgstr "Simplu"
+
+msgid "Advanced"
+msgstr "Avansat"
+
+msgid "Financial"
+msgstr "Financiar"
+
+msgid "Keyboard"
+msgstr "Tastatură"
+
+msgid "Conversion"
+msgstr "Conversie"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "Pornește în modul specificat (basic, advanced, financial, programming, keyboard, conversion)"
+
+msgid "Solve given equation"
+msgstr "Rezolvă ecuația dată"
+
+msgid "Start with given equation"
+msgstr "Începe cu ecuația dată"
+
+msgid "Show release version"
+msgstr "Afișează versiunea de lansare"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "Unitate pentru unghi: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-bit"
+msgstr[1] "%d-biți"
+msgstr[2] "%d-de-biți"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Închid toate?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Sigur se dorește închiderea tuturor ferestrelor deschise?"
+
+msgid "Close _All"
+msgstr "Închide to_ate"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "Eroare"
+
+msgid "Edit"
+msgstr "Modifică"
+
+msgid "Delete"
+msgstr "Șterge"
+
+msgid "Can not use defined variable or constant names"
+msgstr "Nu se pot folosi nume predefinite de variabile sau constante"
+
+msgid "Can not use built-in function or operator names"
+msgstr "Nu se pot folosi nume predefinite de funcții sau operatori"
+
+msgid "Function name can not start with a digit"
+msgstr "Numele funcției nu poate începe cu o cifră"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "Numele funcției poate să conțină doar cifre, litere și liniuță joasă"
+
+msgid "Can not use defined function or operator names"
+msgstr "Nu se pot folosi nume predefinite de funcții sau operatori"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "Nu se pot folosi nume predefinite de variabile sau constante"
+
+msgid "Variable name can not start with a digit"
+msgstr "Numele variabilei nu poate începe cu o cifră"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "Numele variabilei poate să conțină doar cifre, litere și liniuță joasă"
+
+msgid "Defined Functions"
+msgstr "Funcții definite"
+
+msgid "Built-in Keywords"
+msgstr "Cuvinte cheie predefinite"
+
+msgid "Defined Variables"
+msgstr "Variabile definite"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "Deschide o fereastră nouă"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "Închide fereastra actuală"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "Închide aplicația"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Deschide opțiunile"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "Arată preferințele"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "Șterge cronologia"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "Schimbă modurile"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "Trece la modul Simplu"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "Trece la modul Avansat"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "Trece la modul Financiar"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "Trece la modul Programare"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "Trece la modul Tastatură"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "Trece la modul Conversie"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "Modul Programare"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "Trece la Binar"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "Trece la Octal"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "Trece la Zecimal"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "Trece la Hexazecimal"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "Tastare"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "Radical (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "Pi (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Tau (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "Grad (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "Rotunjire la partea întreagă inferioară (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "Rotunjire la partea întreagă superioară (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "Introduce numere în format științific"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "Introduce semnul minus la exponent"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Copiază"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Lipește"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Anulează"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Reface"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "Ecuația precedentă"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "Ecuația următoare"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "calculation;arithmetic;scientific;financial;calculare;aritmetic;științific;financiar;calculator;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "Calculator este o aplicație care rezolvă ecuații matematice. Deși la început pare a fi un calculator simplu care deține doar operațiile aritmetice de bază, se poate trece la modul Avansat, Financiar sau Programare pentru a găsi niște caracteristici surprinzătoare."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "Calculatorul Avansat permite multe operații, inclusiv: logaritmi, factoriale, funcții trigonometrice și hiperbolice, împărțirea care dă restul, numere complexe, generare de numere aleatorii și descompunere în factori primi."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "Modul Financiar permite mai multe calcule, inclusiv rata dobânzi periodice, valoarea actuală și viitoare, deprecierea accelerată și liniară, și multe altele."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "Modul Programare permite calcularea folosind bazele comune (binar, octal, zecimal și hexazecimal), operații cu biți, complement față de doi, conversie de cod caracter cu caracter, și multe altele."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr "Cronologie persistentă"
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr "Calculele precedente sunt salvate la închiderea aplicației ca perechi (ecuație, rezultat). Sunt scrise la închiderea ferestrei și șterse cânt utilizatorul șterge cronologia."
+
+msgid "Accuracy value"
+msgstr "Numărul de zecimale"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "Numărul de cifre afișate după virgulă"
+
+msgid "Word size"
+msgstr "Mărimea cuvântului"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "Mărimea cuvintelor folosite în operațiile cu biți"
+
+msgid "Numeric base"
+msgstr "Bază numerică"
+
+msgid "The numeric base"
+msgstr "Baza numerică"
+
+msgid "Group digits"
+msgstr "Grupează cifrele"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "Indică dacă să se afișeze separatoare de mii în numerele mari."
+
+msgid "Show trailing zeroes"
+msgstr "Afișează zerouri după virgulă"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Indică dacă să se afișeze zerouri după virgulă."
+
+msgid "Number format"
+msgstr "Format număr"
+
+msgid "The format to display numbers in"
+msgstr "Formatul în care se afișează numerele"
+
+msgid "Angle units"
+msgstr "Unități unghi"
+
+msgid "The angle units to use"
+msgstr "Unitățile de măsurare a unghiului de utilizat"
+
+msgid "Enabled completions"
+msgstr "Completare automată activată"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "Tipurile de sugestii de completare care vor apărea în lista de completare automată."
+
+msgid "Button mode"
+msgstr "Modul buton"
+
+msgid "The button mode"
+msgstr "Modul buton"
+
+msgid "Unit category"
+msgstr "Categoria de unități"
+
+msgid "Currently selected unit category in the converter"
+msgstr "Categoria de unități aleasă în prezent în convertor"
+
+msgid "Source units"
+msgstr "Unități sursă"
+
+msgid "Currently selected source units in the converter"
+msgstr "Unitățile sursă alese în prezent în convertor"
+
+msgid "Target units"
+msgstr "Unități de destinație"
+
+msgid "Currently selected target units in the converter"
+msgstr "Unitățile de destinație alese în prezent în convertor"
+
+msgid "Internal precision"
+msgstr "Precizie internă"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "Precizia internă utilizată cu biblioteca MPFR"
+
+msgid "Window maximized"
+msgstr "Fereastră maximizată"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Dacă ultima fereastră închisă a fost maximizată."
+
+msgid "Window size"
+msgstr "Mărimea ferestrei"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Dimensiunile (lățime și înălțime) ultimei ferestre închise."

@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! An app's GSettings, opened through a schema source that is asked first.
+//! `g_settings_new` aborts the process where the schema is not installed --
+//! a crash nobody could report -- so no app calls it: a missing schema is an
+//! error the app says, and a test hands the source its fixture compiled.
+
+/// Why an app's settings could not be opened.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// GLib knows no schema directory at all.
+    #[error("no settings schema is installed at all")]
+    NoSource,
+    /// The schema is not installed.
+    #[error("the settings schema {schema} is not installed")]
+    Missing {
+        /// The schema's identifier.
+        schema: String,
+    },
+    /// The schema has no path of its own, and GLib aborts where such a
+    /// schema is opened without one: an app's settings are never
+    /// relocatable.
+    #[error("the settings schema {schema} is relocatable, and an app's has a path")]
+    Relocatable {
+        /// The schema's identifier.
+        schema: String,
+    },
+}
+
+/// The settings of the schema `identifier`, from the schemas installed in
+/// the system.
+///
+/// # Errors
+///
+/// [`Error::NoSource`] where GLib knows no schema directory,
+/// [`Error::Missing`] where the schema is not installed, and
+/// [`Error::Relocatable`] where it has no path.
+pub fn open(identifier: &str) -> Result<gio::Settings, Error> {
+    let source = gio::SettingsSchemaSource::default().ok_or(Error::NoSource)?;
+    open_from(&source, identifier)
+}
+
+/// The settings of the schema `identifier`, from `source` and the sources
+/// it extends, in the backend GLib chooses (the memory backend where
+/// `GSETTINGS_BACKEND=memory`, as a test sets it).
+///
+/// # Errors
+///
+/// [`Error::Missing`] where `source` has no such schema, and
+/// [`Error::Relocatable`] where it has no path.
+pub fn open_from(
+    source: &gio::SettingsSchemaSource,
+    identifier: &str,
+) -> Result<gio::Settings, Error> {
+    let schema = source
+        .lookup(identifier, true)
+        .ok_or_else(|| Error::Missing {
+            schema: identifier.to_owned(),
+        })?;
+    if schema.path().is_none() {
+        return Err(Error::Relocatable {
+            schema: identifier.to_owned(),
+        });
+    }
+    Ok(gio::Settings::new_full(
+        &schema,
+        None::<&gio::SettingsBackend>,
+        None,
+    ))
+}

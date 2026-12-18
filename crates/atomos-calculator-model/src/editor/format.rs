@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The display as numbers are written in it: lib/math-equation.vala's
+//! `equation`, `reformat_separators`, `count_digits`, `reformat_ans`,
+//! `reformat_display`, the error token's corrections and the properties
+//! that change how numbers are written.
+//!
+//! The display shows the digits of numbers grouped, as the serialiser
+//! writes them, and the answer as its digits; the equation an evaluation
+//! reads has the separators between digits dropped, the radix as `.` and
+//! the answer as `_`. An error's characters are counted in the equation,
+//! and are taken back into the display through the very reading that made
+//! the equation, where upstream counted every separator before them and
+//! added the answer's length (`error_token_fix_thousands_separator`, the
+//! `error_token_start` getter: a space between a function and its argument
+//! moved the mark). The brackets around them are then taken in as upstream
+//! took them (`error_token_fix_parenthesis`, :1469-1530).
+
+use super::Editor;
+use super::history::ANSWER_NAME;
+use crate::error::{Error, Kind};
+use crate::number::{AngleUnit, literal};
+use crate::serialiser::Format;
+
+impl Editor {
+    /// The text an evaluation reads (`equation`): the answer's span as
+    /// `_`, separators between digits dropped, a radix next to a digit
+    /// `.`.
+    #[must_use]
+    pub fn equation(&self) -> String {
+        self.read_equation()
+            .into_iter()
+            .map(|(character, _)| character)
+            .collect()
+    }
+
+    /// Sets the digits of the fraction at most (`accuracy`), and writes the
+    /// display anew.
+    pub fn set_accuracy(&mut self, trailing_digits: usize) {
+        if self.serialiser.trailing_digits == trailing_digits {
+            return;
+        }
+        self.serialiser.trailing_digits = trailing_digits;
+        self.reformat_display();
+    }
+
+    /// Sets whether digits are grouped (`show_thousands_separators`), and
+    /// writes the display anew.
+    pub fn set_show_separators(&mut self, show_separators: bool) {
+        if self.serialiser.show_separators == show_separators {
+            return;
+        }
+        self.serialiser.show_separators = show_separators;
+        self.reformat_display();
+    }
+
+    /// Sets whether fractions keep their trailing zeroes
+    /// (`show_trailing_zeroes`), and writes the display anew.
+    pub fn set_show_zeroes(&mut self, show_zeroes: bool) {
+        if self.serialiser.show_zeroes == show_zeroes {
+            return;
+        }
+        self.serialiser.show_zeroes = show_zeroes;
+        self.reformat_display();
+    }
+
+    /// Sets the format (`number_format`), and writes the display anew.
+    pub fn set_format(&mut self, format: Format) {
+        if self.serialiser.format == format {
+            return;
+        }
+        self.serialiser.format = format;
+        self.reformat_display();
+    }
+
+    /// Sets the base (`number_base`): the display is written anew, and a
+    /// number being typed is written in the new base.
+    pub fn set_base(&mut self, base: u32) {
+        self.command(|editor| {
+            if editor.serialiser.base == base && editor.serialiser.representation_base == base {
+                return;
+            }
+            let number = editor.number();
+            editor.settings.base = base;
+            editor.serialiser.base = base;
+            editor.serialiser.representation_base = base;
+            editor.reformat_display();
+            if !editor.is_empty()
+                && !editor.is_result()
+                && !editor.is_sign_radix()
+                && let Some(number) = number
+            {
+                editor.set_number_as_input(&number);
+            }
+        });
+    }
+
+    /// Sets the unit of angles (`angle_units`).
+    pub fn set_angle(&mut self, angle: AngleUnit) {
+        self.settings.angle = angle;
+    }
+
+    /// Whether a character is a digit of the representation base
+    /// (`isdigit`): of any script, and `a` to `f` in hexadecimal.
+    pub(super) fn is_digit(&self, character: char) -> bool {
+        if self.serialiser.representation_base == 16 {
+            literal::hexadecimal_digit(character).is_some()
+        } else {
+            literal::is_decimal_digit(character)
+        }
+    }
+
+    /// The equation's characters, each with the characters of the display
+    /// it stands for: the answer's `_` for its whole span, the space after
+    /// it for none at its end.
+    fn read_equation(&self) -> Vec<(char, (usize, usize))> {
+        let characters = self.buffer.characters();
+        let mut spliced: Vec<(char, (usize, usize))> = Vec::with_capacity(characters.len());
+        let answer = self.buffer.answer();
+        for (offset, &character) in characters.iter().enumerate() {
+            if let Some((start, end)) = answer
+                && offset >= start
+                && offset < end
+            {
+                if offset == start {
+                    spliced.extend(ANSWER_NAME.chars().zip([(start, end), (end, end)]));
+                }
+                continue;
+            }
+            spliced.push((character, (offset, offset + 1)));
+        }
+        let separator = self.serialiser.group_separator();
+        let radix = self.serialiser.radix;
+        let mut equation = Vec::with_capacity(spliced.len());
+        let mut last_is_digit = false;
+        for (index, &(character, span)) in spliced.iter().enumerate() {
+            let is_digit = self.is_digit(character);
+            let next_is_digit = spliced
+                .get(index + 1)
+                .is_some_and(|(next, _)| self.is_digit(*next));
+            if character != separator || !last_is_digit || !next_is_digit {
+                if character == radix && (last_is_digit || next_is_digit) {
+                    equation.push(('.', span));
+                } else {
+                    equation.push((character, span));
+                }
+            }
+            last_is_digit = is_digit;
+        }
+        equation
+    }
+
+    /// Writes the answer anew and regroups the digits
+    /// (`reformat_display`), as a change of how numbers are written asks.
+    fn reformat_display(&mut self) {
+        self.reformat_answer();
+        self.reformat_separators();
+    }
+
+    /// Writes the answer's span anew as the serialiser writes the answer
+    /// now (`reformat_ans`); a failure to write it is the status line's,
+    /// which is emptied otherwise.
+    fn reformat_answer(&mut self) {
+        let Some((start, end)) = self.buffer.answer() else {
+            return;
+        };
+        self.serialiser.representation_base =
+            self.state.record.answer_base.unwrap_or(self.settings.base);
+        let answer = self.state.record.answer.clone();
+        let (written, failure) = self.written(&answer);
+        self.serialiser.representation_base = self.settings.base;
+        let shown: String = self.buffer.characters()[start..end].iter().collect();
+        if shown != written {
+            let saved = self.flags;
+            self.flags.undo_operation = true;
+            self.flags.reformatting = true;
+            self.delete_range(start, end);
+            let characters: Vec<char> = written.chars().collect();
+            self.insert_text(start, &characters);
+            self.buffer
+                .set_answer(Some((start, start + characters.len())));
+            self.flags.undo_operation = saved.undo_operation;
+            self.flags.reformatting = saved.reformatting;
+        }
+        self.state.record.status = failure.map(|error| error.text);
+    }
+
+    /// Groups the digits of every number outside the answer as the
+    /// serialiser does (`reformat_separators`): a separator is inserted
+    /// where a group ends, a separator where none belongs is deleted, and
+    /// one outside a number is written as the base's separator.
+    pub(super) fn reformat_separators(&mut self) {
+        let saved = self.flags;
+        self.flags.undo_operation = true;
+        self.flags.reformatting = true;
+        let text = self.buffer.characters().to_vec();
+        let answer = self.buffer.answer();
+        let show = self.serialiser.show_separators;
+        let size = i64::try_from(self.serialiser.group_size()).unwrap_or(0);
+        let separator = [self.serialiser.group_separator()];
+        let mut in_number = false;
+        let mut in_radix = false;
+        let mut last_is_separator = false;
+        let mut digit_offset: i64 = 0;
+        let mut next = 0;
+        for (index, &character) in text.iter().enumerate() {
+            let offset = next;
+            next += 1;
+            let expect_separator = show
+                && in_number
+                && !in_radix
+                && !last_is_separator
+                && digit_offset > 0
+                && size > 0
+                && digit_offset % size == 0;
+            last_is_separator = false;
+            if answer.is_some_and(|(start, end)| offset >= start && offset <= end) {
+                in_number = false;
+                in_radix = false;
+                continue;
+            }
+            if self.is_digit(character) {
+                if !in_number {
+                    digit_offset = self.count_digits(&text[index + 1..]) + 1;
+                }
+                in_number = true;
+                if expect_separator {
+                    self.insert_text(offset, &separator);
+                    next += 1;
+                    last_is_separator = true;
+                }
+                digit_offset -= 1;
+            } else if character == self.serialiser.radix {
+                in_number = true;
+                in_radix = true;
+            } else if self.serialiser.is_separator(character) {
+                self.delete_range(offset, offset + 1);
+                next -= 1;
+                if expect_separator || !in_number {
+                    self.insert_text(offset, &separator);
+                    next += 1;
+                    last_is_separator = true;
+                }
+            } else {
+                in_number = false;
+                in_radix = false;
+            }
+        }
+        self.flags.undo_operation = saved.undo_operation;
+        self.flags.reformatting = saved.reformatting;
+    }
+
+    /// The digits that follow, a single separator between two of them
+    /// allowed (`count_digits`).
+    fn count_digits(&self, text: &[char]) -> i64 {
+        let mut count = 0;
+        let mut following_separator = false;
+        for &character in text {
+            if self.serialiser.is_separator(character) {
+                if following_separator {
+                    return count;
+                }
+                following_separator = true;
+            } else if self.is_digit(character) {
+                following_separator = false;
+                count += 1;
+            } else {
+                return count;
+            }
+        }
+        count
+    }
+
+    /// Shows a solve's failure: its message on the status line and, where
+    /// upstream marked characters for it, those characters of the display
+    /// selected, with the brackets around them that belong to them.
+    /// `equation` is the text that was evaluated; where the display no
+    /// longer reads as it, nothing is selected.
+    pub(crate) fn show_error(&mut self, error: &Error, equation: &str) {
+        self.state.record.status = Some(error.text.clone());
+        let marked = matches!(
+            error.kind,
+            Kind::UnknownVariable | Kind::UnknownFunction | Kind::UnknownUnit | Kind::Mathematical
+        );
+        let read = self.read_equation();
+        let unchanged = read
+            .iter()
+            .map(|(character, _)| *character)
+            .eq(equation.chars());
+        let characters = error
+            .span
+            .as_ref()
+            .filter(|_| marked && unchanged)
+            .and_then(|span| {
+                let first = read.get(span.start)?;
+                let last = read.get(span.end.checked_sub(1)?)?;
+                Some((first.1.0, last.1.1)).filter(|(start, end)| start < end)
+            });
+        self.error = characters.map(|(start, end)| self.with_brackets(start, end));
+        if let Some((start, end)) = self.error {
+            self.buffer.select(start, end);
+        }
+    }
+
+    /// The error's characters with the brackets that belong to them
+    /// (`error_token_fix_parenthesis`): closing brackets after them for
+    /// opening ones left open inside, opening ones before them for closing
+    /// ones inside, then pairs of brackets right around them.
+    fn with_brackets(&self, mut start: usize, mut end: usize) -> (usize, usize) {
+        let characters = self.buffer.characters();
+        let mut open: i64 = 0;
+        for character in &characters[start..end] {
+            match character {
+                '(' => open += 1,
+                ')' => open -= 1,
+                _ => {}
+            }
+        }
+        while open > 0 && characters.get(end) == Some(&')') {
+            end += 1;
+            open -= 1;
+        }
+        while open < 0 && start > 0 && characters[start - 1] == '(' {
+            start -= 1;
+            open += 1;
+        }
+        while start > 0 && characters[start - 1] == '(' && characters.get(end) == Some(&')') {
+            start -= 1;
+            end += 1;
+        }
+        (start, end)
+    }
+}

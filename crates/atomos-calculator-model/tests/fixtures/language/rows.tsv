@@ -1,0 +1,118 @@
+# The language's paths beyond upstream's rows: each expression evaluated with x = 2, y = 3, the last answer 5
+# and a random stream, written fixed with nine trailing digits; the last field says what the row exercises.
+# expression	base	word_size	angle	expected	error	what
+_+1	10	64	degrees	6		the last answer, five, is _
+xq	10	64	degrees	Unknown variable “xq”	UNKNOWN_VARIABLE at 0..2	a product of letters with one undefined
+xy²	10	64	degrees	18		the last letter of a product to a superscript power
+xq²	10	64	degrees	Unknown variable “xq”	UNKNOWN_VARIABLE at 0..2	a product to a power with a letter undefined
+y²	10	64	degrees	9		a variable to a superscript power
+sin=3	10	64	degrees	“sin” is a function and cannot be assigned	INVALID at 0..3	an assignment to a function's name (new message)
+pi=3	10	64	degrees	3		an assignment to a constant changes nothing
+sin(f(x)=x)	10	64	degrees	Malformed expression	INVALID	an `=` inside a call's brackets ends the call: malformed, as upstream's function_invocation has it
+₀√4	10	64	degrees	The zeroth root of a number is undefined	MP at 0..1	the zeroth root
+₃√8	10	64	degrees	2		a subscript root degree
+³√8	10	64	degrees	2		a superscript root degree
+16⋙2	10	64	degrees	4		an unsigned right shift
+16»2	10	64	degrees	4		a right shift
+2^10 mod 7	10	64	degrees	2		a power left of mod is a modular exponentiation
+2¹⁰ mod 7	10	64	degrees	2		a superscript power left of mod too (section 13 #14)
+3^-1 mod 7	10	64	degrees	5		a negative exponent takes the inverse
+2^3 mod 0	10	64	degrees	Division by zero is undefined	MP at 0..9	a modulus of zero
+2² ²	10	64	degrees	16		a superscript power of a superscript, upstream's nested power
+2²!	10	64	degrees	1		a factorial right of a superscript power takes its token as the power, upstream's quirk
+sin()	10	64	degrees	Function “sin” is missing arguments	MP at 0..3	a call without arguments
+log₂(8;2)	10	64	degrees	Function “log₂” takes 1 argument	MP	a subscript logarithm given two arguments
+log₂ 8	10	64	degrees	3		a subscript logarithm
+log(8;2;2)	10	64	degrees	Function “log” takes 1 or 2 arguments	MP	the logarithm given three arguments
+log 2 (8)	10	64	degrees	3		a base written before the brackets
+stdev(1)	10	64	degrees	Function “stdev” takes at least 2 arguments	MP	a sample deviation of one value
+ncr(1)	10	64	degrees	Function “ncr” takes 2 arguments	MP	a function of two given one
+ncr(5;2;1)	10	64	degrees	Function “ncr” takes 2 arguments	MP	a function of two given three
+sin⁻¹ 1	10	64	degrees	90		the inverse sine written with a superscript
+ln⁻¹ 1	10	64	degrees	The power of zero is undefined for a negative exponent	MP at 5..6	a negative superscript power of a function without inverse
+sin² 30	10	64	degrees	0.25		a superscript power of a function
+sin(1/0)	10	64	degrees	Division by zero is undefined	MP at 4..7	a failing argument reports the arguments
+sin(;)	10	64	degrees	Malformed expression	INVALID at 4..5	an empty argument
+SIN 30	10	64	degrees	0.5		a function name in capitals
+10 in m	10	64	degrees	Unknown conversion	UNKNOWN_CONVERSION at 3..5	a base conversion to a unit
+1 hex in m	10	64	degrees	Unknown unit “hex”	UNKNOWN_UNIT at 2..5	a unit conversion from a base
+1 m in hex	10	64	degrees	Unknown unit “hex”	UNKNOWN_UNIT at 7..10	a unit conversion to a base
+1 m in kg	10	64	degrees	Unknown conversion	UNKNOWN_CONVERSION	units of two categories
+x=1 m in cm	10	64	degrees	Malformed expression	INVALID	an assignment left of a conversion is no value
+f(x)=1$	10	64	degrees	Malformed expression	INVALID	a definition the lexer found a fault in
+1$	10	64	degrees	Malformed expression	INVALID at 1..2	a character of no token
+12 nand 10	10	8	degrees	247		nand as a word
+12 nor 10	10	8	degrees	241		nor as a word
+12 xnor 10	10	8	degrees	249		xnor as a word
+12 nxor 10	10	8	degrees	249		nxor as a word
+°5	10	64	degrees	Malformed expression	INVALID at 0..2	a degree sign before a digit
+1°30.5'	10	64	degrees	1.508333333		a fraction of minutes
+1°.5'	10	64	degrees	1.008333333		a fraction of minutes without a whole
+1°30	10	64	degrees	Missing minute symbol (′)	MP at 0..4	minutes without their sign
+1°30.5	10	64	degrees	Missing minute symbol (′)	MP at 0..6	a fraction of minutes without their sign
+1°30.'	10	64	degrees	Malformed expression	INVALID at 5..6	a radix of minutes without digits
+1°30'20	10	64	degrees	Missing second symbol (″)	MP at 0..7	seconds without their sign
+1°30'.5"	10	64	degrees	1.500138889		a fraction of seconds without a whole
+1°30'20.5	10	64	degrees	Missing second symbol (″)	MP at 0..9	a fraction of seconds without their sign
+1°30'20."	10	64	degrees	Malformed expression	INVALID at 8..9	a radix of seconds without digits
+1.5°	10	64	degrees	1.5		a fraction of degrees
+0.8₁₆	10	64	degrees	0.5		a fraction with a subscript base
+.A	16	64	degrees	0.A		a hexadecimal letter alone after the radix (section 13 #10: upstream asked for one more digit)
+A.8	16	64	degrees	A.8		a hexadecimal letter, a radix and a digit
+1A.8	16	64	degrees	1A.8		hexadecimal digits, a radix and a digit
+A.	16	64	degrees	Missing digits after decimal point	MP at 0..2	a hexadecimal letter and a radix alone
+A.8₁₆	10	64	degrees	10.5		a hexadecimal fraction with its base
+x(y	10	64	degrees	Malformed expression	INVALID	an unclosed bracket after a name
+1 in 2	10	64	degrees	Malformed expression	INVALID at 2..4	a conversion to a number
+1 in hex 2	10	64	degrees	Malformed expression	INVALID at 2..4	a base conversion followed by more
+1 m in 5	10	64	degrees	Malformed expression	INVALID at 2..3	a unit conversion to a number
+1 in m in cm	10	64	degrees	Malformed expression	INVALID at 2..4	two conversions
+[1	10	64	degrees	Malformed expression	INVALID	an unclosed square bracket
+[)	10	64	degrees	Malformed expression	INVALID	a square bracket around nothing
+2(	10	64	degrees	Malformed expression	INVALID	an implied product with nothing
+2(3	10	64	degrees	Malformed expression	INVALID	an implied product unclosed
+5+not 1%	10	8	degrees	Bitwise NOT is only defined for non-negative integers	MP at 7..7	a percentage of a bitwise not, reported over the not's operand as upstream does
+1*	10	64	degrees	Malformed expression	INVALID	an operator without its right operand
+5+10%*	10	64	degrees	Malformed expression	INVALID	a percentage followed by an operator without operand
+₂5	10	64	degrees	Malformed expression	INVALID	a subscript without a root
+log 2 8	10	64	degrees	Malformed expression	INVALID at 6..7	a written base without brackets
+sin 30*	10	64	degrees	Malformed expression	INVALID at 6..7	a call without brackets followed by a dangling operator
+sin(30	10	64	degrees	Malformed expression	INVALID at 0..3	an unclosed call
+[50+10%]	10	64	degrees	50		`]` binds looser than `%`, so 10% is a percent of the percentage: 50 × 1.001, upstream's rule
+1+10% m in cm	10	64	degrees	100.1		a unit after a percentage makes it a percent of the percentage, upstream's rule
+rand×0	10	64	degrees	0		rand is a name where a stream is given
+cmp(2;2)	10	64	degrees	1		the Kronecker delta
+sin	10	64	degrees	Malformed expression	INVALID at 0..3	a function name and nothing after it
+5 °C	10	64	degrees	Malformed expression	INVALID at 2..4	a unit after a number with no conversion keyword
+1+°	10	64	degrees	Malformed expression	INVALID	a degree sign at the end
+0.8A	16	64	degrees	0.8A		a hexadecimal letter after a fraction's digits (section 13 #10: upstream refused it)
+sin(30 in dec)	10	64	degrees	0.5		a base conversion inside an argument converts nothing shown
+f(x)=x@a$b	10	64	degrees	Malformed expression	INVALID at 8..9	a definition whose description the lexer found a fault in: the fault is reported
+20F,A1	16	64	degrees	Malformed expression	INVALID	a comma is read as no radix: the program puts the locale's radix as a point (specification 4.3)
+20F.A1	16	64	degrees	20F.A1		hexadecimal letters before and after the radix (section 13 #10)
+F.A	16	64	degrees	F.A		a hexadecimal letter on each side of the radix
+0.A8	16	64	degrees	0.A8		a fraction starting with a hexadecimal letter
+1.5e	10	64	degrees	Malformed expression	INVALID	a letter after a decimal fraction is no number in decimal
+1.5e3	10	64	degrees	Malformed expression	INVALID	a letter inside a decimal fraction is no number in decimal
+2.e	10	64	degrees	Malformed expression	INVALID	a letter alone after a decimal radix is no number in decimal
+modexp(3^(63000000.5)−1;999999;7^(35000000.5))	10	64	degrees	Operand is too large	RESOURCE_LIMIT	an operand of modexp beyond the integer bits: GMP is never handed it (review finding 5)
+gcd(2^9000;6)	10	64	degrees	Operand is too large	RESOURCE_LIMIT	an operand of gcd beyond the integer bits
+lcm(2^9000;6)	10	64	degrees	Operand is too large	RESOURCE_LIMIT	an operand of lcm beyond the integer bits
+2^9000 xor 1	10	64	degrees	Operand is too large	RESOURCE_LIMIT	an operand of a bitwise operation beyond the integer bits
+ncr(2^9000;2)	10	64	degrees	Operand is too large	RESOURCE_LIMIT	an operand of a combination beyond the integer bits
+sin(2^(30000000.5)+i)	10	64	degrees	Operand is too large	RESOURCE_LIMIT	a complex angle whose real part the precision holds no turn of (review finding 5)
+cos(2^(30000000.5)+i)	10	64	degrees	Operand is too large	RESOURCE_LIMIT	the cosine of such an angle
+tan(2^(30000000.5)+i)	10	64	degrees	Operand is too large	RESOURCE_LIMIT	the tangent of such an angle
+sinh(i×2^(30000000.5))	10	64	degrees	Operand is too large	RESOURCE_LIMIT	a hyperbolic sine turning by an imaginary part beyond the precision
+cosh(i×2^(30000000.5))	10	64	degrees	Operand is too large	RESOURCE_LIMIT	a hyperbolic cosine of such an imaginary part
+tanh(i×2^(30000000.5))	10	64	degrees	Operand is too large	RESOURCE_LIMIT	a hyperbolic tangent of such an imaginary part
+e^(i×2^(30000000.5))	10	64	degrees	Operand is too large	RESOURCE_LIMIT	a complex power whose exponent turns beyond the precision
+sin(2^(30000000.5))	10	64	degrees	0		a real angle that large is a multiple of the half circle, as upstream answers
+₁₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀√8	10	64	degrees	Root is too large	RESOURCE_LIMIT at 0..20	a subscript degree beyond 64 bits is too large, not a degree of −1 (review finding 6)
+⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹√8	10	64	degrees	Root is too large	RESOURCE_LIMIT at 0..20	a superscript degree beyond 64 bits is too large
+2⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹	10	64	degrees	Exponent is too large	RESOURCE_LIMIT	a superscript power beyond 64 bits is beyond the interactive exponent bound
+sin⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹ 30	10	64	degrees	Exponent is too large	RESOURCE_LIMIT	a function's superscript power beyond 64 bits
+x⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹	10	64	degrees	Exponent is too large	RESOURCE_LIMIT	a variable's superscript power beyond 64 bits
+2⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹⁹ mod 7	10	64	degrees	1		a modular power of a superscript beyond 64 bits, exact: 2^(10^22 − 1) mod 7 = 1, where the saturated 2^(2^63 − 1) mod 7 was 2
+log₁₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀₀ 100	10	64	degrees	0.1		a logarithm's subscript base beyond 64 bits, exact
+2^(1÷2^70)	10	64	degrees	1		a power whose reciprocal exponent is an integer beyond the root bound is a power, not a root (review finding 7)

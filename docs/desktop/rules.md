@@ -1,0 +1,1037 @@
+# The atomos Desktop's rulebook
+
+This is the rulebook every crate of the atomos Desktop is written by: its
+shell, compositor, services and apps. A new agent should be able to port
+one GNOME app from this page and the [porting playbook](porting.md) alone,
+with the kit (`atomos-desktop-kit`) and the harness
+(`atomos-desktop-testkit`).
+
+**It extends [CONTRIBUTING.md](../../CONTRIBUTING.md) and never contradicts
+it.** Every rule of CONTRIBUTING holds for desktop crates as for any other:
+`#![forbid(unsafe_code)]`, no `unwrap` or `expect` outside tests, `thiserror`
+errors said whole by `atomos_journal::said`, no external command on a build
+path, ASCII and British English in code, every line covered by tests that
+assert. A rule that adds to CONTRIBUTING says what it extends, in the
+form *(extends §n)*, at its head or at the head of its section; a rule that
+only restates CONTRIBUTING for the desktop names the section it restates.
+The [table at the end](#what-this-page-adds-to-contributing) lists every
+extension, and is the list the reviewer holds a change to. The reasons behind the rules are in decisions
+[0103](../decisions/0103-the-desktop-s-licence-boundary.md) (licence),
+[0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md) (toolkit
+and tests), [0105](../decisions/0105-the-message-catalogues-are-ours.md)
+(catalogues) and [0106](../decisions/0106-the-calculator-counts-with-mpfr.md)
+(the Calculator's numbers).
+
+## 1. What the atomos Desktop is
+
+The owner decided this on 2026-12-18:
+
+- **GNOME rewritten in Rust**: the shell, compositor, services and apps,
+  as crates of this repository.
+- **The same layout, look and feel**: Adwaita's icons, assets, interface
+  definitions and translations are taken over.
+- **Improve, never just adopt**: security, performance and stability,
+  tailored to atomos.
+- **The dock replaces the overview.**
+- **GTK 4 and libadwaita only**: no GTK 2 or 3, nothing deprecated, no
+  plugins or extensions.
+
+The method:
+
+1. Read GNOME's code, its issues and its comments, upstream's newest release
+   included.
+2. Port it to Rust.
+3. Improve it.
+4. Keep watching upstream afterwards.
+
+Every bug the reading finds is fixed in the port, and the porting record
+says so (§19).
+
+- **R1.1 Names.**
+  - The product is the **atomos Desktop**.
+  - Apps keep generic names: Calculator, Files, Text Editor.
+  - "GNOME" is a trademark of the GNOME Foundation and is never part of a
+    product's name. It is named as the origin, in the about dialog and in
+    the crate's `ATTRIBUTION.md`.
+- **R1.2 Licence** *(extends §11; decision 0103).*
+  - A crate that ports or derives from GNOME's code, interface definitions,
+    assets or translations is GPL-3.0-or-later from its first commit. Its
+    source files say so in their SPDX line, and `ATTRIBUTION.md` beside its
+    manifest names the upstream project, the version ported, its authors and
+    what was taken and left out.
+  - What atomos writes without deriving from GNOME stays Apache-2.0: the
+    kit, the harness and `atomos-gettext`.
+  - No Apache-2.0 crate depends on a GPL crate.
+- **R1.3 Every app is always fully translated**: §9.
+- **R1.4 Later work constrains today's design:**
+  - per-app isolation that is fast and not Flatpak or Snap;
+  - screenshots, screen recording and screen sharing;
+  - audio devices, displays and power.
+
+  An app therefore reaches the system through D-Bus interfaces and portals
+  that a confinement can mediate (§14), never through files of another
+  program's. There is **no location service**.
+- **R1.5 Accessibility, a middle ground** (the owner, 2026-12-18): what
+  GTK 4 and libadwaita provide (accessible roles, names and states,
+  keyboard navigation and focus, the high-contrast style, large text)
+  is used, tested (§11) and follows the GNOME HIG. No screen reader
+  integration or assistive feature of atomos's own is built for now.
+- **R1.6 Out everywhere** (the owner, 2026-12-18): digital wellbeing and
+  screen time, parental controls and night light. No crate,
+  setting, Settings page, D-Bus name or schema key exists for them; a port
+  drops upstream's pages for them and its porting record says so (§19).
+- **R1.7** The shell and Settings are held to the acceptance criteria of
+  §21, and everything that draws to the fluidity rules of §20.
+
+## 2. Targets and bindings
+
+Debian 13 is what every image is made of, and its versions are the ceiling:
+
+| Library | Debian 13 | Crate | Features |
+|---|---|---|---|
+| GTK | 4.18.6 | `gtk` = `gtk4` 0.11 | `gnome_48` |
+| libadwaita | 1.7.6 | `adw` = `libadwaita` 0.9 | `v1_7`, `gtk_v4_18` |
+| GLib, GIO | 2.84.4 | `glib`, `gio` 0.22 | `v2_84` |
+| GtkSourceView | 5.16 | `sourceview5` 0.11 | `v5_16` |
+| GNU gettext (glibc) | 2.41 | `gettext-rs` 0.9 | `gettext-system` |
+
+- **R2.1** Every desktop crate takes these from `[workspace.dependencies]`,
+  under the names in the table.
+- **R2.2** The feature levels are what makes the `deprecated` lint fire.
+  gtk-rs marks a deprecated item `#[cfg_attr(feature = "vN", deprecated)]`,
+  and clippy's `-D warnings` turns it into an error. So nothing deprecated
+  up to GTK 4.18 and libadwaita 1.7 compiles. Interface definitions are
+  held to the same standard by review against the table in §5, and by the
+  construct test of each template.
+- **R2.3** A libadwaita 1.8 widget does not exist here. Where upstream needs
+  one, the kit provides its replacement in the 1.8 widget's shape, so that
+  moving to 1.8 swaps one for the other (the shortcuts dialog, §7).
+
+## 3. The workspace and the crates
+
+*(extends §5 and §5d rules 4 and 7.)*
+
+- **R3.1** An app is two crates:
+
+  | Crate | What it is |
+  |---|---|
+  | `atomos-<app>-model` | The engine: no GTK, no GLib, no C library lookup of a translation. Its numbers, language, state machines and file formats; its messages as identifiers, filled by `atomos_gettext::filled`. |
+  | `atomos-<app>` | The program: `src/main.rs`, its windows, actions and settings. |
+
+  The model depends on `atomos-gettext` alone of this project. The program
+  depends on its model, on `atomos-gettext`, on `atomos-desktop-kit`, on
+  `atomos-version` and on `atomos-journal`; no app depends on another app.
+  The direction table in `ci/run-all.sh` and CONTRIBUTING §5 say it, and
+  the `contract` stage holds it.
+- **R3.2** A model crate is a library tested like every atomos library:
+  unit, property, oracle and fuzz tests, every line covered (§15). Its
+  user-visible text is message identifiers, not translations (§9).
+- **R3.3** *(CONTRIBUTING §5d rule 4.)* The program is `src/main.rs`. A
+  `src/lib.rs` beside it exists only for what its `harness = false` tests
+  or a fuzz target must link, and its `//!` says which.
+- **R3.4** *(§5d rule 7.)* What a crate compiles in is in its `data/`, never
+  under `src/`:
+
+  ```
+  crates/atomos-<app>/
+    Cargo.toml
+    ATTRIBUTION.md
+    data/
+      ui/<template>.ui            GtkBuilder XML, one per template
+      style.css                   the app's stylesheet
+      de.ts13.atomos.<App>.gschema.xml
+      de.ts13.atomos.<App>.desktop.in
+      de.ts13.atomos.<App>.metainfo.xml.in
+      icons/hicolor/scalable/apps/de.ts13.atomos.<App>.svg
+      icons/hicolor/symbolic/apps/de.ts13.atomos.<App>-symbolic.svg
+    po/
+      atomos-<app>.pot  LINGUAS  untranslated.tsv  <language>.po ...
+    src/
+      main.rs  lib.rs?  <module>.rs  <widget>/mod.rs ...
+    tests/
+      <topic>.rs  fixtures/<topic>/  golden/<id>/
+  ```
+
+- **R3.5** A widget type is one module: `src/<widget>/mod.rs` holds the
+  public wrapper (`glib::wrapper!`) and its methods, and
+  `src/<widget>/imp.rs` the private subclass. Its template is
+  `data/ui/<widget>.ui`.
+
+## 4. Model, ViewModel and View
+
+*(extends §5 and §14. The coordinator decided on 2026-12-18, after the
+owner asked for the most modern architecture, that every app is built
+Model-View-ViewModel.)*
+
+- **R4.1 Model**: the GTK-free model crate (R3.1). Every decision that
+  needs no widget lives there: parsing, evaluating, formatting, undo and
+  redo, the state of an editor, file formats. It holds no GObject and
+  emits no signal, and every decision is unit-tested without a display.
+- **R4.2 ViewModel**: GObject types (§6) that hold a model value and
+  expose it to the view:
+  - its state as properties, `#[derive(glib::Properties)]` with
+    `#[property(get, set = ...)]`, notified exactly when a value changes
+    (`explicit_notify` where the setter compares);
+  - its collections as a `gio::ListModel` (a `gio::ListStore` of item
+    objects, a `gtk::StringList`), never a `Vec` a widget copies;
+  - computed view state (a label's text, whether a button may be
+    pressed, the shown mode) as a read-only property the ViewModel
+    derives, never computed in a widget;
+  - its commands as actions (R4.4).
+
+  A ViewModel holds no widget, and is tested without a window wherever it
+  needs none.
+- **R4.3 View**: GtkBuilder templates (§5), bound declaratively:
+  - in the template, `<binding name="...">` with `<lookup>` and, for a
+    transform, `<closure>`;
+  - in code, where the source is made at run time, `bind_property` with
+    `sync_create`, `bidirectional` and `transform_to`/`transform_from`;
+  - `gtk::Expression` (`PropertyExpression`, `ClosureExpression`,
+    `chain_property`) for list items, drop-downs, sorters and filters;
+  - lists through `SignalListItemFactory` or `BuilderListItemFactory` over
+    the ViewModel's `ListModel`, sorted and filtered by
+    `gtk::SortListModel` and `gtk::FilterListModel`;
+  - settings through `gio::Settings::bind` to a ViewModel's or a widget's
+    property.
+- **R4.4 Commands are actions** *(extends §6b)*. A button or a menu item
+  names its `action-name` (and `action-target`) in its template; a key is
+  the action's accelerator (§7); whether a command is available is the
+  action's enabled state (undo, redo). No `clicked` handler calls the
+  model.
+- **R4.5** A mirror function, code that copies ViewModel state into a
+  widget when a property notifies, exists only where no binding can
+  express it, one per widget, and carries a `//` comment saying why. The
+  reasons accepted, each one the Calculator still needs:
+  - the text of a `GtkTextBuffer` or a GtkSourceView buffer together with
+    its cursor, selection and tags, which no property carries;
+  - an accessible property or state (`update_property`,
+    `update_state`: a key's label, `Pressed`, `Invalid`), which GTK keeps
+    outside the GObject properties;
+  - a call rather than a value: `announce()` (§11), `grab_focus()`,
+    scrolling a carousel or a list to an item, building a panel when it is
+    first shown (R16.2);
+  - one style class among several a widget keeps (`css-classes` is the
+    whole list);
+  - a write that depends on where a change came from (a mode the command
+    line chose is not saved, §8);
+  - a value written per window from a source that notifies nobody, such as
+    numbers each window formats its own way.
+
+  A handler that is not a mirror is a line or two that calls a method
+  returning `Result` (§13).
+- **R4.6** A model's work is bounded: in time, by a cancel flag the
+  program pulls when the person moves on, and by a deadline where the
+  caller has one (a search, a test, a file read at start); in memory, by
+  limits on input, digits and intermediate sizes; and in depth, by a
+  recursion limit. A model never spawns a thread; the ViewModel runs it on
+  one (§12).
+- **R4.7 Not Relm4.** Relm4's Elm-style message loop is not GNOME's idiom:
+  it puts a layer of its own between GTK and the app, hides properties and
+  templates behind its macros, and makes every port a rewrite rather than
+  a line-by-line reading of upstream's Vala, whose classes are already
+  GObjects with properties, templates and actions. GTK Inspector, GNOME's
+  documentation and upstream's own code all speak MVVM's terms.
+
+## 5. Interface definitions
+
+*(extends §3 and §5d rule 7.)*
+
+- **R5.1 GtkBuilder XML, not Blueprint** *(extends §3)*. Blueprint's own documentation
+  calls it experimental, and every path to it runs its Python compiler on
+  the build machine, the gtk4 crate's `blueprint` feature at macro
+  expansion included. That is an external command on a build path (§3).
+  An upstream `.blp` is converted once with `blueprint-compiler compile` as
+  a developer's step. The XML is what is reviewed, tested and committed.
+- **R5.2** *(extends §3)* A template is embedded with
+  `#[template(file = "../../data/ui/<name>.ui")]` in
+  `src/<widget>/imp.rs` (R3.5): the path is `include_bytes!`'s underneath,
+  relative to the file that names it, and so tracked by cargo. There is no GResource, no resource
+  compiler and no build script (decision 0104).
+- **R5.3** Every interface opens `<interface domain="atomos-<app>">`, so
+  that GtkBuilder translates it in the app's own domain, whatever another
+  crate in the process binds.
+- **R5.4** A translatable string keeps upstream's exact text, context and
+  comments, so that upstream's translations apply (§9).
+- **R5.5 Nothing deprecated**, as of GTK 4.18 and libadwaita 1.7:
+
+  | Deprecated | Use |
+  |---|---|
+  | `GtkDialog`, `GtkMessageDialog` | `adw::Dialog`, `adw::AlertDialog` |
+  | `GtkFileChooser*` | `gtk::FileDialog` |
+  | `GtkColorChooser*`, `GtkFontChooser*` | `gtk::ColorDialog`, `gtk::FontDialog` and their buttons |
+  | `GtkComboBox`, `GtkComboBoxText` | `gtk::DropDown`, `adw::ComboRow` |
+  | `GtkTreeView` and its models, `GtkIconView`, `GtkCellRenderer*` | `gtk::ListView`, `ColumnView`, `GridView` over `gio::ListModel` |
+  | `GtkEntryCompletion` | a popover with a `ListView`; GtkSourceView's completion |
+  | `GtkInfoBar`, `GtkStatusbar` | `adw::Banner`, `adw::Toast` |
+  | `GtkShortcutsWindow`, `GtkShortcutLabel`, `set_help_overlay` | the kit's shortcuts dialog (§7) |
+  | `GtkStyleContext`, `gtk_render_*` | CSS classes; `Widget::color()` |
+  | `gtk_show_uri` | `gtk::UriLauncher` |
+  | `Widget::show`, `hide`; `allocated_width`, `height` | `set_visible`; `width()`, `height()` |
+  | `CssProvider::load_from_data` | `load_from_string` |
+  | `AdwAboutWindow`, `AdwMessageDialog`, `AdwPreferencesWindow` | `adw::AboutDialog` (the kit's), `adw::AlertDialog`, `adw::PreferencesDialog` |
+  | `AdwLeaflet`, `AdwFlap`, `AdwSqueezer`, `AdwViewSwitcherTitle` | `adw::NavigationSplitView`, `OverlaySplitView`, `adw::Breakpoint`, `adw::ViewSwitcher` |
+
+- **R5.6** Every template is constructed by a test (§15), so a template that
+  names a missing property, signal or child fails a test.
+
+## 6. GObject types
+
+- **R6.1** A GObject type is subclassed only where GTK must see one: a
+  template's class, a custom widget, an item of a `gio::ListModel`. All
+  other state is plain Rust.
+- **R6.2** The idioms:
+  - an `imp` struct with `#[glib::object_subclass]`;
+  - `glib::wrapper!` with its complete `@extends` and `@implements` lists;
+  - `#[derive(gtk::CompositeTemplate)]` with `TemplateChild` fields;
+  - `#[derive(glib::Properties)]` with `#[glib::derived_properties]`;
+  - signals in a `LazyLock<Vec<Signal>>`.
+
+  A custom type a template names is registered with `ensure_type()` in the
+  `class_init` of the template that uses it.
+- **R6.3** *(extends §3)* `#![forbid(unsafe_code)]` holds in every desktop crate,
+  and gtk-rs's macros compile under it. Three things need `unsafe` and are
+  therefore not done; composition takes their place:
+
+  | Needs `unsafe` | Instead |
+  |---|---|
+  | A Rust base class other types subclass | one final type per role, a shared child object, or a Rust trait |
+  | A GObject interface of our own | a Rust trait and an enum over the types |
+  | `set_data`, `data`, `steal_data` | a typed field of the `imp` struct |
+
+- **R6.4** A closure that outlives its scope holds a widget by `#[weak]`.
+  One that returns a value says what it returns where the upgrade fails,
+  with `#[upgrade_or]`, `#[upgrade_or_else]` or `#[upgrade_or_default]`.
+  `#[upgrade_or_panic]` is a panic outside a test and is never written.
+- **R6.5 gtk-rs macros are an allow-list** (desktop-quality US-16). Their
+  expansions carry `unsafe` that `#![forbid(unsafe_code)]` lets through as
+  another crate's, so only the macros `ci/gtk-macros.tsv` names are
+  written, each by its path (`glib::clone!`, never an imported `clone!`).
+  A new one is a decision: a line there with its reason. The `unsafe`
+  stage holds every source to the list (`ci/gtk-macros.py`); the
+  expansions' `unsafe` is counted again at each gtk-rs upgrade.
+
+## 7. Actions and keys
+
+*(extends §6b.)*
+
+- **R7.1** `atomos_desktop_kit::program::application` makes an app's
+  `adw::Application` with `app.quit`, `app.about` and `app.shortcuts`, and
+  with the keys the GNOME HIG gives them, including GTK's `window.close`:
+  `Ctrl+Q`, `Ctrl+W` and `Ctrl+?`. An app never defines these again, with
+  one exception: where upstream asks before it closes several windows
+  (GNOME Calculator's "Close All?"), the app replaces `app.quit`'s handler
+  and keeps its key.
+- **R7.2** An action of a window or a widget is installed on its class:
+  `install_action`, `install_action_async`, `install_property_action`. An
+  `app.*` action beyond the kit's is a `gio::ActionEntry`. Action names are
+  kebab-case.
+- **R7.3** An app's keys are one table: action, keys, the section and the
+  title the shortcuts dialog shows. The keys are set from it, and the
+  dialog is built from it. A test holds every key the app sets to the
+  dialog, and every key to the HIG: a standard key keeps its standard
+  meaning, and a key the system reserves (`Alt+Tab`, `Alt+F4`, `Super`) is
+  never taken.
+- **R7.4** The shortcuts dialog is the kit's (`shortcuts::dialog`):
+  `adw::Dialog`, a `PreferencesGroup` per section, a row per shortcut, and
+  the keys GTK names in the user's language. An item names its action, and
+  the dialog shows the keys the application has at the time, not a copy.
+  It has `AdwShortcutsDialog`'s shape, so the move to libadwaita 1.8 swaps
+  one for the other.
+
+## 8. Settings
+
+*(extends §6 and §5d rule 32.)*
+
+- **R8.1** The schema id is the app id. Its path is the id with slashes:
+  `/de/ts13/atomos/<App>/`. It declares `gettext-domain="atomos-<app>"`.
+  Every key has a summary and a description. An enumeration is a schema
+  `<enum>`, mirrored by a `#[derive(glib::Enum)]` type whose nicks a test
+  holds to the schema's.
+- **R8.2** Settings are opened through `atomos_desktop_kit::settings::open`,
+  never `gio::Settings::new`, which aborts the process where the schema is
+  not installed. A missing schema is an error the app says.
+- **R8.3** A setting is written when the user changes it: no `delay()` and
+  no `apply()` at shutdown, which lose every change on a crash. A value that
+  came from the command line is not saved as the next default.
+- **R8.4** *(extends §5d rule 32)* Tests open settings from a compiled fixture,
+  `tests/fixtures/settings/gschemas.compiled`, which the harness names
+  through `GSETTINGS_SCHEMA_DIR`, in GLib's memory backend:
+  - A `make-fixtures.sh` beside the fixture compiles it with
+    `glib-compile-schemas --strict` (§5d rule 32).
+  - An oracle test compiles it again and holds the committed file to the
+    result.
+
+## 9. Translations
+
+- **R9.1** *(extends §6)* An app's messages are in its own domain,
+  `atomos-<app>`, looked up by `atomos_desktop_kit::translation`: `text`,
+  `plural`, `in_context`. These are GLib's `g_dgettext`, `g_dngettext` and
+  `g_dpgettext2` with the domain named, over the C library's catalogues.
+  No crate calls `textdomain()`: GLib's lookup stops translating a domain
+  that is the default one and has no catalogue.
+  - GTK sets the locale in `gtk_init`. Nothing calls `setlocale`, which is
+    unsafe while threads run.
+  - The domain is bound once, before the window is made, with
+    `translation::bind(domain, Path::new(program::LOCALE_DIRECTORY))`.
+- **R9.2** *(extends §6)* A placeholder is `printf`'s, as upstream's
+  are: `%s`, `%d`, and `%1$s` where a translation reorders them. It is
+  filled after the lookup by `atomos_gettext::filled`, the one filler of
+  the desktop, in the model as in the program. A translated sentence is
+  never put together from translated pieces.
+  - Upstream's messages keep their placeholders, so that their
+    translations apply; a message new in the port uses the same form,
+    which every translator of GNOME knows.
+  - A message comment tells translators what each placeholder stands for.
+  - `filled` works in one pass and never reads a value for placeholders,
+    so text a person typed cannot become one.
+- **R9.3** *(extends §6)* Every message the code can show is a constant of
+  one module, a model's message identifier from its listing function
+  (R3.2), or the kit's (`translation::MESSAGES`). Nothing is extracted by
+  parsing source.
+- **R9.4** *(extends §7 and §5d rule 32)* `po/atomos-<app>.pot` is the
+  template.
+  - A test makes it from:
+    - the interface definitions' `translatable="yes"` strings, with
+      context and comments;
+    - the code's, the model's and the kit's messages;
+    - the desktop entry, metainfo and schema strings.
+  - It holds the template to the committed file, blessed with
+    `ATOMOS_BLESS=1`. It is a golden outside `tests/golden/`: the template
+    sits beside the catalogues made from it, where every translator's tool
+    looks for it.
+  - Each `po/<language>.po` holds exactly the template's messages,
+    translations taken from upstream's catalogue by context and identifier.
+  - The catalogues are read and written by `atomos-gettext` (decision 0105).
+- **R9.5 Always fully translated** *(extends §1 and §7)*. The catalogues
+  are the one kind of file whose text is not English (§1).
+  - `po/LINGUAS` lists the languages that ship.
+  - A test fails a listed language that leaves any message untranslated or
+    fuzzy, except those listed in `po/untranslated.tsv`. That list holds
+    messages new in the port, which no upstream catalogue has, each with its
+    context and why. It only shrinks.
+  - Upstream's identifiers are reused wherever their text fits, so that the
+    list stays short.
+- **R9.6** *(extends §7)* The harness runs its tests in a messages locale of its own,
+  `qaa` (ISO 639-2 reserves it for local use; the C library translates
+  nothing in `C.UTF-8`).
+  - A test shows an app in a language by compiling that language's
+    catalogue with `atomos_desktop_testkit::translations::compiled` and
+    binding the domain to it.
+  - It binds the domain back afterwards.
+
+## 10. Stylesheets and icons
+
+*(extends §5d rule 7.)*
+
+- **R10.1** An app's stylesheet is `data/style.css`, given to the kit as
+  `Program::stylesheet` with `include_str!`. The kit puts its own
+  stylesheet and the app's on every open display, above libadwaita's and
+  below the user's.
+- **R10.2** Adwaita's style classes come first: `boxed-list`, `card`,
+  `title-1` to `title-4`, `dim-label`, `error`, `success`, `warning`,
+  `accent`, `flat`, `pill`, `suggested-action`, `destructive-action`,
+  `numeric`, `monospace`. A class of the app's own is kebab-case and named
+  for what it styles.
+- **R10.3** Icons come from the Adwaita icon theme, which libadwaita requires
+  anyway. The app's own icons are its two app icons, installed by the image
+  as `de.ts13.atomos.<App>.svg` and `-symbolic.svg`. An icon of its own
+  inside the window is a reason to make a GResource and to amend this rule.
+
+## 11. Accessibility
+
+*(extends §7: what a window test asserts.)*
+
+*(R1.5: what GTK 4 and libadwaita give, tested, and the HIG; no screen
+reader integration.)*
+
+- **R11.1** Every control has an accessible name, the one assistive
+  technology would say:
+  - its visible text;
+  - the label of the row that holds it, through `LabelledBy`;
+  - or, for an icon-only control, an accessible `Label` property, in
+    the interface definition's `<accessibility>` element or by
+    `update_property`. A tooltip alone does not name it.
+  - A key hint goes into the `Description` property, not into the name.
+- **R11.2** A custom widget sets its role in `class_init`, keeps its states
+  current (`Checked`, `Expanded`, `Invalid`), is focusable, is activated by
+  Enter and Space, and shows a focus ring.
+- **R11.3** A result that appears where the focus is not is announced with
+  `announce` (GTK 4.14), politely. An error is never shown by colour alone:
+  the text says it, and the widget's `Invalid` state is set.
+- **R11.4** Everything is reachable by keyboard: rows of lists and popovers,
+  completion, panels of toggles.
+- **R11.5** Tests, through `atomos_desktop_testkit::accessibility`:
+  - `unnamed(&window)` is empty for every window and dialog;
+  - `tree(&window)` is held to a golden for each;
+  - the keyboard path is walked with `child_focus`.
+- **R11.6 Contrast.** Text and controls use Adwaita's named colours and
+  classes (§10), which meet the HIG's contrast. Every window has a reference
+  picture in the high-contrast style (`ADW_DEBUG_HIGH_CONTRAST=1`) and one
+  in the dark style (`ADW_DEBUG_COLOR_SCHEME=prefer-dark`), and a window
+  test sets GTK's text scaling to 1.5 and asserts nothing is cut off or
+  overlaps.
+
+## 12. Async work and threads
+
+*(extends §14.)*
+
+- **R12.1** *(extends §14.)* A desktop crate runs async code on GLib's main
+  context, and on nothing else:
+  - `glib::spawn_future_local` for what waits;
+  - GIO's `_future` calls for files and D-Bus;
+  - `gio::spawn_blocking` for what computes.
+
+  There is no tokio and no executor of our own.
+- **R12.2** A `gio::spawn_blocking` result is matched three ways: the
+  value, the error, and the panic, which becomes an error. It is never
+  unwrapped.
+- **R12.3** Every task is cancelled when what it serves goes away: on a new
+  input, on Clear, on the window's close. It is cancelled through the
+  model's cancel flag, a `gio::Cancellable` or `JoinHandle::abort`. A task
+  holds widgets by `#[weak]`.
+- **R12.4** No synchronous file, D-Bus or network call is made on the main
+  thread. Nothing but the settings is read before the first frame; an
+  app's own files are read after it.
+
+## 13. Errors
+
+*(extends §6 and §5d rule 39.)*
+
+- **R13.1** Every fallible operation returns `Result<_, Error>` with a
+  `thiserror` enum. A handler calls one method that returns it, and the
+  error is handled at one boundary per window.
+- **R13.2** At that boundary the error goes to the journal through
+  `atomos_desktop_kit::journal::failed`, which says it whole (§5d rules 27
+  and 39). It is shown to the person as the HIG says:
+  - a toast for a failed action they took;
+  - a banner for a state that lasts;
+  - an alert for a decision they must make.
+
+  The person reads a translated message that says what failed and what to
+  do, never an error's debug form.
+- **R13.3** *(extends §6b)* A program says what it says on its command line through
+  `gio::ApplicationCommandLine::print_literal` and `printerr_literal`. It
+  exits with 0 for success and 1 for an error.
+
+## 14. D-Bus
+
+- **R14.1** A desktop process runs a GLib main loop and speaks D-Bus through
+  GDBus: gio's `register_object` builder with a `DBusMethodCall` enum and
+  `#[derive(glib::Variant)]` arguments for what it serves, `DBusProxy` or
+  `call_future` for what it asks.
+  - The introspection XML is a `const`.
+  - A test parses it and holds each method to its enum variant.
+  - Errors are `glib::ErrorDomain` enums.
+- **R14.2 Proposed, not yet in force: an amendment to decision 0041.** 0041
+  gives atomos's D-Bus to `dbus` over Debian's libdbus, synchronous, for
+  the keyring. Its reason was that atomos's daemons have no main loop. A
+  desktop process has GLib's, and GDBus is part of GLib; a second D-Bus
+  library in the same process would be a second connection and a second
+  dispatcher.
+
+  The amendment proposes:
+  - **GDBus for every process that runs a GLib main loop**: every desktop
+    crate;
+  - **libdbus for the GLib-free daemons**, as 0041 has it;
+  - **zbus nowhere**.
+
+  It needs the owner's or the coordinator's acceptance, as a decision of
+  its own, before a desktop crate serves or asks anything on the bus. The
+  Calculator does neither beyond what `GApplication` does itself.
+
+  The desktop-quality research (§1.3 row 9) records that the owner
+  accepted the amendment on 2026-12-18, GDBus, libdbus and zbus as above.
+  The decision record is still to be written; until it is, this rule
+  stays marked proposed.
+
+## 15. Tests
+
+*(extends §7 and §5d rules 31 to 33.)*
+
+Every test kind that applies is written (CONTRIBUTING §7, the owner's
+"all test kinds, always").
+
+- **R15.1 Model crates.**
+  - Unit tests.
+  - Property tests: no input panics or escapes the budget, a value written
+    is read back the same, an editor operation keeps the cursor in the text.
+  - Upstream's own tests, ported as data: fixture tables under
+    `tests/fixtures/<topic>/`, a row each, with the upstream line it came
+    from. A row whose expectation differs from upstream's says why.
+  - An oracle test against Debian's build of the upstream program
+    (`#[ignore = "an oracle: needs <program>, and the mechanism stage runs
+    it"]`).
+  - A fuzz target for every parser and state machine.
+- **R15.2 Window tests** *(extends §7 and §5d rule 33; decision 0104).*
+  - They run in a `harness = false` target whose `main` hands its tests to
+    `atomos_desktop_testkit::harness::Harness`.
+  - The harness starts a headless Weston and a private bus, starts the
+    target again on them with the environment written whole, and runs the
+    tests on the thread GTK was started on.
+  - An oracle or a measurement is `Test::ignored(name, reason, body)`, the
+    reason in rule 33's words. The `contract` stage reads it from the call
+    as it reads `#[ignore = "..."]`.
+- **R15.3 What a window test covers**, for every window and dialog:
+  - it is constructed;
+  - its actions are activated and the model's state asserted;
+  - its keys are pressed;
+  - its reference picture is compared;
+  - its accessibility tree is held to a golden and `unnamed` is empty;
+  - it is shown in at least one language other than English, with a
+    reference picture.
+
+  A program's command line is tested through the built binary
+  (`env!("CARGO_BIN_EXE_<name>")`).
+- **R15.4 Reference pictures.**
+  - `picture::presented(&window)` waits until two frames in a row draw the
+    same.
+  - The harness draws with the four faces of `fonts-dejavu-core` alone
+    (`display::FACES`), an italic slanted from the upright face, and no
+    hinting: what else a machine has installed never reaches a picture.
+  - `picture::rendered(&window)` draws the window with GTK's Cairo renderer.
+    A dialog is drawn as part of its window.
+  - `picture::compare` holds the result to `tests/golden/<id>/<name>.png`,
+    no channel off by more than `picture::TOLERANCE`.
+  - Pictures are blessed only with `ATOMOS_BLESS=1`. Every blessed picture
+    is looked at before it is committed, and the tests are then run three
+    times without blessing to prove they are stable.
+- **R15.5** Every line of `src/` is covered by tests that assert. A line
+  only a branch nobody can reach would cover is removed by restructuring
+  the code, not by folding the branch into the line before. Iterating
+  `gdk::DisplayManager::list_displays()` instead of matching on
+  `Display::default()` is such a restructuring.
+
+## 16. Performance
+
+*(extends §14 and the owner's "performance always").*
+
+- **R16.1** Each app has two budgets, measured against its GNOME counterpart
+  on the same machine and recorded in `docs/measurements/`:
+  - from `exec` to the first frame;
+  - resident memory after the first frame.
+
+  The port must not be slower or larger than upstream; where it is, the
+  measurement says why and what is done about it.
+- **R16.2** What makes the first frame fast:
+  - templates and stylesheets compiled in;
+  - panels and dialogs built when first shown, not at startup;
+  - no I/O before the first frame but the settings;
+  - list views with factories for long lists.
+- **R16.3** The absolute budgets of R22.9 apply as well: warm start
+  ≤ 220 ms, cold ≤ 320 ms, PSS with a typical document ≤ 150 MiB. The
+  stricter of R16.1 and R22.9 governs; R22.7 makes each a gate with its
+  noise model.
+
+## 17. Names
+
+*(extends §5d rules 14, 15 and 18.)*
+
+| What | Form | Example |
+|---|---|---|
+| Application id | `de.ts13.atomos.<App>`, no hyphens (D-Bus) | `de.ts13.atomos.Calculator` |
+| Translation domain | `atomos-<app>` | `atomos-calculator` |
+| Program | the crate's name | `atomos-calculator` |
+| Schema id and path | the app id; `/de/ts13/atomos/<App>/` | |
+| Desktop entry, metainfo, icon | the app id | `de.ts13.atomos.Calculator.desktop` |
+| GType name | `Atomos<App><Type>` | `AtomosCalculatorWindow` |
+| Rust type | the GType name without `Atomos<App>` | `Window` |
+| Action | kebab-case, under `app.`, `win.` or the widget's group | `win.undo`, `app.shortcuts` |
+| Style class | kebab-case, Adwaita's first | `keycap`, `math-display` |
+
+A word a foreign API fixes (GTK's `Center`, `License`) is written as the API
+writes it, and `ci/foreign-words.tsv` names the API that fixes it (§5d
+rules 14 and 15). An entry with a capital matches that spelling alone, so
+GTK's `Center` covers every app.
+
+## 18. Security
+
+*(extends §6 and §15.)*
+
+- **R18.1** An app runs as the user, never as root. It needs nothing beyond
+  what its function needs, so that a later confinement takes nothing away
+  that it uses.
+- **R18.2** Input from outside is untrusted and bounded: a pasted text, a
+  file, a command-line argument, a D-Bus call. A parser of it is fuzzed.
+- **R18.3** No app opens a network connection unless its function is
+  networking. The Calculator's currency conversion, which downloaded rates
+  from four providers, is not ported for that reason among others.
+
+## 19. Upstream, afterwards
+
+*(extends §8: what is recorded, and where.)*
+
+- **R19.1** `ATTRIBUTION.md` records the upstream version ported. A file
+  taken over names its origin in its `//!` (a ported module) or in
+  `ATTRIBUTION.md` (data).
+- **R19.2** Every bug of upstream the port fixes, and every behaviour it
+  changes on purpose, is listed in the porting record of the app's commit
+  and in its test rows with the reason.
+- **R19.3** A new upstream release is read for what it fixes and changes,
+  and the port follows where that is an improvement. The version in
+  `ATTRIBUTION.md` moves with it.
+
+## 20. Fluidity and rendering
+
+*(the owner, 2026-12-18: GNOME's look, feel and animations, fluid
+everywhere. The numbers are desktop-quality FL-3, FL-4, FL-13 and FL-17.)*
+
+- **R20.1 GSK on the GPU.** Every app draws through GTK's scene graph and
+  the renderer GTK chooses: on Wayland the **Vulkan** renderer (GTK's
+  default since 4.16), **ngl** (OpenGL ES 3 or OpenGL 3.3) where Vulkan
+  is missing, and **Cairo** only as GTK's last resort.
+  - No app, unit, desktop entry or session sets `GSK_RENDERER`,
+    `GDK_DISABLE`, `GDK_DEBUG`, `GSK_DEBUG` or `GDK_VULKAN_DISABLE`, and no
+    code picks a renderer with `gsk::Renderer::realize`.
+  - dmabuf import and `GtkGraphicsOffload` stay on (R22.17).
+  - Window tests are the one exception: the harness sets
+    `GSK_RENDERER=cairo`, and `picture::rendered` draws with
+    `gsk::CairoRenderer`, so that a reference picture is the same on every
+    machine (R15.4). A fluidity test never uses it.
+  - Animations under software rendering (llvmpipe) are `[pending DQ-19]`;
+    until then GTK's and libadwaita's own behaviour stands.
+- **R20.2 Frame-time budgets.** At 60 / 120 / 144 Hz a refresh lasts
+  16.7 / 8.3 / 6.9 ms. An app's work for a frame (the frame clock's
+  update, layout and snapshot on the CPU, measured from GDK's frame
+  timings) takes at most **8 / 4 / 3.5 ms** (p99), half a refresh. The
+  compositor's budget is FL-13's: CPU ≤ 2.0 / 1.5 / 1.2 ms and GPU
+  ≤ 3.0 / 2.5 / 2.0 ms (p99). The rest of the refresh is margin. The
+  numbers are calibrated on the first hardware run `[pending DQ-8]`.
+- **R20.3 No dropped frames.** Every reference animation (FL-4: workspace
+  switch, window open, close and minimise, dock launch, notification in
+  and out, quick settings, alt-tab, lock and unlock, the calendar popover,
+  video, kinetic scroll of a 10,000-row list, window drag and resize,
+  touchpad swipes) and each app's own reference interaction (R22.12)
+  presents every frame at 60, 120 and 144 Hz: **zero dropped frames**,
+  measured by the kernel, 20 valid runs each.
+  - The vkms harness gates 60 Hz on every change to the frame path, and
+    records 120 Hz until the compositor shows 20 of 20 clean runs, then
+    gates it too `[pending DQ-7]`.
+  - Hardware gates 60, 120 and 144 Hz `[pending DQ-8]`.
+- **R20.4** A widget changes its look per frame only from
+  `add_tick_callback` or an `adw::Animation`, which follows
+  `gtk-enable-animations`; never from `timeout_add`. A tick callback does
+  no I/O and builds no widget (R22.10). An app that shows nothing changing
+  commits no frame (R22.11).
+- **R20.5** Animations, springs and durations are libadwaita's
+  (`adw::TimedAnimation`, `adw::SpringAnimation`) with the HIG's curves;
+  an app writes no easing of its own.
+
+## 21. Acceptance criteria for the shell and Settings
+
+*(the owner, 2026-12-18: these must work well. Each criterion is a test of
+the shell's or Settings' block before it lands, in the kind named.)*
+
+- **R21.1 The top bar.**
+  - The clock follows the minute on a `timerfd` with
+    `TFD_TIMER_CANCEL_ON_SET`, so a change of time or zone shows at once,
+    and wakes the session no more often (R22.4, R22.5).
+  - A click on it, or `Super+V`, opens the date menu: the month's calendar
+    with today and the week numbers the person chose, and the notification
+    list beside it, in one popover, within two refreshes of the click
+    (FL-22) and without a dropped frame (R20.3).
+  - Everything in it is reachable by keyboard and named (§11).
+- **R21.2 Notifications.**
+  - The shell serves `org.freedesktop.Notifications` and GTK's
+    `org.gtk.Notifications`, and apps send through `gio::Notification` or
+    the Notification portal.
+  - A notification shows as a banner, with its actions, and stays in the
+    list, grouped by app, until it is dismissed or opened.
+  - The queue, the unread count and Do Not Disturb live in a daemon without
+    GTK and are on disk ≤ 1 s after a change; a crash of the panel loses
+    none of them (ST-4).
+  - The body is bounded, its markup reduced to what the specification
+    allows, and its images decoded in the sandbox (R18.2).
+  - Settings lists every app that sent one, with switches for banners and
+    for the app as a whole. What the lock screen shows is
+    `[pending DQ-15]`; never the text (R22.36).
+- **R21.3 Do Not Disturb.**
+  - One switch, in the notification list and in Settings.
+  - While it is on: no banners and no sounds, every notification goes to
+    the list, and a mark in the top bar says so. Critical urgency (a low
+    battery) still shows, as in GNOME.
+  - It survives a log-out and a restart.
+- **R21.4 Power management.**
+  - Power profiles through Debian's power-profiles-daemon
+    (`org.freedesktop.UPower.PowerProfiles`), in Settings, and in the top
+    bar `[pending DQ-20]` (SP-19).
+  - Battery: charge, state and time left in the top bar and Settings from
+    UPower; warnings at low and critical levels; the critical action is
+    UPower's; the charge limit where the firmware offers one.
+  - Idle: the screen dims, blanks and the session suspends after the
+    delays Settings shows; a held idle inhibitor (a video, a presentation)
+    is honoured, and Settings shows who holds one.
+  - Lid closed: suspend; with an external monitor `[pending DQ-20]`.
+  - Lock before sleep ≤ 200 ms, the flip waited for; the first frame after
+    resume is the lock screen, ≤ 1.0 s on the laptop (R22.48, SP-15,
+    SP-17).
+  - Power-off after an hour of standby unless a `shutdown` block inhibitor
+    is held `[pending DQ-6]` (SP-18).
+  - A discrete GPU is never kept awake (R22.49).
+  - Idle wakeups: desktop user space ≤ 1,000 an hour, the compositor
+    ≤ 360, every other desktop process ≤ 60 (SP-11).
+  - Battery life against GNOME 48 on the same machine: ≤ 0.9× its power at
+    idle, ≤ 1.0× for video, browsing and typing (SP-20) `[pending DQ-8]`.
+- **R21.5 Screenshots and screen recording.**
+  - `Print` opens the screenshot interface: area, screen or window,
+    screenshot or recording, the pointer shown or not. `Shift+Print` takes
+    the screen, `Alt+Print` the window, and `Ctrl+Alt+Shift+R` starts and
+    stops a recording, as in GNOME.
+  - A screenshot goes to the clipboard and to `Pictures/Screenshots`, and
+    a notification opens it.
+  - A recording shows the compositor's indicator with its time and a stop
+    button for its whole length; it goes to `Videos/Screencasts`. It is
+    encoded royalty-free (VP9 or AV1 with Opus in WebM, ME-4)
+    `[pending DQ-2]`.
+  - Apps capture only through the Screenshot and ScreenCast portals, each
+    with the person's permission; every capture shows its indicator, and
+    the lock screen, prompts and other trusted surfaces are never in a
+    picture (R22.37).
+  - Recording drops no frame of the desktop it records (R20.3).
+
+## 22. Quality rules
+
+*(desktop-quality research §15, rules 1 to 59 and the scan service's
+rules. R22.n is the research's rule n. **[A]** marks a rule every app
+applies; the others bind the compositor, the shell, the login stack and
+the services. A rule marked `[pending …]` waits for that owner question
+of the research's §14 and is not yet in force; "hardware" checks wait for
+DQ-8.)*
+
+**All desktop code**
+
+- **R22.1** [A] `[pending the CONTRIBUTING §3 amendment, US-1]` Every
+  crate root is `#![forbid(unsafe_code)]`; `unsafe` exists only in
+  `atomos-syscall/src/raw/` and `atomos-graphics/src/raw/`. Until the
+  amendment, §3 and R6.3 stand as written.
+- **R22.2** [A] GObject practice is §6; the gtk-rs macro allow-list is R6.5
+  (US-16).
+- **R22.3** [A] No `std::env::set_var` and no `setlocale`: GTK sets the
+  locale (R9.1), the test runner the environment.
+- **R22.4** [A] Never poll for state: subscribe (inotify, netlink, udev,
+  logind and D-Bus signals, `timerfd` with `TFD_TIMER_CANCEL_ON_SET`)
+  (SP-11).
+- **R22.5** [A] Idle means silent: with nothing changing, no process wakes
+  more than once a minute, the compositor at most six times. A timer that
+  must exist is one-shot or coarse, never a sub-second poll (SP-11,
+  SP-13).
+- **R22.6** [A] Every parser has an afl.rs `read_*` or `check_*` target the
+  day it is written; atomos writes no media parser of its own (ST-21,
+  ME-17).
+- **R22.7** [A] Every performance budget is a gate with a stated noise
+  model; a change of a budget carries its measurement (SP-23).
+
+**Apps**
+
+- **R22.8** [A] The window is presented first; work the first frame does
+  not need runs after it (SP-5, SP-11; R16.2).
+- **R22.9** [A] Warm start ≤ 220 ms, cold ≤ 320 ms, PSS with a typical
+  document ≤ 150 MiB, each app's numbers in its budget file; the stricter
+  of these and R16.1 governs (SP-5, SP-22; R16.3).
+- **R22.10** [A] A widget changes its look per frame only from
+  `add_tick_callback` or an `adw::Animation` (respecting
+  `enable-animations`), never from `timeout_add`; a tick callback does no
+  I/O and builds no widget (FL-17; R20.4).
+- **R22.11** [A] An app that shows nothing changing commits no frames;
+  spinners only while work runs (FL-5).
+- **R22.12** [A] Each app's reference interaction (scroll, open, search)
+  is in the fluidity harness with zero dropped frames as its budget
+  (FL-17; R20.3).
+- **R22.13** [A] `[pending DQ-5]` Every app with user data autosaves a
+  draft ≤ 2 s after the last edit and restores it without a dialog
+  (ST-11).
+- **R22.14** [A] Every app ships `sandbox.toml` beside its manifest; every
+  declared right is exercised by a test; no network unless declared with a
+  reason; user files only through the document portal or the file chooser
+  (SE-13, SE-6).
+- **R22.15** [A] An app's seccomp allow-list is regenerated from its QEMU
+  trace; a new system call fails the build until the profile changes
+  (SE-7).
+- **R22.16** [A] Apps never shell out; programs start only through GIO's
+  launching or D-Bus activation, helpers only through the sandbox
+  helper's nested mechanism. Console's host shell only through the
+  host-spawn service `[pending DQ-23]`; glycin's loaders
+  `[pending DQ-24]` (SE-15, SE-35).
+- **R22.17** [A] Video and camera frames go through `GtkGraphicsOffload`
+  with offload enabled (`GtkVideo`'s default is off) and nothing that
+  defeats it (FL-7, ME-7).
+- **R22.18** [A] `[pending DQ-2]` Media plays through GStreamer
+  (`GstPlay` or `playbin3`), the sink `gtk4paintablesink` linked directly
+  on `memory:DMABuf`; no app bundles codecs; `va*dec` first, then avdec or
+  dav1d; never libvpx, openh264 or libde265 for playback; libaom only
+  while no dav1d element ships (ME-5, ME-10).
+- **R22.19** [A] Each app's GStreamer plugin allow-list lives in its
+  sandbox profile; no network source unless the app's purpose is network
+  media (ME-2).
+- **R22.20** [A] `[pending DQ-2]` Apps record royalty-free by default.
+  Under `codecs: royalty_free` a patent-pool stream is refused at open
+  with its name, never a generic "missing plugin" (ME-3, ME-4).
+- **R22.21** [A] A player never requests a small PipeWire quantum;
+  software decoders run with the fewest threads that keep real time;
+  players report decoder, QoS drops and presented frames on their debug
+  interface (ME-9, ME-13).
+- **R22.22** [A] The camera only through the Camera portal and PipeWire
+  (ME-15).
+- **R22.23** [A] Scanning only through `org.atomos.Scanner`; pages arrive
+  as file descriptors and are streamed; devices that scan lossy only are
+  shown as such; every device error is a translated sentence saying what
+  to do (SC-9 to SC-11, SC-21).
+- **R22.24** [A] Settings loads a page's code when the page opens (SP-6).
+
+**Compositor and shell**
+
+- **R22.25** Every visual change is driven by the frame clock; animation
+  time is the predicted presentation time; animations are pure functions
+  of time in milliseconds (FL-1, FL-16).
+- **R22.26** Dispatch against a deadline from measured CPU and GPU time
+  plus a margin; dispatch at once after idle; two frames in flight only
+  above one refresh, never with scanout, VRR or tearing (FL-2, FL-19).
+- **R22.27** No heap allocation per frame once warm; no file, network or
+  D-Bus I/O and no fence waits on the main, render or KMS threads (FL-11,
+  FL-12).
+- **R22.28** Only the KMS thread touches the DRM file descriptor; the
+  cursor never waits for a scene frame (FL-8, FL-10).
+- **R22.29** No damage, no render, no commit; exact `FB_DAMAGE_CLIPS` on
+  every commit; frame callbacks only to visible surfaces on lit outputs
+  (FL-5, SP-12, SP-14).
+- **R22.30** An output that is off owns no timer and no frame clock; a
+  pending frame waits for the power-on event (SP-13).
+- **R22.31** Every plane rejection is logged with its reason and counted;
+  frame statistics from day one (FL-7, FL-15).
+- **R22.32** The compositor is built with `release-compositor`
+  (`panic = "unwind"`), catches panics per client dispatch, validates
+  before it mutates, uses poison-tolerant locks and the pure-Rust Wayland
+  backend (ST-8).
+- **R22.33** Every per-client resource has a named quota constant with a
+  test; `EMFILE`, `ENFILE`, `ENOMEM` and `EAGAIN` are never fatal (ST-7).
+- **R22.34** The public Wayland socket advertises no privileged global;
+  each privileged global belongs to exactly one role. Shell clients are
+  started by the compositor on a pre-connected socket
+  `[pending the §3 clause, DQ-23]` (SE-16, SE-17).
+- **R22.35** A privileged D-Bus or Varlink method checks its caller through
+  a pidfd: the unit, not transient, its fragment under `/usr`, the pidfd
+  alive after the check; never a bus name or a pid alone (SE-18).
+- **R22.36** `locked`, `LockedHint` and the release of the sleep inhibitor
+  wait for a flip-completed lock frame on every output. While locked: no
+  capture, whitelisted shortcuts only, no notification text, an empty
+  clipboard. A dead lock client leaves a solid colour and is started
+  again; only the lock-client role can unlock, and only after the login
+  daemon's authentication succeeded (SE-20 to SE-24).
+- **R22.37** The compositor never stores selection contents; capture always
+  shows its indicator; trusted surfaces are excluded from every capture;
+  password, PIN and sensitive fields never reach the input method (SE-25
+  to SE-28, SE-31).
+- **R22.38** `[pending the §3 clause, DQ-23]` Shell components are
+  separate processes, restarted with backoff (100 ms to 5 s, at most 5 in
+  60 s), then the built-in fallback and the emergency launcher; a UI
+  process holds no state that is not in a daemon or on disk (ST-1, ST-2,
+  ST-4).
+- **R22.39** `Type=notify` and `WatchdogSec=20s` with a ping gated on
+  progress (ST-9). `[pending DQ-5]` The socket in systemd's file
+  descriptor store; restart into the locked state (ST-12).
+- **R22.40** Robust EGL contexts, the reset status checked every frame, a
+  full rebuild on reset, the software fallback when the GPU is gone
+  (ST-13, ST-14).
+- **R22.41** Monitor configurations keyed by connector, vendor, product
+  and serial; hotplug coalesced within 200 ms, at most 5 modesets per
+  connector per second; windows return to their preferred monitor; EDID
+  read by the fuzzed `read_edid` (ST-15 to ST-17, ST-20).
+- **R22.42** Never map an unsealed client pool (`pread` instead), never
+  install a SIGBUS handler, never hold a Rust reference to memory another
+  process can write, never `mmap` a client file descriptor outside
+  `atomos-graphics` (US-6, US-7).
+- **R22.43** GL effects only through `atomos-graphics`' safe effect API; no
+  `dlopen`; no C compiled at build time (US-4, US-17, US-18).
+- **R22.44** Compositor state and the GL context live on the main thread;
+  only the KMS thread touches the DRM file descriptor; the KMS thread and
+  the workers receive owned data through channels (US-19).
+
+**Session, login and power**
+
+- **R22.45** The first frame comes first: no non-essential service starts
+  before the session's first commit; no unit on the login path waits for
+  the network (SP-3, SP-4).
+- **R22.46** Every app runs in its service in `app.slice`; desktop
+  infrastructure, portal back-ends included, in `session.slice`;
+  background work in `background.slice` or with `CPUWeight=idle`;
+  `user.slice` weighted over the system's background work (SP-8, SE-1).
+- **R22.47** The login daemon sets the compositor's and the greeter's
+  `oom_score_adj` and, `[pending DQ-4]`, the KMS thread's realtime
+  priority; nothing relies on `OOMScoreAdjust=` in a user unit (ST-10,
+  FL-10).
+- **R22.48** Lock before sleep ≤ 200 ms with the flip waited for; the
+  first frame after resume is the lock screen. `[pending DQ-6]` An alarm
+  wake is a dark resume followed by power-off, unless a `shutdown` block
+  inhibitor is held: then the alarm is re-armed and the machine suspends
+  again (SP-15, SP-18).
+- **R22.49** A discrete GPU is never kept awake (SP-21).
+- **R22.50** A compositor's non-zero exit or signal is a crash: the
+  journal, a core, a counter (ST-28).
+- **R22.51** The image boots with `cgroup_favordynmods=true`.
+  `[pending DQ-3]` The user manager reads units only from the image, and
+  trusted units inherit no loader or module paths (SE-4, SE-14).
+
+**Tests**
+
+- **R22.52** Sandbox, lock and caller-check code carries breaker tests,
+  each with a control that removes the check and shows the attack
+  succeeding (SE §8).
+- **R22.53** `[pending DQ-7]` Every change on the frame path runs the
+  vkms harness; a dropped frame in a reference animation fails it at
+  60 Hz, and at 120 Hz once calibrated (FL-3; R20.3).
+- **R22.54** `[pending DQ-7]` Hotplug tests use virtio-gpu heads through
+  QEMU's D-Bus display; frame tests the test kernel's vkms (ST-15,
+  FL-20).
+- **R22.55** A suspend test trusts the hypervisor's or the wall clock's
+  view of sleep, never the guest's counters (SP-16).
+- **R22.56** Reference media and scans are made by committed scripts or
+  recorded once by the owner, with pinned hashes; nothing copyrighted is
+  downloaded (ME, SC-13).
+- **R22.57** The compositor and graphics suites pass valgrind's memcheck
+  on llvmpipe with zero errors and zero suppressions. Coverage on llvmpipe
+  is necessary; the same suite on a real GPU is required
+  `[pending DQ-8]` (US-9).
+- **R22.58** Secrets never travel on the session bus; a secret is handed
+  out over a peer-to-peer socket or the Secret portal (SE-34).
+- **R22.59** A host-access app (Console, System Monitor, Files with
+  Disks) uses its named profile and nothing broader (SE-35).
+
+**The scan service** (they move to its own rules page under
+`docs/modules/` once it is named)
+
+- **R22.60** One process owns a scanner and all its interfaces; the device
+  tables are the single source and generate the udev rules; no sleeps as
+  protocol; a USB error is never "timeout"; a cancel always leaves the
+  device usable; quirks are table rows with a scenario each; no multicast
+  listener without a decision, a fuzz target and a rate limit; network
+  scanners' certificates pinned; synchronous code with threads, no async
+  runtime; no resident timers (SC-5 to SC-23). `[pending DQ-1]` A GPL
+  driver lives in its own crate and process with its `ATTRIBUTION.md`.
+
+## What this page adds to CONTRIBUTING
+
+| Rule | Extends | What it adds |
+|---|---|---|
+| R1.2 | §11 | the GPL boundary of the desktop crates (decision 0103) |
+| R1.4 | §8 | later work (isolation, screen capture, audio, displays, power) constrains today's design |
+| R1.5-R1.7 | §7, §8 | accessibility as GTK and libadwaita give it; digital wellbeing, parental controls and night light out; the shell's acceptance criteria and fluidity bind |
+| R3.1-R3.5 | §5, §5d rules 4 and 7 | an app is a model crate and a program crate; a widget is one module, `mod.rs` and `imp.rs` |
+| R4.1-R4.7 | §5, §6b, §14 | MVVM: the model crate, GObject ViewModels with properties, list models and actions, views bound in their templates; a mirror function only with its reason; bounded work; no Relm4 |
+| R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, no GResource; nothing deprecated; every template built by a test |
+| R6.1-R6.5 | §3 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition |
+| R7.1-R7.4 | §6b | the common actions and keys of the kit; one keys table per app; the kit's shortcuts dialog |
+| R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once; the compiled fixture and its oracle |
+| R9.1-R9.6 | §1, §6, §7, §5d rule 32 | the app's domain; `printf` placeholders filled by `atomos_gettext::filled`; the template a golden beside the catalogues; catalogues the one non-English text; LINGUAS complete; the tests' own locale |
+| R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
+| R11.1-R11.6 | §7 | every control named; roles and states; announcements; keyboard reach; the accessibility tree held to a golden; high contrast, dark style and large text |
+| R12.1-R12.4 | §14 | async on GLib's main context in desktop crates; `spawn_blocking` matched three ways; tasks cancelled; nothing blocking on the main thread |
+| R13.1-R13.3 | §6, §6b, §5d rule 39 | errors said once at the window's boundary, through the kit's journal; the command line through GApplication |
+| R14.1 | decision 0041 | a desktop process speaks D-Bus through GDBus on its main loop |
+| R14.2 | decision 0041 | proposed: the amendment that allows it |
+| R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target; `Test::ignored`; reference pictures looked at, then three unblessed runs; coverage by restructuring |
+| R16.1-R16.3 | §14 | start-up and memory budgets against upstream and absolute; what makes the first frame fast |
+| R17 | §5d rules 14, 15, 18 | the desktop's names: ids, domain, GType, actions, style classes |
+| R18.1-R18.3 | §6, §15 | no root, bounded input, no network unless the app's function is one |
+| R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
+| R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
+| R21.1-R21.5 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording |
+| R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number |

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Calculator 51.1's src/ui/math-preferences.blp. -->
+<interface domain="atomos-calculator">
+  <requires lib="gtk" version="4.18"/>
+  <object class="GtkAdjustment" id="adjustment_decimals">
+    <property name="upper">100</property>
+    <property name="step-increment">1</property>
+    <property name="page-increment">10</property>
+  </object>
+  <template class="AtomosCalculatorPreferences" parent="AdwPreferencesDialog">
+    <child>
+      <object class="AdwPreferencesPage">
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">General</property>
+            <child>
+              <object class="AdwSpinRow" id="row_decimals">
+                <property name="title" translatable="yes">Number of _Decimals</property>
+                <property name="use-underline">true</property>
+                <property name="adjustment">adjustment_decimals</property>
+                <property name="numeric">true</property>
+                <property name="value">9</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="row_trailing_zeroes">
+                <property name="title" translatable="yes">Trailing _Zeroes</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwSwitchRow" id="row_thousands_separators">
+                <property name="title" translatable="yes">_Group Digits</property>
+                <property name="use-underline">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="row_angle_units">
+                <property name="title" translatable="yes">_Angle Units</property>
+                <property name="use-underline">true</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item translatable="yes">Radians</item>
+                      <item translatable="yes">Degrees</item>
+                      <item translatable="yes">Gradians</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="row_word_size">
+                <property name="title" translatable="yes">_Word Size</property>
+                <property name="use-underline">true</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item translatable="yes">8-bit</item>
+                      <item translatable="yes">16-bit</item>
+                      <item translatable="yes">32-bit</item>
+                      <item translatable="yes">64-bit</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

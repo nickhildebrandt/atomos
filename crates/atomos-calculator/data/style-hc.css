@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The Calculator's rules for the high contrast style, which GNOME Calculator 51.1 wrote as
+   media queries in src/ui/style.css; GTK 4.18 has none, so the program
+   loads this file while the style is on (src/style.rs). */
+
+.history-view {
+  border-bottom-color: @borders;
+}
+
+.history-entry {
+  border-top-color: @borders;
+}
+
+.bit-panel {
+  border-top-color: @borders;
+}
+
+.math-popover list > row:hover,
+.math-popover list > row:active {
+  box-shadow: inset 0 0 0 1px @borders;
+}
+
+.math-popover .category-list .forward-arrow,
+.math-popover .back-button .back-arrow {
+  opacity: 80%;
+}

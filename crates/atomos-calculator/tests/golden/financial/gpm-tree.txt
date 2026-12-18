@@ -1,0 +1,49 @@
+Dialog AdwDialog [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Group AdwToolbarView
+            Group AdwPreferencesPage [described]
+              Generic GtkScrolledWindow
+                Generic GtkViewport
+                  Group AdwClamp
+                    Generic GtkBox
+                      Label GtkLabel "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin." [named]
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwEntryRow "0" [named]
+                                Generic GtkBox
+                                  Generic AdwGizmo
+                                    Label GtkLabel "Cost" [named]
+                                    Label GtkLabel "Cost" [named]
+                                    TextBox GtkText "0" [named]
+                              ListItem AdwEntryRow "0" [named]
+                                Generic GtkBox
+                                  Generic AdwGizmo
+                                    Label GtkLabel "Margin" [named]
+                                    Label GtkLabel "Margin" [named]
+                                    TextBox GtkText "0" [named]
+                                    Presentation GtkImage
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwHeaderBar
+                    Generic GtkWindowHandle
+                      Generic GtkCenterBox
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Button GtkButton "_Cancel" [named]
+                              Label GtkLabel "_Cancel" [named]
+                        Generic AdwBin
+                          Label GtkLabel "Gross Profit Margin" [named]
+                        Generic AdwGizmo
+                          Generic GtkBox
+                            Button GtkButton "C_alculate" [named]
+                              Label GtkLabel "C_alculate" [named]
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox

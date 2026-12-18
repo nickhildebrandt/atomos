@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Copyright 2013, 2016 Michael Catanzaro and contributors -->
+<!-- Ported from GNOME Calculator 51.1's AppStream metainfo. -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.Calculator</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Calculator</name>
+  <summary>Perform arithmetic, scientific or financial calculations</summary>
+  <description>
+    <p>
+      Calculator is an application that solves mathematical equations.
+      Though it at first appears to be a simple calculator with only basic
+      arithmetic operations, you can switch into Advanced, Financial, or
+      Programming mode to find a surprising set of capabilities.
+    </p>
+    <p>
+      The Advanced calculator supports many operations, including:
+      logarithms, factorials, trigonometric and hyperbolic functions,
+      modulus division, complex numbers, random number generation and prime
+      factorization.
+    </p>
+    <p>
+      Financial mode supports several computations, including periodic interest
+      rate, present and future value, double declining and straight line
+      depreciation, and many others.
+    </p>
+    <p>
+      Programming mode supports calculations using common bases (binary, octal,
+      decimal, and hexadecimal), bitwise operations, two’s complement,
+      character to character code conversion, and more.
+    </p>
+    <p>
+      Conversion mode supports conversions between common units and number
+      bases.
+    </p>
+  </description>
+  <branding>
+    <color type="primary" scheme_preference="light">#ffbe6f</color>
+    <color type="primary" scheme_preference="dark">#e66100</color>
+  </branding>
+  <kudos>
+    <kudo>HiDpiIcon</kudo>
+    <kudo>ModernToolkit</kudo>
+    <kudo>UserDocs</kudo>
+  </kudos>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="help">https://atomos.ts13.de/manual/calculator/</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-calculator</translation>
+  <launchable type="desktop-id">de.ts13.atomos.Calculator.desktop</launchable>
+  <provides>
+    <binary>atomos-calculator</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <custom>
+    <value key="Purism::form_factor">mobile</value>
+  </custom>
+</component>

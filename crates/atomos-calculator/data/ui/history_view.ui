@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Calculator 51.1's src/ui/history-view.blp. -->
+<interface domain="atomos-calculator">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosCalculatorHistoryView" parent="AdwBin">
+    <property name="child">
+      <object class="GtkScrolledWindow" id="scrolled_window">
+        <property name="vexpand">true</property>
+        <property name="hscrollbar-policy">never</property>
+        <property name="child">
+          <object class="GtkViewport" id="viewport">
+            <property name="hexpand">true</property>
+            <property name="scroll-to-focus">true</property>
+            <child>
+              <object class="GtkListBox" id="listbox">
+                <property name="vexpand">true</property>
+                <property name="valign">end</property>
+                <property name="selection-mode">none</property>
+                <property name="tab-behavior">item</property>
+              </object>
+            </child>
+          </object>
+        </property>
+        <style>
+          <class name="history-view"/>
+        </style>
+      </object>
+    </property>
+  </template>
+  <object class="GListStore" id="items">
+    <property name="item-type">AtomosCalculatorHistoryItem</property>
+  </object>
+</interface>

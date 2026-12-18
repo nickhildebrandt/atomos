@@ -1,0 +1,801 @@
+# test-equation.vala of GNOME Calculator 51.1, row by row in the order main() runs them.
+# line	base	word_size	angle	variables	conversions	kind	expression	expected	error	reason
+168	10	32	degrees	no	yes	fixed	100 gradians in degrees	90		
+171	10	32	degrees	no	yes	fixed	1 meter in mm	1000		
+172	10	32	degrees	no	yes	fixed	1m in mm	1000		
+173	10	32	degrees	no	yes	fixed	1 inch in cm	2.54		
+174	10	32	degrees	no	yes	fixed	44.45 mm in U	1		
+175	10	32	degrees	no	yes	fixed	1 U in inch	1.75		
+178	10	32	degrees	no	yes	fixed	1m² in mm²	1000000		
+181	10	32	degrees	no	yes	fixed	1m³ in mm³	1000000000		
+184	10	32	degrees	no	yes	fixed	1 kg in pounds	2.204622622		
+187	10	32	degrees	no	yes	fixed	1 minute in seconds	60		
+188	10	32	degrees	no	yes	fixed	1s in ms	1000		
+191	10	32	degrees	no	yes	fixed	1000 Joule in kJ	1		
+192	10	32	degrees	no	yes	fixed	1 MJ in Joule	1000000		
+193	10	32	degrees	no	yes	fixed	3.6 MJ in kilowatthour	1		
+194	10	32	degrees	no	yes	fixed	1 kWh in Megajoules	3.6		
+200	10	32	degrees	no	yes	fixed	100degC in degF	212		
+201	10	32	degrees	no	yes	fixed	0degC in degF	32		
+202	10	32	degrees	no	yes	fixed	0 K in degC	−273.15		
+203	10	32	degrees	no	yes	fixed	0 k in c	−273.15		
+204	10	32	degrees	no	yes	fixed	1 ˚C in ˚F	33.8		
+205	10	32	degrees	no	yes	fixed	-1 c in k	272.15		
+208	10	32	degrees	no	yes	fixed	1000 bits in bytes	125		
+209	10	32	degrees	no	yes	fixed	1000 bits in nibbles	250		
+210	10	32	degrees	no	yes	fixed	1000 bytes in kilobytes	1		
+211	10	32	degrees	no	yes	fixed	1 kB in bits	8000		
+212	10	32	degrees	no	yes	fixed	10 kB in B	10000		
+213	10	32	degrees	no	yes	fixed	1 GB in MB	1000		
+214	10	32	degrees	no	yes	fixed	100 MB in kilobytes	100000		
+215	10	32	degrees	no	yes	fixed	10000 MB in GB	10		
+216	10	32	degrees	no	yes	fixed	1000 GB in petabytes	0.001		
+217	10	32	degrees	no	yes	fixed	1 GB in MiB	953.674316406		
+218	10	32	degrees	no	yes	fixed	1 mebibit in B	131072		
+219	10	32	degrees	no	yes	fixed	10 kibibytes in b	81920		
+220	10	32	degrees	no	yes	fixed	1000 GiB in tebibytes	0.9765625		
+221	10	32	degrees	no	yes	fixed	100 MiB in Gib	0.78125		
+222	10	32	degrees	no	yes	fixed	10 TiB in MiB	10485760		
+223	10	32	degrees	no	yes	fixed	10 pebibytes in TiB	10240		
+224	10	32	degrees	no	yes	fixed	10 exbibytes in PiB	10240		
+225	10	32	degrees	no	yes	fixed	10 zebibytes in EiB	10240		
+226	10	32	degrees	no	yes	fixed	10 yobibytes in ZiB	10240		
+229	10	32	degrees	no	yes	fixed	1 inHg in pascal	3386.388640341		upstream 3386.38: the exact factor 25.4 mm of mercury, 3386.388640341 Pa (section 13 #21)
+230	10	32	degrees	no	yes	fixed	101325 Pascal in inHg	29.92125558		upstream 29.921331924: the exact factor 25.4 mm of mercury, 3386.388640341 Pa (section 13 #21)
+233	10	32	degrees	no	yes	fixed	g	9.80665		
+234	10	32	degrees	no	yes	fixed	m		UNKNOWN_VARIABLE	
+235	10	32	degrees	no	yes	fixed	˚C		INVALID	
+247	2	32	degrees	yes	no	fixed	2₁₀	10		
+250	8	32	degrees	yes	no	fixed	16434824₁₀	76543210		
+253	16	32	degrees	yes	no	fixed	FF	FF		
+254	16	32	degrees	yes	no	fixed	18364758544493064720₁₀	FEDCBA9876543210		
+257	10	32	degrees	yes	no	automatic	44.23−8.10−11.23−6.9−18	0		
+258	10	32	degrees	yes	no	automatic	0.1+0.2	0.3		
+259	10	32	degrees	yes	no	automatic	1÷3×3	1		
+260	10	32	degrees	yes	no	automatic	2÷3+1÷3	1		
+263	10	32	degrees	yes	no	automatic	0.3333333333333333333+0.3333333333333333333+0.3333333333333333334−1	0		
+264	10	32	degrees	yes	no	fixed	0₂	0		
+264	10	32	degrees	yes	no	fixed	0₈	0		
+264	10	32	degrees	yes	no	fixed	0	0		
+264	10	32	degrees	yes	no	fixed	0₁₆	0		
+265	10	32	degrees	yes	no	fixed	1₂	1		
+265	10	32	degrees	yes	no	fixed	1₈	1		
+265	10	32	degrees	yes	no	fixed	1	1		
+265	10	32	degrees	yes	no	fixed	1₁₆	1		
+266	10	32	degrees	yes	no	fixed	2₂		INVALID	
+266	10	32	degrees	yes	no	fixed	2₈	2		
+266	10	32	degrees	yes	no	fixed	2	2		
+266	10	32	degrees	yes	no	fixed	2₁₆	2		
+267	10	32	degrees	yes	no	fixed	3₂		INVALID	
+267	10	32	degrees	yes	no	fixed	3₈	3		
+267	10	32	degrees	yes	no	fixed	3	3		
+267	10	32	degrees	yes	no	fixed	3₁₆	3		
+268	10	32	degrees	yes	no	fixed	4₂		INVALID	
+268	10	32	degrees	yes	no	fixed	4₈	4		
+268	10	32	degrees	yes	no	fixed	4	4		
+268	10	32	degrees	yes	no	fixed	4₁₆	4		
+269	10	32	degrees	yes	no	fixed	5₂		INVALID	
+269	10	32	degrees	yes	no	fixed	5₈	5		
+269	10	32	degrees	yes	no	fixed	5	5		
+269	10	32	degrees	yes	no	fixed	5₁₆	5		
+270	10	32	degrees	yes	no	fixed	6₂		INVALID	
+270	10	32	degrees	yes	no	fixed	6₈	6		
+270	10	32	degrees	yes	no	fixed	6	6		
+270	10	32	degrees	yes	no	fixed	6₁₆	6		
+271	10	32	degrees	yes	no	fixed	7₂		INVALID	
+271	10	32	degrees	yes	no	fixed	7₈	7		
+271	10	32	degrees	yes	no	fixed	7	7		
+271	10	32	degrees	yes	no	fixed	7₁₆	7		
+272	10	32	degrees	yes	no	fixed	8₂		INVALID	
+272	10	32	degrees	yes	no	fixed	8₈		INVALID	
+272	10	32	degrees	yes	no	fixed	8	8		
+272	10	32	degrees	yes	no	fixed	8₁₆	8		
+273	10	32	degrees	yes	no	fixed	9₂		INVALID	
+273	10	32	degrees	yes	no	fixed	9₈		INVALID	
+273	10	32	degrees	yes	no	fixed	9	9		
+273	10	32	degrees	yes	no	fixed	9₁₆	9		
+275	10	32	degrees	yes	no	fixed	A₂		UNKNOWN_VARIABLE	
+275	10	32	degrees	yes	no	fixed	A₈		UNKNOWN_VARIABLE	
+275	10	32	degrees	yes	no	fixed	A		UNKNOWN_VARIABLE	
+275	10	32	degrees	yes	no	fixed	A₁₆	10		
+276	10	32	degrees	yes	no	fixed	B₂		UNKNOWN_VARIABLE	
+276	10	32	degrees	yes	no	fixed	B₈		UNKNOWN_VARIABLE	
+276	10	32	degrees	yes	no	fixed	B		UNKNOWN_VARIABLE	
+276	10	32	degrees	yes	no	fixed	B₁₆	11		
+277	10	32	degrees	yes	no	fixed	C₂		UNKNOWN_VARIABLE	
+277	10	32	degrees	yes	no	fixed	C₈		UNKNOWN_VARIABLE	
+277	10	32	degrees	yes	no	fixed	C		UNKNOWN_VARIABLE	
+277	10	32	degrees	yes	no	fixed	C₁₆	12		
+278	10	32	degrees	yes	no	fixed	D₂		UNKNOWN_VARIABLE	
+278	10	32	degrees	yes	no	fixed	D₈		UNKNOWN_VARIABLE	
+278	10	32	degrees	yes	no	fixed	D		UNKNOWN_VARIABLE	
+278	10	32	degrees	yes	no	fixed	D₁₆	13		
+279	10	32	degrees	yes	no	fixed	E₂		UNKNOWN_VARIABLE	
+279	10	32	degrees	yes	no	fixed	E₈		UNKNOWN_VARIABLE	
+279	10	32	degrees	yes	no	fixed	E		UNKNOWN_VARIABLE	
+279	10	32	degrees	yes	no	fixed	E₁₆	14		
+280	10	32	degrees	yes	no	fixed	F₂		UNKNOWN_VARIABLE	
+280	10	32	degrees	yes	no	fixed	F₈		UNKNOWN_VARIABLE	
+280	10	32	degrees	yes	no	fixed	F		UNKNOWN_VARIABLE	
+280	10	32	degrees	yes	no	fixed	F₁₆	15		
+281	10	32	degrees	yes	no	fixed	a₂		UNKNOWN_VARIABLE	
+281	10	32	degrees	yes	no	fixed	a₈		UNKNOWN_VARIABLE	
+281	10	32	degrees	yes	no	fixed	a		UNKNOWN_VARIABLE	
+281	10	32	degrees	yes	no	fixed	a₁₆	10		
+282	10	32	degrees	yes	no	fixed	b₂		UNKNOWN_VARIABLE	
+282	10	32	degrees	yes	no	fixed	b₈		UNKNOWN_VARIABLE	
+282	10	32	degrees	yes	no	fixed	b		UNKNOWN_VARIABLE	
+282	10	32	degrees	yes	no	fixed	b₁₆	11		
+283	10	32	degrees	yes	no	fixed	c₂		UNKNOWN_VARIABLE	
+283	10	32	degrees	yes	no	fixed	c₈		UNKNOWN_VARIABLE	
+283	10	32	degrees	yes	no	fixed	c		UNKNOWN_VARIABLE	
+283	10	32	degrees	yes	no	fixed	c₁₆	12		
+284	10	32	degrees	yes	no	fixed	d₂		UNKNOWN_VARIABLE	
+284	10	32	degrees	yes	no	fixed	d₈		UNKNOWN_VARIABLE	
+284	10	32	degrees	yes	no	fixed	d		UNKNOWN_VARIABLE	
+284	10	32	degrees	yes	no	fixed	d₁₆	13		
+285	10	32	degrees	yes	no	fixed	e₂		UNKNOWN_VARIABLE	
+285	10	32	degrees	yes	no	fixed	e₈		UNKNOWN_VARIABLE	
+285	10	32	degrees	yes	no	fixed	e₁₆	14		
+286	10	32	degrees	yes	no	fixed	f₂		UNKNOWN_VARIABLE	
+286	10	32	degrees	yes	no	fixed	f₈		UNKNOWN_VARIABLE	
+286	10	32	degrees	yes	no	fixed	f		UNKNOWN_VARIABLE	
+286	10	32	degrees	yes	no	fixed	f₁₆	15		
+288	10	32	degrees	yes	no	fixed	0b0	0		
+288	10	32	degrees	yes	no	fixed	0B0	0		
+288	10	32	degrees	yes	no	fixed	0o0	0		
+288	10	32	degrees	yes	no	fixed	0O0	0		
+288	10	32	degrees	yes	no	fixed	000	0		
+288	10	32	degrees	yes	no	fixed	0	0		
+288	10	32	degrees	yes	no	fixed	0x0	0		
+288	10	32	degrees	yes	no	fixed	0X0	0		
+289	10	32	degrees	yes	no	fixed	0b1	1		
+289	10	32	degrees	yes	no	fixed	0B1	1		
+289	10	32	degrees	yes	no	fixed	0o1	1		
+289	10	32	degrees	yes	no	fixed	0O1	1		
+289	10	32	degrees	yes	no	fixed	001	1		
+289	10	32	degrees	yes	no	fixed	1	1		
+289	10	32	degrees	yes	no	fixed	0x1	1		
+289	10	32	degrees	yes	no	fixed	0X1	1		
+290	10	32	degrees	yes	no	fixed	0b2		MP	
+290	10	32	degrees	yes	no	fixed	0B2		MP	
+290	10	32	degrees	yes	no	fixed	0o2	2		
+290	10	32	degrees	yes	no	fixed	0O2	2		
+290	10	32	degrees	yes	no	fixed	002	2		
+290	10	32	degrees	yes	no	fixed	2	2		
+290	10	32	degrees	yes	no	fixed	0x2	2		
+290	10	32	degrees	yes	no	fixed	0X2	2		
+291	10	32	degrees	yes	no	fixed	0b3		MP	
+291	10	32	degrees	yes	no	fixed	0B3		MP	
+291	10	32	degrees	yes	no	fixed	0o3	3		
+291	10	32	degrees	yes	no	fixed	0O3	3		
+291	10	32	degrees	yes	no	fixed	003	3		
+291	10	32	degrees	yes	no	fixed	3	3		
+291	10	32	degrees	yes	no	fixed	0x3	3		
+291	10	32	degrees	yes	no	fixed	0X3	3		
+292	10	32	degrees	yes	no	fixed	0b4		MP	
+292	10	32	degrees	yes	no	fixed	0B4		MP	
+292	10	32	degrees	yes	no	fixed	0o4	4		
+292	10	32	degrees	yes	no	fixed	0O4	4		
+292	10	32	degrees	yes	no	fixed	004	4		
+292	10	32	degrees	yes	no	fixed	4	4		
+292	10	32	degrees	yes	no	fixed	0x4	4		
+292	10	32	degrees	yes	no	fixed	0X4	4		
+293	10	32	degrees	yes	no	fixed	0b5		MP	
+293	10	32	degrees	yes	no	fixed	0B5		MP	
+293	10	32	degrees	yes	no	fixed	0o5	5		
+293	10	32	degrees	yes	no	fixed	0O5	5		
+293	10	32	degrees	yes	no	fixed	005	5		
+293	10	32	degrees	yes	no	fixed	5	5		
+293	10	32	degrees	yes	no	fixed	0x5	5		
+293	10	32	degrees	yes	no	fixed	0X5	5		
+294	10	32	degrees	yes	no	fixed	0b6		MP	
+294	10	32	degrees	yes	no	fixed	0B6		MP	
+294	10	32	degrees	yes	no	fixed	0o6	6		
+294	10	32	degrees	yes	no	fixed	0O6	6		
+294	10	32	degrees	yes	no	fixed	006	6		
+294	10	32	degrees	yes	no	fixed	6	6		
+294	10	32	degrees	yes	no	fixed	0x6	6		
+294	10	32	degrees	yes	no	fixed	0X6	6		
+295	10	32	degrees	yes	no	fixed	0b7		MP	
+295	10	32	degrees	yes	no	fixed	0B7		MP	
+295	10	32	degrees	yes	no	fixed	0o7	7		
+295	10	32	degrees	yes	no	fixed	0O7	7		
+295	10	32	degrees	yes	no	fixed	007	7		
+295	10	32	degrees	yes	no	fixed	7	7		
+295	10	32	degrees	yes	no	fixed	0x7	7		
+295	10	32	degrees	yes	no	fixed	0X7	7		
+296	10	32	degrees	yes	no	fixed	0b8		MP	
+296	10	32	degrees	yes	no	fixed	0B8		MP	
+296	10	32	degrees	yes	no	fixed	0o8		UNKNOWN_VARIABLE	
+296	10	32	degrees	yes	no	fixed	0O8		UNKNOWN_VARIABLE	
+296	10	32	degrees	yes	no	fixed	8	8		
+296	10	32	degrees	yes	no	fixed	0x8	8		
+296	10	32	degrees	yes	no	fixed	0X8	8		
+297	10	32	degrees	yes	no	fixed	0b9		MP	
+297	10	32	degrees	yes	no	fixed	0B9		MP	
+297	10	32	degrees	yes	no	fixed	0o9		UNKNOWN_VARIABLE	
+297	10	32	degrees	yes	no	fixed	0O9		UNKNOWN_VARIABLE	
+297	10	32	degrees	yes	no	fixed	9	9		
+297	10	32	degrees	yes	no	fixed	0x9	9		
+297	10	32	degrees	yes	no	fixed	0X9	9		
+299	10	32	degrees	yes	no	fixed	0bA		UNKNOWN_VARIABLE	
+299	10	32	degrees	yes	no	fixed	0BA		UNKNOWN_VARIABLE	
+299	10	32	degrees	yes	no	fixed	0oA		UNKNOWN_VARIABLE	
+299	10	32	degrees	yes	no	fixed	0OA		UNKNOWN_VARIABLE	
+299	10	32	degrees	yes	no	fixed	00A		UNKNOWN_VARIABLE	
+299	10	32	degrees	yes	no	fixed	A		UNKNOWN_VARIABLE	
+299	10	32	degrees	yes	no	fixed	0xA	10		
+299	10	32	degrees	yes	no	fixed	0XA	10		
+300	10	32	degrees	yes	no	fixed	0bB		UNKNOWN_VARIABLE	
+300	10	32	degrees	yes	no	fixed	0BB		UNKNOWN_VARIABLE	
+300	10	32	degrees	yes	no	fixed	0oB		UNKNOWN_VARIABLE	
+300	10	32	degrees	yes	no	fixed	0OB		UNKNOWN_VARIABLE	
+300	10	32	degrees	yes	no	fixed	00B		UNKNOWN_VARIABLE	
+300	10	32	degrees	yes	no	fixed	B		UNKNOWN_VARIABLE	
+300	10	32	degrees	yes	no	fixed	0xB	11		
+300	10	32	degrees	yes	no	fixed	0XB	11		
+301	10	32	degrees	yes	no	fixed	0bC		UNKNOWN_VARIABLE	
+301	10	32	degrees	yes	no	fixed	0BC		UNKNOWN_VARIABLE	
+301	10	32	degrees	yes	no	fixed	0oC		UNKNOWN_VARIABLE	
+301	10	32	degrees	yes	no	fixed	0OC		UNKNOWN_VARIABLE	
+301	10	32	degrees	yes	no	fixed	00C		UNKNOWN_VARIABLE	
+301	10	32	degrees	yes	no	fixed	C		UNKNOWN_VARIABLE	
+301	10	32	degrees	yes	no	fixed	0xC	12		
+301	10	32	degrees	yes	no	fixed	0XC	12		
+302	10	32	degrees	yes	no	fixed	0bD		UNKNOWN_VARIABLE	
+302	10	32	degrees	yes	no	fixed	0BD		UNKNOWN_VARIABLE	
+302	10	32	degrees	yes	no	fixed	0oD		UNKNOWN_VARIABLE	
+302	10	32	degrees	yes	no	fixed	0OD		UNKNOWN_VARIABLE	
+302	10	32	degrees	yes	no	fixed	00D		UNKNOWN_VARIABLE	
+302	10	32	degrees	yes	no	fixed	D		UNKNOWN_VARIABLE	
+302	10	32	degrees	yes	no	fixed	0xD	13		
+302	10	32	degrees	yes	no	fixed	0XD	13		
+303	10	32	degrees	yes	no	fixed	0bE		UNKNOWN_VARIABLE	
+303	10	32	degrees	yes	no	fixed	0BE		UNKNOWN_VARIABLE	
+303	10	32	degrees	yes	no	fixed	0oE		UNKNOWN_VARIABLE	
+303	10	32	degrees	yes	no	fixed	0OE		UNKNOWN_VARIABLE	
+303	10	32	degrees	yes	no	fixed	00E		UNKNOWN_VARIABLE	
+303	10	32	degrees	yes	no	fixed	E		UNKNOWN_VARIABLE	
+303	10	32	degrees	yes	no	fixed	0xE	14		
+303	10	32	degrees	yes	no	fixed	0XE	14		
+304	10	32	degrees	yes	no	fixed	0bF		UNKNOWN_VARIABLE	
+304	10	32	degrees	yes	no	fixed	0BF		UNKNOWN_VARIABLE	
+304	10	32	degrees	yes	no	fixed	0oF		UNKNOWN_VARIABLE	
+304	10	32	degrees	yes	no	fixed	0OF		UNKNOWN_VARIABLE	
+304	10	32	degrees	yes	no	fixed	00F		UNKNOWN_VARIABLE	
+304	10	32	degrees	yes	no	fixed	F		UNKNOWN_VARIABLE	
+304	10	32	degrees	yes	no	fixed	0xF	15		
+304	10	32	degrees	yes	no	fixed	0XF	15		
+305	10	32	degrees	yes	no	fixed	0ba		UNKNOWN_VARIABLE	
+305	10	32	degrees	yes	no	fixed	0Ba		UNKNOWN_VARIABLE	
+305	10	32	degrees	yes	no	fixed	0oa		UNKNOWN_VARIABLE	
+305	10	32	degrees	yes	no	fixed	0Oa		UNKNOWN_VARIABLE	
+305	10	32	degrees	yes	no	fixed	00a		UNKNOWN_VARIABLE	
+305	10	32	degrees	yes	no	fixed	a		UNKNOWN_VARIABLE	
+305	10	32	degrees	yes	no	fixed	0xa	10		
+305	10	32	degrees	yes	no	fixed	0Xa	10		
+306	10	32	degrees	yes	no	fixed	0bb		UNKNOWN_VARIABLE	
+306	10	32	degrees	yes	no	fixed	0Bb		UNKNOWN_VARIABLE	
+306	10	32	degrees	yes	no	fixed	0ob		UNKNOWN_VARIABLE	
+306	10	32	degrees	yes	no	fixed	0Ob		UNKNOWN_VARIABLE	
+306	10	32	degrees	yes	no	fixed	00b		UNKNOWN_VARIABLE	
+306	10	32	degrees	yes	no	fixed	b		UNKNOWN_VARIABLE	
+306	10	32	degrees	yes	no	fixed	0xb	11		
+306	10	32	degrees	yes	no	fixed	0Xb	11		
+307	10	32	degrees	yes	no	fixed	0bc		UNKNOWN_VARIABLE	
+307	10	32	degrees	yes	no	fixed	0Bc		UNKNOWN_VARIABLE	
+307	10	32	degrees	yes	no	fixed	0oc		UNKNOWN_VARIABLE	
+307	10	32	degrees	yes	no	fixed	0Oc		UNKNOWN_VARIABLE	
+307	10	32	degrees	yes	no	fixed	00c		UNKNOWN_VARIABLE	
+307	10	32	degrees	yes	no	fixed	c		UNKNOWN_VARIABLE	
+307	10	32	degrees	yes	no	fixed	0xc	12		
+307	10	32	degrees	yes	no	fixed	0Xc	12		
+308	10	32	degrees	yes	no	fixed	0bd		UNKNOWN_VARIABLE	
+308	10	32	degrees	yes	no	fixed	0Bd		UNKNOWN_VARIABLE	
+308	10	32	degrees	yes	no	fixed	0od		UNKNOWN_VARIABLE	
+308	10	32	degrees	yes	no	fixed	0Od		UNKNOWN_VARIABLE	
+308	10	32	degrees	yes	no	fixed	00d		UNKNOWN_VARIABLE	
+308	10	32	degrees	yes	no	fixed	d		UNKNOWN_VARIABLE	
+308	10	32	degrees	yes	no	fixed	0xd	13		
+308	10	32	degrees	yes	no	fixed	0Xd	13		
+309	10	32	degrees	yes	no	fixed	0be		UNKNOWN_VARIABLE	
+309	10	32	degrees	yes	no	fixed	0Be		UNKNOWN_VARIABLE	
+309	10	32	degrees	yes	no	fixed	0oe		UNKNOWN_VARIABLE	
+309	10	32	degrees	yes	no	fixed	0Oe		UNKNOWN_VARIABLE	
+309	10	32	degrees	yes	no	fixed	00e	0		
+309	10	32	degrees	yes	no	fixed	0xe	14		
+309	10	32	degrees	yes	no	fixed	0Xe	14		
+310	10	32	degrees	yes	no	fixed	0bf		UNKNOWN_VARIABLE	
+310	10	32	degrees	yes	no	fixed	0Bf		UNKNOWN_VARIABLE	
+310	10	32	degrees	yes	no	fixed	0of		UNKNOWN_VARIABLE	
+310	10	32	degrees	yes	no	fixed	0Of		UNKNOWN_VARIABLE	
+310	10	32	degrees	yes	no	fixed	f		UNKNOWN_VARIABLE	
+310	10	32	degrees	yes	no	fixed	0xf	15		
+310	10	32	degrees	yes	no	fixed	0Xf	15		
+312	10	32	degrees	yes	no	fixed	0b0b01		MP	
+313	10	32	degrees	yes	no	fixed	0B0b01		MP	
+314	10	32	degrees	yes	no	fixed	0b0B01		MP	
+315	10	32	degrees	yes	no	fixed	0B0B01		MP	
+317	10	32	degrees	yes	no	fixed	0x0x01		INVALID	
+318	10	32	degrees	yes	no	fixed	0X0x01		INVALID	
+319	10	32	degrees	yes	no	fixed	0x0X01		UNKNOWN_VARIABLE	
+320	10	32	degrees	yes	no	fixed	0X0X01		UNKNOWN_VARIABLE	
+322	10	32	degrees	yes	no	fixed	0o0o01		UNKNOWN_VARIABLE	
+323	10	32	degrees	yes	no	fixed	0O0o01		UNKNOWN_VARIABLE	
+324	10	32	degrees	yes	no	fixed	0o0O01		UNKNOWN_VARIABLE	
+325	10	32	degrees	yes	no	fixed	0O0O01		UNKNOWN_VARIABLE	
+327	10	32	degrees	yes	no	fixed	0b1₂	1		
+327	10	32	degrees	yes	no	fixed	0o2₈	2		
+327	10	32	degrees	yes	no	fixed	0x8₁₆	8		
+328	10	32	degrees	yes	no	fixed	001₂	1		
+328	10	32	degrees	yes	no	fixed	002₈	2		
+328	10	32	degrees	yes	no	fixed	008₁₆	8		
+329	10	32	degrees	yes	no	fixed	0x1₂		INVALID	
+329	10	32	degrees	yes	no	fixed	0b1₈		INVALID	
+329	10	32	degrees	yes	no	fixed	0o1₁₆		INVALID	
+330	10	32	degrees	yes	no	fixed	0o1₂		INVALID	
+330	10	32	degrees	yes	no	fixed	0x1₈		INVALID	
+330	10	32	degrees	yes	no	fixed	0b1₁₆		INVALID	
+332	10	32	degrees	yes	no	fixed	+1	1		
+333	10	32	degrees	yes	no	fixed	−1	−1		
+334	10	32	degrees	yes	no	fixed	+ 1	1		
+335	10	32	degrees	yes	no	fixed	− 1	−1		
+336	10	32	degrees	yes	no	fixed	++1		INVALID	
+337	10	32	degrees	yes	no	fixed	−−1	1		
+338	10	32	degrees	yes	no	fixed	255	255		
+339	10	32	degrees	yes	no	fixed	256	256		
+340	10	32	degrees	yes	no	fixed	½	0.5		
+341	10	32	degrees	yes	no	fixed	1½	1.5		
+342	10	32	degrees	yes	no	fixed	0°	0		
+343	10	32	degrees	yes	no	fixed	1°	1		
+344	10	32	degrees	yes	no	fixed	0°30'	0.5		
+346	10	32	degrees	yes	no	fixed	0°0'1"	0.000277778		
+347	10	32	degrees	yes	no	fixed	0°0'0.1"	0.000027778		
+348	10	32	degrees	yes	no	fixed	1.00	1		
+349	10	32	degrees	yes	no	fixed	1.01	1.01		
+351	10	32	degrees	yes	no	fixed	١٢٣٤٥٦٧٨٩٠	1234567890		
+352	10	32	degrees	yes	no	fixed	۱۲۳۴۵۶۷۸۹۰	1234567890		
+385	10	32	degrees	yes	no	fixed	2×10^3	2000		
+386	10	32	degrees	yes	no	fixed	2×10^−3	0.002		
+388	10	32	degrees	yes	no	fixed	x	2		
+389	10	32	degrees	yes	no	fixed	y	3		
+390	10	32	degrees	yes	no	fixed	z		UNKNOWN_VARIABLE	
+391	10	32	degrees	yes	no	fixed	2y	6		
+392	10	32	degrees	yes	no	fixed	y2		INVALID	
+393	10	32	degrees	yes	no	fixed	y 2		INVALID	
+394	10	32	degrees	yes	no	fixed	2z		UNKNOWN_VARIABLE	
+395	10	32	degrees	yes	no	fixed	z2		UNKNOWN_VARIABLE	
+396	10	32	degrees	yes	no	fixed	z 2		UNKNOWN_VARIABLE	
+397	10	32	degrees	yes	no	fixed	z(2)		UNKNOWN_FUNCTION	
+398	10	32	degrees	yes	no	fixed	y²	9		
+399	10	32	degrees	yes	no	fixed	2y²	18		
+400	10	32	degrees	yes	no	fixed	x×y	6		
+401	10	32	degrees	yes	no	fixed	xy	6		
+402	10	32	degrees	yes	no	fixed	yx	6		
+403	10	32	degrees	yes	no	fixed	2xy	12		
+404	10	32	degrees	yes	no	fixed	x²y	12		
+405	10	32	degrees	yes	no	fixed	xy²	18		
+406	10	32	degrees	yes	no	fixed	(xy)²	36		
+407	10	32	degrees	yes	no	fixed	2x²y	24		
+408	10	32	degrees	yes	no	fixed	2xy²	36		
+409	10	32	degrees	yes	no	fixed	2x²y²	72		
+410	10	32	degrees	yes	no	fixed	x²yx²y	144		
+411	10	32	degrees	yes	no	fixed	x³+2x²−5	11		
+412	10	32	degrees	yes	no	fixed	2(x+3y)	22		
+413	10	32	degrees	yes	no	fixed	x(x+3y)	22		
+414	10	32	degrees	yes	no	fixed	(x+3y)(2x-4y)	−88		
+415	10	32	degrees	yes	no	fixed	2x²+2xy−12y²	−88		
+417	10	32	degrees	yes	no	fixed	π	3.141592654		
+418	10	32	degrees	yes	no	fixed	e	2.718281828		
+420	10	32	degrees	yes	no	fixed	z=99	99		
+421	10	32	degrees	yes	no	fixed	longname=99	99		
+424	10	32	degrees	yes	no	fixed	0+0	0		
+425	10	32	degrees	yes	no	fixed	1+1	2		
+426	10	32	degrees	yes	no	fixed	1+4	5		
+427	10	32	degrees	yes	no	fixed	4+1	5		
+428	10	32	degrees	yes	no	fixed	40000+0.001	40000.001		
+429	10	32	degrees	yes	no	fixed	0.001+40000	40000.001		
+430	10	32	degrees	yes	no	fixed	2-3	−1		
+431	10	32	degrees	yes	no	fixed	2−3	−1		
+432	10	32	degrees	yes	no	fixed	3−2	1		
+433	10	32	degrees	yes	no	fixed	40000−0.001	39999.999		
+434	10	32	degrees	yes	no	fixed	0.001−40000	−39999.999		
+435	10	32	degrees	yes	no	fixed	2*3	6		
+436	10	32	degrees	yes	no	fixed	2×3	6		
+437	10	32	degrees	yes	no	fixed	2\cdot3	6		
+438	10	32	degrees	yes	no	fixed	−2×3	−6		
+439	10	32	degrees	yes	no	fixed	2×−3	−6		
+440	10	32	degrees	yes	no	fixed	−2×−3	6		
+441	10	32	degrees	yes	no	fixed	6/3	2		
+442	10	32	degrees	yes	no	fixed	6÷3	2		
+443	10	32	degrees	yes	no	fixed	1÷2	0.5		
+444	10	32	degrees	yes	no	fixed	−6÷3	−2		
+445	10	32	degrees	yes	no	fixed	6÷−3	−2		
+446	10	32	degrees	yes	no	fixed	−6÷−3	2		
+447	10	32	degrees	yes	no	fixed	(−3)÷(−6)	0.5		
+448	10	32	degrees	yes	no	fixed	2÷2	1		
+449	10	32	degrees	yes	no	fixed	1203÷1	1203		
+450	10	32	degrees	yes	no	fixed	−0÷32352.689	0		
+451	10	32	degrees	yes	no	fixed	1÷4	0.25		
+452	10	32	degrees	yes	no	fixed	1÷3	0.333333333		
+453	10	32	degrees	yes	no	fixed	2÷3	0.666666667		
+454	10	32	degrees	yes	no	fixed	1÷0		MP	
+455	10	32	degrees	yes	no	fixed	0÷0		MP	
+456	10	32	degrees	yes	no	fixed	1÷sin(0)		MP	
+459	10	32	degrees	yes	no	fixed	1000000000000000−1000000000000000	0		
+460	10	32	degrees	yes	no	fixed	1000000000000000÷1000000000000000	1		
+461	10	32	degrees	yes	no	fixed	1000000000000000×0.000000000000001	1		
+464	10	32	degrees	yes	no	fixed	1−0.9−0.1	0		
+465	10	32	degrees	yes	no	fixed	1+2×3	7		
+466	10	32	degrees	yes	no	fixed	1+(2×3)	7		
+467	10	32	degrees	yes	no	fixed	(1+2)×3	9		
+468	10	32	degrees	yes	no	fixed	(1+2×3)	7		
+469	10	32	degrees	yes	no	fixed	2(1+1)	4		
+470	10	32	degrees	yes	no	fixed	(2)1+1	3		
+471	10	32	degrees	yes	no	fixed	(2)(1)	2		
+472	10	32	degrees	yes	no	fixed	4÷2(1+1)	4		
+475	10	32	degrees	yes	no	fixed	100%	1		
+476	10	32	degrees	yes	no	fixed	1%	0.01		
+477	10	32	degrees	yes	no	fixed	100+1%	101		
+478	10	32	degrees	yes	no	fixed	100−1%	99		
+479	10	32	degrees	yes	no	fixed	100×1%	1		
+480	10	32	degrees	yes	no	fixed	100÷1%	10000		
+481	10	32	degrees	yes	no	fixed	1+100%	2		
+482	10	32	degrees	yes	no	fixed	(1+100%)	2		
+483	10	32	degrees	yes	no	fixed	(1+100%)^2	4		
+484	10	32	degrees	yes	no	fixed	(1+100%)^2	4		
+485	10	32	degrees	yes	no	fixed	(((100−20)−50%)+20)	60		
+488	10	32	degrees	yes	no	fixed	0!	1		
+489	10	32	degrees	yes	no	fixed	1!	1		
+490	10	32	degrees	yes	no	fixed	5!	120		
+491	10	32	degrees	yes	no	fixed	69!	171122452428141311372468338881272839092270544893520369393648040923257279754140647424000000000000000		
+492	10	32	degrees	yes	no	fixed	−1!	−1		
+493	10	32	degrees	yes	no	fixed	(−1)!		MP	
+494	10	32	degrees	yes	no	fixed	−(1!)	−1		
+495	10	32	degrees	yes	no	fixed	3.5!	11.631728397		
+496	10	32	degrees	yes	no	fixed	(-2)!		MP	
+497	10	32	degrees	yes	no	fixed	(-10.9)!	0.000003543		
+499	10	32	degrees	yes	no	fixed	(-10.0)!		MP	
+502	10	32	degrees	yes	no	fixed	2²	4		
+503	10	32	degrees	yes	no	fixed	2³	8		
+504	10	32	degrees	yes	no	fixed	2¹⁰	1024		
+505	10	32	degrees	yes	no	fixed	(1+2)²	9		
+506	10	32	degrees	yes	no	fixed	(x)²	4		
+507	10	32	degrees	yes	no	fixed	|1−3|²	4		
+508	10	32	degrees	yes	no	fixed	|x|²	4		
+510	10	32	degrees	yes	no	fixed	0^0		MP	
+511	10	32	degrees	yes	no	fixed	0^0.5	0		
+512	10	32	degrees	yes	no	fixed	2^0	1		
+513	10	32	degrees	yes	no	fixed	2^1	2		
+514	10	32	degrees	yes	no	fixed	2^2	4		
+515	10	32	degrees	yes	no	fixed	2⁻¹	0.5		
+516	10	32	degrees	yes	no	fixed	2⁻		MP	
+517	10	32	degrees	yes	no	fixed	2^−1	0.5		
+518	10	32	degrees	yes	no	fixed	2^(−1)	0.5		
+519	10	32	degrees	yes	no	fixed	x⁻¹	0.5		
+520	10	32	degrees	yes	no	fixed	−10^2	−100		
+521	10	32	degrees	yes	no	fixed	(−10)^2	100		
+522	10	32	degrees	yes	no	fixed	−(10^2)	−100		
+523	10	32	degrees	yes	no	fixed	2^100	1267650600228229401496703205376		
+524	10	32	degrees	yes	no	fixed	4^3^2	262144		
+525	10	32	degrees	yes	no	fixed	4^(3^2)	262144		
+526	10	32	degrees	yes	no	fixed	(4^3)^2	4096		
+527	10	32	degrees	yes	no	fixed	√4	2		
+528	10	32	degrees	yes	no	fixed	√4−2	0		
+529	10	32	degrees	yes	no	fixed	∛8	2		
+530	10	32	degrees	yes	no	fixed	∜16	2		
+531	10	32	degrees	yes	no	fixed	₃√8	2		
+532	10	32	degrees	yes	no	fixed	₁₀√1024	2		
+533	10	32	degrees	yes	no	fixed	√(2+2)	2		
+534	10	32	degrees	yes	no	fixed	2√4	4		
+535	10	32	degrees	yes	no	fixed	x	2		
+536	10	32	degrees	yes	no	fixed	x√4	4		
+537	10	32	degrees	yes	no	fixed	x∛8	4		
+538	10	32	degrees	yes	no	fixed	2×√4	4		
+539	10	32	degrees	yes	no	fixed	Sqrt (4)	2		
+540	10	32	degrees	yes	no	fixed	Sqrt (2)	1.414213562		
+541	10	32	degrees	yes	no	fixed	Sqrt (-1)	i		
+542	10	32	degrees	yes	no	fixed	4^0.5	2		
+543	10	32	degrees	yes	no	fixed	2^0.5	1.414213562		
+544	10	32	degrees	yes	no	fixed	³√8	2		
+545	10	32	degrees	yes	no	fixed	₃√−8	−2		
+546	10	32	degrees	yes	no	fixed	(−8)^(1÷3)	−2		
+547	10	32	degrees	yes	no	fixed	e^(−0.5)	0.60653066		
+549	10	32	degrees	yes	no	fixed	0 mod 7	0		
+550	10	32	degrees	yes	no	fixed	6 mod 7	6		
+551	10	32	degrees	yes	no	fixed	7 mod 7	0		
+552	10	32	degrees	yes	no	fixed	8 mod 7	1		
+553	10	32	degrees	yes	no	fixed	−1 mod 7	6		
+555	10	32	degrees	yes	no	fixed	21 mod 9	3		
+556	10	32	degrees	yes	no	fixed	21 mod -9	−6		
+557	10	32	degrees	yes	no	fixed	-21 mod 9	6		
+558	10	32	degrees	yes	no	fixed	-21 mod -9	−3		
+560	10	32	degrees	yes	no	fixed	sgn 0	0		
+561	10	32	degrees	yes	no	fixed	sgn 3	1		
+562	10	32	degrees	yes	no	fixed	sgn −3	−1		
+563	10	32	degrees	yes	no	fixed	⌊3⌋	3		
+564	10	32	degrees	yes	no	fixed	⌈3⌉	3		
+565	10	32	degrees	yes	no	fixed	[3]	3		
+566	10	32	degrees	yes	no	fixed	⌊−3⌋	−3		
+567	10	32	degrees	yes	no	fixed	⌈−3⌉	−3		
+568	10	32	degrees	yes	no	fixed	[−3]	−3		
+569	10	32	degrees	yes	no	fixed	⌊3.2⌋	3		
+570	10	32	degrees	yes	no	fixed	⌈3.2⌉	4		
+571	10	32	degrees	yes	no	fixed	[3.2]	3		
+572	10	32	degrees	yes	no	fixed	⌊−3.2⌋	−4		
+573	10	32	degrees	yes	no	fixed	⌈−3.2⌉	−3		
+574	10	32	degrees	yes	no	fixed	[−3.2]	−3		
+575	10	32	degrees	yes	no	fixed	⌊3.5⌋	3		
+576	10	32	degrees	yes	no	fixed	⌈3.5⌉	4		
+577	10	32	degrees	yes	no	fixed	[3.5]	4		
+578	10	32	degrees	yes	no	fixed	⌊−3.5⌋	−4		
+579	10	32	degrees	yes	no	fixed	⌈−3.5⌉	−3		
+580	10	32	degrees	yes	no	fixed	[−3.5]	−4		
+581	10	32	degrees	yes	no	fixed	⌊3.7⌋	3		
+582	10	32	degrees	yes	no	fixed	⌈3.7⌉	4		
+583	10	32	degrees	yes	no	fixed	[3.7]	4		
+584	10	32	degrees	yes	no	fixed	⌊−3.7⌋	−4		
+585	10	32	degrees	yes	no	fixed	⌈−3.7⌉	−3		
+586	10	32	degrees	yes	no	fixed	[−3.7]	−4		
+587	10	32	degrees	yes	no	fixed	{3.2}	0.2		
+588	10	32	degrees	yes	no	fixed	{−3.2}	0.8		
+590	10	32	degrees	yes	no	fixed	|1|	1		
+591	10	32	degrees	yes	no	fixed	|−1|	1		
+592	10	32	degrees	yes	no	fixed	|3−5|	2		
+593	10	32	degrees	yes	no	fixed	|x|	2		
+594	10	32	degrees	yes	no	fixed	abs 1	1		
+595	10	32	degrees	yes	no	fixed	abs (−1)	1		
+597	10	32	degrees	yes	no	fixed	log 0		MP	
+598	10	32	degrees	yes	no	fixed	log 1	0		
+599	10	32	degrees	yes	no	fixed	log 2	0.301029996		
+600	10	32	degrees	yes	no	fixed	log 10	1		
+601	10	32	degrees	yes	no	fixed	log₁₀ 10	1		
+602	10	32	degrees	yes	no	fixed	log₂ 2	1		
+603	10	32	degrees	yes	no	fixed	2 log 2	0.602059991		
+605	10	32	degrees	yes	no	fixed	ln 0		MP	
+606	10	32	degrees	yes	no	fixed	ln 1	0		
+607	10	32	degrees	yes	no	fixed	ln 2	0.693147181		
+608	10	32	degrees	yes	no	fixed	ln e	1		
+609	10	32	degrees	yes	no	fixed	2 ln 2	1.386294361		
+612	10	32	degrees	yes	no	fixed	sin 0	0		
+613	10	32	degrees	yes	no	fixed	sin 45 − 1÷√2	0		
+614	10	32	degrees	yes	no	fixed	sin 20 + sin(−20)	0		
+615	10	32	degrees	yes	no	fixed	sin 90	1		
+616	10	32	degrees	yes	no	fixed	sin 180	0		
+617	10	32	degrees	yes	no	fixed	2 sin 90	2		
+618	10	32	degrees	yes	no	fixed	sin²45	0.5		
+620	10	32	degrees	yes	no	fixed	cos 0	1		
+621	10	32	degrees	yes	no	fixed	cos 45 − 1÷√2	0		
+622	10	32	degrees	yes	no	fixed	cos 20 − cos (−20)	0		
+623	10	32	degrees	yes	no	fixed	cos 90	0		
+624	10	32	degrees	yes	no	fixed	cos 180	−1		
+625	10	32	degrees	yes	no	fixed	2 cos 0	2		
+626	10	32	degrees	yes	no	fixed	cos²45	0.5		
+628	10	32	degrees	yes	no	fixed	tan 0	0		
+629	10	32	degrees	yes	no	fixed	tan 10 − sin 10÷cos 10	0		
+630	10	32	degrees	yes	no	fixed	tan 90		MP	
+631	10	32	degrees	yes	no	fixed	tan 10	0.176326981		
+632	10	32	degrees	yes	no	fixed	tan²10	0.031091204		
+634	10	32	degrees	yes	no	fixed	cos⁻¹ 0	90		
+635	10	32	degrees	yes	no	fixed	cos⁻¹ 1	0		
+636	10	32	degrees	yes	no	fixed	cos⁻¹ (−1)	180		
+637	10	32	degrees	yes	no	fixed	cos⁻¹ (1÷√2)	45		
+638	10	32	degrees	yes	no	fixed	acos 0	90		
+639	10	32	degrees	yes	no	fixed	acos 1	0		
+641	10	32	degrees	yes	no	fixed	sin⁻¹ 0	0		
+642	10	32	degrees	yes	no	fixed	sin⁻¹ 1	90		
+643	10	32	degrees	yes	no	fixed	sin⁻¹ (−1)	−90		
+644	10	32	degrees	yes	no	fixed	sin⁻¹ (1÷√2)	45		
+645	10	32	degrees	yes	no	fixed	asin 0	0		
+646	10	32	degrees	yes	no	fixed	asin 1	90		
+648	10	32	degrees	yes	no	fixed	cosh 0	1		
+649	10	32	degrees	yes	no	fixed	cosh 10 − (e^10 + e^−10)÷2	0		
+651	10	32	degrees	yes	no	fixed	sinh 0	0		
+652	10	32	degrees	yes	no	fixed	sinh 10 − (e^10 − e^−10)÷2	0		
+653	10	32	degrees	yes	no	fixed	sinh (−10) + sinh 10	0		
+655	10	32	degrees	yes	no	fixed	cosh² (−5) − sinh² (−5)	1		
+656	10	32	degrees	yes	no	fixed	tanh 0	0		
+657	10	32	degrees	yes	no	fixed	tanh 10 − sinh 10 ÷ cosh 10	0		
+659	10	32	degrees	yes	no	fixed	atanh 0	0		
+660	10	32	degrees	yes	no	fixed	atanh (1÷10) − 0.5 ln(11÷9)	0		
+663	10	32	degrees	yes	no	fixed	sin 90	1		
+666	10	32	radians	yes	no	fixed	sin (π÷2)	1		
+669	10	32	gradians	yes	no	fixed	sin 100	1		
+671	10	32	gradians	yes	no	fixed	ncr (9;5)	126		
+672	10	32	gradians	yes	no	fixed	ncr (9;9)	1		
+673	10	32	gradians	yes	no	fixed	ncr (9;0)	1		
+674	10	32	gradians	yes	no	fixed	ncr (9;-5)		MP	
+675	10	32	gradians	yes	no	fixed	ncr (9;10)		MP	
+676	10	32	gradians	yes	no	fixed	npr (9;5)	15120		
+677	10	32	gradians	yes	no	fixed	npr (9;9)	362880		
+678	10	32	gradians	yes	no	fixed	npr (9;0)	1		
+679	10	32	gradians	yes	no	fixed	npr (9;-5)		MP	
+680	10	32	gradians	yes	no	fixed	npr (9;10)		MP	
+682	10	32	gradians	yes	no	fixed	gcd (456;1584)	24		
+683	10	32	gradians	yes	no	fixed	gcd (456;1584;40;60)	4		
+684	10	32	gradians	yes	no	fixed	gcd (456;15.84)		MP	
+685	10	32	gradians	yes	no	fixed	lcm (456;1584)	30096		
+686	10	32	gradians	yes	no	fixed	lcm (456;1584;40;60)	150480		
+687	10	32	gradians	yes	no	fixed	lcm (456;15.84)		MP	
+691	10	32	degrees	yes	no	fixed	i	i		
+692	10	32	degrees	yes	no	fixed	−i	−i		
+693	10	32	degrees	yes	no	fixed	2i	2i		
+694	10	32	degrees	yes	no	fixed	1+i	1+i		
+695	10	32	degrees	yes	no	fixed	i+1	1+i		
+696	10	32	degrees	yes	no	fixed	1−i	1−i		
+697	10	32	degrees	yes	no	fixed	i−1	−1+i		
+698	10	32	degrees	yes	no	fixed	i×i	−1		
+699	10	32	degrees	yes	no	fixed	i÷i	1		
+700	10	32	degrees	yes	no	fixed	1÷i	−i		
+701	10	32	degrees	yes	no	fixed	i^2	−1		
+702	10	32	degrees	yes	no	fixed	(−1)^(1/2)	i		
+703	10	32	degrees	yes	no	fixed	|i|	1		
+704	10	32	degrees	yes	no	fixed	|3+4i|	5		
+705	10	32	degrees	yes	no	fixed	arg 0		MP	
+706	10	32	degrees	yes	no	fixed	arg 1	0		
+707	10	32	degrees	yes	no	fixed	arg (1+i)	45		
+708	10	32	degrees	yes	no	fixed	arg i	90		
+709	10	32	degrees	yes	no	fixed	arg (−1+i)	135		
+710	10	32	degrees	yes	no	fixed	arg −1	180		
+711	10	32	degrees	yes	no	fixed	arg (1+−i)	−45		
+712	10	32	degrees	yes	no	fixed	arg −i	−90		
+713	10	32	degrees	yes	no	fixed	arg (−1−i)	−135		
+714	10	32	degrees	yes	no	fixed	i⁻¹	−i		
+715	10	32	degrees	yes	no	fixed	√−1	i		
+716	10	32	degrees	yes	no	fixed	(−1)^0.5	i		
+717	10	32	degrees	yes	no	fixed	√−4	2i		
+718	10	32	degrees	yes	no	fixed	e^iπ	−1		
+719	10	32	degrees	yes	no	fixed	e^iπ+1	0		
+720	10	32	degrees	yes	no	fixed	log (10)	1		
+721	10	32	degrees	yes	no	fixed	log10(10)	1		
+722	10	32	degrees	yes	no	fixed	log₁₀ (10)	1		
+723	10	32	degrees	yes	no	fixed	log₁₀ 10	1		
+724	10	32	degrees	yes	no	fixed	log 10	1		
+725	10	32	degrees	yes	no	fixed	log (−10) − (1 + πi÷ln(10))	0		
+726	10	32	degrees	yes	no	fixed	ln (−e) − (1 + πi)	0		
+727	10	32	degrees	yes	no	fixed	sin(iπ÷4) − i×sinh(π÷4)	0		
+728	10	32	degrees	yes	no	fixed	cos(iπ÷4) − cosh(π÷4)	0		
+731	10	32	degrees	yes	no	fixed	0 and 0	0		
+732	10	32	degrees	yes	no	fixed	1 and 0	0		
+733	10	32	degrees	yes	no	fixed	0 and 1	0		
+734	10	32	degrees	yes	no	fixed	1 and 1	1		
+735	10	32	degrees	yes	no	fixed	3 and 5	1		
+737	10	32	degrees	yes	no	fixed	0 or 0	0		
+738	10	32	degrees	yes	no	fixed	1 or 0	1		
+739	10	32	degrees	yes	no	fixed	0 or 1	1		
+740	10	32	degrees	yes	no	fixed	1 or 1	1		
+741	10	32	degrees	yes	no	fixed	3 or 5	7		
+743	10	32	degrees	yes	no	fixed	0 xor 0	0		
+744	10	32	degrees	yes	no	fixed	1 xor 0	1		
+745	10	32	degrees	yes	no	fixed	0 xor 1	1		
+746	10	32	degrees	yes	no	fixed	1 xor 1	0		
+747	10	32	degrees	yes	no	fixed	3 xor 5	6		
+750	16	32	degrees	yes	no	fixed	not 1	FFFFFFFE		
+751	16	32	degrees	yes	no	fixed	not 7FFFFFFF	80000000		
+752	16	32	degrees	yes	no	fixed	twos 1	FFFFFFFF		
+753	16	32	degrees	yes	no	fixed	twos 7FFFFFFF	80000001		
+754	16	32	degrees	yes	no	fixed	~7A₁₆	FFFFFF85		
+758	2	4	degrees	yes	no	fixed	1100∧1010	1000		
+759	2	4	degrees	yes	no	fixed	1100⊼1010	111		
+760	2	4	degrees	yes	no	fixed	1100∨1010	1110		
+761	2	4	degrees	yes	no	fixed	1100⊽1010	1		
+762	2	4	degrees	yes	no	fixed	1100⊻1010	110		
+763	2	4	degrees	yes	no	fixed	1100⊕1010	110		
+764	2	4	degrees	yes	no	fixed	1100⊙1010	1001		
+799	10	32	degrees	yes	yes	fixed	10 in bin	1010₂		
+800	10	32	degrees	yes	yes	fixed	10 in oct	12₈		
+801	10	32	degrees	yes	yes	fixed	10 in dec	10		
+802	10	32	degrees	yes	yes	fixed	10 in hex	A₁₆		
+803	10	32	degrees	yes	yes	fixed	10 in binary	1010₂		
+804	10	32	degrees	yes	yes	fixed	10 in octal	12₈		
+805	10	32	degrees	yes	yes	fixed	10 in decimal	10		
+806	10	32	degrees	yes	yes	fixed	10 in hexadecimal	A₁₆		
+808	10	32	degrees	yes	yes	fixed	1010₂ in dec	10		
+809	10	32	degrees	yes	yes	fixed	12₈ in dec	10		
+810	10	32	degrees	yes	yes	fixed	10 in dec	10		
+811	10	32	degrees	yes	yes	fixed	A₁₆ in dec	10		
+813	10	32	degrees	yes	yes	fixed	x in bin	10₂		
+814	10	32	degrees	yes	yes	fixed	x in oct	2₈		
+815	10	32	degrees	yes	yes	fixed	x in dec	2		
+816	10	32	degrees	yes	yes	fixed	x in hex	2₁₆		
+818	10	32	degrees	yes	yes	fixed	0b1010 in dec	10		
+819	10	32	degrees	yes	yes	fixed	0B1010 in dec	10		
+820	10	32	degrees	yes	yes	fixed	0o012 in dec	10		
+821	10	32	degrees	yes	yes	fixed	0O012 in dec	10		
+822	10	32	degrees	yes	yes	fixed	0XA in dec	10		
+823	10	32	degrees	yes	yes	fixed	0Xa in dec	10		
+824	10	32	degrees	yes	yes	fixed	0xA in dec	10		
+825	10	32	degrees	yes	yes	fixed	0xa in dec	10		
+836	10	32	degrees	yes	yes	fixed	1 + 2 - 3 * 4 / 5	0.6		
+837	10	32	degrees	yes	yes	fixed	10 mod 4 / 2	1		
+838	10	32	degrees	yes	yes	fixed	20 / 10 mod 3	2		
+839	10	32	degrees	yes	yes	fixed	12 / 3 √4	8		
+840	10	32	degrees	yes	yes	fixed	√5!	10.95445115		
+841	10	32	degrees	yes	yes	fixed	4 ^ sin 30	2		
+842	10	32	degrees	yes	yes	fixed	4 ^ (sin 30)	2		
+843	10	32	degrees	yes	yes	fixed	4 ^ sin (30)	2		
+844	10	32	degrees	yes	yes	fixed	sin (30) ^ 4	0.0625		
+845	10	32	degrees	yes	yes	fixed	sin 30 ^ 4	0.0625		
+846	10	32	degrees	yes	yes	fixed	sin (30 ^ 4)	0		
+848	10	32	degrees	yes	yes	fixed	10 / - 2	−5		
+849	10	32	degrees	yes	yes	fixed	10 * - 2	−20		
+850	10	32	degrees	yes	yes	fixed	10 ^ -2	0.01		
+851	10	32	degrees	yes	yes	fixed	-10 ^ 2	−100		
+852	10	32	degrees	yes	yes	fixed	sin (-30)	−0.5		
+853	10	32	degrees	yes	yes	fixed	sin - 30	−0.5		
+855	10	32	degrees	yes	yes	fixed	6 + 3!	12		
+856	10	32	degrees	yes	yes	fixed	4 * 3!	24		
+857	10	32	degrees	yes	yes	fixed	100 mod 3!	4		
+858	10	32	degrees	yes	yes	fixed	5! mod 7	1		
+859	10	32	degrees	yes	yes	fixed	24 / 3!	4		
+860	10	32	degrees	yes	yes	fixed	4! / 6	4		
+861	10	32	degrees	yes	yes	fixed	cos 5!	−0.5		
+862	10	32	degrees	yes	yes	fixed	sin 6!	0		
+863	10	32	degrees	yes	yes	fixed	- 4!	−24		
+864	10	32	degrees	yes	yes	fixed	3! ^ 3	216		
+865	10	32	degrees	yes	yes	fixed	3 ^ 3!	729		
+866	10	32	degrees	yes	yes	fixed	(−√3)^2	3		
+867	10	32	degrees	yes	yes	fixed	100 - 20%	80		
+868	10	32	degrees	yes	yes	fixed	100 - 20% * 100	80		
+869	10	32	degrees	yes	yes	fixed	100 - 100 * 20%	80		
+870	10	32	degrees	yes	yes	fixed	100 + 20%	120		
+871	10	32	degrees	yes	yes	fixed	100 + 20% * 100	120		
+872	10	32	degrees	yes	yes	fixed	100 + 100 * 20%	120		
+874	10	32	degrees	yes	yes	fixed	(50+50)+10%	110		
+875	10	32	degrees	yes	yes	fixed	(50+50)-10%	90		
+876	10	32	degrees	yes	yes	fixed	(50+50)+10%=	110		
+877	10	32	degrees	yes	yes	fixed	(50+50)-10%=	90		
+878	10	32	degrees	yes	yes	fixed	x=110	110		
+890	10	32	degrees	yes	no	fixed	func(x;y;z)=x+y+z	0		
+891	10	32	degrees	yes	no	fixed	func(2;3;5)	10		
+892	10	32	degrees	yes	no	fixed	func(x;y;z)=x+y-z	0		
+893	10	32	degrees	yes	no	fixed	func(2;3;5)	0		
+894	10	32	degrees	yes	no	fixed	func(x;y;z)=abs(x-y)+abs(y-z)+abs(x-z)	0		
+895	10	32	degrees	yes	no	fixed	func(1;2;3)	4		
+896	10	32	degrees	yes	no	fixed	func(x;y;z)		UNKNOWN_VARIABLE	
+897	10	32	degrees	yes	no	fixed	test(x;y)=func(x;y;x)+func(y;x;y)	0		
+898	10	32	degrees	yes	no	fixed	6*test(3;5)+log10	49		
+899	10	32	degrees	yes	no	fixed	test(test(5;6);9)	20		
+900	10	32	degrees	yes	no	fixed	log(test(8;9))	0.602059991		
+901	10	32	degrees	yes	no	fixed	add(8)		UNKNOWN_FUNCTION	
+902	10	32	degrees	yes	no	fixed	add		UNKNOWN_VARIABLE	
+903	10	32	degrees	yes	no	fixed	add(x;y)=x+y	0		
+904	10	32	degrees	yes	no	fixed	(3+2)*10 + 5^2 - add(7;8)	60		
+905	10	32	degrees	yes	no	fixed	dummy(abc;xyz;pqr)=abc*xyz*pqr	0		
+906	10	32	degrees	yes	no	fixed	dummy(1;0;1)	0		
+907	10	32	degrees	yes	no	fixed	dummy(4;5;6)	120		
+908	10	32	degrees	yes	no	fixed	dummy(dummy(1;2;3);dummy(1;2;3);dummy(1;2;3))	216		
+909	10	32	degrees	yes	no	fixed	dummy(10;5.687;100)	5687		
+910	10	32	degrees	yes	no	fixed	dummy(10;5.687;1)	56.87		
+911	10	32	degrees	yes	no	fixed	diff(x,y)=x-y		INVALID	
+912	10	32	degrees	yes	no	fixed	abcd(x;y;z) = (floor((x+y+z)/z)+frac((x+y+z)/z))*z	0		
+913	10	32	degrees	yes	no	fixed	abcd(4;5;6)	15		
+914	10	32	degrees	yes	no	fixed	abcd(2.9;91;9.1)	103		
+915	10	32	degrees	yes	no	fixed	log(dummy(1;5;2))	1		
+916	10	32	degrees	yes	no	fixed	add(add(add(1;1);add(1;1));add(add(1;1);add(1;1)))	8		
+917	10	32	degrees	yes	no	delete	add			
+918	10	32	degrees	yes	no	fixed	add(add(add(1;1);add(1;1));add(add(1;1);add(1;1)))		UNKNOWN_FUNCTION	
+919	10	32	degrees	yes	no	fixed	add(x;y)=x+y+1	0		
+920	10	32	degrees	yes	no	fixed	testmod(x) = 2 mod 3	0		
+921	10	32	degrees	yes	no	fixed	testmod(x) = x mod 3	0		
+922	10	32	degrees	yes	no	fixed	testmod(x) = 2 mod x	0		
+923	10	32	degrees	yes	no	fixed	testmod(x) = (x) mod 3	0		
+924	10	32	degrees	yes	no	fixed	testmod(x) = 2 mod (x)	0		
+925	10	32	degrees	yes	no	fixed	add(add(add(1;1);add(1;1));add(add(1;1);add(1;1)))	15		
+926	10	32	degrees	yes	no	fixed	funcWithDescription(x;y;z)=x+y+z @ Description	0		
+927	10	32	degrees	yes	no	fixed	funcWithDescription(2;3;5)	10		
+929	10	32	degrees	yes	no	delete	func			
+930	10	32	degrees	yes	no	delete	test			
+931	10	32	degrees	yes	no	delete	add			
+932	10	32	degrees	yes	no	delete	dummy			
+933	10	32	degrees	yes	no	delete	abcd			
+934	10	32	degrees	yes	no	delete	funcWithDescription			
+774	10	32	degrees	yes	no	fixed	1«2	4		
+775	10	32	degrees	yes	no	fixed	1«2»1«2	8		
+776	10	32	degrees	yes	no	fixed	0x1 « 0x10	65536		
+774	10	64	degrees	yes	no	fixed	1«2	4		
+775	10	64	degrees	yes	no	fixed	1«2»1«2	8		
+776	10	64	degrees	yes	no	fixed	0x1 « 0x10	65536		
+782	10	64	degrees	yes	no	fixed	1«35	34359738368		
+783	10	64	degrees	yes	no	fixed	1«63	9223372036854775808		

@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The bound on an evaluation's work: lib/evaluation-budget.vala, taken by
+//! every evaluation rather than by the search provider alone.
+//!
+//! Upstream evaluated without a bound everywhere but in the GNOME Shell
+//! search provider: `9^9^9^9`, a factorial of millions or a user function
+//! that calls itself kept the program's thread busy until it ran out of
+//! memory or of stack (the porting specification, 13 #3 and #4). Here every
+//! evaluation is handed a [`Budget`]: a deadline, a flag the program sets to
+//! cancel, a count of steps and the [`Limits`] on sizes. The engine never
+//! starts a thread; a program evaluates on a thread of its own and cancels
+//! through the flag.
+//!
+//! A limit of zero is no limit, as upstream's are -- but for the bounds this
+//! port adds against the stack and the memory (`nesting`, `call_depth`,
+//! `depth`), which every preset sets and nothing switches off; within them
+//! an evaluation needs a stack of [`STACK_BYTES`]. Upstream evaluated
+//! interactively without any limit; [`Limits::interactive`] bounds every
+//! size whose work one call into GMP, MPFR or MPC could not be cancelled
+//! in, so that no expression keeps the program busy beyond a moment the
+//! person can end. What a long loop of quick steps does is left to the
+//! person's cancelling, as is the number of steps.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Instant;
+
+use crate::error::{Error, Kind};
+use crate::text::{self, Message};
+
+/// The stack a thread evaluating within [`Limits::interactive`] or
+/// [`Limits::search`] needs, with room to spare. Measured on x86-64
+/// (2026-12-18) by the smallest stack each shape evaluates in, per level:
+/// an operator chain `1+1+...` or `2^1^1...` 1.0-1.1 KiB optimised and
+/// 6.3-6.6 KiB in a debug build, so the `depth` of a thousand needs at most
+/// 6.6 MiB; a bracket level 0.6 / 3.6 KiB and a nested call `sin(...)`
+/// 2.8 / 12 KiB, both bounded far lower by `nesting`. A program evaluates
+/// on a thread it starts with a stack of this size.
+pub const STACK_BYTES: usize = 16 << 20;
+
+/// The bounds on sizes an evaluation may reach; zero is no bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Limits {
+    /// Characters of the expression.
+    pub input_characters: usize,
+    /// Tokens the lexer may make of it.
+    pub tokens: usize,
+    /// Digits a result may be written with.
+    pub output_digits: usize,
+    /// Steps: one per node solved and per round of a long loop.
+    pub steps: u64,
+    /// The largest number whose factorial is taken.
+    pub factorial: u64,
+    /// The largest integer exponent and root degree.
+    pub power_exponent: u64,
+    /// The largest exponent of a modular exponentiation.
+    pub modular_exponent: u64,
+    /// The largest operand of a permutation.
+    pub permutation: u64,
+    /// The largest number of bits of a value made an integer -- the
+    /// operands of `modexp`, `gcd`, `lcm`, the bitwise operations, the
+    /// combinatorics and a factorisation -- since one call into GMP works on
+    /// it whole and cannot be cancelled.
+    pub integer_bits: u64,
+    /// How deep brackets, functions and operators may nest. Never zero: the
+    /// parser and the evaluator recurse once per level.
+    pub nesting: usize,
+    /// How deep user functions may call one another. Never zero.
+    pub call_depth: usize,
+    /// How deep the evaluator may descend into the tree of an expression:
+    /// an operator chain such as `1+1+...+1` is as deep as it is long.
+    /// Never zero: the evaluator recurses once per level.
+    pub depth: usize,
+}
+
+impl Limits {
+    /// The bounds of the interactive program, measured on x86-64
+    /// (2026-12-18) so that no single call into GMP or MPFR takes longer
+    /// than about a second:
+    ///
+    /// - 64 Ki characters and tokens, a long paste;
+    /// - a million digits written, which GMP writes in 50 ms;
+    /// - factorials up to 10^8, beyond which MPFR's exponent overflows in
+    ///   any case (the factorial of 4\u{b7}10^7 is near its top);
+    /// - integer exponents and root degrees up to 10^9, the size of MPFR's
+    ///   exponent range;
+    /// - integers of 8192 bits: GMP's probable-prime test of such a prime
+    ///   takes 0.7 s, a modular power 70 ms; the modular exponent and the
+    ///   permutation are bounded by it rather than by a value of their own.
+    ///
+    /// Time and the steps are not bounded: the person ends a long
+    /// evaluation by cancelling it.
+    #[must_use]
+    pub const fn interactive() -> Self {
+        Self {
+            input_characters: 1 << 16,
+            tokens: 1 << 16,
+            output_digits: 1_000_000,
+            steps: 0,
+            factorial: 100_000_000,
+            power_exponent: 1_000_000_000,
+            modular_exponent: 0,
+            permutation: 0,
+            integer_bits: 8192,
+            nesting: 600,
+            call_depth: 64,
+            depth: 1000,
+        }
+    }
+
+    /// Upstream's bounds for a search provider's answer, which must come in
+    /// a moment (`EvaluationBudget.for_search`).
+    #[must_use]
+    pub const fn search() -> Self {
+        Self {
+            input_characters: 256,
+            tokens: 256,
+            output_digits: 256,
+            steps: 100_000,
+            factorial: 10_000,
+            power_exponent: 100_000,
+            modular_exponent: 1_000_000,
+            permutation: 10_000,
+            integer_bits: 1024,
+            nesting: 600,
+            call_depth: 64,
+            depth: 1000,
+        }
+    }
+}
+
+/// The work one evaluation may do: its limits, its deadline, its
+/// cancellation and the steps it has taken.
+#[derive(Debug, Clone)]
+pub struct Budget {
+    limits: Limits,
+    deadline: Option<Instant>,
+    cancelled: Option<Arc<AtomicBool>>,
+    steps: u64,
+}
+
+impl Budget {
+    /// A budget of the given limits, without deadline or cancellation.
+    #[must_use]
+    pub fn new(limits: Limits) -> Self {
+        Self {
+            limits,
+            deadline: None,
+            cancelled: None,
+            steps: 0,
+        }
+    }
+
+    /// The same budget, ending at `deadline`.
+    #[must_use]
+    pub fn until(mut self, deadline: Instant) -> Self {
+        self.deadline = Some(deadline);
+        self
+    }
+
+    /// The same budget, ending once `flag` is set.
+    #[must_use]
+    pub fn cancelled_by(mut self, flag: Arc<AtomicBool>) -> Self {
+        self.cancelled = Some(flag);
+        self
+    }
+
+    /// The limits.
+    #[must_use]
+    pub fn limits(&self) -> &Limits {
+        &self.limits
+    }
+
+    /// The steps taken so far.
+    #[must_use]
+    pub fn steps(&self) -> u64 {
+        self.steps
+    }
+
+    /// Whether the evaluation may go on: not cancelled, its deadline not
+    /// passed.
+    ///
+    /// # Errors
+    ///
+    /// The evaluation timed out (upstream's word for a cancellation too).
+    pub fn check(&self) -> Result<(), Error> {
+        let cancelled = self
+            .cancelled
+            .as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Relaxed));
+        let late = self
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline);
+        if cancelled || late {
+            return Err(Error::new(
+                Kind::TimedOut,
+                text::EVALUATION_TIMED_OUT.text(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Takes `count` steps.
+    ///
+    /// # Errors
+    ///
+    /// The evaluation timed out, or it has taken more steps than allowed.
+    pub fn charge(&mut self, count: u64) -> Result<(), Error> {
+        self.check()?;
+        if self.limits.steps > 0 {
+            self.steps = self.steps.saturating_add(count);
+            if self.steps > self.limits.steps {
+                return Err(exhausted(text::EVALUATION_TOO_MANY_STEPS));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether an expression of this many characters may be read.
+    ///
+    /// # Errors
+    ///
+    /// The evaluation timed out, or the expression is too long.
+    pub fn check_input(&self, input: &str) -> Result<(), Error> {
+        self.check()?;
+        let limit = self.limits.input_characters;
+        if limit > 0 && input.chars().count() > limit {
+            return Err(exhausted(text::EXPRESSION_TOO_LONG));
+        }
+        Ok(())
+    }
+
+    /// Whether this many tokens may be parsed.
+    ///
+    /// # Errors
+    ///
+    /// The evaluation timed out, or the expression is too complex.
+    pub fn check_tokens(&self, tokens: usize) -> Result<(), Error> {
+        self.check()?;
+        let limit = self.limits.tokens;
+        if limit > 0 && tokens > limit {
+            return Err(exhausted(text::EXPRESSION_TOO_COMPLEX));
+        }
+        Ok(())
+    }
+
+    /// Whether a result of this many digits may be written.
+    ///
+    /// # Errors
+    ///
+    /// The evaluation timed out, or the result is too large.
+    pub fn check_output_digits(&self, digits: usize) -> Result<(), Error> {
+        self.check()?;
+        let limit = self.limits.output_digits;
+        if limit > 0 && digits > limit {
+            return Err(exhausted(text::RESULT_TOO_LARGE));
+        }
+        Ok(())
+    }
+
+    /// Whether nesting this deep may be gone into.
+    ///
+    /// # Errors
+    ///
+    /// The expression nests deeper than allowed, which is "too complex".
+    pub fn check_nesting(&self, depth: usize) -> Result<(), Error> {
+        if depth > self.limits.nesting {
+            return Err(exhausted(text::EXPRESSION_TOO_COMPLEX));
+        }
+        Ok(())
+    }
+
+    /// Whether the evaluator may descend this deep into a tree.
+    ///
+    /// # Errors
+    ///
+    /// The tree is deeper than allowed, which is "too complex".
+    pub fn check_depth(&self, depth: usize) -> Result<(), Error> {
+        if depth > self.limits.depth {
+            return Err(exhausted(text::EXPRESSION_TOO_COMPLEX));
+        }
+        Ok(())
+    }
+}
+
+/// The failure of a bound on size, saying which.
+#[must_use]
+pub fn exhausted(message: Message) -> Error {
+    Error::new(Kind::ResourceLimit, message.text())
+}

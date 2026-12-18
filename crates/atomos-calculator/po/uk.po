@@ -1,0 +1,2348 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-07-30 22:39+0300\n"
+"Last-Translator: Yuri Chornoivan\n"
+"Language-Team: Ukrainian\n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "Модифікатор інверсії [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Синус"
+
+msgid "Inverse Sine"
+msgstr "Арксинус"
+
+msgid "Hyperbolic Sine"
+msgstr "Гіперболічний синус"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "Обернений гіперболічний синус"
+
+msgid "Cosine"
+msgstr "Косинус"
+
+msgid "Inverse Cosine"
+msgstr "Арккосинус"
+
+msgid "Hyperbolic Cosine"
+msgstr "Гіперболічний косинус"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "Обернений гіперболічний косинус"
+
+msgid "Tangent"
+msgstr "Тангенс"
+
+msgid "Inverse Tangent"
+msgstr "Арктангенс"
+
+msgid "Hyperbolic Tangent"
+msgstr "Гіперболічний тангенс"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "Гіперболічний арктангенс"
+
+msgid "Square [Ctrl+2]"
+msgstr "Квадрат [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "Квадрат (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "Квадратний корінь [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "Квадратний корінь"
+
+msgid "Exponent [^ or **]"
+msgstr "Експонента [^ або **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "Корінь N-го степеня"
+
+msgid "Logarithm"
+msgstr "Логарифм"
+
+msgid "Common Logarithm"
+msgstr "Звичайний логарифм"
+
+msgid "Base-10 Exponential"
+msgstr "Показникова функція із основою 10"
+
+msgid "Natural Logarithm"
+msgstr "Натуральний логарифм"
+
+msgid "Natural Exponential"
+msgstr "Показникова функція із основою e"
+
+msgid "Complex Conjugate"
+msgstr "Комплексне спряження"
+
+msgid "Complex Argument"
+msgstr "Комплексний аргумент"
+
+msgid "Real Component"
+msgstr "Дійсна частина"
+
+msgid "Imaginary Component"
+msgstr "Уявна частина"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Інверсія [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "Обернене (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "Округлити [[]]"
+
+msgid "Round"
+msgstr "Округлення"
+
+msgid "Absolute Value [||]"
+msgstr "Модуль [||]"
+
+msgid "Absolute Value"
+msgstr "Модуль"
+
+msgid "Factorial [!]"
+msgstr "Факторіал [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Пі [Ctrl+P]"
+
+msgid "Pi"
+msgstr "π"
+
+msgid "Euler’s Number"
+msgstr "Число Ойлера"
+
+msgid "Imaginary Unit"
+msgstr "Уявна одиниця"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Розкласти на множники [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "Розкласти на множники"
+
+msgid "Clear Display [Escape]"
+msgstr "Очистити екран [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "Очистити екран"
+
+msgid "Switch Conversion Units"
+msgstr "Змінити одиницю перетворення"
+
+msgid "Backspace"
+msgstr "Забій"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "Градуси, мінути, секунди"
+
+msgid "Change Sign"
+msgstr "Змінити знак"
+
+msgid "_Copy"
+msgstr "_Копіювати"
+
+msgid "_Paste"
+msgstr "Вст_авити"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "Рівняння"
+
+msgid "Calculating"
+msgstr "Обчислення"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Тсв"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Термін складного відсотка"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Пна"
+
+msgid "Double Declining Depreciation"
+msgstr "Подвійне нарахування амортизації"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Мсум"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Майбутня сума"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Квп"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Коефіцієнт валового прибутку"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Рег.пл"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Регулярні платежі"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Пот.варт"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Поточна вартість:"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Ставк"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Ставка відсотка за період"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Рна"
+
+msgid "Straight Line Depreciation"
+msgstr "Лінійна амортизація"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Ам.сум.рок"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Амортизація суми чисел року"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Т.опл"
+
+msgid "Financial Term"
+msgstr "Фінансові строки"
+
+msgid "_Cancel"
+msgstr "_Скасувати"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "_Обчислити"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Обчислює кількість періодів приросту, потрібних для збільшення поточних інвестицій у майбутні, при фіксованій відсотковій ставці за період приросту."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Подвійне нарахування амортизації"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Обчислює амортизацію ресурсу протягом вказаного періоду часу використовуючи метод подвійного зменшення залишку."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Вартість"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Термін"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Період"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Обчислює майбутню вартість інвестицій, яке базується на ряді однакових платежів при періодичній відсотковій ставці для кількості платіжних етапів впродовж заданого терміну."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Кількість періодів"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Обчислює вартість перепродажу продукту, залежно від його ціни та бажаної рентабельності."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Маржа"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Обчислює кількість періодичної оплати позики, де платежі робляться в кінці кожного періоду оплати."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Принципал"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Обчислює поточну вартість інвестицій, яке базується на ряді однакових платежів при періодичній відсотковій ставці для кількості платіжних етапів впродовж заданого терміну."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Обчислює періодичну ставку, на яку зростає майбутня вартість інвестицій, протягом вказаних періодів приросту."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Лінійна амортизація"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Обчислює величину витрат на амортизацію власності методом лінійного (пропорційного) списування за один період. Цей метод ділить вартість амортизаційних витрат порівну між всіма етапами терміну використання. Терміном використання називається кількість періодів, зазвичай років, протягом якого власність знецінюється."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Залишкова вартість"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Амортизація Сума-Років-Цифр"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Обчислити амортизацію ресурсу за допомогою методу Сума-Років-Цифр за вказаний період часу. Цей метод оцінки старості враховує прискорення амортизації, тобто вартість у ранній період більша, ніж у пізніший. Корисне життя ресурсу — це число періодів, зазвичай років, протягом яких ресурс застаріває."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Термін оплати"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Обчислює кількість платіжних періодів, потрібних протягом терміну звичайної ренти, для накопичення майбутньої вартості для періодичної відсоткової ставки."
+
+msgid "Function name"
+msgstr "Назва функції"
+
+msgid "Select no. of arguments"
+msgstr "Виберіть кількість аргументів"
+
+msgid "Add function"
+msgstr "Додати функцію"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Верхній індекс [Alt+цифра]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "Ввести цифри верхніх індексів"
+
+msgid "Subscript Mode [Alt]"
+msgstr "Нижній індекс [Alt+цифра]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "Ввести цифри нижніх індексів"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "Змінні і сталі"
+
+msgid "Additional Functions"
+msgstr "Додаткові функції"
+
+msgid "Divide [/]"
+msgstr "Поділити [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "Поділити (÷)"
+
+msgid "Multiply [*]"
+msgstr "Помножити [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "Помножити (×)"
+
+msgid "Subtract [-]"
+msgstr "Відняти [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Додати [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Залишок від цілочислового ділення"
+
+msgid "Percentage [%]"
+msgstr "Відсоток  [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "Групувати [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Обчислити результат"
+
+msgid "General"
+msgstr "Загальне"
+
+msgid "Number of _Decimals"
+msgstr "Кількість знаків після _коми"
+
+msgid "Trailing _Zeroes"
+msgstr "Змінні _нулі"
+
+msgid "_Group Digits"
+msgstr "_Групувати цифри"
+
+msgid "_Angle Units"
+msgstr "Одиниці _кутів"
+
+msgid "Radians"
+msgstr "Радіани"
+
+msgid "Degrees"
+msgstr "Градуси"
+
+msgid "Gradians"
+msgstr "Гради"
+
+msgid "_Word Size"
+msgstr "_Розмір слова"
+
+msgid "8-bit"
+msgstr "8-бітове"
+
+msgid "16-bit"
+msgstr "16-бітове"
+
+msgid "32-bit"
+msgstr "32-бітове"
+
+msgid "64-bit"
+msgstr "64-бітове"
+
+msgid "Bitwise AND"
+msgstr "Бітове «ТА»"
+
+msgid "Bitwise NAND"
+msgstr "Бітове «НЕ-ТА»"
+
+msgid "Bitwise OR"
+msgstr "Бітове «АБО»"
+
+msgid "Bitwise NOR"
+msgstr "Бітове «НЕ-АБО»"
+
+msgid "Bitwise NOT"
+msgstr "Бітове НІ"
+
+msgid "Bitwise Exclusive OR"
+msgstr "Бітове виключне «АБО»"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "Бітове виключне «НЕ-АБО»"
+
+msgid "Left Shift [<<]"
+msgstr "Зсув ліворуч [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "Зсув праворуч [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "Зсув праворуч без знаку [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "Двійковий логарифм"
+
+msgid "Base-2 Exponential"
+msgstr "Показникова функція із основою 2"
+
+msgid "Two’s Complement"
+msgstr "Дворозрядне доповнення"
+
+msgid "Swap Endianness"
+msgstr "Перемикання порядку байтів"
+
+msgid "Integer Component"
+msgstr "Цілий компонент"
+
+msgid "Fractional Component"
+msgstr "Дробовий компонент"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "Округлення вгору [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "Стеля"
+
+msgid "Floor [Alt+[]]"
+msgstr "Округлення вниз [Alt+[]]"
+
+msgid "Floor"
+msgstr "Підлога"
+
+msgid "Change Base"
+msgstr "Змінити основу"
+
+msgid "Change Word Size"
+msgstr "Змінити розмір слова"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Вставити код символу"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Символ"
+
+msgid "Convert to"
+msgstr "Перетворити на"
+
+msgid "Unicode Code Point"
+msgstr "Кодова точка Unicode"
+
+msgid "UTF-8 Encoding"
+msgstr "Кодування UTF-8"
+
+msgid "UTF-16 Encoding"
+msgstr "Кодування UTF-16"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Вставити"
+
+msgid "Binary"
+msgstr "Двійковий"
+
+msgid "Octal"
+msgstr "Вісімк"
+
+msgid "Decimal"
+msgstr "Десятковий"
+
+msgid "Hexadecimal"
+msgstr "Шістнадцятковий"
+
+msgid "Constants"
+msgstr "Сталі"
+
+msgid "Variable name"
+msgstr "Назва змінної"
+
+msgid "Store value into existing or new variable"
+msgstr "Зберігати значення в наявній або новій змінній"
+
+msgid "_Basic"
+msgstr "_Базовий"
+
+msgid "_Advanced"
+msgstr "_Розширений"
+
+msgid "_Financial"
+msgstr "_Фінансовий"
+
+msgid "_Programming"
+msgstr "_Програмувальний"
+
+msgid "_Keyboard"
+msgstr "_Клавіатура"
+
+msgid "_Conversion"
+msgstr "П_еретворення"
+
+msgid "_New Window"
+msgstr "_Нове вікно"
+
+msgid "_Clear History"
+msgstr "О_чистити журнал"
+
+msgid "Result Format"
+msgstr "Формат результату"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Автоматично"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Фіксований"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Науковий"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_Інженерний"
+
+msgid "_Preferences"
+msgstr "_Налаштування"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Клавіатурні скорочення"
+
+msgid "_Help"
+msgstr "_Довідка"
+
+msgid "A_bout Calculator"
+msgstr "П_ро «Калькулятор»"
+
+msgid "Calculator"
+msgstr "Калькулятор"
+
+msgid "Mode Selection"
+msgstr "Вибір режиму"
+
+msgid "Undo"
+msgstr "Скасувати"
+
+msgid "Redo"
+msgstr "Повторити"
+
+msgid "Main Menu"
+msgstr "Головне меню"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Акри"
+
+msgid "Angle"
+msgstr "Кут"
+
+msgid "Area"
+msgstr "Площа"
+
+msgid "Argument not defined for zero"
+msgstr "Аргумент не визначено за нуль"
+
+msgid "Astronomical Units"
+msgstr "Астрономічні одиниці"
+
+msgid "Atomic & Nuclear"
+msgstr "Атомна і ядерна фізика"
+
+msgid "Atomic Mass Unit"
+msgstr "Атомна одиниця маси"
+
+msgid "Average"
+msgstr "Середнє"
+
+msgid "Avogadro’s Number"
+msgstr "Число Авогадро"
+
+msgid "Bars"
+msgstr "Бари"
+
+msgid "Bits"
+msgstr "Біти"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "Бітове ТА визначено лише для невід'ємних чисел"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "Бітове НІ-ТА визначено лише для натуральних чисел"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "Бітове НІ-АБО визначено лише для невід'ємних чисел"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "Бітове НІ визначено лише для невід'ємних чисел"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "Бітове АБО визначено лише для невід'ємних чисел"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "Бітове ВИКЛЮЧНЕ-НІ-АБО визначено лише для невід'ємних чисел"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "Бітове ВИКЛЮЧНЕ-АБО визначено лише для невід'ємних чисел"
+
+msgid "Boltzmann Constant"
+msgstr "Стала Больцмана"
+
+msgid "British Gallons"
+msgstr "Британські галони"
+
+msgid "British Pints"
+msgstr "Британські пінти"
+
+msgid "British Thermal Units"
+msgstr "Британські термічні одиниці"
+
+msgid "Bytes"
+msgstr "Байти"
+
+msgid "Cables"
+msgstr "Кабелі"
+
+msgid "Calories"
+msgstr "Калорії"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "Округленням вгору можна користуватися лише для дійсних чисел"
+
+msgid "Celsius"
+msgstr "Цельсія"
+
+msgid "Centimeters"
+msgstr "Сантиметри"
+
+msgid "Centuries"
+msgstr "Століття"
+
+msgid "Combination"
+msgstr "Комбінація"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "Кількість комбінацій визначено лише для невід'ємних чисел"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "Кількість комбінацій є невизначеною, якщо n є меншим за r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "Порівняння (дельта Кронекера)"
+
+msgid "Complex"
+msgstr "Комплексні числа"
+
+msgid "Cubic Meters"
+msgstr "Кубічні метри"
+
+msgid "Days"
+msgstr "Дні"
+
+msgid "Decades"
+msgstr "Десятиліття"
+
+msgid "Degrees (Decimal)"
+msgstr "Градуси (десяткові)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "Градуси (Г°М′С″)"
+
+msgid "Desktop Publishing Points"
+msgstr "Видавничі точки на стільниці"
+
+msgid "Digital Storage"
+msgstr "Цифрова пам'ять"
+
+msgid "Division by zero is undefined"
+msgstr "Ділення на нуль неприпустиме"
+
+msgid "Duration"
+msgstr "Тривалість"
+
+msgid "Earth Acceleration"
+msgstr "Земне прискорення"
+
+msgid "Electromagnetism"
+msgstr "Електромагнетизм"
+
+msgid "Electron Mass"
+msgstr "Маса електрона"
+
+msgid "Electron Volts"
+msgstr "Електрон-вольти"
+
+msgid "Elementary Charge"
+msgstr "Заряд електрона"
+
+msgid "Energy"
+msgstr "Енергія"
+
+msgid "Ergs"
+msgstr "Ерги"
+
+msgid "Error: the number of periods must be positive"
+msgstr "Помилка: кількість періодів має бути додатною"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Ексабіти"
+
+msgid "Exabytes"
+msgstr "Ексабайти"
+
+msgid "Exbibits"
+msgstr "Ексбібіти"
+
+msgid "Exbibytes"
+msgstr "Ексбібайти"
+
+msgid "Exponent is too large"
+msgstr "Степінь є надто великим"
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr "Факторіал є надто великим"
+
+msgid "Factorial is undefined for negative integers"
+msgstr "Факторіал для від'ємних цілих чисел не визначено"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "Підтримки факторіалів комплексних чисел не передбачено"
+
+msgid "Fahrenheit"
+msgstr "Фаренгейт"
+
+msgid "Fathoms"
+msgstr "Фатоми"
+
+msgid "Feet"
+msgstr "Фут"
+
+msgid "Feet per Second"
+msgstr "Фути за секунду"
+
+msgid "Fine-Structure Constant"
+msgstr "Стала тонкої структури"
+
+msgid "Floor is only defined for real numbers"
+msgstr "Округленням вниз можна користуватися лише для дійсних чисел"
+
+msgid "Foot-Pounds"
+msgstr "Фут-фунти"
+
+msgid "Frequency"
+msgstr "Частота"
+
+msgid "Function “%s” is missing arguments"
+msgstr "У функції «%s» пропущено аргументи"
+
+msgid "Function “%s” is not defined"
+msgstr "Функцію «%s» не визначено"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "Функція «%s» приймає %d аргумент"
+msgstr[1] "Функція «%s» приймає %d аргументи"
+msgstr[2] "Функція «%s» приймає %d аргументів"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "Функція «%s» приймає 1 аргумент"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "Функція «%s» приймає 1 або 2 аргументи"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "Функція «%s» приймає принаймні 2 аргументи"
+
+msgid "Gibibits"
+msgstr "Гібібіти"
+
+msgid "Gibibytes"
+msgstr "Гібібайти"
+
+msgid "Gigabits"
+msgstr "Гігабіти"
+
+msgid "Gigabytes"
+msgstr "Гігабайти"
+
+msgid "Gigahertz"
+msgstr "Гігагерц"
+
+msgid "Golden Ratio"
+msgstr "Золотий коефіцієнт"
+
+msgid "Grams"
+msgstr "Грами"
+
+msgid "Gravitation"
+msgstr "Тяжіння"
+
+msgid "Gravitational Constant"
+msgstr "Гравітаційна стала"
+
+msgid "Greatest Common Divisor"
+msgstr "Найбільший спільний дільник"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "Найбільший спільний дільник визначено лише для цілих чисел"
+
+msgid "Hectares"
+msgstr "Гектари"
+
+msgid "Hectopascals"
+msgstr "Гектопаскалі"
+
+msgid "Hertz"
+msgstr "Герц"
+
+msgid "Hours"
+msgstr "Години"
+
+msgid "Impedance of Vacuum"
+msgstr "Хвильовий опір вакууму"
+
+msgid "Inches"
+msgstr "Дюйми"
+
+msgid "Inches of Mercury"
+msgstr "Дюйми ртутного стовпчика"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "Зворотний косинус невизначено для значень поза діапазоном [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "Зворотний гіперболічний косинус невизначено для значень менших за одиницю"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "Зворотний гіперболічний тангенс невизначено для значень поза діапазоном [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "Зворотний синус невизначено для значень поза діапазоном [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "Функцію арктангенса не визначено для значень i і -i"
+
+msgid "Joules"
+msgstr "Джоулі"
+
+msgid "Kelvin"
+msgstr "Кельвін"
+
+msgid "Kibibits"
+msgstr "Кібібіти"
+
+msgid "Kibibytes"
+msgstr "Кібібайти"
+
+msgid "Kilobits"
+msgstr "Кілобіти"
+
+msgid "Kilobytes"
+msgstr "Кілобайти"
+
+msgid "Kilocalories"
+msgstr "Кілокалорії"
+
+msgid "Kilograms"
+msgstr "Кілограми"
+
+msgid "Kilohertz"
+msgstr "Кілогерц"
+
+msgid "Kilojoules"
+msgstr "Кілоджоулі"
+
+msgid "Kilometers"
+msgstr "Кілометри"
+
+msgid "Kilometers per Hour"
+msgstr "Кілометри за годину"
+
+msgid "Kilopascals"
+msgstr "Кілопаскалі"
+
+msgid "Kilowatt-Hours"
+msgstr "Кіловат-години"
+
+msgid "Knots"
+msgstr "Вузли"
+
+msgid "Least Common Multiple"
+msgstr "Найменше спільне кратне"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "Найменше спільне кратне визначено лише для цілих чисел"
+
+msgid "Length"
+msgstr "Довжина"
+
+msgid "Light Speed"
+msgstr "Швидкість світла"
+
+msgid "Light Years"
+msgstr "Світлові роки"
+
+msgid "Liters"
+msgstr "Літри"
+
+msgid "Logarithm of zero is undefined"
+msgstr "Логарифм від нуля неприпустимий"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "Логарифм за основою 0 або 1 не визначено"
+
+msgid "Malformed expression"
+msgstr "Неправильний вираз"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Маса"
+
+msgid "Mathematics"
+msgstr "Математика"
+
+msgid "Maximum Value"
+msgstr "Максимальне значення"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "Максимальним значенням можна користуватися лише для дійсних чисел"
+
+msgid "Mebibits"
+msgstr "Мебібіти"
+
+msgid "Mebibytes"
+msgstr "Мебібайти"
+
+msgid "Median"
+msgstr "Медіана"
+
+msgid "Median is only defined for real numbers"
+msgstr "Медіаною можна користуватися лише для дійсних чисел"
+
+msgid "Megabits"
+msgstr "Мегабіти"
+
+msgid "Megabytes"
+msgstr "Мегабайти"
+
+msgid "Megahertz"
+msgstr "Мегагерц"
+
+msgid "Megajoules"
+msgstr "Мегаджоулі"
+
+msgid "Meters"
+msgstr "Метри"
+
+msgid "Meters per Second"
+msgstr "Метри за секунду"
+
+msgid "Metric Cups"
+msgstr "Метричні чашки"
+
+msgid "Micrograms"
+msgstr "Мікрограми"
+
+msgid "Microliters"
+msgstr "Мікролітри"
+
+msgid "Micrometers"
+msgstr "Мікрометри"
+
+msgid "Microseconds"
+msgstr "Мікросекунди"
+
+msgid "Miles"
+msgstr "Милі"
+
+msgid "Miles per Hour"
+msgstr "Милі за годину"
+
+msgid "Milligrams"
+msgstr "Міліграми"
+
+msgid "Milliliters"
+msgstr "Мілілітри"
+
+msgid "Millimeters"
+msgstr "Міліметри"
+
+msgid "Millimeters of Mercury"
+msgstr "Міліметри ртутного стовпчика"
+
+msgid "Milliseconds"
+msgstr "Мілісекунди"
+
+msgid "Minimum Value"
+msgstr "Мінімальне значення"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "Мінімальним значенням можна користуватися лише для дійсних чисел"
+
+msgid "Minutes"
+msgstr "Хвилин"
+
+msgid "Missing digits after decimal point"
+msgstr "Пропущено цифри після десяткової крапки"
+
+msgid "Missing digits after minus sign"
+msgstr "Пропущено цифри після знаку «мінус»"
+
+msgid "Missing minute symbol (′)"
+msgstr "Пропущено символ мінут (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "Пропущено символ секунд (″)"
+
+msgid "Modular Exponentiation"
+msgstr "Модульне піднесення до степеня"
+
+msgid "Modular exponent is too large"
+msgstr "Модульне піднесення до степеня є надто великим"
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "Ділення за модулем визначено лише для дійсних чисел"
+
+msgid "Molar Gas Constant"
+msgstr "Газова стала"
+
+msgid "Months"
+msgstr "Місяці"
+
+msgid "Nanometers"
+msgstr "Нанометри"
+
+msgid "Nanoseconds"
+msgstr "Наносекунди"
+
+msgid "Nautical Miles"
+msgstr "Морські милі"
+
+msgid "Need an integer to factorize"
+msgstr "Для розкладання на множники вкажіть ціле число"
+
+msgid "Nibbles"
+msgstr "Нібли"
+
+msgid "No redo history"
+msgstr "Нема історії повторень"
+
+msgid "No sane value to store"
+msgstr "Немає нормального значення для зберігання"
+
+msgid "No undo history"
+msgstr "Немає історії повернень"
+
+msgid "Number Base"
+msgstr "Основа числення"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Унції"
+
+msgid "Overflow error"
+msgstr "Помилка переповнення"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Переповнення. Спробуйте більший розмір слова"
+
+msgid "Parsecs"
+msgstr "Персеки"
+
+msgid "Pascals"
+msgstr "Паскалі"
+
+msgid "Pebibits"
+msgstr "Пебібіти"
+
+msgid "Pebibytes"
+msgstr "Пебібайти"
+
+msgid "Permeability of Vacuum"
+msgstr "Магнітна стала"
+
+msgid "Permittivity of Vacuum"
+msgstr "Діелектрична проникність"
+
+msgid "Permutation"
+msgstr "Кількість перестановок (упорядкувань)"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "Кількість перестановок визначено лише для невід'ємних чисел"
+
+msgid "Permutation is too large"
+msgstr "Кількість перестановок є надто великою"
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "Кількість перестановок є невизначеною, якщо n є меншим за r"
+
+msgid "Petabits"
+msgstr "Петабіти"
+
+msgid "Petabytes"
+msgstr "Петабайти"
+
+msgid "Planck’s Constant"
+msgstr "Стала Планка"
+
+msgid "Population Standard Deviation"
+msgstr "Стандартне відхилення популяції"
+
+msgid "Population Variance"
+msgstr "Дисперсія популяції"
+
+msgid "Pounds"
+msgstr "Фунти"
+
+msgid "Pounds per Square Inch"
+msgstr "Фунти на квадратний дюйм"
+
+msgid "Pressure"
+msgstr "Тиск"
+
+msgid "Programming"
+msgstr "Програмувальний"
+
+msgid "Proton Mass"
+msgstr "Маса протона"
+
+msgid "Rack Units"
+msgstr "Монтажні одиниці"
+
+msgid "Rankine"
+msgstr "Ранкін"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr "Корінь є надто великим"
+
+msgid "Round is only defined for real numbers"
+msgstr "Округленням можна користуватися лише для дійсних чисел"
+
+msgid "Rounding"
+msgstr "Округлення"
+
+msgid "Sample Standard Deviation"
+msgstr "Стандартне вибіркове відхилення"
+
+msgid "Sample Variance"
+msgstr "Дисперсія вибірки"
+
+msgid "Seconds"
+msgstr "Секунди"
+
+msgid "Shift is only possible on integers"
+msgstr "Зсув можливий лише для цілих чисел"
+
+msgid "Signum"
+msgstr "Знак"
+
+msgid "Speed"
+msgstr "Швидкість"
+
+msgid "Square Centimeters"
+msgstr "Квадратні сантиметри"
+
+msgid "Square Feet"
+msgstr "квадратні фути"
+
+msgid "Square Kilometers"
+msgstr "Квадратні кілометри"
+
+msgid "Square Meters"
+msgstr "Квадратні метри"
+
+msgid "Square Miles"
+msgstr "Квадратні милі"
+
+msgid "Square Millimeters"
+msgstr "Квадратні міліметри"
+
+msgid "Standard Atmospheres"
+msgstr "Стандартні атмосфери"
+
+msgid "Statistics"
+msgstr "Статистика"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "Стала Стефана-Больцмана"
+
+msgid "Stone"
+msgstr "стоун"
+
+msgid "Sum"
+msgstr "Сума"
+
+msgid "Sum of Squares"
+msgstr "Сума квадратів"
+
+msgid "Sundry"
+msgstr "Різне"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "Заміна порядку байтів можливий лише для цілих чисел"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "Тангенс невизначений для кутів з періодом π(180°) від π∕2 (90°)"
+
+msgid "Tau"
+msgstr "τ"
+
+msgid "Tebibits"
+msgstr "Тебібіти"
+
+msgid "Tebibytes"
+msgstr "Тебібайти"
+
+msgid "Temperature"
+msgstr "Температура"
+
+msgid "Terabits"
+msgstr "Терабіти"
+
+msgid "Terabytes"
+msgstr "Терабайти"
+
+msgid "Terahertz"
+msgstr "Терагерц"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "Степінь від нуля не визначена для від'ємних експонент"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "Результат є надто довгим для показу у фіксованому форматі. Спробуйте інший формат результатів"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "Корінь нульового степеня не визначено"
+
+msgid "Thermodynamics"
+msgstr "Термодинаміка"
+
+msgid "Tonnes"
+msgstr "Тонни"
+
+msgid "Trigonometry"
+msgstr "Тригонометрія"
+
+msgid "Troy Ounces"
+msgstr "тройські унції"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "Доповнення до двійки визначено лише для невід'ємних чисел"
+
+msgid "US Gallons"
+msgstr "Галони (США)"
+
+msgid "US Pints"
+msgstr "Пінти (США)"
+
+msgid "US Quarts"
+msgstr "Кварти (США)"
+
+msgid "Underflow error"
+msgstr "Помилка зникнення порядку"
+
+msgid "Unknown conversion"
+msgstr "Невідоме перетворення"
+
+msgid "Unknown unit “%s”"
+msgstr "Невідома одиниця «%s»"
+
+msgid "Unknown variable “%s”"
+msgstr "Невідома змінна «%s»"
+
+msgid "Volume"
+msgstr "Об'єм"
+
+msgid "Weeks"
+msgstr "Тижні"
+
+msgid "Yards"
+msgstr "Ярди"
+
+msgid "Years"
+msgstr "Роки"
+
+msgid "Yobibits"
+msgstr "Йобібіти"
+
+msgid "Yobibytes"
+msgstr "Йобібайти"
+
+msgid "Yottabits"
+msgstr "Йотабіти"
+
+msgid "Yottabytes"
+msgstr "Йотабайти"
+
+msgid "Zebibits"
+msgstr "Зебабіти"
+
+msgid "Zebibytes"
+msgstr "Зебабайти"
+
+msgid "Zero raised to zero is undefined"
+msgstr "Нуль підносити до нуля не можна"
+
+msgid "Zettabits"
+msgstr "Зетабіти"
+
+msgid "Zettabytes"
+msgstr "Зетабайти"
+
+msgid "in"
+msgstr "у"
+
+msgid "to"
+msgstr "у"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "бар,бари,барів,барах"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "гектопаскаль,гектопаскалі,гектопаскалів,гПа"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "дюйм ртутного стовпчика,дюйма ртутного стовпчика,дюйми ртутного стовпчика,дюймів ртутного стовпчика,дюймах ртутного стовпчика,дюйм рт. ст.,inHg,in"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "джоуль,джоулі,Дж"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "кілоджоуль,кілоджоулі,кілоджоулів,кДж"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "кілопаскаль,кілопаскалі,кілопаскалів,кілопаскалях,кПа"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "мегаджоуль,мегаджоулі,мегаджоулів,МДж"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "міліметр ртутного стовпчика,міліметра ртутного стовпчика,міліметри ртутного стовпчика,міліметрів ртутного стовпчика,міліметрах ртутного стовпчика,міліметр рт. ст.,міліметри рт. ст.,міліметрів рт. ст.,міліметрах рт. ст.,мм рт. ст.,мм рт.ст."
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "паскаль,паскалів,паскалях,Па"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "фунт на квадратний дюйм,фунтів на квадратний дюйм,фунтах на квадратний дюйм,псі"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Стандартна атмосфера,Стандартних атмосфери,стандартних атмосферах,атм"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "тройська унція,тройських унцій,т. унц,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "акр,акри"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "ао"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "біт,біти,бітів,б"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "бто,БТО"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "Байт,байти,байтів,Б"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "кабель,кабелів,кб "
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "калорія,калорії,кал"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "сантиметр,сантиметри,см"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "століття,століть,століттях,ст"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "см²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "чашка,чашки,чашок,чашках,ч.,ч"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "день,дні"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "десятиліття,десятиліттях,десятиліть"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "degC,°C,˚C,C,c,Цельсій,цельсій,С,с"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "degF,°F,˚F,F,f,Фаренгейт,фаренгейт,Ф,ф"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,°R,˚R,˚Ra,r,R,Ранкін,ранкін,Р,р"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "градус,градусів,гр"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "електрон-вольт,електрон-вольти,еВ"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ерг,ерги,ерг"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "ексабіт,ексабіти,ексабітів,Еб"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "ексабайт,ексабайти,ексабайтів,ЕБ"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "ексбібіт,ексбібіти,ексбібітів,Еіб"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "ексбібайт,ексбібайти,ексбібайтів,КіБ"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "фатом,фатоми,фтм"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "фут,фути,фт"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "фут-фунт,фут-фунти,фт-фунт"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "фут/сек,фут/с,фути за секунду,футах за секунду"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "фут²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "галон,галони,гал"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "гібібіт,гібібіти,гібібітів,Гіб"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "гібібайт,гібібайти,гібібайтів,ГіБ"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "гігабіт,гігабіти,гігабітів,Гб"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "гігабайт,гігабайти,гігабайтів,ГБ"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "гігагерц,гігагерца,гігагерци,гігагерців,гігагерцах,ГГц"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "градіан,градіани,град"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "гра,грами,г"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "гектар,гектари,га"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "герци,герца,герців,герцах,Гц"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "година,годин"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "імпгалон,імпгалони,імпгал"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "імппінт,імппінти,імппт"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "дюйм,дюйми,дм"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Кельвін,кельвін,К,к"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "кібібіт,кібібіти,кібібітів,Кіб"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "кібібайт,кібібайти,кібібайтів,КіБ"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "кілобіт,кілобіти,кілобітів,кб,Кб"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "кілобайт,кілобайти,кілобайтів,кБ,КБ"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "кілокалорія,кілокалорії,ккал"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "Кілограм,кілограми,кг"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "кілогерц,кілогерца,кілогерци,кілогерців,кілогерцах,кГц"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "кілометр,кілометрів,км"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "кілометри за годину,кілометрах за годину,км/год"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "км²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "вузол,вузлах,вузлів"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "кВт⋅год,кВт*год,кіловат-година,кіловат-години,кіловат-годин"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "світлорік,світлороків,ср"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "літр,літри,літер,л"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "мебібіт,мебібіти,мебібітів,Міб"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "мебібайт,мебібайти,мебібайтів,МіБ"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "мегабіт,мегабіти,мегабітів,Мб"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "мегабайт,мегабайти,мегабайтів,МБ"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "мегагерц,мегагерца,мегагерци,мегагерців,мегагерцах,МГц"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "метр,метри,м"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "метри за секунду,метрах за секунду,м/с,м/сек"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "мікрограм,мікрограма,мікрограми,мікрограмів,мікрограмах,мкг"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "мікрометр,мікрометри,мкм"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "мікросекунда,мікросекунди,мкс,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "миль,милі,ми"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "милі за годину,милях за годину,милях/год,миля/год"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "міліграм,міліграма,міліграми,міліграмів,міліграмах,мг"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "мілілітр,мілілітри,мл,см³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "міліметр,міліметри,мм"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "мілісекунда,мілісекунди,мс"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "хвилина,хвилини"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "миля²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "мм²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "мм³,мкл,мкл"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "місяць,місяці,місяцях,місяців"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "м²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "м³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "нанометр,нанометри,морська миля"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "наносекунда,наносекунди,наносекунд,наносекундах,нс"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "нібл,нібли,ніблів"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "морська миля"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "унція,унцій,унц"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "персек,персеки,пс"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "пебібіт,пебібіти,пебібітів,Піб"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "пебібайт,пебібайти,пебібайтів,ПіБ"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "петабіт,петабіти,петабітів,Пб"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "петабайт,петабайти,петабайтів,ПБ"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "пінт,пінти,пт"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "точка,тч,точок,точки"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "фунт,фунти,ф"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "кварт,кварти,кв"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "радіан,радіани,рад"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "секунда,секунди,с"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "стоун,ст,стоуни,стоуна,стоунів"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "тебібіт,тебібіти,тебібітів,Тіб"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "тебібайт,тебібайти,тебібайтів,ТіБ"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "терабіт,терабіти,терабітів,Тб"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "терабайт,терабайти,терабайтів,ТБ"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "терагерц,терагерца,терагерци,терагерців,терагерцах,ТГц"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "тонна,тонни"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "тиждень,тижні,тижнів,тижнях,т"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "ярд,ярди,яр"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "рік,роки,роках,років"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "йобібіт,йобібіти,йобібітів,Йіб"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "йобібайт,йобібайти,йобібайтів,ЙіБ"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "йотабіт,йотабіти,йотабітів,Йб"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "йотабайт,йотабайти,йотабайтів,ЙБ"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "зебібіт,зебібіти,зебібітів,Зіб"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "зебібайт,зебібайти,зебібайтів,ЗіБ"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "зетабіт,зетабіти,зетабітів,Зб"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "зетабайт,зетабайти,зетабайтів,ЗБ"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Кирило Полежаєв\n"
+"Максим Дзюманенко\n"
+"Daniel Korostil"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Виконання арифметичних, наукових або фінансових розрахунків"
+
+msgid "Basic"
+msgstr "Базовий"
+
+msgid "Advanced"
+msgstr "Розширений"
+
+msgid "Financial"
+msgstr "Фінансовий"
+
+msgid "Keyboard"
+msgstr "Клавіатура"
+
+msgid "Conversion"
+msgstr "Перетворення"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "Запустити у вказаному режимі (basic, advanced, financial, programming, keyboard, conversion)"
+
+msgid "Solve given equation"
+msgstr "Розв'язати задане рівняння"
+
+msgid "Start with given equation"
+msgstr "Почати із заданого рівняння"
+
+msgid "Show release version"
+msgstr "Показати версію випуску"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "Одиниця кутів: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-бітовий"
+msgstr[1] "%d-бітовий"
+msgstr[2] "%d-бітовий"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Закрити всі?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Ви справді хочете закрити усі відкриті вікна?"
+
+msgid "Close _All"
+msgstr "Закрити _всі"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "Помилка"
+
+msgid "Edit"
+msgstr "Змінити"
+
+msgid "Delete"
+msgstr "Вилучити"
+
+msgid "Can not use defined variable or constant names"
+msgstr "Не можна використовувати назви визначених змінних або сталих"
+
+msgid "Can not use built-in function or operator names"
+msgstr "Не можна використовувати назви вбудованих функцій або операторів"
+
+msgid "Function name can not start with a digit"
+msgstr "Назва функції не може починатися з цифри"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "Назва функції може містити лише цифри, літери та символи підкреслення"
+
+msgid "Can not use defined function or operator names"
+msgstr "Не можна використовувати назви визначених функцій або операторів"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "Не можна використовувати назви вбудованих змінних або сталих"
+
+msgid "Variable name can not start with a digit"
+msgstr "Назва змінної не може починатися з цифри"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "Назва змінної може містити лише цифри, літери та символи підкреслення"
+
+msgid "Defined Functions"
+msgstr "Визначені функції"
+
+msgid "Built-in Keywords"
+msgstr "Вбудовані ключові слова"
+
+msgid "Defined Variables"
+msgstr "Визначені змінні"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Загальне"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "Відкрити нове вікно"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "Закрити поточне вікно"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "Вийти з програми"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Показати довідку"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Відкрити меню"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "Показати налаштування"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Клавіатурні скорочення"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "Спорожнити журнал"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "Перемикання режимів"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "Перемкнутись у простий режим"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "Перемкнутись у розширений режим"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "Перемкнутись у фінансовий режим"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "Перемкнутись у програмувальний режим"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "Перемкнути в режим клавіатури"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "Перемкнутись у режим перетворення"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "Програмувальний режим"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "Перемкнути у двійковий формат"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "Перемкнути у вісімковий формат"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "Перемкнути в десятковий формат"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "Перемкнути у шістнадцятковий формат"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "Введення з клавіатури"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "Квадратний корінь (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "Пі (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Тау (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "Градус (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "Округлення вниз (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "Округлення вгору (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "Ввести числа у науковому форматі"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "Ввести знак мінус верхнього індексу"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Копіювати"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Вставити"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Скасувати"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Повторити"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "Попереднє рівняння"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "Наступне рівняння"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "калькулятор;арифметика;науковий;фінансовий;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "«Калькулятор» — програма, яка розв'язує математичні рівняння. Хоча на перший погляд це простий калькулятор тільки з базовими арифметичними операціями, ви можете перейти у розширений, фінансовий або програмувальний режим, щоб побачити зворушливий набір можливостей."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "Розширений калькулятор підтримує багато операцій, зокрема: логарифмічні, факторіальні, тригонометричні й  гіперболічні функції, ділення модулів, комплексні числа, породження випадкових чисел і розкладання на прості множники."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "Фінансовий режим підтримує кілька обрахувань, зокрема процентна ставка за період, теперішня і майбутня вартість, методи подвійного скорочення та пропорційного списання амортизації, тощо."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "У режимі програмування передбачено підтримку обчислень з використанням типових систем числення (двійкової, вісімкової, десяткової, шістнадцяткової), булевої алгебри, доповнювального коду, перетворення символів у код символу тощо."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr "Стала стрічка журналу"
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr "Записи журналу зберігаються між сеансами у форматі пар (рівняння, відповідь). Записування відбувається при закритті вікна. Журнал буде спорожнено, коли користувач спорожнить журнал."
+
+msgid "Accuracy value"
+msgstr "Значення точності"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "Кількість цифр, які виводяться після коми"
+
+msgid "Word size"
+msgstr "Розмір слова"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "Розмір слова, який використовується двійковими операціями"
+
+msgid "Numeric base"
+msgstr "Система числення"
+
+msgid "The numeric base"
+msgstr "Система числення"
+
+msgid "Group digits"
+msgstr "Групувати цифри"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "Показує, чи буде згруповано цифри у великих числах."
+
+msgid "Show trailing zeroes"
+msgstr "Показувати завершальні нулі"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Показує чи виводяться нулі після двійкової коми."
+
+msgid "Number format"
+msgstr "Формат числа"
+
+msgid "The format to display numbers in"
+msgstr "Формат, у якому показувати числа"
+
+msgid "Angle units"
+msgstr "Одиниці кута"
+
+msgid "The angle units to use"
+msgstr "Одиниці кута для використання"
+
+msgid "Enabled completions"
+msgstr "Увімкнені завершення"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "Тип показаних у списку автоматичного доповнення пропозицій щодо завершення."
+
+msgid "Button mode"
+msgstr "Режим кнопок"
+
+msgid "The button mode"
+msgstr "Режим кнопок"
+
+msgid "Unit category"
+msgstr "Категорія одиниць"
+
+msgid "Currently selected unit category in the converter"
+msgstr "Поточна вибрана категорія одиниць у вікні перетворення"
+
+msgid "Source units"
+msgstr "Джерело одиниць"
+
+msgid "Currently selected source units in the converter"
+msgstr "Поточні вибрані одиниці у вікні перетворення"
+
+msgid "Target units"
+msgstr "Цільові одиниці"
+
+msgid "Currently selected target units in the converter"
+msgstr "Поточні вибрані одиниці призначення у вікні перетворення"
+
+msgid "Internal precision"
+msgstr "Внутрішня точність"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "Внутрішня точність забезпечується за допомогою бібліотеки MPFR "
+
+msgid "Window maximized"
+msgstr "Вікно розгорнуто"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Визначає, чи було останнє закрите вікно максимізованим."
+
+msgid "Window size"
+msgstr "Розмір вікна"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Розмір вікна (ширина і висота) для останнього закритого вікна."

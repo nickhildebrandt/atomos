@@ -1,0 +1,70 @@
+# 0105 -- The message catalogues are read and written by atomos: `atomos-gettext`, held byte for byte to `msgfmt`
+
+**Date:** 2026-12-18 · **Status:** accepted (the coordinator's, within
+the owner's decision of 2026-12-18 that the atomos Desktop is always fully
+translated, GNOME's translations taken over) · **Paragraphs:** §3, §4,
+§5, §7 · [the desktop's rulebook](../desktop/rules.md#9-translations)
+
+## Context
+
+An app of the atomos Desktop is translated the way every GNOME program is:
+the C library's `dgettext(3)` -- and GtkBuilder, for every translatable
+string of an interface definition -- looks a message up in an MO file
+under `/usr/share/locale/<language>/LC_MESSAGES/<domain>.mo`. GNOME's
+translations are PO files, and an MO file is made from one by GNU's
+`msgfmt`. No build of atomos's may run a program (§3), and a test that runs
+one is an oracle, run by the mechanism stage alone and outside the coverage
+measurement (§5d rule 33): an app's test that showed its window in German
+through `msgfmt` would prove nothing the coverage gate sees. And "fully
+translated" has to be checked: a catalogue held to its template, message by
+message.
+
+## Decision
+
+**`atomos-gettext`**, a crate of atomos's own (Apache-2.0, depending on
+nothing of this project): `read(&[u8]) -> Catalogue` reads a PO file as
+GNU gettext's lexer does -- contexts, plural forms, every escape, `#,
+fuzzy`, obsolete entries left out, UTF-8 alone, every refusal naming its
+line; `Catalogue::untranslated(&template)` names what a catalogue leaves
+untranslated against its `.pot`; `Catalogue::mo()` writes the MO file as
+`msgfmt` writes it -- the same messages (the header, fuzzy or not, and
+every other message neither fuzzy nor empty in its first form), sorted by
+key, with GNU's hash table, its size by GNU's own trial division (which
+takes one for a prime and three for none).
+
+- **Held to `msgfmt` byte for byte** by an oracle test, and to the C
+  library's two ways of finding a key -- the hash table and the sorted
+  table -- by tests that read the file back as `dcigettext.c` does.
+- **Fuzzed**: `read_po_catalogue`, every catalogue read written and held
+  against itself.
+- **Who uses it**: the desktop's test harness, which compiles an app's
+  translations into a test's directory so that a test runs the app in
+  another language through the C library and GtkBuilder; and, once the
+  desktop module installs an app, the build, which writes the MO files into
+  the image.
+
+## Alternatives
+
+- **`polib` 0.3** (crates.io, MIT, 2.1 million downloads): reads from a
+  path or a line reader of its own, writes an MO file only to a path,
+  without the hash table the C library looks a key up by, and has an option
+  that decodes UTF-8 unchecked (`from_utf8_unchecked`); it would bring
+  `linereader` and `concat-string`. A library that half fits is worse than
+  ours (§4).
+- **`msgfmt` in the tests**: an oracle, outside the coverage gate (§5d rule
+  33); and the build could not use it at all (§3).
+- **Embedding the translations in the binary and translating every string
+  in Rust**: GtkBuilder translates an interface definition through the C
+  library, so the interface definitions taken over from GNOME would have to
+  be translated by hand in code -- a second way of translating, against the
+  one way (§5a).
+
+## Consequences
+
+- One reader of a PO file in atomos, fuzzed, and an MO writer whose output
+  the C library already trusts, since it is `msgfmt`'s.
+- What `msgfmt` checks beyond the format -- `c-format` strings against their
+  originals (`--check`) -- is not done here; the desktop's translation tests
+  hold each catalogue complete, and the oracle stays available for the
+  rest.
+- Dropping it would mean `msgfmt` on the build path, which §3 forbids.

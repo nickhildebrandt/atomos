@@ -1,0 +1,42 @@
+Dialog AdwDialog [named]
+  Generic AdwBreakpointBin
+    Generic AdwFloatingSheet
+      Generic GtkWindowHandle
+      Generic AdwGizmo
+        Generic AdwBreakpointBin
+          Generic GtkBox
+            Group AdwPreferencesPage [described]
+              Generic GtkScrolledWindow
+                Generic GtkViewport
+                  Group AdwClamp
+                    Generic GtkBox
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            Label GtkLabel "Insert Character Code" [named]
+                      Group AdwPreferencesGroup
+                        Generic GtkBox
+                          Generic GtkBox
+                            List GtkListBox [named] [described]
+                              ListItem AdwEntryRow "" [named]
+                                Generic GtkBox
+                                  Generic AdwGizmo
+                                    Label GtkLabel "Character" [named]
+                                    Label GtkLabel "Character" [named]
+                                    TextBox GtkText "" [named]
+                              ComboBox AdwComboRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
+                                    Label GtkLabel "Convert to" [named]
+                                  Generic GtkBox
+                                    List GtkListView
+                                      ListItem GtkListItemWidget
+                                        Generic GtkBox
+                                          Label GtkLabel "Unicode Code Point" [named]
+                                    Generic GtkBox
+                                      Presentation GtkImage
+            Generic GtkBox
+              Button GtkButton "_Cancel" [named]
+                Label GtkLabel "_Cancel" [named]
+              Button GtkButton "_Insert" [named]
+                Label GtkLabel "_Insert" [named]

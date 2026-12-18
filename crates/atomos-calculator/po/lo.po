@@ -1,0 +1,2340 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2025-09-15 13:33+0000\n"
+"Language-Team: Lao\n"
+"Language: lo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "ຕົວປັບປີ້ນ [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "ຊິນ"
+
+msgid "Inverse Sine"
+msgstr "ອາກຊິນ"
+
+msgid "Hyperbolic Sine"
+msgstr "ຊິນໄຮເປີໂບລິກ"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "ອາກຊິນໄຮເປີໂບລິກ"
+
+msgid "Cosine"
+msgstr "ໂກຊິນ"
+
+msgid "Inverse Cosine"
+msgstr "ອາກໂກຊິນ"
+
+msgid "Hyperbolic Cosine"
+msgstr "ໂກຊິນໄຮເປີໂບລິກ"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "ອາກໂກຊິນໄຮເປີໂບລິກ"
+
+msgid "Tangent"
+msgstr "ຕັງ"
+
+msgid "Inverse Tangent"
+msgstr "ອາກຕັງ"
+
+msgid "Hyperbolic Tangent"
+msgstr "ຕັງໄຮເປີໂບລິກ"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "ອາກຕັງໄຮເປີໂບລິກ"
+
+msgid "Square [Ctrl+2]"
+msgstr "ກຳລັງສອງ [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "ກຳລັງສອງ (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "ຮາກຂັ້ນສອງ [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "ຮາກຂັ້ນສອງ"
+
+msgid "Exponent [^ or **]"
+msgstr "ເລກກຳລັງ [^ ຫຼື **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "ຮາກຂັ້ນ n"
+
+msgid "Logarithm"
+msgstr "ໂລກາຣິດ"
+
+msgid "Common Logarithm"
+msgstr "ໂລກາຣິດສາມັນ"
+
+msgid "Base-10 Exponential"
+msgstr "ເລກກຳລັງຖານ 10"
+
+msgid "Natural Logarithm"
+msgstr "ໂລກາຣິດທຳມະຊາດ"
+
+msgid "Natural Exponential"
+msgstr "ເລກກຳລັງທຳມະຊາດ"
+
+msgid "Complex Conjugate"
+msgstr "ຄູ່ສົນ"
+
+msgid "Complex Argument"
+msgstr "ອາກິວເມັນຈຳນວນສົນ"
+
+msgid "Real Component"
+msgstr "ສ່ວນຈິງ"
+
+msgid "Imaginary Component"
+msgstr "ສ່ວນສົມມຸດ"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "ສ່ວນປີ້ນ [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "ສ່ວນປີ້ນ (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "ປັດເສດ [[]]"
+
+msgid "Round"
+msgstr "ປັດເສດ"
+
+msgid "Absolute Value [||]"
+msgstr "ຄ່າສຳບູນ [||]"
+
+msgid "Absolute Value"
+msgstr "ຄ່າສຳບູນ"
+
+msgid "Factorial [!]"
+msgstr "ແຟກຕໍຣຽລ [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "ພາຍ [Ctrl+P]"
+
+msgid "Pi"
+msgstr "ພາຍ"
+
+msgid "Euler’s Number"
+msgstr "ເລກຂອງອອຍເລີ"
+
+msgid "Imaginary Unit"
+msgstr "ຫົວໜ່ວຍສົມມຸດ"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "ແຍກຕົວປະກອບ [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "ແຍກຕົວປະກອບ"
+
+msgid "Clear Display [Escape]"
+msgstr "ລຶບຈໍສະແດງຜົນ [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "ລຶບຈໍສະແດງຜົນ"
+
+msgid "Switch Conversion Units"
+msgstr "ສະຫຼັບຫົວໜ່ວຍການປ່ຽນ"
+
+msgid "Backspace"
+msgstr "ລຶບຖອຍຫຼັງ"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "ອົງສາ, ລິບດາ, ຟິລິບດາ"
+
+msgid "Change Sign"
+msgstr "ປ່ຽນເຄື່ອງໝາຍ"
+
+msgid "_Copy"
+msgstr "_ສຳເນົາ"
+
+msgid "_Paste"
+msgstr "_ວາງ"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "ສະມະການ"
+
+msgid "Calculating"
+msgstr "ກຳລັງຄຳນວນ"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "ໄລຍະເວລາການປະສົມດອກເບ້ຍ"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "ຄ່າຫຼຸ້ຍຫ້ຽນແບບຍອດຄົງເຫຼືອຖົດຖອຍສອງເທົ່າ"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "ມູນຄ່າໃນອະນາຄົດ"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "ອັດຕາກຳໄລຂັ້ນຕົ້ນ"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "ການຊຳລະເປັນງວດ"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "ມູນຄ່າປັດຈຸບັນ"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "ອັດຕາ"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "ອັດຕາດອກເບ້ຍເປັນງວດ"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "ຄ່າຫຼຸ້ຍຫ້ຽນແບບເສັ້ນຊື່"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "ຄ່າຫຼຸ້ຍຫ້ຽນແບບຜົນລວມຈຳນວນປີ"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "ໄລຍະເວລາ"
+
+msgid "Financial Term"
+msgstr "ໄລຍະເວລາທາງການເງິນ"
+
+msgid "_Cancel"
+msgstr "_ຍົກເລີກ"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "ຄໍ_ານວນ"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "ຄຳນວນຈຳນວນງວດການປະສົມດອກເບ້ຍທີ່ຈຳເປັນ ເພື່ອເພີ່ມມູນຄ່າການລົງທຶນປັດຈຸບັນໄປສູ່ມູນຄ່າໃນອະນາຄົດ, ດ້ວຍອັດຕາດອກເບ້ຍຄົງທີ່ຕໍ່ງວດ."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "ຄ່າຫຼຸ້ຍຫ້ຽນແບບຍອດຄົງເຫຼືອຖົດຖອຍສອງເທົ່າ"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "ຄຳນວນຄ່າຫຼຸ້ຍຫ້ຽນຂອງຊັບສິນສຳລັບໄລຍະເວລາທີ່ກຳນົດ, ໂດຍໃຊ້ວິທີຍອດຄົງເຫຼືອຖົດຖອຍສອງເທົ່າ."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "ຕົ້ນທຶນ"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "ອາຍຸການໃຊ້ງານ"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "ງວດ"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "ຄຳນວນມູນຄ່າໃນອະນາຄົດຂອງການລົງທຶນ ໂດຍອີງໃສ່ການຊຳລະເງິນທີ່ເທົ່າກັນເປັນງວດໆ ດ້ວຍອັດຕາດອກເບ້ຍທີ່ແນ່ນອນ ຕະຫຼອດຈຳນວນງວດທີ່ກຳນົດ."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "ຈຳນວນງວດ"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "ຄຳນວນລາຄາຂາຍຕໍ່ຂອງສິນຄ້າ, ໂດຍອີງໃສ່ຕົ້ນທຶນສິນຄ້າ ແລະ ອັດຕາກຳໄລຂັ້ນຕົ້ນທີ່ຕ້ອງການ."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "ສ່ວນຕ່າງກຳໄລ"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "ຄຳນວນຈຳນວນເງິນທີ່ຕ້ອງຊຳລະເປັນງວດສຳລັບເງິນກູ້, ໂດຍການຊຳລະຈະເກີດຂຶ້ນໃນທ້າຍແຕ່ລະງວດ."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "ເງິນຕົ້ນ"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "ຄຳນວນມູນຄ່າປັດຈຸບັນຂອງການລົງທຶນ ໂດຍອີງໃສ່ການຊຳລະເງິນທີ່ເທົ່າກັນເປັນງວດໆ ທີ່ຖືກຄິດຫຼຸດດ້ວຍອັດຕາດອກເບ້ຍທີ່ແນ່ນອນ ຕະຫຼອດຈຳນວນງວດທີ່ກຳນົດ."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "ຄຳນວນອັດຕາດອກເບ້ຍເປັນງວດທີ່ຈຳເປັນ ເພື່ອເພີ່ມມູນຄ່າການລົງທຶນໄປສູ່ມູນຄ່າໃນອະນາຄົດ, ຕະຫຼອດຈຳນວນງວດການປະສົມດອກເບ້ຍ."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "ຄ່າຫຼຸ້ຍຫ້ຽນແບບເສັ້ນຊື່"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "ຄຳນວນຄ່າຫຼຸ້ຍຫ້ຽນແບບເສັ້ນຊື່ຂອງຊັບສິນສຳລັບໜຶ່ງງວດ. ວິທີຄິດໄລ່ແບບເສັ້ນຊື່ຈະແບ່ງຕົ້ນທຶນທີ່ສາມາດຄິດຄ່າຫຼຸ້ຍຫ້ຽນໄດ້ອອກເປັນສ່ວນເທົ່າໆ ກັນຕະຫຼອດອາຍຸການໃຊ້ງານຂອງຊັບສິນ. ອາຍຸການໃຊ້ງານແມ່ນຈຳນວນງວດ, ໂດຍທົ່ວໄປແມ່ນປີ, ທີ່ຊັບສິນຈະຖືກຄິດຄ່າຫຼຸ້ຍຫ້ຽນ."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "ມູນຄ່າຊາກ"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "ຄ່າຫຼຸ້ຍຫ້ຽນແບບຜົນລວມຈຳນວນປີ"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "ຄຳນວນຄ່າຫຼຸ້ຍຫ້ຽນຂອງຊັບສິນສຳລັບໄລຍະເວລາທີ່ກຳນົດ, ໂດຍໃຊ້ວິທີຜົນລວມຈຳນວນປີ. ວິທີນີ້ຈະເລັ່ງອັດຕາການຄິດຄ່າຫຼຸ້ຍຫ້ຽນ, ເຮັດໃຫ້ມີຄ່າໃຊ້ຈ່າຍຄ່າຫຼຸ້ຍຫ້ຽນຫຼາຍຂຶ້ນໃນໄລຍະຕົ້ນໆ ເມື່ອທຽບກັບໄລຍະຫຼັງໆ. ອາຍຸການໃຊ້ງານແມ່ນຈຳນວນງວດ, ໂດຍທົ່ວໄປແມ່ນປີ, ທີ່ຊັບສິນຈະຖືກຄິດຄ່າຫຼຸ້ຍຫ້ຽນ."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "ງວດການຊຳລະ"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "ຄຳນວນຈຳນວນງວດການຊຳລະທີ່ຈຳເປັນໃນລະຫວ່າງໄລຍະເວລາຂອງເງິນງວດທຳມະດາ, ເພື່ອສະສົມໃຫ້ໄດ້ມູນຄ່າໃນອະນາຄົດ, ດ້ວຍອັດຕາດອກເບ້ຍທີ່ແນ່ນອນ."
+
+msgid "Function name"
+msgstr "ຊື່ຕຳລາ"
+
+msgid "Select no. of arguments"
+msgstr "ເລືອກຈຳນວນອາກິວເມັນ"
+
+msgid "Add function"
+msgstr "ເພີ່ມຕຳລາ"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "ໂໝດຕົວເລກຍົກກຳລັງ [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "ປ້ອນຕົວເລກຍົກກຳລັງ"
+
+msgid "Subscript Mode [Alt]"
+msgstr "ໂໝດຕົວເລກຫ້ອຍ [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "ປ້ອນຕົວເລກຫ້ອຍ"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "ຕົວປ່ຽນ ແລະ ຄ່າຄົງທີ່"
+
+msgid "Additional Functions"
+msgstr "ຕຳລາເພີ່ມເຕີມ"
+
+msgid "Divide [/]"
+msgstr "ຫານ [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "ຫານ (÷)"
+
+msgid "Multiply [*]"
+msgstr "ຄູນ [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "ຄູນ (×)"
+
+msgid "Subtract [-]"
+msgstr "ລົບ [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "ບວກ [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "ຫານເອົາເສດ"
+
+msgid "Percentage [%]"
+msgstr "ເປີເຊັນ [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "ວົງເລັບ [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "ຄຳນວນຜົນລັບ"
+
+msgid "General"
+msgstr "ທົ່ວໄປ"
+
+msgid "Number of _Decimals"
+msgstr "ຈຳນວນ_ທົດສະນິຍົມ"
+
+msgid "Trailing _Zeroes"
+msgstr "ເລກ_ສູນຕໍ່ທ້າຍ"
+
+msgid "_Group Digits"
+msgstr ""
+
+msgid "_Angle Units"
+msgstr "_ຫົວໜ່ວຍມຸມ"
+
+msgid "Radians"
+msgstr "ເຣດຽນ"
+
+msgid "Degrees"
+msgstr "ອົງສາ"
+
+msgid "Gradians"
+msgstr "ເກຣດຽນ"
+
+msgid "_Word Size"
+msgstr "_ຂະໜາດຄຳສັບ"
+
+msgid "8-bit"
+msgstr "8-ບິດ"
+
+msgid "16-bit"
+msgstr "16-ບິດ"
+
+msgid "32-bit"
+msgstr "32-ບິດ"
+
+msgid "64-bit"
+msgstr "64-ບິດ"
+
+msgid "Bitwise AND"
+msgstr "AND ລະດັບບິດ"
+
+msgid "Bitwise NAND"
+msgstr "NAND ລະດັບບິດ"
+
+msgid "Bitwise OR"
+msgstr "OR ລະດັບບິດ"
+
+msgid "Bitwise NOR"
+msgstr "NOR ລະດັບບິດ"
+
+msgid "Bitwise NOT"
+msgstr "NOT ລະດັບບິດ"
+
+msgid "Bitwise Exclusive OR"
+msgstr "Exclusive OR ລະດັບບິດ"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "Exclusive NOR ລະດັບບິດ"
+
+msgid "Left Shift [<<]"
+msgstr "ເລື່ອນຊ້າຍ [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "ເລື່ອນຂວາ [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "ເລື່ອນຂວາແບບບໍ່ມີເຄື່ອງໝາຍ [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "ໂລກາຣິດຖານສອງ"
+
+msgid "Base-2 Exponential"
+msgstr "ເລກກຳລັງຖານ 2"
+
+msgid "Two’s Complement"
+msgstr "ສ່ວນ bù ຂອງສອງ"
+
+msgid "Swap Endianness"
+msgstr "ສະຫຼັບ Endianness"
+
+msgid "Integer Component"
+msgstr "ສ່ວນຈຳນວນຖ້ວນ"
+
+msgid "Fractional Component"
+msgstr "ສ່ວນເສດສ່ວນ"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "ເພດານ [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "ເພດານ"
+
+msgid "Floor [Alt+[]]"
+msgstr "ພື້ນ [Alt+[]]"
+
+msgid "Floor"
+msgstr "ພື້ນ"
+
+msgid "Change Base"
+msgstr "ປ່ຽນຖານເລກ"
+
+msgid "Change Word Size"
+msgstr "ປ່ຽນຂະໜາດຄຳສັບ"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "ໃສ່ລະຫັດຕົວອັກສອນ"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "ຕົວອັກສອນ"
+
+msgid "Convert to"
+msgstr "ປ່ຽນເປັນ"
+
+msgid "Unicode Code Point"
+msgstr "ລະຫັດ Unicode"
+
+msgid "UTF-8 Encoding"
+msgstr "ການເຂົ້າລະຫັດ UTF-8"
+
+msgid "UTF-16 Encoding"
+msgstr "ການເຂົ້າລະຫັດ UTF-16"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_ໃສ່"
+
+msgid "Binary"
+msgstr "ຖານສອງ"
+
+msgid "Octal"
+msgstr "ຖານແປດ"
+
+msgid "Decimal"
+msgstr "ຖານສິບ"
+
+msgid "Hexadecimal"
+msgstr "ຖານສິບຫົກ"
+
+msgid "Constants"
+msgstr "ຄ່າຄົງທີ່"
+
+msgid "Variable name"
+msgstr "ຊື່ຕົວປ່ຽນ"
+
+msgid "Store value into existing or new variable"
+msgstr "ເກັບຄ່າໄວ້ໃນຕົວປ່ຽນທີ່ມີຢູ່ແລ້ວ ຫຼື ຕົວປ່ຽນໃໝ່"
+
+msgid "_Basic"
+msgstr "_ພື້ນຖານ"
+
+msgid "_Advanced"
+msgstr "_ຂັ້ນສູງ"
+
+msgid "_Financial"
+msgstr "_ການເງິນ"
+
+msgid "_Programming"
+msgstr "_ຂຽນໂປຣແກຣມ"
+
+msgid "_Keyboard"
+msgstr "_ແປ້ນພິມ"
+
+msgid "_Conversion"
+msgstr "_ປ່ຽນຫົວໜ່ວຍ"
+
+msgid "_New Window"
+msgstr "_ໜ້າຕ່າງໃໝ່"
+
+msgid "_Clear History"
+msgstr "_ລຶບປະຫວັດ"
+
+msgid "Result Format"
+msgstr "ຮູບແບບຜົນລັບ"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_ອັດຕະໂນມັດ"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_ຄົງທີ່"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_ວິທະຍາສາດ"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_ວິສະວະກຳ"
+
+msgid "_Preferences"
+msgstr "_ການຕັ້ງຄ່າ"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_ທາງລັດແປ້ນພິມ"
+
+msgid "_Help"
+msgstr "_ຊ່ວຍເຫຼືອ"
+
+msgid "A_bout Calculator"
+msgstr "ກ່_ຽວກັບເຄື່ອງຄິດໄລ່"
+
+msgid "Calculator"
+msgstr "ເຄື່ອງຄິດໄລ່"
+
+msgid "Mode Selection"
+msgstr "ການເລືອກໂໝດ"
+
+msgid "Undo"
+msgstr "ຍົກເລີກ"
+
+msgid "Redo"
+msgstr "ເຮັດຄືນ"
+
+msgid "Main Menu"
+msgstr "ເມນູຫຼັກ"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "ເອເຄີ"
+
+msgid "Angle"
+msgstr "ມຸມ"
+
+msgid "Area"
+msgstr "ເນື້ອທີ່"
+
+msgid "Argument not defined for zero"
+msgstr "ອາກິວເມັນບໍ່ໄດ້ນິຍາມສຳລັບສູນ"
+
+msgid "Astronomical Units"
+msgstr "ຫົວໜ່ວຍດາລາສາດ"
+
+msgid "Atomic & Nuclear"
+msgstr "ອາຕອມ ແລະ ນິວເຄລຍ"
+
+msgid "Atomic Mass Unit"
+msgstr "ຫົວໜ່ວຍມວນສານອາຕອມ"
+
+msgid "Average"
+msgstr "ຄ່າສະເລ່ຍ"
+
+msgid "Avogadro’s Number"
+msgstr "ເລກຂອງອາໂວກາໂດຣ"
+
+msgid "Bars"
+msgstr "ບາ"
+
+msgid "Bits"
+msgstr "ບິດ"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Boltzmann Constant"
+msgstr "ຄ່າຄົງທີ່ຂອງໂບລສະມັນ"
+
+msgid "British Gallons"
+msgstr "ກາລອນອັງກິດ"
+
+msgid "British Pints"
+msgstr "ໄພນທ໌ອັງກິດ"
+
+msgid "British Thermal Units"
+msgstr "ຫົວໜ່ວຍຄວາມຮ້ອນອັງກິດ"
+
+msgid "Bytes"
+msgstr "ໄບທ໌"
+
+msgid "Cables"
+msgstr "ເຄເບິນ"
+
+msgid "Calories"
+msgstr "ແຄລໍຣີ"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "ເພດານແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຈິງ"
+
+msgid "Celsius"
+msgstr "ເຊລຊຽສ"
+
+msgid "Centimeters"
+msgstr "ຊັງຕີແມັດ"
+
+msgid "Centuries"
+msgstr "ສະຕະວັດ"
+
+msgid "Combination"
+msgstr "ການຈັດໝວດ"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "ການຈັດໝວດແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຖ້ວນທີ່ບໍ່ເປັນລົບ"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "ການຈັດໝວດແມ່ນບໍ່ສາມາດນິຍາມໄດ້ຖ້າ n ນ້ອຍກວ່າ r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "ການປຽບທຽບ (ໂຄຣເນກເກີ ເດລຕາ)"
+
+msgid "Complex"
+msgstr "ຈຳນວນສົນ"
+
+msgid "Cubic Meters"
+msgstr "ແມັດກ້ອນ"
+
+msgid "Days"
+msgstr "ມື້"
+
+msgid "Decades"
+msgstr "ທົດສະວັດ"
+
+msgid "Degrees (Decimal)"
+msgstr "ອົງສາ (ທົດສະນິຍົມ)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "ອົງສາ (ອ°ລ′ຟ″)"
+
+msgid "Desktop Publishing Points"
+msgstr "ພ້ອຍທ໌ສຳລັບສິ່ງພິມ"
+
+msgid "Digital Storage"
+msgstr "ການເກັບຂໍ້ມູນດິຈິຕອນ"
+
+msgid "Division by zero is undefined"
+msgstr "ການຫານດ້ວຍສູນແມ່ນບໍ່ສາມາດນິຍາມໄດ້"
+
+msgid "Duration"
+msgstr "ໄລຍະເວລາ"
+
+msgid "Earth Acceleration"
+msgstr "ຄວາມເລັ່ງຂອງໂລກ"
+
+msgid "Electromagnetism"
+msgstr "ແມ່ເຫຼັກໄຟຟ້າ"
+
+msgid "Electron Mass"
+msgstr "ມວນສານເອເລັກຕຣອນ"
+
+msgid "Electron Volts"
+msgstr "ເອເລັກຕຣອນໂວນ"
+
+msgid "Elementary Charge"
+msgstr "ປະຈຸໄຟຟ້າມູນຖານ"
+
+msgid "Energy"
+msgstr "ພະລັງງານ"
+
+msgid "Ergs"
+msgstr "ເອີກ"
+
+msgid "Error: the number of periods must be positive"
+msgstr "ຜິດພາດ: ຈຳນວນໄລຍະເວລາຕ້ອງເປັນບວກ"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "ເອຊາບິດ"
+
+msgid "Exabytes"
+msgstr "ເອຊາໄບທ໌"
+
+msgid "Exbibits"
+msgstr "ເອຊບິບິດ"
+
+msgid "Exbibytes"
+msgstr "ເອຊບິໄບທ໌"
+
+msgid "Exponent is too large"
+msgstr ""
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr ""
+
+msgid "Factorial is undefined for negative integers"
+msgstr ""
+
+msgid "Factorial of complex numbers is not supported"
+msgstr ""
+
+msgid "Fahrenheit"
+msgstr "ຟາເຣນໄຮ"
+
+msgid "Fathoms"
+msgstr "ຟາທອມ"
+
+msgid "Feet"
+msgstr "ຟຸດ"
+
+msgid "Feet per Second"
+msgstr "ຟຸດຕໍ່ວິນາທີ"
+
+msgid "Fine-Structure Constant"
+msgstr "ຄ່າຄົງທີ່ໂຄງສ້າງລະອຽດ"
+
+msgid "Floor is only defined for real numbers"
+msgstr "ພື້ນແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຈິງ"
+
+msgid "Foot-Pounds"
+msgstr "ຟຸດ-ປອນ"
+
+msgid "Frequency"
+msgstr "ຄວາມຖີ່"
+
+msgid "Function “%s” is missing arguments"
+msgstr "ຕຳລາ “%s” ຂາດອາກິວເມັນ"
+
+msgid "Function “%s” is not defined"
+msgstr "ຕຳລາ “%s” ບໍ່ໄດ້ຖືກນິຍາມ"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] ""
+
+msgid "Function “%s” takes 1 argument"
+msgstr "ຕຳລາ “%s” ຮັບ 1 ອາກິວເມັນ"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "ຕຳລາ “%s” ຮັບ 1 ຫຼື 2 ອາກິວເມັນ"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "ຕຳລາ “%s” ຮັບຢ່າງໜ້ອຍ 2 ອາກິວເມັນ"
+
+msgid "Gibibits"
+msgstr "ກິບິບິດ"
+
+msgid "Gibibytes"
+msgstr "ກິບິໄບທ໌"
+
+msgid "Gigabits"
+msgstr "ກິກາບິດ"
+
+msgid "Gigabytes"
+msgstr "ກິກາໄບທ໌"
+
+msgid "Gigahertz"
+msgstr "ກິກາເຮີຣ໌ທຊ"
+
+msgid "Golden Ratio"
+msgstr "ອັດຕາສ່ວນຄຳ"
+
+msgid "Grams"
+msgstr "ກຣາມ"
+
+msgid "Gravitation"
+msgstr "ຄວາມແຮງດຶງດູດ"
+
+msgid "Gravitational Constant"
+msgstr "ຄ່າຄົງທີ່ຄວາມແຮງດຶງດູດ"
+
+msgid "Greatest Common Divisor"
+msgstr "ຕົວຫານຮ່ວມໃຫຍ່ສຸດ"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "ຕົວຫານຮ່ວມໃຫຍ່ສຸດແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຖ້ວນ"
+
+msgid "Hectares"
+msgstr "ເຮັກຕາ"
+
+msgid "Hectopascals"
+msgstr "ເຮັກໂຕປາສະການ"
+
+msgid "Hertz"
+msgstr "ເຮີຣ໌ທຊ"
+
+msgid "Hours"
+msgstr "ຊົ່ວໂມງ"
+
+msgid "Impedance of Vacuum"
+msgstr "ຄວາມຕ້ານທານຂອງສູນຍາກາດ"
+
+msgid "Inches"
+msgstr "ນິ້ວ"
+
+msgid "Inches of Mercury"
+msgstr "ນິ້ວປາຫຼອດ"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "ອາກໂກຊິນແມ່ນບໍ່ສາມາດນິຍາມໄດ້ສຳລັບຄ່ານອກຊ່ວງ [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "ອາກໂກຊິນໄຮເປີໂບລິກແມ່ນບໍ່ສາມາດນິຍາມໄດ້ສຳລັບຄ່າທີ່ນ້ອຍກວ່າໜຶ່ງ"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "ອາກຕັງໄຮເປີໂບລິກແມ່ນບໍ່ສາມາດນິຍາມໄດ້ສຳລັບຄ່ານອກຊ່ວງ [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "ອາກຊິນແມ່ນບໍ່ສາມາດນິຍາມໄດ້ສຳລັບຄ່ານອກຊ່ວງ [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "ອາກຕັງແມ່ນບໍ່ສາມາດນິຍາມໄດ້ສຳລັບຄ່າ i ແລະ -i"
+
+msgid "Joules"
+msgstr "ຈູນ"
+
+msgid "Kelvin"
+msgstr "ແກນວິນ"
+
+msgid "Kibibits"
+msgstr "ກິບິບິດ"
+
+msgid "Kibibytes"
+msgstr "ກິບິໄບທ໌"
+
+msgid "Kilobits"
+msgstr "ກິໂລບິດ"
+
+msgid "Kilobytes"
+msgstr "ກິໂລໄບທ໌"
+
+msgid "Kilocalories"
+msgstr "ກິໂລແຄລໍຣີ"
+
+msgid "Kilograms"
+msgstr "ກິໂລກຣາມ"
+
+msgid "Kilohertz"
+msgstr "ກິໂລເຮີຣ໌ທຊ"
+
+msgid "Kilojoules"
+msgstr "ກິໂລຈູນ"
+
+msgid "Kilometers"
+msgstr "ກິໂລແມັດ"
+
+msgid "Kilometers per Hour"
+msgstr "ກິໂລແມັດຕໍ່ຊົ່ວໂມງ"
+
+msgid "Kilopascals"
+msgstr "ກິໂລປາສະການ"
+
+msgid "Kilowatt-Hours"
+msgstr "ກິໂລວັດ-ຊົ່ວໂມງ"
+
+msgid "Knots"
+msgstr "ນັອດ"
+
+msgid "Least Common Multiple"
+msgstr "ຕົວທະວີຄູນຮ່ວມນ້ອຍສຸດ"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "ຕົວທະວີຄູນຮ່ວມນ້ອຍສຸດແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຖ້ວນ"
+
+msgid "Length"
+msgstr "ຄວາມຍາວ"
+
+msgid "Light Speed"
+msgstr "ຄວາມໄວແສງ"
+
+msgid "Light Years"
+msgstr "ປີແສງ"
+
+msgid "Liters"
+msgstr "ລິດ"
+
+msgid "Logarithm of zero is undefined"
+msgstr "ໂລກາຣິດຂອງສູນແມ່ນບໍ່ສາມາດນິຍາມໄດ້"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "ໂລກາຣິດທີ່ມີຖານ 0 ຫຼື 1 ແມ່ນບໍ່ສາມາດນິຍາມໄດ້"
+
+msgid "Malformed expression"
+msgstr "ສຳນວນບໍ່ຖືກຕ້ອງ"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "ມວນສານ"
+
+msgid "Mathematics"
+msgstr "ຄະນິດສາດ"
+
+msgid "Maximum Value"
+msgstr "ຄ່າສູງສຸດ"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "ຄ່າສູງສຸດແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຈິງ"
+
+msgid "Mebibits"
+msgstr "ເມບິບິດ"
+
+msgid "Mebibytes"
+msgstr "ເມບິໄບທ໌"
+
+msgid "Median"
+msgstr "ມັດທະຍະຖານ"
+
+msgid "Median is only defined for real numbers"
+msgstr "ມັດທະຍະຖານແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຈິງ"
+
+msgid "Megabits"
+msgstr "ເມກາບິດ"
+
+msgid "Megabytes"
+msgstr "ເມກາໄບທ໌"
+
+msgid "Megahertz"
+msgstr "ເມກາເຮີຣ໌ທຊ"
+
+msgid "Megajoules"
+msgstr "ເມກາຈູນ"
+
+msgid "Meters"
+msgstr "ແມັດ"
+
+msgid "Meters per Second"
+msgstr "ແມັດຕໍ່ວິນາທີ"
+
+msgid "Metric Cups"
+msgstr "ຖ້ວຍເມຕຣິກ"
+
+msgid "Micrograms"
+msgstr "ໄມໂຄຣກຣາມ"
+
+msgid "Microliters"
+msgstr "ໄມໂຄຣລິດ"
+
+msgid "Micrometers"
+msgstr "ໄມໂຄຣແມັດ"
+
+msgid "Microseconds"
+msgstr "ໄມໂຄຣວິນາທີ"
+
+msgid "Miles"
+msgstr "ໄມ"
+
+msgid "Miles per Hour"
+msgstr "ໄມຕໍ່ຊົ່ວໂມງ"
+
+msgid "Milligrams"
+msgstr "ມິລີກຣາມ"
+
+msgid "Milliliters"
+msgstr "ມິລີລິດ"
+
+msgid "Millimeters"
+msgstr "ມິລີແມັດ"
+
+msgid "Millimeters of Mercury"
+msgstr "ມິລີແມັດປາຫຼອດ"
+
+msgid "Milliseconds"
+msgstr "ມິລີວິນາທີ"
+
+msgid "Minimum Value"
+msgstr "ຄ່າຕ່ຳສຸດ"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "ຄ່າຕ່ຳສຸດແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຈິງ"
+
+msgid "Minutes"
+msgstr "ນາທີ"
+
+msgid "Missing digits after decimal point"
+msgstr "ຂາດຕົວເລກຫຼັງຈຸດທົດສະນິຍົມ"
+
+msgid "Missing digits after minus sign"
+msgstr "ຂາດຕົວເລກຫຼັງເຄື່ອງໝາຍລົບ"
+
+msgid "Missing minute symbol (′)"
+msgstr "ຂາດສັນຍາລັກລິບດາ (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "ຂາດສັນຍາລັກຟິລິບດາ (″)"
+
+msgid "Modular Exponentiation"
+msgstr "ເລກກຳລັງໂມດູລາ"
+
+msgid "Modular exponent is too large"
+msgstr ""
+
+msgid "Modulus division is only defined for real numbers"
+msgstr ""
+
+msgid "Molar Gas Constant"
+msgstr "ຄ່າຄົງທີ່ຂອງກ໊າສໂມເລກຸນ"
+
+msgid "Months"
+msgstr "ເດືອນ"
+
+msgid "Nanometers"
+msgstr "ນາໂນແມັດ"
+
+msgid "Nanoseconds"
+msgstr "ນາໂນວິນາທີ"
+
+msgid "Nautical Miles"
+msgstr "ໄມທະເລ"
+
+msgid "Need an integer to factorize"
+msgstr "ຕ້ອງການຈຳນວນຖ້ວນເພື່ອແຍກຕົວປະກອບ"
+
+msgid "Nibbles"
+msgstr "ນິບເບິນ"
+
+msgid "No redo history"
+msgstr "ບໍ່ມີປະຫວັດການເຮັດຄືນ"
+
+msgid "No sane value to store"
+msgstr "ບໍ່ມີຄ່າທີ່ສົມເຫດສົມຜົນເພື່ອບັນທຶກ"
+
+msgid "No undo history"
+msgstr "ບໍ່ມີປະຫວັດການຍົກເລີກ"
+
+msgid "Number Base"
+msgstr "ຖານເລກ"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "ອອນສ໌"
+
+msgid "Overflow error"
+msgstr "ເກີດຂໍ້ຜິດພາດ Overflow"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Overflow. ລອງໃຊ້ຂະໜາດຄຳສັບທີ່ໃຫຍ່ກວ່າ"
+
+msgid "Parsecs"
+msgstr "ພາເຊກ"
+
+msgid "Pascals"
+msgstr "ປາສະການ"
+
+msgid "Pebibits"
+msgstr "ເພບິບິດ"
+
+msgid "Pebibytes"
+msgstr "ເພບິໄບທ໌"
+
+msgid "Permeability of Vacuum"
+msgstr "ສະພາບຊຶມໄດ້ຂອງສູນຍາກາດ"
+
+msgid "Permittivity of Vacuum"
+msgstr "ສະພາບຍອມຂອງສູນຍາກາດ"
+
+msgid "Permutation"
+msgstr "ການລຽງສັບປ່ຽນ"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "ການລຽງສັບປ່ຽນແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຖ້ວນທີ່ບໍ່ເປັນລົບ"
+
+msgid "Permutation is too large"
+msgstr ""
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "ການລຽງສັບປ່ຽນແມ່ນບໍ່ສາມາດນິຍາມໄດ້ຖ້າ n ນ້ອຍກວ່າ r"
+
+msgid "Petabits"
+msgstr "ເພຕາບິດ"
+
+msgid "Petabytes"
+msgstr "ເພຕາໄບທ໌"
+
+msgid "Planck’s Constant"
+msgstr "ຄ່າຄົງທີ່ຂອງພລັງ"
+
+msgid "Population Standard Deviation"
+msgstr "ສ່ວນບ່ຽງເບນມາດຕະຖານປະຊາກອນ"
+
+msgid "Population Variance"
+msgstr "ຄວາມປ່ຽນແປງປະຊາກອນ"
+
+msgid "Pounds"
+msgstr "ປອນ"
+
+msgid "Pounds per Square Inch"
+msgstr "ປອນຕໍ່ຕາລາງນິ້ວ"
+
+msgid "Pressure"
+msgstr "ຄວາມດັນ"
+
+msgid "Programming"
+msgstr "ຂຽນໂປຣແກຣມ"
+
+msgid "Proton Mass"
+msgstr "ມວນສານໂປຣຕອນ"
+
+msgid "Rack Units"
+msgstr "ຫົວໜ່ວຍແຣັກ"
+
+msgid "Rankine"
+msgstr "ແຣນຄິນ"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr ""
+
+msgid "Round is only defined for real numbers"
+msgstr "ການປັດເສດແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຈິງ"
+
+msgid "Rounding"
+msgstr "ການປັດເສດ"
+
+msgid "Sample Standard Deviation"
+msgstr "ສ່ວນບ່ຽງເບນມາດຕະຖານຕົວຢ່າງ"
+
+msgid "Sample Variance"
+msgstr "ຄວາມປ່ຽນແປງຕົວຢ່າງ"
+
+msgid "Seconds"
+msgstr "ວິນາທີ"
+
+msgid "Shift is only possible on integers"
+msgstr "ການເລື່ອນບິດແມ່ນເປັນໄປໄດ້ສະເພາະກັບຈຳນວນຖ້ວນ"
+
+msgid "Signum"
+msgstr "ຊິກນຳ"
+
+msgid "Speed"
+msgstr "ຄວາມໄວ"
+
+msgid "Square Centimeters"
+msgstr "ຕາລາງຊັງຕີແມັດ"
+
+msgid "Square Feet"
+msgstr "ຕາລາງຟຸດ"
+
+msgid "Square Kilometers"
+msgstr "ຕາລາງກິໂລແມັດ"
+
+msgid "Square Meters"
+msgstr "ຕາລາງແມັດ"
+
+msgid "Square Miles"
+msgstr "ຕາລາງໄມ"
+
+msgid "Square Millimeters"
+msgstr "ຕາລາງມິລີແມັດ"
+
+msgid "Standard Atmospheres"
+msgstr "ບັນຍາກາດມາດຕະຖານ"
+
+msgid "Statistics"
+msgstr "ສະຖິຕິ"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "ຄ່າຄົງທີ່ຂອງສະເຕຟານ-ໂບລສະມັນ"
+
+msgid "Stone"
+msgstr "ສະໂຕນ"
+
+msgid "Sum"
+msgstr "ຜົນບວກ"
+
+msgid "Sum of Squares"
+msgstr "ຜົນບວກກຳລັງສອງ"
+
+msgid "Sundry"
+msgstr "ເບັດເຕລັດ"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "ການສະຫຼັບ endianness ແມ່ນເປັນໄປໄດ້ສະເພາະກັບຈຳນວນຖ້ວນ"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "ຕັງແມ່ນບໍ່ສາມາດນິຍາມໄດ້ສຳລັບມຸມທີ່ເປັນຈຳນວນທະວີຂອງ π (180°) ຈາກ π∕2 (90°)"
+
+msgid "Tau"
+msgstr "ທາວ"
+
+msgid "Tebibits"
+msgstr "ເທບິບິດ"
+
+msgid "Tebibytes"
+msgstr "ເທບິໄບທ໌"
+
+msgid "Temperature"
+msgstr "ອຸນຫະພູມ"
+
+msgid "Terabits"
+msgstr "ເທຣາບິດ"
+
+msgid "Terabytes"
+msgstr "ເທຣາໄບທ໌"
+
+msgid "Terahertz"
+msgstr "ເທຣາເຮີຣ໌ທຊ"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "ກຳລັງຂອງສູນແມ່ນບໍ່ສາມາດນິຍາມໄດ້ສຳລັບເລກກຳລັງທີ່ເປັນລົບ"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "ຜົນລັບຍາວເກີນໄປທີ່ຈະສະແດງໃນຮູບແບບຄົງທີ່. ລອງໃຊ້ຮູບແບບຜົນລັບອື່ນ"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "ຮາກຂັ້ນສູນຂອງຈຳນວນແມ່ນບໍ່ສາມາດນິຍາມໄດ້"
+
+msgid "Thermodynamics"
+msgstr "ອຸນຫະພົນລະສາດ"
+
+msgid "Tonnes"
+msgstr "ໂຕນ"
+
+msgid "Trigonometry"
+msgstr "ໄຕມຸມມິຕິ"
+
+msgid "Troy Ounces"
+msgstr "ອອນສ໌ທຣອຍ"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "ສ່ວນ bù ຂອງສອງແມ່ນນິຍາມສະເພາະສຳລັບຈຳນວນຖ້ວນທີ່ບໍ່ເປັນລົບ"
+
+msgid "US Gallons"
+msgstr "ກາລອນສະຫະລັດ"
+
+msgid "US Pints"
+msgstr "ໄພນທ໌ສະຫະລັດ"
+
+msgid "US Quarts"
+msgstr "ຄວອດສະຫະລັດ"
+
+msgid "Underflow error"
+msgstr "ເກີດຂໍ້ຜິດພາດ Underflow"
+
+msgid "Unknown conversion"
+msgstr "ການປ່ຽນແປງທີ່ບໍ່ຮູ້ຈັກ"
+
+msgid "Unknown unit “%s”"
+msgstr "ບໍ່ຮູ້ຈັກຫົວໜ່ວຍ “%s”"
+
+msgid "Unknown variable “%s”"
+msgstr "ບໍ່ຮູ້ຈັກຕົວປ່ຽນ “%s”"
+
+msgid "Volume"
+msgstr "ບໍລິມາດ"
+
+msgid "Weeks"
+msgstr "ອາທິດ"
+
+msgid "Yards"
+msgstr "ຫຼາ"
+
+msgid "Years"
+msgstr "ປີ"
+
+msgid "Yobibits"
+msgstr "ໂຍບິບິດ"
+
+msgid "Yobibytes"
+msgstr "ໂຍບິໄບທ໌"
+
+msgid "Yottabits"
+msgstr "ຍອດຕາບິດ"
+
+msgid "Yottabytes"
+msgstr "ຍອດຕາໄບທ໌"
+
+msgid "Zebibits"
+msgstr "ເຊບິບິດ"
+
+msgid "Zebibytes"
+msgstr "ເຊບິໄບທ໌"
+
+msgid "Zero raised to zero is undefined"
+msgstr "ສູນກຳລັງສູນແມ່ນບໍ່ສາມາດນິຍາມໄດ້"
+
+msgid "Zettabits"
+msgstr "ເຊຕາບິດ"
+
+msgid "Zettabytes"
+msgstr "ເຊຕາໄບທ໌"
+
+msgid "in"
+msgstr "ໃນ"
+
+msgid "to"
+msgstr "ເປັນ"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar,bar"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hectopascal,hectopascal,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Inch of Mercury,inch of mercury,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule,joules"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojoules,kilojoule"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,megajoules,megajoule"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Millimeter of Mercury,millimeter of mercury,mmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Pound per Square Inch,pound per square inch,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Troy ounce,Troy ounces,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "acre,acres"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,bits,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "byte,bytes,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "cable,cables,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "calories,calorie,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "centimeter,centimeters,cm,cms"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "century,centuries"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "cup,cups,cp"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "day,days"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "decade,decades"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "degC,°C,˚C,C,c,Celsius,celsius"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "degree,degrees,deg"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "electronvolt,electronvolts,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergs,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,exabits,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exabyte,exabytes,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,exbibits,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbibyte,exbibytes,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "fathom,fathoms,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "foot,feet,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "foot-pound,foot-pounds,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,feet per second,feetps"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "gallon,gallons,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibits,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibyte,gibibytes,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabits,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabyte,gigabytes,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradian,gradians,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gram,grams,gramme,grammes,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hectare,hectares,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "hour,hours"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "imp_gallon,imp_gallons,imp_gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "imp_pint,imp_pints,imp_pt"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "inch,inches,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibits,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibyte,kibibytes,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobits,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobyte,kilobytes,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilocalories,kilocalorie,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilometer,kilometers,km,kms"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometers per hour,kmph,kmh,kph"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,knot,knots"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatt-hour,kilowatthour"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "lightyear,lightyears,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "litre,litres,liter,liters,L"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,mebibits,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibyte,mebibytes,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,megabits,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabyte,megabytes,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "meter,meters,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "meters per second,mps"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "microgram,micrograms,microgramme,microgrammes,μg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "micrometer,micrometers,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "microsecond,microseconds,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "mile,miles,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "milesph,miles per hour,mi/h,miph,mph"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "milligram,milligrams,milligramme,milligrammes,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "millimeter,millimeters,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "millisecond,milliseconds,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "minute,minutes"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "month,months"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometer,nanometers,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanosecond,nanoseconds,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "nibble,nibbles"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "ounce,ounces,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsec,parsecs,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,pebibits,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibyte,pebibytes,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,petabits,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabyte,petabytes,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pint,pints,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "point,pt,points,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "pound,pounds,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "quart,quarts,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radian,radians,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "second,seconds,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "stone,st,stones"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,tebibits,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibyte,tebibytes,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,terabits,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabyte,terabytes,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tonne,tonnes"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "week,weeks"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "yard,yards,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "year,years"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,yobibits,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobibyte,yobibytes,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,yottabits,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "yottabyte,yottabytes,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibits,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibyte,zebibytes,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,zettabits,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettabyte,zettabytes,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "ຜູ້​ແປ: [ປ້ອນຊື່ຂອງທ່ານໃສ່ບ່ອນນີ້]"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "ປະຕິບັດການຄຳນວນເລກຄະນິດສາດ, ວິທະຍາສາດ ຫຼື ການເງິນ"
+
+msgid "Basic"
+msgstr "ພື້ນຖານ"
+
+msgid "Advanced"
+msgstr "ຂັ້ນສູງ"
+
+msgid "Financial"
+msgstr "ການເງິນ"
+
+msgid "Keyboard"
+msgstr "ແປ້ນພິມ"
+
+msgid "Conversion"
+msgstr "ປ່ຽນຫົວໜ່ວຍ"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "ເລີ່ມໃນໂໝດທີ່ກຳນົດ (ພື້ນຖານ, ຂັ້ນສູງ, ການເງິນ, ຂຽນໂປຣແກຣມ, ແປ້ນພິມ, ປ່ຽນຫົວໜ່ວຍ)"
+
+msgid "Solve given equation"
+msgstr "ແກ້ສະມະການທີ່ໃຫ້ມາ"
+
+msgid "Start with given equation"
+msgstr "ເລີ່ມດ້ວຍສະມະການທີ່ໃຫ້ມາ"
+
+msgid "Show release version"
+msgstr "ສະແດງເວີຊັນທີ່ປ່ອຍ"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "ຫົວໜ່ວຍມຸມ: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] ""
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "ປິດທັງໝົດບໍ?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "ເຈົ້າແນ່ໃຈບໍ່ວ່າຕ້ອງການປິດໜ້າຕ່າງທີ່ເປີດຢູ່ທັງໝົດ?"
+
+msgid "Close _All"
+msgstr "ປິດ_ທັງໝົດ"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "ຜິດພາດ"
+
+msgid "Edit"
+msgstr "ແກ້ໄຂ"
+
+msgid "Delete"
+msgstr "ລຶບ"
+
+msgid "Can not use defined variable or constant names"
+msgstr "ບໍ່ສາມາດໃຊ້ຊື່ຕົວປ່ຽນ ຫຼື ຄ່າຄົງທີ່ທີ່ນິຍາມໄວ້ແລ້ວ"
+
+msgid "Can not use built-in function or operator names"
+msgstr "ບໍ່ສາມາດໃຊ້ຊື່ຕຳລາ ຫຼື ຕົວດຳເນີນການທີ່ມີໃນຕົວ"
+
+msgid "Function name can not start with a digit"
+msgstr "ຊື່ຕຳລາບໍ່ສາມາດເລີ່ມຕົ້ນດ້ວຍຕົວເລກໄດ້"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "ຊື່ຕຳລາສາມາດມີໄດ້ພຽງຕົວເລກ, ຕົວອັກສອນ ແລະ ຂີດກ້ອງ"
+
+msgid "Can not use defined function or operator names"
+msgstr "ບໍ່ສາມາດໃຊ້ຊື່ຕຳລາ ຫຼື ຕົວດຳເນີນການທີ່ນິຍາມໄວ້ແລ້ວ"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "ບໍ່ສາມາດໃຊ້ຊື່ຕົວປ່ຽນ ຫຼື ຄ່າຄົງທີ່ທີ່ມີໃນຕົວ"
+
+msgid "Variable name can not start with a digit"
+msgstr "ຊື່ຕົວປ່ຽນບໍ່ສາມາດເລີ່ມຕົ້ນດ້ວຍຕົວເລກໄດ້"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "ຊື່ຕົວປ່ຽນສາມາດມີໄດ້ພຽງຕົວເລກ, ຕົວອັກສອນ ແລະ ຂີດກ້ອງ"
+
+msgid "Defined Functions"
+msgstr "ຕຳລາທີ່ນິຍາມໄວ້"
+
+msgid "Built-in Keywords"
+msgstr "ຄຳສັບຫຼັກໃນຕົວ"
+
+msgid "Defined Variables"
+msgstr "ຕົວປ່ຽນທີ່ນິຍາມໄວ້"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "ທົ່ວໄປ"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "ເປີດໜ້າຕ່າງໃໝ່"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "ປິດໜ້າຕ່າງປັດຈຸບັນ"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "ອອກຈາກແອັບພລິເຄຊັນ"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "ເປີດເມນູ"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "ສະແດງການຕັ້ງຄ່າ"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "ທາງລັດແປ້ນພິມ"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "ລຶບປະຫວັດ"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "ການປ່ຽນໂໝດ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "ປ່ຽນໄປໂໝດພື້ນຖານ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "ປ່ຽນໄປໂໝດຂັ້ນສູງ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "ປ່ຽນໄປໂໝດການເງິນ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "ປ່ຽນໄປໂໝດຂຽນໂປຣແກຣມ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "ປ່ຽນໄປໂໝດແປ້ນພິມ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "ປ່ຽນໄປໂໝດປ່ຽນຫົວໜ່ວຍ"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "ໂໝດຂຽນໂປຣແກຣມ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "ປ່ຽນເປັນຖານສອງ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "ປ່ຽນເປັນຖານແປດ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "ປ່ຽນເປັນຖານສິບ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "ປ່ຽນເປັນຖານສິບຫົກ"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "ການປ້ອນດ້ວຍແປ້ນພິມ"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "ຮາກຂັ້ນສອງ (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "ພາຍ (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "ທາວ (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "ອົງສາ (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "ພື້ນ (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "ເພດານ (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "ປ້ອນຕົວເລກໃນຮູບແບບວິທະຍາສາດ"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "ປ້ອນເຄື່ອງໝາຍລົບຍົກກຳລັງ"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "ສຳເນົາ"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "ວາງ"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "ຍົກເລີກ"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "ເຮັດຄືນ"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "ສະມະການກ່ອນໜ້າ"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "ສະມະການຖັດໄປ"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "ຄຳນວນ;ຄະນິດສາດ;ວິທະຍາສາດ;ການເງິນ;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "ເຄື່ອງຄິດໄລ່ແມ່ນແອັບພລິເຄຊັນທີ່ໃຊ້ແກ້ສະມະການທາງຄະນິດສາດ. ເຖິງແມ່ນວ່າໃນເບື້ອງຕົ້ນຈະເບິ່ງຄືເຄື່ອງຄິດໄລ່ທຳມະດາທີ່ມີພຽງການດຳເນີນການຄະນິດສາດຂັ້ນພື້ນຖານ, ແຕ່ທ່ານສາມາດປ່ຽນເປັນໂໝດຂັ້ນສູງ, ໂໝດການເງິນ ຫຼື ໂໝດຂຽນໂປຣແກຣມ ເພື່ອຄົ້ນພົບຄວາມສາມາດທີ່ໜ້າປະຫຼາດໃຈໄດ້."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "ເຄື່ອງຄິດໄລ່ຂັ້ນສູງຮອງຮັບການດຳເນີນການຫຼາຍຢ່າງ, ລວມທັງ: ໂລກາຣິດ, ແຟກຕໍຣຽລ, ຕຳລາໄຕມຸມມິຕິ ແລະ ໄຮເປີໂບລິກ, ການຫານເອົາເສດ, ຈຳນວນສົນ, ການສ້າງເລກສຸ່ມ ແລະ ການແຍກຕົວປະກອບຈຳນວນມູນ."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "ໂໝດການເງິນຮອງຮັບການຄຳນວນຫຼາຍຢ່າງ, ລວມທັງ: ອັດຕາດອກເບ້ຍແຕ່ລະໄລຍະ, ມູນຄ່າປັດຈຸບັນ ແລະ ອະນາຄົດ, ການຄິດໄລ່ຄ່າຫຼຸ້ຍຫ້ຽນແບບຍອດຄົງເຫຼືອຖົດຖອຍສອງເທົ່າ ແລະ ແບບເສັ້ນຊື່, ແລະ ອື່ນໆອີກຫຼາຍຢ່າງ."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr ""
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr ""
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Accuracy value"
+msgstr "ຄ່າຄວາມແມ່ນຍຳ"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "ຈຳນວນຕົວເລກທີ່ສະແດງຫຼັງຈຸດທົດສະນິຍົມ"
+
+msgid "Word size"
+msgstr "ຂະໜາດຄຳສັບ"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "ຂະໜາດຂອງຄຳສັບທີ່ໃຊ້ໃນການດຳເນີນການລະດັບບິດ"
+
+msgid "Numeric base"
+msgstr ""
+
+msgid "The numeric base"
+msgstr "ຖານຂອງຕົວເລກ"
+
+msgid "Group digits"
+msgstr ""
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr ""
+
+msgid "Show trailing zeroes"
+msgstr ""
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "ບົ່ງບອກວ່າຈະສະແດງເລກສູນຕໍ່ທ້າຍຫຼັງຈຸດທົດສະນິຍົມໃນຄ່າທີ່ສະແດງຜົນຫຼືບໍ່."
+
+msgid "Number format"
+msgstr "ຮູບແບບຕົວເລກ"
+
+msgid "The format to display numbers in"
+msgstr "ຮູບແບບສຳລັບການສະແດງຜົນຕົວເລກ"
+
+msgid "Angle units"
+msgstr "ຫົວໜ່ວຍມຸມ"
+
+msgid "The angle units to use"
+msgstr "ຫົວໜ່ວຍມຸມທີ່ຈະໃຊ້"
+
+msgid "Enabled completions"
+msgstr "ເປີດໃຊ້ການເຮັດໃຫ້ສົມບູນ"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "ປະເພດຂອງການສະເໜີແນະເພື່ອເຮັດໃຫ້ສົມບູນທີ່ຈະສະແດງໃນລາຍການເຮັດໃຫ້ສົມບູນອັດຕະໂນມັດ."
+
+msgid "Button mode"
+msgstr "ໂໝດປຸ່ມ"
+
+msgid "The button mode"
+msgstr "ໂໝດຂອງປຸ່ມ"
+
+msgid "Unit category"
+msgstr "ໝວດໝູ່ຫົວໜ່ວຍ"
+
+msgid "Currently selected unit category in the converter"
+msgstr "ໝວດໝູ່ຫົວໜ່ວຍທີ່ເລືອກໄວ້ໃນຕົວປ່ຽນຫົວໜ່ວຍ"
+
+msgid "Source units"
+msgstr "ຫົວໜ່ວຍຕົ້ນທາງ"
+
+msgid "Currently selected source units in the converter"
+msgstr "ຫົວໜ່ວຍຕົ້ນທາງທີ່ກຳລັງເລືອກໃນຕົວປ່ຽນຫົວໜ່ວຍ"
+
+msgid "Target units"
+msgstr "ຫົວໜ່ວຍປາຍທາງ"
+
+msgid "Currently selected target units in the converter"
+msgstr "ຫົວໜ່ວຍປາຍທາງທີ່ກຳລັງເລືອກໃນຕົວປ່ຽນຫົວໜ່ວຍ"
+
+msgid "Internal precision"
+msgstr "ຄວາມແມ່ນຍຳພາຍໃນ"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "ຄວາມແມ່ນຍຳພາຍໃນທີ່ໃຊ້ກັບຫ້ອງສະໝຸດ MPFR"
+
+msgid "Window maximized"
+msgstr "ຂະຫຍາຍໜ້າຕ່າງໃຫຍ່ສຸດ"
+
+msgid "Whether the last closed window was maximized."
+msgstr "ສະແດງວ່າໜ້າຕ່າງທີ່ປິດລ່າສຸດໄດ້ຖືກຂະຫຍາຍໃຫຍ່ສຸດຫຼືບໍ່."
+
+msgid "Window size"
+msgstr "ຂະໜາດໜ້າຕ່າງ"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "ຂະໜາດໜ້າຕ່າງ (ຄວາມກວ້າງ ແລະ ຄວາມສູງ) ຂອງໜ້າຕ່າງທີ່ປິດລ່າສຸດ."

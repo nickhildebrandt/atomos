@@ -1,0 +1,79 @@
+# Rows carried over from the GCalc tests of GNOME Calculator 51.1 (tests/gcalc-solving-basic.vala and
+# tests/gcalc-parsing.vala, the porting specification 11.6): values the main engine must give too,
+# written fixed with nine trailing digits in decimal and degrees. Rows of one script share their variables.
+# file	line	script	expression	expected	error
+gcalc-solving-basic.vala	26	-	3+(−i)	3−i	
+gcalc-solving-basic.vala	69	-	−(10+15i)	−10−15i	
+gcalc-solving-basic.vala	86	-	1	1	
+gcalc-solving-basic.vala	112	-	1+3i	1+3i	
+gcalc-solving-basic.vala	154	-	1−3i	1−3i	
+gcalc-solving-basic.vala	196	-	−1+3i	−1+3i	
+gcalc-solving-basic.vala	238	-	−1−3i	−1−3i	
+gcalc-solving-basic.vala	280	-	(1)	1	
+gcalc-solving-basic.vala	305	-	3*5	15	
+gcalc-solving-basic.vala	330	-	15/3-		INVALID
+gcalc-solving-basic.vala	355	-	1+1-9+8-3	−2	
+gcalc-solving-basic.vala	401	-	15/3+18/6-27/9+4*2-3*2	7	
+gcalc-solving-basic.vala	446	-	(((1)))	1	
+gcalc-solving-basic.vala	465	-	(((1)))*((((5))))	5	
+gcalc-solving-basic.vala	484	-	(((1)))+((((5))))	6	
+gcalc-solving-basic.vala	503	-	(1+2)	3	
+gcalc-solving-basic.vala	526	-	(2*8-10/5)	14	
+gcalc-solving-basic.vala	549	-	(2)+(3)	5	
+gcalc-solving-basic.vala	568	-	5*(3+2)	25	
+gcalc-solving-basic.vala	587	-	5*(3+2)+1	26	
+gcalc-solving-basic.vala	606	-	(3+2)*5	25	
+gcalc-solving-basic.vala	625	-	(3+2)*5+1-3*(8-2)*7-(3)	−103	
+gcalc-solving-basic.vala	644	-	sqrt(9)	3	
+gcalc-solving-basic.vala	658	-	e^0	1	
+gcalc-solving-basic.vala	672	-	ln 1	0	
+gcalc-solving-basic.vala	686	-	sin(0)	0	
+gcalc-solving-basic.vala	700	-	cos(0)	1	
+gcalc-solving-basic.vala	714	-	tan(0)	0	
+gcalc-solving-basic.vala	728	-	asin(0)	0	
+gcalc-solving-basic.vala	742	-	acos 1	0	
+gcalc-solving-basic.vala	756	-	atan 0	0	
+gcalc-solving-basic.vala	756	-	tan⁻¹ 0	0	
+gcalc-solving-basic.vala	770	-	sinh(0)	0	
+gcalc-solving-basic.vala	784	-	cosh(0)	1	
+gcalc-solving-basic.vala	798	-	tanh 0	0	
+gcalc-solving-basic.vala	812	-	asinh 0	0	
+gcalc-solving-basic.vala	826	-	acosh 1	0	
+gcalc-solving-basic.vala	840	-	atanh(0)	0	
+gcalc-solving-basic.vala	897	-	cos(0)*3	3	
+gcalc-solving-basic.vala	916	-	3*cos(0)	3	
+gcalc-solving-basic.vala	935	-	3/cos(0)	3	
+gcalc-solving-basic.vala	954	-	cos(0)/1	1	
+gcalc-solving-basic.vala	973	-	cos(0)+4	5	
+gcalc-solving-basic.vala	992	-	4+cos(0)	5	
+gcalc-solving-basic.vala	1011	-	cos(0)+sin(0)	1	
+gcalc-solving-basic.vala	1030	-	1+cos(0)	2	
+gcalc-solving-basic.vala	1049	-	4-cos(0)	3	
+gcalc-solving-basic.vala	1068	-	2*cos(0)-9/cos(0)	−7	
+gcalc-solving-basic.vala	1088	-	(cos(0))	1	
+gcalc-solving-basic.vala	1108	-	5*6+tan(0)+tan(0)/2*8+2*cos(0)-9/cos(0)+(1/(cos(0)+cos(0)))	23.5	
+gcalc-solving-basic.vala	1108	-	5*6+tan(0)+tan(0)/2*8+2*cos(0)-9/cos(0)+(1/(cos(0)+cos(0))		INVALID
+gcalc-solving-basic.vala	1128	-	3^3	27	
+gcalc-solving-basic.vala	1148	-	2^(3+5)	256	
+gcalc-solving-basic.vala	1168	-	2^(3+5*cos(0))	256	
+gcalc-solving-basic.vala	1188	-	2^(3+5*cos(0))+5*3-3^(sin(0)+5/cos(0))	28	
+gcalc-solving-basic.vala	1208	-	x=3	3	
+gcalc-solving-basic.vala	1234	-	x=3*4/cos(0)+(4+5)/(1+sin(0))*4	48	
+gcalc-solving-basic.vala	1283	variable	x=3	3	
+gcalc-solving-basic.vala	1283	variable	x	3	
+gcalc-solving-basic.vala	1355	polynomial	x=3	3	
+gcalc-solving-basic.vala	1355	polynomial	y=x	3	
+gcalc-solving-basic.vala	1355	polynomial	z=y+x	6	
+gcalc-solving-basic.vala	1406	complex1	x=3	3	
+gcalc-solving-basic.vala	1406	complex1	y=x	3	
+gcalc-solving-basic.vala	1406	complex1	z=y+x*3+9/y*2*x	30	
+gcalc-solving-basic.vala	1508	complex	x=3	3	
+gcalc-solving-basic.vala	1508	complex	y=x	3	
+gcalc-solving-basic.vala	1508	complex	z=y+x*3+9/y*2*x-((x-2*y)/(x+2-y))	31.5	
+gcalc-solving-basic.vala	1508	complex	x+2*y-z/(z+2*y)	8.16	
+gcalc-parsing.vala	70	-	=		INVALID
+gcalc-parsing.vala	463	-	id*3		UNKNOWN_VARIABLE
+gcalc-parsing.vala	572	-	(		INVALID
+gcalc-parsing.vala	572	-	1)		INVALID
+gcalc-parsing.vala	572	-	(1))		INVALID
+gcalc-parsing.vala	572	-	(((1))))		INVALID

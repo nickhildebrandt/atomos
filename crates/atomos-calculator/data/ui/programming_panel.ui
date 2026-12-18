@@ -1,0 +1,2717 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Calculator 51.1's src/ui/buttons-programming.blp. -->
+<interface domain="atomos-calculator">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosCalculatorProgrammingPanel" parent="AdwBreakpointBin">
+    <property name="width-request">360</property>
+    <property name="height-request">260</property>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 699px</condition>
+        <setter object="multi_layout_view" property="layout-name">carousel</setter>
+        <signal name="apply" handler="set_bit_panel_narrow" swapped="true"/>
+        <signal name="unapply" handler="set_bit_panel_wide" swapped="true"/>
+      </object>
+    </child>
+    <property name="child">
+      <object class="AdwMultiLayoutView" id="multi_layout_view">
+        <child>
+          <object class="AdwLayout">
+            <property name="name">box</property>
+            <property name="content">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <child>
+                  <object class="AdwLayoutSlot">
+                    <property name="id">bit_panel</property>
+                    <style>
+                      <class name="bit-panel"/>
+                      <class name="card"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="math_box">
+                    <style>
+                      <class name="math-buttons"/>
+                    </style>
+                    <child>
+                      <object class="AdwLayoutSlot">
+                        <property name="id">advanced</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwLayoutSlot">
+                        <property name="id">basic</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwLayout">
+            <property name="name">carousel</property>
+            <property name="content">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <child>
+                  <object class="AdwCarousel" id="carousel">
+                    <style>
+                      <class name="math-buttons"/>
+                    </style>
+                    <child>
+                      <object class="AdwLayoutSlot">
+                        <property name="id">advanced</property>
+                        <property name="hexpand">true</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwLayoutSlot">
+                        <property name="id">basic</property>
+                        <property name="hexpand">true</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwLayoutSlot">
+                        <property name="id">bit_panel</property>
+                        <property name="hexpand">true</property>
+                        <style>
+                          <class name="bit-panel"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwCarouselIndicatorDots" id="carousel_dots">
+                    <property name="carousel">carousel</property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child type="bit_panel">
+          <object class="GtkGrid" id="bit_panel">
+            <child>
+              <object class="GtkButton" id="toggle_bit_0_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">0</property>
+                <property name="tooltip-text">63</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_1_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">1</property>
+                <property name="tooltip-text">62</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_2_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">2</property>
+                <property name="tooltip-text">61</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_3_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">3</property>
+                <property name="tooltip-text">60</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">5</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_4_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">4</property>
+                <property name="tooltip-text">59</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">6</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_5_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">5</property>
+                <property name="tooltip-text">58</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">7</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_6_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">6</property>
+                <property name="tooltip-text">57</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">8</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_7_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">7</property>
+                <property name="tooltip-text">56</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">9</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_8_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">8</property>
+                <property name="tooltip-text">55</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">10</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_9_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">9</property>
+                <property name="tooltip-text">54</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">11</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_10_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">10</property>
+                <property name="tooltip-text">53</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">12</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_11_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">11</property>
+                <property name="tooltip-text">52</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">13</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_12_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">12</property>
+                <property name="tooltip-text">51</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">14</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_13_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">13</property>
+                <property name="tooltip-text">50</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">15</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_14_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">14</property>
+                <property name="tooltip-text">49</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">16</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_15_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">15</property>
+                <property name="tooltip-text">48</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">17</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_16_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">16</property>
+                <property name="tooltip-text">47</property>
+                <property name="hexpand">true</property>
+                <property name="vexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_17_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">17</property>
+                <property name="tooltip-text">46</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_18_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">18</property>
+                <property name="tooltip-text">45</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_19_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">19</property>
+                <property name="tooltip-text">44</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">5</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_20_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">20</property>
+                <property name="tooltip-text">43</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">6</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_21_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">21</property>
+                <property name="tooltip-text">42</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">7</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_22_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">22</property>
+                <property name="tooltip-text">41</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">8</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_23_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">23</property>
+                <property name="tooltip-text">40</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">9</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_24_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">24</property>
+                <property name="tooltip-text">39</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">10</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_25_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">25</property>
+                <property name="tooltip-text">38</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">11</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_26_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">26</property>
+                <property name="tooltip-text">37</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">12</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_27_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">27</property>
+                <property name="tooltip-text">36</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">13</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_28_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">28</property>
+                <property name="tooltip-text">35</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">14</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_29_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">29</property>
+                <property name="tooltip-text">34</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">15</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_30_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">30</property>
+                <property name="tooltip-text">33</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">16</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_31_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">31</property>
+                <property name="tooltip-text">32</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">17</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="bit_marker_label_63">
+                <property name="label">63</property>
+                <property name="xalign">0.25</property>
+                <style>
+                  <class name="dimmed"/>
+                  <class name="bit-marker-label"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">1</property>
+                  <property name="column-span">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="bit_marker_label_48">
+                <property name="label">48</property>
+                <property name="xalign">0.75</property>
+                <style>
+                  <class name="dimmed"/>
+                  <class name="bit-marker-label"/>
+                </style>
+                <layout>
+                  <property name="column">16</property>
+                  <property name="row">1</property>
+                  <property name="column-span">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="bit_marker_label_47">
+                <property name="label">47</property>
+                <property name="xalign">0.25</property>
+                <style>
+                  <class name="dimmed"/>
+                  <class name="bit-marker-label"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">3</property>
+                  <property name="column-span">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="bit_marker_label_32">
+                <property name="label">32</property>
+                <property name="xalign">0.75</property>
+                <style>
+                  <class name="dimmed"/>
+                  <class name="bit-marker-label"/>
+                </style>
+                <layout>
+                  <property name="column">16</property>
+                  <property name="row">3</property>
+                  <property name="column-span">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="bit_marker_label_31">
+                <property name="label">31</property>
+                <property name="xalign">0.25</property>
+                <style>
+                  <class name="dimmed"/>
+                  <class name="bit-marker-label"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">5</property>
+                  <property name="column-span">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="bit_marker_label_16">
+                <property name="label">16</property>
+                <property name="xalign">0.75</property>
+                <style>
+                  <class name="dimmed"/>
+                  <class name="bit-marker-label"/>
+                </style>
+                <layout>
+                  <property name="column">16</property>
+                  <property name="row">5</property>
+                  <property name="column-span">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="bit_marker_label_15">
+                <property name="label">15</property>
+                <property name="xalign">0.25</property>
+                <style>
+                  <class name="dimmed"/>
+                  <class name="bit-marker-label"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">7</property>
+                  <property name="column-span">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="bit_marker_label_0">
+                <property name="label">&#x200E;&#x2007;0</property>
+                <property name="xalign">0.75</property>
+                <style>
+                  <class name="dimmed"/>
+                  <class name="bit-marker-label"/>
+                </style>
+                <layout>
+                  <property name="column">16</property>
+                  <property name="row">7</property>
+                  <property name="column-span">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_32_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">32</property>
+                <property name="tooltip-text">31</property>
+                <property name="vexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_33_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">33</property>
+                <property name="tooltip-text">30</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_34_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">34</property>
+                <property name="tooltip-text">29</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_35_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">35</property>
+                <property name="tooltip-text">28</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">5</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_36_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">36</property>
+                <property name="tooltip-text">27</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">6</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_37_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">37</property>
+                <property name="tooltip-text">26</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">7</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_38_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">38</property>
+                <property name="tooltip-text">25</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">8</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_39_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">39</property>
+                <property name="tooltip-text">24</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">9</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_40_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">40</property>
+                <property name="tooltip-text">23</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">10</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_41_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">41</property>
+                <property name="tooltip-text">22</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">11</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_42_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">42</property>
+                <property name="tooltip-text">21</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">12</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_43_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">43</property>
+                <property name="tooltip-text">20</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">13</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_44_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">44</property>
+                <property name="tooltip-text">19</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">14</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_45_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">45</property>
+                <property name="tooltip-text">18</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">15</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_46_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">46</property>
+                <property name="tooltip-text">17</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">16</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_47_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">47</property>
+                <property name="tooltip-text">16</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">17</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_48_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">48</property>
+                <property name="tooltip-text">15</property>
+                <property name="vexpand">true</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_49_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">49</property>
+                <property name="tooltip-text">14</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_50_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">50</property>
+                <property name="tooltip-text">13</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_51_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">51</property>
+                <property name="tooltip-text">12</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">5</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_52_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">52</property>
+                <property name="tooltip-text">11</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">6</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_53_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">53</property>
+                <property name="tooltip-text">10</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">7</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_54_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">54</property>
+                <property name="tooltip-text">9</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">8</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_55_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">55</property>
+                <property name="tooltip-text">8</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">9</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_56_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">56</property>
+                <property name="tooltip-text">7</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">10</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_57_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">57</property>
+                <property name="tooltip-text">6</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">11</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_58_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">58</property>
+                <property name="tooltip-text">5</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">12</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_59_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">59</property>
+                <property name="tooltip-text">4</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="bit-toggle-separator"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">13</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_60_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">60</property>
+                <property name="tooltip-text">3</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">14</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_61_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">61</property>
+                <property name="tooltip-text">2</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">15</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_62_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">62</property>
+                <property name="tooltip-text">1</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">16</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="toggle_bit_63_button">
+                <property name="accessible-role">toggle-button</property>
+                <property name="label">0</property>
+                <property name="action-name">cal.toggle-bit</property>
+                <property name="action-target">63</property>
+                <property name="tooltip-text">0</property>
+                <style>
+                  <class name="bit-toggle-button"/>
+                  <class name="flat"/>
+                </style>
+                <layout>
+                  <property name="column">17</property>
+                  <property name="row">6</property>
+                </layout>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child type="basic">
+          <object class="GtkGrid" id="basic">
+            <property name="hexpand">true</property>
+            <property name="row-homogeneous">true</property>
+            <property name="column-homogeneous">true</property>
+            <style>
+              <class name="buttons"/>
+            </style>
+            <child>
+              <object class="GtkButton" id="calc_clear_button">
+                <property name="label">C</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Clear Display [Escape]</property>
+                <property name="action-name">cal.clear</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="shortcuts dialog">Clear Display</property>
+                </accessibility>
+                <style>
+                  <class name="clear-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="calc_superscript_button">
+                <property name="label">↑n</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Superscript Mode [Ctrl]</property>
+                <property name="action-name">cal.set-number-mode</property>
+                <property name="action-target">'superscript'</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="shortcuts dialog">Enter Superscript Numbers</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkToggleButton" id="calc_subscript_button">
+                <property name="label">↓n</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Subscript Mode [Alt]</property>
+                <property name="action-name">cal.set-number-mode</property>
+                <property name="action-target">'subscript'</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="shortcuts dialog">Enter Subscript Numbers</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkGrid" id="hex_buttons">
+                <property name="row-homogeneous">true</property>
+                <property name="column-homogeneous">true</property>
+                <child>
+                  <object class="GtkButton" id="calc_11_button">
+                    <property name="label">B</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">11</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">0</property>
+                      <property name="row">0</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_12_button">
+                    <property name="label">C</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">12</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">1</property>
+                      <property name="row">0</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_13_button">
+                    <property name="label">D</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">13</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">2</property>
+                      <property name="row">0</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_14_button">
+                    <property name="label">E</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">14</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">3</property>
+                      <property name="row">0</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_15_button">
+                    <property name="label">F</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">15</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">4</property>
+                      <property name="row">0</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_6_button">
+                    <property name="label">6</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">6</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">0</property>
+                      <property name="row">1</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_7_button">
+                    <property name="label">7</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">7</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">1</property>
+                      <property name="row">1</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_8_button">
+                    <property name="label">8</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">8</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">2</property>
+                      <property name="row">1</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_9_button">
+                    <property name="label">9</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">9</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">3</property>
+                      <property name="row">1</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_10_button">
+                    <property name="label">A</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">10</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">4</property>
+                      <property name="row">1</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_1_button">
+                    <property name="label">1</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">1</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">0</property>
+                      <property name="row">2</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_2_button">
+                    <property name="label">2</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">2</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">1</property>
+                      <property name="row">2</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_3_button">
+                    <property name="label">3</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">3</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">2</property>
+                      <property name="row">2</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_4_button">
+                    <property name="label">4</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">4</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">3</property>
+                      <property name="row">2</property>
+                    </layout>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="calc_5_button">
+                    <property name="label">5</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">cal.insert-digit</property>
+                    <property name="action-target">5</property>
+                    <style>
+                      <class name="number-button"/>
+                    </style>
+                    <layout>
+                      <property name="column">4</property>
+                      <property name="row">2</property>
+                    </layout>
+                  </object>
+                </child>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">1</property>
+                  <property name="column-span">3</property>
+                  <property name="row-span">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_0_button">
+                <property name="label">0</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">0</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_numeric_point_button">
+                <property name="label">.</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-numeric-point</property>
+                <style>
+                  <class name="numeric-point-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuButton" id="calc_memory_button">
+                <property name="label" translatable="yes">x</property>
+                <property name="focus-on-click">false</property>
+                <property name="can-shrink">true</property>
+                <property name="tooltip-text" translatable="yes">Variables and Constants</property>
+                <property name="direction">up</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Variables and Constants</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuButton" id="calc_function_button">
+                <property name="label">f(x)</property>
+                <property name="focus-on-click">false</property>
+                <property name="can-shrink">true</property>
+                <property name="tooltip-text" translatable="yes">Additional Functions</property>
+                <property name="direction">up</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Additional Functions</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_divide_button">
+                <property name="label">÷</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Divide [/]</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'÷'</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="shortcuts dialog">Divide (÷)</property>
+                </accessibility>
+                <style>
+                  <class name="operator-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_multiply_button">
+                <property name="label">×</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Multiply [*]</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'×'</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="shortcuts dialog">Multiply (×)</property>
+                </accessibility>
+                <style>
+                  <class name="operator-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_subtract_button">
+                <property name="label">−</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Subtract [-]</property>
+                <property name="action-name">cal.subtract</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Subtract</property>
+                </accessibility>
+                <style>
+                  <class name="operator-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_add_button">
+                <property name="label">+</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Add [+]</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'+'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Add</property>
+                </accessibility>
+                <style>
+                  <class name="operator-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_modulus_divide_button">
+                <property name="label">mod</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Modulus Divide</property>
+                <property name="action-name">cal.insert-alpha</property>
+                <property name="action-target">'mod'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Modulus Divide</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_percentage_button">
+                <property name="label">%</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Percentage [%]</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'%'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Percentage</property>
+                </accessibility>
+                <style>
+                  <class name="procent-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_group_button">
+                <property name="label">&#x200E;( )</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Group [()]</property>
+                <property name="action-name">cal.insert-brackets</property>
+                <property name="action-target">('(',')')</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Group</property>
+                </accessibility>
+                <style>
+                  <class name="parenthesis-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_result_button">
+                <property name="label" translatable="yes">=</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Calculate Result</property>
+                <property name="action-name">cal.solve</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Calculate Result</property>
+                </accessibility>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">3</property>
+                  <property name="row-span">2</property>
+                </layout>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child type="advanced">
+          <object class="GtkGrid" id="advanced">
+            <property name="hexpand">true</property>
+            <property name="row-homogeneous">true</property>
+            <property name="column-homogeneous">true</property>
+            <style>
+              <class name="buttons"/>
+            </style>
+            <child>
+              <object class="GtkToggleButton" id="calc_inverse_modifier_button">
+                <property name="label">&#x200E;⇧⁻¹</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Inverse Modifier [Shift]</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Inverse Modifier</property>
+                </accessibility>
+                <style>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_and_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">∧</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Bitwise AND</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'∧'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Bitwise AND</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_nand_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">⊼</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Bitwise NAND</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'⊼'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Bitwise NAND</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_or_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">∨</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Bitwise OR</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'∨'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Bitwise OR</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_nor_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">⊽</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Bitwise NOR</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'⊽'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Bitwise NOR</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_not_button">
+                <property name="label">¬</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Bitwise NOT</property>
+                <property name="action-name">cal.insert-symbol-before</property>
+                <property name="action-target">'¬'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Bitwise NOT</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_xor_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">⊻</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Bitwise Exclusive OR</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'⊻'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Bitwise Exclusive OR</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_xnor_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">⊙</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Bitwise Exclusive NOR</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'⊙'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Bitwise Exclusive NOR</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_left_shift_button">
+                <property name="label">&#x200E;≪</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Left Shift [&lt;&lt;]</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'≪'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Left Shift</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_right_shift_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">&#x200E;≫</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Right Shift [&gt;&gt;]</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'≫'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Right Shift</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_unsigned_right_shift_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">&#x200E;⋙</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Unsigned Right Shift [&gt;&gt;&gt;]</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'⋙'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Unsigned Right Shift</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_x_squared_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Square [Ctrl+2]</property>
+                <property name="action-name">cal.square</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="shortcuts dialog">Square (²)</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&lt;i&gt;x&lt;/i&gt;²</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_square_root_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">√</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Square Root [Ctrl+R]</property>
+                <property name="action-name">cal.insert-symbol-before</property>
+                <property name="action-target">'√'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Square Root</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_x_pow_y_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Exponent [^ or **]</property>
+                <property name="action-name">cal.insert-symbol-after</property>
+                <property name="action-target">'^'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Exponent</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&lt;i&gt;x&lt;/i&gt;&lt;sup&gt;&lt;i&gt;y&lt;/i&gt;&lt;/sup&gt;</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_nth_root_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Nth Root</property>
+                <property name="action-name">cal.nth-root</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Nth Root</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&#x200B;&lt;sub&gt;&lt;i&gt;y&lt;/i&gt;&lt;/sub&gt;√</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_logarithm_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Logarithm</property>
+                <property name="action-name">cal.logarithm</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Logarithm</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">log&lt;sub&gt;&lt;i&gt;y&lt;/i&gt;&lt;/sub&gt;</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_exponential_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Exponent [^ or **]</property>
+                <property name="action-name">cal.insert-exponent</property>
+                <property name="action-target">''</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Exponent</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&lt;i&gt;y&lt;/i&gt;&lt;sup&gt;&lt;i&gt;x&lt;/i&gt;&lt;/sup&gt;</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_common_logarithm_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">log</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Common Logarithm</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'log'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Common Logarithm</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_base_10_exponential_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Base-10 Exponential</property>
+                <property name="action-name">cal.insert-exponent</property>
+                <property name="action-target">'10'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Base-10 Exponential</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">10&lt;sup&gt;&lt;i&gt;x&lt;/i&gt;&lt;/sup&gt;</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_binary_logarithm_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">log₂</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Binary Logarithm</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'log₂'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Binary Logarithm</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_base_2_exponential_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Base-2 Exponential</property>
+                <property name="action-name">cal.insert-exponent</property>
+                <property name="action-target">'2'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Base-2 Exponential</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">2&lt;sup&gt;&lt;i&gt;x&lt;/i&gt;&lt;/sup&gt;</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_twos_complement_button">
+                <property name="label">twos</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Two’s Complement</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'twos'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Two’s Complement</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_swap_endianness_button">
+                <property name="label">swap</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Swap Endianness</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'bswap'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Swap Endianness</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_integer_portion_button">
+                <property name="label">int</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Integer Component</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'int'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Integer Component</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_fractional_portion_button">
+                <property name="label">frac</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Fractional Component</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'frac'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Fractional Component</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_ceiling_button">
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Ceiling [Ctrl+[]]</property>
+                <property name="action-name">cal.insert-brackets</property>
+                <property name="action-target">('⌈','⌉')</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Ceiling</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">⌈&lt;i&gt;x&lt;/i&gt;⌉</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_floor_button">
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Floor [Alt+[]]</property>
+                <property name="action-name">cal.insert-brackets</property>
+                <property name="action-target">('⌊','⌋')</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Floor</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">⌊&lt;i&gt;x&lt;/i&gt;⌋</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_abs_button">
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Absolute Value [||]</property>
+                <property name="action-name">cal.insert-brackets</property>
+                <property name="action-target">('|','|')</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Absolute Value</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">|&lt;i&gt;x&lt;/i&gt;|</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_factorial_button">
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Factorial [!]</property>
+                <property name="action-name">cal.insert-symbol-after</property>
+                <property name="action-target">'!'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Factorial</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&lt;i&gt;x&lt;/i&gt;!</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuButton" id="calc_base_button">
+                <property name="focus-on-click">false</property>
+                <property name="can-shrink">true</property>
+                <property name="tooltip-text" translatable="yes">Change Base</property>
+                <property name="direction">up</property>
+                <property name="menu-model">base_menu</property>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">4</property>
+                  <property name="column-span">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuButton" id="calc_word_size_button">
+                <property name="focus-on-click">false</property>
+                <property name="label">64-bit</property>
+                <property name="can-shrink">true</property>
+                <property name="tooltip-text" translatable="yes">Change Word Size</property>
+                <property name="direction">up</property>
+                <property name="menu-model">word_size_menu</property>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">4</property>
+                  <property name="column-span">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_character_button">
+                <property name="label">&#xE1;</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes" comments="Translators: Title of insert character code dialog">Insert Character Code</property>
+                <property name="action-name">cal.insert-character</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Insert Character Code</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+  <object class="AdwDialog" id="character_code_dialog">
+    <property name="title" translatable="yes">Insert Character Code</property>
+    <property name="default-widget">insert_button</property>
+    <property name="content-width">260</property>
+    <style>
+      <class name="action-dialog"/>
+    </style>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <child>
+          <object class="AdwPreferencesPage">
+            <property name="vexpand">true</property>
+            <property name="margin-start">12</property>
+            <property name="margin-end">12</property>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label" bind-source="character_code_dialog" bind-property="title" bind-flags="sync-create"/>
+                    <property name="margin-start">12</property>
+                    <property name="margin-end">12</property>
+                    <style>
+                      <class name="title-1"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <child>
+                  <object class="AdwEntryRow" id="character_entry">
+                    <property name="title" translatable="yes" comments="Translators: Insert character code dialog: Label before character entry">Character</property>
+                    <property name="max-length">1</property>
+                    <property name="activates-default">true</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwComboRow" id="convert_to_combo">
+                    <property name="title" translatable="yes">Convert to</property>
+                    <property name="model">
+                      <object class="GtkStringList">
+                        <items>
+                          <item translatable="yes">Unicode Code Point</item>
+                          <item translatable="yes">UTF-8 Encoding</item>
+                          <item translatable="yes">UTF-16 Encoding</item>
+                        </items>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">12</property>
+            <property name="margin-bottom">24</property>
+            <property name="margin-start">24</property>
+            <property name="margin-end">24</property>
+            <property name="homogeneous">true</property>
+            <child>
+              <object class="GtkButton" id="character_cancel_button">
+                <property name="action-name">character.close</property>
+                <property name="label" translatable="yes">_Cancel</property>
+                <property name="use-underline">true</property>
+                <style>
+                  <class name="action-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="insert_button">
+                <property name="label" translatable="yes" comments="Translators: Insert character code dialog: Button to insert selected character">_Insert</property>
+                <property name="use-underline">true</property>
+                <property name="action-name">character.insert</property>
+                <style>
+                  <class name="action-button"/>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </object>
+  <menu id="base_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Binary</attribute>
+        <attribute name="action">cal.set-base</attribute>
+        <attribute name="target">2</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Octal</attribute>
+        <attribute name="action">cal.set-base</attribute>
+        <attribute name="target">8</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Decimal</attribute>
+        <attribute name="action">cal.set-base</attribute>
+        <attribute name="target">10</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Hexadecimal</attribute>
+        <attribute name="action">cal.set-base</attribute>
+        <attribute name="target">16</attribute>
+      </item>
+    </section>
+  </menu>
+  <menu id="word_size_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">8-bit</attribute>
+        <attribute name="action">cal.set-word-size</attribute>
+        <attribute name="target">8</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">16-bit</attribute>
+        <attribute name="action">cal.set-word-size</attribute>
+        <attribute name="target">16</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">32-bit</attribute>
+        <attribute name="action">cal.set-word-size</attribute>
+        <attribute name="target">32</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">64-bit</attribute>
+        <attribute name="action">cal.set-word-size</attribute>
+        <attribute name="target">64</attribute>
+      </item>
+    </section>
+  </menu>
+  <object class="GtkSizeGroup">
+    <property name="mode">both</property>
+    <widgets>
+      <widget name="basic"/>
+      <widget name="advanced"/>
+    </widgets>
+  </object>
+</interface>

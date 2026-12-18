@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The keys of the basic mode -- digits, the four operations, the
+//! variables and the functions -- which the advanced and the financial
+//! panels show too (GNOME Calculator 51.1's grid `basic`, written out
+//! three times in `buttons-basic.blp`, `buttons-advanced.blp` and
+//! `buttons-financial.blp`; here once, in `data/ui/keypad.ui`).
+
+mod imp;
+
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+use crate::equation::Equation;
+use crate::function_popover::FunctionPopover;
+use crate::variable_popover::VariablePopover;
+
+glib::wrapper! {
+    /// The keys of the basic mode.
+    pub struct Keypad(ObjectSubclass<imp::Keypad>)
+        @extends gtk::Grid, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
+}
+
+impl Default for Keypad {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
+impl Keypad {
+    /// Connects the keypad to the equation it edits.
+    pub fn attach(&self, equation: &Equation) {
+        let imp = self.imp();
+        equip(equation, &imp.numeric_point, &imp.memory, &imp.function);
+        self.set_direction(gtk::TextDirection::Ltr);
+    }
+}
+
+/// Labels a radix key with the language's radix, and gives the variables and
+/// functions keys their popovers, as each upstream panel did.
+pub fn equip(
+    equation: &Equation,
+    point: &gtk::Button,
+    memory: &gtk::MenuButton,
+    function: &gtk::MenuButton,
+) {
+    point.set_label(&equation.radix());
+    memory.set_popover(Some(&VariablePopover::new(equation)));
+    function.set_popover(Some(&FunctionPopover::new(equation)));
+}

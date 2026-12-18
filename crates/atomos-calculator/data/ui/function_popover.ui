@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Calculator 51.1's src/ui/math-function-popover.blp. -->
+<interface domain="atomos-calculator">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosCalculatorFunctionPopover" parent="GtkPopover">
+    <style>
+      <class name="math-popover"/>
+    </style>
+    <child>
+      <object class="GtkStack" id="stack">
+        <property name="transition-type">slide-left-right</property>
+        <property name="interpolate-size">true</property>
+        <property name="vhomogeneous">false</property>
+        <child>
+          <object class="GtkBox" id="content">
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkScrolledWindow" id="function_list_scrolled">
+                <property name="propagate-natural-height">true</property>
+                <property name="max-content-height">250</property>
+                <property name="width-request">250</property>
+                <property name="hscrollbar-policy">never</property>
+                <style>
+                  <class name="undershoot-bottom"/>
+                </style>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <child>
+                      <object class="GtkListBox" id="built_in_list">
+                        <property name="selection-mode">none</property>
+                        <signal name="row-activated" handler="open_submenu_cb" swapped="true"/>
+                        <style>
+                          <class name="category-list"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkSeparator" id="separator"></object>
+                    </child>
+                    <child>
+                      <object class="GtkListBox" id="custom_list">
+                        <property name="selection-mode">none</property>
+                        <signal name="row-activated" handler="insert_function_cb" swapped="true"/>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="name_entry">
+                <property name="placeholder-text" translatable="yes">Function name</property>
+                <property name="input-hints">no-emoji</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Function name</property>
+                  <relation name="error-message">error_label</relation>
+                </accessibility>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="add_function_box">
+                <child>
+                  <object class="GtkSpinButton" id="add_arguments_button">
+                    <property name="hexpand">true</property>
+                    <property name="numeric">true</property>
+                    <property name="tooltip-text" translatable="yes">Select no. of arguments</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="add_button">
+                    <property name="action-name">popover.add</property>
+                    <property name="tooltip-text" translatable="yes">Add function</property>
+                    <property name="icon-name">list-add-symbolic</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Add function</property>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkRevealer" id="error_revealer">
+                <child>
+                  <object class="GtkLabel" id="error_label">
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                    <property name="wrap-mode">word</property>
+                    <property name="max-width-chars">0</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+  <object class="GListStore" id="functions">
+    <property name="item-type">AtomosCalculatorNameItem</property>
+  </object>
+</interface>

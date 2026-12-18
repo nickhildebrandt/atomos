@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The MO file of a catalogue, written as GNU gettext's `msgfmt` writes it
+//! (`write-mo.c`): the same messages, in the same order, with the same hash
+//! table, so that the C library finds in it what it finds in `msgfmt`'s --
+//! which the oracle test holds byte for byte. And its PO file, which the
+//! reader reads back.
+
+use std::fmt::Write as _;
+
+use crate::{Catalogue, Message};
+
+/// The magic number an MO file begins with, in the byte order it is
+/// written in (little-endian: atomos is built for x86-64 alone, §5).
+const MAGIC: u32 = 0x9504_12de;
+
+/// The size of the header: magic, revision, the number of strings, the
+/// offsets of the two tables, the hash table's size and its offset.
+const HEADER: u32 = 7 * 4;
+
+/// What `msgfmt` writes into an MO file: the header entry, fuzzy or not,
+/// and every other message that is not fuzzy and whose first form is
+/// translated (`msgfmt.c`: "ignore fuzziness of the header entry").
+fn written(message: &Message) -> bool {
+    let header = message.identifier.is_empty() && message.context.is_none();
+    (header || !message.fuzzy)
+        && message
+            .translations
+            .first()
+            .is_some_and(|form| !form.is_empty())
+}
+
+/// The PO file of `catalogue`.
+pub(crate) fn po(catalogue: &Catalogue) -> Vec<u8> {
+    let mut written = String::new();
+    for (index, message) in catalogue.messages.iter().enumerate() {
+        if index > 0 {
+            written.push('\n');
+        }
+        for note in &message.notes {
+            let _ = writeln!(written, "#. {note}");
+        }
+        if message.fuzzy {
+            written.push_str("#, fuzzy\n");
+        }
+        if let Some(context) = &message.context {
+            field(&mut written, "msgctxt", context);
+        }
+        field(&mut written, "msgid", &message.identifier);
+        if let Some(plural) = &message.plural {
+            field(&mut written, "msgid_plural", plural);
+            for (form, translation) in message.translations.iter().enumerate() {
+                field(&mut written, &format!("msgstr[{form}]"), translation);
+            }
+        } else {
+            let translation = message.translations.first().map_or("", String::as_str);
+            field(&mut written, "msgstr", translation);
+        }
+    }
+    written.into_bytes()
+}
+
+/// One field of a PO entry: its keyword and its string, quoted -- on the
+/// keyword's line, or, where the string has a line before its last, an
+/// empty string there and each line on a line of its own.
+fn field(written: &mut String, keyword: &str, text: &str) {
+    written.push_str(keyword);
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    if lines.len() > 1 {
+        written.push_str(" \"\"\n");
+        for line in lines {
+            let _ = writeln!(written, "\"{}\"", escaped(line));
+        }
+    } else {
+        let _ = writeln!(written, " \"{}\"", escaped(text));
+    }
+}
+
+/// A string escaped as GNU gettext's lexer reads it back: the quote, the
+/// backslash and every control character.
+fn escaped(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '"' => escaped.push_str("\\\""),
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\t' => escaped.push_str("\\t"),
+            '\r' => escaped.push_str("\\r"),
+            control if control.is_ascii_control() => {
+                let _ = write!(escaped, "\\{:03o}", u32::from(control));
+            }
+            other => escaped.push(other),
+        }
+    }
+    escaped
+}
+
+/// The MO file of `catalogue`.
+pub(crate) fn mo(catalogue: &Catalogue) -> Vec<u8> {
+    let mut entries: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> = catalogue
+        .messages
+        .iter()
+        .filter(|message| written(message))
+        .map(|message| {
+            let key = message.key().into_bytes();
+            let mut original = key.clone();
+            if let Some(plural) = &message.plural {
+                original.push(0);
+                original.extend_from_slice(plural.as_bytes());
+            }
+            let translation = message.translations.join("\0").into_bytes();
+            (key, original, translation)
+        })
+        .collect();
+    entries.sort_by(|left, right| left.0.cmp(&right.0));
+    let count = u32::try_from(entries.len()).unwrap_or(u32::MAX);
+    let table_size = hash_table_size(count);
+    let originals_at = HEADER;
+    let translations_at = originals_at + count * 8;
+    let hash_at = translations_at + count * 8;
+    let mut strings_at = hash_at + table_size * 4;
+
+    let mut file = Vec::new();
+    for word in [
+        MAGIC,
+        0,
+        count,
+        originals_at,
+        translations_at,
+        table_size,
+        hash_at,
+    ] {
+        file.extend_from_slice(&word.to_le_bytes());
+    }
+    for column in [1, 2] {
+        for entry in &entries {
+            let string = if column == 1 { &entry.1 } else { &entry.2 };
+            let length = u32::try_from(string.len()).unwrap_or(u32::MAX);
+            file.extend_from_slice(&length.to_le_bytes());
+            file.extend_from_slice(&strings_at.to_le_bytes());
+            strings_at = strings_at.saturating_add(length).saturating_add(1);
+        }
+    }
+    let mut table = vec![0_u32; usize::try_from(table_size).unwrap_or(0)];
+    for (number, entry) in (1_u32..).zip(&entries) {
+        let hash = hash(&entry.0);
+        let mut slot = hash % table_size;
+        if table[slot as usize] != 0 {
+            let step = 1 + hash % (table_size - 2);
+            while table[slot as usize] != 0 {
+                slot = if slot >= table_size - step {
+                    slot - (table_size - step)
+                } else {
+                    slot + step
+                };
+            }
+        }
+        table[slot as usize] = number;
+    }
+    for slot in table {
+        file.extend_from_slice(&slot.to_le_bytes());
+    }
+    for column in [1, 2] {
+        for entry in &entries {
+            file.extend_from_slice(if column == 1 { &entry.1 } else { &entry.2 });
+            file.push(0);
+        }
+    }
+    file
+}
+
+/// The size of the hash table `msgfmt` gives `count` strings: the next
+/// prime from four thirds of it, at least three.
+fn hash_table_size(count: u32) -> u32 {
+    next_prime(count.saturating_mul(4) / 3).max(3)
+}
+
+/// The smallest odd number from `seed` up that `prime` takes for one, as
+/// GNU gettext's `next_prime` finds it.
+fn next_prime(seed: u32) -> u32 {
+    let mut candidate = seed | 1;
+    while !prime(candidate) {
+        candidate += 2;
+    }
+    candidate
+}
+
+/// Whether an odd `candidate` is prime, by GNU gettext's trial division --
+/// which takes one for a prime, as `msgfmt` does.
+fn prime(candidate: u32) -> bool {
+    let candidate = u64::from(candidate);
+    let mut divisor: u64 = 3;
+    let mut square = divisor * divisor;
+    while square < candidate && candidate % divisor != 0 {
+        divisor += 1;
+        square += 4 * divisor;
+        divisor += 1;
+    }
+    candidate % divisor != 0
+}
+
+/// The hash the C library looks a key up by (`hash-string.c`, `hashpjw`),
+/// computed in a word of 64 bits as on x86-64 and cut to 32, as `msgfmt`
+/// and `dcigettext.c` both cut it.
+fn hash(key: &[u8]) -> u32 {
+    let mut value: u64 = 0;
+    for byte in key {
+        value = (value << 4).wrapping_add(u64::from(*byte));
+        let high = value & (0xf << 28);
+        if high != 0 {
+            value ^= high >> 24;
+            value ^= high;
+        }
+    }
+    let [first, second, third, fourth, ..] = value.to_le_bytes();
+    u32::from_le_bytes([first, second, third, fourth])
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::proptest;
+
+    use super::{escaped, hash, hash_table_size, next_prime, prime};
+    use crate::{Catalogue, Message, read};
+
+    #[test]
+    fn a_catalogue_is_written_as_a_po_file_and_read_back_whole() {
+        let catalogue = Catalogue {
+            messages: vec![
+                Message {
+                    translations: vec![
+                        "Language: de\nPlural-Forms: nplurals=2; plural=(n != 1);\n".to_owned(),
+                    ],
+                    fuzzy: true,
+                    ..Message::default()
+                },
+                Message {
+                    context: Some("verb".to_owned()),
+                    identifier: "Open".to_owned(),
+                    translations: vec!["\u{d6}ffnen".to_owned()],
+                    notes: vec![
+                        "Translators: a menu item".to_owned(),
+                        "and a button".to_owned(),
+                    ],
+                    ..Message::default()
+                },
+                Message {
+                    identifier: "%d file".to_owned(),
+                    plural: Some("%d files".to_owned()),
+                    translations: vec!["%d Datei".to_owned(), "%d Dateien".to_owned()],
+                    ..Message::default()
+                },
+                Message {
+                    identifier: "Say \"\\\t\r\u{7}\"".to_owned(),
+                    translations: vec![String::new()],
+                    ..Message::default()
+                },
+            ],
+        };
+        let written = String::from_utf8(catalogue.po()).unwrap_or_default();
+        assert_eq!(
+            written,
+            "#, fuzzy\nmsgid \"\"\nmsgstr \"\"\n\"Language: de\\n\"\n\"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\n\
+             #. Translators: a menu item\n#. and a button\nmsgctxt \"verb\"\nmsgid \"Open\"\nmsgstr \"\u{d6}ffnen\"\n\n\
+             msgid \"%d file\"\nmsgid_plural \"%d files\"\nmsgstr[0] \"%d Datei\"\nmsgstr[1] \"%d Dateien\"\n\n\
+             msgid \"Say \\\"\\\\\\t\\r\\007\\\"\"\nmsgstr \"\"\n"
+        );
+        assert_eq!(read(written.as_bytes()), Ok(catalogue));
+        assert_eq!(Catalogue::default().po(), b"");
+    }
+
+    proptest! {
+        #[test]
+        fn any_text_is_escaped_so_that_it_reads_back(text in "\\PC{0,40}|[\\x00-\\x7f]{0,40}") {
+            let catalogue = Catalogue {
+                messages: vec![Message {
+                    identifier: format!("x{text}"),
+                    translations: vec![text.clone()],
+                    // A note is a line, read trimmed as every line of the file.
+                    notes: vec![escaped(&text).replace('\n', " ").trim().to_owned()],
+                    ..Message::default()
+                }],
+            };
+            let read = read(&catalogue.po());
+            assert_eq!(read, Ok(catalogue));
+        }
+    }
+
+    #[test]
+    fn primes_are_found_as_gettext_finds_them() {
+        let found: Vec<u32> = (1..40)
+            .step_by(2)
+            .filter(|candidate| prime(*candidate))
+            .collect();
+        // gettext's trial division begins at three, and so takes one for a
+        // prime and three for none: `msgfmt` sizes its tables by it.
+        assert_eq!(found, [1, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]);
+        assert_eq!(next_prime(0), 1);
+        assert_eq!(next_prime(2), 5);
+        assert_eq!(next_prime(8), 11);
+        assert_eq!(next_prime(24), 29);
+        assert_eq!(hash_table_size(0), 3);
+        assert_eq!(hash_table_size(1), 3);
+        assert_eq!(hash_table_size(2), 5);
+        assert_eq!(hash_table_size(6), 11);
+        assert_eq!(hash_table_size(300), 401);
+    }
+
+    #[test]
+    fn the_hash_is_hashpjw_cut_to_a_word() {
+        assert_eq!(hash(b""), 0);
+        assert_eq!(hash(b"a"), 0x61);
+        assert_eq!(hash(b"ab"), 0x672);
+        // From the eighth character on, the high nibble is folded back in.
+        assert_eq!(hash(b"abcdefgh"), 0x089a_baa8);
+        assert_eq!(hash(b"Calculator"), 0x0ac6_1342);
+        assert_eq!(hash("\u{d6}ffnen\u{4}x".as_bytes()), 0x0cd4_7278);
+    }
+}

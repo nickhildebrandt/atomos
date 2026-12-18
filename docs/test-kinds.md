@@ -21,12 +21,17 @@ breakers, its scenario and its fault injections -- are each module's row in
 | --- | --- | --- | --- | --- |
 | atomos-brake | yes | no -- pure over what its executor hands it, held executed by atomos-update's tests of the brake and read from a project by atomos-config's | yes | yes |
 | atomos-cache | yes | yes | yes | yes |
+| atomos-calculator | yes | yes | no -- what a person types is the model's to read, held by the model's property tests | yes |
+| atomos-calculator-model | yes | yes | yes | yes |
+| atomos-desktop-kit | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's | no -- likewise |
+| atomos-desktop-testkit | yes | yes | no -- test machinery, reads what its own runs draw and write | no -- likewise |
 | atomos-cli | yes | yes | no -- its readers are the other crates', held there | no -- its arguments are clap's to read |
 | atomos-config | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
 | atomos-cryptography | yes | yes | yes | yes |
 | atomos-epoch | yes | no -- three functions, held by its unit tests and by the two build scripts that use them | no -- reads files it lists, and hashes them with a published function | no -- reads only the workspace's own source |
+| atomos-gettext | yes | yes | yes | yes |
 | atomos-hardware | yes | no -- three readers and one comparison, held by their unit tests and by the installer's, the updater's and `atomos doctor`'s tests on a machine's kernel files laid out under a root | yes | yes |
 | atomos-https | yes | yes | yes | yes |
 | atomos-qemu | yes | yes | yes | yes |

@@ -1,0 +1,639 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A number written out: lib/serializer.vala, GNOME Calculator's
+//! `Serializer`.
+//!
+//! Four formats: fixed (every integer digit, then up to the trailing
+//! digits of the fraction), scientific and engineering (one, or up to three,
+//! digits before the radix and a power of the base), and automatic, which
+//! is fixed while the integer part is short and the value does not round to
+//! zero, else scientific. A value converted to another base (`x in hex`) is
+//! written fixed, with the base as a subscript; exponents are written in
+//! the base as superscripts, `\u{1d2c}` to `\u{1da0}` for its letters.
+//! Rounding is upstream's: half a unit of the last digit is added to the
+//! magnitude, at the number's precision, and the digits are cut there.
+//!
+//! The integer digits are an exact conversion of the binary value, made at
+//! once, where upstream divided by the base once per digit at the number's
+//! precision (quadratic in the length, and inexact beyond `2^precision`;
+//! the porting specification, 4.2.9). A component of a complex value that
+//! is below its partner by all but the last 64 bits of the precision is a
+//! residue of rounding, and is written as zero (13 #12: `e^(i\u{3c0})` is
+//! `\u{2212}1`).
+
+use std::cmp::Ordering;
+
+use rug::float::Round;
+use rug::ops::Pow;
+use rug::{Float, Integer};
+
+use crate::budget::Budget;
+use crate::error::{Error, Kind};
+use crate::number::Number;
+use crate::text;
+
+/// The bits of the precision a residue of rounding may hold.
+const RESIDUE_GUARD: u32 = 64;
+
+/// The superscript digits of an exponent.
+const SUPERSCRIPT_DIGITS: [char; 16] = [
+    '\u{2070}', '\u{b9}', '\u{b2}', '\u{b3}', '\u{2074}', '\u{2075}', '\u{2076}', '\u{2077}',
+    '\u{2078}', '\u{2079}', '\u{1d2c}', '\u{1d2e}', '\u{1d9c}', '\u{1d30}', '\u{1d31}', '\u{1da0}',
+];
+
+/// The subscript digits of a base.
+const SUBSCRIPT_DIGITS: [char; 10] = [
+    '\u{2080}', '\u{2081}', '\u{2082}', '\u{2083}', '\u{2084}', '\u{2085}', '\u{2086}', '\u{2087}',
+    '\u{2088}', '\u{2089}',
+];
+
+/// The minus sign.
+const MINUS: char = '\u{2212}';
+
+/// The separator of digit groups outside decimal.
+const NARROW_SPACE: char = '\u{202f}';
+
+/// How a number is written (`DisplayFormat`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Format {
+    /// Fixed while the integer part is short, else scientific.
+    #[default]
+    Automatic,
+    /// Every integer digit, and the fraction to the trailing digits.
+    Fixed,
+    /// One digit before the radix, and a power of the base.
+    Scientific,
+    /// One to three digits before the radix, and a power of the base
+    /// that is a multiple of three.
+    Engineering,
+}
+
+/// How numbers are written: the format, the bases and the locale's
+/// separators.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Serialiser {
+    /// The format.
+    pub format: Format,
+    /// The base numbers are written in by default, and exponents are
+    /// powers of.
+    pub base: u32,
+    /// The base this number is written in: the default base, unless the
+    /// expression converted to another.
+    pub representation_base: u32,
+    /// The digits of the fraction at most.
+    pub trailing_digits: usize,
+    /// The integer digits a decimal number is written fixed with at most
+    /// in the automatic format.
+    pub leading_digits: usize,
+    /// Whether the integer digits are grouped.
+    pub show_separators: bool,
+    /// Whether the fraction keeps its trailing zeroes.
+    pub show_zeroes: bool,
+    /// The radix of the locale.
+    pub radix: char,
+    /// The separator of the locale's digit groups, in decimal.
+    pub separator: char,
+    /// The digits of a group, in decimal.
+    pub separator_count: usize,
+    /// Whether the fixed format refuses a value beyond two to the power of
+    /// its precision (`check_fixed_max` with `fixed_max` set).
+    pub limit_fixed: bool,
+}
+
+impl Serialiser {
+    /// A serialiser of a format, a base and trailing digits, with
+    /// upstream's other defaults: twelve leading digits, no grouping, no
+    /// trailing zeroes, the C locale's `.` and space, groups of three, and
+    /// the fixed format bounded.
+    #[must_use]
+    pub fn new(format: Format, base: u32, trailing_digits: usize) -> Self {
+        Self {
+            format,
+            base,
+            representation_base: base,
+            trailing_digits,
+            leading_digits: 12,
+            show_separators: false,
+            show_zeroes: false,
+            radix: '.',
+            separator: ' ',
+            separator_count: 3,
+            limit_fixed: true,
+        }
+    }
+
+    /// The separator of digit groups in the representation base: the
+    /// locale's in decimal, a narrow no-break space in the others.
+    #[must_use]
+    pub fn group_separator(&self) -> char {
+        if self.representation_base == 10 {
+            self.separator
+        } else {
+            NARROW_SPACE
+        }
+    }
+
+    /// The digits of a group in the representation base: the locale's in
+    /// decimal, four in the others.
+    #[must_use]
+    pub fn group_size(&self) -> usize {
+        if self.representation_base == 10 {
+            self.separator_count
+        } else {
+            4
+        }
+    }
+
+    /// Whether a character separates digit groups (`is_thousands_separator`).
+    #[must_use]
+    pub fn is_separator(&self, character: char) -> bool {
+        character == self.separator || character == NARROW_SPACE
+    }
+
+    /// Zero as this serialiser writes it (`zero_string`).
+    #[must_use]
+    pub fn zero(&self) -> String {
+        let zero = Float::new(64);
+        let (rounded, whole) = self.rounded(&zero);
+        self.fixed_text(&zero, &rounded, &whole.to_string(), false)
+    }
+
+    /// Writes a number (`to_string`), in bases brought within 2 to 16.
+    ///
+    /// # Errors
+    ///
+    /// The fixed format is asked of a value beyond its bound, "The result
+    /// is too long to display in fixed format"; a part is an infinity or
+    /// not a number, "Overflow error"; the value has more digits than the
+    /// budget allows, or the budget ran out.
+    pub fn write(&self, number: &Number, budget: &mut Budget) -> Result<String, Error> {
+        if !number.is_finite() {
+            return Ok(non_finite(number));
+        }
+        finite(number.real())?;
+        finite(number.imaginary())?;
+        let within = Self {
+            base: self.base.clamp(2, 16),
+            representation_base: self.representation_base.clamp(2, 16),
+            ..self.clone()
+        };
+        within.write_within(number, budget)
+    }
+
+    /// Writes a finite number, the bases within 2 to 16.
+    fn write_within(&self, number: &Number, budget: &mut Budget) -> Result<String, Error> {
+        let (real, imaginary) = without_residue(number);
+        if self.representation_base != self.base {
+            return self.fixed(&real, &imaginary, budget).map(|(text, _)| text);
+        }
+        match self.format {
+            Format::Automatic => self.automatic(&real, &imaginary, false, budget),
+            Format::Fixed => self.fixed(&real, &imaginary, budget).map(|(text, _)| text),
+            Format::Scientific | Format::Engineering => {
+                let engineering = self.format == Format::Engineering;
+                if self.representation_base == 10 {
+                    self.exponential(&real, &imaginary, engineering, budget)
+                } else {
+                    self.automatic(&real, &imaginary, engineering, budget)
+                }
+            }
+        }
+    }
+
+    /// Writes an angle in degrees as degrees, minutes and seconds
+    /// (`to_dms_string`): a value within a hair of a whole degree or minute
+    /// is that, and sixty seconds carry.
+    ///
+    /// # Errors
+    ///
+    /// The angle is complex, or as [`Serialiser::write`].
+    pub fn write_dms(&self, angle: &Number, budget: &mut Budget) -> Result<String, Error> {
+        let precision = angle.precision();
+        let hair = Number::of_real(hair(angle.absolute().real(), precision));
+        let mut degrees = angle.clone();
+        let rounded = degrees.round()?;
+        if degrees.subtract(&rounded).absolute().compare(&hair) == Ordering::Less {
+            degrees = rounded;
+        }
+        let mut minutes = degrees.fractional_component().multiply_integer(60);
+        let rounded = minutes.round()?;
+        if minutes.subtract(&rounded).absolute().compare(&hair) == Ordering::Less {
+            minutes = rounded;
+        }
+        let mut degrees_text = self.write(&degrees.integer_component(), budget)?;
+        let mut minutes_text = self.write(&minutes.integer_component(), budget)?;
+        let mut seconds_text =
+            self.write(&minutes.fractional_component().multiply_integer(60), budget)?;
+        if seconds_text.starts_with("60") {
+            seconds_text = self.zero();
+            let one = Number::integer(precision, 1);
+            if minutes_text.starts_with("59") {
+                minutes_text = self.zero();
+                degrees_text = self.write(&degrees.integer_component().add(&one), budget)?;
+            } else {
+                minutes_text = self.write(&minutes.integer_component().add(&one), budget)?;
+            }
+        }
+        Ok(format!(
+            "{degrees_text}\u{b0}{minutes_text}\u{2032}{seconds_text}\u{2033}"
+        ))
+    }
+
+    /// The automatic format (`to_automatic_string`): fixed where the
+    /// integer part has few enough digits and the value does not round to
+    /// zero, else exponential.
+    fn automatic(
+        &self,
+        real: &Float,
+        imaginary: &Float,
+        engineering: bool,
+        budget: &mut Budget,
+    ) -> Result<String, Error> {
+        let limit = match self.representation_base {
+            2 => 64,
+            8 => 22,
+            16 => 16,
+            _ => self.leading_digits,
+        };
+        match self.fixed(real, imaginary, budget) {
+            Ok((text, digits)) if digits <= limit && text != self.zero() => Ok(text),
+            _ => self.exponential(real, imaginary, engineering, budget),
+        }
+    }
+
+    /// The fixed format of a value, and the integer digits of its longer
+    /// part (`cast_to_string`).
+    fn fixed(
+        &self,
+        real: &Float,
+        imaginary: &Float,
+        budget: &mut Budget,
+    ) -> Result<(String, usize), Error> {
+        let (mut text, mut digits) = self.fixed_real(real, false, budget)?;
+        if imaginary.is_zero() {
+            return Ok((text, digits));
+        }
+        let zero = self.zero();
+        let mut force_sign = true;
+        if text == zero {
+            text.clear();
+            force_sign = false;
+        }
+        let (part, part_digits) = self.fixed_real(imaginary, force_sign, budget)?;
+        digits = digits.max(part_digits);
+        if part == zero || part.strip_prefix(['+', MINUS]) == Some(zero.as_str()) {
+            if text.is_empty() {
+                text = zero;
+            }
+        } else {
+            append_imaginary(&mut text, &part);
+        }
+        Ok((text, digits))
+    }
+
+    /// The fixed format of a real value, and its integer digits
+    /// (`cast_to_string_real`).
+    fn fixed_real(
+        &self,
+        value: &Float,
+        force_sign: bool,
+        budget: &mut Budget,
+    ) -> Result<(String, usize), Error> {
+        let precision = value.prec();
+        let base = self.representation_base;
+        let magnitude = Float::with_val(precision, value.abs_ref());
+        if self.limit_fixed
+            && magnitude
+                > Float::with_val(
+                    32,
+                    Float::u_exp(1, i32::try_from(precision).unwrap_or(i32::MAX)),
+                )
+        {
+            return Err(Error::new(
+                Kind::Mathematical,
+                text::FIXED_FORMAT_TOO_LONG.text(),
+            ));
+        }
+        let (rounded, whole) = self.rounded(&magnitude);
+        let lower_bound = usize::try_from(whole.significant_bits().saturating_sub(1))
+            .unwrap_or(usize::MAX)
+            / usize::try_from(base.max(2).ilog2() + 1).unwrap_or(1);
+        budget.check_output_digits(lower_bound)?;
+        let integer_digits = whole
+            .to_string_radix(i32::try_from(base).unwrap_or(10))
+            .to_uppercase();
+        let digits = integer_digits.len();
+        budget.check_output_digits(digits)?;
+        Ok((
+            self.fixed_text(value, &rounded, &integer_digits, force_sign),
+            digits,
+        ))
+    }
+
+    /// A magnitude with half a unit of the last digit added, at its
+    /// precision, and the integer below it.
+    fn rounded(&self, magnitude: &Float) -> (Float, Integer) {
+        let precision = magnitude.prec();
+        let base = self.representation_base;
+        let mut half = Float::with_val(precision, base)
+            .pow(-i32::try_from(self.trailing_digits + 1).unwrap_or(i32::MAX));
+        half *= base;
+        half /= 2;
+        let rounded = Float::with_val(precision, magnitude + &half);
+        let whole = Float::with_val(precision, rounded.floor_ref())
+            .to_integer()
+            .unwrap_or_default();
+        (rounded, whole)
+    }
+
+    /// The fixed text of a value of these rounded magnitude and integer
+    /// digits: the digits grouped, the fraction to the trailing digits, the
+    /// sign and the base.
+    fn fixed_text(
+        &self,
+        value: &Float,
+        rounded: &Float,
+        integer_digits: &str,
+        force_sign: bool,
+    ) -> String {
+        let precision = rounded.prec();
+        let base = self.representation_base;
+        let mut text = self.grouped(integer_digits);
+        let mut last_non_zero = text.len();
+        text.push(self.radix);
+        let mut fraction = Float::with_val(precision, rounded.fract_ref());
+        for _ in 0..self.trailing_digits {
+            if fraction.is_zero() {
+                break;
+            }
+            fraction *= base;
+            let digit = Float::with_val(precision, fraction.floor_ref());
+            let value = digit.to_u32_saturating_round(Round::Down).unwrap_or(0);
+            text.extend(char::from_digit(value % 16, 16).map(|digit| digit.to_ascii_uppercase()));
+            if value != 0 {
+                last_non_zero = text.len();
+            }
+            fraction -= &digit;
+        }
+        if !self.show_zeroes || self.trailing_digits == 0 {
+            text.truncate(last_non_zero);
+        }
+        if text != "0" || force_sign {
+            if value.cmp0() == Some(Ordering::Less) {
+                text.insert(0, MINUS);
+            } else if force_sign {
+                text.insert(0, '+');
+            }
+        }
+        if base != self.base {
+            text.extend(
+                base.to_string()
+                    .bytes()
+                    .map(|digit| SUBSCRIPT_DIGITS[usize::from(digit - b'0')]),
+            );
+        }
+        text
+    }
+
+    /// Integer digits with their groups separated, where they are shown.
+    fn grouped(&self, digits: &str) -> String {
+        let size = self.group_size();
+        if !self.show_separators || size == 0 {
+            return digits.to_owned();
+        }
+        let separator = self.group_separator();
+        let mut text = String::with_capacity(digits.len() * 2);
+        for (index, digit) in digits.chars().enumerate() {
+            if index > 0 && (digits.len() - index).is_multiple_of(size) {
+                text.push(separator);
+            }
+            text.push(digit);
+        }
+        text
+    }
+
+    /// The exponential format of a value (`cast_to_exponential_string`).
+    fn exponential(
+        &self,
+        real: &Float,
+        imaginary: &Float,
+        engineering: bool,
+        budget: &mut Budget,
+    ) -> Result<String, Error> {
+        let (mut text, exponent) = self.exponential_real(real, engineering, false, budget)?;
+        self.append_exponent(&mut text, exponent);
+        if imaginary.is_zero() {
+            return Ok(text);
+        }
+        let mut force_sign = true;
+        if text == self.zero() {
+            text.clear();
+            force_sign = false;
+        }
+        let (part, exponent) = self.exponential_real(imaginary, engineering, force_sign, budget)?;
+        append_imaginary(&mut text, &part);
+        self.append_exponent(&mut text, exponent);
+        Ok(text)
+    }
+
+    /// The mantissa of a real value and its exponent
+    /// (`cast_to_exponential_string_real`).
+    fn exponential_real(
+        &self,
+        value: &Float,
+        engineering: bool,
+        force_sign: bool,
+        budget: &mut Budget,
+    ) -> Result<(String, i64), Error> {
+        let mut text = String::new();
+        if value.cmp0() == Some(Ordering::Less) {
+            text.push(MINUS);
+        } else if force_sign {
+            text.push('+');
+        }
+        let precision = value.prec();
+        let mut mantissa = Float::with_val(precision, value.abs_ref());
+        let mut exponent = 0;
+        if !mantissa.is_zero() {
+            exponent = self.exponent_of(&mantissa, budget)?;
+            if engineering {
+                exponent -= exponent.rem_euclid(3);
+            }
+            mantissa /= Float::with_val(precision, self.base).pow(Integer::from(exponent));
+        }
+        let mut digits = self.fixed_real(&mantissa, false, budget)?.0;
+        if engineering {
+            digits.retain(|character| character != self.separator);
+            if let Some(rest) = digits.strip_prefix("1000") {
+                exponent += 3;
+                digits = format!("1{rest}");
+            }
+        } else if let Some(rest) = digits.strip_prefix("10") {
+            exponent += 1;
+            digits = format!("1{rest}");
+        }
+        text.push_str(&digits);
+        Ok((text, exponent))
+    }
+
+    /// The power of the base a positive magnitude is at least, and below
+    /// the next: `\u{230a}log_b x\u{230b}`, made exact by comparison where
+    /// the logarithm rounds across a power, a step of the budget each.
+    ///
+    /// # Errors
+    ///
+    /// The magnitude is not finite, "Overflow error"; the budget ran out.
+    fn exponent_of(&self, magnitude: &Float, budget: &mut Budget) -> Result<i64, Error> {
+        finite(magnitude)?;
+        let precision = magnitude.prec();
+        let base = Float::with_val(precision, self.base);
+        let logarithm = Float::with_val(64, magnitude.log2_ref()) / f64::from(self.base).log2();
+        let mut exponent = logarithm
+            .floor()
+            .to_integer()
+            .and_then(|exponent| exponent.to_i64())
+            .unwrap_or(0);
+        let mantissa = |exponent: i64| {
+            let power = base.clone().pow(Integer::from(exponent));
+            Float::with_val(precision, magnitude / &power)
+        };
+        while mantissa(exponent) >= base {
+            budget.charge(1)?;
+            exponent += 1;
+        }
+        while mantissa(exponent) < 1 {
+            budget.charge(1)?;
+            exponent -= 1;
+        }
+        Ok(exponent)
+    }
+
+    /// Appends `\u{d7}10` and the exponent in superscript digits of the
+    /// base (`append_exponent`); nothing for zero.
+    fn append_exponent(&self, text: &mut String, exponent: i64) {
+        if exponent == 0 {
+            return;
+        }
+        text.push_str("\u{d7}10");
+        if exponent < 0 {
+            text.push('\u{207b}');
+        }
+        let base = u64::from(self.base.max(2));
+        let mut remaining = exponent.unsigned_abs();
+        let mut digits = Vec::new();
+        loop {
+            digits.push(SUPERSCRIPT_DIGITS[usize::try_from(remaining % base).unwrap_or(0) % 16]);
+            remaining /= base;
+            if remaining == 0 {
+                break;
+            }
+        }
+        text.extend(digits.iter().rev());
+    }
+}
+
+/// Appends an imaginary part: `i` alone for one.
+fn append_imaginary(text: &mut String, part: &str) {
+    match part {
+        "1" => text.push('i'),
+        "+1" => text.push_str("+i"),
+        "\u{2212}1" => text.push_str("\u{2212}i"),
+        _ => {
+            text.push_str(part);
+            text.push('i');
+        }
+    }
+}
+
+/// An infinity or NaN held as its bits.
+fn non_finite(number: &Number) -> String {
+    let value = number.to_double();
+    if value == f64::INFINITY {
+        "\u{221e}".to_owned()
+    } else if value == f64::NEG_INFINITY {
+        "\u{2212}\u{221e}".to_owned()
+    } else {
+        "NaN".to_owned()
+    }
+}
+
+/// The parts of a value, a residue of rounding in either set to zero.
+fn without_residue(number: &Number) -> (Float, Float) {
+    let precision = number.precision();
+    let mut real = number.real().clone();
+    let mut imaginary = number.imaginary().clone();
+    let shift = precision.saturating_sub(RESIDUE_GUARD);
+    if is_residue(&imaginary, &real, shift) {
+        imaginary = Float::new(precision);
+    } else if is_residue(&real, &imaginary, shift) {
+        real = Float::new(precision);
+    }
+    (real, imaginary)
+}
+
+/// Whether a part is finite: an infinity or a NaN that is no bit pattern
+/// is upstream's overflow.
+///
+/// # Errors
+///
+/// "Overflow error".
+fn finite(part: &Float) -> Result<(), Error> {
+    if part.is_finite() {
+        Ok(())
+    } else {
+        Err(Error::mathematical(text::OVERFLOW))
+    }
+}
+
+/// Whether `part` is nonzero but below `partner` by more than `shift`
+/// bits.
+fn is_residue(part: &Float, partner: &Float, shift: u32) -> bool {
+    if part.is_zero() || partner.is_zero() {
+        return false;
+    }
+    let scaled = Float::with_val(part.prec(), part.abs_ref()) << shift;
+    scaled < Float::with_val(partner.prec(), partner.abs_ref())
+}
+
+/// `|x| \u{b7} 2^(8 - precision)`: how near a whole degree or minute an
+/// angle is taken to be one.
+fn hair(magnitude: &Float, precision: u32) -> Float {
+    let mut hair = magnitude.clone();
+    if precision >= 8 {
+        hair >>= precision - 8;
+    } else {
+        hair <<= 8 - precision;
+    }
+    hair
+}
+
+#[cfg(test)]
+mod tests {
+    use rug::Float;
+    use rug::float::Special;
+
+    use super::{Format, Serialiser};
+    use crate::budget::{Budget, Limits};
+    use crate::error::Error;
+    use crate::text;
+
+    #[test]
+    fn the_exponent_of_an_infinity_is_an_overflow_and_no_endless_loop() {
+        let serialiser = Serialiser::new(Format::Scientific, 10, 9);
+        let mut budget = Budget::new(Limits::interactive());
+        for special in [Special::Infinity, Special::Nan] {
+            assert_eq!(
+                serialiser
+                    .exponent_of(&Float::with_val(64, special), &mut budget)
+                    .err(),
+                Some(Error::mathematical(text::OVERFLOW))
+            );
+        }
+        assert_eq!(
+            serialiser
+                .exponent_of(&Float::with_val(64, 12345), &mut budget)
+                .ok(),
+            Some(4)
+        );
+    }
+}

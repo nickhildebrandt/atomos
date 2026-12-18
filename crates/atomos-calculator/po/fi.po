@@ -1,0 +1,2361 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-08-17 19:09+0300\n"
+"Last-Translator: Jiri Grönroos\n"
+"Language-Team: suomi\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "Käänteinen [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Sini"
+
+msgid "Inverse Sine"
+msgstr "Käänteinen sini"
+
+msgid "Hyperbolic Sine"
+msgstr "Hyperbolinen sini"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "Käänteinen hyperbolinen sini"
+
+msgid "Cosine"
+msgstr "Kosini"
+
+msgid "Inverse Cosine"
+msgstr "Käänteinen kosini"
+
+msgid "Hyperbolic Cosine"
+msgstr "Hyperbolinen kosini"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "Käänteinen hyperbolinen kosini"
+
+msgid "Tangent"
+msgstr "Tangentti"
+
+msgid "Inverse Tangent"
+msgstr "Käänteinen tangentti"
+
+msgid "Hyperbolic Tangent"
+msgstr "Hyperbolinen tangentti"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "Käänteinen hyperbolinen tangentti"
+
+msgid "Square [Ctrl+2]"
+msgstr "Neliö [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "Neliöjuuri (√)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "Neliöjuuri [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "Neliöjuuri"
+
+msgid "Exponent [^ or **]"
+msgstr "Eksponentti [^ tai **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "Juuri"
+
+msgid "Logarithm"
+msgstr "Logaritmi"
+
+msgid "Common Logarithm"
+msgstr "Kymmenkantainen logaritmi"
+
+msgid "Base-10 Exponential"
+msgstr "Kymmenkantainen eksponentti"
+
+msgid "Natural Logarithm"
+msgstr "Luonnollinen logaritmi"
+
+msgid "Natural Exponential"
+msgstr "Luonnollinen eksponentti"
+
+msgid "Complex Conjugate"
+msgstr "Kompleksiluvun liittoluku"
+
+msgid "Complex Argument"
+msgstr "Kompeleksiluvun argumentti"
+
+msgid "Real Component"
+msgstr "Reaalikomponentti"
+
+msgid "Imaginary Component"
+msgstr "Imaginaarikomponentti"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Käänteisluku [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "Käänteinen (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "Pyöristys [[]]"
+
+msgid "Round"
+msgstr "Pyöristys"
+
+msgid "Absolute Value [||]"
+msgstr "Itseisarvo [||]"
+
+msgid "Absolute Value"
+msgstr "Itseisarvo"
+
+msgid "Factorial [!]"
+msgstr "Kertoma [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Pii [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Pii"
+
+msgid "Euler’s Number"
+msgstr "Neperin luku"
+
+msgid "Imaginary Unit"
+msgstr "Imaginaariyksikkö"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Jaa tekijöihin [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "Jaa tekijöihin"
+
+msgid "Clear Display [Escape]"
+msgstr "Tyhjennä näyttö [Esc]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "Tyhjennä näyttö"
+
+msgid "Switch Conversion Units"
+msgstr "Vaihda muunnosyksiköitä"
+
+msgid "Backspace"
+msgstr "Askelpalautin"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "Asteet, Minuutit, Sekunnit"
+
+msgid "Change Sign"
+msgstr "Vaihda merkkiä"
+
+msgid "_Copy"
+msgstr "_Kopioi"
+
+msgid "_Paste"
+msgstr "_Liitä"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "Yhtälö"
+
+msgid "Calculating"
+msgstr "Lasketaan"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Korkojakso"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "Kahdestialeneva arvonalennus"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Tuleva arvo"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Kate"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Bruttokate"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Säännöllinen maksu"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Nykyinen arvo"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Taso"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Säännöllinen korkotaso"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "Tasapoisto"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Vuosipoistomenetelmän vähennys"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Ehto"
+
+msgid "Financial Term"
+msgstr "Tilikausi"
+
+msgid "_Cancel"
+msgstr "_Peru"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "_Laske"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Laskee yhteenlasketun korkojaksojen määrän, joka tarvitaan kasvattamaan sijoituksen nykyarvo tulevaan arvoon kiinteällä korkotasolla korkojaksojen yli."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Kahdestialeneva arvonalennus"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Laskee vähennysten määrän hankinnalle tietylle aikajaksolle kaksoispienennysten tasapainotusmenetelmää."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Kustannus"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Kesto"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Maksujakso"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Laskee sijoituksen tulevan arvon tasasuuruisten maksujen sarjan pohjalta jaksottaisella korkotasolla maksujaksojen määrän yli."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Jaksojen lukumäärä"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Laskee tuotteen jälleenmyyntihinnan pohjautuen tuotteen hintaan ja haluttuun bruttokatteeseen."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Marginaali"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Laskee toistuvan lainanmaksun kokonaissumman, kun lyhennykset tehdään joka maksujakson lopuksi."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Peruspääoma"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Laskee sijoituksen nykyisen arvon pohjautuen sarjaan tasasuuruisia maksuja vähennettynä jaksottaisella korkotasolla maksujaksojen ajanjakson aikana."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Laskee tarvittavan jaksottaisen koron, jolla sijoitus kasvaa tulevaan arvoon korkojaksojen määrän aikana."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Tasainen poistuma"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Laskee tasapoiston vähennykset hankinnasta yhdelle jaksolle. Tasapoiston menetelmässä vähennykset jakautuvat tasaisiin vähennyskuluihin hankinnan hyödyllisen eliniän ajaksi. Hyödyllinen elinikä on jaksojen määrä, tyypillisesti vuosia, jonka aikana hankinta poistetaan."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Maksu"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Vuosipoistomenetelmän vähennys"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Laskee sallitun vähennyksen hankinnalle annetulle aikajaksolle käyttäen vuosipoistomenetelmää. Tämä menetelmä kiihdyttää vähennysvauhtia, joten suurempi vähennyskustannus tapahtuu aiemmissa jaksoissa. Hyödyllinen käyttöikä on jaksojen lukumäärä, tyypillisesti vuosia, jonka aikana hankinta poistetaan."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Maksuaika"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Laskee maksujaksojen määrän, joka tarvitaan annuiteetin ajan kasvamaan tulevaan arvoon jaksottaisella korkotasolla."
+
+msgid "Function name"
+msgstr "Funktion nimi"
+
+msgid "Select no. of arguments"
+msgstr "Valitse argumenttien määrä"
+
+msgid "Add function"
+msgstr "Lisää funktio"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Yläindeksitila [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "Kirjoita yläindeksin numerot"
+
+msgid "Subscript Mode [Alt]"
+msgstr "Alaindeksitila [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "Kirjoita alaindeksin numerot"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "Muuttujat ja vakiot"
+
+msgid "Additional Functions"
+msgstr "Lisäfunktiot"
+
+msgid "Divide [/]"
+msgstr "Jaa [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "Jaa (÷)"
+
+msgid "Multiply [*]"
+msgstr "Kerro [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "Kerro (×)"
+
+msgid "Subtract [-]"
+msgstr "Vähennä [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Lisää [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Modulusjakolasku"
+
+msgid "Percentage [%]"
+msgstr "Prosentti [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "Ryhmä [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Laske tulos"
+
+msgid "General"
+msgstr "Yleiset"
+
+msgid "Number of _Decimals"
+msgstr "_Desimaalien määrä"
+
+msgid "Trailing _Zeroes"
+msgstr "Jälki_nollat"
+
+msgid "_Group Digits"
+msgstr "_Ryhmitä numerot"
+
+msgid "_Angle Units"
+msgstr "_Kulmayksiköt"
+
+msgid "Radians"
+msgstr "Radiaanit"
+
+msgid "Degrees"
+msgstr "Asteet"
+
+msgid "Gradians"
+msgstr "Gradiaanit"
+
+msgid "_Word Size"
+msgstr "_Sanakoko"
+
+msgid "8-bit"
+msgstr "8-bittinen"
+
+msgid "16-bit"
+msgstr "16-bittinen"
+
+msgid "32-bit"
+msgstr "32-bittinen"
+
+msgid "64-bit"
+msgstr "64-bittinen"
+
+msgid "Bitwise AND"
+msgstr "Bittioperaatio AND"
+
+msgid "Bitwise NAND"
+msgstr "Bittioperaatio NAND"
+
+msgid "Bitwise OR"
+msgstr "Bittioperaatio OR"
+
+msgid "Bitwise NOR"
+msgstr "Bittioperaatio NOR"
+
+msgid "Bitwise NOT"
+msgstr "Bittioperaatio NOT"
+
+msgid "Bitwise Exclusive OR"
+msgstr "Bittioperaatio poissulkeva OR"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "Bittioperaatio poissulkeva NOR"
+
+msgid "Left Shift [<<]"
+msgstr "Vasen siirto [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "Oikea siirto [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "Allekirjoittamaton oikea siirto [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "Binäärinen logaritmi"
+
+msgid "Base-2 Exponential"
+msgstr "Kaksikantainen eksponentti"
+
+msgid "Two’s Complement"
+msgstr "Kahden komplementti"
+
+msgid "Swap Endianness"
+msgstr "Vaihda tavujärjestystä"
+
+msgid "Integer Component"
+msgstr "Kokonaisosa"
+
+msgid "Fractional Component"
+msgstr "Desimaaliosa"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "Katto [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "Kattofunktio"
+
+msgid "Floor [Alt+[]]"
+msgstr "Lattia [Alt+[]]"
+
+msgid "Floor"
+msgstr "Lattiafunktio"
+
+msgid "Change Base"
+msgstr "Vaihda kantalukua"
+
+msgid "Change Word Size"
+msgstr "Vaihda sanakokoa"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Syötä merkin koodi"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Merkki"
+
+msgid "Convert to"
+msgstr "Muunna muotoon"
+
+msgid "Unicode Code Point"
+msgstr "Unicode-koodipiste"
+
+msgid "UTF-8 Encoding"
+msgstr "UTF-8-merkistö"
+
+msgid "UTF-16 Encoding"
+msgstr "UTF-16-merkistö"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Lisää"
+
+msgid "Binary"
+msgstr "Binääri"
+
+msgid "Octal"
+msgstr "Oktaali"
+
+msgid "Decimal"
+msgstr "Desimaali"
+
+msgid "Hexadecimal"
+msgstr "Heksadesimaali"
+
+msgid "Constants"
+msgstr "Vakiot"
+
+msgid "Variable name"
+msgstr "Muuttujan nimi"
+
+msgid "Store value into existing or new variable"
+msgstr "Talleta arvo olemassa olevaan tai uuteen arvoon"
+
+msgid "_Basic"
+msgstr "_Perustila"
+
+msgid "_Advanced"
+msgstr "_Edistynyt"
+
+msgid "_Financial"
+msgstr "_Taloustila"
+
+msgid "_Programming"
+msgstr "_Ohjelmointi"
+
+msgid "_Keyboard"
+msgstr "_Näppäimistö"
+
+msgid "_Conversion"
+msgstr "_Muunnos"
+
+msgid "_New Window"
+msgstr "_Uusi ikkuna"
+
+msgid "_Clear History"
+msgstr "_Tyhjennä historia"
+
+msgid "Result Format"
+msgstr "Tuloksen muoto"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Automaattinen"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Kiinteä"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Tieteellinen"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_Insinööri"
+
+msgid "_Preferences"
+msgstr "_Asetukset"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Pikanäppäimet"
+
+msgid "_Help"
+msgstr "_Ohje"
+
+msgid "A_bout Calculator"
+msgstr "_Tietoja - Laskin"
+
+msgid "Calculator"
+msgstr "Laskin"
+
+msgid "Mode Selection"
+msgstr "Valintatila"
+
+msgid "Undo"
+msgstr "Kumoa"
+
+msgid "Redo"
+msgstr "Tee uudelleen"
+
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Eekkeri"
+
+msgid "Angle"
+msgstr "Kulma"
+
+msgid "Area"
+msgstr "Pinta-ala"
+
+msgid "Argument not defined for zero"
+msgstr "Argumenttia ei ole määritelty nollalle"
+
+msgid "Astronomical Units"
+msgstr "Astronomiset yksiköt"
+
+msgid "Atomic & Nuclear"
+msgstr "Atomit ja ytimet"
+
+msgid "Atomic Mass Unit"
+msgstr "Atomimassayksikkö"
+
+msgid "Average"
+msgstr "Keskiarvo"
+
+msgid "Avogadro’s Number"
+msgstr "Avogadron vakio"
+
+msgid "Bars"
+msgstr "Baarit"
+
+msgid "Bits"
+msgstr "Bitti"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "Bittioperaatio AND on määritelty vain ei-negatiivisille kokonaisluvuille"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "Bittioperaatio NAND on määritelty vain ei-negatiivisille kokonaisluvuille"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "Bittioperaatio NOR on määritelty vain ei-negatiivisille kokonaisluvuille"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "Bittioperaatio NOT on määritelty vain ei-negatiivisille kokonaisluvuille"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "Bittioperaatio OR on määritelty vain ei-negatiivisille kokonaisluvuille"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "Bittioperaatio XNOR on määritelty vain ei-negatiivisille kokonaisluvuille"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "Bittioperaatio XOR on määritelty vain ei-negatiivisille kokonaisluvuille"
+
+msgid "Boltzmann Constant"
+msgstr "Boltzmannin vakio"
+
+msgid "British Gallons"
+msgstr "Brittiläinen gallona"
+
+msgid "British Pints"
+msgstr "Brittiläinen pintti"
+
+msgid "British Thermal Units"
+msgstr "Brittiläiset termiset yksiköt"
+
+msgid "Bytes"
+msgstr "Tavu"
+
+msgid "Cables"
+msgstr "Kaapelinmitta"
+
+msgid "Calories"
+msgstr "Kalorit"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "Katto on määritelty reaaliluvuille"
+
+msgid "Celsius"
+msgstr "Celsius"
+
+msgid "Centimeters"
+msgstr "Senttimetri"
+
+msgid "Centuries"
+msgstr "Vuosisata"
+
+msgid "Combination"
+msgstr "Kombinaatio"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "Kombinaatio on määritelty vain ei-negatiivisille kokonaisluvuille"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "Kombinaatiota ei ole määritelty, jos n on vähemmän kuin r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "Vertailu (Kroneckerin delta)"
+
+msgid "Complex"
+msgstr "Kompeleksi"
+
+msgid "Cubic Meters"
+msgstr "Kuutiometri"
+
+msgid "Days"
+msgstr "Päivä"
+
+msgid "Decades"
+msgstr "Vuosikymmen"
+
+msgid "Degrees (Decimal)"
+msgstr "Asteet (Desimaali)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "Asteet (D°M′S″)"
+
+msgid "Desktop Publishing Points"
+msgstr "Julkaisupisteet (DPP)"
+
+msgid "Digital Storage"
+msgstr "Digitaalinen tallennustila"
+
+msgid "Division by zero is undefined"
+msgstr "Nollalla jakamista ei ole määritelty"
+
+msgid "Duration"
+msgstr "Kesto"
+
+msgid "Earth Acceleration"
+msgstr "Maan kiihtyyvyys"
+
+msgid "Electromagnetism"
+msgstr "Sähkömagnetismi"
+
+msgid "Electron Mass"
+msgstr "Elektronin massa"
+
+msgid "Electron Volts"
+msgstr "Elektronivoltit"
+
+msgid "Elementary Charge"
+msgstr "Alkeisvaraus"
+
+msgid "Energy"
+msgstr "Energia"
+
+msgid "Ergs"
+msgstr "Ergit"
+
+msgid "Error: the number of periods must be positive"
+msgstr "Virhe: maksujaksojen määrän pitää olla positiivinen"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Eksabitti"
+
+msgid "Exabytes"
+msgstr "Eksatavu"
+
+msgid "Exbibits"
+msgstr "Eksbibitti"
+
+msgid "Exbibytes"
+msgstr "Eksbitavu"
+
+msgid "Exponent is too large"
+msgstr "Eksponentti on liian suuri"
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr "Kertoma on liian suuri"
+
+msgid "Factorial is undefined for negative integers"
+msgstr "Kertomaa ei ole määritelty negatiivisille kokonaisluvuille"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "Kompleksilukujen kertoma ei ole tuettu"
+
+msgid "Fahrenheit"
+msgstr "Fahrenheit"
+
+msgid "Fathoms"
+msgstr "Syli"
+
+msgid "Feet"
+msgstr "Jalka"
+
+msgid "Feet per Second"
+msgstr "Jalkaa sekunnissa"
+
+msgid "Fine-Structure Constant"
+msgstr "Hienorakennevakio"
+
+msgid "Floor is only defined for real numbers"
+msgstr "Lattia on määritelty vain reaaliluvuille"
+
+msgid "Foot-Pounds"
+msgstr "Jalkapaunat"
+
+msgid "Frequency"
+msgstr "Taajuus"
+
+msgid "Function “%s” is missing arguments"
+msgstr "Funktiolta “%s” puuttuu argumentteja"
+
+msgid "Function “%s” is not defined"
+msgstr "Funktiota “%s” ei ole määritelty"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "Funktio “%s” ottaa %d argumentin"
+msgstr[1] "Funktio “%s” ottaa %d argumenttia"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "Funktio “%s” ottaa 1 argumentin"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "Funktio “%s” ottaa 1 tai 2 argumenttia"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "Funktio “%s” ottaa vähintään 2 argumenttia"
+
+msgid "Gibibits"
+msgstr "Gibibitti"
+
+msgid "Gibibytes"
+msgstr "Gibitavu"
+
+msgid "Gigabits"
+msgstr "Gigabitti"
+
+msgid "Gigabytes"
+msgstr "Gigatavu"
+
+msgid "Gigahertz"
+msgstr "Gigahertsi"
+
+msgid "Golden Ratio"
+msgstr "Kultainen leikkaus"
+
+msgid "Grams"
+msgstr "Gramma"
+
+msgid "Gravitation"
+msgstr "Painovoima"
+
+msgid "Gravitational Constant"
+msgstr "Gravitaatiovakio"
+
+msgid "Greatest Common Divisor"
+msgstr "Suurin yhteinen jakaja"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "Suurin yhteinen jakaja on määritelty vain kokonaisluvuille"
+
+msgid "Hectares"
+msgstr "Hehtaari"
+
+msgid "Hectopascals"
+msgstr "Hehtopascalit"
+
+msgid "Hertz"
+msgstr "Hertsi"
+
+msgid "Hours"
+msgstr "Tunti"
+
+msgid "Impedance of Vacuum"
+msgstr "Tyhjiön impedanssi"
+
+msgid "Inches"
+msgstr "Tuuma"
+
+msgid "Inches of Mercury"
+msgstr "Elohopeatuumat"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "Kosinin käänteisarvoa ei ole määritelty muualla kuin välillä [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "Hyperbolisen kosinin käänteisarvoa ei ole määritelty ykköstä pienemmille arvoille"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "Hyperbolisen tangentin käänteisarvoa ei ole määritelty muualla kuin välillä [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "Sinin käänteisarvoa ei ole määritelty muualla kuin välillä [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "Käänteistä tangenttia ei ole määritelty arvoille i ja -i"
+
+msgid "Joules"
+msgstr "Joulet"
+
+msgid "Kelvin"
+msgstr "Kelvin"
+
+msgid "Kibibits"
+msgstr "Kibibitti"
+
+msgid "Kibibytes"
+msgstr "Kibitavu"
+
+msgid "Kilobits"
+msgstr "Kilobitti"
+
+msgid "Kilobytes"
+msgstr "Kilotavu"
+
+msgid "Kilocalories"
+msgstr "Kilokalorit"
+
+msgid "Kilograms"
+msgstr "Kilogramma"
+
+msgid "Kilohertz"
+msgstr "Kilohertsi"
+
+msgid "Kilojoules"
+msgstr "Kilojoulet"
+
+msgid "Kilometers"
+msgstr "Kilometri"
+
+msgid "Kilometers per Hour"
+msgstr "Kilometriä tunnissa"
+
+msgid "Kilopascals"
+msgstr "Kilopascalit"
+
+msgid "Kilowatt-Hours"
+msgstr "Kilowattitunnit"
+
+msgid "Knots"
+msgstr "Solmu"
+
+msgid "Least Common Multiple"
+msgstr "Pienin yhteinen jaettava"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "Pienin yhteinen jaettava on määritelty vain kokonaisluvuille"
+
+msgid "Length"
+msgstr "Pituus"
+
+msgid "Light Speed"
+msgstr "Valonnopeus"
+
+msgid "Light Years"
+msgstr "Valovuosi"
+
+msgid "Liters"
+msgstr "Litra"
+
+msgid "Logarithm of zero is undefined"
+msgstr "Nollan logaritmia ei ole määritelty"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "Logaritmi, jonka kantaluku on 0 tai 1, ei ole määritelty"
+
+msgid "Malformed expression"
+msgstr "Virheellinen lauseke"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Massa"
+
+msgid "Mathematics"
+msgstr "Matematiikka"
+
+msgid "Maximum Value"
+msgstr "Enimmäisarvo"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "Enimmäisarvo on määritelty vain reaaliluvuille"
+
+msgid "Mebibits"
+msgstr "Mebibitti"
+
+msgid "Mebibytes"
+msgstr "Mebitavu"
+
+msgid "Median"
+msgstr "Mediaani"
+
+msgid "Median is only defined for real numbers"
+msgstr "Mediaani on määritelty vain reaaliluvuille"
+
+msgid "Megabits"
+msgstr "Megabitti"
+
+msgid "Megabytes"
+msgstr "Megatavu"
+
+msgid "Megahertz"
+msgstr "Megahertsi"
+
+msgid "Megajoules"
+msgstr "Megajoulet"
+
+msgid "Meters"
+msgstr "Metri"
+
+msgid "Meters per Second"
+msgstr "Metriä sekunnissa"
+
+msgid "Metric Cups"
+msgstr "Metriset kupit"
+
+msgid "Micrograms"
+msgstr "Mikrogrammat"
+
+msgid "Microliters"
+msgstr "Mikrolitra"
+
+msgid "Micrometers"
+msgstr "Mikrometri"
+
+msgid "Microseconds"
+msgstr "Mikrosekunti"
+
+msgid "Miles"
+msgstr "Maili"
+
+msgid "Miles per Hour"
+msgstr "Mailia tunnissa"
+
+msgid "Milligrams"
+msgstr "Milligrammat"
+
+msgid "Milliliters"
+msgstr "Millilitra"
+
+msgid "Millimeters"
+msgstr "Millimetri"
+
+msgid "Millimeters of Mercury"
+msgstr "Elohopeamillimetrit"
+
+msgid "Milliseconds"
+msgstr "Millisekunti"
+
+msgid "Minimum Value"
+msgstr "Vähimmäisarvo"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "Vähimmäisarvo on määritelty vain reaaliluvuille"
+
+msgid "Minutes"
+msgstr "Minuutti"
+
+msgid "Missing digits after decimal point"
+msgstr "Numeroita puuttuu desimaalipisteen jälkeen"
+
+msgid "Missing digits after minus sign"
+msgstr "Numeroita puuttuu miinusmerkin jälkeen"
+
+msgid "Missing minute symbol (′)"
+msgstr "Puuttuva minuuttisymboli (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "Puuttuva sekuntisymboli (″)"
+
+msgid "Modular Exponentiation"
+msgstr "Modulaarinen eksponentointi"
+
+msgid "Modular exponent is too large"
+msgstr "Modulaarinen eksponentointi on liian suuri"
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "Modulusjakolasku on määritelty vain reaaliluvuille"
+
+msgid "Molar Gas Constant"
+msgstr "Kaasuvakio"
+
+msgid "Months"
+msgstr "Kuukausi"
+
+msgid "Nanometers"
+msgstr "Nanometri"
+
+msgid "Nanoseconds"
+msgstr "Nanosekunti"
+
+msgid "Nautical Miles"
+msgstr "Meripeninkulma"
+
+msgid "Need an integer to factorize"
+msgstr "Tekijöihin jakamiseen vaaditaan kokonaisluku"
+
+msgid "Nibbles"
+msgstr "Puolitavu"
+
+msgid "No redo history"
+msgstr "Ei palautettavaa historiaa"
+
+msgid "No sane value to store"
+msgstr "Ei kelpoa arvoa tallennettavaksi"
+
+msgid "No undo history"
+msgstr "Ei perumishistoriaa"
+
+msgid "Number Base"
+msgstr "Lukujärjestelmä"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Unssi"
+
+msgid "Overflow error"
+msgstr "Ylivuotovirhe"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Ylivuoto. Kokeile suurempaa sanakokoa"
+
+msgid "Parsecs"
+msgstr "Parsek"
+
+msgid "Pascals"
+msgstr "Pascalit"
+
+msgid "Pebibits"
+msgstr "Pebibitti"
+
+msgid "Pebibytes"
+msgstr "Pebitavu"
+
+msgid "Permeability of Vacuum"
+msgstr "Tyhjiön permeabiliteetti"
+
+msgid "Permittivity of Vacuum"
+msgstr "Tyhjiön permittiivisyys"
+
+msgid "Permutation"
+msgstr "Permutaatio"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "Permutaatio on määritelty vain ei-negatiivisille kokonaisluvuille"
+
+msgid "Permutation is too large"
+msgstr "Permutaatio on liian suuri"
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "Permutaatiota ole määritelty, jos n on vähemmän kuin r"
+
+msgid "Petabits"
+msgstr "Petabitti"
+
+msgid "Petabytes"
+msgstr "Petatavu"
+
+msgid "Planck’s Constant"
+msgstr "Planckin vakio"
+
+msgid "Population Standard Deviation"
+msgstr "Populaation keskihajonta"
+
+msgid "Population Variance"
+msgstr "Populaation varianssi"
+
+msgid "Pounds"
+msgstr "Pauna"
+
+msgid "Pounds per Square Inch"
+msgstr "Paunaa per neliötuuma"
+
+msgid "Pressure"
+msgstr "Paine"
+
+msgid "Programming"
+msgstr "Ohjelmointi"
+
+msgid "Proton Mass"
+msgstr "Protonin massa"
+
+msgid "Rack Units"
+msgstr "Räkkiyksiköt"
+
+msgid "Rankine"
+msgstr "Rankine"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr "Juuri on liian suuri"
+
+msgid "Round is only defined for real numbers"
+msgstr "Pyöristys on määritelty vain reaaliluvuille"
+
+msgid "Rounding"
+msgstr "Pyöristys"
+
+msgid "Sample Standard Deviation"
+msgstr "Otoksen keskihajonta"
+
+msgid "Sample Variance"
+msgstr "Otoksen varianssi"
+
+msgid "Seconds"
+msgstr "Sekunti"
+
+msgid "Shift is only possible on integers"
+msgstr "Siirto on mahdollista vain kokonaisluvuille"
+
+msgid "Signum"
+msgstr "Etumerkki"
+
+msgid "Speed"
+msgstr "Nopeus"
+
+msgid "Square Centimeters"
+msgstr "Neliösenttimetri"
+
+msgid "Square Feet"
+msgstr "Neliöjalka"
+
+msgid "Square Kilometers"
+msgstr "Neliökilometri"
+
+msgid "Square Meters"
+msgstr "Neliömetri"
+
+msgid "Square Miles"
+msgstr "Neliömaili"
+
+msgid "Square Millimeters"
+msgstr "Neliömillimetri"
+
+msgid "Standard Atmospheres"
+msgstr "Normaali-ilmakehä"
+
+msgid "Statistics"
+msgstr "Tilastot"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "Stefanin–Boltzmannin vakio"
+
+msgid "Stone"
+msgstr "Kivi"
+
+msgid "Sum"
+msgstr "Summa"
+
+msgid "Sum of Squares"
+msgstr "Neliösumma"
+
+msgid "Sundry"
+msgstr "Sekalaiset"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "Tavujärjestyksen vaihto on mahdollista vain kokonaisluvuille"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "Tangenttia ei ole määritelty moninkertoja arvolle π (180°) lähtien arvosta π∕2 (90°)"
+
+msgid "Tau"
+msgstr "Tau"
+
+msgid "Tebibits"
+msgstr "Tebibitti"
+
+msgid "Tebibytes"
+msgstr "Tebitavu"
+
+msgid "Temperature"
+msgstr "Lämpötila"
+
+msgid "Terabits"
+msgstr "Terabitti"
+
+msgid "Terabytes"
+msgstr "Teratavu"
+
+msgid "Terahertz"
+msgstr "Terahertsi"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "Nollan potensseja ei ole määritelty negatiivisilla eksponenteilla"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "Tulos on liian pitkä näytettäväksi kiinteässä muodossa. Yritä eri tulosmuotoa"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "Numeron nollatta juurta ei ole määritelty"
+
+msgid "Thermodynamics"
+msgstr "Termodynamiikka"
+
+msgid "Tonnes"
+msgstr "Tonni"
+
+msgid "Trigonometry"
+msgstr "Trigonometria"
+
+msgid "Troy Ounces"
+msgstr "Troy-unssi"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "Kahden komplementti on määritelty vain positiivisille kokonaisluvuille"
+
+msgid "US Gallons"
+msgstr "Yhdysvaltain gallona"
+
+msgid "US Pints"
+msgstr "Yhdysvaltain pintti"
+
+msgid "US Quarts"
+msgstr "Yhdysvaltain neljännesgallona"
+
+msgid "Underflow error"
+msgstr "Alivuotovirhe"
+
+msgid "Unknown conversion"
+msgstr "Tuntematon muunnos"
+
+msgid "Unknown unit “%s”"
+msgstr "Tuntematon yksikkö “%s”"
+
+msgid "Unknown variable “%s”"
+msgstr "Tuntematon muuttuja “%s”"
+
+msgid "Volume"
+msgstr "Tilavuus"
+
+msgid "Weeks"
+msgstr "Viikko"
+
+msgid "Yards"
+msgstr "Jaardi"
+
+msgid "Years"
+msgstr "Vuosi"
+
+msgid "Yobibits"
+msgstr "Jobibitti"
+
+msgid "Yobibytes"
+msgstr "Jobitavu"
+
+msgid "Yottabits"
+msgstr "Jottabitti"
+
+msgid "Yottabytes"
+msgstr "Jottatavu"
+
+msgid "Zebibits"
+msgstr "Tsebibitti"
+
+msgid "Zebibytes"
+msgstr "Tsebitavu"
+
+msgid "Zero raised to zero is undefined"
+msgstr "Nollaa potenssiin nolla ei ole määritelty"
+
+msgid "Zettabits"
+msgstr "Tsettabitti"
+
+msgid "Zettabytes"
+msgstr "Tsettatavu"
+
+msgid "in"
+msgstr "yksikköön"
+
+msgid "to"
+msgstr "yksikköön"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Baari,baari"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hehtopascal,hehtopascal,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Elohopeatuuma,elohopeatuuma,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule,joulea"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "kJ,kilojoulea,kilojoule"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,megajoulea,megajoule"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Elohopeamillimetri,elohopeamillimetri,mmmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Pauna per neliötuuma,pauna per neliötuuma,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Normaali-ilmakehä,Normaali-ilmakehä,normaali-ilmakehä,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Troy-unssi,Troy-unssia,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "eekkeri,eekkeriä"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bitti,bittiä,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "tavu,tavua,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "kaapelinmitta,kaapelinmittaa,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "kaloria,kalori,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "senttimetri,senttimetrit,cm"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "vuosisata,vuosisataa"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "kuppi,kuppia"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "päivä,päivää"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "vuosikymmen,vuosikymmentä"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "degC,°C,˚C,C,c,Celsius,celsius"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "aste,astetta,ast"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "elektronivoltti,elektronivolttia,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergiä,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "eksabitti,eksabittiä,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "eksatavu,eksatavua,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "eksbibitti,eksbibittiä,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "eksbitavu,eksbitavua,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "syli,syliä,syli"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "jalka,jalkaa,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "jalkanaula,jalkanaulaa,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "ft/s,jalkaa sekunnissa,jalkaa per sekunti"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "gallona,gallonaa"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibitti,gibibittiä,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibitavu,gibitavua,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabitti,gigabittiä,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigatavu,gigatavua,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertsi,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradiaani,gradiaania"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gramma,grammaa,gramma,grammaa,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hehtaari,hehtaaria,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertsi,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "tunti,tuntia"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "imp_gallona,imp_gallonaa,imp_gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "imp_pint,imp_pintiä,imp_pt"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "tuuma,tuumaa"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibitti,kibibittiä,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibitavu,kibitavua,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobitti,kilobittiä,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilotavu,kilotavua,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilokaloria,kalori,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogramma,kilogrammaa,kilogramma,kilogrammaa,kg"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertsi,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilometri,kilometriä,km"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometriä per tunti,kilometriä tunnissa,km/h"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kn,solmu,solmua"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowattitunti,kilowattitunti"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "valovuosi,valovuotta,vv"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "litra,litraa,litra,litraa,l"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibitti,mebibittiä,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebitavu,mebitavua,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabitti,megabittiä,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megatavu,megatavua,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertsi,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "metri,metriä,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "metriä sekunnissa,m/s"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "mikrogramma,mikrogrammaa,mikrogramma,mikrogrammaa,,μg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "mikrometri,mikrometriä,µm"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "mikrosekunti,mikrosekuntia,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "mailia,mailia"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "mailia tunnissa,mailia per tunti,mi/h"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "milligramma,milligrammaa,milligramma,milligrammaa,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "millilitra,millilitrat,millilitra,millilitrat,ml,cm3"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "millimetri,millimetriä,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "millisekunti,millisekuntia"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "minuutti,minuuttia"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "kuukausi,kuukautta"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometri,nanometriä,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanosekunti,nanosekuntia,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "puolitavu,puolitavua"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "mpk"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "unssi,unssia"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parallaksisekunti,parallaksisekuntia,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibitti,pebibittiä,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebitavu,pebitavua,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabitti,petabittiä,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petatavu,petatavua,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pint,pintiä,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "piste,pt,pistettä,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "pauna,paunaa,lb"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "gallona,gallonat,gal"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radiaani,radiaania"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "sekunti,sekuntia,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "kivi,st,kiveä"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibitti,tebibittiä,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebitavu,tebitavua,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabitti,terabittiä,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "teratavu,teratavua,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertsi,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tonni,tonnia"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "viikko,viikkoa"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "jaardi,jaardia"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "vuosi,vuotta"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "jobibitti,jobibittiä,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "jobitavu,jobitavua,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "jottabitti,jottabittiä,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "jottatavu,jottatavu,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "tsebibitti,tsebibittiä,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "tsebitavu,tsebitavua,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "tsettabitti,tsettabittiä,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "tsettatavu,tsettatavua,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Jiri Grönroos, 2010-2026\n"
+"JR-Fi, 2020\n"
+"Lasse Liehu, 2013\n"
+"Ilkka Tuohela, 2005-2009\n"
+"Tommi Vainikainen, 2004, 2008-2009\n"
+"Sami Pesonen, 2003-2004\n"
+"Mika Mononen, 2003\n"
+"\n"
+"https://l10n.gnome.org/teams/fi/\n"
+"\n"
+"Launchpad Contributions:\n"
+"  Aleksi Kinnunen https://launchpad.net/~aleksi-kinnunen\n"
+"  Christian Hellberg https://launchpad.net/~christian-hellberg\n"
+"  Heikki Kulhia https://launchpad.net/~hessuk\n"
+"  Jiri Grönroos https://launchpad.net/~jiri-gronroos\n"
+"  Jussi Aalto https://launchpad.net/~jtaalto-deactivatedaccount\n"
+"  T Kortehisto https://launchpad.net/~kortehisto\n"
+"  Tommi Vainikainen https://launchpad.net/~thv"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Suorita aritmeettisia, tieteellisiä tai talouslaskutoimituksia"
+
+msgid "Basic"
+msgstr "Perustila"
+
+msgid "Advanced"
+msgstr "Edistynyt"
+
+msgid "Financial"
+msgstr "Taloustila"
+
+msgid "Keyboard"
+msgstr "Näppäimistö"
+
+msgid "Conversion"
+msgstr "Muunnos"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "Käynnistä määritetyssä tilassa (basic, advanced, financial, programming, keyboard, conversion)"
+
+msgid "Solve given equation"
+msgstr "Ratkaise annettu yhtälö"
+
+msgid "Start with given equation"
+msgstr "Aloita annetulla yhtälöllä"
+
+msgid "Show release version"
+msgstr "Näytä julkaisuversio"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "Kulmayksikkö: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-bit"
+msgstr[1] "%d-bit"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Suljetaanko kaikki?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Haluatko varmasti sulkea kaikki avoimet ikkunat?"
+
+msgid "Close _All"
+msgstr "Sulje _kaikki"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "Virhe"
+
+msgid "Edit"
+msgstr "Muokkaa"
+
+msgid "Delete"
+msgstr "Poista"
+
+msgid "Can not use defined variable or constant names"
+msgstr "Määritettyjä muuttujien tai vakioiden nimiä ei voi käyttää"
+
+msgid "Can not use built-in function or operator names"
+msgstr "Sisäänrakennettujen funktioiden tai operaattorien nimiä ei voi käyttää"
+
+msgid "Function name can not start with a digit"
+msgstr "Funktion nimi ei voi alkaa numerolla"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "Funktion nimi voi sisältää vain numeroita, kirjaimia ja alaviivoja"
+
+msgid "Can not use defined function or operator names"
+msgstr "Määritettyjä funktioiden tai operaattorien nimiä ei voi käyttää"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "Sisäänrakennettuja muuttujien tai vakioiden nimiä ei voi käyttää"
+
+msgid "Variable name can not start with a digit"
+msgstr "Muuttujan nimi ei voi alkaa numerolla"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "Muuttujan nimi voi sisältää vain numeroita, kirjaimia ja alaviivoja"
+
+msgid "Defined Functions"
+msgstr "Määritetyt funktiot"
+
+msgid "Built-in Keywords"
+msgstr "Sisäänrakennetut avainsanat"
+
+msgid "Defined Variables"
+msgstr "Määritetyt muuttujat"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "Avaa uusi ikkuna"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "Sulje nykyinen ikkuna"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "Lopeta sovellus"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Avaa valikko"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "Näytä asetukset"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "Tyhjennä historia"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "Tilojen vaihtaminen"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "Vaihda perustilaan"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "Vaihda edistyneeseen tilaan"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "Vaihda taloustilaan"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "Vaihda ohjelmointitilaan"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "Vaihda näppäimistötilaan"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "Vaihda muunnostilaan"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "Ohjelmointitila"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "Vaihda binääriin"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "Vaihda oktaaliin"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "Vaihda desimaaliin"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "Vaihda heksadesimaaliin"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "Näppäimistösyöte"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "Neliöjuuri (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "Pii (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Tau (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "Aste (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "Lattia (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "Katto (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "Kirjoita numerot tieteellisessä muodossa"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "Kirjoita yläindeksin miinusmerkki"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopioi"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Liitä"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Kumoa"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Tee uudelleen"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "Edellinen tulos"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "Seuraava tulos"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "calculation;arithmetic;scientific;financial;laskenta;laskut;laskutoimitus;aritmetiikka;aritmeettinen;tieteellinen;tiede;talous;talouslaskut;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "Laskin on sovellus matemaattisten yhtälöiden ratkaisemiseen. Laskin tukee perustilan lisäksi edistynyttä tilaa, taloustilaa ja ohjelmointitilaa. Eri tilojen avulla laskin on kätevä apu lukuisissa eri matemaattisissa haasteissa."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "Edistynyt laskin tukee monia operaatioita, kuten logaritmeja, kertomia, trigonometrisia ja hyperbolisia funktioita, modulusjakolaskua, kompleksilukuja, satunnaislukujen generointia ja alkutekijöihin jakamista."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "Taloustila tukee monenlaisia laskuja, kuten säännöllinen korkotaso, nykyinen ja tuleva arvo, kahdesti aleneva arvonalennus, tasapoisto ja monia muita."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "Ohjelmointitila tukee laskutoimituksia käyttäen yleisiä lukujärjestelmiä (binääri, oktaali, desimaali ja heksadesimaali), Boolen algebraa, kahden komplementtia, merkin muuntamista merkkikoodiksi ja muuta."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr "Pysyvä historiatallenne"
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr "Eri istuntojen välillä tallennetut laskutoimitukset parimuodossa (muodossa yhtälö, vastaus). Kirjoitetaan kun ikkuna suljetaan. Tyhjennetään kun käyttäjä tyhjentää historian."
+
+msgid "Accuracy value"
+msgstr "Tarkkuusarvo"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "Pilkun jälkeen näytettävien numeroiden määrä"
+
+msgid "Word size"
+msgstr "Sanakoko"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "Bittioperaatioissa käytettyjen sanojen koko"
+
+msgid "Numeric base"
+msgstr "Lukukanta"
+
+msgid "The numeric base"
+msgstr "Numeerinen kantaluku"
+
+msgid "Group digits"
+msgstr "Ryhmitä numerot"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "Ilmaisee ryhmitelläänkö numerot suurissa luvuissa."
+
+msgid "Show trailing zeroes"
+msgstr "Näytä nollat lopussa"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Ilmaisee näytetäänkö desimaalierottimen jälkeisiä nollia arvolle."
+
+msgid "Number format"
+msgstr "Lukumuoto"
+
+msgid "The format to display numbers in"
+msgstr "Numerojen näyttömuoto"
+
+msgid "Angle units"
+msgstr "Kulmayksiköt"
+
+msgid "The angle units to use"
+msgstr "Käytettävät kulmayksiköt"
+
+msgid "Enabled completions"
+msgstr "Käytössä olevat täydennykset"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "Automaattitäydennyksen luettelossa näytettävät täydennysehdotustyypit."
+
+msgid "Button mode"
+msgstr "Painiketila"
+
+msgid "The button mode"
+msgstr "Laskimen toimintatila"
+
+msgid "Unit category"
+msgstr "Yksikköluokka"
+
+msgid "Currently selected unit category in the converter"
+msgstr "Nyt valittu yksikköluokka muuntimessa"
+
+msgid "Source units"
+msgstr "Lähdeyksiköt"
+
+msgid "Currently selected source units in the converter"
+msgstr "Nyt valitut lähdeyksiköt muuntimessa"
+
+msgid "Target units"
+msgstr "Kohdeyksiköt"
+
+msgid "Currently selected target units in the converter"
+msgstr "Nyt valitut kohdeyksiköt muuntimessa"
+
+msgid "Internal precision"
+msgstr "Sisäinen tarkkuus"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "MPFR-kirjaston kanssa käytetty sisäinen tarkkuus"
+
+msgid "Window maximized"
+msgstr "Ikkuna suurennettu"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Oliko viimeksi suljettu ikkuna suurennettu."
+
+msgid "Window size"
+msgstr "Ikkunan koko"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Viimeksi suljetun ikkunan koko (leveys ja korkeus)."

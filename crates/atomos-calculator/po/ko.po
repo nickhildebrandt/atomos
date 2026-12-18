@@ -1,0 +1,2344 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-08-30 16:11+0900\n"
+"Last-Translator: Changwoo Ryu\n"
+"Language-Team: GNOME Korea\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "역함수 변환 키 [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "사인"
+
+msgid "Inverse Sine"
+msgstr "역사인"
+
+msgid "Hyperbolic Sine"
+msgstr "하이퍼볼릭 사인"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "역 하이퍼볼릭 사인"
+
+msgid "Cosine"
+msgstr "코사인"
+
+msgid "Inverse Cosine"
+msgstr "역코사인"
+
+msgid "Hyperbolic Cosine"
+msgstr "하이퍼볼릭 코사인"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "역 하이퍼볼릭 코사인"
+
+msgid "Tangent"
+msgstr "탄젠트"
+
+msgid "Inverse Tangent"
+msgstr "역탄젠트"
+
+msgid "Hyperbolic Tangent"
+msgstr "하이퍼볼릭 탄젠트"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "역 하이퍼볼릭 탄젠트"
+
+msgid "Square [Ctrl+2]"
+msgstr "제곱 [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "제곱 (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "제곱근 [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "제곱근"
+
+msgid "Exponent [^ or **]"
+msgstr "지수 [^ 또는 **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "N번째 제곱근"
+
+msgid "Logarithm"
+msgstr "로그"
+
+msgid "Common Logarithm"
+msgstr "상용 로그"
+
+msgid "Base-10 Exponential"
+msgstr "십진 지수"
+
+msgid "Natural Logarithm"
+msgstr "자연로그"
+
+msgid "Natural Exponential"
+msgstr "자연 지수"
+
+msgid "Complex Conjugate"
+msgstr "복소켤레"
+
+msgid "Complex Argument"
+msgstr "복소수 편각"
+
+msgid "Real Component"
+msgstr "실수 부분"
+
+msgid "Imaginary Component"
+msgstr "허수 부분"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "역 삼각함수 [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "역수 (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "반올림 [[]]"
+
+msgid "Round"
+msgstr "반올림"
+
+msgid "Absolute Value [||]"
+msgstr "절대값 [||]"
+
+msgid "Absolute Value"
+msgstr "절대값"
+
+msgid "Factorial [!]"
+msgstr "팩토리얼 [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Pi [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Pi"
+
+msgid "Euler’s Number"
+msgstr "오일러 수"
+
+msgid "Imaginary Unit"
+msgstr "허수 단위"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "소인수 분해 [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "소인수 분해"
+
+msgid "Clear Display [Escape]"
+msgstr "표시 값 지우기 [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "표시 값 지우기"
+
+msgid "Switch Conversion Units"
+msgstr "변환 단위 바꾸기"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "도, 분, 초"
+
+msgid "Change Sign"
+msgstr "부호 바꾸기"
+
+msgid "_Copy"
+msgstr "복사(_C)"
+
+msgid "_Paste"
+msgstr "붙여넣기(_P)"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "수식"
+
+msgid "Calculating"
+msgstr "계산 중"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "복리 기간"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "이중 감가상각"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "미래 가치"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "총 이익률"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "정기 상환"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "현재 가치"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Rate"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "정기 이율"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "정액 감가상각"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "연수합계 감가상각"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Term"
+
+msgid "Financial Term"
+msgstr "회계 기간"
+
+msgid "_Cancel"
+msgstr "취소(_C)"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "계산(_A)"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "각 복리 기간마다 이자율이 고정되어 있을 때, 투자금을 미래 가치로 올리는 데 필요한 복리 기간을 계산합니다."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "이중 감가상각"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "이중 감가상각 방법을 이용해 지정한 기간 동안 자산의 감가상각을 계산합니다."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "비용"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "내용 연수"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "기간"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "동일한 이율의 이자가 일정 기간 동안 있을 때 투자금의 미래 가치를 계산합니다."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "기간 수"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "제품의 취득 원가와 희망하는 총 이익률에 따라 제품의 판매 가격을 계산합니다."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "이익"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "대출의 정기 이자를 계산합니다. 이자는 각 이자 기간의 마지막에 지불합니다."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "원금"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "일정 기간의 이자 지급 기간만큼 할인한 지급액을 기준으로 투자금의 현재 가치를 계산합니다."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "정해진 복리 기간 동안 투자금을 미래 가치로 올리는 데 필요한 정기 이자율을 계산합니다."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "정액 감가상각"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "정액 감가상각 방법을 이용해 지정한 기간 동안 자산의 감가상각을 계산합니다. 정액 감가상각 방법에서는 자산의 취득 원가를 내용 연수로 균등하게 나눕니다. 내용 연수는 자산의 감가상각을 계산하는 기간이 몇 회 되었느냐를 뜻하고, 보통 연 단위입니다."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "잔존 가치"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "연수합계 감가상각"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "연수합계 방법을 이용해 지정한 기간 동안 자산의 감가 상각을 계산합니다. 이 감가상각 방법에서는 감가 상각 속도가 점차 변하는데, 초기의 감가상각 비용이 나중의 감가상각보다 더 많습니다. 내용 연수는 자산의 감가상각을 계산하는 기간이 몇 회 되었느냐를 뜻하고, 보통 연 단위입니다."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "상환 주기"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "대출 기간 동안 정해진 이자로 정해진 미래 가치를 달성하는데 필요한 이자 지급 기간을 계산합니다."
+
+msgid "Function name"
+msgstr "함수 이름"
+
+msgid "Select no. of arguments"
+msgstr "함수의 인자 개수 선택"
+
+msgid "Add function"
+msgstr "함수 추가"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "위 첨자 모드 [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "위 첨자 수 입력"
+
+msgid "Subscript Mode [Alt]"
+msgstr "아래 첨자 모드 [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "아래 첨자 수 입력"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "변수 및 상수"
+
+msgid "Additional Functions"
+msgstr "추가 기능"
+
+msgid "Divide [/]"
+msgstr "나누기 [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "나누기 (÷)"
+
+msgid "Multiply [*]"
+msgstr "곱하기 [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "곱하기 (×)"
+
+msgid "Subtract [-]"
+msgstr "빼기 [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "더하기 [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "나머지 나누기"
+
+msgid "Percentage [%]"
+msgstr "퍼센트 [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "그룹 [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "결과 계산"
+
+msgid "General"
+msgstr "일반"
+
+msgid "Number of _Decimals"
+msgstr "소수점 개수(_D)"
+
+msgid "Trailing _Zeroes"
+msgstr "마지막 0 개수(_Z)"
+
+msgid "_Group Digits"
+msgstr "숫자 모으기(_G)"
+
+msgid "_Angle Units"
+msgstr "각도 단위(_A)"
+
+msgid "Radians"
+msgstr "라디안"
+
+msgid "Degrees"
+msgstr "육십분"
+
+msgid "Gradians"
+msgstr "그라디안"
+
+msgid "_Word Size"
+msgstr "워드 크기(_W)"
+
+msgid "8-bit"
+msgstr "8-비트"
+
+msgid "16-bit"
+msgstr "16-비트"
+
+msgid "32-bit"
+msgstr "32-비트"
+
+msgid "64-bit"
+msgstr "64-비트"
+
+msgid "Bitwise AND"
+msgstr "비트단위 AND"
+
+msgid "Bitwise NAND"
+msgstr "비트단위 NAND"
+
+msgid "Bitwise OR"
+msgstr "비트단위 OR"
+
+msgid "Bitwise NOR"
+msgstr "비트단위 NOR"
+
+msgid "Bitwise NOT"
+msgstr "비트단위 NOT"
+
+msgid "Bitwise Exclusive OR"
+msgstr "비트단위 배타적 OR"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "비트단위 배타적 NOR"
+
+msgid "Left Shift [<<]"
+msgstr "왼쪽 시프트 [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "오른쪽 시프트 [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "부호없는 오른쪽 시프트 [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "이진로그"
+
+msgid "Base-2 Exponential"
+msgstr "2진법 지수"
+
+msgid "Two’s Complement"
+msgstr "2의 보수"
+
+msgid "Swap Endianness"
+msgstr "엔디안 뒤바꾸기"
+
+msgid "Integer Component"
+msgstr "정수 부분"
+
+msgid "Fractional Component"
+msgstr "분수 부분"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "올림 [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "올림"
+
+msgid "Floor [Alt+[]]"
+msgstr "내림 [Alt+[]]"
+
+msgid "Floor"
+msgstr "내림"
+
+msgid "Change Base"
+msgstr "진법 바꾸기"
+
+msgid "Change Word Size"
+msgstr "워드 크기 바꾸기"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "문자 코드 입력"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "문자"
+
+msgid "Convert to"
+msgstr "변환 대상"
+
+msgid "Unicode Code Point"
+msgstr "유니코드 포인트"
+
+msgid "UTF-8 Encoding"
+msgstr "UTF-8 인코딩"
+
+msgid "UTF-16 Encoding"
+msgstr "UTF-16 인코딩"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "넣기(_I)"
+
+msgid "Binary"
+msgstr "2진수"
+
+msgid "Octal"
+msgstr "8진수"
+
+msgid "Decimal"
+msgstr "십진수"
+
+msgid "Hexadecimal"
+msgstr "16진수"
+
+msgid "Constants"
+msgstr "상수"
+
+msgid "Variable name"
+msgstr "변수 이름"
+
+msgid "Store value into existing or new variable"
+msgstr "값을 기존 값 또는 새 값에 저장"
+
+msgid "_Basic"
+msgstr "기본(_B)"
+
+msgid "_Advanced"
+msgstr "고급(_A)"
+
+msgid "_Financial"
+msgstr "재무(_F)"
+
+msgid "_Programming"
+msgstr "프로그래밍(_P)"
+
+msgid "_Keyboard"
+msgstr "키보드(_K)"
+
+msgid "_Conversion"
+msgstr "변환(_C)"
+
+msgid "_New Window"
+msgstr "새 창(_N)"
+
+msgid "_Clear History"
+msgstr "실행 기록 지우기(_C)"
+
+msgid "Result Format"
+msgstr "결과 형식"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "자동(_A)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "고정(_F)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "과학(_S)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "공학(_E)"
+
+msgid "_Preferences"
+msgstr "기본 설정(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "키보드 바로 가기(_K)"
+
+msgid "_Help"
+msgstr "도움말(_H)"
+
+msgid "A_bout Calculator"
+msgstr "계산기 정보(_B)"
+
+msgid "Calculator"
+msgstr "계산기"
+
+msgid "Mode Selection"
+msgstr "모드 선택"
+
+msgid "Undo"
+msgstr "실행 취소"
+
+msgid "Redo"
+msgstr "다시 실행"
+
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "에이커"
+
+msgid "Angle"
+msgstr "각도"
+
+msgid "Area"
+msgstr "면적"
+
+msgid "Argument not defined for zero"
+msgstr "편각은 0에 대해서 정의되지 않습니다"
+
+msgid "Astronomical Units"
+msgstr "천문학 단위"
+
+msgid "Atomic & Nuclear"
+msgstr "원자 및 핵"
+
+msgid "Atomic Mass Unit"
+msgstr "원자량 단위"
+
+msgid "Average"
+msgstr "평균"
+
+msgid "Avogadro’s Number"
+msgstr "아보가르도 수"
+
+msgid "Bars"
+msgstr "바"
+
+msgid "Bits"
+msgstr "비트"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "비트단위 AND는 음이 아닌 정수에 대해서만 정의됩니다"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "비트단위 NAND는 음이 아닌 정수에 대해서만 정의됩니다"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "비트단위 NOR는 음이 아닌 정수에 대해서만 정의됩니다"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "비트단위 NOT은 음이 아닌 정수에 대해서만 정의됩니다"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "비트단위 OR는 음이 아닌 정수에 대해서만 정의됩니다"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "비트단위 XNOR는 음이 아닌 정수에 대해서만 정의됩니다"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "비트단위 XOR는 음이 아닌 정수에 대해서만 정의됩니다"
+
+msgid "Boltzmann Constant"
+msgstr "볼츠만 상수"
+
+msgid "British Gallons"
+msgstr "영국식 갤런"
+
+msgid "British Pints"
+msgstr "영국식 파인트"
+
+msgid "British Thermal Units"
+msgstr "영국 열량 단위"
+
+msgid "Bytes"
+msgstr "바이트"
+
+msgid "Cables"
+msgstr "케이블"
+
+msgid "Calories"
+msgstr "칼로리"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "내림은 실수에 대해서만 정의됩니다"
+
+msgid "Celsius"
+msgstr "섭씨"
+
+msgid "Centimeters"
+msgstr "센티미터"
+
+msgid "Centuries"
+msgstr "세기"
+
+msgid "Combination"
+msgstr "조합"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "조합은 음이 아닌 정수에 대해서만 정의됩니다"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "조합은 n이 r보다 작으면 정의되지 않습니다"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "비교 (크로네커 델타)"
+
+msgid "Complex"
+msgstr "복소수"
+
+msgid "Cubic Meters"
+msgstr "입방미터"
+
+msgid "Days"
+msgstr "일"
+
+msgid "Decades"
+msgstr "10년"
+
+msgid "Degrees (Decimal)"
+msgstr "각도 (60분)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "각도 (도°분′초″)"
+
+msgid "Desktop Publishing Points"
+msgstr "데스크톱 출판용 포인트"
+
+msgid "Digital Storage"
+msgstr "디지털 저장소"
+
+msgid "Division by zero is undefined"
+msgstr "0으로 나누기는 정의되지 않습니다"
+
+msgid "Duration"
+msgstr "기간"
+
+msgid "Earth Acceleration"
+msgstr "지구 가속도"
+
+msgid "Electromagnetism"
+msgstr "전자기학"
+
+msgid "Electron Mass"
+msgstr "전자 질량"
+
+msgid "Electron Volts"
+msgstr "전자볼트"
+
+msgid "Elementary Charge"
+msgstr "기본 전하"
+
+msgid "Energy"
+msgstr "에너지"
+
+msgid "Ergs"
+msgstr "에르그"
+
+msgid "Error: the number of periods must be positive"
+msgstr "오류: 기간은 0보다 커야 합니다"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "엑사비트"
+
+msgid "Exabytes"
+msgstr "엑사바이트"
+
+msgid "Exbibits"
+msgstr "엑스비비트"
+
+msgid "Exbibytes"
+msgstr "엑스비바이트"
+
+msgid "Exponent is too large"
+msgstr "지수가 너무 큽니다"
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr "팩토리얼이 너무 큽니다"
+
+msgid "Factorial is undefined for negative integers"
+msgstr "팩토리얼은 음수에 대해서는 정의되지 않습니다"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "복소수의 팩토리얼은 지원하지 않습니다"
+
+msgid "Fahrenheit"
+msgstr "화씨"
+
+msgid "Fathoms"
+msgstr "패덤"
+
+msgid "Feet"
+msgstr "피트"
+
+msgid "Feet per Second"
+msgstr "피트/초"
+
+msgid "Fine-Structure Constant"
+msgstr "미세 구조 상수"
+
+msgid "Floor is only defined for real numbers"
+msgstr "올림은 실수에 대해서만 정의됩니다"
+
+msgid "Foot-Pounds"
+msgstr "피트-파운드"
+
+msgid "Frequency"
+msgstr "주파수"
+
+msgid "Function “%s” is missing arguments"
+msgstr "“%s” 함수 인자가 빠졌습니다"
+
+msgid "Function “%s” is not defined"
+msgstr "“%s” 함수가 정의되지 않았습니다"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "“%s” 함수는 %d개 인자가 필요합니다"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "“%s” 함수는 하나의 인자가 필요합니다"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "“%s” 함수는 하나 또는 둘의 인자가 필요합니다"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "“%s” 함수는 최소 두개 인자가 필요합니다"
+
+msgid "Gibibits"
+msgstr "기비비트"
+
+msgid "Gibibytes"
+msgstr "기비바이트"
+
+msgid "Gigabits"
+msgstr "기가비트"
+
+msgid "Gigabytes"
+msgstr "기가바이트"
+
+msgid "Gigahertz"
+msgstr "기가헤르츠"
+
+msgid "Golden Ratio"
+msgstr "황금율"
+
+msgid "Grams"
+msgstr "그램"
+
+msgid "Gravitation"
+msgstr "중력"
+
+msgid "Gravitational Constant"
+msgstr "중력 상수"
+
+msgid "Greatest Common Divisor"
+msgstr "최대공약수"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "최대공약수는 정수에 대해서만 정의됩니다"
+
+msgid "Hectares"
+msgstr "헥타아르"
+
+msgid "Hectopascals"
+msgstr "헥토파스칼"
+
+msgid "Hertz"
+msgstr "헤르츠"
+
+msgid "Hours"
+msgstr "시간"
+
+msgid "Impedance of Vacuum"
+msgstr "자유 공간 임피던스"
+
+msgid "Inches"
+msgstr "인치"
+
+msgid "Inches of Mercury"
+msgstr "수은주 인치"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "역 코사인은 [-1, 1] 밖의 값에 대해서는 정의되지 않습니다"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "역 하이퍼 코사인은 1보다 작은 값에 대해서는 정의되지 않습니다"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "역 하이퍼 탄젠트는 [-1, 1] 밖의 값에 대해서는 정의되지 않습니다"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "역 사인은 [-1, 1] 밖의 값에 대해서는 정의되지 않습니다"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "역 탄젠트 함수는 i 및 -i 값에 대해 정의되지 않습니다"
+
+msgid "Joules"
+msgstr "줄"
+
+msgid "Kelvin"
+msgstr "켈빈"
+
+msgid "Kibibits"
+msgstr "키비비트"
+
+msgid "Kibibytes"
+msgstr "키비바이트"
+
+msgid "Kilobits"
+msgstr "킬로비트"
+
+msgid "Kilobytes"
+msgstr "킬로바이트"
+
+msgid "Kilocalories"
+msgstr "킬로칼로리"
+
+msgid "Kilograms"
+msgstr "킬로그램"
+
+msgid "Kilohertz"
+msgstr "킬로헤르츠"
+
+msgid "Kilojoules"
+msgstr "킬로줄"
+
+msgid "Kilometers"
+msgstr "킬로미터"
+
+msgid "Kilometers per Hour"
+msgstr "킬로미터/시간"
+
+msgid "Kilopascals"
+msgstr "킬로파스칼"
+
+msgid "Kilowatt-Hours"
+msgstr "킬로와트시"
+
+msgid "Knots"
+msgstr "노트"
+
+msgid "Least Common Multiple"
+msgstr "최소공배수"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "최소공배수는 정수에 대해서만 정의됩니다"
+
+msgid "Length"
+msgstr "길이"
+
+msgid "Light Speed"
+msgstr "광속"
+
+msgid "Light Years"
+msgstr "광년"
+
+msgid "Liters"
+msgstr "리터"
+
+msgid "Logarithm of zero is undefined"
+msgstr "0의 로그는 정의되지 않습니다"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "0 또는 1이 밑인 로그는 정의되지 않습니다"
+
+msgid "Malformed expression"
+msgstr "수식 형식이 틀렸습니다"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "질량"
+
+msgid "Mathematics"
+msgstr "수학"
+
+msgid "Maximum Value"
+msgstr "최대값"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "최대값은 실수에 대해서만 정의됩니다"
+
+msgid "Mebibits"
+msgstr "메비비트"
+
+msgid "Mebibytes"
+msgstr "메비바이트"
+
+msgid "Median"
+msgstr "중간값"
+
+msgid "Median is only defined for real numbers"
+msgstr "중간값은 실수에 대해서만 정의됩니다"
+
+msgid "Megabits"
+msgstr "메가비트"
+
+msgid "Megabytes"
+msgstr "메가바이트"
+
+msgid "Megahertz"
+msgstr "메가헤르츠"
+
+msgid "Megajoules"
+msgstr "메가줄"
+
+msgid "Meters"
+msgstr "미터"
+
+msgid "Meters per Second"
+msgstr "미터/초"
+
+msgid "Metric Cups"
+msgstr "컵 (250 mL)"
+
+msgid "Micrograms"
+msgstr "마이크로그램"
+
+msgid "Microliters"
+msgstr "마이크로리터"
+
+msgid "Micrometers"
+msgstr "마이크로미터"
+
+msgid "Microseconds"
+msgstr "마이크로초"
+
+msgid "Miles"
+msgstr "마일"
+
+msgid "Miles per Hour"
+msgstr "마일/시간"
+
+msgid "Milligrams"
+msgstr "밀리그램"
+
+msgid "Milliliters"
+msgstr "밀리리터"
+
+msgid "Millimeters"
+msgstr "밀리미터"
+
+msgid "Millimeters of Mercury"
+msgstr "수은주 밀리미터"
+
+msgid "Milliseconds"
+msgstr "밀리초"
+
+msgid "Minimum Value"
+msgstr "최소값"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "최소값은 실수에 대해서만 정의됩니다"
+
+msgid "Minutes"
+msgstr "분"
+
+msgid "Missing digits after decimal point"
+msgstr "소숫점 뒤에 숫자 없음"
+
+msgid "Missing digits after minus sign"
+msgstr "음의 부호 뒤에 숫자 없음"
+
+msgid "Missing minute symbol (′)"
+msgstr "분 기호 없음 (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "초 기호 없음 (″)"
+
+msgid "Modular Exponentiation"
+msgstr "모듈러 지수 계산"
+
+msgid "Modular exponent is too large"
+msgstr "모듈러 지수가 너무 큽니다"
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "나머지 나누기는 실수에 대해서만 정의됩니다"
+
+msgid "Molar Gas Constant"
+msgstr "몰 기체 상수"
+
+msgid "Months"
+msgstr "달"
+
+msgid "Nanometers"
+msgstr "나노미터"
+
+msgid "Nanoseconds"
+msgstr "나노초"
+
+msgid "Nautical Miles"
+msgstr "해리"
+
+msgid "Need an integer to factorize"
+msgstr "소인수 분해에는 정수 값이 필요합니다"
+
+msgid "Nibbles"
+msgstr "니블"
+
+msgid "No redo history"
+msgstr "다시 실행 기록 없음"
+
+msgid "No sane value to store"
+msgstr "제대로 된 값을 저장할 수 없습니다"
+
+msgid "No undo history"
+msgstr "실행 취소 기록 없음"
+
+msgid "Number Base"
+msgstr "진법"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "온스"
+
+msgid "Overflow error"
+msgstr "오버플로우 오류"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "오버플로우. 워드 크기를 늘려 보십시오"
+
+msgid "Parsecs"
+msgstr "파섹"
+
+msgid "Pascals"
+msgstr "파스칼"
+
+msgid "Pebibits"
+msgstr "페비비트"
+
+msgid "Pebibytes"
+msgstr "페비바이트"
+
+msgid "Permeability of Vacuum"
+msgstr "자유 공간 투자율"
+
+msgid "Permittivity of Vacuum"
+msgstr "자유 공간 유전율"
+
+msgid "Permutation"
+msgstr "순열"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "순열은 음이 아닌 정수에 대해서만 정의됩니다"
+
+msgid "Permutation is too large"
+msgstr "순열이 너무 큽니다"
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "순열은 n이 r보다 작으면 정의되지 않습니다"
+
+msgid "Petabits"
+msgstr "페타비트"
+
+msgid "Petabytes"
+msgstr "페타바이트"
+
+msgid "Planck’s Constant"
+msgstr "플랑크 상수"
+
+msgid "Population Standard Deviation"
+msgstr "모집단 표준 편차"
+
+msgid "Population Variance"
+msgstr "모집단 분산"
+
+msgid "Pounds"
+msgstr "파운드"
+
+msgid "Pounds per Square Inch"
+msgstr "평방 인치당 파운드"
+
+msgid "Pressure"
+msgstr "압력"
+
+msgid "Programming"
+msgstr "프로그래밍"
+
+msgid "Proton Mass"
+msgstr "양성자 질량"
+
+msgid "Rack Units"
+msgstr "랙 단위"
+
+msgid "Rankine"
+msgstr "란씨"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr "제곱근이 너무 큽니다"
+
+msgid "Round is only defined for real numbers"
+msgstr "반올림은 실수에 대해서만 정의됩니다"
+
+msgid "Rounding"
+msgstr "반올림"
+
+msgid "Sample Standard Deviation"
+msgstr "표본 표준 편차"
+
+msgid "Sample Variance"
+msgstr "표본 분산"
+
+msgid "Seconds"
+msgstr "초"
+
+msgid "Shift is only possible on integers"
+msgstr "쉬프트는 정수에 대해서만 가능합니다"
+
+msgid "Signum"
+msgstr "부호"
+
+msgid "Speed"
+msgstr "속도"
+
+msgid "Square Centimeters"
+msgstr "제곱센티미터"
+
+msgid "Square Feet"
+msgstr "제곱피트"
+
+msgid "Square Kilometers"
+msgstr "제곱킬로미터"
+
+msgid "Square Meters"
+msgstr "제곱미터"
+
+msgid "Square Miles"
+msgstr "제곱마일"
+
+msgid "Square Millimeters"
+msgstr "제곱밀리미터"
+
+msgid "Standard Atmospheres"
+msgstr "표준 기압"
+
+msgid "Statistics"
+msgstr "통계"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "슈테판-볼츠만 상수"
+
+msgid "Stone"
+msgstr "스톤"
+
+msgid "Sum"
+msgstr "총합"
+
+msgid "Sum of Squares"
+msgstr "제곱합"
+
+msgid "Sundry"
+msgstr "여러가지"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "엔디안 뒤바꾸기는 정수에 대해서만 가능합니다"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "탄젠트는 π∕2(90°)에 π(180°) 배수를 더한 값에 대해서는 정의되지 않습니다"
+
+msgid "Tau"
+msgstr "Tau"
+
+msgid "Tebibits"
+msgstr "테비비트"
+
+msgid "Tebibytes"
+msgstr "테비바이트"
+
+msgid "Temperature"
+msgstr "온도"
+
+msgid "Terabits"
+msgstr "테라비트"
+
+msgid "Terabytes"
+msgstr "테라바이트"
+
+msgid "Terahertz"
+msgstr "테라헤르츠"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "0의 제곱은 음수 지수에 대해서는 정의되지 않습니다"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "결과가 너무 길어 고정된 형식으로 표시할 수 없습니다. 다른 결과 형식을 사용해 보십시오"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "어떤 수의 0 제곱근은 정의되지 않습니다"
+
+msgid "Thermodynamics"
+msgstr "열역학"
+
+msgid "Tonnes"
+msgstr "톤"
+
+msgid "Trigonometry"
+msgstr "삼각함수"
+
+msgid "Troy Ounces"
+msgstr "트로이 온스"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "2의 보수는 음이 아닌 정수에 대해서만 정의됩니다"
+
+msgid "US Gallons"
+msgstr "미국식 갤런"
+
+msgid "US Pints"
+msgstr "미국식 파인트"
+
+msgid "US Quarts"
+msgstr "미국식 쿼트"
+
+msgid "Underflow error"
+msgstr "언더플로우 오류"
+
+msgid "Unknown conversion"
+msgstr "변환 불가"
+
+msgid "Unknown unit “%s”"
+msgstr "알 수 없는 단위 “%s”"
+
+msgid "Unknown variable “%s”"
+msgstr "알 수 없는 변수 “%s”"
+
+msgid "Volume"
+msgstr "부피"
+
+msgid "Weeks"
+msgstr "주"
+
+msgid "Yards"
+msgstr "야드"
+
+msgid "Years"
+msgstr "년"
+
+msgid "Yobibits"
+msgstr "요비비트"
+
+msgid "Yobibytes"
+msgstr "요비바이트"
+
+msgid "Yottabits"
+msgstr "요타비트"
+
+msgid "Yottabytes"
+msgstr "요타바이트"
+
+msgid "Zebibits"
+msgstr "제비비트"
+
+msgid "Zebibytes"
+msgstr "제비바이트"
+
+msgid "Zero raised to zero is undefined"
+msgstr "0의 0승은 정의되지 않습니다"
+
+msgid "Zettabits"
+msgstr "제타비트"
+
+msgid "Zettabytes"
+msgstr "제타바이트"
+
+msgid "in"
+msgstr "in"
+
+msgid "to"
+msgstr "to"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar,bar,바"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hectopascal,hectopascal,hPa,헥토파스칼"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Inch of Mercury,inch of mercury,inHg,수은주 인치"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule,joules,줄"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojoules,kilojoule,킬로줄"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa,킬로파스칼"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,megajoules,megajoule,메가줄"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Millimeter of Mercury,millimeter of mercury,mmHg,수은주 밀리미터"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa,파스칼"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Pound per Square Inch,pound per square inch,psi,평방 인치당 파운드"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm,기압"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Troy ounce,Troy ounces,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "acre,acres,에이커"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au,천문단위"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,bits,b,비트"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "byte,bytes,B,바이트"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "cable,cables,cb,케이블"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "calories,calorie,cal,칼로리"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "centimeter,centimeters,cm,cms,센티미터"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "century,centuries,세기"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "cup,cups,cp,컵"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "day,days,일"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "decade,decades,10년"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "degC,°C,˚C,C,c,Celsius,celsius,섭씨"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "degF,°F,˚F,F,f,Fahrenheit,fahrenheit,화씨"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine,란씨"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "degree,degrees,deg,도"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "electronvolt,electronvolts,ev,전자볼트"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergs,erg,에르그"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,exabits,Eb,엑사비트"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exabyte,exabytes,EB,엑사바이트"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,exbibits,Eib,엑스비비트"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbibyte,exbibytes,EiB,엑스비바이트"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "fathom,fathoms,ftm,패덤"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "foot,feet,ft,피트"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "foot-pound,foot-pounds,ft-lb,ft-lbs,피트-파운드"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,feets per second,feetps,피트/초"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "gallon,gallons,gal,갤런"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibits,Gib,기비비트"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibyte,gibibytes,GiB,기비바이트"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabits,Gb,기가비트"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabyte,gigabytes,GB,기가바이트"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz,기가헤르츠"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradian,gradians,grad,그라디안"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gram,grams,gramme,grammes,g,그램"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hectare,hectares,ha,헥타아르"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz,헤르츠"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "hour,hours,시간"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "imp_gallon,imp_gallons,imp_gal,임페리얼갤런"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "imp_pint,imp_pints,imp_pt,임페리얼파인트"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "inch,inches,in,인치"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin,켈빈"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibits,Kib,키비비트"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibyte,kibibytes,KiB,키비바이트"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobits,kb,Kb,킬로비트"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobyte,kilobytes,kB,KB,킬로바이트"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilocalories,kilocalorie,kcal,킬로칼로리"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs,킬로그램"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHZ,킬로헤르츠"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilometer,kilometers,km,kms,킬로미터"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometers per hour,kmph,kmh,kph,킬로미터/시간"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,knot,knots,노트"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatt-hour,kilowatthour,킬로와트시"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "lightyear,lightyears,ly,광년"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "litre,litres,liter,liters,L,리터"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,mebibits,Mib,메비비트"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibyte,mebibytes,MiB,메비바이트"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,megabits,Mb,메가비트"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabyte,megabytes,MB,메가바이트"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz,메가헤르츠"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "meter,meters,m,미터"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "meters per second,mps,미터/초"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "microgram,micrograms,microgramme,microgrammes,μg,ug,마이크로그램"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "micrometer,micrometers,um,마이크로미터"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "microsecond,microseconds,us,μs,마이크로초"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "mile,miles,mi,마일"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "milesph,miles per hour,mi/h,miph,mph,마일/시간"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "milligram,milligrams,milligramme,milligrammes,mg,밀리그램"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "millilitre,millilitres,milliliter,milliliters,mL,cm³,밀리리터"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "millimeter,millimeters,mm,밀리미터"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "millisecond,milliseconds,ms,밀리초"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "minute,minutes,분"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL,마이크로리터"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "month,months,개월,달"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometer,nanometers,nm,나노미터"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanosecond,nanoseconds,ns,나노초"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "nibble,nibbles,니블"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi,해리"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "ounce,ounces,oz,온스"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsec,parsecs,pc,파섹"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,pebibits,Pib,페비비트"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibyte,pebibytes,PiB,페비바이트"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,petabits,Pb,페타비트"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabyte,petabytes,PB,페타바이트"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pint,pints,pt,파인트"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "point,pt,points,pts,포인트"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "pound,pounds,lb,lbs,파운드"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "quart,quarts,qt,쿼트"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radian,radians,rad,라디안"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "second,seconds,s,초"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "stone,st,stones,스톤"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,tebibits,Tib,테비비트"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibyte,tebibytes,TiB,테비바이트"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,terabits,Tb,테라비트"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabyte,terabytes,TB,테라바이트"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertz,THz,테라헤르츠"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tonne,tonnes,톤"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "week,weeks,주,주일"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "yard,yards,yd,야드"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "year,years,년"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,yobibits,Yib,요비비트"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobibyte,yobibytes,YiB,요비바이트"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,yottabits,Yb,요타비트"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "yottabyte,yottabytes,YB,요타바이트"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibits,Zib,제비비트"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibyte,zebibytes,ZiB,제비바이트"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,zettabits,Zb,제타비트"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettabyte,zettabytes,ZB,제타바이트"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"차영호\n"
+"류창우\n"
+"박열"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "일반 연산, 과학, 재무용 계산을 합니다"
+
+msgid "Basic"
+msgstr "기본"
+
+msgid "Advanced"
+msgstr "고급"
+
+msgid "Financial"
+msgstr "재무"
+
+msgid "Keyboard"
+msgstr "키보드"
+
+msgid "Conversion"
+msgstr "변환"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "지정한 모드에서 시작 (basic, advanced, financial, programming, keyboard, conversion)"
+
+msgid "Solve given equation"
+msgstr "주어진 방정식을 풉니다"
+
+msgid "Start with given equation"
+msgstr "주어진 방정식으로 시작합니다"
+
+msgid "Show release version"
+msgstr "릴리스 버전을 표시합니다"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "각도 단위: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-비트"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "모두 닫습니까?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "정말로 열려 있는 모든 창을 닫으시겠습니까?"
+
+msgid "Close _All"
+msgstr "모두 닫기(_A)"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "오류"
+
+msgid "Edit"
+msgstr "편집"
+
+msgid "Delete"
+msgstr "삭제"
+
+msgid "Can not use defined variable or constant names"
+msgstr "정의된 변수나 상수 이름을 사용할 수 없습니다"
+
+msgid "Can not use built-in function or operator names"
+msgstr "내장 함수 또는 연산자 이름을 사용할 수 없습니다"
+
+msgid "Function name can not start with a digit"
+msgstr "함수 이름은 숫자로 시작할 수 없습니다"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "함수 이름은 숫자, 문자, 밑줄만 사용할 수 있습니다."
+
+msgid "Can not use defined function or operator names"
+msgstr "정의된 함수나 연산자 이름을 쓸 수 없습니다"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "내장 변수나 상수 이름을 쓸 수 없습니다"
+
+msgid "Variable name can not start with a digit"
+msgstr "변수 이름은 숫자로 시작할 수 없습니다"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "변수 이름은 숫자, 문자, 밑줄만 사용할 수 있습니다."
+
+msgid "Defined Functions"
+msgstr "정의된 기능"
+
+msgid "Built-in Keywords"
+msgstr "내장 키워드"
+
+msgid "Defined Variables"
+msgstr "정의된 변수"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "새 창 열기"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "현재 창 닫기"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "프로그램 끝내기"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "도움말 표시"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "메뉴 열기"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "기본 설정 표시"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "실행 기록 지우기"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "모드 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "기본 모드로 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "고급 모드로 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "재무 모드로 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "프로그래밍 모드로 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "키보드 모드로 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "변환 모드로 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "프로그래밍 모드"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "2진수로 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "8진수로 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "10진수로 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "16진수로 전환"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "키보드 항목"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "제곱근 (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "파이 (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "타우 (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "육십분도 (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "내림 (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "올림 (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "과학 형식으로 수 입력"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "위 첨자 마이너스 입력"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "복사"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "붙여넣기"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "실행 취소"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "다시 실행"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "이전 수식"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "다음 수식"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "calculation;계산;계산기;arithmetic;연산;scientific;과학;공학;financial;재무;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "계산기는 수학식을 푸는 프로그램입니다. 처음에 보면 단순한 연산 기능만 있는 단순 계산기로 보이지만 고급 모드, 재무 모드, 프로그래밍 모드로 전환하면 놀랄만한 기능이 있습니다."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "고급 계산기에서는 다음과 같은 여러가지 기능을 지원합니다: 로그, 팩토리얼, 삼각함수, 쌍곡선 함수, 나머지 계산, 복소수, 난수 생성, 소인수 분해."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "재무 모드에서는 다음과 같은 여러가지 계산 기능을 지원합니다: 정기 이율, 현재/미래 가치, 이중/정액 감가상각 등."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "프로그래밍 모드에서는 다음과 같은 기능을 지원합니다: 많이 사용하는 진법(2진수, 8진수, 10진수, 16진수)에 따라 변환하는 기능, 비트단위 연산, 2의 보수 계산, 문자 코드 변환 등."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr "지속적인 기록 "
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr "여러 세션에 걸쳐서 기록된 기록 항목, (수식, 답) 쌍 형식. 창을 닫을 때 기록됩니다. 사용자가 기록을 지우면 지워집니다."
+
+msgid "Accuracy value"
+msgstr "유효 숫자"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "소수점 뒤에 표시할 숫자 개수"
+
+msgid "Word size"
+msgstr "워드 크기"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "비트 처리 기능에서 사용할 워드 크기"
+
+msgid "Numeric base"
+msgstr "진법"
+
+msgid "The numeric base"
+msgstr "진법"
+
+msgid "Group digits"
+msgstr "숫자 모으기"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "숫자를 큰 자리수로 모아서 표시할지 여부."
+
+msgid "Show trailing zeroes"
+msgstr "마지막 0 표시"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "표시하는 값에서 소수점 뒤에 0을 표시할지 여부."
+
+msgid "Number format"
+msgstr "숫자 형식"
+
+msgid "The format to display numbers in"
+msgstr "숫자를 표시할 형식"
+
+msgid "Angle units"
+msgstr "각도 단위"
+
+msgid "The angle units to use"
+msgstr "사용할 각도 단위"
+
+msgid "Enabled completions"
+msgstr "자동 완성 사용"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "자동 완성 목록에 표시할 완성 제안의 종류."
+
+msgid "Button mode"
+msgstr "단추 모드"
+
+msgid "The button mode"
+msgstr "단추 모드"
+
+msgid "Unit category"
+msgstr "단위 분류"
+
+msgid "Currently selected unit category in the converter"
+msgstr "변환기에서 현재 선택한 단위 분류"
+
+msgid "Source units"
+msgstr "원본 단위"
+
+msgid "Currently selected source units in the converter"
+msgstr "변환기에서 현재 선택한 원본 단위"
+
+msgid "Target units"
+msgstr "대상 단위"
+
+msgid "Currently selected target units in the converter"
+msgstr "변환기에서 현재 선택한 대상 단위"
+
+msgid "Internal precision"
+msgstr "내부 정밀도"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "MPFR 라이브러리에 사용하는 내부 정밀도"
+
+msgid "Window maximized"
+msgstr "창 최대화"
+
+msgid "Whether the last closed window was maximized."
+msgstr "최근 닫은 창이 최대화되었는지 여부."
+
+msgid "Window size"
+msgstr "창 크기"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "최근 닫은 창의 창 크기 (너비 및 높이)."

@@ -1,0 +1,2356 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-10-03 13:54+0300\n"
+"Last-Translator: Efstathios Iosifidis\n"
+"Language-Team: Greek, Modern (1453-)\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "Αντιστροφή Τροποποιητή [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Ημίτονο"
+
+msgid "Inverse Sine"
+msgstr "Αντίστροφο Ημίτονο"
+
+msgid "Hyperbolic Sine"
+msgstr "Υπερβολικό ημίτονο"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "Αντίστροφο Υπερβολικό Ημίτονο"
+
+msgid "Cosine"
+msgstr "Συνημίτονο"
+
+msgid "Inverse Cosine"
+msgstr "Αντίστροφο Συνημίτονο"
+
+msgid "Hyperbolic Cosine"
+msgstr "Υπερβολικό συνημίτονο"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "Αντίστροφο Υπερβολικό Συνημίτονο"
+
+msgid "Tangent"
+msgstr "Εφαπτομένη"
+
+msgid "Inverse Tangent"
+msgstr "Αντίστροφη Εφαπτομένη"
+
+msgid "Hyperbolic Tangent"
+msgstr "Υπερβολική εφαπτομένη"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "Αντίστροφη Υπερβολική Εφαπτομένη"
+
+msgid "Square [Ctrl+2]"
+msgstr "Τετράγωνο [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "Τετράγωνο (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "Τετραγωνική Ρίζα [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "Τετραγωνική Ρίζα"
+
+msgid "Exponent [^ or **]"
+msgstr "Δύναμη [^ ή **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "Ν-οστή Ρίζα"
+
+msgid "Logarithm"
+msgstr "Λογάριθμος"
+
+msgid "Common Logarithm"
+msgstr "Κοινός Λογάριθμος"
+
+msgid "Base-10 Exponential"
+msgstr "Εκθετική Βάσης-10"
+
+msgid "Natural Logarithm"
+msgstr "Φυσικός Λογάριθμος"
+
+msgid "Natural Exponential"
+msgstr "Φυσική Εκθετική"
+
+msgid "Complex Conjugate"
+msgstr "Συζυγής μιγαδικός"
+
+msgid "Complex Argument"
+msgstr "Όρισμα μιγαδικού"
+
+msgid "Real Component"
+msgstr "Πραγματικό μέρος"
+
+msgid "Imaginary Component"
+msgstr "Φανταστικό μέρος"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Αντιστροφή [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "Αντιστροφή (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "Στρογγυλοποίηση [[]]"
+
+msgid "Round"
+msgstr "Στρογγυλοποίηση προς τον πλησιέστερο ακέραιο"
+
+msgid "Absolute Value [||]"
+msgstr "Απόλυτη Τιμή [||]"
+
+msgid "Absolute Value"
+msgstr "Απόλυτη Τιμή"
+
+msgid "Factorial [!]"
+msgstr "Παραγοντικό [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Πι [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Πι"
+
+msgid "Euler’s Number"
+msgstr "Αριθμός του Euler"
+
+msgid "Imaginary Unit"
+msgstr "Φανταστική Μονάδα"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Παραγοντοποίηση [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "Παραγοντοποίηση"
+
+msgid "Clear Display [Escape]"
+msgstr "Εκκαθάριση οθόνης [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "Εκκαθάριση Οθόνης"
+
+msgid "Switch Conversion Units"
+msgstr "Αλλαγή Μονάδων Μετατροπής"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "Μοίρες, Λεπτά, Δευτερόλεπτα"
+
+msgid "Change Sign"
+msgstr "Αλλαγή Προσήμου"
+
+msgid "_Copy"
+msgstr "_Αντιγραφή"
+
+msgid "_Paste"
+msgstr "_Επικόλληση"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "Εξίσωση"
+
+msgid "Calculating"
+msgstr "Εκτελείται υπολογισμός"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Διάρκεια ανατοκισμού"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "Φθίνουσα απόσβεση διπλάσιου ρυθμού"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Μελλοντική αξία"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Μικτό περιθώριο κέρδους"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Περιοδική πληρωμή"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Τρέχουσα αξία"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Rate"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Περιοδικό επιτόκιο"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "Σταθερή απόσβεση"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Απόσβεση με συντελεστή τα έτη ζωής"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Περίοδος"
+
+msgid "Financial Term"
+msgstr "Οικονομική περίοδος"
+
+msgid "_Cancel"
+msgstr "Άκ_υρο"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "_Υπολογισμός"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Υπολογίζει τον αριθμό των περιόδων ανατοκισμού που απαιτούνται για να ανέλθει η τιμή μιας επένδυσης από την τρέχουσα στη μελλοντική αξία, αν το επιτόκιο είναι σταθερό ανά περίοδο ανατοκισμού."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Φθίνουσα απόσβεση διπλάσιου ρυθμού"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Υπολογίζει την απόσβεση ενός στοιχείου ενεργητικού για συγκεκριμένη χρονική περίοδο με βάση τη μέθοδο της φθίνουσας απόσβεσης με διπλάσιο ρυθμό."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Κόστος"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Ζωή"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Περίοδος"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Υπολογίζει τη μελλοντική αξία μιας επένδυσης που συνίσταται σε μια σειρά ισόποσων πληρωμών και η οποία υπόκειται σε συγκεκριμένο περιοδικό επιτόκιο καθ' όλη τη διάρκεια των πληρωμών."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Αριθμός περιόδων"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Υπολογίζει την αξία μεταπώλησης ενός προϊόντος, με βάση το κόστος του προϊόντος και το επιθυμητό μικτό περιθώριο κέρδους."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Περιθώριο"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Υπολογίζει το ποσό της περιοδικής πληρωμής -δόσης- του δανείου, εάν η πληρωμή των δόσεων γίνεται στο τέλος κάθε περιόδου."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Κύρια"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Υπολογίζει την τρέχουσα αξία μιας επένδυσης με βάση μια σειρά προεξοφλημένων ισόποσων πληρωμών με περιοδικό επιτόκιο για όλη τη διάρκεια των πληρωμών."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Υπολογίζει το περιοδικό επιτόκιο που απαιτείται προκειμένου να ανέλθει η αξία της επένδυσης σε συγκεκριμένη μελλοντική αξία μετά από ορισμένο αριθμό περιόδων ανατοκισμού."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Σταθερή Απόσβεση"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Υπολογίζει τη σταθερή απόσβεση ενός στοιχείου ενεργητικού για συγκεκριμένη περίοδο. Στη σταθερή μέθοδο απόσβεσης, η αποσβεστέα αξία διαιρείται δια της ωφέλιμης ζωής του στοιχείου ενεργητικού. Η ωφέλιμη ζωή είναι ο αριθμός των περιόδων, συνήθως ετών, κατά τη διάρκεια των οποίων συντελείται η απόσβεση."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Υπολειμματική Αξία"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Φθίνουσα Απόσβεση Συνολικού Αριθμού Ετών"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Υπολογίζει την απόσβεση ενός στοιχείου ενεργητικού για συγκεκριμένη χρονική περίοδο με βάση τη μέθοδο της φθίνουσας απόσβεσης με συντελεστή τα έτη ζωής. Αυτή η μέθοδος απόσβεσης προβλέπει αυξανόμενο ρυθμό απόσβεσης, έτσι ώστε η απόσβεση να είναι μεγαλύτερη στις πρώτες περιόδους από ότι στις τελευταίες. Η ωφέλιμη ζωή είναι ο αριθμός των περιόδων, συνήθως ετών, κατά τη διάρκεια των οποίων συντελείται η απόσβεση."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Περίοδος πληρωμής"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Υπολογίζει τον αριθμό των περιόδων πληρωμής που απαιτούνται κατά τη διάρκεια μιας απλής ετήσιας προσόδου για την επίτευξη μιας μελλοντικής αξίας, με βάση συγκεκριμένο περιοδικό επιτόκιο."
+
+msgid "Function name"
+msgstr "Όνομα συνάρτησης"
+
+msgid "Select no. of arguments"
+msgstr "Επιλογή αριθμού ορισμάτων"
+
+msgid "Add function"
+msgstr "Προσθήκη συνάρτησης"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Λειτουργία εκθέτη [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "Εισάγετε Αριθμούς σε Εκθέτη"
+
+msgid "Subscript Mode [Alt]"
+msgstr "Λειτουργία δείκτη [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "Εισάγετε Αριθμούς σε Δείκτη"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "Μεταβλητές και Σταθερές"
+
+msgid "Additional Functions"
+msgstr "Πρόσθετες συναρτήσεις"
+
+msgid "Divide [/]"
+msgstr "Διαίρεση [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "Διαίρεση (÷)"
+
+msgid "Multiply [*]"
+msgstr "Πολλαπλασιασμός [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "Πολλαπλασιασμός (×)"
+
+msgid "Subtract [-]"
+msgstr "Αφαίρεση [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Πρόσθεση [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Υπόλοιπο Διαίρεσης Ακεραίων"
+
+msgid "Percentage [%]"
+msgstr "Ποσοστό [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "Ομάδα [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Υπολογισμός αποτελέσματος"
+
+msgid "General"
+msgstr "Γενικά"
+
+msgid "Number of _Decimals"
+msgstr "Αριθμός _Δεκαδικών"
+
+msgid "Trailing _Zeroes"
+msgstr "_Μηδενικά στο Τέλος"
+
+msgid "_Group Digits"
+msgstr "_Ομαδοποίηση ψηφίων"
+
+msgid "_Angle Units"
+msgstr "Μονάδες _Γωνιών"
+
+msgid "Radians"
+msgstr "Ακτίνια"
+
+msgid "Degrees"
+msgstr "Μοίρες"
+
+msgid "Gradians"
+msgstr "Βαθμοί"
+
+msgid "_Word Size"
+msgstr "_Μήκος Λέξης"
+
+msgid "8-bit"
+msgstr "8-bit"
+
+msgid "16-bit"
+msgstr "16-bit"
+
+msgid "32-bit"
+msgstr "32-bit"
+
+msgid "64-bit"
+msgstr "64-bit"
+
+msgid "Bitwise AND"
+msgstr "Bitwise AND"
+
+msgid "Bitwise NAND"
+msgstr "Bitwise NAND"
+
+msgid "Bitwise OR"
+msgstr "Bitwise OR"
+
+msgid "Bitwise NOR"
+msgstr "Bitwise NOR"
+
+msgid "Bitwise NOT"
+msgstr "Bitwise NOT"
+
+msgid "Bitwise Exclusive OR"
+msgstr "Bitwise Exclusive OR"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "Bitwise Exclusive NOR"
+
+msgid "Left Shift [<<]"
+msgstr "Αριστερή Μετατόπιση [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "Δεξιά Μετατόπιση [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "Απρόσημη Δεξιά Μετατόπιση [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "Δυαδικός Λογάριθμος"
+
+msgid "Base-2 Exponential"
+msgstr "Εκθετική Βάσης-2"
+
+msgid "Two’s Complement"
+msgstr "Συμπλήρωμα ως προς 2"
+
+msgid "Swap Endianness"
+msgstr "Αντιστροφή Endianness"
+
+msgid "Integer Component"
+msgstr "Ακέραιο μέρος"
+
+msgid "Fractional Component"
+msgstr "Κλασματικό μέρος"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "Στρογγυλοποίηση Προς Τα Πάνω [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "Στρογγυλοποίηση προς τα πάνω"
+
+msgid "Floor [Alt+[]]"
+msgstr "Στρογγυλοποίηση Προς Τα Κάτω [Alt+[]]"
+
+msgid "Floor"
+msgstr "Στρογγυλοποίηση προς τα κάτω"
+
+msgid "Change Base"
+msgstr "Αλλαγή Βάσης"
+
+msgid "Change Word Size"
+msgstr "Αλλαγή Μήκους Λέξης"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Εισαγωγή Κωδικού Χαρακτήρα"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Χαρακτήρας"
+
+msgid "Convert to"
+msgstr "Μετατροπή σε"
+
+msgid "Unicode Code Point"
+msgstr "Σημείο Κώδικα Unicode"
+
+msgid "UTF-8 Encoding"
+msgstr "Κωδικοποίηση UTF-8"
+
+msgid "UTF-16 Encoding"
+msgstr "Κωδικοποίηση UTF-16"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Εισαγωγή"
+
+msgid "Binary"
+msgstr "Δυαδική"
+
+msgid "Octal"
+msgstr "Οκταδική"
+
+msgid "Decimal"
+msgstr "Δεκαδική"
+
+msgid "Hexadecimal"
+msgstr "Δεκαεξαδική"
+
+msgid "Constants"
+msgstr "Σταθερές"
+
+msgid "Variable name"
+msgstr "Όνομα μεταβλητής"
+
+msgid "Store value into existing or new variable"
+msgstr "Αποθηκεύστε την τιμή σε υπάρχουσα ή νέα μεταβλητή"
+
+msgid "_Basic"
+msgstr "_Βασική"
+
+msgid "_Advanced"
+msgstr "_Προχωρημένη"
+
+msgid "_Financial"
+msgstr "_Εμπορική"
+
+msgid "_Programming"
+msgstr "_Προγραμματιστική"
+
+msgid "_Keyboard"
+msgstr "_Πληκτρολόγιο"
+
+msgid "_Conversion"
+msgstr "_Μετατροπή"
+
+msgid "_New Window"
+msgstr "_Νέο Παράθυρο"
+
+msgid "_Clear History"
+msgstr "_Καθαρισμός Ιστορικού"
+
+msgid "Result Format"
+msgstr "Μορφή Αποτελέσματος"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Αυτόματα"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Σταθερά"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "Επι_στημονική"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_Τεχνολογική"
+
+msgid "_Preferences"
+msgstr "_Προτιμήσεις"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Συντομεύσεις _πληκτρολογίου"
+
+msgid "_Help"
+msgstr "_Βοήθεια"
+
+msgid "A_bout Calculator"
+msgstr "Πε_ρί Αριθμομηχανής"
+
+msgid "Calculator"
+msgstr "Αριθμομηχανή"
+
+msgid "Mode Selection"
+msgstr "Επιλογή λειτουργίας"
+
+msgid "Undo"
+msgstr "Αναίρεση"
+
+msgid "Redo"
+msgstr "Επανάληψη"
+
+msgid "Main Menu"
+msgstr "Κυρίως μενού"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Acre"
+
+msgid "Angle"
+msgstr "Γωνία"
+
+msgid "Area"
+msgstr "Εμβαδόν"
+
+msgid "Argument not defined for zero"
+msgstr "Δεν ορίζεται για μηδέν"
+
+msgid "Astronomical Units"
+msgstr "Αστρονομικές Μονάδες"
+
+msgid "Atomic & Nuclear"
+msgstr "Ατομική & Πυρηνική"
+
+msgid "Atomic Mass Unit"
+msgstr "Μονάδα Ατομικής Μάζας"
+
+msgid "Average"
+msgstr "Μέσος Όρος"
+
+msgid "Avogadro’s Number"
+msgstr "Αριθμός του Avogadro"
+
+msgid "Bars"
+msgstr "Μπαρ"
+
+msgid "Bits"
+msgstr "Δυαδικά ψηφία"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "Το δυαδικό AND ορίζεται μόνο για μη αρνητικούς ακεραίους"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "Το δυαδικό NAND ορίζεται μόνο για μη αρνητικούς ακεραίους"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "Το δυαδικό NOR ορίζεται μόνο για μη αρνητικούς ακεραίους"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "Το δυαδικό NOT ορίζεται μόνο για μη αρνητικούς ακεραίους"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "Το δυαδικό OR ορίζεται μόνο για μη αρνητικούς ακεραίους"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "Το δυαδικό XNOR ορίζεται μόνο για μη αρνητικούς ακεραίους"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "Το δυαδικό XOR ορίζεται μόνο για μη αρνητικούς ακεραίους"
+
+msgid "Boltzmann Constant"
+msgstr "Σταθερά του Boltzmann"
+
+msgid "British Gallons"
+msgstr "Βρετανικά Γαλόνια"
+
+msgid "British Pints"
+msgstr "Βρετανικές Πίντες"
+
+msgid "British Thermal Units"
+msgstr "Βρετανικές Θερμικές Μονάδες"
+
+msgid "Bytes"
+msgstr "Ψηφιολέξεις (Bytes)"
+
+msgid "Cables"
+msgstr "Ναυτικά στάδια"
+
+msgid "Calories"
+msgstr "Θερμίδες"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "Η στρογγυλοποίηση προς τα πάνω ορίζεται μόνο για πραγματικούς αριθμούς"
+
+msgid "Celsius"
+msgstr "Κελσίου"
+
+msgid "Centimeters"
+msgstr "Εκατοστά"
+
+msgid "Centuries"
+msgstr "Αιώνες"
+
+msgid "Combination"
+msgstr "Συνδυασμός"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "Ο συνδυασμός ορίζεται μόνο για μη αρνητικούς ακεραίους"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "Ο συνδυασμός δεν ορίζεται αν το n είναι μικρότερο του r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "Σύγκριση (Delta Kronecker)"
+
+msgid "Complex"
+msgstr "Μιγαδικοί"
+
+msgid "Cubic Meters"
+msgstr "Κυβικά μέτρα"
+
+msgid "Days"
+msgstr "Ημέρες"
+
+msgid "Decades"
+msgstr "Δεκαετίες"
+
+msgid "Degrees (Decimal)"
+msgstr "Μοίρες (Δεκαδικές)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "Μοίρες (D°M′S″)"
+
+msgid "Desktop Publishing Points"
+msgstr "Στιγμές (pt) τυπογραφίας"
+
+msgid "Digital Storage"
+msgstr "Ψηφιακή αποθήκευση"
+
+msgid "Division by zero is undefined"
+msgstr "Η διαίρεση με το μηδέν είναι αόριστη"
+
+msgid "Duration"
+msgstr "Διάρκεια"
+
+msgid "Earth Acceleration"
+msgstr "Επιτάχυνση της Γης"
+
+msgid "Electromagnetism"
+msgstr "Ηλεκτρομαγνητισμός"
+
+msgid "Electron Mass"
+msgstr "Μάζα ηλεκτρονίου"
+
+msgid "Electron Volts"
+msgstr "Ηλεκτροβολτ"
+
+msgid "Elementary Charge"
+msgstr "Στοιχειώδες Φορτίο"
+
+msgid "Energy"
+msgstr "Ενέργεια"
+
+msgid "Ergs"
+msgstr "Έργια"
+
+msgid "Error: the number of periods must be positive"
+msgstr "Σφάλμα: ο αριθμός των περιόδων πρέπει να είναι θετικός"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Exabits"
+
+msgid "Exabytes"
+msgstr "Exabytes"
+
+msgid "Exbibits"
+msgstr "Exbibits"
+
+msgid "Exbibytes"
+msgstr "Exbibytes"
+
+msgid "Exponent is too large"
+msgstr "Ο εκθέτης είναι πολύ μεγάλος"
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr "Ο παραγοντικός αριθμός είναι πολύ μεγάλος"
+
+msgid "Factorial is undefined for negative integers"
+msgstr "Το παραγοντικό δεν ορίζεται για αρνητικούς ακέραιους"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "Δεν υποστηρίζεται ο παραγοντικός αριθμός των μιγαδικών αριθμών"
+
+msgid "Fahrenheit"
+msgstr "Φαρενάιτ"
+
+msgid "Fathoms"
+msgstr "Οργιές"
+
+msgid "Feet"
+msgstr "Πόδια"
+
+msgid "Feet per Second"
+msgstr "Πόδια ανά Δευτερόλεπτο"
+
+msgid "Fine-Structure Constant"
+msgstr "Σταθερά Λεπτής Υφής"
+
+msgid "Floor is only defined for real numbers"
+msgstr "Η στρογγυλοποίηση προς τα κάτω ορίζεται μόνο για πραγματικούς αριθμούς"
+
+msgid "Foot-Pounds"
+msgstr "Πόδια-Λίβρες"
+
+msgid "Frequency"
+msgstr "Συχνότητα"
+
+msgid "Function “%s” is missing arguments"
+msgstr "Λείπουν ορίσματα από την συνάρτηση «%s»"
+
+msgid "Function “%s” is not defined"
+msgstr "Η συνάρτηση «%s» δεν έχει οριστεί"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "Η συνάρτηση «%s» δέχεται %d όρισμα"
+msgstr[1] "Η συνάρτηση «%s» δέχεται %d ορίσματα"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "Η συνάρτηση «%s» δέχεται 1 όρισμα"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "Η συνάρτηση «%s» δέχεται 1 ή 2 ορίσματα"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "Η συνάρτηση «%s» δέχεται τουλάχιστον 2 ορίσματα"
+
+msgid "Gibibits"
+msgstr "Gibibits"
+
+msgid "Gibibytes"
+msgstr "Gibibytes"
+
+msgid "Gigabits"
+msgstr "Gigabits"
+
+msgid "Gigabytes"
+msgstr "Gigabytes"
+
+msgid "Gigahertz"
+msgstr "Gigahertz"
+
+msgid "Golden Ratio"
+msgstr "Χρυσή Τομή"
+
+msgid "Grams"
+msgstr "Γραμμάρια"
+
+msgid "Gravitation"
+msgstr "Βαρύτητα"
+
+msgid "Gravitational Constant"
+msgstr "Σταθερά βαρύτητας"
+
+msgid "Greatest Common Divisor"
+msgstr "Μέγιστος Κοινός Διαιρέτης"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "Ο μέγιστος κοινός διαιρέτης ορίζεται μόνο για ακεραίους"
+
+msgid "Hectares"
+msgstr "Εκτάρια"
+
+msgid "Hectopascals"
+msgstr "Εκατοπασκάλ"
+
+msgid "Hertz"
+msgstr "Hertz"
+
+msgid "Hours"
+msgstr "Ώρες"
+
+msgid "Impedance of Vacuum"
+msgstr "Αντίσταση Κενού"
+
+msgid "Inches"
+msgstr "Ίντσες"
+
+msgid "Inches of Mercury"
+msgstr "Ίντσες Υδραργύρου"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "Το αντίστροφο συνημίτονο δεν ορίζεται για τιμές πέρα από το [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "Το αντίστροφο υπερβολικό συνημίτονο δεν ορίζεται για τιμές μικρότερες του 1"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "Η αντίστροφη υπερβολική εφαπτομένη δεν ορίζεται για τιμές έξω από το [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "Το αντίστροφο ημίτονο δεν ορίζεται για τιμές έξω από το [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "Η αντίστροφη εφαπτομένη δεν ορίζεται για τις τιμές i και -i"
+
+msgid "Joules"
+msgstr "Τζάουλ"
+
+msgid "Kelvin"
+msgstr "Κέλβιν"
+
+msgid "Kibibits"
+msgstr "Kibibits"
+
+msgid "Kibibytes"
+msgstr "Kibibytes"
+
+msgid "Kilobits"
+msgstr "Kilobits"
+
+msgid "Kilobytes"
+msgstr "Kilobytes"
+
+msgid "Kilocalories"
+msgstr "Κιλοθερμίδες"
+
+msgid "Kilograms"
+msgstr "Κιλά"
+
+msgid "Kilohertz"
+msgstr "Kilohertz"
+
+msgid "Kilojoules"
+msgstr "Κιλοτζάουλ"
+
+msgid "Kilometers"
+msgstr "Χιλιόμετρα"
+
+msgid "Kilometers per Hour"
+msgstr "Χιλιόμετρα ανά Ώρα"
+
+msgid "Kilopascals"
+msgstr "Κιλοπασκάλ"
+
+msgid "Kilowatt-Hours"
+msgstr "Κιλοβατώρες"
+
+msgid "Knots"
+msgstr "Κόμβοι"
+
+msgid "Least Common Multiple"
+msgstr "Ελάχιστο Κοινό Πολλαπλάσιο"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "Το ελάχιστο κοινό πολλαπλάσιο ορίζεται μόνο για ακεραίους"
+
+msgid "Length"
+msgstr "Μήκος"
+
+msgid "Light Speed"
+msgstr "Ταχύτητα Φωτός"
+
+msgid "Light Years"
+msgstr "Έτη φωτός"
+
+msgid "Liters"
+msgstr "Λίτρα"
+
+msgid "Logarithm of zero is undefined"
+msgstr "Δεν ορίζεται λογάριθμος του μηδενός"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "Δεν ορίζεται λογάριθμος με βάση 0 ή 1"
+
+msgid "Malformed expression"
+msgstr "Λανθασμένη διατύπωση έκφρασης"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Μάζα"
+
+msgid "Mathematics"
+msgstr "Μαθηματικά"
+
+msgid "Maximum Value"
+msgstr "Μέγιστη Τιμή"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "Η μέγιστη τιμή ορίζεται μόνο για πραγματικούς αριθμούς"
+
+msgid "Mebibits"
+msgstr "Mebibits"
+
+msgid "Mebibytes"
+msgstr "Mebibytes"
+
+msgid "Median"
+msgstr "Διάμεσος"
+
+msgid "Median is only defined for real numbers"
+msgstr "Η διάμεσος ορίζεται μόνο για πραγματικούς αριθμούς"
+
+msgid "Megabits"
+msgstr "Megabits"
+
+msgid "Megabytes"
+msgstr "Megabytes"
+
+msgid "Megahertz"
+msgstr "Megahertz"
+
+msgid "Megajoules"
+msgstr "Μεγατζάουλ"
+
+msgid "Meters"
+msgstr "Μέτρα"
+
+msgid "Meters per Second"
+msgstr "Μέτρα ανά Δευτερόλεπτο"
+
+msgid "Metric Cups"
+msgstr "Μετρικές κούπες"
+
+msgid "Micrograms"
+msgstr "Μικρογραμμάρια"
+
+msgid "Microliters"
+msgstr "Μικρόλιτρα"
+
+msgid "Micrometers"
+msgstr "Μικρόμετρα"
+
+msgid "Microseconds"
+msgstr "Μικροδευτερόλεπτα"
+
+msgid "Miles"
+msgstr "Μίλια"
+
+msgid "Miles per Hour"
+msgstr "Μίλια ανά Ώρα"
+
+msgid "Milligrams"
+msgstr "Χιλιοστογραμμάρια"
+
+msgid "Milliliters"
+msgstr "Χιλιοστόλιτρα"
+
+msgid "Millimeters"
+msgstr "Χιλιοστά"
+
+msgid "Millimeters of Mercury"
+msgstr "Χιλιοστά Υδραργύρου"
+
+msgid "Milliseconds"
+msgstr "Χιλιοστά δευτερολέπτου"
+
+msgid "Minimum Value"
+msgstr "Ελάχιστη Τιμή"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "Η ελάχιστη τιμή ορίζεται μόνο για πραγματικούς αριθμούς"
+
+msgid "Minutes"
+msgstr "Λεπτά"
+
+msgid "Missing digits after decimal point"
+msgstr "Λείπουν ψηφία μετά την υποδιαστολή"
+
+msgid "Missing digits after minus sign"
+msgstr "Λείπουν ψηφία μετά το πρόσημο μείον"
+
+msgid "Missing minute symbol (′)"
+msgstr "Λείπει το σύμβολο λεπτών (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "Λείπει το σύμβολο δευτερολέπτων (″)"
+
+msgid "Modular Exponentiation"
+msgstr "Μετροαριθμητική Εκθετοποίηση"
+
+msgid "Modular exponent is too large"
+msgstr "Ο εκθέτης του αριθμού Modular είναι πολύ μεγάλος"
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "Το υπόλοιπο ορίζεται μόνο για πραγματικούς αριθμούς"
+
+msgid "Molar Gas Constant"
+msgstr "Σταθερά Μοριακού Αερίου"
+
+msgid "Months"
+msgstr "Μήνες"
+
+msgid "Nanometers"
+msgstr "Νανόμετρα"
+
+msgid "Nanoseconds"
+msgstr "Νανοδευτερόλεπτα"
+
+msgid "Nautical Miles"
+msgstr "Ναυτικά μίλια"
+
+msgid "Need an integer to factorize"
+msgstr "Απαιτείται ακέραιος για την παραγοντοποίηση"
+
+msgid "Nibbles"
+msgstr "Ημιψηφιολέξεις (Nibbles)"
+
+msgid "No redo history"
+msgstr "Δεν υπάρχει ιστορικό για τις ενέργειες ανάκτησης"
+
+msgid "No sane value to store"
+msgstr "Δε δόθηκε θεμιτή τιμή για αποθήκευση"
+
+msgid "No undo history"
+msgstr "Δεν υπάρχει ιστορικό για τις ενέργειες αναίρεσης"
+
+msgid "Number Base"
+msgstr "Αριθμητική Βάση"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Ουγκιές"
+
+msgid "Overflow error"
+msgstr "Σφάλμα υπερχείλισης"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Υπερχείλιση. Δοκιμάστε με ένα μεγαλύτερο μήκος λέξης"
+
+msgid "Parsecs"
+msgstr "Parsec"
+
+msgid "Pascals"
+msgstr "Πασκάλ"
+
+msgid "Pebibits"
+msgstr "Pebibits"
+
+msgid "Pebibytes"
+msgstr "Pebibytes"
+
+msgid "Permeability of Vacuum"
+msgstr "Διαπερατότητα Κενού"
+
+msgid "Permittivity of Vacuum"
+msgstr "Επιτρεπτότητα Κενού"
+
+msgid "Permutation"
+msgstr "Μετάθεση"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "Η μετάθεση ορίζεται μόνο για μη αρνητικούς ακεραίους"
+
+msgid "Permutation is too large"
+msgstr "Ο αριθμός των παραλλαγών είναι πολύ μεγάλος"
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "Η μετάθεση δεν ορίζεται αν το n είναι μικρότερο του r"
+
+msgid "Petabits"
+msgstr "Petabits"
+
+msgid "Petabytes"
+msgstr "Petabytes"
+
+msgid "Planck’s Constant"
+msgstr "Σταθερά του Planck"
+
+msgid "Population Standard Deviation"
+msgstr "Τυπική Απόκλιση Πληθυσμού"
+
+msgid "Population Variance"
+msgstr "Διακύμανση Πληθυσμού"
+
+msgid "Pounds"
+msgstr "Λίβρες"
+
+msgid "Pounds per Square Inch"
+msgstr "Λίβρες ανά Τετραγωνική Ίντσα"
+
+msgid "Pressure"
+msgstr "Πίεση"
+
+msgid "Programming"
+msgstr "Προγραμματιστική"
+
+msgid "Proton Mass"
+msgstr "Μάζα Πρωτονίου"
+
+msgid "Rack Units"
+msgstr "Μονάδες Rack"
+
+msgid "Rankine"
+msgstr "Rankine"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr "Η ρίζα είναι πολύ μεγάλη"
+
+msgid "Round is only defined for real numbers"
+msgstr "Η στρογγυλοποίηση ορίζεται μόνο για πραγματικούς αριθμούς"
+
+msgid "Rounding"
+msgstr "Στρογγυλοποίηση"
+
+msgid "Sample Standard Deviation"
+msgstr "Τυπική Απόκλιση Δείγματος"
+
+msgid "Sample Variance"
+msgstr "Διακύμανση Δείγματος"
+
+msgid "Seconds"
+msgstr "Δευτερόλεπτα"
+
+msgid "Shift is only possible on integers"
+msgstr "Η μετατόπιση επιτρέπεται μόνο για ακεραίους"
+
+msgid "Signum"
+msgstr "Πρόσημο"
+
+msgid "Speed"
+msgstr "Ταχύτητα"
+
+msgid "Square Centimeters"
+msgstr "Τετραγωνικά εκατοστά"
+
+msgid "Square Feet"
+msgstr "Τετραγωνικά Πόδια"
+
+msgid "Square Kilometers"
+msgstr "Τετραγωνικά Χιλιόμετρα"
+
+msgid "Square Meters"
+msgstr "Τετραγωνικά μέτρα"
+
+msgid "Square Miles"
+msgstr "Τετραγωνικά Μίλια"
+
+msgid "Square Millimeters"
+msgstr "Τετραγωνικά χιλιοστά"
+
+msgid "Standard Atmospheres"
+msgstr "Πρότυπες Ατμόσφαιρες"
+
+msgid "Statistics"
+msgstr "Στατιστική"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "Σταθερά Stefan-Boltzmann"
+
+msgid "Stone"
+msgstr "Πέτρα"
+
+msgid "Sum"
+msgstr "Άθροισμα"
+
+msgid "Sum of Squares"
+msgstr "Άθροισμα Τετραγώνων"
+
+msgid "Sundry"
+msgstr "Διάφορα"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "Η αντιστροφή endianness επιτρέπεται μόνο για ακεραίους"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "Η εφαπτομένη δεν ορίζεται για γωνίες που είναι ακέραια πολλαπλάσια του π (180°) συν π/2 (90°)"
+
+msgid "Tau"
+msgstr "Ταυ"
+
+msgid "Tebibits"
+msgstr "Tebibits"
+
+msgid "Tebibytes"
+msgstr "Tebibytes"
+
+msgid "Temperature"
+msgstr "Θερμοκρασία"
+
+msgid "Terabits"
+msgstr "Terabits"
+
+msgid "Terabytes"
+msgstr "Terabytes"
+
+msgid "Terahertz"
+msgstr "Terahertz"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "Δεν ορίζονται δυνάμεις του μηδενός για αρνητικούς εκθέτες"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "Το αποτέλεσμα είναι πολύ μεγάλο για εμφάνιση σε σταθερή μορφή. Δοκιμάστε άλλες μορφές αποτελέσματος"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "Η μηδενική ρίζα ενός αριθμού είναι απροσδιόριστη"
+
+msgid "Thermodynamics"
+msgstr "Θερμοδυναμική"
+
+msgid "Tonnes"
+msgstr "Τόνοι"
+
+msgid "Trigonometry"
+msgstr "Τριγωνομετρία"
+
+msgid "Troy Ounces"
+msgstr "Ουγκιές Troy"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "Το συμπλήρωμα ως προς δύο ορίζεται μόνο για μη αρνητικούς ακεραίους"
+
+msgid "US Gallons"
+msgstr "Γαλόνια ΗΠΑ"
+
+msgid "US Pints"
+msgstr "Πίντες ΗΠΑ"
+
+msgid "US Quarts"
+msgstr "Quarts ΗΠΑ"
+
+msgid "Underflow error"
+msgstr "Σφάλμα υποχείλισης"
+
+msgid "Unknown conversion"
+msgstr "Άγνωστη μετατροπή"
+
+msgid "Unknown unit “%s”"
+msgstr "Άγνωστη μονάδα «%s»"
+
+msgid "Unknown variable “%s”"
+msgstr "Άγνωστη μεταβλητή «%s»"
+
+msgid "Volume"
+msgstr "Όγκος"
+
+msgid "Weeks"
+msgstr "Εβδομάδες"
+
+msgid "Yards"
+msgstr "Γιάρδες"
+
+msgid "Years"
+msgstr "Έτη"
+
+msgid "Yobibits"
+msgstr "Yobibits"
+
+msgid "Yobibytes"
+msgstr "Yobibytes"
+
+msgid "Yottabits"
+msgstr "Yottabits"
+
+msgid "Yottabytes"
+msgstr "Yottabytes"
+
+msgid "Zebibits"
+msgstr "Zebibits"
+
+msgid "Zebibytes"
+msgstr "Zebibytes"
+
+msgid "Zero raised to zero is undefined"
+msgstr "Το μηδέν υψωμένο στην μηδενική δύναμη δεν ορίζεται"
+
+msgid "Zettabits"
+msgstr "Zettabits"
+
+msgid "Zettabytes"
+msgstr "Zettabytes"
+
+msgid "in"
+msgstr "σε"
+
+msgid "to"
+msgstr "προς"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Μπαρ,μπαρ"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Εκατοπασκάλ,εκατοπασκάλ,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Ίντσα Υδραργύρου,ίντσα υδραργύρου,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Τζάουλ,Τζ,τζάουλ,τζάουλς"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "ΚΤζ,κιλοτζάουλ,κιλοτζάουλς"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Κιλοπασκάλ,κιλοπασκάλ,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "ΜΤζ,μεγατζάουλ,μεγατζάουλς"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Χιλιοστό Υδραργύρου,χιλιοστό υδραργύρου,mmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Πασκάλ,πασκάλ,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Λίβρα ανά Τετραγωνική Ίντσα,λίβρα ανά τετραγωνική ίντσα,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Πρότυπη Ατμόσφαιρα,πρότυπη ατμόσφαιρα,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "ουγγιά Troy,ουγιές Troy,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "acre,acres"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "δυαδικό ψηφίο (bit), δυαδικά ψηφία, b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "ψηφιολέξη (byte), ψηφιολέξεις (bytes), B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "ναυτικό στάδιο,ναυτικά στάδια,ν.σ."
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "θερμίδες,θερμίδα,θερμ"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "εκατοσστό,εκατοστά,cm,cms"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "αιώνας,αιώνες"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "κούπα, κούπες, κουπ"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "ημέρα,ημέρες"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "δεκαετία,δεκαετίες"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "degC,°C,˚C,C,c,Κελσίου,κελσίου"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "degF,°F,˚F,F,f,Φαρενάιτ,φαρενάιτ"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "μοίρα,μοίρες,deg"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "ηλεκτροβολτ,ηλεκτροβολτς,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "έργια,έργιο"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,exabits,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exabyte,exabytes,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,exbibits,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbibyte,exbibytes,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "οργιά,οργιές,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "πόδι,πόδια,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "πόδι-λίβρα,πόδια-λίβρες,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,πόδια ανά δευτερόλεπτο,feetps"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "γαλόνι,γαλόνια,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibits,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibyte,gibibytes,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabits,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabyte,gigabytes,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "βαθμός,βαθμοί,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "γραμμάριο,γραμμάρια,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "εκτάριο,εκτάρια,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "ώρα,ώρες"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "brit_γαλόνι,brit_γαλόνια,brit_gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "brit_πίντα,brit_πίντες,brit_pt"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "ίντσα,ίντσες,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Κέλβιν,κέλβιν"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibits,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibyte,kibibytes,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobits,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobyte,kilobytes,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "κιλοθερμίδες,κιλοθερμίδα,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "κιλό,κιλά,kg,kgs"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "χιλιόμετρο,χιλιόμετρα,km,χλμ"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "χιλιόμετρα ανά ώρα,χλμ/ω,χλ/ω,kph"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,κόμβος,κόμβοι"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh, kWh, κιλοβατώρα, κιλοβατώρα"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "έτος φωτός,έτη φωτός,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "λίτρο,λίτρα,λίτ"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,mebibits,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibyte,mebibytes,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,megabits,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabyte,megabytes,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "μέτρο,μέτρα,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "μέτρα ανά δευτερόλεπτο,mps"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "μικρόγραμμο,μικρογραμμάρια,μg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "μικρόμετρο,μικρόμετρα,μm"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "μικροδευτερόλεπτο,μικροδευτερόλεπτα,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "μίλι,μίλια,μι"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "milesph,μίλια ανά ώρα,μίλια/ω,miph,mph"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "χιλιοστόγραμμο,χιλιοστογραμμάρια,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "χιλιοστόλιτρο,χιλιοστόλιτρα,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "χιλιοστό,χιλιοστά,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "millisecond,milliseconds,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "λεπτό,λεπτά"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "μήνας,μήνες"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "νανόμετρο,νανόμετρα,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "νανοδευτερόλεπτο,νανοδευτερόλεπτα,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "nibble,nibbles"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "ουγγιά,ουγιές,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsec,parsecs,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,pebibits,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibyte,pebibytes,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,petabits,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabyte,petabytes,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "πίντα,πίντες,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "point,pt,points,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "λίβρα,λίβρες,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "quart,quarts,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "ακτίνιο,ακτίνια,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "δευτερόλεπτο,δευτερόλεπτα,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "stone,st,stones"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,tebibits,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibyte,tebibytes,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,terabits,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabyte,terabytes,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "τόνος,τόνοι"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "εβδομάδα,εβδομάδες"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "γιάρδα,γιάρδες,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "έτος,έτη"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,yobibits,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobibyte,yobibytes,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,yottabits,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "yottabyte,yottabytes,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibits,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibyte,zebibytes,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,zettabits,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettabyte,zettabytes,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ελληνική μεταφραστική ομάδα GNOME\n"
+" Δημήτρης Σπίγγος\n"
+" Κώστας Παπαδήμας\n"
+" Τζένη Πετούμενου\n"
+" Φώτης Τσάμης\n"
+" Μιχάλης Κοτσαρίνης\n"
+" Ευστάθιος Ιωσηφίδης\n"
+" Μαρία Θουκυδίδου\n"
+" Βασίλης Κοσμίδης\n"
+" Ευάγγελος Σκαρμούτσος\n"
+"\n"
+"Για περισσότερες πληροφορίες, επισκεφθείτε τη σελίδα\n"
+"http://gnome.gr/"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Εκτελεί αριθμητικούς, επιστημονικούς ή εμπορικούς υπολογισμούς"
+
+msgid "Basic"
+msgstr "Βασική"
+
+msgid "Advanced"
+msgstr "Προχωρημένη"
+
+msgid "Financial"
+msgstr "Εμπορική"
+
+msgid "Keyboard"
+msgstr "Πληκτρολόγιο"
+
+msgid "Conversion"
+msgstr "Μετατροπή"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "Έναρξη σε δεδομένη λειτουργία (basic, advanced, financial, programming, keyboard, conversion)"
+
+msgid "Solve given equation"
+msgstr "Λύση δεδομένης εξίσωσης"
+
+msgid "Start with given equation"
+msgstr "Έναρξη με μια δεδομένη εξίσωση"
+
+msgid "Show release version"
+msgstr "Προβολή της έκδοσης"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "Μονάδα Γωνίας: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-bit"
+msgstr[1] "%d-bit"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Κλείσιμο όλων;"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Είστε βέβαιοι ότι θέλετε να κλείσετε όλα τα ανοιχτά παράθυρα;"
+
+msgid "Close _All"
+msgstr "_Κλείσιμο όλων"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "Σφάλμα"
+
+msgid "Edit"
+msgstr "Επεξεργασία"
+
+msgid "Delete"
+msgstr "Διαγραφή"
+
+msgid "Can not use defined variable or constant names"
+msgstr "Δεν μπορούν να χρησιμοποιηθούν ονόματα καθορισμένων μεταβλητών ή σταθερών"
+
+msgid "Can not use built-in function or operator names"
+msgstr "Δεν μπορούν να χρησιμοποιηθούν ονόματα ενσωματωμένων συναρτήσεων ή τελεστών"
+
+msgid "Function name can not start with a digit"
+msgstr "Το όνομα συνάρτησης δεν μπορεί να ξεκινά με ψηφίο"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "Το όνομα συνάρτησης μπορεί να περιέχει μόνο ψηφία, γράμματα και κάτω παύλες"
+
+msgid "Can not use defined function or operator names"
+msgstr "Δεν μπορούν να χρησιμοποιηθούν ονόματα καθορισμένων συναρτήσεων ή τελεστών"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "Δεν μπορούν να χρησιμοποιηθούν ονόματα ενσωματωμένων μεταβλητών ή σταθερών"
+
+msgid "Variable name can not start with a digit"
+msgstr "Το όνομα μεταβλητής δεν μπορεί να ξεκινά με ψηφίο"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "Το όνομα μεταβλητής μπορεί να περιέχει μόνο ψηφία, γράμματα και κάτω παύλες"
+
+msgid "Defined Functions"
+msgstr "Καθορισμένες συναρτήσεις"
+
+msgid "Built-in Keywords"
+msgstr "Ενσωματωμένες Λέξεις-Κλειδιά"
+
+msgid "Defined Variables"
+msgstr "Καθορισμένες Μεταβλητές"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Γενικά"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "Άνοιγμα Νέου Παραθύρου"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "Κλείσιμο Τρέχοντος Παραθύρου"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "Τερματισμός Εφαρμογής"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Εμφάνιση Βοήθειας"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Άνοιγμα Μενού"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "Εμφάνιση Προτιμήσεων"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Συντομεύσεις Πληκτρολογίου"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "Καθαρισμός Ιστορικού"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "Λειτουργίες Εναλλαγής"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "Εναλλαγή στη Βασική Λειτουργία"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "Εναλλαγή στην Προχωρημένη Λειτουργία"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "Μετάβαση σε Λειτουργία Οικονομικών"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "Μετάβαση σε Λειτουργία Προγραμματισμού"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "Μετάβαση σε Λειτουργία Πληκτρολογίου"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "Εναλλαγή σε Λειτουργία Μετατροπών"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "Προγραμματιστική Λειτουργία"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "Εναλλαγή σε Δυαδικό"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "Εναλλαγή σε Οκταδικό"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "Εναλλαγή σε Δεκαδικό"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "Εναλλαγή σε Δεκαεξαδικό"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "Καταχώριση Πληκτρολογίου"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "Τετραγωνική Ρίζα (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "Πι (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Ταυ (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "Μοίρα (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "Στρογγυλοποίηση Προς Τα Κάτω (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "Στρογγυλοποίηση Προς Τα Πάνω (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "Εισάγετε Αριθμούς σε Επιστημονική Μορφή"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "Εισάγετε Πρόσημο Μείον σε Εκθέτη"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Αντιγραφή"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Επικόλληση"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Αναίρεση"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Επανάληψη"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "Προηγούμενη Εξίσωση"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "Επόμενη Εξίσωση"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "υπολογισμός;αριθμητικός;επιστημονικός;οικονομικός;calculation;arithmetic;scientific;financial;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "Η Αριθμομηχανή είναι μια εφαρμογή για να επιλύετε μαθηματικές εξισώσεις. Αν και εμφανίστηκε στην αρχή ως μια απλή αριθμομηχανή με μόνο τις βασικές αριθμητικές λειτουργίες, μπορείτε να κάνετε εναλλαγή σε κατάσταση για προχωρημένους, οικονομική ή προγραμματιστική κατάσταση ώστε να βρείτε ένα εκπληκτικό σύνολο δυνατοτήτων."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "Η αριθμομηχανή για προχωρημένους υποστηρίζει πολλές λειτουργίες, συμπεριλαμβανομένων: λογαρίθμων, παραγοντικών, τριγωνομετρικών και υπερβολικών συναρτήσεων, υπολοίπου διαίρεσης, μιγαδικών αριθμών, δημιουργίας τυχαίων αριθμών και παραγοντοποίησης πρώτων αριθμών."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "Η οικονομική λειτουργία υποστηρίζει διάφορους υπολογισμούς, συμπεριλαμβανομένων του περιοδικού επιτοκίου, παρούσας και μελλοντικής αξίας, διπλής φθίνουσας και γραμμικής απόσβεσης, και πολλών άλλων."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "Η λειτουργία προγραμματισμού υποστηρίζει υπολογισμούς με χρήση κοινών βάσεων (δυαδική, οκταδική, δεκαδική και δεκαεξαδική), λειτουργίες bitwise, συμπλήρωμα δύο, μετατροπή κώδικα χαρακτήρα σε χαρακτήρα και άλλα."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr "Ταινία ιστορικού με μόνιμη καταγραφή"
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr "Οι καταχωρήσεις του ιστορικού αποθηκεύονται από συνεδρία σε συνεδρία ως ζεύγη (εξίσωση, απάντηση). Καταγράφονται κατά το κλείσιμο του παραθύρου. Διαγράφονται όταν ο χρήστης διαγράψει το ιστορικό."
+
+msgid "Accuracy value"
+msgstr "Τιμή ακρίβειας"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "Ο αριθμός των ψηφίων που εμφανίζονται μετά την υποδιαστολή"
+
+msgid "Word size"
+msgstr "Μήκος λέξης"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "Το μέγεθος των λέξεων που χρησιμοποιούνται στους υπολογισμούς κατά bit"
+
+msgid "Numeric base"
+msgstr "Αριθμητική βάση"
+
+msgid "The numeric base"
+msgstr "Η αριθμητική βάση"
+
+msgid "Group digits"
+msgstr "Ομαδοποίηση ψηφίων"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "Υποδεικνύει εάν τα ψηφία ομαδοποιούνται στους μεγάλους αριθμούς."
+
+msgid "Show trailing zeroes"
+msgstr "Εμφάνιση μηδενικών στο τέλος"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Καθορίζει το αν θα εμφανίζονται στην οθόνη μηδενικά στο τέλος του κλασματικού μέρους των δεκαδικών αριθμών."
+
+msgid "Number format"
+msgstr "Μορφή αριθμών"
+
+msgid "The format to display numbers in"
+msgstr "Η μορφή στην οποία θα εμφανίζονται οι αριθμοί"
+
+msgid "Angle units"
+msgstr "Μονάδες γωνιών"
+
+msgid "The angle units to use"
+msgstr "Οι μονάδες μέτρησης γωνιών που θα χρησιμοποιούνται"
+
+msgid "Enabled completions"
+msgstr "Ενεργές συμπληρώσεις"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "Οι τύποι προτάσεων συμπλήρωσης που θα εμφανίζονται στη λίστα αυτόματης συμπλήρωσης."
+
+msgid "Button mode"
+msgstr "Λειτουργία με κουμπιά"
+
+msgid "The button mode"
+msgstr "Η κατάσταση λειτουργίας με κουμπιά"
+
+msgid "Unit category"
+msgstr "Κατηγορία μονάδας"
+
+msgid "Currently selected unit category in the converter"
+msgstr "Προς το παρόν επιλεγμένη κατηγορία μονάδας στον μετατροπέα"
+
+msgid "Source units"
+msgstr "Μονάδες προέλευσης"
+
+msgid "Currently selected source units in the converter"
+msgstr "Προς το παρόν επιλεγμένες μονάδες προέλευσης στον μετατροπέα"
+
+msgid "Target units"
+msgstr "Μονάδες προορισμού"
+
+msgid "Currently selected target units in the converter"
+msgstr "Προς το παρόν επιλεγμένες μονάδες προορισμού στον μετατροπέα"
+
+msgid "Internal precision"
+msgstr "Εσωτερική ακρίβεια"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "Η εσωτερική ακρίβεια που χρησιμοποιείται με τη βιβλιοθήκη MPFR"
+
+msgid "Window maximized"
+msgstr "Μεγιστοποιημένο παράθυρο"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Αν το τελευταίο κλειστό παράθυρο μεγιστοποιήθηκε."
+
+msgid "Window size"
+msgstr "Μέγεθος παραθύρου"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Μέγεθος παραθύρου (πλάτος και ύψος) του τελευταίου κλειστού παραθύρου."

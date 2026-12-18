@@ -1,0 +1,36 @@
+[package]
+name = "atomos-desktop-kit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What every app of the atomos Desktop is built on: the application's skeleton, its translations, its settings, its about dialog and its keyboard shortcuts, on GTK 4 and libadwaita"
+
+# The kit on a headless display: GTK on one thread, the harness's.
+[[test]]
+name = "kit"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# What a failure is said as, with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# The version and commit the about dialog shows (decision 0068).
+atomos-version = { workspace = true }
+# The C library's gettext, bound for the app's domain (decision 0104).
+gettext-rs = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+gtk = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The headless display the kit's own tests draw on (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The directory the schema oracle compiles into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
