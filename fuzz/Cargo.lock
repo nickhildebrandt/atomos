@@ -396,6 +396,7 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-hardware",
  "atomos-ingress",
  "atomos-journal",
  "atomos-mounts",

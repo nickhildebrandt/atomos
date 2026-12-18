@@ -337,17 +337,24 @@ fn kea_serves_what_the_program_protects_broken_by_its_interface_taken_from_it() 
     assert_eq!(served.level, Level::Three);
     assert_eq!(served.origin.field, "networks.dhcp");
     // The network's own Kea told to serve no interface, the edit held to the
-    // line it makes.
+    // line it makes; then started again where the interface is there, and
+    // where it is not, an interface of its name made, so that the network
+    // is there and unserved -- never a Kea started that waits for a device
+    // that does not come. Mended as the break went.
     assert_eq!(
         served.breaker,
         Breaker::Commands {
             breaks: "cp -p '/etc/kea/kea-dhcp4-lan.conf' '/run/atomos-broken-kea-lan.conf' && sed \
                      -i 's/\"interfaces\": \\[ \"lan\" ]/\"interfaces\": [ ]/' \
                      '/etc/kea/kea-dhcp4-lan.conf' && grep -qF '\"interfaces\": [ ]' \
-                     '/etc/kea/kea-dhcp4-lan.conf' && systemctl restart 'atomos-kea@lan.service'"
+                     '/etc/kea/kea-dhcp4-lan.conf' && if ip link show dev 'lan' > /dev/null \
+                     2>&1; then systemctl restart 'atomos-kea@lan.service'; else ip link add \
+                     name 'lan' type dummy && touch '/run/atomos-broken-kea-lan.made'; fi"
                 .to_owned(),
-            mends: "mv '/run/atomos-broken-kea-lan.conf' '/etc/kea/kea-dhcp4-lan.conf' && \
-                    systemctl restart 'atomos-kea@lan.service'"
+            mends: "mv '/run/atomos-broken-kea-lan.conf' '/etc/kea/kea-dhcp4-lan.conf' && if [ -e \
+                    '/run/atomos-broken-kea-lan.made' ]; then rm \
+                    '/run/atomos-broken-kea-lan.made' && ip link delete 'lan'; else systemctl \
+                    restart 'atomos-kea@lan.service'; fi"
                 .to_owned(),
         }
     );

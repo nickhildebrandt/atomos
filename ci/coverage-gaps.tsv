@@ -122,7 +122,7 @@ crates/atomos-testd/src/probe/tls.rs	72
 crates/atomos-testd/src/probe/tunnels.rs	179
 crates/atomos-testd/src/probe/world.rs	239
 crates/atomos-testd/src/provider.rs	137
-crates/atomos-testd/src/radios.rs	162
+crates/atomos-testd/src/radios.rs	139
 crates/atomos-testd/src/tls.rs	24
 crates/atomos-testd/src/tunnels.rs	27
 crates/atomos-testkit/src/pairwise.rs	1

@@ -44,6 +44,7 @@ mod dhcp;
 mod dns;
 mod full;
 mod handshake;
+mod hardware;
 mod ingress;
 mod page;
 mod probe;

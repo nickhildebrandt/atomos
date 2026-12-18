@@ -666,7 +666,7 @@ check_dependency_direction() {
         # socket does. And the XDP program's loader and frames' layout, which
         # it asks the kernel's verdicts and the attached program's tag with,
         # and the statements Kea's start reads (decision 0086).
-        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version atomos-world atomos-ingress"
+        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version atomos-world atomos-ingress atomos-hardware"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal"
@@ -6035,7 +6035,7 @@ oracle_groups() {
         # (decision 0078), as the claim asks it, of a stand-in counter.
         "atomos-config:timeout bash date od tr cat systemctl journalctl:the_floor_claim_"
         # And the record's breaker, the TPM's tools stood in for.
-        "atomos-config:sh od tr cp:the_record_s_breaker_"
+        "atomos-config:sh od tr cp touch rm:the_record_s_breaker_"
         # The claim that boot-complete.target is ordered after every check it
         # requires, as the claim asks it, of a stand-in systemctl.
         "atomos-config:bash:the_ordering_claim_"
@@ -6153,7 +6153,6 @@ oracle_groups() {
         # network, no socket but a Unix one, of /run its sockets alone --
         # held in a namespace of the test's own and failed outside it.
         "atomos-config:bash grep find sort tr unshare:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
-        "atomos-config:bash sh tr:the_hardware_claim_starts_the_unit_and_says_why_it_failed"
         "atomos-config:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
         "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"

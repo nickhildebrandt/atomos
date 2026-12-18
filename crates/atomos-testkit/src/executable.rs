@@ -49,7 +49,8 @@
 //! otherwise write into it under the name `stdin` and succeed.
 
 use std::io::Write as _;
-use std::path::Path;
+use std::os::unix::fs::MetadataExt as _;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 /// The writer: GNU coreutils' `install`, where Debian installs it, so that
@@ -103,6 +104,212 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>, mode: u32) {
     );
 }
 
+/// What a process that uses the copy in a directory of [`alone`]'s holds
+/// shared, for as long as it lives -- the copy made, or being made, first
+/// -- and what a process that takes the directory away holds alone, which
+/// it can only while nobody uses the copy.
+const USING: &str = "using.lock";
+
+/// What the process that makes the copy holds alone while it does: another
+/// that finds the copy not there waits for it, and then finds it made.
+/// Never held longer, so that nobody waits on a process that uses the copy.
+const MAKING: &str = "making.lock";
+
+/// A program copied alone into a directory of its own, and the lock that
+/// keeps it there for as long as this is held.
+#[derive(Debug)]
+pub struct Alone {
+    program: PathBuf,
+    /// Held shared: no process takes the directory away while it is.
+    _using: std::fs::File,
+}
+
+impl Alone {
+    /// The copy, which nothing writes over or takes away while this lives.
+    #[must_use]
+    pub fn program(&self) -> &Path {
+        &self.program
+    }
+}
+
+/// The program at `source`, copied alone into a directory of its own under
+/// `under` -- where a program that looks beside itself for another finds
+/// none -- and held there for as long as the returned [`Alone`] lives.
+///
+/// Every process of a run of the tests asks for it at once, each a test of
+/// its own, and every program a test starts from the copy may start it
+/// again by its path while the test runs. So the copy is never written
+/// over: the directory is named by the program's content, the first 64
+/// bits of its SHA-256, and the copy is made there once, by the first
+/// process to hold the directory's lock alone, under a temporary name and
+/// then renamed, written by a process of its own ([`write()`]); every other
+/// waits for that lock and finds it made. Each process that uses it holds
+/// another lock of the directory shared for as long as it lives, which no
+/// process that makes or uses the copy waits for, and the copy is held to
+/// the program byte for byte. A directory of
+/// another content whose lock nobody holds -- the copy of an earlier build
+/// that no test uses any more -- is taken away; one a process holds stays.
+/// A copy renamed over one a test still starts from is what this replaces:
+/// the program the test's process started reads as `(deleted)`, and a
+/// process it starts again by that path finds nothing (the stage 3 run of
+/// 02559723, 21 tests at once).
+///
+/// # Panics
+///
+/// If `source` cannot be read, the directory cannot be made or locked, or
+/// what lies under the program's name there is not the program.
+#[must_use]
+pub fn alone(source: &Path, under: &Path) -> Alone {
+    let bytes = std::fs::read(source).expect("the program to copy");
+    let digest = atomos_cryptography::digest::sha256(&bytes);
+    let mut first = [0u8; 8];
+    first.copy_from_slice(&digest[..8]);
+    let content = format!("{:016x}", u64::from_be_bytes(first));
+    let directory = under.join(&content);
+    let program = directory.join(source.file_name().expect("a program's file name"));
+    // Again where the directory was taken away between its lock opened and
+    // held: the lock held is then of no file there.
+    let using = std::iter::repeat_with(|| made(&directory, &program, (&content, &bytes)))
+        .flatten()
+        .next()
+        .expect("held at last");
+    assert!(
+        std::fs::read(&program).expect("the copy") == bytes,
+        "{} is not {}, whose content names its directory",
+        program.display(),
+        source.display()
+    );
+    taken_away_beside(under, &content);
+    Alone {
+        program,
+        _using: using,
+    }
+}
+
+/// The copy of `bytes` at `program` in `directory`, named by its
+/// `content`, and the directory's lock of its users held shared: made
+/// first where it is not there, by the one process that holds the lock of
+/// its making -- unless another made it while this one waited for that.
+/// None where the directory was taken away meanwhile.
+fn made(
+    directory: &Path,
+    program: &Path,
+    (content, bytes): (&str, &[u8]),
+) -> Option<std::fs::File> {
+    std::fs::create_dir_all(directory).expect("the copy's directory");
+    let using = held(&directory.join(USING), Held::Shared, WAITED)?;
+    if std::fs::symlink_metadata(program).is_err() {
+        let making = held(&directory.join(MAKING), Held::Alone, WAITED)?;
+        if std::fs::symlink_metadata(program).is_err() {
+            // Named by the process too: an `install` a killed maker left
+            // running writes a name nobody renames into place.
+            let partial = directory.join(format!("{content}.{}.partial", std::process::id()));
+            write(&partial, bytes, 0o755);
+            std::fs::rename(&partial, program).expect("the copy, put in place");
+        }
+        drop(making);
+    }
+    Some(using)
+}
+
+/// How a directory's lock is held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Held {
+    /// By this process alone.
+    Alone,
+    /// With every other that holds it so.
+    Shared,
+}
+
+/// How long a lock of a copy's directory is waited for: it is held alone
+/// only while the copy is written or its directory taken away, a program
+/// started and a directory removed (§5d rule 35).
+const WAITED: std::time::Duration = crate::timeout::Timeout::Start.duration();
+
+/// The lock at `path`, held as `how` asks once it can be, within `waited`:
+/// none where its directory was taken away meanwhile, the lock then no file
+/// there.
+///
+/// # Panics
+///
+/// If it is not held within `waited`, or cannot be.
+fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<std::fs::File> {
+    let lock = match std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+    {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+        opened => opened.expect("the lock of a copy's directory"),
+    };
+    let began = std::time::Instant::now();
+    loop {
+        match match how {
+            Held::Alone => lock.try_lock(),
+            Held::Shared => lock.try_lock_shared(),
+        } {
+            Ok(()) => break,
+            Err(std::fs::TryLockError::WouldBlock) if began.elapsed() < waited => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(error) => panic!(
+                "{} not held {how:?} within {waited:?}: {}",
+                path.display(),
+                atomos_journal::said(&error)
+            ),
+        }
+    }
+    is_at(&lock, path).then_some(lock)
+}
+
+/// Whether the open `lock` is still the file at `path`: one a process
+/// that took its directory away unlinked is not, nor is one put in its
+/// place since.
+fn is_at(lock: &std::fs::File, path: &Path) -> bool {
+    let open = lock.metadata().expect("an open lock's own file");
+    std::fs::metadata(path)
+        .is_ok_and(|there| (there.dev(), there.ino()) == (open.dev(), open.ino()))
+}
+
+/// Every directory under `under` but `kept` whose lock nobody holds, taken
+/// away: a copy no process uses. One without a lock, or whose lock is held,
+/// stays, and so does what is no directory.
+fn taken_away_beside(under: &Path, kept: &str) {
+    for entry in std::fs::read_dir(under).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if entry.file_name() == kept || !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        if let Ok(lock) = std::fs::File::open(path.join(USING)) {
+            taken_away(&path, &lock, under);
+        }
+    }
+}
+
+/// The copy's directory at `path`, taken away under `under` where `lock`
+/// -- its lock of users, opened -- is held alone at once and is still the
+/// lock there: one a process beside this unlinked is held by nobody, and
+/// the directory a process made since in its place stays.
+///
+/// Held alone, the directory is first renamed out of every process's way,
+/// to a name no content has, and only then removed: a process that opened
+/// the lock before waits, and then finds it no file there; one that asks
+/// after finds no directory, and makes one of its own -- never a lock of
+/// its own in the directory being removed, which no lock would keep.
+fn taken_away(path: &Path, lock: &std::fs::File, under: &Path) {
+    /// How many directories this process took away, for a name of each.
+    static TAKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    if lock.try_lock().is_ok() && is_at(lock, &path.join(USING)) {
+        let removed = under.join(format!(
+            ".{}.{}.removed",
+            std::process::id(),
+            TAKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let _ = std::fs::rename(path, &removed).and_then(|()| std::fs::remove_dir_all(&removed));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::ErrorKind;
@@ -112,7 +319,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Instant;
 
-    use super::write;
+    use super::{alone, write};
     use crate::timeout::Timeout;
 
     const SCRIPT: &[u8] = b"#!/bin/sh\nexit 0\n";
@@ -309,5 +516,350 @@ mod tests {
     fn a_file_that_cannot_be_written_says_what_the_writer_said() {
         let temporary = directory();
         write(temporary.path().join("absent/program"), SCRIPT, 0o755);
+    }
+
+    /// A program in `directory`, named `name`, that prints `said`.
+    fn program(directory: &Path, name: &str, said: &str) -> std::path::PathBuf {
+        let path = directory.join(name);
+        write(&path, format!("#!/bin/sh\necho {said}\n"), 0o755);
+        path
+    }
+
+    /// What the program at `path` printed, started now.
+    fn printed(path: &Path) -> String {
+        let ran = Command::new(path).output().expect("started");
+        assert!(ran.status.success(), "{}: {}", path.display(), ran.status);
+        String::from_utf8_lossy(&ran.stdout).trim().to_owned()
+    }
+
+    #[test]
+    fn a_copy_alone_is_made_once_and_started_while_others_ask_for_it_at_once() {
+        // The stage 3 run of 02559723, as threads: every test asks for the
+        // copy at the same moment and starts it again and again while the
+        // others ask -- and a copy of another build, asked for meanwhile,
+        // takes nothing away that one of them holds. Each holds the same
+        // file, never written over, and every start of it runs.
+        let temporary = directory();
+        let sources = directory();
+        let source = program(sources.path(), "atomos", "this build");
+        let other = directory();
+        let earlier = program(other.path(), "atomos", "another build");
+        let under = temporary.path().join("alone");
+        let held: Vec<super::Alone> = std::thread::scope(|scope| {
+            let asking: Vec<_> = (0_u32..16)
+                .map(|round| {
+                    let (source, earlier, under) = (&source, &earlier, &under);
+                    scope.spawn(move || {
+                        if round.is_multiple_of(4) {
+                            drop(alone(earlier, under));
+                        }
+                        let copy = alone(source, under);
+                        for _ in 0..8 {
+                            assert_eq!(printed(copy.program()), "this build");
+                        }
+                        copy
+                    })
+                })
+                .collect();
+            asking
+                .into_iter()
+                .map(|thread| thread.join().expect("asked"))
+                .collect()
+        });
+        let first = std::fs::metadata(held[0].program()).expect("there");
+        for copy in &held {
+            assert_eq!(copy.program(), held[0].program());
+            let there = std::fs::metadata(copy.program()).expect("there");
+            assert_eq!(
+                std::os::unix::fs::MetadataExt::ino(&there),
+                std::os::unix::fs::MetadataExt::ino(&first),
+                "one file, never written over"
+            );
+        }
+        assert_eq!(held[0].program().file_name(), source.file_name());
+        let beside: Vec<_> = std::fs::read_dir(held[0].program().parent().expect("its directory"))
+            .expect("listed")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        assert_eq!(
+            beside.len(),
+            3,
+            "the program and its locks alone: {beside:?}"
+        );
+        // Asked for again while held, it is the same, and not made again.
+        let again = alone(&source, &under);
+        assert_eq!(again.program(), held[0].program());
+        assert_eq!(
+            std::os::unix::fs::MetadataExt::ino(
+                &std::fs::metadata(again.program()).expect("there")
+            ),
+            std::os::unix::fs::MetadataExt::ino(&first)
+        );
+        // A copy of another build asked for while it is held takes nothing
+        // away; once nobody holds it, one does -- and never what is no
+        // copy's directory, nor a directory without a lock.
+        let kept = held[0]
+            .program()
+            .parent()
+            .expect("its directory")
+            .to_owned();
+        drop(alone(&earlier, &under));
+        assert!(kept.exists(), "a copy a process holds stays");
+        std::fs::write(under.join("stray"), b"no directory").expect("written");
+        std::fs::create_dir(under.join("unlocked")).expect("made");
+        drop(held);
+        drop(again);
+        // A program another thread starts meanwhile is a fork that carries
+        // the lock until it starts its program, as every descriptor of this
+        // process: the copy is taken away by the first ask after that.
+        let deadline = Instant::now() + Timeout::Answer.duration();
+        loop {
+            let theirs = alone(&earlier, &under);
+            assert_eq!(printed(theirs.program()), "another build");
+            if !kept.exists() || Instant::now() >= deadline {
+                break;
+            }
+        }
+        assert!(!kept.exists(), "a copy nobody holds is taken away");
+        assert!(under.join("stray").exists() && under.join("unlocked").exists());
+    }
+
+    /// The variable that names the directory a process a test starts asks
+    /// for a copy alone in: set, the test below is that process.
+    const ASKER: &str = "ATOMOS_TESTKIT_ALONE_ASKER";
+
+    /// The variable that tells such a process which of them it is.
+    const ROUND: &str = "ATOMOS_TESTKIT_ALONE_ROUND";
+
+    /// How many processes ask at once: the effect stage's 21 tests at once,
+    /// and some.
+    const PROCESSES: usize = 24;
+
+    /// Once the file `go` is in `stage`: the copy of `stage/source/atomos`
+    /// asked for -- a copy of another build first, by one process in four
+    /// -- and started again and again until every other process has asked
+    /// for it too, the file it holds still the one under the copy's name
+    /// each time; then its path, its file and how often it was started,
+    /// written to a file of the process's own there.
+    fn asked_in(stage: Option<std::path::PathBuf>) {
+        let Some(stage) = stage else {
+            return;
+        };
+        let round: usize = std::env::var(ROUND)
+            .expect("which process")
+            .parse()
+            .expect("a number");
+        let until = Instant::now() + Timeout::Start.duration();
+        while !stage.join("go").exists() {
+            assert!(Instant::now() < until, "never told to go");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let under = stage.join("under");
+        if round.is_multiple_of(4) {
+            drop(alone(&stage.join("earlier/atomos"), &under));
+        }
+        let copy = alone(&stage.join("source/atomos"), &under);
+        // The file as a process started from it holds it: one whose name
+        // went to another reads as `(deleted)` in /proc/<pid>/exe, and a
+        // start of it again by that name finds nothing.
+        let started = std::fs::File::open(copy.program()).expect("the copy");
+        let file = std::os::unix::fs::MetadataExt::ino(&started.metadata().expect("its file"));
+        std::fs::write(stage.join(format!("asked.{round}")), b"").expect("written");
+        let mut starts = 0_usize;
+        loop {
+            let held = started.metadata().expect("its file");
+            assert!(
+                std::os::unix::fs::MetadataExt::nlink(&held) == 1
+                    && std::os::unix::fs::MetadataExt::ino(
+                        &std::fs::metadata(copy.program()).expect("there")
+                    ) == file,
+                "the copy this process started from is no longer {}",
+                copy.program().display()
+            );
+            assert_eq!(printed(copy.program()), "this build");
+            starts += 1;
+            let asked = std::fs::read_dir(&stage)
+                .expect("listed")
+                .filter(|entry| {
+                    entry.as_ref().is_ok_and(|entry| {
+                        entry.file_name().to_string_lossy().starts_with("asked.")
+                    })
+                })
+                .count();
+            if asked == PROCESSES && starts >= 4 {
+                break;
+            }
+            assert!(Instant::now() < until, "{asked} of {PROCESSES} asked");
+        }
+        let there = std::fs::metadata(copy.program()).expect("there");
+        std::fs::write(
+            stage.join(format!("started.{round}")),
+            format!(
+                "{} {} {starts}",
+                copy.program().display(),
+                std::os::unix::fs::MetadataExt::ino(&there)
+            ),
+        )
+        .expect("written");
+    }
+
+    #[test]
+    fn the_asker_of_a_copy_alone_a_test_starts_runs_only_where_it_is_asked_to() {
+        asked_in(std::env::var_os(ASKER).map(std::path::PathBuf::from));
+    }
+
+    #[test]
+    fn processes_that_ask_for_a_copy_alone_at_once_all_start_the_one_copy() {
+        // The effect stage's own shape: every test a process of its own,
+        // all asking for the copy at the same moment, each starting it by
+        // its path while the others ask -- where a copy renamed over the one
+        // a process started made it `(deleted)`, and a start of it again
+        // found nothing (the full run of 56891677: 53 such failures).
+        let stage = directory();
+        for (build, said) in [("source", "this build"), ("earlier", "another build")] {
+            std::fs::create_dir(stage.path().join(build)).expect("made");
+            program(&stage.path().join(build), "atomos", said);
+        }
+        let askers: Vec<std::process::Child> = (0..PROCESSES)
+            .map(|round| {
+                Command::new(std::env::current_exe().expect("this test"))
+                    .args([
+                        "--exact",
+                        "executable::tests::the_asker_of_a_copy_alone_a_test_starts_runs_only_where_it_is_asked_to",
+                        "--test-threads=1",
+                    ])
+                    .env(ASKER, stage.path())
+                    .env(ROUND, round.to_string())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped())
+                    .spawn()
+                    .expect("an asker")
+            })
+            .collect();
+        std::fs::write(stage.path().join("go"), b"").expect("written");
+        for asker in askers {
+            let ended = asker.wait_with_output().expect("ended");
+            assert!(
+                ended.status.success(),
+                "{}\n{}{}",
+                ended.status,
+                String::from_utf8_lossy(&ended.stdout),
+                String::from_utf8_lossy(&ended.stderr)
+            );
+        }
+        let started: Vec<String> = (0..PROCESSES)
+            .map(|round| {
+                std::fs::read_to_string(stage.path().join(format!("started.{round}")))
+                    .expect("what the asker started")
+            })
+            .collect();
+        let one: Vec<&str> = started[0].split(' ').collect();
+        assert_eq!(one.len(), 3, "{}", started[0]);
+        assert!(one[0].ends_with("/atomos"), "{}", one[0]);
+        for each in &started {
+            let theirs: Vec<&str> = each.split(' ').collect();
+            assert_eq!(
+                theirs[..2],
+                one[..2],
+                "one path and one file, never written over"
+            );
+            assert!(theirs[2].parse::<usize>().expect("a count") >= 4, "{each}");
+        }
+    }
+
+    #[test]
+    fn a_directory_taken_away_holds_no_lock() {
+        let temporary = directory();
+        let gone = temporary.path().join("taken away").join(super::USING);
+        for how in [super::Held::Alone, super::Held::Shared] {
+            assert!(super::held(&gone, how, super::WAITED).is_none(), "{how:?}");
+        }
+        let there = temporary.path().join(super::USING);
+        assert!(super::held(&there, super::Held::Alone, super::WAITED).is_some());
+    }
+
+    #[test]
+    fn a_lock_held_alone_elsewhere_is_waited_for_and_then_held() {
+        let temporary = directory();
+        let path = temporary.path().join(super::USING);
+        let elsewhere = super::held(&path, super::Held::Alone, super::WAITED).expect("held");
+        let waited = std::thread::scope(|scope| {
+            let waiting = scope.spawn(|| super::held(&path, super::Held::Shared, super::WAITED));
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            assert!(!waiting.is_finished(), "it waits while the lock is held");
+            drop(elsewhere);
+            waiting.join().expect("waited")
+        });
+        assert!(waited.is_some(), "held once released");
+    }
+
+    #[test]
+    #[should_panic(expected = "not held Shared within 0ns: ")]
+    fn a_lock_not_held_within_its_time_is_refused() {
+        let temporary = directory();
+        let path = temporary.path().join(super::USING);
+        let _elsewhere = super::held(&path, super::Held::Alone, super::WAITED).expect("held");
+        drop(super::held(
+            &path,
+            super::Held::Shared,
+            std::time::Duration::ZERO,
+        ));
+    }
+
+    #[test]
+    fn a_directory_is_taken_away_only_by_the_lock_that_is_still_its_own() {
+        let temporary = directory();
+        let under = temporary.path();
+        let copy = under.join("content");
+        std::fs::create_dir(&copy).expect("made");
+        std::fs::write(copy.join("atomos"), b"a copy").expect("written");
+        // The lock a sweep opened before another sweep took the directory
+        // away, and a process made it again: the lock is no file there, and
+        // the new directory stays, whoever holds its own lock.
+        let orphaned = std::fs::File::create(copy.join(super::USING)).expect("a lock");
+        std::fs::remove_file(copy.join(super::USING)).expect("unlinked");
+        std::fs::File::create(copy.join(super::USING)).expect("the new lock");
+        super::taken_away(&copy, &orphaned, under);
+        assert!(copy.join("atomos").exists(), "a directory made since stays");
+        // Its own lock, held alone at once: the directory is gone, and
+        // nothing of it is left under another name.
+        let own = std::fs::File::open(copy.join(super::USING)).expect("its lock");
+        super::taken_away(&copy, &own, under);
+        assert!(!copy.exists(), "taken away");
+        assert_eq!(
+            std::fs::read_dir(under).expect("listed").count(),
+            0,
+            "nothing left beside"
+        );
+        // A lock somebody holds keeps its directory.
+        std::fs::create_dir(&copy).expect("made again");
+        let user = super::held(&copy.join(super::USING), super::Held::Shared, super::WAITED)
+            .expect("held");
+        let sweeping = std::fs::File::open(copy.join(super::USING)).expect("its lock");
+        super::taken_away(&copy, &sweeping, under);
+        assert!(copy.exists(), "a directory in use stays");
+        drop(user);
+    }
+
+    #[test]
+    #[should_panic(expected = "whose content names its directory")]
+    fn a_copy_that_is_not_the_program_is_refused() {
+        let temporary = directory();
+        let sources = directory();
+        let source = program(sources.path(), "atomos", "this build");
+        let under = temporary.path().join("alone");
+        let copy = alone(&source, &under);
+        let at = copy.program().to_owned();
+        drop(copy);
+        std::fs::remove_file(&at).expect("removed");
+        write(&at, b"#!/bin/sh\necho somebody else's\n", 0o755);
+        drop(alone(&source, &under));
+    }
+
+    #[test]
+    #[should_panic(expected = "No such file or directory")]
+    fn a_program_that_is_not_there_is_refused() {
+        let temporary = directory();
+        drop(alone(&temporary.path().join("absent"), temporary.path()));
     }
 }

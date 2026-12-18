@@ -474,10 +474,7 @@ fn a_linked_worktree_finds_its_commit_through_the_common_directory() {
     // index, `commondir`; the working tree's `.git` a file naming it.
     let own = repository.git().join("worktrees/other");
     std::fs::create_dir_all(&own).expect("its directory");
-    let worktree = tempfile::Builder::new()
-        .prefix("worktree-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let worktree = common::scratch("worktree-");
     for (path, bytes) in [
         ("crate/Cargo.toml", &b"[package]\n"[..]),
         ("README", b"read me\n"),
@@ -511,10 +508,7 @@ fn a_linked_worktree_finds_its_commit_through_the_common_directory() {
 #[test]
 fn objects_another_directory_holds_are_found_through_its_alternates() {
     let (repository, _) = Repository::clean(&[Staged::file("README", b"read me\n")]);
-    let elsewhere = tempfile::Builder::new()
-        .prefix("alternate-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let elsewhere = common::scratch("alternate-");
     let tree = repository.tree(&[
         Staged::file(MANIFEST, b"[package]\n"),
         Staged::file("README", b"read me\n"),
@@ -1251,10 +1245,7 @@ fn a_path_a_build_script_cannot_watch_leaves_the_tree_doubted_and_says_no_line_o
 
 #[test]
 fn a_checkout_configured_bare_or_with_its_tree_elsewhere_holds_the_crate_and_shows_nothing() {
-    let elsewhere = tempfile::Builder::new()
-        .prefix("elsewhere-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let elsewhere = common::scratch("elsewhere-");
     for (configured, said) in [
         (
             "\tbare = true\n".to_owned(),
@@ -1316,10 +1307,7 @@ fn a_manifest_the_index_lost_is_still_the_repository_s_and_the_tree_dirty() {
 #[test]
 fn a_crate_inside_a_bare_repository_is_held_by_none() {
     // A bare repository's directory, and a crate unpacked inside it.
-    let bare = tempfile::Builder::new()
-        .prefix("bare-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let bare = common::scratch("bare-");
     for directory in ["objects", "refs/heads", "crate"] {
         std::fs::create_dir_all(bare.path().join(directory)).expect("its directory");
     }
@@ -1420,10 +1408,7 @@ fn a_user_s_own_excludes_file_is_never_read() {
     }
     let (repository, commit) = Repository::clean(&[Staged::file("README", b"read me\n")]);
     repository.write("notes.txt", b"mine\n");
-    let home = tempfile::Builder::new()
-        .prefix("home-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a home");
+    let home = common::scratch("home-");
     for place in [".config/git/ignore", "xdg/git/ignore"] {
         let file = home.path().join(place);
         std::fs::create_dir_all(file.parent().expect("a parent")).expect("its directory");
@@ -1894,10 +1879,7 @@ fn git(at: &Path, arguments: &[&str]) -> String {
 /// A repository Git made, its working tree a directory of its own: a file,
 /// one that may be executed, a link, and the crate.
 fn made_by_git() -> tempfile::TempDir {
-    let at = tempfile::Builder::new()
-        .prefix("git-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let at = common::scratch("git-");
     git(at.path(), &["init", "-q"]);
     for (path, bytes) in [
         ("README", &b"read me\n"[..]),
@@ -2365,10 +2347,7 @@ fn git_s_packs_refs_and_worktrees_read_as_git_reads_them() {
     git(at, &["checkout", "-q", "--detach"]);
     agrees_with_git(at, "HEAD detached");
     git(at, &["checkout", "-q", "main"]);
-    let worktree = tempfile::Builder::new()
-        .prefix("worktree-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory");
+    let worktree = common::scratch("worktree-");
     let other = worktree.path().join("other");
     git(
         at,

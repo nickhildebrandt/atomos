@@ -14,6 +14,9 @@ description = "Assertion daemon running inside the guest"
 # (decision 0074). libssl3t64, which it links, is in every image:
 # systemd depends on it.
 atomos-cryptography = { workspace = true }
+# The machine's hardware read as the updater's unit reads it -- its one
+# reader -- to hold the unit's record to it (decision 0099).
+atomos-hardware = { workspace = true }
 # The image's XDP ingress program loaded, run on frames the daemon makes
 # and its tag asked, by the loader `atomos-ingress` loads it with (decision
 # 0086).

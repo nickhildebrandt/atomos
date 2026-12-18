@@ -99,6 +99,7 @@ unescaped is part of the field it is in.
 | `xdp-late-port` | interface, which Kea serves on a card, and every network Kea serves on that card, itself among them; the claim is that a port that appears while the machine runs is protected before any network's Kea answers on it, and the networks on other cards are served on (decision 0086). The daemon takes the interface's card off its PCI bus (`/sys/class/net/<interface>/device/remove`); within a minute the interface must be gone and the Kea of each network on the card stopped, every other network's Kea in the start it ran in. Then it has the buses looked through again (`/sys/bus/pci/rescan`): within a minute each network on the card is back at a new index, its Kea runs holding a packet socket on it, its unit became active no later than that Kea's start began, every other network's Kea is still undisturbed, and the image's program runs on the port, as `xdp-attached` asks. Asked once a machine, on the first network Kea serves whose port is no bond |
 | `xdp-vlan-remade` | interface, a VLAN Kea serves, and the script that makes it again; the claim is that a VLAN NetworkManager takes down and makes again is protected anew before its Kea answers on it (decision 0086). The daemon runs the script (`nmcli connection down id <interface> && nmcli connection up id <interface>`); within a minute the interface is there at another index, the network's Kea runs holding a packet socket on it and its unit became active no later than that Kea's start began, every other network's Kea is in the start it ran in, and the image's program runs where the network is judged, as `xdp-attached` asks. Asked once a machine, on the first network Kea serves that arrives tagged |
 | `bpf-unheld` | none; the claim is that once the machine has settled no process of a unit holds a right to the `bpf` call -- the bit of `CAP_BPF` or of `CAP_SYS_ADMIN`, which permits it too, in `CapEff` or `CapPrm` of `/proc/<pid>/status` -- but the daemon's own, which loads the image's object to ask the kernel about it; and that the units that load and attach the ingress program, `atomos-ingress.service` and `atomos-ingress@*.service`, have no process left, their oneshots done (decision 0086). The answer names each process by its unit, from `/proc/<pid>/cgroup` |
+| `hardware-seen` | the reader's unit and where it records the machine's hardware; the claim is that the unit, started again and waited for, ends well -- the machine held to what the version that runs needs, where a manifest proves it -- and that its record is what the same reader (`atomos_hardware::inventory`) reads of the machine from the daemon, outside the unit's confinement, line for line: a confinement that hides the TPM, the firmware's variables or the disks from the reader makes a record the machine contradicts. Where the unit fails, or records nothing, its last lines of this boot are said (decision 0099); a record that is no absolute path is refused before the unit is started |
 | `wires-encrypted` | none; the claim is that nothing the machine sent on its wires was plaintext but what is so by protocol. Neither daemon sees the wires: each says it is asked elsewhere, and `atomos test` answers it from [what it captured](../cli.md#what-crossed-the-wires) |
 | `path-is` | path, `file`, `directory` or `anything` |
 | `command-contains` | needle, then the argument vector |
@@ -385,7 +386,14 @@ hash-to-element alone (`sae_pwe=1`) and protected management frames required
 (`ieee80211w=2`), so that a machine that joins it has used all three --
 once stage 3 has shown, on a booted machine, that `wpa_supplicant`'s
 access-point mode carries `sae_pwe` and `sae_password` through. The
-passphrase is written in hex as `sae_password`, of any length SAE takes. The
+passphrase is written in hex as `sae_password`, of any length SAE takes.
+Standing it up takes `CAP_SYS_ADMIN` -- a network namespace made and entered
+-- which the daemon has and gives up as it ends; `wpa_supplicant`, which stays
+in the unit, is started by `setpriv` with `CAP_NET_ADMIN` and `CAP_NET_RAW`
+alone in its bounding set (nl80211, the bridge, the frames of the
+authentication) and none inheritable, so that the test's own unit holds no
+right the machine's claim `ingress:privilege_unheld` refuses to any unit of
+atomos's -- least privilege, not an exemption from the claim. The
 prober stands on the
 network at the wire's other end as on any wire -- its DHCP server, its names,
 its probes -- and a cable pulled there is the access point's uplink gone.
@@ -449,7 +457,7 @@ about something not built yet as the claim inside it:
 The kinds the prober asks are broken when the daemon is told to, [on its
 line](#asked-on-its-line), while the prober asks. Every other kind it
 answers or the prober asks needs its module's line -- `synproxied`,
-`window-scaled`, `unspoofed`, `bogon-refused`, `answered-afar`, `xdp-verdicts`, `xdp-attached`, `xdp-judged`, `xdp-served`, `dhcp-held-back`, `xdp-late-port`, `xdp-vlan-remade`, `bpf-unheld` and `dhcp-flood-withstood` among them, each broken by
+`window-scaled`, `unspoofed`, `bogon-refused`, `answered-afar`, `xdp-verdicts`, `xdp-attached`, `xdp-judged`, `xdp-served`, `dhcp-held-back`, `xdp-late-port`, `xdp-vlan-remade`, `bpf-unheld`, `hardware-seen` and `dhcp-flood-withstood` among them, each broken by
 the commands its line names: what takes a guard of the firewall's away for
 a moment is the firewall module's to say, not the daemon's. The kinds nobody asks on
 a running machine are not broken at all: `file-matches-source`,

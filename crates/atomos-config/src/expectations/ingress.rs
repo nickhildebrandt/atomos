@@ -34,7 +34,9 @@
 //!   port -- and where the kernel has it not, its Kea does not run and the
 //!   boot's assessment said the interface missing, critically: a fault of
 //!   the hardware, never a failed boot (the owner's decision of
-//!   2026-12-16). Broken by the network's Kea told to serve no interface.
+//!   2026-12-16). Broken by the network's Kea told to serve no interface,
+//!   and started again -- or, where the interface is not there, one of its
+//!   name made, a dummy, so that the network is there and unserved.
 //! - `ingress:dhcp_held_back/<network>`, once a machine where Kea serves a
 //!   network: on the first that arrives tagged, or else the first, the
 //!   network's Kea does not run while the program does not protect it --
@@ -279,32 +281,44 @@ fn misjudged(attachment: &Attachment, vlan: u16) -> Breaker {
     }
 }
 
-/// The Kea of the network `name` told to serve no interface: its
-/// configuration kept under `/run`, its interface list emptied -- the edit
-/// held to the line it makes, so that a file whose format drifted stops the
-/// breaker rather than break nothing -- and its Kea started again. Mended by
-/// the configuration put back and its Kea started again.
+/// The breaker of `ingress:served/<name>`, which bites whichever way the
+/// claim holds: the network's Kea told to serve no interface, its
+/// configuration kept under `/run` and its interface list emptied -- the
+/// edit held to the line it makes, so that a file whose format drifted
+/// stops the breaker rather than break nothing; and then, where the interface is there,
+/// that Kea started again -- it holds no socket on it -- and where it is
+/// not, an interface of its name made, a dummy, so that the network is
+/// there and its Kea, started by the network's unit as the interface
+/// appears, serves it not. Starting the Kea of a network whose interface is
+/// not there would wait for a device that never comes (the flagship's
+/// breaking boot, on a machine without the network's card). Mended by the
+/// configuration put back and, as the break went, that Kea started again
+/// or the dummy taken away, which stops the network's unit and its Kea
+/// with it.
 fn unserved(name: &str) -> Breaker {
     let configuration = kea_configuration(name);
     let kept = format!("/run/atomos-broken-kea-{name}.conf");
+    let made = quoted(&format!("/run/atomos-broken-kea-{name}.made"));
     let serving = kea_interfaces(&[name]).replace('[', "\\[");
     let none = kea_interfaces(&[]);
-    let unit = kea_unit(name);
+    let unit = quoted(&kea_unit(name));
+    let interface = quoted(name);
     Breaker::Commands {
         breaks: format!(
             "cp -p {configuration} {kept} && sed -i {} {configuration} && grep -qF {} \
-             {configuration} && systemctl restart {unit}",
+             {configuration} && if ip link show dev {interface} > /dev/null 2>&1; then \
+             systemctl restart {unit}; else ip link add name {interface} type dummy && touch \
+             {made}; fi",
             quoted(&format!("s/{serving}/{none}/")),
             quoted(&none),
             configuration = quoted(&configuration),
             kept = quoted(&kept),
-            unit = quoted(&unit)
         ),
         mends: format!(
-            "mv {} {} && systemctl restart {}",
+            "mv {} {} && if [ -e {made} ]; then rm {made} && ip link delete {interface}; else \
+             systemctl restart {unit}; fi",
             quoted(&kept),
             quoted(&configuration),
-            quoted(&unit)
         ),
     }
 }

@@ -99,6 +99,22 @@ impl Staged {
     }
 }
 
+/// A directory of a test's own, removed when the test ends, named by
+/// `prefix`: under Cargo's directory for the tests' files, as the reader
+/// finds it -- by its canonical path. The reader resolves every directory it
+/// searches, so a path it reports is canonical; where `target` is a link,
+/// as a worktree whose build tree is on another disk has it, the directory
+/// Cargo names is not, and a path built from it would never be the one
+/// reported (stage 2 of fix/stage3-vm-2).
+pub(crate) fn scratch(prefix: &str) -> TempDir {
+    let tests = std::fs::canonicalize(env!("CARGO_TARGET_TMPDIR"))
+        .expect("Cargo's directory for the tests' files, resolved");
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(tests)
+        .expect("a directory")
+}
+
 /// A repository in a directory of its own.
 #[derive(Debug)]
 pub(crate) struct Repository {
@@ -110,10 +126,7 @@ impl Repository {
     /// An empty repository: `HEAD` names `refs/heads/main`, which has no
     /// commit yet.
     pub(crate) fn new() -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("repository-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory");
+        let directory = scratch("repository-");
         let repository = Self { directory };
         std::fs::create_dir_all(repository.git().join("objects/pack")).expect("objects");
         std::fs::create_dir_all(repository.git().join("refs/heads")).expect("references");
