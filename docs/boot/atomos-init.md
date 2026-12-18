@@ -10,12 +10,14 @@ finds this, and runs it. What it does is short and in one order:
    which journald reads in: `atomos-init 0.1.0 (<commit> <day>)`, the line
    every atomos program says to `--version` ([decision
    0068](../decisions/0068-every-program-names-its-commit.md)) -- PID 1 takes
-   no `--version`, its arguments being the kernel's. Then read
-   `/proc/cmdline` and take its own two parameters out of it.
+   no `--version`, its arguments being the kernel's. Then read the image's
+   own command line, which the initramfs carries at `/atomos/cmdline`, hold
+   the kernel's, `/proc/cmdline`, to it, and take its own two parameters out
+   of the image's ([below](#the-images-own-command-line)).
 3. Load `squashfs` and `overlay`. A module that is not there is not an
    error — it means the kernel was built with the driver rather than beside it.
 4. Mount the [squashfs](../output/squashfs.md) read-only, from the system's
-   slot through dm-verity, as the signed command line names it
+   slot through dm-verity, as the image's own command line names it
    ([below](#the-system-from-its-slot-through-dm-verity)). Every machine reads
    its system from its slot (decision 0063): a line that names no verified
    root stops the boot.
@@ -56,10 +58,59 @@ finds this, and runs it. What it does is short and in one order:
    sandbox, a browser's among them, and systemd's `PrivateUsers=`. The boot test
    asks for one after the handover.
 
+## The image's own command line
+
+The UKI's `.cmdline` is not the only line a kernel can be started with. With
+Secure Boot off, systemd's stub takes the load options of whatever started
+it for the kernel's command line (systemd 257, `src/boot/stub.c`), and
+firmware hands its own boot entries data of its own: an HP laptop's entry
+for its disk handed 24 bytes of binary vendor data, the kernel started with
+those for a line, and neither the root hash nor a word of the hardening
+reached it ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)).
+
+So the build writes the line a second time, into the initramfs at
+`/atomos/cmdline` -- the bytes of `.cmdline`, inside the UKI's `.initrd`,
+which nothing that starts the image replaces. Everything of the image's is
+read from there: the root hash and how the system is read, the writable
+layer's share, the rescue shell. And the kernel's line is held to it before
+anything of the system starts:
+
+- the same parameters, in the same order, compared as the kernel reads each
+  -- a quote it takes off, or white space of another width, differs in
+  nothing;
+- but for `atomos.rescue`, which either line may name: it opens a shell
+  where the boot fails, and changes nothing a running system is;
+- and nothing else. A parameter changed, missing or added -- the kernel
+  keeps the later of two values, so `init_on_free=0` after the image's
+  `init_on_free=1` takes it back -- stops the boot, saying where the lines
+  part:
+
+```
+atomos-init: cannot start this system.
+
+  while: holding the kernel's command line to the image's own
+  because: the kernel was started with a command line that is not the image's own -- it holds none of the image's parameters: "\u{ac4e}\u{8108}\u{9f11}..." -- so it runs without what the image's line sets, its hardening among it. Whatever started this image handed it a command line of its own, which systemd's stub takes in place of the image's where Secure Boot is off: start atomos by the boot entry its installer wrote, which hands it none, and turn Secure Boot on
+```
+
+What is not printable ASCII is shown escaped, a long line cut after 96
+characters. A kernel started without the image's hardening never runs the
+system; it is the console that says why, not a halt later in a step that
+found no root. On every atomos disk the firmware starts systemd-boot, which
+hands the UKI no load options of its own, so firmware data stops there; the
+line reaches the stub from an entry that starts the UKI itself, the UEFI
+shell, systemd-boot's editor -- or, under Secure Boot too, a hypervisor's
+SMBIOS string `io.systemd.stub.kernel-cmdline-extra`, which the stub
+appends. Whatever it was, the stub measured it into PCR 12, and nothing
+sealed to the image opens on that boot.
+
+**Claimed** on every machine: `hardening:kernel/command_line`, each word
+that hardens the kernel the last of its name on `/proc/cmdline`
+([hardening](../modules/hardening.md#the-kernels-command-line)).
+
 ## The system from its slot, through dm-verity
 
 Decision 0061 puts the system image on a partition of its own, slot A, and
-its hash tree and parity on the verity partition after it; the UKI's signed
+its hash tree and parity on the verity partition after it; the image's own
 command line carries the root hash and every parameter, in the words
 `veritytab(5)` uses -- `roothash=` and `systemd.verity_root_options=` --
 and names no partition: a version lies in whichever slot an update wrote it
@@ -107,8 +158,8 @@ never believed in part, and the superblock on the disk is never read.
    from the parity where it can be, and an I/O error where it cannot -- a
    system that was changed is never read as if it were not.
 
-Where the system comes from is the signed command line's to say and nothing
-else's: a line naming a root is read through dm-verity or not at all, and a
+Where the system comes from is the image's own command line's to say and
+nothing else's: a line naming a root is read through dm-verity or not at all, and a
 line that names none -- which no build makes -- stops the boot, saying so
 (`while: finding the system`): every machine reads its system from its slot
 (decision 0063).
@@ -165,7 +216,7 @@ A machine started from a slot is told three things of it before systemd starts
   are what such a manifest is held to, so the proof is the updater's, at
   the check of the boot's assessment.
 - **The root hash it was verified against**: the one dm-verity was given
-  from the UKI's signed command line, written to
+  from the image's own command line, written to
   `/run/atomos-init/root-hash` as 64 hexadecimal digits in small letters
   and a line's end, on the same `/run`: what booted, which the manifest of
   the version that runs is held to -- never a UKI file on the ESP, which a
@@ -330,6 +381,9 @@ namespace of its own.
 
 ## The two parameters
 
+Read from the image's own command line ([above](#the-images-own-command-line));
+`atomos.rescue` from the kernel's as well.
+
 | Parameter | Meaning |
 | --- | --- |
 | `atomos.upper_size=` | How large the writable layer may grow: a share of memory (`50%`) or a size (`4G`, `512M`, `1024K`, or a plain byte count). Defaults to half of the memory, below what the machine needs to run: filled with what does not compress, it leaves a machine of 1 GiB a hundred megabytes and every service running, where 80 % left it none ([measurement 0052](../measurements/0052-what-a-login-can-take.md)) |
@@ -480,10 +534,17 @@ put there. The bans on starting a program still apply here.
 
 ## How it is proven
 
-The parameter handling is a pure function of a string, so it is tested in
+The parameter handling is a pure function of two strings, so it is tested in
 process: every shape of the size parameter, every way of getting it wrong, that
-a later value wins over an earlier one, and that the rescue shell is off unless
-named.
+a later value wins over an earlier one, that the rescue shell is off unless
+named -- and the kernel's line held to the image's: a parameter changed, taken
+away or added, the firmware's vendor data in its place, quotes and white space
+that differ in nothing, `atomos.rescue` anywhere, by unit and property tests
+and the fuzz target `read_cmdline`. Booted on OVMF with Secure Boot off and a
+boot entry that hands the vendor's data to systemd-boot, the kernel runs the
+image's line; handed to the UKI itself, the boot stops with the departure
+said; under Secure Boot, a hostile line handed to the UKI is dropped
+(`crates/atomos-testkit/tests/qemu.rs`).
 
 The rest is proven by booting it. A QEMU acceptance test takes `atomos-init`
 the way it ships — a release build, linked against Debian's C library, built by

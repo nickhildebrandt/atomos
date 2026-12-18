@@ -6024,6 +6024,10 @@ oracle_groups() {
         # That no snakeoil pair is there, asked as the claim asks it, of a
         # tree of the test's own (the cryptography standard of 2026-12-13).
         "atomos-config:find:the_no_snakeoil_claim_fails"
+        # That every word that hardens the kernel is the last of its name on
+        # the line, asked as the claim asks it, of a line of the test's own
+        # (decision 0102).
+        "atomos-config:tr:the_command_line_claim_fails"
         # The package tooling an image carries, asked as the claim asks it, of
         # a tree of the test's own, and broken and mended as its breaker does.
         "atomos-config:grep sed:the_tooling_claim_holds"

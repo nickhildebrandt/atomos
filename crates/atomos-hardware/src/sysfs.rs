@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the kernel writes in the files [`crate::inventory`] reads, one
-//! reader a kind of file, each taking the text and nothing else -- so that
+//! What the kernel writes in the files [`crate::inventory`] reads, and the
+//! installer where it names a disk as the firmware does, one reader a kind
+//! of file, each taking the text and nothing else -- so that
 //! each is held to any input by the fuzz target `read_hardware`, as every
 //! reader of atomos's is (§7): the kernel's files are the kernel's, but a
 //! reader that trusted them would be one no test could break.
@@ -45,6 +46,67 @@ pub fn count(text: &str) -> Option<u64> {
         && digits.bytes().all(|byte| byte.is_ascii_digit())
         && (digits == "0" || !digits.starts_with('0'));
     canonical.then(|| digits.parse().ok()).flatten()
+}
+
+/// An ACPI device's address, `_ADR`, as its `adr` says it: `0x` and eight
+/// lowercase hexadecimal digits, sixteen for one above 32 bits
+/// (`drivers/acpi/device_sysfs.c`), a line's end after -- a USB port's, the
+/// number its host controller gives it, counted from one.
+#[must_use]
+pub fn acpi_address(text: &str) -> Option<u64> {
+    let digits = text.strip_prefix("0x")?.strip_suffix('\n')?;
+    let value = (digits.len() == 8 || digits.len() == 16)
+        .then(|| lowercase_hexadecimal(digits))
+        .flatten()?;
+    (digits.len() == 8 || value > u64::from(u32::MAX)).then_some(value)
+}
+
+/// A PCI device's class, as its `class` says it: `0x` and six lowercase
+/// hexadecimal digits -- class, sub-class and programming interface --
+/// and a line's end (`drivers/pci/pci-sysfs.c`): `0x010601` for an AHCI
+/// controller of SATA.
+#[must_use]
+pub fn pci_class(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix("0x")?.strip_suffix('\n')?;
+    (digits.len() == 6)
+        .then(|| lowercase_hexadecimal(digits))
+        .flatten()
+        .and_then(|class| u32::try_from(class).ok())
+}
+
+/// A byte as a USB interface's `bInterfaceNumber` says it: two lowercase
+/// hexadecimal digits and a line's end (`drivers/usb/core/sysfs.c`).
+#[must_use]
+pub fn byte(text: &str) -> Option<u8> {
+    let digits = text.strip_suffix('\n')?;
+    (digits.len() == 2)
+        .then(|| lowercase_hexadecimal(digits))
+        .flatten()
+        .and_then(|value| u8::try_from(value).ok())
+}
+
+/// An `NVMe` namespace's IEEE EUI-64, as its `eui` says it: eight bytes,
+/// each two lowercase hexadecimal digits, a space between, a line's end
+/// after (`%8ph`, `drivers/nvme/host/sysfs.c`) -- in the order the
+/// controller gives them.
+#[must_use]
+pub fn eui64(text: &str) -> Option<[u8; 8]> {
+    let mut eui = [0; 8];
+    let mut bytes = text.strip_suffix('\n')?.split(' ');
+    for slot in &mut eui {
+        *slot = byte(&format!("{}\n", bytes.next()?))?;
+    }
+    bytes.next().is_none().then_some(eui)
+}
+
+/// The value of `digits`, every one lowercase hexadecimal, at most sixteen.
+fn lowercase_hexadecimal(digits: &str) -> Option<u64> {
+    (!digits.is_empty()
+        && digits
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+    .then(|| u64::from_str_radix(digits, 16).ok())
+    .flatten()
 }
 
 /// What a device's `uevent` says its type is, `DEVTYPE=<type>` -- a modem's
@@ -126,7 +188,10 @@ pub fn secure_boot(secure_boot: Option<&[u8]>, setup_mode: Option<&[u8]>) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use super::{SecureBoot, block_size, count, device_type, secure_boot, switch};
+    use super::{
+        SecureBoot, acpi_address, block_size, byte, count, device_type, eui64, pci_class,
+        secure_boot, switch,
+    };
 
     #[test]
     fn a_block_size_is_hexadecimal_and_never_nought() {
@@ -160,6 +225,67 @@ mod tests {
         assert_eq!(count("0\n"), Some(0));
         for refused in ["-1\n", "01\n", "1", "\n", "1 \n", "99999999999999999999\n"] {
             assert_eq!(count(refused), None, "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn an_acpi_address_is_hexadecimal_of_eight_digits_or_sixteen() {
+        assert_eq!(acpi_address("0x00000007\n"), Some(7));
+        assert_eq!(acpi_address("0x00000000\n"), Some(0));
+        assert_eq!(acpi_address("0x0000000100000000\n"), Some(1 << 32));
+        for refused in [
+            "0x7\n",
+            "0x00000007",
+            "00000007\n",
+            "0x0000000A\n",
+            "0x0000000000000007\n",
+            "0x0000000g\n",
+            "0x+0000007\n",
+            "",
+        ] {
+            assert_eq!(acpi_address(refused), None, "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn a_pci_class_is_six_lowercase_hexadecimal_digits() {
+        assert_eq!(pci_class("0x010601\n"), Some(0x01_0601));
+        for refused in [
+            "0x10601\n",
+            "0x010601",
+            "010601\n",
+            "0x01060A\n",
+            "0x0106010\n",
+        ] {
+            assert_eq!(pci_class(refused), None, "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn a_byte_is_two_lowercase_hexadecimal_digits() {
+        assert_eq!(byte("00\n"), Some(0));
+        assert_eq!(byte("ff\n"), Some(255));
+        for refused in ["0\n", "FF\n", "100\n", "00", "+f\n", "\n"] {
+            assert_eq!(byte(refused), None, "{refused:?}");
+        }
+    }
+
+    #[test]
+    fn an_eui_64_is_eight_bytes_a_space_between() {
+        assert_eq!(
+            eui64("00 25 38 ba 41 40 1e 61\n"),
+            Some([0x00, 0x25, 0x38, 0xba, 0x41, 0x40, 0x1e, 0x61])
+        );
+        for refused in [
+            "00 25 38 ba 41 40 1e\n",
+            "00 25 38 ba 41 40 1e 61 00\n",
+            "00 25 38 ba 41 40 1e 61",
+            "00-25-38-ba-41-40-1e-61\n",
+            "00 25 38 BA 41 40 1e 61\n",
+            "00  25 38 ba 41 40 1e 61\n",
+            "",
+        ] {
+            assert_eq!(eui64(refused), None, "{refused:?}");
         }
     }
 

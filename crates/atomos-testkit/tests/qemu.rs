@@ -1046,6 +1046,7 @@ $B grep ' /proc proc ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "
 $B grep ' /sys sysfs ' /proc/mounts | $B grep -q 'nosuid,nodev,noexec' && echo "PROBE sys_flags inert"
 $B grep ' /dev devtmpfs ' /proc/mounts | $B grep -q 'nosuid' && echo "PROBE dev_flags nosuid"
 echo "PROBE upper $($B df -k / | $B tail -n 1 | $B awk '{print $2}') $($B awk '/^MemTotal:/ {print $2}' /proc/meminfo)"
+echo "PROBE cmdline $($B cat /proc/cmdline)"
 echo PROBE done
 $B poweroff -f
 "#;
@@ -1208,17 +1209,35 @@ fn the_shipped_init_s_system(parts: &Parts) -> (Vec<u8>, Vec<u8>, atomos_image::
         .unwrap();
     }
     let (system, written) = held(&root_with_an_init(&parts.busybox));
-    let image = uki_of(
-        parts,
-        &fs,
-        b"ID=atomos\n",
-        format!(
-            "console=ttyS0 panic=1 atomos.upper_size=50% {}",
-            written.verity.cmdline()
-        )
-        .as_bytes(),
-    );
+    let line = the_image_s_line(&written);
+    add_the_line(&mut fs, &line);
+    let image = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
     (image, system, written)
+}
+
+/// The command line the UKI of the system `written` holds, as a build
+/// writes one: the writable layer's share, every word that hardens the
+/// kernel, and the root hash with how the system is read (decision 0061) --
+/// and the serial console a test reads, and `panic=1`, which ends a run that
+/// panics at once.
+fn the_image_s_line(written: &atomos_image::verity::Written) -> String {
+    format!(
+        "console=ttyS0 panic=1 atomos.upper_size=50% {} {}",
+        atomos_config::expectations::KERNEL_COMMAND_LINE.join(" "),
+        written.verity.cmdline()
+    )
+}
+
+/// `line`, the UKI's command line, carried again in the archive where
+/// `atomos-init` reads the image's own: its `boot::COMMAND_LINE`, as the
+/// build's `deliver` writes it (decision 0102).
+fn add_the_line(fs: &mut Initramfs, line: &str) {
+    fs.add(
+        atomos_init::boot::COMMAND_LINE,
+        0o644,
+        Entry::File(line.as_bytes().to_vec()),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -1373,6 +1392,192 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     );
 }
 
+// --- the command line a boot entry hands over (decision 0102) ------------
+
+/// The optional data an HP firmware's own entry for a disk hands what it
+/// starts (QA, 2026-12-17, the test laptop): the GUID EDK2's boot manager
+/// puts first in each entry it makes itself
+/// ([`atomos_image::load_option::MADE_BY_THE_FIRMWARE`]), and
+/// eight bytes after it, of which the last four were `ISPH`. Its first unit is
+/// 0xAC4E, above the 0x1F below which systemd's stub takes load options for
+/// no command line.
+const VENDOR_DATA: [u8; 24] = [
+    0x4e, 0xac, 0x08, 0x81, 0x11, 0x9f, 0x59, 0x4d, 0x85, 0x0e, 0xe2, 0x1a, 0x52, 0x2c, 0x59, 0xb2,
+    0x50, 0x48, 0x49, 0x53, 0x49, 0x53, 0x50, 0x48,
+];
+
+/// The firmware of a test of the boot entries, its store in `at`: the same
+/// keys enrolled, Secure Boot `enforced` or switched off as a machine's
+/// owner may switch it off, and an entry of the test's own first in its
+/// boot order -- `\EFI\BOOT\BOOTX64.EFI` or the UKI itself, `file`, on the
+/// ESP of a disk [`slot_disk`] laid out, handing what it starts `optional`.
+fn firmware_with_an_entry(at: &Path, enforced: bool, file: &str, optional: &[u8]) -> Firmware {
+    use atomos_image::load_option::{ACTIVE, HardDrive, LoadOption, Node};
+    use atomos_qemu::variables::{BOOT, GLOBAL_VARIABLE, SECURE_BOOT_ENABLE_DISABLE, SETTING};
+    let (first, sectors) = atomos_image::disk::place(&[]).esp;
+    let entry = LoadOption {
+        attributes: ACTIVE,
+        description: "the test's own".to_owned(),
+        path: vec![
+            Node::HardDrive(HardDrive::of_a_gpt(1, guid(1), first, sectors)),
+            Node::File(file.to_owned()),
+        ],
+        beyond: Vec::new(),
+        optional: optional.to_vec(),
+    }
+    .bytes()
+    .expect("a small entry");
+    firmware(at).changed(at, "entry.vars.fd", |store| {
+        store
+            .set(
+                "SecureBootEnable",
+                SECURE_BOOT_ENABLE_DISABLE,
+                SETTING,
+                &[u8::from(enforced)],
+            )
+            .expect("room");
+        store
+            .set("Boot0000", GLOBAL_VARIABLE, BOOT, &entry)
+            .expect("room");
+        store
+            .set("BootOrder", GLOBAL_VARIABLE, BOOT, &[0, 0])
+            .expect("room");
+    })
+}
+
+/// `text` as UTF-16, as a boot entry's optional data carries a command line.
+fn utf_16(text: &str) -> Vec<u8> {
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+}
+
+/// The UKI of the disk [`slot_disk`] lays out, as a device path names it.
+fn the_uki_s_path() -> String {
+    format!(
+        "\\{}",
+        atomos_image::disk::boot_image(VERSION).replace('/', "\\")
+    )
+}
+
+/// The disk of the shipped init in `at` and the image's own line.
+fn the_shipped_init_s_disk(parts: &Parts, at: &Path) -> (PathBuf, String) {
+    let (image, system, written) = the_shipped_init_s_system(parts);
+    (
+        slot_disk(parts, at, &image, (&system, &written)),
+        the_image_s_line(&written),
+    )
+}
+
+/// That the machine that said `said` handed over with the kernel's command
+/// line the image's own, `line`: every word that hardens it in effect.
+fn handed_over_with(said: &str, line: &str) {
+    let probe = reported(said);
+    assert_eq!(
+        probe.get("handover").copied(),
+        Some("1"),
+        "the real init is not PID 1:\n{said}"
+    );
+    let given = probe
+        .get("cmdline")
+        .unwrap_or_else(|| panic!("the kernel's command line was not reported:\n{said}"));
+    assert_eq!(given.trim(), line, "{said}");
+    let words: Vec<&str> = given.split_whitespace().collect();
+    for word in atomos_config::expectations::KERNEL_COMMAND_LINE {
+        assert!(words.contains(word), "{word} is not in effect:\n{said}");
+    }
+}
+
+#[test]
+fn a_firmware_s_load_options_end_at_systemd_boot_and_the_image_s_line_holds() {
+    // The laptop's case, on the layout every disk of atomos's has: the
+    // firmware's own entry for the disk starts the fallback path,
+    // systemd-boot, handing it the vendor's data -- Secure Boot off, so
+    // that nothing but systemd-boot stands between them and the stub.
+    // systemd-boot hands the UKI it starts no options of its own
+    // (`image_start`, systemd 257), so the kernel gets the image's line.
+    let parts = Parts::fetched();
+    let at = workspace("entry-loader");
+    let (disk, line) = the_shipped_init_s_disk(&parts, &at);
+    let firmware = firmware_with_an_entry(&at, false, r"\EFI\BOOT\BOOTX64.EFI", &VENDOR_DATA);
+    let mut machine = Machine::start(
+        &firmware,
+        &at,
+        &machine::Machine {
+            memory: machine::mebibytes(2048),
+            disks: vec![booted_from(&disk)],
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    handed_over_with(&said, &line);
+}
+
+#[test]
+fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
+    // The UKI started by the entry itself, Secure Boot off: systemd's stub
+    // takes the vendor's data for the kernel's command line, and the kernel
+    // starts without a word of the image's. atomos-init holds that line to
+    // the image's own, which the initramfs carries, and stops -- never a
+    // system without its hardening.
+    //
+    // The vendor's data and, after it, the serial console as UTF-16: the
+    // stub takes the two for one line, and the kernel puts its console --
+    // and atomos-init's last words -- where the test can read them, which a
+    // line of the data alone leaves on a screen this machine does not have.
+    let parts = Parts::fetched();
+    let at = workspace("entry-uki");
+    let (disk, _) = the_shipped_init_s_disk(&parts, &at);
+    let handed = [&VENDOR_DATA[..], &utf_16(" console=ttyS0")].concat();
+    let firmware = firmware_with_an_entry(&at, false, &the_uki_s_path(), &handed);
+    let machine = Machine::start(
+        &firmware,
+        &at,
+        &machine::Machine {
+            memory: machine::mebibytes(2048),
+            disks: vec![booted_from(&disk)],
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.until_any(
+        &["reboot: System halted", "PROBE done", "Kernel panic"],
+        Timeout::Boot.duration(),
+    ));
+    for needle in [
+        "while: holding the kernel's command line to the image's own",
+        "where the image's says console=ttyS0, it says \\u{ac4e}\\u{8108}",
+        "The machine will stop",
+        "reboot: System halted",
+    ] {
+        assert!(said.contains(needle), "{needle:?} was not said:\n{said}");
+    }
+    assert!(
+        !said.contains("PROBE handover"),
+        "the system was started:\n{said}"
+    );
+}
+
+#[test]
+fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
+    // Secure Boot on, the UKI started by the entry itself with a command
+    // line of the entry's -- a shell for an init, the lockdown lifted, the
+    // rescue shell: the stub drops it for the line the signature covers.
+    let parts = Parts::fetched();
+    let at = workspace("entry-secure");
+    let (disk, line) = the_shipped_init_s_disk(&parts, &at);
+    let handed = utf_16("init=/bin/sh lockdown=none atomos.rescue");
+    let firmware = firmware_with_an_entry(&at, true, &the_uki_s_path(), &handed);
+    let mut machine = Machine::start(
+        &firmware,
+        &at,
+        &machine::Machine {
+            memory: machine::mebibytes(2048),
+            disks: vec![booted_from(&disk)],
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    handed_over_with(&said, &line);
+}
+
 /// What busybox's shell says when it is ready for a command: as root, in its
 /// home -- `/`, which is what the kernel gives PID 1 as `HOME`.
 const SHELL_PROMPT: &str = "~ # ";
@@ -1384,6 +1589,7 @@ fn build_initless_image(parts: &Parts, at: &Path, cmdline: &str) {
     add_the_init(&mut fs);
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
         .unwrap();
+    add_the_line(&mut fs, cmdline);
     let image = uki_of(parts, &fs, b"ID=atomos\n", cmdline.as_bytes());
     std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), image).expect("a writable ESP");
 }
@@ -1856,14 +2062,24 @@ fn their_entry() -> atomos_image::load_option::LoadOption {
     }
 }
 
-/// The boot entry `atomos install --beside` writes for that disk.
+/// The bytes atomos's entry for that disk ends with, whatever path names
+/// the disk before them: the ESP's partition, atomos's loader, the path's
+/// end, and no optional data.
+fn atomos_s_tail() -> Vec<u8> {
+    let entry = atomos_s_entry();
+    let bytes = entry.bytes().expect("small");
+    let header = 6 + (entry.description.encode_utf16().count() + 1) * 2;
+    bytes[header..].to_vec()
+}
+
+/// The boot entry `atomos install --beside` writes for that disk, in the
+/// short form, the partition first.
 fn atomos_s_entry() -> atomos_image::load_option::LoadOption {
-    atomos_image::load_option::LoadOption::atomos(atomos_image::load_option::HardDrive::of_a_gpt(
-        1,
-        guid(11),
-        THEIR_ESP.0,
-        THEIR_ESP.1,
-    ))
+    atomos_image::load_option::LoadOption::atomos(
+        &[],
+        atomos_image::load_option::HardDrive::of_a_gpt(1, guid(11), THEIR_ESP.0, THEIR_ESP.1),
+        atomos_image::load_option::LOADER,
+    )
 }
 
 /// What PID 1 does in the guest that installs beside another system: as
@@ -1882,13 +2098,16 @@ fn atomos_s_entry() -> atomos_image::load_option::LoadOption {
 /// this machine's (decision 0099). `fsck.fat -n` finds the ESP clean -- its
 /// information sector among it -- and a mount of it finds the file written
 /// there, the one deleted still gone, and the UKI.
-/// Then atomos's boot entry is read back through efivarfs, by its bytes,
+/// Then atomos's boot entry is read back through efivarfs -- found by the
+/// bytes it ends with, the ESP's partition and atomos's loader, as the disk's
+/// path before them is the guest's to name -- every entry said by its bytes,
 /// and the boot order's first, and the guest starts again: the firmware
 /// starts what that entry names. Where it is started again into this
 /// script instead -- the entry there, and it not started -- it says so
 /// and stops, as it stops where the installation failed.
 fn beside_guest() -> String {
     let vendor = atomos_image::boot_order::VENDOR;
+    let tail = atomos_s_tail().len();
     format!(
         r#"#!/bin/busybox sh
 B=/bin/busybox
@@ -1907,9 +2126,9 @@ done
 $B mount -t tmpfs tmpfs /cache
 V=/sys/firmware/efi/efivars
 $B mount -t efivarfs efivarfs $V
+atomos_s() {{ $B dd if=$1 bs=1 skip=4 status=none | $B tail -c {tail} | $B cmp -s /atomos-tail -; }}
 for variable in $V/Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-{vendor}; do
-    $B dd if=$variable bs=1 skip=4 status=none | $B cmp -s /atomos-entry - \
-        && echo "PROBE started the installer again" && $B poweroff -f
+    atomos_s $variable && echo "PROBE started the installer again" && $B poweroff -f
 done
 $B cat /their-entry > $V/Boot00A0-{vendor} && echo "PROBE theirs written"
 table() {{ $B dd if=/dev/vdb bs=512 count=34 status=none | $B sha256sum | $B cut -d ' ' -f 1; }}
@@ -1944,8 +2163,8 @@ echo "PROBE new $($B cat /esp/EFI/OTHER/NEW.TXT)"
 [ -e /esp/EFI/Linux/atomos_{VERSION}.efi ] && echo "PROBE uki there"
 $B umount /esp
 for variable in $V/Boot[0-9A-F][0-9A-F][0-9A-F][0-9A-F]-{vendor}; do
-    $B dd if=$variable bs=1 skip=4 status=none | $B cmp -s /atomos-entry - \
-        && echo "PROBE entry $($B basename $variable -{vendor})"
+    atomos_s $variable && echo "PROBE entry $($B basename $variable -{vendor})"
+    echo "PROBE variable_$($B basename $variable -{vendor}) $($B od -An -tu1 -v $variable | $B tr -s ' \n' '  ')"
 done
 echo "PROBE order $($B od -An -tu2 -v $V/BootOrder-{vendor} | $B tr -s ' \n' ',')"
 $B umount $V
@@ -2007,12 +2226,8 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
     let mut theirs = atomos_image::load_option::ATTRIBUTES.to_le_bytes().to_vec();
     theirs.extend(their_entry().bytes().expect("small"));
     fs.add("their-entry", 0o644, Entry::File(theirs)).unwrap();
-    fs.add(
-        "atomos-entry",
-        0o644,
-        Entry::File(atomos_s_entry().bytes().expect("small")),
-    )
-    .unwrap();
+    fs.add("atomos-tail", 0o644, Entry::File(atomos_s_tail()))
+        .unwrap();
     uki_of(parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1")
 }
 
@@ -2039,6 +2254,7 @@ fn started_by_its_entry(probe: &BTreeMap<&str, &str>, started: &str, said: &str)
         Some(number),
         "atomos's entry is not first in the boot order {order}:\n{said}"
     );
+    named_as_the_firmware_names_the_disk(probe, number, said);
     // Started again, the firmware started atomos by it: systemd-boot from
     // the shared ESP, the UKI, the init the way it ships, and the system
     // from the slot the installation wrote.
@@ -2054,6 +2270,68 @@ fn started_by_its_entry(probe: &BTreeMap<&str, &str>, started: &str, said: &str)
     );
 }
 
+/// That atomos's entry, `Boot<number>` of the entries the guest said in
+/// `probe`, names the disk by the path the firmware names it by itself
+/// (decision 0102): no optional data, the disk's path before the ESP's
+/// partition -- a PCI root bridge first -- and that path the whole of an
+/// entry the firmware made for a device of its own.
+fn named_as_the_firmware_names_the_disk(probe: &BTreeMap<&str, &str>, number: u16, said: &str) {
+    use atomos_image::load_option::{self, Node};
+    let entries: BTreeMap<&str, load_option::LoadOption> = probe
+        .iter()
+        .filter_map(|(key, value)| {
+            let name = key.strip_prefix("variable_")?;
+            let bytes: Vec<u8> = value
+                .split_whitespace()
+                .map(|byte| {
+                    byte.parse()
+                        .unwrap_or_else(|_| panic!("{name} was not said byte by byte:\n{said}"))
+                })
+                .collect();
+            let entry = load_option::read(&bytes[4..]).unwrap_or_else(|error| {
+                panic!(
+                    "{name} is no load option ({}):\n{said}",
+                    atomos_journal::said(&error)
+                )
+            });
+            Some((name, entry))
+        })
+        .collect();
+    // Said, for whoever reads the run: every entry as the guest read it back.
+    for (name, entry) in &entries {
+        eprintln!("{name}: {entry}, optional data {:02x?}", entry.optional);
+    }
+    let name = atomos_image::boot_order::entry(number);
+    let ours = entries
+        .get(name.as_str())
+        .unwrap_or_else(|| panic!("{name} was not said:\n{said}"));
+    assert!(
+        ours.optional.is_empty(),
+        "{ours} hands load options:\n{said}"
+    );
+    let disk = &ours.path[..ours.path.len().saturating_sub(2)];
+    assert_eq!(
+        &ours.path[disk.len()..],
+        atomos_s_entry().path.as_slice(),
+        "{said}"
+    );
+    assert!(
+        matches!(disk.first(), Some(node) if *node == Node::pci_root(0)),
+        "{ours} names its disk by no path from the PCI root bridge:\n{said}"
+    );
+    let firmware_s: Vec<String> = entries
+        .values()
+        .filter(|entry| entry.made_by_the_firmware())
+        .map(ToString::to_string)
+        .collect();
+    assert!(
+        entries
+            .values()
+            .any(|entry| entry.made_by_the_firmware() && entry.path == disk),
+        "{ours} names its disk otherwise than the firmware's own entries do: {firmware_s:?}\n{said}"
+    );
+}
+
 #[test]
 fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_it_clean() {
     // Finding 8 of stage 3, on a real block device: the ESP written through
@@ -2064,8 +2342,9 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     // kept, fsck.fat finding nothing to say. And the boot entry written
     // through the kernel's own efivarfs on OVMF under Secure Boot -- what
     // the kernel's `validate_load_option` lets through, as real firmware
-    // keeps it -- read back there, first in the boot order, and starting
-    // atomos from the disk when the guest starts again.
+    // keeps it -- read back there, first in the boot order, naming the disk
+    // by the path OVMF's own entry for it names it by (decision 0102), and
+    // starting atomos from the disk when the guest starts again.
     let parts = Parts::fetched();
     let at = workspace("install-beside-as-root");
     let uki = beside_guest_image(&parts);

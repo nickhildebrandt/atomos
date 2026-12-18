@@ -15,7 +15,7 @@ sections by name, sets up the command line and hands control to the kernel.
 | --- | --- |
 | `.linux` | The kernel image |
 | `.initrd` | [The initramfs](initramfs.md): the init and the drivers that find the system's slot and read it through dm-verity ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)); for a machine booted over the network, the whole root filesystem as squashfs (Q-404) |
-| `.cmdline` | The kernel command line, as text: among it the system's root hash and how it is read through dm-verity, so that Secure Boot covers every block of the system ([below](#the-root-hash-on-the-command-line)) |
+| `.cmdline` | The kernel command line, as text: among it the system's root hash and how it is read through dm-verity, so that Secure Boot covers every block of the system ([below](#the-root-hash-on-the-command-line)). A section a boot entry's load options replace where Secure Boot is off, so the initramfs carries it again ([below](#the-command-line-carried-twice)) |
 | `.osrel` | `os-release` contents, so a boot menu can name the entry |
 | `.uname` | The kernel version string, as `uname -r` would print it |
 | `.claims`, `.nets`, `.world` | What the image says of itself to whoever tests it — its claims, its networks and their sockets, the world it expects — which the stub does not read and [`atomos test`](../planning/atomos-test.md) does, without booting it |
@@ -32,7 +32,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | Section | Where it comes from |
 | --- | --- |
 | `.linux` | `/boot/vmlinuz-<version>`, **taken out of** the image being built |
-| `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the rescue shell and the drivers that find and mount the root -- and, booted over the network, the squashfs |
+| `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the command line again at `atomos/cmdline`, the rescue shell and the drivers that find and mount the root -- and, booted over the network, the squashfs |
 | `.cmdline` | `atomos.upper_size=50%`, and the words that harden the kernel — `lockdown=integrity module.sig_enforce=1` and what the Kernel Self-Protection Project recommends that an atomos machine can afford ([hardening](../modules/hardening.md#the-kernels-command-line)); for a virtual machine the console on `tty0` and `ttyS0`; and a serial console when the build was told this one is for a test |
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/README.md) wrote |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
@@ -77,9 +77,11 @@ from the UKI a build wrote, on whichever machine wrote it
 (`atomos_engine::deliver::tested`): the stub it was made from, recovered from
 its headers, and every section it carries as it is — but for two. Its command
 line is the test fitting's, a serial console and the journal on it and the
-rescue shell; its signed PCR policy is not carried at all, so that nothing a
-test makes opens what a machine sealed ([below](#the-signed-pcr-policy));
-and its initrd is the shipped one with the test's parts after it:
+rescue shell -- in `.cmdline` and over the initramfs's copy alike
+([below](#the-command-line-carried-twice)); its signed PCR policy is not
+carried at all, so that nothing a test makes opens what a machine sealed
+([below](#the-signed-pcr-policy)); and its initrd is the shipped one with
+the test's parts after it:
 the [assertion daemon](../boot/testd.md), the claims it reads — the ones the
 UKI carries — and the unit that starts it. Made again from the same image, it is
 the same bytes; [`atomos test`](../cli.md#atomos-test-file) keeps it in the
@@ -196,6 +198,21 @@ for it, which the build, an installation and the writer lay beside it on the
 ESP and which names its SHA-256
 ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)). A test image keeps these words:
 what a test boots is the system that ships.
+
+## The command line carried twice
+
+systemd 257's stub takes the load options of whatever started it for the
+kernel's command line, in place of `.cmdline`, wherever Secure Boot is off
+-- and firmware fills its own boot entries' load options with vendor data
+([decision 0102](../decisions/0102-the-image-s-own-command-line.md)). There
+is no switch of the stub's that keeps `.cmdline`. So the build writes the
+same bytes into the initramfs too, at `atomos/cmdline`, inside `.initrd`,
+which no boot entry reaches; [`atomos-init`](../boot/atomos-init.md#the-images-own-command-line)
+reads the root and its options from there and stops a boot whose kernel was
+given any other line, but for `atomos.rescue`. A test image's archive lays
+the test's line over it, as its `.cmdline` holds that. Both copies come
+from one string, and `crates/atomos-engine/tests/deliver.rs` holds them
+equal in the shipped image and the tested one.
 
 ## The size limit
 

@@ -1411,7 +1411,7 @@ impl<'a> Fat<'a> {
         let fallback = self.file(crate::disk::BOOT_FILE)?;
         Ok(
             (!crate::disk::owns_the_fallback(fallback.as_deref(), Some(&loader)))
-                .then(|| LoadOption::atomos(partition)),
+                .then(|| LoadOption::atomos(&[], partition, crate::load_option::LOADER)),
         )
     }
 

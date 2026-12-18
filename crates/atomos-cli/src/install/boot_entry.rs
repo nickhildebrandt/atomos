@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The boot entry `atomos install --beside` writes into the firmware of the
-//! machine it runs on, where the fallback path of the ESP it shares is
-//! another system's (decision 0061): a `Boot####` that names atomos's
-//! systemd-boot on that ESP ([`atomos_image::load_option`]), put first in
-//! `BootOrder` ([`atomos_image::boot_order`]) -- through efivarfs, where
-//! each variable is a file named for it and its vendor, written as its four
-//! bytes of attributes and its value at once, which the kernel hands the
-//! firmware whole.
+//! The boot entry `atomos install` writes into the firmware of the machine
+//! it runs on (decisions 0061 and 0102): a `Boot####` that names atomos's
+//! systemd-boot on an ESP ([`atomos_image::load_option`]) and hands it no
+//! load options, put first in `BootOrder` ([`atomos_image::boot_order`]) --
+//! through efivarfs, where each variable is a file named for it and its
+//! vendor, written as its four bytes of attributes and its value at once,
+//! which the kernel hands the firmware whole.
 //!
-//! An entry that names the same loader on the same partition already -- an
-//! earlier installation's -- is taken again, its value written anew only
-//! where it differs; otherwise the first number no entry has. Every other
-//! entry stays as it was, and so does the order of the rest.
+//! atomos's entry that names the same loader on the same partition already
+//! -- an earlier installation's, one in the short form, or one somebody
+//! gave load options -- is taken again, its value written anew only where
+//! it differs; otherwise the first number no entry has. An entry of anybody
+//! else's is never written -- the firmware's own for the disk among them,
+//! whose optional data EDK2's boot manager marks as its own: rewritten, the
+//! firmware would no longer know it, and make another. Every other entry
+//! stays as it was, and so does the order of the rest: none is ever
+//! deleted.
 //!
 //! What each write wrote over is kept, and [`Efivars::undo`] puts it back,
 //! the last first: the value a variable held, or no variable where there
@@ -55,23 +59,56 @@ impl<'a> Efivars<'a> {
         }
     }
 
-    /// `option`, the entry that starts atomos's loader on the ESP whose
-    /// unique GUID is `esp`, first in the boot order: under the number of
-    /// the entry that names that loader there already, or the first number
-    /// no entry has. That number.
+    /// `option`, the entry that starts atomos's `loader` on the ESP whose
+    /// unique GUID is `esp`, first in the boot order ([`Self::all_first`]).
+    /// Its number.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::all_first`].
+    pub(super) fn first(&self, option: &LoadOption, (esp, loader): (Guid, &str)) -> Result<u16> {
+        let number = self.entry(option, (esp, loader))?;
+        self.ordered(&[number])?;
+        Ok(number)
+    }
+
+    /// Each of `options`, an entry that starts atomos's `loader` on the ESP
+    /// whose unique GUID is beside it, first in the boot order, in their
+    /// order -- the boot order written once, and only where it changes:
+    /// each under the number of atomos's entry that names that loader there
+    /// already -- called [`load_option::DESCRIPTION`]; an entry of anybody
+    /// else's, the firmware's own for the disk among them, is never taken --
+    /// or the first number no entry has. Their numbers.
     ///
     /// # Errors
     ///
     /// A variable that cannot be read or written, every number taken, or a
     /// boot order that is no list of numbers -- what was written before
     /// kept, for [`Self::undo`].
-    pub(super) fn first(&self, option: &LoadOption, esp: Guid) -> Result<u16> {
+    pub(super) fn all_first(
+        &self,
+        options: &[(LoadOption, Guid)],
+        loader: &str,
+    ) -> Result<Vec<u16>> {
+        let numbers = options
+            .iter()
+            .map(|(option, esp)| self.entry(option, (*esp, loader)))
+            .collect::<Result<Vec<u16>>>()?;
+        self.ordered(&numbers)?;
+        Ok(numbers)
+    }
+
+    /// `option` written as atomos's entry of `loader` on `esp`, where it
+    /// differs: its number.
+    fn entry(&self, option: &LoadOption, (esp, loader): (Guid, &str)) -> Result<u16> {
         let entries = self.entries()?;
         let taken: Vec<u16> = entries.iter().map(|(number, _)| *number).collect();
         let number = entries
             .iter()
             .find(|(_, value)| {
-                load_option::read(value).is_ok_and(|found| found.names(esp, load_option::LOADER))
+                load_option::read(value).is_ok_and(|found| {
+                    found.description == load_option::DESCRIPTION && found.names(esp, loader)
+                })
             })
             .map(|(number, _)| *number)
             .or_else(|| boot_order::free(&taken))
@@ -90,6 +127,12 @@ impl<'a> Efivars<'a> {
         {
             self.stored(&boot_order::entry(number), &value)?;
         }
+        Ok(number)
+    }
+
+    /// The boot order with `numbers` first, in their order, written where
+    /// it changes.
+    fn ordered(&self, numbers: &[u16]) -> Result<()> {
         let order = match self.global(boot_order::VARIABLE)? {
             Some(held) => boot_order::read(&held).with_context(|| {
                 format!(
@@ -100,11 +143,11 @@ impl<'a> Efivars<'a> {
             })?,
             None => Vec::new(),
         };
-        let first = boot_order::with_first(&order, number);
+        let first = boot_order::with_first(&order, numbers);
         if first != order {
             self.stored(boot_order::VARIABLE, &boot_order::bytes(&first))?;
         }
-        Ok(number)
+        Ok(())
     }
 
     /// Every variable written put back as it was, the last first: the value
@@ -158,6 +201,30 @@ impl<'a> Efivars<'a> {
         }
         entries.sort();
         Ok(entries)
+    }
+
+    /// The number of an entry the firmware made itself
+    /// ([`LoadOption::made_by_the_firmware`]) whose path starts with `disk`
+    /// and ends there -- as EDK2's boot manager names a disk it can start --
+    /// or goes on with a partition's node, as firmware that names the file
+    /// on the disk too may: nothing else.
+    ///
+    /// # Errors
+    ///
+    /// The firmware's variables that cannot be read.
+    pub(super) fn named_by_the_firmware(&self, disk: &[load_option::Node]) -> Result<Option<u16>> {
+        Ok(self.entries()?.into_iter().find_map(|(number, value)| {
+            load_option::read(&value)
+                .is_ok_and(|entry| {
+                    entry.made_by_the_firmware()
+                        && entry.path.starts_with(disk)
+                        && matches!(
+                            entry.path.get(disk.len()),
+                            None | Some(load_option::Node::HardDrive(_))
+                        )
+                })
+                .then_some(number)
+        }))
     }
 
     /// The file of the variable `name` of `vendor`.
@@ -222,7 +289,7 @@ mod tests {
 
     use atomos_image::boot_order::{self, VENDOR};
     use atomos_image::gpt::Guid;
-    use atomos_image::load_option::{HardDrive, LoadOption};
+    use atomos_image::load_option::{self, HardDrive, LoadOption};
 
     use super::Efivars;
 
@@ -233,7 +300,11 @@ mod tests {
 
     /// atomos's entry for that ESP.
     fn ours() -> LoadOption {
-        LoadOption::atomos(HardDrive::of_a_gpt(1, esp(), 2048, 2_097_152))
+        LoadOption::atomos(
+            &[],
+            HardDrive::of_a_gpt(1, esp(), 2048, 2_097_152),
+            load_option::LOADER,
+        )
     }
 
     /// The variable `name` written into `at` as efivarfs has it: its
@@ -253,12 +324,11 @@ mod tests {
     fn theirs() -> Vec<u8> {
         LoadOption {
             description: "debian".to_owned(),
-            ..LoadOption::atomos(HardDrive::of_a_gpt(
-                1,
-                Guid::from_bytes([4; 16]),
-                2048,
-                1024,
-            ))
+            ..LoadOption::atomos(
+                &[],
+                HardDrive::of_a_gpt(1, Guid::from_bytes([4; 16]), 2048, 1024),
+                load_option::LOADER,
+            )
         }
         .bytes()
         .expect("small")
@@ -285,7 +355,12 @@ mod tests {
         std::os::unix::fs::symlink(at.join("deleted"), at.join(format!("Boot0003-{VENDOR}")))
             .expect("linked");
         let efivars = Efivars::at(at);
-        assert_eq!(efivars.first(&ours(), esp()).expect("written"), 1);
+        assert_eq!(
+            efivars
+                .first(&ours(), (esp(), load_option::LOADER))
+                .expect("written"),
+            1
+        );
         let mut written = 7u32.to_le_bytes().to_vec();
         written.extend(ours().bytes().expect("small"));
         assert_eq!(read(at, "Boot0001"), Some(written));
@@ -316,7 +391,12 @@ mod tests {
         variable(at, "Boot0003", &ours().bytes().expect("small"));
         variable(at, "BootOrder", &boot_order::bytes(&[3, 0]));
         let efivars = Efivars::at(at);
-        assert_eq!(efivars.first(&ours(), esp()).expect("found"), 3);
+        assert_eq!(
+            efivars
+                .first(&ours(), (esp(), load_option::LOADER))
+                .expect("found"),
+            3
+        );
         assert!(efivars.kept.borrow().is_empty(), "nothing written");
         let inactive = LoadOption {
             attributes: 0,
@@ -324,7 +404,12 @@ mod tests {
         };
         variable(at, "Boot0003", &inactive.bytes().expect("small"));
         variable(at, "BootOrder", &boot_order::bytes(&[0, 3]));
-        assert_eq!(efivars.first(&ours(), esp()).expect("found"), 3);
+        assert_eq!(
+            efivars
+                .first(&ours(), (esp(), load_option::LOADER))
+                .expect("found"),
+            3
+        );
         assert_eq!(
             read(at, "Boot0003").map(|held| held[4..].to_vec()),
             Some(ours().bytes().expect("small"))
@@ -341,18 +426,103 @@ mod tests {
     }
 
     #[test]
+    fn atomos_s_entry_that_hands_load_options_is_written_again_and_nobody_else_s_is_touched() {
+        // An entry of atomos's for its loader that passes a command line to
+        // what it starts (decision 0102): taken again under its number, its
+        // optional data gone; an entry of the same loader on another ESP,
+        // or of another loader, is not atomos's -- and nor is the
+        // firmware's own entry for the disk's fallback path, which is left
+        // byte for byte, atomos's taking a number of its own before it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let handing = LoadOption {
+            optional: b"\x4e\xac\x08\x81".to_vec(),
+            ..ours()
+        };
+        let elsewhere = LoadOption::atomos(
+            &[],
+            HardDrive::of_a_gpt(1, Guid::from_bytes([5; 16]), 2048, 2_097_152),
+            load_option::LOADER,
+        );
+        let fallback = LoadOption::atomos(
+            &[],
+            HardDrive::of_a_gpt(1, esp(), 2048, 2_097_152),
+            load_option::FALLBACK,
+        );
+        // As EDK2's boot manager makes an entry for a device: its GUID
+        // first in the optional data.
+        let firmware_s = LoadOption {
+            description: "SanDisk Portable SSD".to_owned(),
+            optional: vec![
+                0x4e, 0xac, 0x08, 0x81, 0x11, 0x9f, 0x59, 0x4d, 0x85, 0x0e, 0xe2, 0x1a, 0x52, 0x2c,
+                0x59, 0xb2,
+            ],
+            ..fallback.clone()
+        };
+        variable(at, "Boot0000", &elsewhere.bytes().expect("small"));
+        variable(at, "Boot0001", &firmware_s.bytes().expect("small"));
+        variable(at, "Boot0002", &handing.bytes().expect("small"));
+        variable(at, "BootOrder", &boot_order::bytes(&[0, 1, 2]));
+        let efivars = Efivars::at(at);
+        assert_eq!(
+            efivars
+                .first(&ours(), (esp(), load_option::LOADER))
+                .expect("written"),
+            2
+        );
+        assert_eq!(
+            read(at, "Boot0002").map(|held| held[4..].to_vec()),
+            Some(ours().bytes().expect("small"))
+        );
+        assert_eq!(
+            read(at, "BootOrder"),
+            Some([7, 0, 0, 0, 2, 0, 0, 0, 1, 0].to_vec())
+        );
+        // On a disk of atomos's own: the firmware's entry for its fallback
+        // path left as it was, atomos's written under a number of its own,
+        // first; and taken again the next time.
+        for _ in 0..2 {
+            assert_eq!(
+                efivars
+                    .first(&fallback, (esp(), load_option::FALLBACK))
+                    .expect("written"),
+                3
+            );
+        }
+        assert_eq!(
+            read(at, "Boot0001").map(|held| held[4..].to_vec()),
+            Some(firmware_s.bytes().expect("small"))
+        );
+        assert_eq!(
+            read(at, "Boot0003").map(|held| held[4..].to_vec()),
+            Some(fallback.bytes().expect("small"))
+        );
+        assert_eq!(
+            read(at, "BootOrder"),
+            Some([7, 0, 0, 0, 3, 0, 2, 0, 0, 0, 1, 0].to_vec())
+        );
+    }
+
+    #[test]
     fn firmware_without_a_boot_order_is_given_one_and_a_bad_one_is_refused() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         let efivars = Efivars::at(at);
-        assert_eq!(efivars.first(&ours(), esp()).expect("written"), 0);
+        assert_eq!(
+            efivars
+                .first(&ours(), (esp(), load_option::LOADER))
+                .expect("written"),
+            0
+        );
         assert_eq!(read(at, "BootOrder"), Some([7, 0, 0, 0, 0, 0].to_vec()));
         assert_eq!(efivars.undo(), Vec::<String>::new());
         assert_eq!(std::fs::read_dir(at).expect("there").count(), 0);
         // A boot order of an odd length: refused, and the entry written
         // before it undone by whoever undoes.
         variable(at, "BootOrder", &[1, 0, 2]);
-        let refused = efivars.first(&ours(), esp()).expect_err("no list");
+        let refused = efivars
+            .first(&ours(), (esp(), load_option::LOADER))
+            .expect_err("no list");
         assert!(
             atomos_journal::said(refused.as_ref()).contains("is no list of entries"),
             "{}",
@@ -374,7 +544,7 @@ mod tests {
         assert!(
             said(
                 Efivars::at(&missing)
-                    .first(&ours(), esp())
+                    .first(&ours(), (esp(), load_option::LOADER))
                     .expect_err("none")
             )
             .starts_with("reading the firmware's variables in"),
@@ -389,20 +559,28 @@ mod tests {
             .expect("written");
         }
         assert!(
-            said(Efivars::at(&full).first(&ours(), esp()).expect_err("full"))
-                .starts_with("every boot entry from Boot0000 to BootFFFF is taken"),
+            said(
+                Efivars::at(&full)
+                    .first(&ours(), (esp(), load_option::LOADER))
+                    .expect_err("full")
+            )
+            .starts_with("every boot entry from Boot0000 to BootFFFF is taken"),
         );
         // A variable's file that is a directory: neither read nor written.
         let odd = at.join("odd");
         std::fs::create_dir_all(odd.join(format!("BootOrder-{VENDOR}"))).expect("made");
         let efivars = Efivars::at(&odd);
-        let unreadable = said(efivars.first(&ours(), esp()).expect_err("a directory"));
+        let unreadable = said(
+            efivars
+                .first(&ours(), (esp(), load_option::LOADER))
+                .expect_err("a directory"),
+        );
         assert!(unreadable.starts_with("reading"), "{unreadable}");
         let entry = at.join("entry");
         std::fs::create_dir_all(entry.join(format!("Boot0000-{VENDOR}"))).expect("made");
         let unreadable = said(
             Efivars::at(&entry)
-                .first(&ours(), esp())
+                .first(&ours(), (esp(), load_option::LOADER))
                 .expect_err("a directory"),
         );
         assert!(unreadable.starts_with("reading"), "{unreadable}");
@@ -412,7 +590,9 @@ mod tests {
         std::fs::create_dir(&back).expect("made");
         variable(&back, "BootOrder", &boot_order::bytes(&[5]));
         let efivars = Efivars::at(&back);
-        efivars.first(&ours(), esp()).expect("written");
+        efivars
+            .first(&ours(), (esp(), load_option::LOADER))
+            .expect("written");
         for name in ["BootOrder", "Boot0000"] {
             let file = back.join(format!("{name}-{VENDOR}"));
             std::fs::remove_file(&file).expect("removed");
@@ -437,7 +617,12 @@ mod tests {
         let at = directory.path();
         variable(at, "BootOrder", &boot_order::bytes(&[2]));
         let efivars = Efivars::at(at);
-        assert_eq!(efivars.first(&ours(), esp()).expect("written"), 0);
+        assert_eq!(
+            efivars
+                .first(&ours(), (esp(), load_option::LOADER))
+                .expect("written"),
+            0
+        );
         std::fs::remove_file(at.join(format!("Boot0000-{VENDOR}"))).expect("removed");
         assert_eq!(efivars.undo(), Vec::<String>::new());
         assert_eq!(read(at, "BootOrder"), Some([7, 0, 0, 0, 2, 0].to_vec()));

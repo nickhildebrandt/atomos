@@ -2,10 +2,29 @@
 
 //! The decisions, separated from the syscalls that act on them.
 //!
-//! Everything here is a pure function of the kernel command line and a number
-//! read from the kernel. That is not tidiness: it is the only part of PID 1
-//! that can be tested without booting a machine, so it is worth having all of
-//! it in one place and none of the rest mixed into it.
+//! Everything here is a pure function of the kernel command line, the
+//! image's own, and a number read from the kernel. That is not tidiness: it
+//! is the only part of PID 1 that can be tested without booting a machine,
+//! so it is worth having all of it in one place and none of the rest mixed
+//! into it.
+//!
+//! **The image's own command line decides** (decision 0102). The UKI's
+//! `.cmdline` is a section the firmware's boot entry can replace: with
+//! Secure Boot off, systemd's stub takes the load options it is handed for
+//! the kernel's command line, whatever they hold -- a firmware's own vendor
+//! data among them. So the build writes the same line into the initramfs as
+//! well, at [`COMMAND_LINE`], inside the UKI and measured with it, where
+//! nothing that starts the image reaches; the root and every option are read
+//! from there, and the kernel's line, `/proc/cmdline`, is held to it: the
+//! same parameters in the same order, but for `atomos.rescue`, or the boot
+//! stops, saying how they differ. A kernel started without the image's
+//! hardening never starts the system.
+
+/// Where the initramfs carries the image's own command line: the bytes of the
+/// UKI's `.cmdline`, written by the build into the archive of its `.initrd`
+/// (the build's `deliver::COMMAND_LINE`), and by a test image's archive
+/// over it with the test's line, as its `.cmdline` holds that.
+pub const COMMAND_LINE: &str = "/atomos/cmdline";
 
 /// How large the writable layer may grow.
 ///
@@ -37,7 +56,7 @@ impl UpperSize {
     }
 }
 
-/// What the command line asked for.
+/// What the image's command line asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     /// The cap on the writable layer.
@@ -70,18 +89,65 @@ impl Default for Options {
     }
 }
 
-/// A value of ours that is there and wrong, named with what it should have
-/// looked like.
+/// Why the boot does not go on with the command lines it was given.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{UPPER_SIZE}={value}: {why}. Write a share of memory such as 80%, or a size such as 4G, \
-     512M, 1024K or a plain number of bytes"
-)]
-pub struct Error {
-    /// The value as written.
-    pub value: String,
-    /// What is wrong with it.
-    pub why: Unsized,
+pub enum Error {
+    /// The kernel's command line is not the image's own.
+    #[error(
+        "the kernel was started with a command line that is not the image's own -- {0} -- so it \
+         runs without what the image's line sets, its hardening among it. Whatever started this \
+         image handed it a command line of its own, which systemd's stub takes in place of the \
+         image's where Secure Boot is off: start atomos by the boot entry its installer wrote, \
+         which hands it none, and turn Secure Boot on"
+    )]
+    Departed(Departure),
+    /// A value of ours that is there and wrong, named with what it should
+    /// have looked like.
+    #[error(
+        "{UPPER_SIZE}={value}: {why}. Write a share of memory such as 80%, or a size such as \
+         4G, 512M, 1024K or a plain number of bytes"
+    )]
+    Unsized {
+        /// The value as written.
+        value: String,
+        /// What is wrong with it.
+        why: Unsized,
+    },
+}
+
+/// How the kernel's command line differs from the image's own, at the first
+/// parameter where they part -- each parameter said as the kernel reads it,
+/// what is not printable ASCII escaped, as firmware hands over bytes that
+/// mean nothing as text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Departure {
+    /// None of the image's parameters is on the kernel's line: another line
+    /// took its place, given here, cut short where it is long.
+    Replaced(String),
+    /// Where the image's line has the first, the kernel's has the second.
+    Changed(String, String),
+    /// The kernel's line ends before the image's parameter.
+    Shortened(String),
+    /// The kernel's line adds the parameter after the image's own.
+    Extended(String),
+}
+
+impl std::fmt::Display for Departure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Replaced(given) => {
+                write!(
+                    formatter,
+                    "it holds none of the image's parameters: \"{given}\""
+                )
+            }
+            Self::Changed(image, given) => {
+                write!(formatter, "where the image's says {image}, it says {given}")
+            }
+            Self::Shortened(image) => write!(formatter, "it ends before the image's {image}"),
+            Self::Extended(given) => write!(formatter, "it adds {given} after the image's own"),
+        }
+    }
 }
 
 /// Why a value is no size of the upper layer.
@@ -104,22 +170,33 @@ pub enum Unsized {
     Zero,
 }
 
-/// Read the options out of a kernel command line.
+/// The options of the image's own command line, `image`, once the kernel's,
+/// `effective`, is held to it.
 ///
-/// Unknown parameters are ignored, because the command line is not ours: the
-/// kernel's own parameters are on it, and so is anything the operator added.
+/// The kernel's line holds the image's parameters, in its order, and nothing
+/// else -- but `atomos.rescue`, which either line may name or not: a request
+/// for the shell a failed boot opens, which changes nothing a running system
+/// is (its decision, master prompt section 17). Compared as the kernel reads
+/// each, so that quotes it takes off differ in nothing. The options are the
+/// image's line's alone; the rescue shell is asked for by either.
+///
+/// Unknown parameters of the image's line are ignored, because the line is
+/// not only ours: the kernel's own parameters are on it.
 ///
 /// # Errors
 ///
-/// [`Error`], naming the parameter and what it should have looked like, for
-/// a value that is there and wrong. Silently falling back to the default
-/// would mean a machine that boots with a setting nobody chose.
-pub fn read(cmdline: &str) -> Result<Options, Error> {
+/// [`Error::Departed`], saying where the kernel's line parts from the
+/// image's; and [`Error::Unsized`], naming the parameter and what it should
+/// have looked like, for a value that is there and wrong. Silently falling
+/// back to the default would mean a machine that boots with a setting nobody
+/// chose.
+pub fn read(image: &str, effective: &str) -> Result<Options, Error> {
+    held_to(image, effective).map_err(Error::Departed)?;
     let mut options = Options {
-        rescue: asks_for_rescue(cmdline),
+        rescue: asks_for_rescue(image) || asks_for_rescue(effective),
         ..Options::default()
     };
-    for (name, value) in parameters(cmdline) {
+    for (name, value) in parameters(image) {
         if name == UPPER_SIZE {
             // Named with nothing after it is there and wrong, like any other
             // value that is not a size.
@@ -127,6 +204,66 @@ pub fn read(cmdline: &str) -> Result<Options, Error> {
         }
     }
     Ok(options)
+}
+
+/// The kernel's line, `effective`, held to the image's, `image`: where they
+/// part, said.
+fn held_to(image: &str, effective: &str) -> Result<(), Departure> {
+    let mine: Vec<Parameter<'_>> = parameters(image).filter(|found| !rescue(*found)).collect();
+    let given: Vec<Parameter<'_>> = parameters(effective)
+        .filter(|found| !rescue(*found))
+        .collect();
+    let at = mine
+        .iter()
+        .zip(&given)
+        .take_while(|(mine, given)| mine == given)
+        .count();
+    match (mine.get(at), given.get(at)) {
+        (None, None) => Ok(()),
+        (Some(_), Some(_)) if !given.iter().any(|found| mine.contains(found)) => {
+            Err(Departure::Replaced(printable(effective.trim())))
+        }
+        (Some(mine), Some(given)) => Err(Departure::Changed(written(*mine), written(*given))),
+        (Some(mine), None) => Err(Departure::Shortened(written(*mine))),
+        (None, Some(given)) => Err(Departure::Extended(written(*given))),
+    }
+}
+
+/// A parameter as the kernel reads it: its name, and its value where it has
+/// one.
+type Parameter<'a> = (&'a str, Option<&'a str>);
+
+/// Whether `parameter` is the request for the rescue shell.
+fn rescue(parameter: Parameter<'_>) -> bool {
+    parameter == (RESCUE, None)
+}
+
+/// `parameter` as it is written, for a person: escaped and cut short as
+/// [`printable`] does.
+fn written((name, value): Parameter<'_>) -> String {
+    printable(&value.map_or_else(|| name.to_owned(), |value| format!("{name}={value}")))
+}
+
+/// How many characters of a line a message shows at most.
+const SHOWN: usize = 96;
+
+/// `text` for a console: what is not printable ASCII escaped as Rust writes
+/// a character (`\u{ac4e}`), cut short after [`SHOWN`] characters with an
+/// ellipsis of three dots.
+fn printable(text: &str) -> String {
+    let mut out = String::new();
+    for character in text.chars() {
+        if out.len() >= SHOWN {
+            out.push_str("...");
+            break;
+        }
+        if character == ' ' || character.is_ascii_graphic() {
+            out.push(character);
+        } else {
+            out.extend(character.escape_unicode());
+        }
+    }
+    out
 }
 
 /// The command line as text, whatever bytes a boot loader put in it.
@@ -149,7 +286,7 @@ pub fn text(bytes: &[u8]) -> String {
 /// whole parameter -- taken off. Split at every space instead, a quoted value
 /// with `atomos.rescue` in it would have been a request for the rescue shell,
 /// and `atomos.upper_size="4G"` not a size.
-fn parameters(cmdline: &str) -> impl Iterator<Item = (&str, Option<&str>)> {
+fn parameters(cmdline: &str) -> impl Iterator<Item = Parameter<'_>> {
     // What the kernel's `isspace` is, which is one more than Rust's: the
     // vertical tab.
     let space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r');
@@ -222,13 +359,13 @@ pub fn echoed(priority: u8, printk: &str) -> bool {
 /// would turn the shell off exactly when it was asked for.
 #[must_use]
 pub fn asks_for_rescue(cmdline: &str) -> bool {
-    parameters(cmdline).any(|parameter| parameter == (RESCUE, None))
+    parameters(cmdline).any(rescue)
 }
 
 /// `80%`, or a byte count with an optional `K`, `M` or `G`.
 fn parse_size(value: &str) -> Result<UpperSize, Error> {
     let refuse = |why| {
-        Err(Error {
+        Err(Error::Unsized {
             value: value.to_owned(),
             why,
         })
@@ -295,7 +432,21 @@ pub const INIT_CANDIDATES: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_UPPER_SHARE, Options, UpperSize, read};
+    use super::{DEFAULT_UPPER_SHARE, Departure, Error, Options, UpperSize, read};
+
+    /// The options of `line`, as an image's own line that the kernel was
+    /// given as it is.
+    fn own(line: &str) -> Result<Options, Error> {
+        read(line, line)
+    }
+
+    /// Where the kernel's line `effective` parts from the image's, `image`.
+    fn departure(image: &str, effective: &str) -> Departure {
+        match read(image, effective) {
+            Err(Error::Departed(departure)) => departure,
+            other => panic!("{effective:?} held to {image:?} gave {other:?}"),
+        }
+    }
 
     proptest::proptest! {
         #[test]
@@ -303,7 +454,8 @@ mod tests {
             // Whatever the bootloader was given: quotes left open, an `=`
             // first, a lone quote, anything. A refusal is an answer; a panic
             // in PID 1 is a machine that does not boot.
-            let _ = read(&cmdline);
+            let _ = read(&cmdline, &cmdline);
+            let _ = read("quiet atomos.upper_size=4G", &cmdline);
             let _ = super::asks_for_rescue(&cmdline);
         }
 
@@ -344,6 +496,178 @@ mod tests {
         }
     }
 
+    proptest::proptest! {
+        #[test]
+        fn an_image_s_line_holds_against_itself_and_the_rescue_shell_anywhere(
+            words in proptest::collection::vec("[a-z._]{1,8}(=[a-z0-9%]{0,6})?", 0..8),
+            at in 0_usize..9,
+        ) {
+            let image = words.join(" ");
+            proptest::prop_assert!(read(&image, &image).is_ok(), "{image}");
+            // `atomos.rescue` asked for where a person put it, and the rest
+            // the image's own: held, and the shell asked for.
+            let mut asked = words.clone();
+            asked.insert(at.min(words.len()), "atomos.rescue".to_owned());
+            let options = read(&image, &asked.join("\t"));
+            proptest::prop_assert!(options.is_ok_and(|options| options.rescue));
+        }
+
+        #[test]
+        fn a_parameter_added_taken_away_or_changed_is_a_departure(
+            words in proptest::collection::vec("[a-z._]{1,8}=[a-z0-9]{1,6}", 1..8),
+            at in 0_usize..8,
+        ) {
+            let image = words.join(" ");
+            let at = at % words.len();
+            let mut changed = words.clone();
+            changed[at].push('x');
+            let mut shortened = words.clone();
+            shortened.remove(at);
+            let mut extended = words.clone();
+            extended.insert(at, "init=/bin/sh".to_owned());
+            for effective in [changed, shortened, extended] {
+                let effective = effective.join(" ");
+                proptest::prop_assert!(
+                    matches!(read(&image, &effective), Err(Error::Departed(_))),
+                    "{effective} held to {image}"
+                );
+            }
+        }
+    }
+
+    /// The command line the kernel was given on the test laptop (QA,
+    /// 2026-12-17): the 24 bytes of vendor data an HP firmware's entry for
+    /// a disk hands what it starts, taken by systemd's stub for a command
+    /// line where Secure Boot is off and converted by the kernel's EFI stub
+    /// from UTF-16 -- the GUID `8108ac4e-9f11-4d59-850e-e21a522c59b2` that
+    /// AMI's boot manager tags its own entries with, and its tail; the two
+    /// units between them were not recorded.
+    fn firmware_s_vendor_data() -> String {
+        [
+            0xac4e, 0x8108, 0x9f11, 0x4d59, 0x0e85, 0x1ae2, 0x2c52, 0xb259, 0x5349, 0x4850,
+        ]
+        .into_iter()
+        .filter_map(char::from_u32)
+        .collect()
+    }
+
+    /// What a build writes on the command line, in part.
+    const IMAGE: &str = "atomos.upper_size=50% lockdown=integrity module.sig_enforce=1 \
+                         init_on_free=1 roothash=00 systemd.gpt_auto=0";
+
+    #[test]
+    fn a_line_firmware_put_in_the_image_s_place_is_refused_and_shown() {
+        let given = firmware_s_vendor_data();
+        let error = read(IMAGE, &format!("{given}\n")).expect_err("not the image's");
+        assert_eq!(
+            error,
+            Error::Departed(Departure::Replaced(
+                "\\u{ac4e}\\u{8108}\\u{9f11}\\u{4d59}\\u{e85}\\u{1ae2}\\u{2c52}\\u{b259}\\u{5349}\\u{4850}"
+                    .to_owned()
+            ))
+        );
+        let said = error.to_string();
+        for needle in [
+            "not the image's own -- it holds none of the image's parameters: \"\\u{ac4e}",
+            "its hardening among it",
+            "where Secure Boot is off",
+            "the boot entry its installer wrote",
+        ] {
+            assert!(said.contains(needle), "{needle:?} in {said}");
+        }
+    }
+
+    #[test]
+    fn where_the_kernel_s_line_parts_from_the_image_s_is_said() {
+        assert_eq!(
+            departure(IMAGE, &IMAGE.replace("lockdown=integrity", "lockdown=none")),
+            Departure::Changed("lockdown=integrity".to_owned(), "lockdown=none".to_owned())
+        );
+        // A word of the image's taken back after it: the kernel takes the
+        // later value, so it is refused as any word added is.
+        assert_eq!(
+            departure(IMAGE, &format!("{IMAGE} init_on_free=0")),
+            Departure::Extended("init_on_free=0".to_owned())
+        );
+        assert_eq!(
+            departure(IMAGE, &format!("{IMAGE} \"init=/bin/sh\"")),
+            Departure::Extended("init=/bin/sh".to_owned())
+        );
+        assert_eq!(
+            departure(IMAGE, IMAGE.trim_end_matches(" systemd.gpt_auto=0")),
+            Departure::Shortened("systemd.gpt_auto=0".to_owned())
+        );
+        assert_eq!(
+            departure(IMAGE, ""),
+            Departure::Shortened("atomos.upper_size=50%".to_owned())
+        );
+        // Of one parameter the image has, the rest another's: changed where
+        // they part, as nothing of the image's is replaced whole.
+        assert_eq!(
+            departure(IMAGE, "quiet lockdown=integrity"),
+            Departure::Changed("atomos.upper_size=50%".to_owned(), "quiet".to_owned())
+        );
+        // An image whose line is empty holds nothing but an empty one.
+        assert_eq!(
+            departure("", "quiet"),
+            Departure::Extended("quiet".to_owned())
+        );
+        assert!(
+            departure(IMAGE, "lockdown=integrity")
+                .to_string()
+                .starts_with("where the image's says atomos.upper_size=50%, it says")
+        );
+        assert_eq!(
+            departure(IMAGE, "").to_string(),
+            "it ends before the image's atomos.upper_size=50%"
+        );
+        assert_eq!(
+            departure("", "quiet").to_string(),
+            "it adds quiet after the image's own"
+        );
+    }
+
+    #[test]
+    fn the_lines_are_compared_as_the_kernel_reads_them() {
+        // Quotes the kernel takes off, and white space of any width, differ
+        // in nothing; a parameter's place does.
+        let image = "a=1 note=\"b c\" ro";
+        assert!(read(image, "a=1\t\"note=b c\"  ro\n").is_ok());
+        assert_eq!(
+            departure(image, "note=\"b c\" a=1 ro"),
+            Departure::Changed("a=1".to_owned(), "note=b c".to_owned())
+        );
+    }
+
+    #[test]
+    fn the_rescue_shell_is_asked_for_by_either_line_and_changes_nothing_else() {
+        assert!(read(IMAGE, &format!("atomos.rescue {IMAGE}")).is_ok_and(|options| options.rescue));
+        let tested = format!("{IMAGE} atomos.rescue");
+        assert!(read(&tested, IMAGE).is_ok_and(|options| options.rescue));
+        assert!(read(IMAGE, IMAGE).is_ok_and(|options| !options.rescue));
+        // With a value it is no request for the shell, and a parameter the
+        // image does not have.
+        assert_eq!(
+            departure(IMAGE, &format!("{IMAGE} atomos.rescue=1")),
+            Departure::Extended("atomos.rescue=1".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_long_line_is_cut_short_where_it_is_shown() {
+        let given = "x".repeat(200);
+        let Departure::Replaced(shown) = departure(IMAGE, &given) else {
+            panic!("replaced");
+        };
+        assert_eq!(shown, format!("{}...", "x".repeat(96)));
+        // An escape is never cut in half: the line is cut between characters.
+        let given: String = std::iter::repeat_n('\u{ac4e}', 20).collect();
+        let Departure::Replaced(shown) = departure(IMAGE, &given) else {
+            panic!("replaced");
+        };
+        assert_eq!(shown, format!("{}...", "\\u{ac4e}".repeat(12)));
+    }
+
     #[test]
     fn a_quoted_value_is_read_the_way_the_kernel_reads_it() {
         // `/proc/cmdline` keeps the quotes the kernel took off; a value
@@ -353,12 +677,12 @@ mod tests {
             "quiet \"atomos.upper_size=4G\" ro",
         ] {
             assert_eq!(
-                read(cmdline).unwrap().upper_size,
+                own(cmdline).unwrap().upper_size,
                 UpperSize::Bytes(4 * 1024 * 1024 * 1024),
                 "{cmdline}"
             );
         }
-        assert!(read("\"atomos.rescue\"").unwrap().rescue);
+        assert!(own("\"atomos.rescue\"").unwrap().rescue);
     }
 
     #[test]
@@ -367,7 +691,7 @@ mod tests {
         // space, it was a request for a root shell.
         let cmdline = "quiet note=\"boot with atomos.rescue if it hangs\" ro";
         assert!(!super::asks_for_rescue(cmdline));
-        assert!(!read(cmdline).unwrap().rescue);
+        assert!(!own(cmdline).unwrap().rescue);
         assert!(super::asks_for_rescue("note=\"a b\"\tatomos.rescue"));
         // And one the kernel splits at a vertical tab, which Rust's own idea
         // of whitespace does not include.
@@ -376,7 +700,7 @@ mod tests {
 
     #[test]
     fn the_size_named_with_nothing_after_it_is_refused() {
-        let error = read("quiet atomos.upper_size ro").unwrap_err();
+        let error = own("quiet atomos.upper_size ro").unwrap_err();
         assert!(
             error.to_string().contains("not a number"),
             "{}",
@@ -388,7 +712,7 @@ mod tests {
     fn a_command_line_with_nothing_of_ours_on_it_gives_the_defaults() {
         // The usual case: the kernel's parameters and the operator's, and
         // nothing addressed to us.
-        let options = read("ro quiet console=ttyS0 root=UUID=1234").unwrap();
+        let options = own("ro quiet console=ttyS0 root=UUID=1234").unwrap();
         assert_eq!(
             options,
             Options {
@@ -410,7 +734,7 @@ mod tests {
             ("65536", UpperSize::Bytes(65536)),
             ("2g", UpperSize::Bytes(2 * 1024 * 1024 * 1024)),
         ] {
-            let options = read(&format!("quiet atomos.upper_size={written} ro")).unwrap();
+            let options = own(&format!("quiet atomos.upper_size={written} ro")).unwrap();
             assert_eq!(options.upper_size, expected, "for {written}");
         }
     }
@@ -428,7 +752,7 @@ mod tests {
             ("99999999999999999999G", "not a number"),
             ("18014398509481984G", "larger than any machine"),
         ] {
-            let error = read(&format!("atomos.upper_size={written}"))
+            let error = own(&format!("atomos.upper_size={written}"))
                 .expect_err("a value that cannot mean anything");
             assert!(
                 error.to_string().contains(expected),
@@ -447,19 +771,19 @@ mod tests {
     fn a_byte_that_is_not_utf_8_is_somebody_else_s_problem() {
         // A boot loader's Latin-1 in its own parameter leaves ours readable.
         let cmdline = super::text(b"quiet label=caf\xe9 atomos.upper_size=2G atomos.rescue");
-        let options = read(&cmdline).expect("ours are all there");
+        let options = own(&cmdline).expect("ours are all there");
         assert!(options.rescue);
         assert_eq!(options.upper_size, UpperSize::Bytes(2 << 30));
         // In ours it is a wrong value, said as one.
         let cmdline = super::text(b"atomos.upper_size=2\xe9G atomos.rescue");
-        assert!(read(&cmdline).is_err());
+        assert!(own(&cmdline).is_err());
         assert!(super::asks_for_rescue(&cmdline));
     }
 
     #[test]
     fn the_rescue_shell_is_asked_for_even_beside_a_parameter_that_is_wrong() {
         let cmdline = "quiet atomos.upper_size=4GB atomos.rescue";
-        assert!(read(cmdline).is_err(), "the size is wrong");
+        assert!(own(cmdline).is_err(), "the size is wrong");
         assert!(
             super::asks_for_rescue(cmdline),
             "and the shell is still asked for"
@@ -469,10 +793,10 @@ mod tests {
 
     #[test]
     fn the_rescue_shell_is_off_unless_it_is_asked_for_by_name() {
-        assert!(!read("quiet ro").unwrap().rescue);
-        assert!(read("quiet atomos.rescue ro").unwrap().rescue);
+        assert!(!own("quiet ro").unwrap().rescue);
+        assert!(own("quiet atomos.rescue ro").unwrap().rescue);
         assert!(
-            !read("quiet atomos.rescue=0").unwrap().rescue,
+            !own("quiet atomos.rescue=0").unwrap().rescue,
             "a bare name is the switch; anything else is a parameter we do not have"
         );
     }
@@ -481,7 +805,7 @@ mod tests {
     fn a_later_value_wins_over_an_earlier_one() {
         // Which is how the kernel treats its own parameters, and how anyone
         // appending to a command line expects it to work.
-        let options = read("atomos.upper_size=50% atomos.upper_size=2G").unwrap();
+        let options = own("atomos.upper_size=50% atomos.upper_size=2G").unwrap();
         assert_eq!(options.upper_size, UpperSize::Bytes(2 * 1024 * 1024 * 1024));
     }
 

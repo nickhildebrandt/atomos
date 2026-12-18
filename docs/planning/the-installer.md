@@ -253,18 +253,26 @@ atomos install <machine> --settings <file> --beside <disk> --image dist/<machine
    atomos's where a UKI there carries atomos's `.claims` section, or it is
    the systemd-boot atomos put under its own directory; what it held
    becomes `EFI/atomos/previous.efi`, by its clusters, and the one that was
-   that is given back. A fallback path another system owns is left, and
-   last, once the ESP is read back, a UEFI boot entry names
-   `EFI/atomos/atomos.efi` first in the firmware's boot order: `"atomos"`,
-   `HD(<n>,GPT,<the ESP's GUID>,<start>,<size>)/File(\EFI\atomos\atomos.efi)`,
-   under the number of an entry that names it there already, or the first
+   that is given back. A fallback path another system owns is left. Last,
+   once the ESP is read back, a UEFI boot entry with no load options names
+   `EFI/atomos/atomos.efi` first in the firmware's boot order, whoever owns
+   the fallback path (decision 0102): `"atomos"`,
+   `<the disk's path>/HD(<n>,GPT,<the ESP's GUID>,<start>,<size>)/File(\EFI\atomos\atomos.efi)`
+   -- the disk named from the PCI root bridge down as the firmware names it
+   itself (`install::device_path`), where the firmware's own entry for the
+   disk confirms that path, as HP's firmware deletes at its next start an
+   entry it did not make that starts at the partition; the short form,
+   said, where the path cannot be named or is not confirmed -- under the
+   number of atomos's own entry that names it there already (never
+   another's, the firmware's own among them), or the first
    free `Boot####` (`atomos_image::load_option`, `boot_order`), written
    through efivarfs once everything else reached the disk -- only where
    this machine starts from the disk: its firmware started it from the
    disk's ESP, another of its entries names that ESP, or its root is on the
-   disk. A disk this machine does not start from, a machine UEFI did not
-   start and variables efivarfs does not show are refused before the
-   build, unless `--for-another-machine` says the disk is another
+   disk. Where the fallback path is another system's, a disk this machine
+   does not start from, a machine UEFI did not start and variables efivarfs
+   does not show are refused before the build, unless
+   `--for-another-machine` says the disk is another
    machine's; that one, and a disk that is a file, never touch this
    machine's firmware: the summary names the entry the firmware it starts
    on needs. Under Secure Boot, the firmware's `db` must hold the project's
@@ -345,8 +353,14 @@ end, at `/srv/work`, 121 GiB used. The steps, on the running laptop:
    and the UKI as `EFI/Linux/atomos_<version>.efi`, and the fallback
    `EFI/BOOT/BOOTX64.EFI` atomos already owns there written with
    systemd-boot, the UKI it held kept as `EFI/atomos/previous.efi`, the
-   machine ID kept;
-   the USB boot entry (`Boot0003`) stays first.
+   machine ID kept; and atomos's own boot entry, which hands systemd-boot
+   no load options, first in the boot order, before the firmware's entry
+   for the USB disk (`Boot0003`), which hands what it starts HP's vendor
+   data (decision 0102) -- by the disk's whole path, `PciRoot(0x0)/
+   Pci(0x14,0x0)/USB(<port>,0)/HD(...)/File(...)`, which the first start
+   after it shows HP's firmware keeps or deletes; deleted, `Boot0003`
+   starts systemd-boot, which hands the UKI nothing, and the image's line
+   holds all the same.
 6. Reboot, so that the kernel reads the new table.
 7. Boot it; `atomos test` asks that the root is mounted through verity from
    slot A and that its root hash is the UKI's.

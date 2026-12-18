@@ -1,19 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The kernel command line, read by PID 1 at every boot (§7: every parser
-//! boundary; Q-102). Whatever the bootloader or the person at it wrote there,
-//! the reading ends in options or in a message -- never in a panic, which in
-//! PID 1 is a machine that stops before it can say why.
+//! The kernel command line, read by PID 1 at every boot and held to the
+//! image's own (§7: every parser boundary; Q-102, decision 0102). Whatever
+//! the bootloader, the firmware or the person at it wrote there, the reading
+//! ends in options or in a message -- never in a panic, which in PID 1 is a
+//! machine that stops before it can say why.
 
-/// One run: the options, and the rescue shell on its own, which is read even
-/// when another parameter is wrong.
+/// One run: the input split at its first nought into the image's line and
+/// the kernel's -- where it has none, the same line both -- held to each
+/// other and read, and the rescue shell on its own, which is read even when
+/// another parameter is wrong.
 fn exercise(data: &[u8]) {
-    if let Ok(cmdline) = std::str::from_utf8(data) {
-        if let Ok(options) = atomos_init::boot::read(cmdline) {
+    let (image, effective) = match data.iter().position(|byte| *byte == 0) {
+        Some(at) => (&data[..at], &data[at + 1..]),
+        None => (data, data),
+    };
+    let (image, effective) = (
+        atomos_init::boot::text(image),
+        atomos_init::boot::text(effective),
+    );
+    match atomos_init::boot::read(&image, &effective) {
+        Ok(options) => {
             let _ = options.upper_size.mount_option();
         }
-        let _ = atomos_init::boot::asks_for_rescue(cmdline);
+        Err(error) => {
+            let _ = error.to_string();
+        }
     }
+    let _ = atomos_init::boot::asks_for_rescue(&effective);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

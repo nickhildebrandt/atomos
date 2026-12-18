@@ -384,7 +384,9 @@ fn hardware(machine: &Machine) -> u8 {
             Priority::Critical,
             format_args!(
                 "Secure Boot is {} in this machine's firmware: nothing it starts is held to the \
-                 project's signature. Its updates are written all the same, as refusing them \
+                 project's signature, and a boot entry may hand the kernel a command line of its \
+                 own, which atomos-init refuses only while the image is the project's own. Its \
+                 updates are written all the same, as refusing them \
                  would leave it unpatched -- turn Secure Boot on in the firmware's setup",
                 read.secure_boot
             ),

@@ -7,7 +7,10 @@ below; built in part (see *What is built*) · **Supersedes:**
 FAT32's largest file no longer bounds it -- and Q-138's ESP of five gibibytes
 and more · **Amended:** by [0063](0063-one-machine-type.md) (2026-12-13):
 no machine without a slot -- `network_boot` goes (Q-404) -- and every boot
-disk at least 20 GB, the stated minimum · **Paragraphs:** §6, §13, §14a,
+disk at least 20 GB, the stated minimum; by [0102](0102-the-image-s-own-command-line.md)
+(2026-12-17): the command line carried again in the initramfs, where no
+boot entry replaces it, and `atomos-init` holding the kernel's to it ·
+**Paragraphs:** §6, §13, §14a,
 §15.12
 
 > **Confirmed 2026-12-13**, by voice: the slot of 8 GiB and the verity

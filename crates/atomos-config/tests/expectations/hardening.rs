@@ -128,6 +128,9 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
         );
         asked.insert(id);
     }
+    // And the line as a whole: every word the last of its name on it
+    // (decision 0102), the one claim that reads it back.
+    asked.insert("hardening:kernel/command_line");
     // And no claim is left over from a word that went.
     let claimed: BTreeSet<&str> = expectations
         .iter()
@@ -244,6 +247,100 @@ fn every_image_claims_no_snakeoil_pair_and_one_placed_breaks_it() {
     };
     assert_eq!(breaks, "touch /etc/ssl/certs/ssl-cert-snakeoil.pem");
     assert_eq!(mends, "rm -f /etc/ssl/certs/ssl-cert-snakeoil.pem");
+}
+
+#[test]
+fn the_command_line_claim_asks_for_every_word_that_hardens_the_kernel() {
+    let expectations = claims("");
+    let claim = expectations
+        .iter()
+        .find(|expectation| expectation.id == "hardening:kernel/command_line")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command's answer");
+    };
+    assert_eq!(argv[..2], ["sh", "-c"]);
+    assert_eq!(argv[3], "/proc/cmdline");
+    assert_eq!(argv[4..], *KERNEL_COMMAND_LINE);
+    assert!(matches!(claim.breaker, Breaker::Unbreakable(..)));
+}
+
+#[test]
+#[ignore = "an oracle: needs sh, tr and sed, and the mechanism stage runs it"]
+fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
+    // Asked of a line of the test's own in place of `/proc/cmdline`: held
+    // where it is the image's, failed where a later word takes one back, a
+    // quoted one and one spelt with `-` for `_` among them, and where one
+    // is not there -- each named; and where the line cannot be read.
+    let expectations = claims("");
+    let claim = expectations
+        .iter()
+        .find(|expectation| expectation.id == "hardening:kernel/command_line")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command's answer");
+    };
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-cmdline-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let file = directory.path().join("cmdline");
+    let image = format!(
+        "atomos.upper_size=50% {} roothash=00 systemd.gpt_auto=0\n",
+        KERNEL_COMMAND_LINE.join(" ")
+    );
+    let asked = |line: &str| {
+        std::fs::write(&file, line).expect("written");
+        let out = std::process::Command::new(&argv[0])
+            .args(&argv[1..3])
+            .arg(&file)
+            .args(&argv[4..])
+            .output()
+            .expect("sh runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    };
+    let (held, said) = asked(&image);
+    assert!(held, "the image's own line: {said}");
+    let (held, said) = asked(&format!("console=ttyS0 {image}"));
+    assert!(held, "a word of another name changes none: {said}");
+    let (held, said) = asked(&format!("{} init_on_free=0", image.trim_end()));
+    assert!(
+        !held && said == "init_on_free: init_on_free=0, where the image says init_on_free=1\n",
+        "{said}"
+    );
+    // A name the kernel reads as the same, `-` for `_`: taken back, and
+    // held where it says the image's.
+    let (held, said) = asked(&format!("{} init-on-free=0", image.trim_end()));
+    assert!(
+        !held && said == "init_on_free: init_on_free=0, where the image says init_on_free=1\n",
+        "{said}"
+    );
+    let (held, said) = asked(&image.replace("slab_nomerge ", "slab-nomerge "));
+    assert!(held, "the same word, spelt with a hyphen: {said}");
+    let (held, said) = asked(&format!("{} \"iommu.strict=0\"", image.trim_end()));
+    assert!(
+        !held && said.starts_with("iommu.strict: iommu.strict=0,"),
+        "{said}"
+    );
+    let (held, said) = asked(&image.replace("slab_nomerge ", ""));
+    assert!(
+        !held && said == "slab_nomerge: not on the line, where the image says slab_nomerge\n",
+        "{said}"
+    );
+    let (held, said) = asked("\u{ac4e}\u{8108}");
+    assert!(!held, "{said}");
+    assert_eq!(said.lines().count(), KERNEL_COMMAND_LINE.len(), "{said}");
+    std::fs::remove_file(&file).expect("removed");
+    let out = std::process::Command::new(&argv[0])
+        .args(&argv[1..3])
+        .arg(&file)
+        .args(&argv[4..])
+        .output()
+        .expect("sh runs");
+    assert_eq!(out.status.code(), Some(2), "a line that cannot be read");
 }
 
 #[test]

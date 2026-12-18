@@ -352,12 +352,14 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     assert_eq!(
         read.entry,
         Some(atomos_image::load_option::LoadOption::atomos(
+            &[],
             atomos_image::load_option::HardDrive::of_a_gpt(
                 partition.number,
                 partition.guid,
                 esp,
                 sectors
-            )
+            ),
+            atomos_image::load_option::LOADER,
         ))
     );
     // The fallback path atomos's own, the systemd-boot under EFI/atomos/

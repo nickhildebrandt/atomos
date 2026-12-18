@@ -109,7 +109,7 @@ pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>
     store
         .set(&boot_order::entry(number), GLOBAL_VARIABLE, BOOT, &value)
         .context("writing the disk's boot entry into the firmware's variables")?;
-    let first = boot_order::bytes(&boot_order::with_first(&order, number));
+    let first = boot_order::bytes(&boot_order::with_first(&order, &[number]));
     store
         .set(boot_order::VARIABLE, GLOBAL_VARIABLE, BOOT, &first)
         .context("writing the boot order into the firmware's variables")?;
@@ -354,12 +354,11 @@ pub(crate) mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         a_db_key(keys.path());
-        let entry = LoadOption::atomos(HardDrive::of_a_gpt(
-            1,
-            Guid::from_bytes([1; 16]),
-            2048,
-            2_097_152,
-        ));
+        let entry = LoadOption::atomos(
+            &[],
+            HardDrive::of_a_gpt(1, Guid::from_bytes([1; 16]), 2048, 2_097_152),
+            atomos_image::load_option::LOADER,
+        );
         let mut carried = crate::testing::tests::wired("", "", Vec::new());
         let path = keys.path().to_path_buf();
         let output = Output::new(false);

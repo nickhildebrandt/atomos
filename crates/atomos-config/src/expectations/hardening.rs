@@ -924,8 +924,10 @@ fn modules() -> Vec<Expectation> {
 
 /// Whether the running kernel took each word of [`KERNEL_COMMAND_LINE`]
 /// beyond the two [`modules`] asks: asked of what it reports, what it said as
-/// it booted or what it does -- never of `/proc/cmdline`, which holds a word
-/// the kernel did not understand as faithfully as one it did.
+/// it booted or what it does -- never of `/proc/cmdline` alone, which holds a
+/// word the kernel did not understand as faithfully as one it did. And, of
+/// `/proc/cmdline`, that each word is the last of its name there
+/// ([`LAST_ON_THE_LINE`], decision 0102).
 fn command_line() -> Vec<Expectation> {
     let claim = |facet: &str, level, check| Expectation {
         breaker: Breaker::Unbreakable(
@@ -1023,6 +1025,7 @@ fn command_line() -> Vec<Expectation> {
         ),
     ];
     out.push(ia32());
+    out.push(the_line_as_a_whole());
     // The one a running machine can change: sampling stopped, and started
     // again.
     let interval = "/sys/module/kfence/parameters/sample_interval";
@@ -1034,6 +1037,28 @@ fn command_line() -> Vec<Expectation> {
         ..claim("kfence", Level::Two, reports(interval, KFENCE_INTERVAL))
     });
     out
+}
+
+/// That each word of [`KERNEL_COMMAND_LINE`] is the last of its name on
+/// `/proc/cmdline` ([`LAST_ON_THE_LINE`], decision 0102).
+fn the_line_as_a_whole() -> Expectation {
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::SetAtStart,
+            "a word of the kernel's command line, read once as it boots: only another boot \
+             changes it",
+        ),
+        id: "hardening:kernel/command_line".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: ["sh", "-c", LAST_ON_THE_LINE, "/proc/cmdline"]
+                .into_iter()
+                .chain(KERNEL_COMMAND_LINE.iter().copied())
+                .map(str::to_owned)
+                .collect(),
+        },
+    }
 }
 
 /// That the kernel runs no 32-bit program (`ia32_emulation=0`, Q-267): one,
@@ -1069,6 +1094,26 @@ fn ia32() -> Expectation {
         },
     }
 }
+
+/// Whether each word of the image's hardening, every argument after the
+/// file `$0` holding a kernel's command line, is the last of its name on that
+/// line (decision 0102): the words the kernel was given, as the later of two
+/// values is the one it keeps -- where the claims above ask what the kernel
+/// made of each word, this asks that nothing after it took it back, and holds
+/// the two words no running kernel reports. Quotes are taken off as the
+/// kernel takes them off, and a name is read as the kernel reads it, `-` and
+/// `_` the same (`parameqn`, `kernel/params.c`): `init-on-free=0` takes
+/// `init_on_free=1` back. A parameter whose quoted value holds a word of the
+/// image's fails the claim, which is the safe side of a reading by words.
+/// Each word that is not the last of its name is said, with what is.
+const LAST_ON_THE_LINE: &str = "set -f; [ -r \"$0\" ] || exit 2; \
+     line=$(tr -d '\"' < \"$0\" | tr -s ' \\t\\n' '\\n\\n\\n' \
+     | sed 'h;s/=.*//;y/-/_/;G;s/\\n[^=]*//') || exit 2; failed=0; \
+     for want in \"$@\"; do name=$(printf %s \"${want%%=*}\" | tr - _); \
+     value=${want#\"${want%%=*}\"}; got=; \
+     for word in $line; do case $word in \"$name\"|\"$name\"=*) got=$word;; esac; done; \
+     [ \"$got\" = \"$name$value\" ] || { echo \"$name: ${got:-not on the line}, where the image \
+     says $want\"; failed=1; }; done; exit $failed";
 
 /// How often KFENCE samples an allocation, in milliseconds: the word of
 /// [`KERNEL_COMMAND_LINE`] a breaker sets back.

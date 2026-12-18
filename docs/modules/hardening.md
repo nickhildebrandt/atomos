@@ -76,7 +76,7 @@ ask the running kernel about word by word. After the writable layer's share
 | `init_on_alloc=1`, `init_on_free=1` | Memory is wiped as it is handed out and as it is given back: what a freed page held is not there for whoever is given it next. The first is Debian's default | both |
 | `slab_nomerge` | Every kind of the kernel's objects in a cache of its own: an overflow in one cannot reach another that only happened to be the same size. Debian's kernel merged 124 caches into others | yes |
 | `page_alloc.shuffle=1` | Free pages handed out in an order nobody can predict | yes |
-| `randomize_kstack_offset=on`, `hardened_usercopy=1` | A system call's stack at an offset of its own each time; a copy between a program and the kernel checked against the bounds of its object. Debian's defaults, which the kernel reports nowhere | no — nothing reports them |
+| `randomize_kstack_offset=on`, `hardened_usercopy=1` | A system call's stack at an offset of its own each time; a copy between a program and the kernel checked against the bounds of its object. Debian's defaults, which the kernel reports nowhere | on the line alone — nothing reports them |
 | `vsyscall=none` | No page of code at the same address in every process. Debian's default | yes |
 | `iommu.passthrough=0`, `iommu.strict=1` | What a device reads and writes goes through the IOMMU, and a mapping taken back is gone at once rather than at the next batch. The first is Debian's default | both |
 | `proc_mem.force_override=never` | Nothing writes through `/proc/<pid>/mem` to what a process mapped read-only — a debugger's privilege, and a way past a process's protection of its own code. Debian's kernel lets root do it | yes |
@@ -88,6 +88,19 @@ layer's share is: a value somebody can read in the image they hold is worth
 more than one they have to look up, and a Debian kernel whose default moved
 does not move the image. What the rest cost is
 [measurement 0063](../measurements/0063-the-kernels-command-line.md).
+
+**The line the kernel runs with is the image's own** ([decision
+0102](../decisions/0102-the-image-s-own-command-line.md)). The UKI's
+`.cmdline` is replaceable: where Secure Boot is off, systemd's stub takes
+the load options of the boot entry that started it for the kernel's command
+line, and some firmware hands every entry of its own vendor data. So the
+same line is carried in the initramfs too, where no boot entry reaches, and
+[`atomos-init`](../boot/atomos-init.md#the-images-own-command-line) holds the
+kernel's line to it before it starts anything of the system: a kernel
+started without these words never runs it. And the claim
+`hardening:kernel/command_line` asks the running machine that each word is
+the last of its name on `/proc/cmdline` -- none taken back by a later one,
+the two the kernel reports nowhere among them.
 
 ### The blocklist
 
@@ -234,13 +247,14 @@ Not taken, each with its reason:
 | `hardening:ip_forward` | L3 | `sysctl -n net.ipv4.ip_forward` is `1` with a provider network and `0` without | Forwarding follows the role — the negative half is the one that catches a router nobody asked for |
 | `hardening:modules/signed_only` | L2 | `/sys/module/module/parameters/sig_enforce` says `Y` | The kernel enforces module signatures |
 | `hardening:modules/lockdown` | L2 | `/sys/kernel/security/lockdown` brackets `[integrity]` | The kernel is in integrity lockdown |
-| `hardening:kernel/init_on_alloc`, `kernel/init_on_free` | L2 | This boot's kernel log, `journalctl --dmesg --boot`, says `heap alloc:on` and `heap free:on` after `mem auto-init:` | The kernel wipes memory both ways — said by the kernel as it set itself up, which a word it did not understand would not make it say. None of the command line's claims reads `/proc/cmdline`, which keeps such a word as faithfully as any other |
+| `hardening:kernel/init_on_alloc`, `kernel/init_on_free` | L2 | This boot's kernel log, `journalctl --dmesg --boot`, says `heap alloc:on` and `heap free:on` after `mem auto-init:` | The kernel wipes memory both ways — said by the kernel as it set itself up, which a word it did not understand would not make it say. None of the claims of a word reads `/proc/cmdline`, which keeps such a word as faithfully as any other |
 | `hardening:kernel/slab_nomerge` | L3 | `find /sys/kernel/slab -maxdepth 1 -type l` finds no link | No cache was merged into another: a merged one is a link to the one it went into |
 | `hardening:kernel/page_alloc_shuffle` | L2 | `/sys/module/page_alloc/parameters/shuffle` is `Y` | The kernel shuffles its free pages |
 | `hardening:kernel/vsyscall` | L3 | A process's map, `cat /proc/self/maps`, has no `[vsyscall]` | No page of code at a fixed address |
 | `hardening:kernel/iommu_translated`, `kernel/iommu_strict` | L2 | This boot's kernel log says `Default domain type: Translated` and `TLB invalidation policy: strict mode` | Devices go through the IOMMU, and what is taken back from them is gone at once |
 | `hardening:kernel/proc_mem` | L3 | `dd` writes one byte through its shell's `/proc/$$/mem` into the first page the shell mapped read-only, and says `Input/output error` | A forced write is refused — which Debian's own kernel lets through |
 | `hardening:kernel/ia32` | L3 | A static 32-bit program of 93 bytes that only exits, written to a filesystem of the claim's own -- every one the machine writes to is `noexec` -- and started by `bash`, which says `Exec format error` | The kernel refuses a 32-bit program. `bash` rather than a shell that would run the refused file as a script, in the C locale, so that the words are the same on every machine |
+| `hardening:kernel/command_line` | L2 | Every word above is the last of its name on `/proc/cmdline`, its quotes taken off as the kernel takes them, read by `sh` word by word | The kernel was given the image's hardening, and nothing after it took a word of it back ([decision 0102](../decisions/0102-the-image-s-own-command-line.md)). The one claim that reads the line, beside those that ask what the kernel made of each word -- and the only one of `randomize_kstack_offset=on` and `hardened_usercopy=1`. A quoted value that holds a word of the image's fails it: the safe side of a reading by words |
 | `hardening:kernel/kfence` | L2 | `/sys/module/kfence/parameters/sample_interval` is `100` | KFENCE samples. The one word a running machine can change, so the one with a breaker: sampling stopped, and started again |
 | `hardening:blocked/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | `modprobe --dry-run --verbose` for `dccp`, `firewire-core`, `hfsplus`, `vivid` says `install /bin/false` | Each category is closed. One module per category, because the claim is about the category; the oracle below checks every name |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs`. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |

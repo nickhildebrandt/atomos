@@ -3,10 +3,10 @@
 //! PID 1 inside the built image.
 //!
 //! The kernel unpacks the initramfs, finds this, and runs it. What it does is
-//! short and in one order: load the drivers it needs, find the system's slot
-//! and read it through dm-verity as the signed command line names it, mount
-//! it read-only, stack a tmpfs over it,
-//! put the machine's ID in place from the ESP it booted from -- and the name
+//! short and in one order: hold the kernel's command line to the image's own,
+//! which the initramfs carries (decision 0102), load the drivers it needs,
+//! find the system's slot and read it through dm-verity as that line names
+//! it, mount it read-only, stack a tmpfs over it, put the machine's ID in place from the ESP it booted from -- and the name
 //! and the host ID that follow from it -- move the
 //! pseudo-filesystems across, and hand the machine to the real init.
 //!
@@ -76,8 +76,8 @@ fn main() {
         // from.
         // On trial first: a version on trial falls back by itself, no
         // person there -- a shell, which waits for one, would hold it where
-        // it stopped. `atomos.rescue` is a test image's (the command line is
-        // signed into the UKI), so a test takes the path a machine does.
+        // it stopped. `atomos.rescue` is a test image's (its own line asks
+        // for it), so a test takes the path a machine does.
         let trial = on_trial();
         report(&problem, rescue, trial);
         if trial {
@@ -149,18 +149,31 @@ fn on_trial() -> bool {
     true
 }
 
-/// Whether `atomos.rescue` is on the command line.
+/// Whether `atomos.rescue` is on the kernel's command line or the image's
+/// own.
 ///
 /// Read separately and early, tolerating a command line that cannot be read at
 /// all: the point of the rescue shell is the boots that go wrong, and refusing
 /// to look for it because something else failed would be exactly backwards.
+/// The kernel's line asks for it too where it is not the image's own -- a
+/// boot that then stops: a shell where the boot failed, as a person at the
+/// machine asked, which no secret sealed to the image opens beside, as the
+/// stub measured the line into PCR 12 (decision 0102).
 fn wants_rescue() -> bool {
-    command_line().is_ok_and(|cmdline| boot::asks_for_rescue(&cmdline))
+    [command_line(), image_command_line()]
+        .iter()
+        .any(|line| line.as_ref().is_ok_and(|line| boot::asks_for_rescue(line)))
 }
 
 /// The kernel command line, as [`boot::text`] reads it.
 fn command_line() -> std::io::Result<String> {
     std::fs::read("/proc/cmdline").map(|bytes| boot::text(&bytes))
+}
+
+/// The image's own command line, which the initramfs carries at
+/// [`boot::COMMAND_LINE`], as [`boot::text`] reads it.
+fn image_command_line() -> std::io::Result<String> {
+    std::fs::read(boot::COMMAND_LINE).map(|bytes| boot::text(&bytes))
 }
 
 /// Start a shell instead of stopping, when the command line asked for one.
@@ -306,11 +319,28 @@ fn run() -> Result<(), Failure> {
     say(Priority::Info, &identity());
     let cmdline =
         command_line().map_err(|error| Failure::new("reading the kernel command line", error))?;
-    let options = boot::read(&cmdline)
-        .map_err(|problem| Failure::new("reading its own parameters", problem))?;
+    let image = image_command_line().map_err(|error| {
+        Failure::new(
+            format!(
+                "reading the image's own command line, {}",
+                boot::COMMAND_LINE
+            ),
+            error,
+        )
+    })?;
+    // The kernel's line held to the image's before anything is started of
+    // the system: a kernel without the image's hardening never runs it
+    // (decision 0102). The root and the options are the image's line's.
+    let options = boot::read(&image, &cmdline).map_err(|problem| match problem {
+        boot::Error::Departed(_) => Failure::new(
+            "holding the kernel's command line to the image's own",
+            problem,
+        ),
+        boot::Error::Unsized { .. } => Failure::new("reading its own parameters", problem),
+    })?;
 
     load_drivers()?;
-    let (slot, entry, root_hash) = mount_root(&cmdline, options.upper_size)?;
+    let (slot, entry, root_hash) = mount_root(&image, options.upper_size)?;
     lay_over_a_test()?;
     // `/run` in the new root, in a step of its own: what is handed to
     // systemd there is handed only on it, never into the root beneath it,
@@ -413,8 +443,8 @@ fn find_module(name: &str) -> Option<PathBuf> {
 /// The read-only image, the writable layer, and the two of them as one.
 ///
 /// The image is the system in its slot, read through dm-verity as the
-/// signed command line says (decisions 0061 and 0063): the line alone
-/// decides it, and one that names no verified root starts nothing.
+/// image's own command line says (decisions 0061, 0063 and 0102): the line
+/// alone decides it, and one that names no verified root starts nothing.
 ///
 /// The slot's partition the system was read from, the entry systemd-boot
 /// says it started, as efivarfs gives it, and the root hash dm-verity was

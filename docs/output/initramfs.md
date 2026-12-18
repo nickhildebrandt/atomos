@@ -6,8 +6,12 @@ that find the system's slot on any disk and read it
 through dm-verity -- below `modules/disks`, with their own `modules.dep` and
 `modules.alias`, about 2.5 MB ([the init](../boot/atomos-init.md#the-system-from-its-slot-through-dm-verity),
 decision 0061) -- the rescue shell `atomos.rescue` opens (Debian's static busybox, Q-094,
-[the init](../boot/atomos-init.md)) — and, first of all, the processor's
-microcode. The root filesystem is not in it: it lies in its slot on the disk
+[the init](../boot/atomos-init.md)), the image's own command line at
+`atomos/cmdline` -- the bytes of the UKI's `.cmdline` again, where no boot
+entry replaces them, which the init reads the root from and holds the
+kernel's line to ([decision 0102](../decisions/0102-the-image-s-own-command-line.md),
+[the init](../boot/atomos-init.md#the-images-own-command-line)) — and, first
+of all, the processor's microcode. The root filesystem is not in it: it lies in its slot on the disk
 ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
 on every machine (decision 0063).
 

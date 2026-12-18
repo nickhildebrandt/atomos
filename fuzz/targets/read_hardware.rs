@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A machine's hardware as its updater and `atomos doctor` read it (Q-318,
-//! §7: every parser boundary): what the kernel writes in each file of sysfs
-//! and efivarfs the inventory reads -- a memory block's size, a switch, a
-//! count, a device's `uevent`, the Secure Boot variables -- the list of
+//! A machine's hardware as its updater, `atomos doctor` and the installer
+//! read it (Q-318, §7: every parser boundary): what the kernel writes in
+//! each file of sysfs and efivarfs they read -- a memory block's size, a
+//! switch, a count, an ACPI device's address, a byte, an `NVMe` namespace's
+//! EUI-64, a device's `uevent`, the Secure Boot variables -- the list of
 //! processors online in `/sys/devices/system/cpu/online`, and the record
 //! the hardware unit leaves in `/run` for the writer, which reads it
 //! confined. The input's first byte chooses the reader, the rest is its
@@ -33,6 +34,34 @@ fn exercise(data: &[u8]) {
             }
             if let Some(count) = sysfs::count(&text) {
                 assert_eq!(format!("{count}\n"), text);
+            }
+            if let Some(address) = sysfs::acpi_address(&text) {
+                let written = if address > u64::from(u32::MAX) {
+                    format!("{address:#018x}\n")
+                } else {
+                    format!("{address:#010x}\n")
+                };
+                assert_eq!(written, text);
+            }
+            if let Some(class) = sysfs::pci_class(&text) {
+                assert_eq!(format!("{class:#08x}\n"), text);
+            }
+            // A byte and an EUI-64: lowercase digits, as many as the kernel
+            // writes, that say the value read.
+            if let Some(byte) = sysfs::byte(&text) {
+                assert_eq!(text.len(), 3);
+                assert_eq!(text, text.to_ascii_lowercase());
+                assert_eq!(u8::from_str_radix(&text[..2], 16), Ok(byte));
+            }
+            if let Some(eui) = sysfs::eui64(&text) {
+                assert_eq!(text.len(), 24);
+                assert_eq!(text, text.to_ascii_lowercase());
+                let said: Vec<u8> = text
+                    .trim_end()
+                    .split(' ')
+                    .filter_map(|byte| u8::from_str_radix(byte, 16).ok())
+                    .collect();
+                assert_eq!(said, eui);
             }
             if let Some(kind) = sysfs::device_type(&text) {
                 assert!(text.contains(&format!("DEVTYPE={kind}")));

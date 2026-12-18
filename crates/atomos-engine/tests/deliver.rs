@@ -874,6 +874,44 @@ fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
 }
 
 #[test]
+fn the_initrd_carries_the_command_line_where_no_boot_entry_replaces_it() {
+    // Decision 0102: the line again, inside the initrd, where atomos-init
+    // reads it -- the bytes of `.cmdline`, of the shipped image and of the
+    // test image alike, whose archive lays the test's line over the image's.
+    assert_eq!(
+        format!("/{}", deliver::COMMAND_LINE),
+        atomos_init::boot::COMMAND_LINE
+    );
+    let image = bootable(CAPABLE);
+    for virtual_machine in [false, true] {
+        let shipped = uki(&image, b"the root", virtual_machine).expect("an image");
+        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+            .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd");
+        let line = |entries: &[(String, Vec<u8>)]| {
+            entries
+                .iter()
+                .find(|(name, _)| name == deliver::COMMAND_LINE)
+                .map_or_else(
+                    || panic!("no {} in the archive", deliver::COMMAND_LINE),
+                    |(_, line)| line.clone(),
+                )
+        };
+        assert_eq!(
+            line(&entries_of(alone)),
+            carried(&shipped, Section::Cmdline).expect("a command line"),
+            "a virtual machine: {virtual_machine}"
+        );
+        let laid = carried(&tested, Section::Initrd).expect("an initrd");
+        assert_eq!(
+            line(&entries_of(&laid[alone.len()..])),
+            carried(&tested, Section::Cmdline).expect("a command line"),
+            "a virtual machine: {virtual_machine}"
+        );
+    }
+}
+
+#[test]
 fn the_rescue_shell_is_where_the_init_looks_for_one() {
     let image = uki(&bootable(CAPABLE), b"x", false).expect("an image");
     let entries = entries_of(initrd_of(&image));

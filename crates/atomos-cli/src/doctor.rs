@@ -151,8 +151,9 @@ fn unenforced(state: SecureBoot) -> Option<&'static str> {
     match state {
         SecureBoot::On | SecureBoot::Absent => None,
         SecureBoot::Off => Some(
-            "Secure Boot is off: the firmware starts whatever it is given, and nothing holds the \
-             machine to atomos's signed images -- turn it on in the firmware's setup",
+            "Secure Boot is off: the firmware starts whatever it is given, with whatever command \
+             line a boot entry hands it, and nothing holds the machine to atomos's signed images \
+             -- turn it on in the firmware's setup",
         ),
         SecureBoot::SetupMode => Some(
             "Secure Boot is in setup mode: the firmware holds no platform key, starts whatever it \

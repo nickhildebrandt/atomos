@@ -56,7 +56,10 @@ from the firmware's `SecureBoot` and `SetupMode` variables, the disks in
 `/sys/block` that are a device's and are not carried by what anybody takes
 out, and the wired Ethernet ports in `/sys/class/net`. On an installed
 machine, Secure Boot off or in setup mode is said at the highest priority,
-at every start and by `atomos doctor`; it refuses no update.
+at every start and by `atomos doctor`; it refuses no update. Without it,
+whatever starts the image may hand the kernel a command line of its own,
+which `atomos-init` refuses only as long as the image itself is the
+project's ([decision 0102](decisions/0102-the-image-s-own-command-line.md)).
 
 <!-- Generated from atomos_config::requirements::CONTRIBUTORS: `ATOMOS_BLESS=1 cargo test -p atomos-config` writes it again. -->
 

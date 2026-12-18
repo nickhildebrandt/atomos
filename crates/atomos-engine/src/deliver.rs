@@ -86,6 +86,14 @@ const OS_RELEASE: &str = "/usr/lib/os-release";
 /// root before it enters it -- its `boot::TEST_LAYER` (Q-184).
 pub const TEST_LAYER: &str = "atomos/test";
 
+/// Where the initramfs carries the image's own command line, the bytes of
+/// its `.cmdline` again: inside the UKI's `.initrd`, which nothing that
+/// starts the image replaces, where a boot entry's load options replace
+/// `.cmdline` on a machine whose Secure Boot is off. `atomos-init` reads the
+/// root and its options from here and holds the kernel's line to it -- its
+/// `boot::COMMAND_LINE` (decision 0102).
+pub const COMMAND_LINE: &str = "atomos/cmdline";
+
 /// Where `atomos-init` looks for drivers.
 const DRIVERS_IN_THE_ARCHIVE: &str = "modules";
 
@@ -937,6 +945,12 @@ pub fn bootable(
         archive.add(name, 0o644, Content::File(bytes))?;
     }
     archive.add("init", 0o755, Content::File(init.to_vec()))?;
+    // The command line again, where no boot entry reaches it (decision 0102).
+    archive.add(
+        COMMAND_LINE,
+        0o644,
+        Content::File(cmdline.as_bytes().to_vec()),
+    )?;
     // What it needs to start, at the paths the image holds it at.
     for (path, content) in parts.init_needs {
         let mode = match content {
@@ -1306,7 +1320,8 @@ fn test_layer(
 /// The image a test boots, made from the image that ships (Q-184): its stub,
 /// its kernel, its root filesystem and everything else it carries, as they
 /// are -- but for the command line, the test fitting's, and the test's parts
-/// in an archive after the image's own. What the test asks it is what the
+/// in an archive after the image's own, the test's line among them where
+/// the image's archive has its own ([`COMMAND_LINE`]). What the test asks it is what the
 /// image carries; the daemon is `testd`, which needs the C library, the GCC
 /// runtime the C library itself depends on, and OpenSSL's libraries, which
 /// systemd depends on -- and so starts in every image (its `tests/linked.rs`).
@@ -1367,7 +1382,7 @@ fn fitted(
     // An image built before claims carried their breakers has none, and is
     // tested all the same: its claims are broken as their kinds are.
     let breakers = text(Section::Breakers).ok();
-    let layer = test_layer(
+    let mut layer = test_layer(
         testd,
         Testable {
             claims: text(Section::Claims)?,
@@ -1377,6 +1392,13 @@ fn fitted(
         },
         parts.shadow,
         (parts.aired, update),
+    )?;
+    // The test's line over the image's own, where `atomos-init` reads it:
+    // the test image's kernel is given the test's line, and held to it.
+    layer.add(
+        COMMAND_LINE,
+        0o644,
+        Content::File(cmdline.as_bytes().to_vec()),
     )?;
     // In the order a build lays them out in: the test image differs from the
     // one it was made from in the command line and the archive after the

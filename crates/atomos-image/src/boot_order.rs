@@ -57,13 +57,17 @@ pub fn bytes(order: &[u16]) -> Vec<u8> {
         .collect()
 }
 
-/// `order` with `number` first, and every other number after it in the
-/// order it had: once, wherever it stood before.
+/// `order` with `numbers` first, in their order, and every other number
+/// after them in the order it had: each once, wherever it stood before.
 #[must_use]
-pub fn with_first(order: &[u16], number: u16) -> Vec<u16> {
-    std::iter::once(number)
-        .chain(order.iter().copied().filter(|other| *other != number))
-        .collect()
+pub fn with_first(order: &[u16], numbers: &[u16]) -> Vec<u16> {
+    let mut first = Vec::new();
+    for number in numbers.iter().chain(order) {
+        if !first.contains(number) {
+            first.push(*number);
+        }
+    }
+    first
 }
 
 /// The variable of the boot entry numbered `number`: `Boot0003`.
@@ -117,9 +121,11 @@ mod tests {
 
     #[test]
     fn an_entry_put_first_stands_once_and_the_rest_keep_their_order() {
-        assert_eq!(with_first(&[1, 2, 3], 6), [6, 1, 2, 3]);
-        assert_eq!(with_first(&[1, 6, 3, 6], 6), [6, 1, 3]);
-        assert_eq!(with_first(&[], 0), [0]);
+        assert_eq!(with_first(&[1, 2, 3], &[6]), [6, 1, 2, 3]);
+        assert_eq!(with_first(&[1, 6, 3, 6], &[6]), [6, 1, 3]);
+        assert_eq!(with_first(&[], &[0]), [0]);
+        assert_eq!(with_first(&[0, 1, 2], &[2, 1]), [2, 1, 0]);
+        assert_eq!(with_first(&[3], &[]), [3]);
     }
 
     #[test]

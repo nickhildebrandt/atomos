@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A UEFI boot entry: the `EFI_LOAD_OPTION` a `Boot####` variable holds
-//! (UEFI 2.10, section 3.1.3), read and written -- the entry `atomos install
-//! --beside` writes into the firmware of the machine it installs on, where
-//! the fallback path of the ESP it shares is another system's (decision
-//! 0061), and the one `atomos test` gives the firmware a disk so installed
-//! starts in. The boot order that names it first is [`crate::boot_order`].
+//! (UEFI 2.10, section 3.1.3), read and written -- the entry `atomos install`
+//! writes into the firmware of the machine it installs on, naming atomos's
+//! systemd-boot and handing it no optional data (decisions 0061 and 0102),
+//! and the one `atomos test` gives the firmware a disk installed beside
+//! another system starts in. The boot order that names it first is
+//! [`crate::boot_order`].
 //!
 //! ## The layout
 //!
@@ -17,12 +18,32 @@
 //! a sub-type and a length that counts the four bytes they take, ended by
 //! the node that ends the whole path (`0x7f`, `0xff`, four bytes).
 //!
-//! atomos's entry names its systemd-boot as `efibootmgr` writes an entry: a
-//! hard drive's node (`HD`, a media node of 42 bytes: the partition's
-//! number, its first sector and its size in sectors, its unique GUID as the
-//! signature, of a GPT) and a file path's (`\EFI\atomos\atomos.efi`, UCS-2
-//! with its nought) -- the short form, which the firmware expands to
-//! whatever disk holds that partition (UEFI 2.10, section 3.1.2).
+//! atomos's entry names its systemd-boot by the disk's path as the firmware
+//! names the disk itself -- the PCI root bridge (`PciRoot`, an ACPI node),
+//! each PCI device down to the disk's controller (`Pci`), and the disk on it
+//! (`NVMe`, `Sata`, `USB` port by port, `Unit` of a USB disk of several
+//! logical units; nothing more for a virtio disk) -- then a hard drive's
+//! node (`HD`, a media node of 42 bytes: the partition's number, its first
+//! sector and its size in sectors, its unique GUID as the signature, of a
+//! GPT) and a file path's (`\EFI\atomos\atomos.efi` beside another system,
+//! `\EFI\BOOT\BOOTX64.EFI` on a disk of atomos's own, UCS-2 with its
+//! nought). Each node is laid out as UEFI 2.10 section 10.3 gives it, and
+//! said as the UEFI shell says it (section 10.6).
+//!
+//! **The whole path, not the short form**: an entry may start at the hard
+//! drive's node, and UEFI has the firmware expand it to whatever disk holds
+//! that partition (section 3.1.2) -- but HP's firmware deletes, at its next
+//! start, an entry it did not make whose path starts there (QA, the test
+//! laptop, 2026-12-09 and 2026-12-17), and an entry deleted is a machine
+//! started by the firmware's own entry for the disk, which hands what it
+//! starts data of its own (decision 0102). Where the disk's path cannot be
+//! named, the short form is all there is, and the installer says so.
+//!
+//! **No optional data**: what an entry carries there is handed to the
+//! program it starts as its load options, and systemd's stub takes those for
+//! the kernel's command line where Secure Boot is off. Firmware fills its
+//! own entries with vendor data of its own; atomos's entry, first in the
+//! boot order, hands what it starts nothing (decision 0102).
 //!
 //! Every field is kept as it was read, so that an entry read is written
 //! back as the very bytes it was read from.
@@ -43,16 +64,61 @@ pub const ATTRIBUTES: u32 = 0x0000_0007;
 /// What atomos's entry is called in the firmware's boot menu.
 pub const DESCRIPTION: &str = "atomos";
 
-/// The program atomos's entry starts: systemd-boot under atomos's own
-/// directory on the ESP ([`crate::disk::BESIDE_LOADER`]), as a file path
-/// node names it. The firmware's FAT driver finds it whatever its case.
+/// The GUID EDK2's boot manager (`UefiBootManagerLib`,
+/// `mBmAutoCreateBootOptionGuid`) puts first in the optional data of every
+/// entry it makes itself for a device it can start --
+/// `8108ac4e-9f11-4d59-850e-e21a522c59b2`, as it is stored: OVMF's, and the
+/// test laptop's HP firmware's (decision 0102).
+pub const MADE_BY_THE_FIRMWARE: [u8; 16] = [
+    0x4e, 0xac, 0x08, 0x81, 0x11, 0x9f, 0x59, 0x4d, 0x85, 0x0e, 0xe2, 0x1a, 0x52, 0x2c, 0x59, 0xb2,
+];
+
+/// The program atomos's entry starts beside another system: systemd-boot
+/// under atomos's own directory on the ESP ([`crate::disk::BESIDE_LOADER`]),
+/// as a file path node names it. The firmware's FAT driver finds it whatever
+/// its case.
 pub const LOADER: &str = r"\EFI\atomos\atomos.efi";
+
+/// The program atomos's entry starts on a disk of atomos's own: systemd-boot
+/// at the ESP's fallback path ([`crate::disk::BOOT_FILE`]), as a file path
+/// node names it.
+pub const FALLBACK: &str = r"\EFI\BOOT\BOOTX64.EFI";
 
 /// A media device path's type, and its sub-types for a hard drive's
 /// partition and a file's path.
 const MEDIA: u8 = 0x04;
 const HARD_DRIVE: u8 = 0x01;
 const FILE_PATH: u8 = 0x04;
+
+/// A hardware device path's type, and its sub-type for a PCI device.
+const HARDWARE: u8 = 0x01;
+const PCI: u8 = 0x01;
+
+/// An ACPI device path's type, and its sub-type for a device named by its
+/// `_HID` and `_UID`.
+const ACPI: u8 = 0x02;
+const ACPI_DEVICE: u8 = 0x01;
+
+/// The `_HID` of a PCI root bridge as the firmware names it in a device
+/// path, `PNP0A03` compressed as an EISA ID -- whatever the bridge's own
+/// `_HID` says, `PNP0A08` for one of PCI Express, which names `PNP0A03` as
+/// its compatible ID (EDK2's `PciHostBridgeDxe`, and the firmware built on
+/// it) -- and the one of PCI Express's, which the UEFI shell says apart.
+const PCI_ROOT: u32 = 0x0a03_41d0;
+const PCIE_ROOT: u32 = 0x0a08_41d0;
+
+/// A messaging device path's type, and its sub-types for a SATA disk, a
+/// USB device's interface, a logical unit of a USB disk and an `NVMe`
+/// namespace.
+const MESSAGING: u8 = 0x03;
+const SATA: u8 = 0x12;
+const USB: u8 = 0x05;
+const LOGICAL_UNIT: u8 = 0x11;
+const NVME: u8 = 0x17;
+
+/// A SATA node's port multiplier port of a disk on the host bus adapter's
+/// port itself, behind no port multiplier (UEFI 2.10, section 10.3.4.6).
+pub const DIRECT: u16 = 0xffff;
 
 /// The type of the node that ends a device path, and the sub-type of the
 /// one that ends the whole path rather than one instance of it.
@@ -170,14 +236,18 @@ pub struct LoadOption {
 }
 
 impl LoadOption {
-    /// The entry that starts atomos's systemd-boot, [`LOADER`], from the
-    /// ESP `partition`: active, called [`DESCRIPTION`], no optional data.
+    /// The entry that starts atomos's systemd-boot, `loader` -- [`LOADER`]
+    /// or [`FALLBACK`] -- from the ESP `partition` of the disk the firmware
+    /// names by `disk`, the nodes before the partition's -- none for the
+    /// short form: active, called [`DESCRIPTION`], no optional data.
     #[must_use]
-    pub fn atomos(partition: HardDrive) -> Self {
+    pub fn atomos(disk: &[Node], partition: HardDrive, loader: &str) -> Self {
+        let mut path = disk.to_vec();
+        path.extend([Node::HardDrive(partition), Node::File(loader.to_owned())]);
         Self {
             attributes: ACTIVE,
             description: DESCRIPTION.to_owned(),
-            path: vec![Node::HardDrive(partition), Node::File(LOADER.to_owned())],
+            path,
             beyond: Vec::new(),
             optional: Vec::new(),
         }
@@ -217,6 +287,14 @@ impl LoadOption {
         })
     }
 
+    /// Whether the firmware made it itself, as EDK2's boot manager marks
+    /// the entries it makes: [`MADE_BY_THE_FIRMWARE`] first in its optional
+    /// data.
+    #[must_use]
+    pub fn made_by_the_firmware(&self) -> bool {
+        self.optional.starts_with(&MADE_BY_THE_FIRMWARE)
+    }
+
     /// Its bytes, as a `Boot####` variable holds them.
     ///
     /// # Errors
@@ -244,6 +322,79 @@ impl LoadOption {
 }
 
 impl Node {
+    /// A PCI root bridge, `PciRoot(uid)`: an ACPI node of `PNP0A03` and
+    /// the bridge's `_UID`.
+    #[must_use]
+    pub fn pci_root(uid: u32) -> Self {
+        let mut data = PCI_ROOT.to_le_bytes().to_vec();
+        data.extend(uid.to_le_bytes());
+        Self::Other {
+            kind: ACPI,
+            subtype: ACPI_DEVICE,
+            data,
+        }
+    }
+
+    /// A PCI device on the bus before it, `Pci(device,function)`.
+    #[must_use]
+    pub fn pci(device: u8, function: u8) -> Self {
+        Self::Other {
+            kind: HARDWARE,
+            subtype: PCI,
+            data: vec![function, device],
+        }
+    }
+
+    /// An `NVMe` namespace, `NVMe(namespace,eui)`: its ID and its IEEE
+    /// EUI-64, in the order the controller says its bytes, noughts where it
+    /// says none.
+    #[must_use]
+    pub fn nvme(namespace: u32, eui: [u8; 8]) -> Self {
+        let mut data = namespace.to_le_bytes().to_vec();
+        data.extend(eui);
+        Self::Other {
+            kind: MESSAGING,
+            subtype: NVME,
+            data,
+        }
+    }
+
+    /// A SATA disk, `Sata(port,multiplier,unit)`: the host bus adapter's
+    /// port, counted from nought, the port multiplier's port ([`DIRECT`]
+    /// behind none), and the logical unit.
+    #[must_use]
+    pub fn sata(port: u16, multiplier: u16, unit: u16) -> Self {
+        let mut data = port.to_le_bytes().to_vec();
+        data.extend(multiplier.to_le_bytes());
+        data.extend(unit.to_le_bytes());
+        Self::Other {
+            kind: MESSAGING,
+            subtype: SATA,
+            data,
+        }
+    }
+
+    /// A USB device's interface, `USB(port,interface)`: the port of the hub
+    /// before it the device is on, counted from nought, and the interface.
+    #[must_use]
+    pub fn usb(port: u8, interface: u8) -> Self {
+        Self::Other {
+            kind: MESSAGING,
+            subtype: USB,
+            data: vec![port, interface],
+        }
+    }
+
+    /// A logical unit of a USB disk of several, `Unit(unit)`.
+    #[must_use]
+    pub fn logical_unit(unit: u8) -> Self {
+        Self::Other {
+            kind: MESSAGING,
+            subtype: LOGICAL_UNIT,
+            data: vec![unit],
+        }
+    }
+
     /// The node at the end of `bytes`.
     fn written(&self, bytes: &mut Vec<u8>) -> Result<(), Error> {
         let (kind, subtype, data) = match self {
@@ -302,9 +453,14 @@ impl fmt::Display for HardDrive {
 }
 
 impl fmt::Display for Node {
-    /// As `efibootmgr` says it: `HD(...)`, `File(...)`, and any other as
-    /// UEFI's text form of a node it has no name for, `Path(type,sub-type,
-    /// data)`.
+    /// As the UEFI shell says it (UEFI 2.10, section 10.6): `HD(...)`,
+    /// `File(...)`, the nodes atomos's entry names a disk by --
+    /// `PciRoot(0x0)`, `Pci(0x14,0x0)`, `NVMe(0x1,00-25-38-BA-41-40-1E-61)`
+    /// (but for the EUI-64's bytes, said in the order the controller gives
+    /// them and the kernel says them, where EDK2's shell says them last
+    /// first), `Sata(0x0,0xFFFF,0x0)`, `USB(0x1,0x0)`, `Unit(0x0)` -- and any
+    /// other as UEFI's text form of a node it has no name for,
+    /// `Path(type,sub-type,data)`.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::HardDrive(drive) => write!(formatter, "{drive}"),
@@ -313,7 +469,47 @@ impl fmt::Display for Node {
                 kind,
                 subtype,
                 data,
-            } => write!(formatter, "Path({kind},{subtype},{})", hex::encode(data)),
+            } => match (*kind, *subtype, data.as_slice()) {
+                (ACPI, ACPI_DEVICE, [h0, h1, h2, h3, u0, u1, u2, u3])
+                    if [PCI_ROOT, PCIE_ROOT]
+                        .contains(&u32::from_le_bytes([*h0, *h1, *h2, *h3])) =>
+                {
+                    let root = if u32::from_le_bytes([*h0, *h1, *h2, *h3]) == PCI_ROOT {
+                        "PciRoot"
+                    } else {
+                        "PcieRoot"
+                    };
+                    write!(
+                        formatter,
+                        "{root}({:#x})",
+                        u32::from_le_bytes([*u0, *u1, *u2, *u3])
+                    )
+                }
+                (HARDWARE, PCI, [function, device]) => {
+                    write!(formatter, "Pci({device:#x},{function:#x})")
+                }
+                (MESSAGING, NVME, [n0, n1, n2, n3, eui @ ..]) => write!(
+                    formatter,
+                    "NVMe({:#x},{})",
+                    u32::from_le_bytes([*n0, *n1, *n2, *n3]),
+                    eui.iter()
+                        .map(|byte| hex::encode_upper([*byte]))
+                        .collect::<Vec<_>>()
+                        .join("-")
+                ),
+                (MESSAGING, SATA, [p0, p1, m0, m1, l0, l1]) => write!(
+                    formatter,
+                    "Sata({:#x},{:#X},{:#x})",
+                    u16::from_le_bytes([*p0, *p1]),
+                    u16::from_le_bytes([*m0, *m1]),
+                    u16::from_le_bytes([*l0, *l1])
+                ),
+                (MESSAGING, USB, [port, interface]) => {
+                    write!(formatter, "USB({port:#x},{interface:#x})")
+                }
+                (MESSAGING, LOGICAL_UNIT, [unit]) => write!(formatter, "Unit({unit:#x})"),
+                _ => write!(formatter, "Path({kind},{subtype},{})", hex::encode(data)),
+            },
         }
     }
 }
@@ -530,7 +726,7 @@ mod tests {
         // active, the paths' 96 bytes -- 42 of the partition, 50 of the
         // file's path, 4 of the end -- "atomos", and no optional data.
         let drive = HardDrive::of_a_gpt(1, Guid::stored(SIGNATURE), 0x800, 0x20_0000);
-        let option = LoadOption::atomos(drive);
+        let option = LoadOption::atomos(&[], drive, LOADER);
         let mut expected = vec![0x01, 0, 0, 0, 0x60, 0];
         expected.extend(ucs2("atomos"));
         expected.extend([0x04, 0x01, 0x2a, 0x00, 0x01, 0, 0, 0]);
@@ -574,11 +770,109 @@ mod tests {
         assert_eq!(read(&bytes).expect("read"), option);
         assert_eq!(
             option.to_string(),
-            r#""UEFI QEMU HARDDISK" Path(2,1,d041030a00000000)/HD(2,1,1,07070707070707070707070707070707,0x22,0x64)/File(\EFI\BOOT\BOOTX64.EFI)"#
+            r#""UEFI QEMU HARDDISK" PciRoot(0x0)/HD(2,1,1,07070707070707070707070707070707,0x22,0x64)/File(\EFI\BOOT\BOOTX64.EFI)"#
         );
         // Of an MBR's partition, its signature is none a GPT's GUID is.
         assert!(!option.names(Guid::stored([7; 16]), r"\EFI\BOOT\BOOTX64.EFI"));
         assert!(!option.on(Guid::stored([7; 16])));
+    }
+
+    #[test]
+    fn the_nodes_that_name_a_disk_are_laid_out_and_said_as_uefi_gives_them() {
+        // UEFI 2.10, section 10.3: each node's type, sub-type, length and
+        // fields, little-endian; and its text as the UEFI shell says it.
+        let laid = |node: &Node| {
+            let mut bytes = Vec::new();
+            node.written(&mut bytes).expect("small");
+            bytes
+        };
+        for (node, bytes, said) in [
+            (
+                Node::pci_root(1),
+                vec![0x02, 0x01, 0x0c, 0x00, 0xd0, 0x41, 0x03, 0x0a, 1, 0, 0, 0],
+                "PciRoot(0x1)",
+            ),
+            (
+                Node::pci(0x14, 3),
+                vec![0x01, 0x01, 0x06, 0x00, 3, 0x14],
+                "Pci(0x14,0x3)",
+            ),
+            (
+                Node::nvme(1, [0x00, 0x25, 0x38, 0xba, 0x41, 0x40, 0x1e, 0x61]),
+                vec![
+                    0x03, 0x17, 0x10, 0x00, 1, 0, 0, 0, 0x00, 0x25, 0x38, 0xba, 0x41, 0x40, 0x1e,
+                    0x61,
+                ],
+                "NVMe(0x1,00-25-38-BA-41-40-1E-61)",
+            ),
+            (
+                Node::sata(2, super::DIRECT, 0),
+                vec![0x03, 0x12, 0x0a, 0x00, 2, 0, 0xff, 0xff, 0, 0],
+                "Sata(0x2,0xFFFF,0x0)",
+            ),
+            (
+                Node::usb(1, 0),
+                vec![0x03, 0x05, 0x06, 0x00, 1, 0],
+                "USB(0x1,0x0)",
+            ),
+            (
+                Node::logical_unit(1),
+                vec![0x03, 0x11, 0x05, 0x00, 1],
+                "Unit(0x1)",
+            ),
+        ] {
+            assert_eq!(laid(&node), bytes, "{said}");
+            assert_eq!(node.to_string(), said);
+        }
+        // A root bridge of PCI Express, as a firmware may name one; and a
+        // node of a known kind and sub-type whose length is not its own,
+        // said as any other.
+        let pcie = Node::Other {
+            kind: 0x02,
+            subtype: 0x01,
+            data: vec![0xd0, 0x41, 0x08, 0x0a, 0, 0, 0, 0],
+        };
+        assert_eq!(pcie.to_string(), "PcieRoot(0x0)");
+        let other_hid = Node::Other {
+            kind: 0x02,
+            subtype: 0x01,
+            data: vec![0xd0, 0x41, 0x01, 0x05, 0, 0, 0, 0],
+        };
+        assert_eq!(other_hid.to_string(), "Path(2,1,d041010500000000)");
+        let long_usb = Node::Other {
+            kind: 0x03,
+            subtype: 0x05,
+            data: vec![1, 0, 0],
+        };
+        assert_eq!(long_usb.to_string(), "Path(3,5,010000)");
+        // Made by the firmware: EDK2's GUID first in its optional data.
+        let made = LoadOption {
+            optional: [&super::MADE_BY_THE_FIRMWARE[..], b"PHISISPH"].concat(),
+            ..LoadOption::atomos(
+                &[],
+                HardDrive::of_a_gpt(1, Guid::stored([1; 16]), 1, 1),
+                LOADER,
+            )
+        };
+        assert!(made.made_by_the_firmware());
+        let shortened = LoadOption {
+            optional: super::MADE_BY_THE_FIRMWARE[..15].to_vec(),
+            ..made.clone()
+        };
+        assert!(!shortened.made_by_the_firmware());
+        // A whole entry by the disk's path reads back as it was written.
+        let drive = HardDrive::of_a_gpt(1, Guid::stored(SIGNATURE), 0x800, 0x20_0000);
+        let disk = [Node::pci_root(0), Node::pci(0x14, 0), Node::usb(1, 0)];
+        let option = LoadOption::atomos(&disk, drive, super::FALLBACK);
+        assert_eq!(
+            read(&option.bytes().expect("written")).expect("read"),
+            option
+        );
+        assert!(option.names(Guid::stored(SIGNATURE), super::FALLBACK));
+        assert_eq!(
+            option.to_string(),
+            r#""atomos" PciRoot(0x0)/Pci(0x14,0x0)/USB(0x1,0x0)/HD(1,GPT,736c0f49-8adb-480f-b014-2b56550c5219,0x800,0x200000)/File(\EFI\BOOT\BOOTX64.EFI)"#
+        );
     }
 
     #[test]
@@ -589,7 +883,11 @@ mod tests {
                 subtype: 1,
                 data: vec![0; 65_532],
             }],
-            ..LoadOption::atomos(HardDrive::of_a_gpt(1, Guid::stored([1; 16]), 1, 1))
+            ..LoadOption::atomos(
+                &[],
+                HardDrive::of_a_gpt(1, Guid::stored([1; 16]), 1, 1),
+                LOADER,
+            )
         };
         assert_eq!(
             node.bytes(),
@@ -600,7 +898,11 @@ mod tests {
         );
         let paths = LoadOption {
             beyond: vec![0; 65_532],
-            ..LoadOption::atomos(HardDrive::of_a_gpt(1, Guid::stored([1; 16]), 1, 1))
+            ..LoadOption::atomos(
+                &[],
+                HardDrive::of_a_gpt(1, Guid::stored([1; 16]), 1, 1),
+                LOADER,
+            )
         };
         assert_eq!(
             paths.bytes().expect_err("too long").to_string(),
@@ -679,8 +981,13 @@ mod tests {
         let temporary = tempfile::tempdir().expect("a directory");
         let file = temporary.path().join("Boot0000");
         let drive = HardDrive::of_a_gpt(1, Guid::stored(SIGNATURE), 0x800, 0x20_0000);
-        std::fs::write(&file, LoadOption::atomos(drive).bytes().expect("written"))
-            .expect("written");
+        std::fs::write(
+            &file,
+            LoadOption::atomos(&[], drive, LOADER)
+                .bytes()
+                .expect("written"),
+        )
+        .expect("written");
         let produced = std::process::Command::new("/usr/bin/efibootdump")
             .arg("-f")
             .arg(&file)
@@ -695,6 +1002,59 @@ mod tests {
                 file.display()
             )
         );
+        // By the disk's path, every kind of node atomos names a disk by:
+        // libefivar's reader says each as atomos laid it out.
+        let disk = [
+            Node::pci_root(0),
+            Node::pci(0x1c, 4),
+            Node::pci(0, 0),
+            Node::usb(1, 0),
+            Node::logical_unit(1),
+        ];
+        for (disk, expected) in [
+            (
+                &disk[..],
+                "PciRoot(0x0)/Pci(0x1c,0x4)/Pci(0x0,0x0)/USB(1,0)/Unit(1)",
+            ),
+            (
+                &[
+                    Node::pci_root(0),
+                    Node::pci(6, 0),
+                    Node::nvme(1, [0x00, 0x25, 0x38, 0xba, 0x41, 0x40, 0x1e, 0x61]),
+                ],
+                "PciRoot(0x0)/Pci(0x6,0x0)/NVMe(0x1,00-25-38-BA-41-40-1E-61)",
+            ),
+            (
+                &[
+                    Node::pci_root(0),
+                    Node::pci(0x17, 0),
+                    Node::sata(2, super::DIRECT, 0),
+                ],
+                "PciRoot(0x0)/Pci(0x17,0x0)/Sata(2,65535,0)",
+            ),
+        ] {
+            std::fs::write(
+                &file,
+                LoadOption::atomos(disk, drive, super::FALLBACK)
+                    .bytes()
+                    .expect("written"),
+            )
+            .expect("written");
+            let produced = std::process::Command::new("/usr/bin/efibootdump")
+                .arg("-f")
+                .arg(&file)
+                .output()
+                .unwrap_or_else(|error| panic!("efibootdump: {}", atomos_journal::said(&error)));
+            let said = String::from_utf8_lossy(&produced.stdout);
+            assert!(produced.status.success(), "{said}");
+            assert_eq!(
+                said.trim_end(),
+                format!(
+                    "{}: * atomos {expected}/HD(1,GPT,736c0f49-8adb-480f-b014-2b56550c5219,0x800,0x200000)/File(\\EFI\\BOOT\\BOOTX64.EFI)",
+                    file.display()
+                )
+            );
+        }
     }
 
     /// Any node of a device path but the one that ends it.

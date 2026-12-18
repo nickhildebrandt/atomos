@@ -240,7 +240,11 @@ mod tests {
     fn entry(guid: Guid) -> Vec<u8> {
         LoadOption {
             description: "another".to_owned(),
-            ..LoadOption::atomos(HardDrive::of_a_gpt(1, guid, 2048, 1024))
+            ..LoadOption::atomos(
+                &[],
+                HardDrive::of_a_gpt(1, guid, 2048, 1024),
+                atomos_image::load_option::LOADER,
+            )
         }
         .bytes()
         .expect("small")

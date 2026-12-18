@@ -23,6 +23,7 @@ use crate::{Wanted, Where, build, reading, vault};
 
 mod beside;
 mod boot_entry;
+mod device_path;
 mod direct;
 pub(crate) mod finished;
 mod firmware;
@@ -226,12 +227,8 @@ pub(crate) fn install(
             external(&here, (target.device, target.numbers), devices),
         )
     });
-    hardware_held(
-        &config,
-        &built,
-        (&destination(another, carried), this_machine()),
-        output,
-    )?;
+    let whose = destination(another, carried);
+    hardware_held(&config, &built, (&whose, this_machine()), output)?;
     // With the manifest that proves its version, for a machine that takes
     // updates: copied onto every disk, never signed here (decision 0078).
     let proof = proof_beside(&config, &built, &uki, slot.in_its_slot().version)?;
@@ -267,8 +264,102 @@ pub(crate) fn install(
         written(target, layout, &beside, output)?;
     }
     read_back(&targets, &uki, &machine, output)?;
-    output.summary(&installed(&machine, &id, &targets));
+    // Last, once every disk holds what it starts (decision 0102).
+    let firmware = firmware::Firmware::found(
+        Path::new(atomos_init::esp::EFIVARS),
+        &atomos_mounts::table().unwrap_or_default(),
+    );
+    let entries = entries_first(&firmware, &whose, (&layouts, &targets), Path::new(DEVICES));
+    output.summary(&installed(&machine, &id, &targets, &entries));
     Ok(())
+}
+
+/// The boot entries an installation onto disks of atomos's own writes into
+/// this machine's firmware (decision 0102): for each disk of `layouts`, one
+/// that names the systemd-boot at its ESP's fallback path and hands it no
+/// load options -- where the firmware's own entry for a disk may hand what
+/// it starts data of its own -- first in the boot order, in the order the
+/// disks are given; only where every disk is a device fixed in this machine
+/// (`whose`) and the firmware's variables are at `firmware`. Each names its
+/// disk by the path the firmware names it by, as the kernel numbers the
+/// disk of each of `targets` under `devices`, where the firmware's own
+/// entry for the disk confirms it ([`device_path::confirmed`]), or else its
+/// partition alone, and why. Their numbers;
+/// or why none was written, and the firmware starts each disk by its
+/// fallback path. Nothing is deleted, and an entry that names the same file
+/// on the same ESP already is taken again, and the boot order is written
+/// once ([`boot_entry::Efivars::all_first`]).
+fn entries_first(
+    firmware: &firmware::Firmware,
+    whose: &Destination,
+    (layouts, targets): (&[atomos_image::disk::Layout<'_>], &[Target]),
+    devices: &Path,
+) -> Result<Vec<Written>, String> {
+    use atomos_image::load_option::{FALLBACK, HardDrive, LoadOption};
+    let at = match (whose, firmware) {
+        (Destination::Another(why), _) => return Err(why.clone()),
+        (Destination::This, firmware::Firmware::Variables(at)) => at,
+        (Destination::This, firmware::Firmware::Unmounted(at)) => {
+            return Err(format!(
+                "this machine's firmware variables are not mounted at {}",
+                at.display()
+            ));
+        }
+        (Destination::This, firmware::Firmware::Absent) => {
+            return Err("this machine was not started by UEFI".to_owned());
+        }
+    };
+    let efivars = boot_entry::Efivars::at(at);
+    let mut options = Vec::new();
+    let mut named = Vec::new();
+    for (layout, target) in layouts.iter().zip(targets) {
+        let (first, sectors) = atomos_image::disk::place(&layout.data).esp;
+        let (disk, how) = device_path::confirmed(&efivars, devices, target.numbers);
+        options.push((
+            LoadOption::atomos(
+                &disk,
+                HardDrive::of_a_gpt(1, layout.esp, first, sectors),
+                FALLBACK,
+            ),
+            layout.esp,
+        ));
+        named.push(how);
+    }
+    // The boot order written once, the first disk first.
+    match efivars.all_first(&options, FALLBACK) {
+        Ok(numbers) => Ok(numbers
+            .into_iter()
+            .zip(named)
+            .map(|(number, named)| Written { number, named })
+            .collect()),
+        Err(error) => Err(not_written(&error, &efivars.undo())),
+    }
+}
+
+/// A boot entry [`entries_first`] wrote: its number, and how it names its
+/// disk -- by its path, as the firmware's own entry of that number does, or
+/// by its partition alone, and why ([`device_path::confirmed`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Written {
+    number: u16,
+    named: Result<u16, String>,
+}
+
+/// Why no boot entry stands: `error` stopped the writing, and `failed` is
+/// what of it could not be taken back ([`boot_entry::Efivars::undo`]).
+fn not_written(error: &anyhow::Error, failed: &[String]) -> String {
+    let undone = if failed.is_empty() {
+        "every one written was taken back".to_owned()
+    } else {
+        format!(
+            "and taking back what was written failed too ({})",
+            failed.join("; ")
+        )
+    };
+    format!(
+        "writing them failed ({}), {undone}",
+        atomos_journal::said(error.as_ref())
+    )
 }
 
 /// Whose hardware an installation is held to (decision 0099): this
@@ -556,8 +647,15 @@ fn read_back(targets: &[Target], uki: &[u8], hostname: &str, output: &Output) ->
     })
 }
 
-/// What an installation says when it is done.
-fn installed(hostname: &str, id: &str, targets: &[Target]) -> Summary {
+/// What an installation says when it is done: the machine, its ID, each
+/// disk, and the boot entries `entries` written, or why none was
+/// ([`entries_first`]).
+fn installed(
+    hostname: &str,
+    id: &str,
+    targets: &[Target],
+    entries: &Result<Vec<Written>, String>,
+) -> Summary {
     let mut summary = Summary::new("Installed");
     summary.row(["Machine", hostname]);
     summary.row(["Machine ID", id.trim()]);
@@ -572,6 +670,35 @@ fn installed(hostname: &str, id: &str, targets: &[Target]) -> Summary {
             ),
         ]);
     }
+    let started = match entries {
+        Ok(written) => {
+            let named = written
+                .iter()
+                .map(|entry| {
+                    format!(
+                        "; {}: {}",
+                        atomos_image::boot_order::entry(entry.number),
+                        device_path::said(&entry.named)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .concat();
+            format!(
+                "{}: systemd-boot at each disk's EFI/BOOT/BOOTX64.EFI, first in this machine's \
+                 boot order and handed no load options{named}",
+                written
+                    .iter()
+                    .map(|entry| atomos_image::boot_order::entry(entry.number))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        }
+        Err(why) => format!(
+            "none written -- {why}: the firmware starts each disk by its fallback path, \
+             EFI/BOOT/BOOTX64.EFI"
+        ),
+    };
+    summary.row(["Boot entries".to_owned(), started]);
     summary
 }
 
@@ -1185,13 +1312,269 @@ mod tests {
             .row(["Machine ID", "0123abcd"])
             .row(["Pool data", "/dev/disk1 (S1), 8.0 GiB"])
             .row(["Pool data", "/dev/disk2 (S2), 1.5 GiB"]);
+        // One entry by its disk's path, as the firmware's own Boot0005 names
+        // the disk; one in the short form, and why.
+        let mut written = expected.clone();
+        written.row([
+            "Boot entries",
+            "Boot0003, Boot0000: systemd-boot at each disk's EFI/BOOT/BOOTX64.EFI, first in this \
+             machine's boot order and handed no load options; Boot0003: it names the disk as the \
+             firmware's own entry Boot0005 does; Boot0000: it names the ESP's partition alone, \
+             the short form, which HP's firmware deletes at its next start (decision 0102) -- \
+             the firmware's path to the disk is not named here: its disk hangs off no PCI root \
+             bridge",
+        ]);
+        let targets = [target(1, 8 << 30), target(2, 3 << 29)];
+        let entry = |number, named: Result<u16, &str>| super::Written {
+            number,
+            named: named.map_err(str::to_owned),
+        };
         assert_eq!(
             super::installed(
                 "gw",
                 "0123abcd\n",
-                &[target(1, 8 << 30), target(2, 3 << 29)]
+                &targets,
+                &Ok(vec![
+                    entry(3, Ok(5)),
+                    entry(0, Err("its disk hangs off no PCI root bridge"))
+                ])
+            ),
+            written
+        );
+        expected.row([
+            "Boot entries",
+            "none written -- this machine was not started by UEFI: the firmware starts each disk \
+             by its fallback path, EFI/BOOT/BOOTX64.EFI",
+        ]);
+        assert_eq!(
+            super::installed(
+                "gw",
+                "0123abcd\n",
+                &targets,
+                &Err("this machine was not started by UEFI".to_owned())
             ),
             expected
+        );
+    }
+
+    #[test]
+    fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
+        // Decision 0102: every disk of this machine's own installation named
+        // first in its boot order, the first disk first, by an entry for the
+        // systemd-boot at its fallback path that hands it nothing, by the
+        // disk's path as the firmware names it where the kernel shows it.
+        use atomos_image::boot_order::{self, VENDOR};
+        use atomos_image::load_option::{FALLBACK, HardDrive, LoadOption, Node};
+
+        use super::firmware::Firmware;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let efivars = directory.path().join("efivars");
+        std::fs::create_dir(&efivars).expect("made");
+        let variable = |name: &str, value: &[u8]| {
+            let mut whole = 7u32.to_le_bytes().to_vec();
+            whole.extend(value);
+            std::fs::write(efivars.join(format!("{name}-{VENDOR}")), whole).expect("written");
+        };
+        let read = |name: &str| {
+            std::fs::read(efivars.join(format!("{name}-{VENDOR}")))
+                .ok()
+                .map(|held| held[4..].to_vec())
+        };
+        // The firmware's own entry for the first disk, the disk's path and
+        // no more, marked as EDK2's boot manager marks the entries it makes,
+        // first in the order.
+        let (first, sectors) = atomos_image::disk::place(&[]).esp;
+        let theirs = LoadOption {
+            attributes: atomos_image::load_option::ACTIVE,
+            description: "Disk 1".to_owned(),
+            path: vec![Node::pci_root(0), Node::pci(4, 0)],
+            beyond: Vec::new(),
+            optional: atomos_image::load_option::MADE_BY_THE_FIRMWARE.to_vec(),
+        };
+        variable("Boot0000", &theirs.bytes().expect("small"));
+        variable("BootOrder", &boot_order::bytes(&[0]));
+        let layouts = [layout(1), layout(2)];
+        // The first disk a virtio disk the kernel shows, the second one it
+        // does not: the first named by its path, which the firmware's entry
+        // confirms, the second by its partition alone (decision 0102).
+        let sysfs = directory.path().join("sys");
+        let disk = sysfs.join("devices/pci0000:00/0000:00:04.0/virtio1/block/vda");
+        std::fs::create_dir_all(&disk).expect("made");
+        std::fs::create_dir_all(sysfs.join("devices/pci0000:00/firmware_node")).expect("made");
+        std::fs::write(sysfs.join("devices/pci0000:00/firmware_node/uid"), "0\n").expect("written");
+        let devices = sysfs.join("dev/block");
+        std::fs::create_dir_all(&devices).expect("made");
+        std::os::unix::fs::symlink(&disk, devices.join("254:0")).expect("linked");
+        let targets = [on((254, 0)), on((254, 16))];
+        let disks = (&layouts[..], &targets[..]);
+        let entries = |firmware: &Firmware, whose: &super::Destination| {
+            super::entries_first(firmware, whose, disks, &devices)
+        };
+        let written = entries(
+            &Firmware::Variables(efivars.clone()),
+            &super::Destination::This,
+        )
+        .expect("written");
+        let unnamed = format!(
+            "the kernel shows no device at {} (No such file or directory (os error 2))",
+            devices.join("254:16").display()
+        );
+        assert_eq!(
+            written,
+            vec![
+                super::Written {
+                    number: 1,
+                    named: Ok(0)
+                },
+                super::Written {
+                    number: 2,
+                    named: Err(unnamed.clone())
+                }
+            ]
+        );
+        let ours = |disk: &[Node], last: u8| {
+            LoadOption::atomos(
+                disk,
+                HardDrive::of_a_gpt(1, esp(last), first, sectors),
+                FALLBACK,
+            )
+            .bytes()
+            .expect("small")
+        };
+        // The firmware's entry as it was; atomos's beside it, the first
+        // disk's by its path, first.
+        assert_eq!(read("Boot0000"), Some(theirs.bytes().expect("small")));
+        assert_eq!(
+            read("Boot0001"),
+            Some(ours(&[Node::pci_root(0), Node::pci(4, 0)], 1))
+        );
+        assert_eq!(read("Boot0002"), Some(ours(&[], 2)));
+        assert_eq!(read("BootOrder"), Some(boot_order::bytes(&[1, 2, 0])));
+        // Again: the same entries taken again, nothing written -- the
+        // variables made read-only, so that any write would fail.
+        for name in ["Boot0001", "Boot0002", "BootOrder"] {
+            std::fs::set_permissions(
+                efivars.join(format!("{name}-{VENDOR}")),
+                std::os::unix::fs::PermissionsExt::from_mode(0o444),
+            )
+            .expect("a mode");
+        }
+        let again = entries(
+            &Firmware::Variables(efivars.clone()),
+            &super::Destination::This,
+        );
+        assert_eq!(again, Ok(written));
+        assert_eq!(read("BootOrder"), Some(boot_order::bytes(&[1, 2, 0])));
+    }
+
+    /// The ESP whose unique GUID is all `last`.
+    fn esp(last: u8) -> atomos_image::gpt::Guid {
+        atomos_image::gpt::Guid::from_bytes([last; 16])
+    }
+
+    /// A disk of atomos's own whose ESP is [`esp`] `last`, as laid out.
+    fn layout(last: u8) -> atomos_image::disk::Layout<'static> {
+        atomos_image::disk::Layout {
+            guid: esp(9),
+            esp: esp(last),
+            uki: b"",
+            beside: &[],
+            system: None,
+            data: Vec::new(),
+            whole: None,
+        }
+    }
+
+    /// A disk of a pool, the device the kernel numbers `numbers`.
+    fn on(numbers: (u32, u32)) -> super::Target {
+        super::Target {
+            pool: "data".to_owned(),
+            member: 1,
+            partition: esp(0),
+            serial: "S".to_owned(),
+            path: std::path::PathBuf::from("/dev/vda"),
+            bytes: 1 << 30,
+            device: true,
+            numbers,
+        }
+    }
+
+    #[test]
+    fn where_no_boot_entry_can_be_written_why_is_said_and_none_stays() {
+        // Another's firmware, or one this machine cannot write, given none
+        // and said; a boot order that is no list, the entry written before
+        // it taken back, said.
+        use atomos_image::boot_order::VENDOR;
+
+        use super::firmware::Firmware;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let efivars = directory.path().join("efivars");
+        std::fs::create_dir(&efivars).expect("made");
+        let devices = directory.path().join("devices");
+        let (layouts, targets) = ([layout(3)], [on((254, 16))]);
+        let entries = |firmware: &Firmware, whose: &super::Destination| {
+            super::entries_first(firmware, whose, (&layouts, &targets), &devices)
+        };
+        // Where none is written, why.
+        for (firmware, whose, why) in [
+            (
+                Firmware::Absent,
+                super::Destination::This,
+                "this machine was not started by UEFI".to_owned(),
+            ),
+            (
+                Firmware::Unmounted(efivars.clone()),
+                super::Destination::This,
+                format!(
+                    "this machine's firmware variables are not mounted at {}",
+                    efivars.display()
+                ),
+            ),
+            (
+                Firmware::Variables(efivars.clone()),
+                super::Destination::Another("a disk is a file".to_owned()),
+                "a disk is a file".to_owned(),
+            ),
+        ] {
+            assert_eq!(entries(&firmware, &whose), Err(why));
+        }
+        // A boot order that is no list: the entry written before it taken
+        // back, said.
+        let mut order = 7u32.to_le_bytes().to_vec();
+        order.extend([1, 0, 2]);
+        std::fs::write(efivars.join(format!("BootOrder-{VENDOR}")), order).expect("written");
+        let why = entries(
+            &Firmware::Variables(efivars.clone()),
+            &super::Destination::This,
+        )
+        .expect_err("no list");
+        assert!(
+            why.starts_with("writing them failed (")
+                && why.ends_with("every one written was taken back"),
+            "{why}"
+        );
+        assert!(
+            !efivars.join(format!("Boot0000-{VENDOR}")).exists(),
+            "an entry stayed"
+        );
+        // Variables that cannot be read: none written, said.
+        let why = entries(
+            &Firmware::Variables(directory.path().join("missing")),
+            &super::Destination::This,
+        )
+        .expect_err("unreadable");
+        assert!(
+            why.starts_with("writing them failed (reading the firmware's variables in "),
+            "{why}"
+        );
+        // And where taking back failed too, what did not go back.
+        let error = anyhow::anyhow!("the variable is immutable");
+        assert_eq!(
+            super::not_written(&error, &["taking Boot0002 away again: busy".to_owned()]),
+            "writing them failed (the variable is immutable), and taking back what was written \
+             failed too (taking Boot0002 away again: busy)"
         );
     }
 

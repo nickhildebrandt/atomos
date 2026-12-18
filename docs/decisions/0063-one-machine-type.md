@@ -13,7 +13,9 @@ Q-323, Q-324 and [measurement 0089](../measurements/0089-the-memory-a-large-uki-
 · **Amended by:** [0079](0079-a-guest-s-vault-key-in-two-halves.md) (a
 guest's vault key also needs the project's half) and
 [0080](0080-physical-access-and-the-pin.md) (TPM and PIN an unlock option,
-never the default) · **Paragraphs:** §14a
+never the default), and [0102](0102-the-image-s-own-command-line.md)
+(the tests of a boot entry's load options start their firmware with
+Secure Boot switched off) · **Paragraphs:** §14a
 
 ## Context
 

@@ -41,7 +41,10 @@ pub enum Unstopped {
 /// The firmware a machine starts in: Debian's OVMF built for Secure Boot,
 /// its variables enrolling a db certificate -- the only firmware a machine
 /// here starts in (decision 0063): there is no plain OVMF, and no store
-/// that enrols nothing. Made by [`Self::enrolled`] alone.
+/// that enrols nothing. Made by [`Self::enrolled`], and changed from that by
+/// [`Self::changed`] alone: a test of what a machine meets where its owner
+/// switched Secure Boot off (decision 0102) starts in the same firmware,
+/// enrolling the same keys.
 #[derive(Debug, Clone)]
 pub struct Firmware {
     /// Its variables, which it writes — so each machine gets a copy.
@@ -80,6 +83,32 @@ impl Firmware {
             Path::new(SECURE_FIRMWARE).exists(),
             "{SECURE_FIRMWARE} is missing; the effect stage checks for it and should have skipped"
         );
+        Self { variables }
+    }
+
+    /// This firmware with its store changed as `changed` changes it -- a
+    /// boot entry of the test's own, Secure Boot no longer enforced, as a
+    /// machine's owner may leave it (decision 0102) -- written into
+    /// `workspace` as `name`: the store a machine of the test starts from,
+    /// this one left as it was.
+    ///
+    /// # Panics
+    ///
+    /// Where the store cannot be read, has no room for the change, or cannot
+    /// be written.
+    #[must_use]
+    pub fn changed(
+        &self,
+        workspace: &Path,
+        name: &str,
+        changed: impl FnOnce(&mut atomos_qemu::variables::Store),
+    ) -> Self {
+        let held = std::fs::read(&self.variables).expect("the firmware's variables are readable");
+        let mut store = atomos_qemu::variables::read(&held)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        changed(&mut store);
+        let variables = workspace.join(name);
+        std::fs::write(&variables, store.bytes()).expect("a writable workspace");
         Self { variables }
     }
 }
@@ -1420,6 +1449,63 @@ mod tests {
         let store = read(&std::fs::read(&firmware.variables).expect("written")).expect("a store");
         let db = store.find("db", IMAGE_SECURITY_DATABASE).expect("a db");
         assert!(db.data.ends_with(b"a certificate, in DER"));
+    }
+
+    #[test]
+    fn a_changed_firmware_starts_from_a_store_of_its_own_and_the_enrolled_one_stays() {
+        use atomos_qemu::variables::{
+            BOOT, GLOBAL_VARIABLE, SECURE_BOOT_ENABLE_DISABLE, SETTING, read,
+        };
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-changed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let enrolled = Firmware::enrolled(b"a certificate, in DER", temporary.path());
+        let changed = enrolled.changed(temporary.path(), "off.vars.fd", |store| {
+            store
+                .set(
+                    "SecureBootEnable",
+                    SECURE_BOOT_ENABLE_DISABLE,
+                    SETTING,
+                    &[0],
+                )
+                .expect("room");
+            store
+                .set("BootOrder", GLOBAL_VARIABLE, BOOT, &[0, 0])
+                .expect("room");
+        });
+        assert_eq!(changed.variables, temporary.path().join("off.vars.fd"));
+        let store = |firmware: &Firmware| {
+            read(&std::fs::read(&firmware.variables).expect("written")).expect("a store")
+        };
+        let (before, after) = (store(&enrolled), store(&changed));
+        let enabled = |store: &atomos_qemu::variables::Store| {
+            store
+                .find("SecureBootEnable", SECURE_BOOT_ENABLE_DISABLE)
+                .map(|variable| variable.data.clone())
+        };
+        assert_eq!(enabled(&before), Some(vec![1]));
+        assert_eq!(enabled(&after), Some(vec![0]));
+        assert!(before.find("BootOrder", GLOBAL_VARIABLE).is_none());
+        assert_eq!(
+            after
+                .find("BootOrder", GLOBAL_VARIABLE)
+                .map(|order| order.data.clone()),
+            Some(vec![0, 0])
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "not an OVMF variable store")]
+    fn a_firmware_whose_variables_are_no_store_is_not_changed_but_said() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-no-store-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let variables = temporary.path().join("broken.vars.fd");
+        std::fs::write(&variables, b"no firmware volume").expect("a writable directory");
+        let broken = Firmware { variables };
+        let _ = broken.changed(temporary.path(), "off.vars.fd", |_| {});
     }
 
     #[test]
