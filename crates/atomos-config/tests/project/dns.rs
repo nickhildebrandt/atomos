@@ -127,7 +127,16 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
             && asked.contains("for d in 'lan';"),
         "{argv:?}"
     );
-    // A class's device asks by the name it made itself at boot.
+    // A class's device asks by the name it made itself at boot, as its
+    // lease's name is answered: qualified with the network's own domain
+    // alone (decision 0076), which the router tells it.
+    assert_eq!(
+        machines[3].networks[0]
+            .named_by
+            .as_ref()
+            .and_then(|runs| runs.domain.as_deref()),
+        Some("lan.office.example.com")
+    );
     let kiosk = atomos_config::expectations::derive(&machines[3])
         .into_iter()
         .find(|claim| claim.id == "networks:named/lan")
@@ -136,8 +145,45 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         panic!("a command: {:?}", kiosk.check);
     };
     assert!(
+        argv.last().is_some_and(
+            |asked| asked.contains("ahostsv4 \"$(hostname)\".'lan.office.example.com' |")
+        ),
+        "{argv:?}"
+    );
+}
+
+#[test]
+fn a_name_is_asked_unqualified_of_a_single_machine_of_no_domain_alone() {
+    let mut machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", BOUND_DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    // Told no domain, a device has no name the router answers: nothing to
+    // ask -- its bare name is no lease's. A single machine of no domain
+    // asks its bare name, which the router is told.
+    if let Some(runs) = machines[3].networks[0].named_by.as_mut() {
+        runs.domain = None;
+    }
+    assert!(
+        atomos_config::expectations::derive(&machines[3])
+            .iter()
+            .all(|claim| !claim.id.starts_with("networks:named/")),
+        "a device asks no bare name"
+    );
+    machines[2].domain = None;
+    let bare = atomos_config::expectations::derive(&machines[2])
+        .into_iter()
+        .find(|claim| claim.id == "networks:named/lan")
+        .expect("the desk's claim");
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = &bare.check else {
+        panic!("a command: {:?}", bare.check);
+    };
+    assert!(
         argv.last()
-            .is_some_and(|asked| asked.contains("ahostsv4 \"$(hostname)\" |")),
+            .is_some_and(|asked| asked.contains("ahostsv4 'desk' |")),
         "{argv:?}"
     );
 }

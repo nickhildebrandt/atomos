@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `bpf-unheld` (docs/boot/testd.md, decision 0086): once the machine has
-//! settled, no process of atomos's units holds a right to the `bpf` call --
-//! `CAP_BPF`, or `CAP_SYS_ADMIN`, which permits it too, and with it the
-//! loading of a program into the kernel -- but the daemon's own, which loads the
-//! image's object to ask the kernel about it; and the units that load the
-//! ingress program and attach it have no process left, their oneshots
-//! done. What they made stays pinned; nothing that reads what a client
-//! sends holds the right to change it.
+//! settled, no process of the machine's own units of atomos's holds a right
+//! to the `bpf` call -- `CAP_BPF`, or `CAP_SYS_ADMIN`, which permits it
+//! too, and with it the loading of a program into the kernel; and the units
+//! that load the ingress program and attach it have no process left, their
+//! oneshots done. What they made stays pinned; nothing that reads what a
+//! client sends holds the right to change it. The test's own units -- the
+//! daemon, which loads the image's object to ask the kernel about it, among
+//! them -- are no units of the machine's, and are passed over by where they
+//! run ([`super::units::machine_s_unit`]), never by their names.
 
 use atomos_ingress::program::UNIT;
 
@@ -17,9 +19,6 @@ use crate::answer::Answer;
 /// The kind it answers.
 pub(crate) const KIND: &str = "bpf-unheld";
 
-/// The daemon's own unit, whose processes hold every right of root's.
-const DAEMON: &str = "atomos-testd.service";
-
 /// What the names of the units that attach the program begin with.
 const ATTACHING: &str = "atomos-ingress@";
 
@@ -28,15 +27,15 @@ pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
     fields.is_empty().then(|| answered(unheld(units)))
 }
 
-/// No process of atomos's units but the daemon's holding a right to the
-/// `bpf` call, and
-/// none left of the units that load and attach the program.
+/// No process of the machine's units of atomos's holding a right to the
+/// `bpf` call, and none left of the units that load and attach the
+/// program.
 fn unheld(units: &mut dyn Units) -> Result<(), String> {
     let processes = units.processes()?;
     let named = |process: &&super::units::Process| format!("{} ({})", process.unit, process.pid);
     let holding: Vec<String> = processes
         .iter()
-        .filter(|process| process.bpf && process.unit != DAEMON)
+        .filter(|process| process.bpf)
         .map(|process| named(&process))
         .collect();
     if !holding.is_empty() {
@@ -87,10 +86,9 @@ mod tests {
     }
 
     #[test]
-    fn none_but_the_daemon_holding_the_right_and_no_loader_left_holds() {
+    fn none_holding_the_right_and_no_loader_left_holds() {
         assert_eq!(
             asked(Ok(vec![
-                process("atomos-testd.service", 40, true),
                 process("atomos-ingress-clients.service", 41, false),
                 process("atomos-lease-names.service", 42, false),
             ])),

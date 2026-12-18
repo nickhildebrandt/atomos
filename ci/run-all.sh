@@ -6291,6 +6291,11 @@ oracle_groups() {
         # held in a namespace of the test's own and failed outside it; /run
         # a directory of the test's own, bound over the machine's.
         "atomos-config:bash grep find sort tr unshare mount:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
+        # And a writer's start, as a claim makes it: chrony asked first, the
+        # start bounded, and the claim's drop-in taken away whatever came of
+        # it -- under a directory of the test's own, systemctl and chronyc
+        # stood in for.
+        "atomos-config:bash timeout sleep mkdir printf rm:a_writer_s_start_is_waited_for"
         "atomos-config:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
         "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"
@@ -7336,12 +7341,14 @@ stage_effect() {
     # elsewhere is not one they can run. The firmware is OVMF built for
     # Secure Boot, whose empty store atomos's own writer enrols a db key in
     # (roadmap M0.47): no machine starts on any other (decision 0063).
-    local qemu_lib="$REPO_ROOT/crates/atomos-qemu/src/lib.rs" hypervisor=() constant value entry
+    # Read from the crate's sources, wherever in them the one line is:
+    # since a0ddfccb the hypervisor's in machine.rs, the firmware's in lib.rs.
+    local qemu_src="$REPO_ROOT/crates/atomos-qemu/src" hypervisor=() constant value entry
     for constant in "QEMU:QEMU" "SECURE_FIRMWARE:OVMF built for Secure Boot" "VARIABLES:OVMF's empty variables, to enrol a db key in"; do
-        value="$(sed -n "s/^pub const ${constant%%:*}: &str = \"\(.*\)\";$/\1/p" "$qemu_lib" 2>/dev/null)"
-        if [ -z "$value" ]; then
-            fail "L3-L4 tests: $(rel "$qemu_lib") names no path ${constant%%:*}, which the effect stage checks"
-            action "keep each of QEMU, SECURE_FIRMWARE and VARIABLES a \`pub const NAME: &str = \"/path\";\` line, or change this check with it"
+        value="$(cat -- "$qemu_src"/*.rs 2>/dev/null | sed -n "s/^pub const ${constant%%:*}: &str = \"\(.*\)\";$/\1/p")"
+        if [ -z "$value" ] || [ "$(printf '%s\n' "$value" | wc -l)" -ne 1 ]; then
+            fail "L3-L4 tests: $(rel "$qemu_src") names no one path ${constant%%:*}, which the effect stage checks"
+            action "keep each of QEMU, SECURE_FIRMWARE and VARIABLES one \`pub const NAME: &str = \"/path\";\` line in the crate's sources, or change this check with it"
             return
         fi
         hypervisor+=("$value:${constant#*:}")

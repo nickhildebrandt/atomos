@@ -11,7 +11,8 @@
 //! there is none -- in the breakers file the build writes beside the claims;
 //! and the daemon's own where the claim's kind says: a file's content, mode or
 //! owner, a link, a path, a key or a log file where none may be. What it
-//! changes it puts back as it was.
+//! changes it puts back as it was -- a script that fails partway mended all
+//! the same, as it may have changed part of what it changes.
 //!
 //! Each breaking and each mending begins with systemd's count of every
 //! unit's starts forgotten ([`systemd`]): a run that restarts one daemon for
@@ -180,6 +181,40 @@ impl Undo {
     }
 }
 
+/// A claim broken by the script `breaks`, and mended by `mends`. Where
+/// `breaks` fails -- partway, as a script may, having changed some of what
+/// it changes -- `mends` is run all the same, and what it came to is said
+/// beside why: a thing left half broken would break the claims asked after
+/// it.
+fn scripted(breaks: &str, mends: String) -> Result<Undo, String> {
+    let Err(why) = run(breaks) else {
+        return Ok(Undo::Run(mends));
+    };
+    let mended = run(&mends).map_or_else(
+        |why| format!("and mending what it did: {why}"),
+        |()| "what it did is mended".to_owned(),
+    );
+    Err(format!("{why}; {mended}"))
+}
+
+/// A directory the image itself holds, which the overlay over it does not
+/// move, moved aside from `back` to `aside` all the same: copied aside and
+/// taken away, and copied back -- its own mode and owner with it. Each step
+/// mended as far as it went: a copy cut short taken away, the directory
+/// untouched; a directory taken away in part filled again from the copy,
+/// which is kept whole until it is.
+fn copied_aside(back: &Path, aside: &Path) -> Result<Undo, String> {
+    let (back, aside) = (quoted(back), quoted(aside));
+    scripted(&format!("cp -a {back} {aside}"), format!("rm -rf {aside}"))?;
+    scripted(
+        &format!("rm -rf {back}"),
+        format!(
+            "if [ -e {back} ]; then cp -a {aside}/. {back}/; else cp -a {aside} {back}; fi && \
+             rm -rf {aside}"
+        ),
+    )
+}
+
 /// Run `script` with `sh -c`, as root, as the daemon is.
 fn run(script: &str) -> Result<(), String> {
     match answer::output_within(&["sh", "-c", script], PATIENCE.mending) {
@@ -311,9 +346,7 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
                 // it does not move: copied aside and taken away, and copied
                 // back -- its modes and its owners with it.
                 Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
-                    let (back, aside) = (quoted(&path), quoted(&aside));
-                    run(&format!("cp -a {back} {aside} && rm -rf {back}"))?;
-                    Ok(Undo::Run(format!("cp -a {aside} {back} && rm -rf {aside}")))
+                    copied_aside(&path, &aside)
                 }
                 Err(error) => Err(failed("moving", &path, error)),
             }
@@ -356,10 +389,7 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
         }
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
         ByItsKind::Keymap => keymap_broken(Path::new(answer::CONSOLE_SETUP), KEYMAP_BROKEN),
-        ByItsKind::Scripted { breaks, mends } => {
-            run(&breaks)?;
-            Ok(Undo::Run(mends))
-        }
+        ByItsKind::Scripted { breaks, mends } => scripted(&breaks, mends),
     }
 }
 
@@ -676,12 +706,9 @@ impl OneByOne {
         }
         let undo = match self.declared.get(&claim.id) {
             Some(Declared::Unbreakable(why)) => return Err(why.clone()),
-            Some(Declared::Commands { breaks, mends }) => {
-                systemd::forget_starts(&self.manager)
-                    .and_then(|()| run(breaks))
-                    .map_err(|why| format!("it could not be broken: {why}"))?;
-                Undo::Run(mends.clone())
-            }
+            Some(Declared::Commands { breaks, mends }) => systemd::forget_starts(&self.manager)
+                .and_then(|()| scripted(breaks, mends.clone()))
+                .map_err(|why| format!("it could not be broken: {why}"))?,
             None => {
                 let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
                 let planned = by_its_kind(&claim.kind, &fields)?;
@@ -739,8 +766,8 @@ fn broken(claim: &Claim, declared: Option<&Declared>, patience: Patience, manage
     let undo = match declared {
         Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
         Some(Declared::Commands { breaks, mends }) => {
-            match systemd::forget_starts(manager).and_then(|()| run(breaks)) {
-                Ok(()) => Undo::Run(mends.clone()),
+            match systemd::forget_starts(manager).and_then(|()| scripted(breaks, mends.clone())) {
+                Ok(undo) => undo,
                 Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
             }
         }
@@ -1519,6 +1546,119 @@ mod tests {
         );
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         assert_eq!(one_by_one.mended("a:b"), Err("it is not broken".to_owned()));
+    }
+
+    #[test]
+    fn a_breaker_that_fails_partway_is_mended_all_the_same_and_says_so() {
+        // A module's script that changed the file before it failed (the
+        // flagship's breaking boot, where Kea's file was edited and the
+        // restart that followed hung): its mending run all the same, and
+        // what that came to said beside why.
+        let temporary = scratch("partway");
+        let path = temporary.path().join("file");
+        std::fs::write(&path, "gw\n").expect("written");
+        let quoted = super::quoted(&path);
+        let path_text = path.display().to_string();
+        let partway = Declared::Commands {
+            breaks: format!("echo broken > {quoted} && false"),
+            mends: format!("echo gw > {quoted}"),
+        };
+        let came = quick(&claim("file-equals", &[&path_text, "gw"]), Some(&partway));
+        assert!(
+            matches!(&came, Broken::Unmended(why) if why.starts_with("it could not be broken: ")
+                && why.ends_with("; what it did is mended")),
+            "{came:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+        // A mending that fails too says why, beside the breaking's.
+        let unmendable = Declared::Commands {
+            breaks: format!("echo broken > {quoted} && false"),
+            mends: "echo cannot >&2; false".to_owned(),
+        };
+        let came = quick(
+            &claim("file-equals", &[&path_text, "gw"]),
+            Some(&unmendable),
+        );
+        assert!(
+            matches!(&came, Broken::Unmended(why) if why.contains("; and mending what it did: ")
+                && why.ends_with("failed: cannot")),
+            "{came:?}"
+        );
+        // One at a time, on its line, the same.
+        std::fs::write(&path, "gw\n").expect("written");
+        let manager = Manager::forgetting();
+        let breakers =
+            format!("a:b\tcommands\techo broken > {quoted} && false\techo gw > {quoted}\n");
+        let mut one_by_one = OneByOne::new(&breakers, &manager.command);
+        let why = one_by_one
+            .broke(&claim("file-equals", &[&path_text, "gw"]))
+            .expect_err("it fails partway");
+        assert!(why.ends_with("; what it did is mended"), "{why}");
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+        assert_eq!(one_by_one.mended("a:b"), Err("it is not broken".to_owned()));
+        // And a kind's script, as the prober's kinds are broken.
+        let scripted = super::applied(ByItsKind::Scripted {
+            breaks: format!("echo broken > {quoted} && false"),
+            mends: format!("echo gw > {quoted}"),
+        });
+        assert!(
+            scripted
+                .as_ref()
+                .is_err_and(|why| why.ends_with("; what it did is mended")),
+            "{scripted:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+    }
+
+    #[test]
+    fn a_directory_copied_aside_is_mended_as_far_as_each_step_went() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let back = directory.path().join("held");
+        let aside = directory.path().join("held.atomos-broken");
+        std::fs::create_dir(&back).expect("made");
+        std::fs::write(back.join("one"), "1").expect("written");
+        std::fs::write(back.join("two"), "2").expect("written");
+        std::fs::set_permissions(&back, std::fs::Permissions::from_mode(0o750)).expect("its mode");
+        // Copied aside and taken away whole; copied back whole, its own
+        // mode with it, and the copy gone.
+        let undo = super::copied_aside(&back, &aside).expect("moved aside");
+        assert!(!back.exists() && aside.join("two").exists());
+        undo.apply().expect("mended");
+        assert_eq!(
+            std::fs::read_to_string(back.join("two")).expect("back"),
+            "2"
+        );
+        assert_eq!(
+            std::fs::metadata(&back).expect("back").permissions().mode() & 0o777,
+            0o750
+        );
+        assert!(!aside.exists());
+        // Taken away in part: filled again from the copy.
+        let undo = super::copied_aside(&back, &aside).expect("moved aside");
+        std::fs::create_dir(&back).expect("what was left");
+        std::fs::write(back.join("one"), "1").expect("written");
+        undo.apply().expect("mended");
+        assert_eq!(
+            std::fs::read_to_string(back.join("two")).expect("back"),
+            "2"
+        );
+        assert!(!aside.exists());
+        // A copy that could not be made: what it made taken away, the
+        // directory untouched, and said.
+        let nowhere = directory.path().join("missing/held.atomos-broken");
+        let Err(why) = super::copied_aside(&back, &nowhere) else {
+            panic!("copied where nothing can be");
+        };
+        assert!(why.ends_with("; what it did is mended"), "{why}");
+        assert_eq!(
+            std::fs::read_to_string(back.join("one")).expect("there"),
+            "1"
+        );
+        assert_eq!(
+            std::fs::read_to_string(back.join("two")).expect("there"),
+            "2"
+        );
     }
 
     #[test]

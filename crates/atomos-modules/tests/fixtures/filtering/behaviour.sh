@@ -31,7 +31,8 @@
 #              provider's router 5.2.0.1), each way out's table and rules as
 #              NetworkManager writes them of its profile, and a connection
 #              to the public port from afar (5.3.0.9, beyond the provider's
-#              router) by the second while the first is up
+#              router) by the second while the first is up -- and by the
+#              first, from beyond the world's router (5.1.255.66)
 #   settings   the per-interface settings each side's wire is under that
 #              decide what it takes and answers: `router <setting>: <n>`
 #              of `uplink`, and `world <setting>: <n>` of its wire
@@ -276,6 +277,11 @@ ways)
     sleep 0.3
     echo "first $($W python3 "$H/packets.py" connect-from "${GATEWAY:-5.1.0.1}" "$ROUTER" 8080)"
     echo "second $($A python3 "$H/packets.py" connect-from 5.3.0.9 5.2.0.20 8080)"
+    # From afar by the first too: past the first's subnet, which the rules
+    # find in its table whatever the mark, the check asks the table the
+    # mark names -- as it asks for a sender on the internet.
+    $W $P/ip addr add 5.1.255.66/32 dev wire0
+    echo "first afar $($W python3 "$H/packets.py" connect-from 5.1.255.66 "$ROUTER" 8080)"
     kill "$provider" "$afar" 2>/dev/null || :
     ;;
 settings)

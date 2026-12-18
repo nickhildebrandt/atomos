@@ -51,7 +51,7 @@ use super::building::{
     machine_keys, output, shipped, signed_as_built, the_keys_of,
 };
 use super::kept::vault_secret;
-use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_typed};
+use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
 use super::vm::changed_in_its_project;
 use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
@@ -2065,7 +2065,7 @@ pub(crate) fn installed_beside_another_system(at: &Path) -> (PathBuf, PathBuf, V
     arguments.extend(["--cache".as_ref(), cache.as_os_str()]);
     let programs = every_program("install");
     arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
-    let said = atomos_typed(&arguments, &[]);
+    let said = atomos_installed(&arguments);
     assert!(said.contains("Installed"), "{said}");
     let machine = project
         .file_name()

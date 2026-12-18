@@ -22,7 +22,7 @@ pub(crate) struct Kea {
     pub(crate) sockets: BTreeSet<u32>,
 }
 
-/// A process of one of atomos's units.
+/// A process of one of the machine's own units of atomos's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Process {
     /// Its unit.
@@ -95,12 +95,28 @@ pub(crate) trait Units {
     /// Why they were not.
     fn rescan(&mut self) -> Result<(), String>;
 
-    /// The processes of atomos's units, the daemon's own among them.
+    /// The processes of the machine's own units of atomos's: none of the
+    /// test's, which run in its slice ([`machine_s_unit`]) -- the daemon's
+    /// among them.
     ///
     /// # Errors
     ///
     /// Why they were not seen.
     fn processes(&mut self) -> Result<Vec<Process>, String>;
+}
+
+/// The unit of the machine's own a process runs in, read from its
+/// `/proc/<pid>/cgroup`, `cgroup`: a service of atomos's, outside the
+/// test's own slice ([`atomos_world::TEST_SLICE`]). None for a process of
+/// any other unit, and none for one of the test's, whatever its unit is
+/// called -- placed apart by where it runs, which no unit of the image's
+/// is, never by its name.
+pub(crate) fn machine_s_unit(cgroup: &str) -> Option<&str> {
+    let path = cgroup.lines().find_map(|line| line.strip_prefix("0::"))?;
+    let unit = path.rsplit('/').next()?;
+    let atomos_s = unit.starts_with("atomos") && unit.ends_with(".service");
+    let test_s = path.split('/').any(|part| part == atomos_world::TEST_SLICE);
+    (atomos_s && !test_s).then_some(unit)
 }
 
 /// How a check paces itself: how often it looks, how long it watches what
@@ -204,7 +220,7 @@ pub(crate) fn answered(checked: Result<(), String>) -> crate::answer::Answer {
 pub(crate) mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Units, answered, kea_of, undisturbed, within};
+    use super::{Units, answered, kea_of, machine_s_unit, undisturbed, within};
     use crate::answer::Answer;
     use stand::{AT_ONCE, Looks, Machine, PATIENT};
 
@@ -284,7 +300,7 @@ pub(crate) mod tests {
             pub(crate) said: Option<Result<Vec<String>, String>>,
             /// When each unit became active.
             pub(crate) active: BTreeMap<String, Result<Option<u64>, String>>,
-            /// The processes of atomos's units.
+            /// The processes of the machine's own units of atomos's.
             pub(crate) processes: Option<Result<Vec<Process>, String>>,
         }
 
@@ -423,5 +439,45 @@ pub(crate) mod tests {
         assert_eq!(machine.rescan(), Ok(()));
         machine.refusing = Some("rescan");
         assert_eq!(machine.rescan(), Err("rescan refused".to_owned()));
+    }
+
+    #[test]
+    fn a_process_is_the_machine_s_by_its_unit_and_the_test_s_by_its_slice() {
+        assert_eq!(
+            machine_s_unit("0::/system.slice/atomos-ingress-clients.service\n"),
+            Some("atomos-ingress-clients.service")
+        );
+        assert_eq!(
+            machine_s_unit(
+                "1:name=x:/\n0::/system.slice/system-atomos\\x2dkea.slice/atomos-kea@lan.service\n"
+            ),
+            Some("atomos-kea@lan.service")
+        );
+        // The test's own, by where they run: whatever their unit is called.
+        for unit in [
+            "atomos-testd.service",
+            "atomos-test-radios.service",
+            "atomos-x.service",
+        ] {
+            assert_eq!(
+                machine_s_unit(&format!(
+                    "0::/atomos.slice/{}/{unit}\n",
+                    atomos_world::TEST_SLICE
+                )),
+                None,
+                "{unit}"
+            );
+        }
+        // Another's unit, a scope, a slice of its own and no unified line.
+        assert_eq!(machine_s_unit("0::/system.slice/chrony.service\n"), None);
+        assert_eq!(
+            machine_s_unit("0::/user.slice/user-0.slice/session-1.scope\n"),
+            None
+        );
+        assert_eq!(machine_s_unit("0::/atomos.slice\n"), None);
+        assert_eq!(
+            machine_s_unit("1:name=x:/system.slice/atomos-a.service\n"),
+            None
+        );
     }
 }

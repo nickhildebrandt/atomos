@@ -57,6 +57,7 @@ use atomos_config::expectations::KERNEL_COMMAND_LINE;
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Section};
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_world::TEST_SLICE;
 
 /// Where the kernel and its configuration live in the image.
 const BOOT: &str = "boot/";
@@ -900,6 +901,7 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
              [Service]\n\
              Type=oneshot\n\
              RemainAfterExit=yes\n\
+             Slice={TEST_SLICE}\n\
              StandardOutput=journal+console\n\
              StandardError=journal+console\n\
              ExecStart={DAEMON} air {TEST_RADIOS}\n\
@@ -1227,6 +1229,9 @@ fn test_layer(
          [Service]\n\
          Type=oneshot\n\
          RemainAfterExit=yes\n\
+         # Apart from every unit of the machine's, as the test's own: what a\n\
+         # claim about the machine's processes passes over.\n\
+         Slice={TEST_SLICE}\n\
          # On the console as well as in the journal: the harness reads a\n\
          # serial line and cannot log in to ask.\n\
          StandardOutput=journal+console\n\

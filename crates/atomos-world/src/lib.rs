@@ -36,6 +36,16 @@
 //! and each reads the kinds it stands for and passes over the rest -- by the
 //! kind, never by how many fields it has, which [`read`] has held to the
 //! kind already.
+//!
+//! ## The test's own slice
+//!
+//! What a test lays over the machine it boots runs apart from what the
+//! machine runs: every unit of the test's own -- the daemon that answers
+//! the claims, the access points it stands for -- in [`TEST_SLICE`], which
+//! the build of a test image writes into each and the daemon reads a
+//! process's slice by. A claim about the machine's own processes passes
+//! over the test's by where they run, which no unit of the image's can be
+//! placed in, never by a unit's name.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -302,6 +312,11 @@ pub fn unescape(field: &str) -> String {
     }
     out
 }
+
+/// The slice every unit of a test's own runs in (see the crate's
+/// documentation): beneath `atomos.slice`, as systemd places a slice whose
+/// name holds a dash, and made by systemd as the first unit in it starts.
+pub const TEST_SLICE: &str = "atomos-test.slice";
 
 #[cfg(test)]
 mod tests {

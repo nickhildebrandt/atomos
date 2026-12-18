@@ -167,6 +167,9 @@ impl Named {
 pub(crate) struct Placing {
     /// Each file as it is being written, and where it goes.
     pending: Vec<(PathBuf, PathBuf)>,
+    /// What an earlier build put where this one puts nothing, taken away
+    /// once this one's files are in place.
+    gone: Vec<PathBuf>,
 }
 
 impl Placing {
@@ -186,9 +189,17 @@ impl Placing {
             .with_context(|| format!("cannot write {}", partial(target).display()))
     }
 
+    /// A file an earlier build may have left at `target`, which this one
+    /// writes nothing to: taken away once everything this one writes is in
+    /// place, and left where it does not finish.
+    pub(crate) fn absent(&mut self, target: PathBuf) {
+        self.gone.push(target);
+    }
+
     /// Put every file in place, in the order they were begun: each on the
     /// disk before it has its name, so that a crash after a rename cannot leave
     /// a file of the right name and no content where the last working one was.
+    /// Then what is to be absent is taken away.
     pub(crate) fn place(mut self) -> Result<()> {
         let pending = std::mem::take(&mut self.pending);
         for (index, (partial, target)) in pending.iter().enumerate() {
@@ -203,6 +214,18 @@ impl Placing {
                 }
                 return Err(error)
                     .with_context(|| format!("putting {} in place", target.display()));
+            }
+        }
+        for gone in std::mem::take(&mut self.gone) {
+            if let Err(error) = std::fs::remove_file(&gone)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(error).with_context(|| {
+                    format!(
+                        "taking away {}, which an earlier build left and this one does not write",
+                        gone.display()
+                    )
+                });
             }
         }
         Ok(())
@@ -437,6 +460,39 @@ mod tests {
         placing.write(&image, b"newer").expect("written");
         placing.place().expect("placed");
         assert_eq!(std::fs::read(&elsewhere).expect("there"), b"somebody's");
+
+        // What an earlier build left where this one writes nothing: there
+        // while the build does not finish, gone once it does -- there or
+        // not -- and said where it cannot be taken away.
+        let stale = directory.join("gw.update-manifest");
+        std::fs::write(&stale, b"an earlier build's").expect("written");
+        {
+            let mut placing = Placing::default();
+            placing.write(&image, b"unfinished").expect("written");
+            placing.absent(stale.clone());
+        }
+        assert_eq!(std::fs::read(&stale).expect("there"), b"an earlier build's");
+        for _ in 0..2 {
+            let mut placing = Placing::default();
+            placing.write(&image, b"newest").expect("written");
+            placing.absent(stale.clone());
+            placing.place().expect("placed");
+            assert!(!stale.exists());
+        }
+        std::fs::create_dir_all(stale.join("inside")).expect("a directory in its place");
+        let mut placing = Placing::default();
+        placing.absent(stale.clone());
+        let why = placing
+            .place()
+            .map_err(|error| atomos_journal::said(error.as_ref()))
+            .expect_err("refused");
+        assert!(
+            why.starts_with(&format!(
+                "taking away {}, which an earlier build left and this one does not write: ",
+                stale.display()
+            )),
+            "{why}"
+        );
     }
 
     #[test]

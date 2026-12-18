@@ -456,8 +456,11 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<
                     .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}")),
                 version: &version,
                 loader: &loader,
-                // The build's manifest names the UKI it built, not the one
-                // the test's daemon was fitted into: a test lays its own.
+                // None: each test that starts from it lays the manifest it
+                // asks about itself -- signed for the fitted UKI, renamed,
+                // taken away (`slots::laid`) -- where `atomos test` lays the
+                // build's (the program's `slot::Slot`), which the machine holds to the
+                // root hash alone.
                 proof: None,
             }),
             data: Vec::new(),

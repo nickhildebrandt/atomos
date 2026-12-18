@@ -683,6 +683,36 @@ fn every_service_of_root_s_the_test_lays_runs_in_a_pid_namespace_of_its_own_or_s
 }
 
 #[test]
+fn every_service_the_test_lays_runs_in_the_test_s_own_slice() {
+    // The claims about the machine's own processes (`bpf-unheld`) pass over
+    // the test's by where they run, never by a unit's name: every service
+    // the test's layer brings is placed in the slice the daemon reads.
+    let laid = aired_layer(&AIRED);
+    let units = format!("{}/etc/systemd/system/", deliver::TEST_LAYER);
+    let mut placed = Vec::new();
+    for (name, content) in entries_of(&laid) {
+        let Some(unit) = name.strip_prefix(&units) else {
+            continue;
+        };
+        if unit.contains('/') || !unit.ends_with(".service") {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&content).into_owned();
+        let slices: Vec<&str> = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("Slice="))
+            .collect();
+        assert_eq!(slices, [atomos_world::TEST_SLICE], "{unit}:\n{text}");
+        placed.push(unit.to_owned());
+    }
+    placed.sort();
+    assert_eq!(
+        placed,
+        ["atomos-test-radios.service", "atomos-testd.service"]
+    );
+}
+
+#[test]
 fn the_test_s_radios_are_told_apart_as_the_kernel_numbers_them() {
     assert_eq!(deliver::simulated_radio(0), "02:00:00:00:00:00");
     assert_eq!(deliver::simulated_radio(1), "02:00:00:00:01:00");

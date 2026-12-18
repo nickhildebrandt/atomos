@@ -45,7 +45,8 @@ atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
 atomos-template = { workspace = true }
 # A field escaped as the line the prober reads it in: the WLANs a test
-# image hands it (§5d rule 28).
+# image hands it; and the slice a test's own units run in, which the daemon
+# reads (§5d rule 28).
 atomos-world = { workspace = true }
 # A runtime's release, where it is a zip (Q-168): inflated by Debian's zlib,
 # linked dynamically (decision 0039); the zip around it is read here.

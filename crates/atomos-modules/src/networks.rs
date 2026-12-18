@@ -346,9 +346,7 @@ fn serving<'a>(
     // addresses out has one whether it declares it or not -- its name -- so
     // that no client's name is directly under the instance's domain, where
     // it could be a public one (decision 0076).
-    let own = network
-        .own_subdomain()
-        .map(|own| format!("{}.{domain}", own.value));
+    let own = network.names_domain(domain);
     if let Some(own) = &own {
         step = step.with("domain", own);
     }

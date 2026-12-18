@@ -63,6 +63,11 @@ pub struct NamedBy {
     /// one lease -- the first to ask for it while that lease lasts -- and the
     /// resolver answers it with that lease's address, on whichever of them.
     pub also: Vec<String>,
+    /// The domain the names on the network live under, where it hands
+    /// addresses out ([`crate::schema::networks::Network::names_domain`]):
+    /// what a lease's name is qualified with, the name a class's device
+    /// asks for among them (decision 0076). None where it has none.
+    pub domain: Option<String>,
     /// Its name on the network, where it serves the network NTS (Q-263) and
     /// keeps its own clock from somewhere: the clock this machine asks first
     /// (Q-243), by the name its certificate is for, which its resolver
@@ -131,6 +136,10 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
             // one that follows nothing is one no client selects.
             let address = &network.address.value;
             let resolver = address.split('/').next().unwrap_or(address);
+            let domain = provider
+                .domain
+                .as_ref()
+                .and_then(|instance| network.names_domain(&instance.value));
             let clock = crate::schema::time::served_names(provider)
                 .and(crate::expectations::time::reached(provider))
                 .and_then(|_| crate::schema::time::served_name(provider, network));
@@ -147,6 +156,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                             resolver: resolver.to_owned(),
                             entered: at(&runs.name),
                             also: Vec::new(),
+                            domain: domain.clone(),
                             clock: clock.clone(),
                         },
                     )),

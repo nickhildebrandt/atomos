@@ -1853,8 +1853,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   already running here answers (half a minute, the strictest); `Start`, a
   program or server started here comes up or runs through (a minute);
   `Boot`, a machine under QEMU boots to where it says so or powers off (five
-  minutes); `Scenario`, a machine through a scenario after its boot (a
-  quarter of an hour). A timeout is a bound whose end fails the test; a
+  minutes); `Build`, an image built from the cache the tests share and,
+  installed, written -- `atomos install`, OpenZFS compiled first where the
+  cache holds none (ten minutes); `Scenario`, a machine through a scenario
+  after its boot (a quarter of an hour). A timeout is a bound whose end fails the test; a
   duration whose end the test expects, or hands to the code under test, is
   its subject and stays a literal.
 

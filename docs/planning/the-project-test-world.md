@@ -126,7 +126,10 @@ with what each machine says, until a segment can be told its ports' modes.
    claim holds -- the first run of two dnsmasq clients showed it, the other
    way round, as dnsmasq gave a name to the lease that asked for it last. Each device's name is made at boot from
    its machine ID ([Q-273](../QUESTIONS.md)); the prober finds the device
-   under test by its card, its name being its own. Only where a
+   under test by its card, its name being its own; and the device asks
+   that name of the router as its lease's is answered, qualified with the
+   network's own subdomain under the instance's domain alone (decision
+   0076) -- `desk-1a2b3c4d.lan.home.arpa`, never the bare name. Only where a
    machine of the project runs every network the device is on: the prober
    hands its one address to whoever asks, and says so where it boots one
    device rather than two. The `sampled` fixture's desk holds every claim

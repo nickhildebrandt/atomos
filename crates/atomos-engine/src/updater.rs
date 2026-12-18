@@ -495,6 +495,7 @@ mod tests {
         let clock = unit("atomos-update-clock.service");
         for line in [
             "\nType=oneshot\n",
+            "\nTimeoutStartSec=360s\n",
             "\nAfter=chrony.service\n",
             "\nRuntimeDirectory=atomos-update-clock\n",
             "\nRuntimeDirectoryPreserve=yes\n",

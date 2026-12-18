@@ -127,14 +127,6 @@ const ASKED: &str = "/run/atomos-named-$$.conf";
 /// name is bound to (decision 0076): elsewhere the router gives its name to
 /// no client, and there is nothing to ask.
 fn named(config: &Config) -> Vec<Expectation> {
-    // A class's device by the name it made itself at boot, which its lease
-    // carries (Q-273); a single machine by its whole name, which the router
-    // is told.
-    let name = match (config.device_of(), &config.domain) {
-        (Some(_), _) => "\"$(hostname)\"".to_owned(),
-        (None, Some(domain)) => format!("'{}.{}'", config.host_name(), domain.value),
-        (None, None) => format!("'{}'", config.host_name()),
-    };
     config
         .networks
         .iter()
@@ -145,7 +137,20 @@ fn named(config: &Config) -> Vec<Expectation> {
                 || network.hardware_address().is_some()
         })
         .filter_map(|network| Some((network, network.named_by.as_ref()?)))
-        .map(|(network, runs)| {
+        .filter_map(|(network, runs)| {
+            // A class's device by the name it made itself at boot, which its
+            // lease asks for and the router answers qualified with the
+            // network's own domain alone (decision 0076, Q-273) -- none
+            // where the network has none; a single machine by its whole
+            // name, which the router is told.
+            let name = match (config.device_of(), &config.domain) {
+                (Some(_), _) => format!("\"$(hostname)\".'{}'", runs.domain.as_ref()?),
+                (None, Some(domain)) => format!("'{}.{}'", config.host_name(), domain.value),
+                (None, None) => format!("'{}'", config.host_name()),
+            };
+            Some((network, runs, name))
+        })
+        .map(|(network, runs, name)| {
             let on = &network.name.value;
             let devices: Vec<String> = std::iter::once(on)
                 .chain(&runs.also)

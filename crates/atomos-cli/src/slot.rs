@@ -23,26 +23,31 @@ pub(crate) fn read(path: &Path) -> Result<(Vec<u8>, Slot)> {
 
 /// A system image and its verity partition, as a build wrote them beside its
 /// UKI, what the UKI's command line holds the one to with the other, the
-/// version its record names, and the boot loader it wrote beside them.
+/// version its record names, the boot loader it wrote beside them, and the
+/// manifest that proves the version, where it wrote one.
 pub(crate) struct Slot {
     image: Vec<u8>,
     verity: Vec<u8>,
     held: atomos_image::verity::Verity,
     version: String,
     loader: Vec<u8>,
+    proof: Option<Vec<u8>>,
 }
 
 impl Slot {
     /// The system beside the UKI at `path` its command line `cmdline` names,
     /// as `atomos build` writes it: `<name>.root.raw`,
-    /// `<name>.root-verity.raw`, `<name>.loader.efi`, and its version in
-    /// `<name>.manifest.json`.
+    /// `<name>.root-verity.raw`, `<name>.loader.efi`, its version in
+    /// `<name>.manifest.json`, and -- for a machine that takes updates --
+    /// the manifest that proves the version, `<name>.update-manifest`
+    /// (decision 0078).
     ///
     /// # Errors
     ///
     /// A line that names no slot -- every machine reads its system from one
-    /// (decision 0063) -- or names it otherwise than a build writes it, and
-    /// a file beside it that is not there or says no version.
+    /// (decision 0063) -- or names it otherwise than a build writes it, a
+    /// file beside it that is not there or says no version, and a manifest
+    /// that is there and does not read.
     pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<Self> {
         if !cmdline
             .split_ascii_whitespace()
@@ -77,6 +82,20 @@ impl Slot {
                     path.with_extension("manifest.json").display()
                 )
             })?;
+        let proven = path.with_extension(crate::placing::PROOF);
+        let proof = match std::fs::read(&proven) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => {
+                return Err(error).with_context(|| {
+                    format!(
+                        "reading {}, the manifest that proves the version of {}",
+                        proven.display(),
+                        path.display()
+                    )
+                });
+            }
+        };
         let held = atomos_image::verity::named(cmdline, &verity).ok_or_else(|| {
             anyhow!(
                 "{}: its command line does not say how its system is held, as a build of atomos \
@@ -90,6 +109,7 @@ impl Slot {
             held,
             version,
             loader,
+            proof,
         })
     }
 
@@ -98,10 +118,14 @@ impl Slot {
         &self.loader
     }
 
-    /// As a disk's slot A carries it, without the manifest that proves its
-    /// version: a test's disk carries a UKI the daemon was fitted into,
-    /// which the build's manifest does not name, and an installation lays
-    /// the build's once it holds it to the UKI
+    /// As a disk's slot A carries it, with the manifest that proves its
+    /// version beside the UKI where its build wrote one (decision 0078). A
+    /// machine holds that manifest to the root hash the command line of the
+    /// UKI it started names, never to the UKI's bytes
+    /// ([`atomos_update::proof::proven`]): it proves the version under a
+    /// test's UKI, the daemon fitted into it, as under the one that ships,
+    /// and a test's disk is anchored as an installed one is. An installation
+    /// holds it to the UKI's bytes as well before it lays it
     /// ([`crate::install::proof_beside`]).
     pub(crate) fn in_its_slot(&self) -> atomos_image::disk::System<'_> {
         atomos_image::disk::System {
@@ -110,7 +134,7 @@ impl Slot {
             held: self.held,
             version: &self.version,
             loader: &self.loader,
-            proof: None,
+            proof: self.proof.as_deref(),
         }
     }
 }
@@ -242,7 +266,31 @@ pub(crate) mod tests {
         assert_eq!(slot.in_its_slot().held, written.verity);
         assert_eq!(slot.in_its_slot().image, image.as_slice());
         assert_eq!(slot.in_its_slot().verity, written.partition.as_slice());
+        // A machine that takes no updates has no manifest beside it.
+        assert_eq!(slot.in_its_slot().proof, None);
         assert!(Slot::beside(&path, "roothash=00 systemd.verity_root_options=").is_err());
+        // One that takes them carries the one its build wrote into its
+        // slot, a test's disk as much as an installed one.
+        let proof = directory.path().join("gw.update-manifest");
+        std::fs::write(&proof, b"atomos update manifest").expect("written");
+        let slot = Slot::beside(&path, &line).expect("read");
+        assert_eq!(
+            slot.in_its_slot().proof,
+            Some(&b"atomos update manifest"[..])
+        );
+        // One that is there and does not read is said, not passed over.
+        std::fs::remove_file(&proof).expect("removed");
+        std::fs::create_dir(&proof).expect("a directory in its place");
+        let unread = Slot::beside(&path, &line).err().expect("unread");
+        assert!(
+            atomos_journal::said(unread.as_ref()).starts_with(&format!(
+                "reading {}, the manifest that proves the version of {}",
+                proof.display(),
+                path.display()
+            )),
+            "{}",
+            atomos_journal::said(unread.as_ref())
+        );
     }
 
     /// The version a test's finished build is of, and the Debian release

@@ -100,6 +100,17 @@ pub(crate) fn atomos_typed_as(
     arguments: &[&std::ffi::OsStr],
     typed: &[&str],
 ) -> String {
+    atomos_typed_within(key, arguments, typed, Timeout::Start)
+}
+
+/// [`atomos_typed_as`], done within `within`: what a command that builds
+/// is given, [`Timeout::Build`].
+pub(crate) fn atomos_typed_within(
+    key: &Path,
+    arguments: &[&std::ffi::OsStr],
+    typed: &[&str],
+    within: Timeout,
+) -> String {
     let out = snapbox::cmd::Command::new(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", key)
         .args(arguments)
@@ -109,7 +120,7 @@ pub(crate) fn atomos_typed_as(
                 .flat_map(|line| [*line, "\n"])
                 .collect::<String>(),
         )
-        .timeout(Timeout::Start.duration())
+        .timeout(within.duration())
         .output()
         .expect("atomos runs");
     let said = format!(

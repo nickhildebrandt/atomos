@@ -114,6 +114,20 @@ pub(crate) fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> St
     crate::common::administrator::atomos_typed_as(ADMINISTRATOR_KEY.as_ref(), arguments, typed)
 }
 
+/// `atomos <arguments>`, an `atomos install` -- which builds the machine
+/// before it writes its disks -- done within [`Timeout::Build`]: what it
+/// said.
+///
+/// [`Timeout::Build`]: atomos_testkit::timeout::Timeout::Build
+pub(crate) fn atomos_installed(arguments: &[&std::ffi::OsStr]) -> String {
+    crate::common::administrator::atomos_typed_within(
+        ADMINISTRATOR_KEY.as_ref(),
+        arguments,
+        &[],
+        atomos_testkit::timeout::Timeout::Build,
+    )
+}
+
 /// What the vaulted machine cannot make true in its harness: past the PPPoE
 /// provider there is no world, so its resolver -- which it runs because it
 /// serves its `WireGuard` network -- has no upstream to reach, and its

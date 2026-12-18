@@ -357,8 +357,30 @@ fn each_of_several_ways_out_is_claimed_to_answer_from_afar_by_itself() {
     );
     assert_eq!(back.level, Level::Four);
     assert_eq!(back.origin.field, "networks.priority");
-    assert!(breaks(back).contains("grep -F -- 'meta mark set iifname'"));
-    assert!(ids(&claims).contains(&"networks:way_back/fibre"));
+    // Broken by what arrives by it marked as the next way out's -- the
+    // first's after the last -- in a rule after the firewall's marking,
+    // which the reverse-path check then asks that table by.
+    assert!(
+        breaks(back).contains("grep -F -- 'meta mark set iifname'")
+            && breaks(back).ends_with(
+                "nft add rule inet atomos early position \"$marking\" iifname '\"lte\"' meta \
+                 mark set 1001"
+            ),
+        "{}",
+        breaks(back)
+    );
+    // The first's as much: marked as the second's, as taking the mark off
+    // would leave it to the tables whose default route is its own.
+    let first = claim(&claims, "networks:way_back/fibre");
+    assert!(
+        breaks(first).ends_with("iifname '\"fibre\"' meta mark set 1002"),
+        "{}",
+        breaks(first)
+    );
+    let Breaker::Commands { mends, .. } = &first.breaker else {
+        panic!("{:?}", first.breaker);
+    };
+    assert_eq!(mends, "nft flush ruleset && nft -f /run/atomos-broken.nft");
     // Not where it opens nothing there; nor with one way out.
     let closed = claims_on(project, &source.replace("[fibre, lte]", "[fibre]"));
     assert!(!ids(&closed).contains(&"networks:way_back/lte"));

@@ -35,6 +35,13 @@ pub enum Timeout {
     /// summary, a prompt, a screen -- answers over its network, or powers
     /// off: five minutes.
     Boot,
+    /// An image built from the cache the tests share, and written where it
+    /// is installed: `atomos install`, which builds the machine before it
+    /// writes its disks -- OpenZFS compiled for the kernel first where the
+    /// shared cache holds none yet, which took from 1 min 56 s to 5 min
+    /// 23 s on the stage-3 hosts and the build machines (2026-12), and the
+    /// rest of a build a minute or two: ten minutes.
+    Build,
     /// A machine through a scenario after its boot: disturbed and answering
     /// again, dialling its provider, probing another machine, its breakers
     /// run: a quarter of an hour.
@@ -49,6 +56,7 @@ impl Timeout {
             Self::Answer => Duration::from_secs(30),
             Self::Start => Duration::from_mins(1),
             Self::Boot => Duration::from_mins(5),
+            Self::Build => Duration::from_mins(10),
             Self::Scenario => Duration::from_mins(15),
         }
     }
@@ -72,6 +80,7 @@ mod tests {
             Timeout::Answer,
             Timeout::Start,
             Timeout::Boot,
+            Timeout::Build,
             Timeout::Scenario,
         ];
         for pair in categories.windows(2) {
