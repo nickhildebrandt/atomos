@@ -62,6 +62,8 @@ exceptions = [
     { crate = "atomos-calculator-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-clocks", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-clocks-model", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-sound-recorder", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-sound-recorder-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-fuzz", allow = ["GPL-3.0-or-later"] },
     { crate = "gmp-mpfr-sys", allow = ["LGPL-3.0-or-later"] },
     { crate = "rug", allow = ["LGPL-3.0-or-later"] },

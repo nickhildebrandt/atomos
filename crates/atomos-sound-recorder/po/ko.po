@@ -1,0 +1,279 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2019-02-27 03:03+0900\n"
+"Last-Translator: Changwoo Ryu\n"
+"Language-Team: Korean\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Resume Recording"
+msgstr ""
+
+msgid "Pause Recording"
+msgstr ""
+
+msgid "Stop Recording"
+msgstr ""
+
+msgid "Delete Recording"
+msgstr ""
+
+msgid "Rename"
+msgstr ""
+
+msgid "Delete"
+msgstr "삭제"
+
+msgid "Seek 10s Backward"
+msgstr ""
+
+msgid "Play"
+msgstr "재생"
+
+msgid "Pause"
+msgstr "일시 중지"
+
+msgid "Seek 10s Forward"
+msgstr ""
+
+msgid "Export"
+msgstr ""
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Sound Recorder"
+msgstr "녹음기"
+
+msgid "Record"
+msgstr "녹음"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr ""
+
+msgid "Add Recordings"
+msgstr "녹음 추가"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "녹음을 새로 만드려면 <b>녹음</b> 단추를 누르십시오"
+
+msgid "Preferred Format"
+msgstr ""
+
+msgid "Vorbis"
+msgstr ""
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr ""
+
+msgid "Stereo"
+msgstr "스테레오"
+
+msgid "Mono"
+msgstr "모노"
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "About Sound Recorder"
+msgstr "녹음기 정보"
+
+msgid "Yesterday"
+msgstr "어제"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d일 전"
+
+msgid "Last week"
+msgstr "지난주"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d주 전"
+
+msgid "Last month"
+msgstr "지난달"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d달 전"
+
+msgid "Last year"
+msgstr "작년"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d년 전"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr ""
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "류창우"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "마이크로 소리를 녹음하고 재생합니다"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr ""
+
+msgid "Undo"
+msgstr ""
+
+msgid "Delete recording?"
+msgstr ""
+
+msgid "This recording will not be saved."
+msgstr ""
+
+msgid "Resume"
+msgstr ""
+
+msgid "Export Recording"
+msgstr ""
+
+msgid "_Export"
+msgstr ""
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Audio;오디오;음성;Application;프로그램;Record;녹음;레코딩;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "녹음기는 저장을 자동으로 처리하므로 이전 녹음을 실수로 잃어버릴 걱정을 하지 않아도 됩니다."
+
+msgid "Supported audio formats:"
+msgstr "지원하는 오디오 형식:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "미디어 종류를 오디오 인코딩 이름에 매핑합니다."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "미디어 종류를 오디오 인코딩 이름에 매핑합니다. 매핑 설정이 없으면 기본 인코더 설정을 사용합니다."
+
+msgid "Available channels"
+msgstr "사용 가능한 채널"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "사용 가능한 채널을 매핑합니다. 매핑 모음이 없을 경우, 스테레오 채널을 기본값으로 사용합니다."

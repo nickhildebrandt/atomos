@@ -145,3 +145,4 @@ crates/atomos-clocks/tests/window.rs	Duration::from_secs(1)	a second, the unit t
 crates/atomos-clocks/tests/window.rs	Duration::from_millis(100)	a tenth of a second, the stopwatch's resolution, and how far ahead the system clock's tests set a deadline
 crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(5)	a fixed clock's time since boot, which the deadline is set after
 crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(7)	the time since boot of a fixed clock's deadline, which its description says
+crates/atomos-sound-recorder/tests/window.rs	Duration::from_hours(24)	a day, by which a test recording is aged through its modification time

@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The window's subclass: its template's children, its properties and its
+//! actions (upstream's `Window`, `src/window.ts`).
+
+use std::cell::{Cell, OnceCell, RefCell};
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use atomos_sound_recorder_model::deletions::Deletions;
+use atomos_sound_recorder_model::recorder::Command;
+
+use crate::devices::Devices;
+use crate::player::Player;
+use crate::recorder::Recorder;
+use crate::recorder_page::RecorderPage;
+use crate::recording::Recording;
+use crate::recording_list::RecordingList;
+use crate::row::Row;
+use crate::settings::{AudioChannel, AudioProfile};
+
+/// The window's subclass.
+#[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
+#[properties(wrapper_type = super::Window)]
+#[template(file = "../../data/ui/window.ui")]
+pub struct Window {
+    /// Where failures and deletions are said.
+    #[template_child]
+    pub(super) toasts: TemplateChild<adw::ToastOverlay>,
+    /// The main menu's button.
+    #[template_child]
+    pub(super) menu_button: TemplateChild<gtk::MenuButton>,
+    /// The list of recordings.
+    #[template_child]
+    pub(super) list: TemplateChild<gtk::ListBox>,
+    /// The recorder's page.
+    #[template_child]
+    pub(super) recorder_page: TemplateChild<RecorderPage>,
+    /// The page shown: `empty`, `recordings` or `recorder`.
+    #[property(get, set)]
+    pub(super) page: RefCell<String>,
+    /// Whether the header bar shows: not while a recording runs.
+    #[property(get, set)]
+    pub(super) header_shown: Cell<bool>,
+    /// Whether the window is narrow, and a row's options a menu.
+    #[property(get, set)]
+    pub(super) narrow: Cell<bool>,
+    /// The profile a recording is made in, bound to the settings.
+    #[property(get, set, builder(AudioProfile::default()))]
+    pub(super) audio_profile: Cell<AudioProfile>,
+    /// The channels a recording keeps, bound to the settings.
+    #[property(get, set, builder(AudioChannel::default()))]
+    pub(super) audio_channel: Cell<AudioChannel>,
+    /// The window's settings.
+    #[property(get, set, construct_only)]
+    pub(super) settings: OnceCell<gio::Settings>,
+    /// The recorder.
+    #[property(get, set, construct_only)]
+    pub(super) recorder: OnceCell<Recorder>,
+    /// The player.
+    #[property(get, set, construct_only)]
+    pub(super) player: OnceCell<Player>,
+    /// The list of recordings.
+    pub(super) recordings: RefCell<RecordingList>,
+    /// The devices recorded from.
+    pub(super) devices: Cell<Devices>,
+    /// The deletions not yet carried out, each put back by time if undone.
+    pub(super) deletions: RefCell<Deletions<Recording>>,
+    /// The cookie of the suspend held off while a recording runs, asked
+    /// once a recording; 0 where the session refused.
+    pub(super) inhibition: Cell<Option<u32>>,
+    /// Whether the window closes once the recording is finished.
+    pub(super) closing: Cell<bool>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for Window {
+    const NAME: &'static str = "AtomosSoundRecorderWindow";
+    type Type = super::Window;
+    type ParentType = adw::ApplicationWindow;
+
+    fn class_init(class: &mut Self::Class) {
+        RecorderPage::ensure_type();
+        class.bind_template();
+        for command in Command::ALL {
+            class.install_action(
+                &format!("recorder.{}", command.word()),
+                None,
+                move |window, _, _| {
+                    window.command(command);
+                },
+            );
+        }
+        class.install_action(
+            "win.undo",
+            Some(glib::VariantTy::UINT64),
+            |window, _, number| {
+                number
+                    .and_then(glib::Variant::get::<u64>)
+                    .iter()
+                    .for_each(|number| window.undo(*number));
+            },
+        );
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for Window {
+    /// Takes the settings' actions off the window before it goes: the
+    /// settings outlive the window and would otherwise tell its freed
+    /// action group of every change.
+    fn dispose(&self) {
+        self.recordings.borrow().close();
+        let window = self.obj();
+        for key in [
+            crate::settings::keys::AUDIO_PROFILE,
+            crate::settings::keys::AUDIO_CHANNEL,
+        ] {
+            window.remove_action(key);
+        }
+    }
+
+    fn constructed(&self) {
+        self.parent_constructed();
+        let window = self.obj();
+        crate::accessible::name_toggle(&self.menu_button);
+        self.list.connect_row_activated(glib::clone!(
+            #[weak]
+            window,
+            move |_, row| {
+                row.downcast_ref::<Row>()
+                    .iter()
+                    .for_each(|row| window.activated(row));
+            }
+        ));
+    }
+}
+
+impl WidgetImpl for Window {}
+
+impl WindowImpl for Window {
+    fn close_request(&self) -> glib::Propagation {
+        match self.obj().closing() {
+            glib::Propagation::Stop => glib::Propagation::Stop,
+            glib::Propagation::Proceed => self.parent_close_request(),
+        }
+    }
+}
+
+impl ApplicationWindowImpl for Window {}
+
+impl AdwApplicationWindowImpl for Window {}

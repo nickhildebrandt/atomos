@@ -1,0 +1,283 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2017-07-08 12:47+0200\n"
+"Last-Translator: Xavi Ivars\n"
+"Language-Team: Catalan\n"
+"Language: ca-valencia\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Resume Recording"
+msgstr ""
+
+msgid "Pause Recording"
+msgstr ""
+
+msgid "Stop Recording"
+msgstr ""
+
+msgid "Delete Recording"
+msgstr ""
+
+msgid "Rename"
+msgstr ""
+
+msgid "Delete"
+msgstr "Suprimeix"
+
+msgid "Seek 10s Backward"
+msgstr ""
+
+msgid "Play"
+msgstr "Reprodueix"
+
+msgid "Pause"
+msgstr "Fes una pausa"
+
+msgid "Seek 10s Forward"
+msgstr ""
+
+msgid "Export"
+msgstr ""
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Sound Recorder"
+msgstr "Enregistradora de so"
+
+msgid "Record"
+msgstr "Grava"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr ""
+
+msgid "Add Recordings"
+msgstr "Afig enregistraments"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Utilitzeu el botó <b>Grava</b> per crear enregistraments d'àudio"
+
+msgid "Preferred Format"
+msgstr ""
+
+msgid "Vorbis"
+msgstr ""
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr ""
+
+msgid "Stereo"
+msgstr "Estèreo"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "About Sound Recorder"
+msgstr ""
+
+msgid "Yesterday"
+msgstr "Ahir"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "fa %d dia"
+msgstr[1] "fa %d dies"
+
+msgid "Last week"
+msgstr "Darrera setmana"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "fa %d setmana"
+msgstr[1] "fa %d setmanes"
+
+msgid "Last month"
+msgstr "Darrer mes"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "fa %d mes"
+msgstr[1] "fa %d mesos"
+
+msgid "Last year"
+msgstr "Darrer any"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "fa %d any"
+msgstr[1] "fa %d anys"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr ""
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Pau Iranzo"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Grava un so mitjançant el micròfon i reprodueix-lo"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr ""
+
+msgid "Undo"
+msgstr ""
+
+msgid "Delete recording?"
+msgstr ""
+
+msgid "This recording will not be saved."
+msgstr ""
+
+msgid "Resume"
+msgstr ""
+
+msgid "Export Recording"
+msgstr ""
+
+msgid "_Export"
+msgstr ""
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "àudio;aplicació;gravació\t;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "L'gravadora de so gestiona automàticament el procés de guardat de manera que no vos hàgeu de preocupar de suprimir accidentalment algun gravació\t anterior."
+
+msgid "Supported audio formats:"
+msgstr "Formats d'àudio admesos:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Mapa els tipus de format als noms predeterminats del codificador d'àudio."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Mapa els tipus de format als noms predeterminats del codificador d'àudio. Si no hi ha cap mapat, s'utilitzaran els paràmetres per defecte del codificador."
+
+msgid "Available channels"
+msgstr "Canals disponibles"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Mapa els canals disponibles. Si no hi ha cap mapa establit, el canal estèreo s'utilitzarà per defecte."

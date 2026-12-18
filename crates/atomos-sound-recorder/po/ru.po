@@ -1,0 +1,291 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2024-06-29 20:13+1000\n"
+"Last-Translator: Ser82-png\n"
+"Language-Team: Русский\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Resume Recording"
+msgstr "Возобновить запись"
+
+msgid "Pause Recording"
+msgstr "Приостановить запись"
+
+msgid "Stop Recording"
+msgstr "Остановить запись"
+
+msgid "Delete Recording"
+msgstr "Удалить запись"
+
+msgid "Rename"
+msgstr "Переименовать"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "Seek 10s Backward"
+msgstr "Перемотать назад на 10 с"
+
+msgid "Play"
+msgstr "Воспроизвести"
+
+msgid "Pause"
+msgstr "Приостановить"
+
+msgid "Seek 10s Forward"
+msgstr "Перемотать вперёд на 10 с"
+
+msgid "Export"
+msgstr "Экспортировать"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Сохранить"
+
+msgid "Sound Recorder"
+msgstr "Диктофон"
+
+msgid "Record"
+msgstr "Запись"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Открыть меню"
+
+msgid "Add Recordings"
+msgstr "Добавить записи"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Используйте кнопку <b>Запись</b> для создания звуковых записей"
+
+msgid "Preferred Format"
+msgstr "Предпочтительный формат"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Аудиоканал"
+
+msgid "Stereo"
+msgstr "Стерео"
+
+msgid "Mono"
+msgstr "Моно"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Комбинации клавиш"
+
+msgid "About Sound Recorder"
+msgstr "О приложении"
+
+msgid "Yesterday"
+msgstr "Вчера"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d день назад"
+msgstr[1] "%d дня назад"
+msgstr[2] "%d дней назад"
+
+msgid "Last week"
+msgstr "На прошлой неделе"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d неделю назад"
+msgstr[1] "%d недели назад"
+msgstr[2] "%d недель назад"
+
+msgid "Last month"
+msgstr "В прошлом месяце"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d месяц назад"
+msgstr[1] "%d месяца назад"
+msgstr[2] "%d месяцев назад"
+
+msgid "Last year"
+msgstr "В прошлом году"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d год назад"
+msgstr[1] "%d года назад"
+msgstr[2] "%d лет назад"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Запись %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Станислав Соловей, 2014-2019.\n"
+"Юрий Мясоедов, 2014.\n"
+"Ser82-png, 2022-2024\n"
+"Давид Лапшин, 2022"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Запись звука с помощью микрофона и последующее его воспроизведение"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "\"%s\" удалено"
+
+msgid "Undo"
+msgstr "Отменить"
+
+msgid "Delete recording?"
+msgstr "Удалить запись?"
+
+msgid "This recording will not be saved."
+msgstr "Эта запись не будет сохранена."
+
+msgid "Resume"
+msgstr "Возобновить"
+
+msgid "Export Recording"
+msgstr "Экспортировать запись"
+
+msgid "_Export"
+msgstr "_Экспортировать"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общее"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Начать запись"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Остановить запись"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Воспроизвести / Приостановить / Возобновить"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Удалить"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйти"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Запись"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Перемотать назад"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Перемотать вперёд"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Переименовать"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Экспортировать"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Audio;Application;Record;Аудио;Звук;Приложение;Запись;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Диктофон автоматически выполняет сохранение, поэтому вам не нужно беспокоиться о том, что вы можете случайно перезаписать предыдущую запись."
+
+msgid "Supported audio formats:"
+msgstr "Поддерживаемые аудиоформаты:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Сопоставлять типы данных с названием предустановленных кодировщиков звука."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Создаёт сопоставление типов данных с названием предустановленных кодировщиков звука. Если соответствие отсутствует, то кодировщик будет использовать параметры по умолчанию."
+
+msgid "Available channels"
+msgstr "Доступные каналы"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Создаёт соответствие доступных каналов. Если соответствие отсутствует, по умолчанию будет использован режим стерео."

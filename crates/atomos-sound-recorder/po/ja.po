@@ -1,0 +1,284 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2020-09-11 21:20+0900\n"
+"Last-Translator: sicklylife\n"
+"Language-Team: Japanese\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Resume Recording"
+msgstr "録音を再開"
+
+msgid "Pause Recording"
+msgstr "録音を中断"
+
+msgid "Stop Recording"
+msgstr "録音を停止"
+
+msgid "Delete Recording"
+msgstr "録音を削除"
+
+msgid "Rename"
+msgstr "名前を変更"
+
+msgid "Delete"
+msgstr "削除"
+
+msgid "Seek 10s Backward"
+msgstr "10 秒後方へシーク"
+
+msgid "Play"
+msgstr "再生"
+
+msgid "Pause"
+msgstr "一時停止"
+
+msgid "Seek 10s Forward"
+msgstr "10 秒前方へシーク"
+
+msgid "Export"
+msgstr "エクスポート"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Sound Recorder"
+msgstr "サウンドレコーダー"
+
+msgid "Record"
+msgstr "録音"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "メニューを開く"
+
+msgid "Add Recordings"
+msgstr "録音してください"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "<b>録音</b>ボタンを押すと音声を録音します"
+
+msgid "Preferred Format"
+msgstr "フォーマット"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "音声チャンネル"
+
+msgid "Stereo"
+msgstr "ステレオ"
+
+msgid "Mono"
+msgstr "モノラル"
+
+msgid "_Keyboard Shortcuts"
+msgstr "キーボードショートカット(_K)"
+
+msgid "About Sound Recorder"
+msgstr "サウンドレコーダーについて"
+
+msgid "Yesterday"
+msgstr "昨日"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d 日前"
+
+msgid "Last week"
+msgstr "先週"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d 週前"
+
+msgid "Last month"
+msgstr "先月"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d ヶ月前"
+
+msgid "Last year"
+msgstr "昨年"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d 年前"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "録音 %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"坂本 貴史\n"
+"平 初\n"
+"松澤 二郎\n"
+"Ryo Nakano\n"
+"sicklylife"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "マイクからの音声を録音し、再生します"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "\"%s\" を削除しました"
+
+msgid "Undo"
+msgstr "元に戻す"
+
+msgid "Delete recording?"
+msgstr "録音を削除しますか?"
+
+msgid "This recording will not be saved."
+msgstr "これは保存されません。"
+
+msgid "Resume"
+msgstr "再開"
+
+msgid "Export Recording"
+msgstr "録音をエクスポート"
+
+msgid "_Export"
+msgstr "エクスポート(_E)"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "録音する"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "録音を停止する"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "再生 / 一時停止 / 再開"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "削除する"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "キーボードショートカットを表示する"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "レコーディング"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "後方へシークする"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "前方へシークする"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "名前を変更する"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "エクスポートする"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Audio;Application;Record;オーディオ;音声;アプリケーション;録音;soundrecorder;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "サウンドレコーダーは自動的に保存処理を行います。録音データをうっかり破棄してしまう心配はもうありません。"
+
+msgid "Supported audio formats:"
+msgstr "サポートしている音声フォーマット:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "メディアタイプを音声エンコーダーのプリセット名にマップする。"
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "メディアタイプを音声エンコーダーのプリセット名にマップします。もしマッピングセットがなければ、デフォルトのエンコーダー設定を使用します。"
+
+msgid "Available channels"
+msgstr "利用可能なチャンネル"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "利用可能なチャンネルをマップします。もしマッピングセットがなければ、デフォルトでステレオチャンネルを使用します。"

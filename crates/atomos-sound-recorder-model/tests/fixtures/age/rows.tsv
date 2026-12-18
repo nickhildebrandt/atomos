@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# displayDateTime (src/utils.ts:36-73): microseconds since the recording,
+# the English text a row shows (TODAY where it shows the time of day), and
+# the upstream line the row holds. A day is 86400000000 microseconds.
+-86400000000	TODAY	utils.ts:47
+0	TODAY	utils.ts:47
+86399999999	TODAY	utils.ts:47
+86400000000	Yesterday	utils.ts:52
+172799999999	Yesterday	utils.ts:52
+172800000000	2 days ago	utils.ts:55
+518400000000	6 days ago	utils.ts:55
+604799999999	6 days ago	utils.ts:55
+604800000000	Last week	utils.ts:57
+1209599999999	Last week	utils.ts:57
+1209600000000	2 weeks ago	utils.ts:59
+2419199999999	3 weeks ago	utils.ts:59
+2419200000000	Last month	utils.ts:63
+5183999999999	Last month	utils.ts:63
+5184000000000	2 months ago	utils.ts:65
+31103999999999	11 months ago	utils.ts:65
+31104000000000	Last year	utils.ts:69
+63071999999999	Last year	utils.ts:69
+63072000000000	2 years ago	utils.ts:72
+3153600000000000	100 years ago	utils.ts:72

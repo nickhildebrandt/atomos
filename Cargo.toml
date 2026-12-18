@@ -50,6 +50,8 @@ members = [
     "crates/atomos-calculator",
     "crates/atomos-clocks-model",
     "crates/atomos-clocks",
+    "crates/atomos-sound-recorder-model",
+    "crates/atomos-sound-recorder",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -104,6 +106,11 @@ gtk = { package = "gtk4", version = "0.11.5", features = ["gnome_48"] }
 gix = { version = "0.91.0", default-features = false, features = ["sha1", "status"] }
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 granit-parser = "=1.3.0"
+# GStreamer, the Sound Recorder's capture, playback and decoding: Debian
+# 13's 1.26, its encoding profiles and discoverer from the base plugins'
+# library.
+gstreamer = { version = "0.25.4", features = ["v1_26"] }
+gstreamer-pbutils = { version = "0.25.4", features = ["v1_26"] }
 hex = "0.4.3"
 html5ever = "0.39.0"
 indoc = "2.0.7"
@@ -163,6 +170,7 @@ atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
 atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }
+atomos-sound-recorder-model = { path = "crates/atomos-sound-recorder-model", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }

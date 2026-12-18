@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Copyright 2014 Richard Hughes and contributors -->
+<!-- Ported from GNOME Sound Recorder's AppStream metainfo (Vocalis, main at 902c7ee, and
+     43.beta for the name); the formats are the four it records, not upstream's list. -->
+<component type="desktop-application">
+  <id>de.ts13.atomos.SoundRecorder</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Sound Recorder</name>
+  <summary>Record sound via the microphone and play it back</summary>
+  <description>
+    <p>
+      Sound Recorder provides a simple and modern interface that provides a
+      straight-forward way to record and play voice memos.
+    </p>
+    <p>
+      Sound Recorder automatically handles the saving process so that you
+      do not need to worry about accidentally discarding the previous recording.
+    </p>
+    <p>Supported audio formats:</p>
+    <ul>
+      <li>Ogg Vorbis, Opus, FLAC and MP3</li>
+    </ul>
+  </description>
+  <branding>
+    <color type="primary" scheme_preference="light">#f7796b</color>
+    <color type="primary" scheme_preference="dark">#a51d2d</color>
+  </branding>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <developer id="de.ts13.atomos">
+    <name translate="no">atomos</name>
+  </developer>
+  <url type="homepage">https://atomos.ts13.de</url>
+  <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
+  <translation type="gettext">atomos-sound-recorder</translation>
+  <launchable type="desktop-id">de.ts13.atomos.SoundRecorder.desktop</launchable>
+  <provides>
+    <binary>atomos-sound-recorder</binary>
+  </provides>
+  <content_rating type="oars-1.1" />
+  <custom>
+    <value key="Purism::form_factor">mobile</value>
+  </custom>
+</component>

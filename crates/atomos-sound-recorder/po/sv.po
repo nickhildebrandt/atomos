@@ -1,0 +1,287 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2026-06-06 20:19+0200\n"
+"Last-Translator: Anders Jonsson\n"
+"Language-Team: Swedish\n"
+"Language: sv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Resume Recording"
+msgstr "Återuppta inspelning"
+
+msgid "Pause Recording"
+msgstr "Pausa inspelning"
+
+msgid "Stop Recording"
+msgstr "Stoppa inspelning"
+
+msgid "Delete Recording"
+msgstr "Ta bort inspelning"
+
+msgid "Rename"
+msgstr "Byt namn"
+
+msgid "Delete"
+msgstr "Ta bort"
+
+msgid "Seek 10s Backward"
+msgstr "Spola bakåt 10s"
+
+msgid "Play"
+msgstr "Spela"
+
+msgid "Pause"
+msgstr "Gör paus"
+
+msgid "Seek 10s Forward"
+msgstr "Spola framåt 10s"
+
+msgid "Export"
+msgstr "Exportera"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Spara"
+
+msgid "Sound Recorder"
+msgstr "Ljudinspelare"
+
+msgid "Record"
+msgstr "Spela in"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Öppna meny"
+
+msgid "Add Recordings"
+msgstr "Lägg till inspelningar"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Använd knappen <b>Spela in</b> för att göra ljudinspelningar"
+
+msgid "Preferred Format"
+msgstr "Föredraget format"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Ljudkanal"
+
+msgid "Stereo"
+msgstr "Stereo"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tangentbordsgenvägar"
+
+msgid "About Sound Recorder"
+msgstr "Om Ljudinspelare"
+
+msgid "Yesterday"
+msgstr "I går"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d dag sedan"
+msgstr[1] "%d dagar sedan"
+
+msgid "Last week"
+msgstr "Förra veckan"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d vecka sedan"
+msgstr[1] "%d veckor sedan"
+
+msgid "Last month"
+msgstr "Förra månaden"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d månad sedan"
+msgstr[1] "%d månader sedan"
+
+msgid "Last year"
+msgstr "Förra året"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d år sedan"
+msgstr[1] "%d år sedan"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Inspelning %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Anders Jonsson\n"
+"Sebastian Rasmussen\n"
+"Skicka synpunkter på översättningen till\n"
+"."
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Spela in ljud via mikrofonen och spela upp det"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "”%s” togs bort"
+
+msgid "Undo"
+msgstr "Ångra"
+
+msgid "Delete recording?"
+msgstr "Ta bort inspelning?"
+
+msgid "This recording will not be saved."
+msgstr "Denna inspelning kommer inte att sparas."
+
+msgid "Resume"
+msgstr "Återuppta"
+
+msgid "Export Recording"
+msgstr "Exportera inspelning"
+
+msgid "_Export"
+msgstr "_Exportera"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Spela in"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Stoppa inspelning"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Spela / Pausa / Återuppta"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Ta bort"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Inspelning"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Spola bakåt"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Spola framåt"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Byt namn"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Exportera"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Ljud;Program;Inspelning;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Ljudinspelaren hanterar automatiskt sparande så du behöver inte oroa dig för att av misstag kasta bort den föregående inspelningen."
+
+msgid "Supported audio formats:"
+msgstr "Ljudformat som stöds:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Kopplar mediatyper till namn på förvalda ljudkodare."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Kopplar mediatyper till namn på förvalda ljudkodare. Om ingen koppling är inställd så används standardinställningarna för kodaren."
+
+msgid "Available channels"
+msgstr "Tillgängliga kanaler"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Kopplar tillgängliga kanaler. Om ingen koppling är inställd så kommer stereokanal att användas som standard."

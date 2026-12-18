@@ -1,0 +1,368 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Sound Recorder's data/ui/row.ui (Vocalis, main at 902c7ee):
+     AdwSqueezer, deprecated in libadwaita 1.4, is a stack the window's breakpoint
+     switches; GtkSpinner is AdwSpinner; upstream's own skip icons are Adwaita's
+     seek icons (the rulebook, R10.3). -->
+<interface domain="atomos-sound-recorder">
+  <template class="AtomosSoundRecorderRow" parent="GtkListBoxRow">
+    <property name="selectable">False</property>
+    <style>
+      <class name="recording-row"/>
+    </style>
+    <child>
+      <object class="GtkBox">
+        <property name="margin-top">12</property>
+        <property name="margin-bottom">12</property>
+        <property name="orientation">vertical</property>
+        <child>
+          <object class="GtkStack" id="main_stack">
+            <property name="margin-start">14</property>
+            <property name="margin-end">14</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">display</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="valign">center</property>
+                    <property name="hexpand">True</property>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <child>
+                          <object class="GtkLabel" id="name">
+                            <property name="ellipsize">end</property>
+                            <property name="single-line-mode">True</property>
+                            <property name="xalign">0</property>
+                            <style>
+                              <class name="heading"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="date">
+                            <property name="margin-top">4</property>
+                            <property name="xalign">0</property>
+                            <style>
+                              <class name="subtitle"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="duration">
+                        <property name="hexpand">True</property>
+                        <property name="halign">end</property>
+                        <property name="use-markup">True</property>
+                        <style>
+                          <class name="numeric"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">edit</property>
+                <property name="child">
+                  <object class="GtkEntry" id="entry">
+                    <accessibility>
+                      <property name="label" translatable="yes">Rename</property>
+                    </accessibility>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkRevealer" id="revealer">
+            <property name="transition-duration">250</property>
+            <property name="transition-type">slide-down</property>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <child>
+                  <object class="GtkStack" id="waveform_stack">
+                    <property name="transition-type">crossfade</property>
+                    <child>
+                      <object class="GtkStackPage">
+                        <property name="name">loading</property>
+                        <property name="child">
+                          <object class="AdwSpinner">
+                            <property name="margin-top">18</property>
+                            <property name="height-request">60</property>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkStackPage">
+                        <property name="name">wave</property>
+                        <property name="child">
+                          <object class="AtomosSoundRecorderWaveform" id="waveform">
+                            <property name="player">True</property>
+                            <property name="accessible-role">slider</property>
+                            <property name="margin-top">18</property>
+                            <property name="height-request">60</property>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox">
+                    <property name="margin-start">14</property>
+                    <property name="margin-end">14</property>
+                    <property name="margin-top">18</property>
+                    <child>
+                      <object class="GtkBox" id="delete_box">
+                        <child>
+                          <object class="GtkButton">
+                            <property name="valign">center</property>
+                            <property name="halign">center</property>
+                            <property name="receives-default">True</property>
+                            <property name="action-name">recording.delete</property>
+                            <property name="tooltip-text" translatable="yes">Delete</property>
+                            <property name="icon-name">user-trash-symbolic</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Delete</property>
+                            </accessibility>
+                            <style>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox" id="playback_controls">
+                        <property name="hexpand">True</property>
+                        <property name="halign">end</property>
+                        <property name="spacing">18</property>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="valign">center</property>
+                            <property name="halign">center</property>
+                            <property name="receives-default">True</property>
+                            <property name="action-name">recording.seek-backward</property>
+                            <property name="tooltip-text" translatable="yes">Seek 10s Backward</property>
+                            <property name="icon-name">media-seek-backward-symbolic</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Seek 10s Backward</property>
+                            </accessibility>
+                            <style>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkStack" id="playback_stack">
+                            <child>
+                              <object class="GtkStackPage">
+                                <property name="name">play</property>
+                                <property name="child">
+                                  <object class="GtkButton" id="play_button">
+                                    <property name="valign">center</property>
+                                    <property name="halign">center</property>
+                                    <property name="receives-default">True</property>
+                                    <property name="action-name">recording.play</property>
+                                    <property name="tooltip-text" translatable="yes">Play</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Play</property>
+                                    </accessibility>
+                                    <child>
+                                      <object class="GtkImage">
+                                        <property name="icon-name">media-playback-start-symbolic</property>
+                                        <property name="pixel-size">24</property>
+                                      </object>
+                                    </child>
+                                    <style>
+                                      <class name="circular"/>
+                                      <class name="large"/>
+                                    </style>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkStackPage">
+                                <property name="name">pause</property>
+                                <property name="child">
+                                  <object class="GtkButton" id="pause_button">
+                                    <property name="valign">center</property>
+                                    <property name="halign">center</property>
+                                    <property name="receives-default">True</property>
+                                    <property name="action-name">recording.pause</property>
+                                    <property name="tooltip-text" translatable="yes">Pause</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Pause</property>
+                                    </accessibility>
+                                    <child>
+                                      <object class="GtkImage">
+                                        <property name="icon-name">media-playback-pause-symbolic</property>
+                                        <property name="pixel-size">24</property>
+                                      </object>
+                                    </child>
+                                    <style>
+                                      <class name="circular"/>
+                                      <class name="large"/>
+                                    </style>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="valign">center</property>
+                            <property name="halign">center</property>
+                            <property name="receives-default">True</property>
+                            <property name="action-name">recording.seek-forward</property>
+                            <property name="tooltip-text" translatable="yes">Seek 10s Forward</property>
+                            <property name="icon-name">media-seek-forward-symbolic</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Seek 10s Forward</property>
+                            </accessibility>
+                            <style>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkStack" id="right_stack">
+                        <property name="hexpand">True</property>
+                        <property name="halign">end</property>
+                        <child>
+                          <object class="GtkStackPage">
+                            <property name="name">options</property>
+                            <property name="child">
+                              <object class="GtkStack" id="options_stack">
+                                <property name="hhomogeneous">True</property>
+                                <child>
+                                  <object class="GtkStackPage">
+                                    <property name="name">buttons</property>
+                                    <property name="child">
+                                      <object class="GtkBox">
+                                        <property name="spacing">8</property>
+                                        <child>
+                                          <object class="GtkButton">
+                                            <property name="valign">center</property>
+                                            <property name="halign">center</property>
+                                            <property name="receives-default">True</property>
+                                            <property name="action-name">recording.export</property>
+                                            <property name="tooltip-text" translatable="yes">Export</property>
+                                            <property name="icon-name">document-save-symbolic</property>
+                                            <accessibility>
+                                              <property name="label" translatable="yes">Export</property>
+                                            </accessibility>
+                                            <style>
+                                              <class name="circular"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkButton">
+                                            <property name="valign">center</property>
+                                            <property name="halign">center</property>
+                                            <property name="receives-default">True</property>
+                                            <property name="action-name">recording.rename</property>
+                                            <property name="tooltip-text" translatable="yes">Rename</property>
+                                            <property name="icon-name">document-edit-symbolic</property>
+                                            <accessibility>
+                                              <property name="label" translatable="yes">Rename</property>
+                                            </accessibility>
+                                            <style>
+                                              <class name="circular"/>
+                                            </style>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkStackPage">
+                                    <property name="name">menu</property>
+                                    <property name="child">
+                                      <object class="GtkMenuButton" id="options_button">
+                                        <property name="icon-name">view-more-symbolic</property>
+                                        <property name="receives-default">True</property>
+                                        <property name="menu-model">option_menu</property>
+                                        <property name="halign">end</property>
+                                        <property name="valign">center</property>
+                                        <property name="tooltip-text" translatable="yes">More Options</property>
+                                        <accessibility>
+                                          <property name="label" translatable="yes">More Options</property>
+                                        </accessibility>
+                                        <style>
+                                          <class name="circular"/>
+                                        </style>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkStackPage">
+                            <property name="name">save</property>
+                            <property name="child">
+                              <object class="GtkButton" id="save_button">
+                                <property name="valign">center</property>
+                                <property name="halign">end</property>
+                                <property name="receives-default">False</property>
+                                <property name="action-name">recording.save</property>
+                                <property name="tooltip-text" translatable="yes">Save</property>
+                                <property name="icon-name">emblem-ok-symbolic</property>
+                                <accessibility>
+                                  <property name="label" translatable="yes">Save</property>
+                                </accessibility>
+                                <style>
+                                  <class name="circular"/>
+                                  <class name="suggested-action"/>
+                                </style>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+  <menu id="option_menu">
+    <section>
+      <item>
+        <attribute name="action">recording.rename</attribute>
+        <attribute name="label" translatable="yes">Rename</attribute>
+      </item>
+      <item>
+        <attribute name="action">recording.export</attribute>
+        <attribute name="label" translatable="yes">Export</attribute>
+      </item>
+    </section>
+  </menu>
+  <object class="GtkSizeGroup">
+    <property name="mode">horizontal</property>
+    <widgets>
+      <widget name="right_stack"/>
+      <widget name="delete_box"/>
+    </widgets>
+  </object>
+</interface>

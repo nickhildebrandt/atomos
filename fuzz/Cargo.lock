@@ -234,6 +234,7 @@ dependencies = [
  "atomos-revision",
  "atomos-scan",
  "atomos-settings",
+ "atomos-sound-recorder-model",
  "atomos-template",
  "atomos-testd",
  "atomos-testkit",
@@ -413,6 +414,14 @@ dependencies = [
  "hex",
  "serde",
  "serde-saphyr",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-sound-recorder-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
  "thiserror",
 ]
 

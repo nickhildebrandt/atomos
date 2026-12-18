@@ -1,0 +1,285 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2024-08-05 20:26+0300\n"
+"Last-Translator: Jiri Grönroos\n"
+"Language-Team: suomi\n"
+"Language: fi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Resume Recording"
+msgstr "Jatka nauhoitusta"
+
+msgid "Pause Recording"
+msgstr "Keskeytä nauhoitus"
+
+msgid "Stop Recording"
+msgstr "Lopeta nauhoitus"
+
+msgid "Delete Recording"
+msgstr "Poista nauhoitus"
+
+msgid "Rename"
+msgstr "Nimeä uudelleen"
+
+msgid "Delete"
+msgstr "Poista"
+
+msgid "Seek 10s Backward"
+msgstr "Kelaa 10 s taakse"
+
+msgid "Play"
+msgstr "Toista"
+
+msgid "Pause"
+msgstr "Tauko"
+
+msgid "Seek 10s Forward"
+msgstr "Kelaa 10 s eteen"
+
+msgid "Export"
+msgstr "Vie"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Tallenna"
+
+msgid "Sound Recorder"
+msgstr "Ääninauhuri"
+
+msgid "Record"
+msgstr "Nauhoita"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Avaa valikko"
+
+msgid "Add Recordings"
+msgstr "Lisää nauhoitteita"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Napsauta <b>Nauhoita</b> tallentaaksesi ääntä"
+
+msgid "Preferred Format"
+msgstr "Ensisijainen muoto"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Äänikanava"
+
+msgid "Stereo"
+msgstr "Stereo"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Pikanäppäimet"
+
+msgid "About Sound Recorder"
+msgstr "Tietoja - Ääninauhuri"
+
+msgid "Yesterday"
+msgstr "Eilen"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d päivä sitten"
+msgstr[1] "%d päivää sitten"
+
+msgid "Last week"
+msgstr "Viime viikolla"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d viikko sitten"
+msgstr[1] "%d viikkoa sitten"
+
+msgid "Last month"
+msgstr "Viime kuussa"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d kuukausi sitten"
+msgstr[1] "%d kuukautta sitten"
+
+msgid "Last year"
+msgstr "Viime vuonna"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d vuosi sitten"
+msgstr[1] "%d vuotta sitten"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Nauhoitus %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Juhani Numminen, 2014\n"
+"Jiri Grönroos, 2013-2024"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Tallenna ääntä mikrofonilta ja toista tallenteita"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "\"%s\" poistettu"
+
+msgid "Undo"
+msgstr "Kumoa"
+
+msgid "Delete recording?"
+msgstr "Poistetaanko nauhoitus?"
+
+msgid "This recording will not be saved."
+msgstr "Tätä nauhoitusta ei tallenneta."
+
+msgid "Resume"
+msgstr "Jatka"
+
+msgid "Export Recording"
+msgstr "Vie nauhoitus"
+
+msgid "_Export"
+msgstr "_Vie"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Nauhoita"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Lopeta nauhoitus"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Toista / keskeytä / jatka"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Poista"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Nauhoitus"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Kelaa taakse"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Kelaa eteen"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Nimeä uudelleen"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Vie"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Audio;Application;Record;ääni;sovellus;nauhuri;nauhoitin;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Ääninauhuri käsittelee tallennuksen automaattisesti, joten et vahingossakaan hävitä aiempaa nauhoitustasi."
+
+msgid "Supported audio formats:"
+msgstr "Tuetut äänimuodot:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Liittää mediatyypit äänikoodausesiasetusten nimiin."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Liittää mediatyypit äänikoodausesiasetusten nimiin. Jos liitosta ei ole tehty, käytetään oletuskoodausasetuksia."
+
+msgid "Available channels"
+msgstr "Käytettävissä olevat kanavat"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Kartoittaa saatavilla olevat kanavat. Jos kartoitusta ei ole asetettu, stereokanavaa käytetään oletusarvoisesti."

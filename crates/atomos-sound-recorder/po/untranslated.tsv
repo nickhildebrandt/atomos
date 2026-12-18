@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The messages new in the port, which neither GNOME Sound Recorder 43.beta's template nor its main branch's has: context, identifier, why.
+# The rows follow the template's order; the list only shrinks (the rulebook, R9.5).
+	More Options	new in the port: the accessible name and tooltip of a narrow row's options menu, which upstream's button lacked
+	The name cannot be empty	new in the port: a name refused with its reason, where upstream only turned the entry red
+	The name cannot contain “%s”	new in the port: a name refused with its reason, where upstream only turned the entry red
+	The name cannot be “.” or “..”	new in the port: a name refused with its reason, where upstream only turned the entry red
+	The name is too long	new in the port: a name refused with its reason, where upstream only turned the entry red
+	Keyboard Shortcuts	the kit's shortcuts dialog's title; upstream's help overlay had none of its own
+	The recording failed	new in the port: a failure said, where upstream said nothing
+	The recording could not be exported	new in the port: a failure said, where upstream said nothing
+	The recording could not be deleted	new in the port: a failure said, where upstream said nothing
+	A recording with that name already exists	new in the port: a rename refused with its reason, where upstream logged it
+	The recording could not be renamed	new in the port: a failure said, where upstream logged it
+	A recording is in progress	new in the port: why suspend is held off while a recording runs
+	Playback position	new in the port: the waveform's accessible name, which upstream's waveform lacked
+	The recording could not be played	new in the port: a failure said, where upstream said nothing
+	Print version information and exit	upstream's --version option, which upstream did not mark for translation
+	Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos.	the metainfo's first paragraph: main's text under the generic name, without 43.beta's claim of editing
+	Ogg Vorbis, Opus, FLAC and MP3	the metainfo's formats: the four the recorder records, where both upstream texts named MOV

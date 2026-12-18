@@ -1,0 +1,287 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2024-08-17 10:14+0800\n"
+"Last-Translator: lumingzh\n"
+"Language-Team: Chinese (China)\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Resume Recording"
+msgstr "继续录音"
+
+msgid "Pause Recording"
+msgstr "暂停录音"
+
+msgid "Stop Recording"
+msgstr "停止录音"
+
+msgid "Delete Recording"
+msgstr "删除录音"
+
+msgid "Rename"
+msgstr "重命名"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "Seek 10s Backward"
+msgstr "后退 10 秒"
+
+msgid "Play"
+msgstr "播放"
+
+msgid "Pause"
+msgstr "暂停"
+
+msgid "Seek 10s Forward"
+msgstr "前进 10 秒"
+
+msgid "Export"
+msgstr "导出"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Sound Recorder"
+msgstr "录音机"
+
+msgid "Record"
+msgstr "录音"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "打开菜单"
+
+msgid "Add Recordings"
+msgstr "添加录音"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "使用 <b>录音</b> 按钮创建录音"
+
+msgid "Preferred Format"
+msgstr "首选格式"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "音频通道"
+
+msgid "Stereo"
+msgstr "立体声"
+
+msgid "Mono"
+msgstr "单声道"
+
+msgid "_Keyboard Shortcuts"
+msgstr "键盘快捷键(_K)"
+
+msgid "About Sound Recorder"
+msgstr "关于录音机"
+
+msgid "Yesterday"
+msgstr "昨天"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d 天前"
+
+msgid "Last week"
+msgstr "上周"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d 周前"
+
+msgid "Last month"
+msgstr "上个月"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d 个月前"
+
+msgid "Last year"
+msgstr "去年"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d 年前"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "录音 %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"tuhaihe, 2013.\n"
+"YunQiang Su, 2014.\n"
+"Sphinx Jiang, 2014.\n"
+"liushuyu, 2015.\n"
+"Jeff Bai, 2016.\n"
+"Merrick Zhang, 2020.\n"
+"Weiyi Xu, 2020.\n"
+"lumingzh, 2024."
+
+msgid "Record sound via the microphone and play it back"
+msgstr "通过麦克风录制声音并播放"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "\"%s\"已删除"
+
+msgid "Undo"
+msgstr "撤消"
+
+msgid "Delete recording?"
+msgstr "删除录音？"
+
+msgid "This recording will not be saved."
+msgstr "该录音不会被保存。"
+
+msgid "Resume"
+msgstr "继续"
+
+msgid "Export Recording"
+msgstr "导出录音"
+
+msgid "_Export"
+msgstr "导出(_E)"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "常规"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "录音"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "停止录音"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "播放 / 暂停 / 继续"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "删除"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "键盘快捷键"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "录音"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "后退"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "前进"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "重命名"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "导出"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Audio;Application;Record;音频;应用程序;录音;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "录音机会自动进行保存，所以您不用担心不小心丢失以前的录音。"
+
+msgid "Supported audio formats:"
+msgstr "支持的音频格式："
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "将媒体类型对应到音频编码器预设名称。"
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "将媒体类型对应到音频编码器的预设名称。如果某个媒体类型无对应，则将使用默认的编码器设置。"
+
+msgid "Available channels"
+msgstr "可用声道"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "映射可用声道。如果未设置任何映射，将默认使用立体声声道。"

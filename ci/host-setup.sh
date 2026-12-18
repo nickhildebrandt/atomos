@@ -60,6 +60,14 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     chromium swtpm swtpm-tools tpm2-tools systemd-boot-efi socat \
     cargo-mutants dpkg-dev mmdebstrap mandoc groff graphviz xz-utils acl
 
+# The Sound Recorder (decision 0111): GStreamer to build against, and the
+# plugins its tests record, encode, decode and play with -- the base and
+# good sets (Vorbis, Opus, FLAC, MP3, level, encodebin, playbin3) and the
+# PulseAudio protocol's source, which records on the image as on the host.
+env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+    gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
+
 # cargo-deb, which makes the release's Debian package, is not one of
 # Debian's: the version ci/release-package.sh is held to, from crates.io with
 # its own lock, into the user's cargo (decision 0069). Compiled in the

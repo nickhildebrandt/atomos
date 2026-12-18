@@ -1,0 +1,285 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2026-02-05 11:35+0100\n"
+"Last-Translator: Quentin PAGÈS\n"
+"Language-Team: Tot En Òc\n"
+"Language: oc\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Resume Recording"
+msgstr "Reprendre l'enregistrament"
+
+msgid "Pause Recording"
+msgstr "Metre en pausa l'enregistrament"
+
+msgid "Stop Recording"
+msgstr "Arrestar l'enregistrament"
+
+msgid "Delete Recording"
+msgstr "Suprimir l'enregistrament"
+
+msgid "Rename"
+msgstr "Renomenar"
+
+msgid "Delete"
+msgstr "Suprimir"
+
+msgid "Seek 10s Backward"
+msgstr "Anar 10s enrèire"
+
+msgid "Play"
+msgstr "Legir"
+
+msgid "Pause"
+msgstr "Pausa"
+
+msgid "Seek 10s Forward"
+msgstr "Anar 10s en avant"
+
+msgid "Export"
+msgstr "Exportar"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Enregistrar"
+
+msgid "Sound Recorder"
+msgstr "Enregistrador de son"
+
+msgid "Record"
+msgstr "Enregistrar"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Dobrir lo menú"
+
+msgid "Add Recordings"
+msgstr "Apondre d'enregistraments"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Utilizatz lo boton <b>Enregistrar</b> per far d'enregistraments"
+
+msgid "Preferred Format"
+msgstr "Format preferit"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Canals àudio"
+
+msgid "Stereo"
+msgstr "Esterèo"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Acorchis de _clavièr"
+
+msgid "About Sound Recorder"
+msgstr "A prepaus de l'Enregistrador de son"
+
+msgid "Yesterday"
+msgstr "Ièr"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "I a %d jorn"
+msgstr[1] "I a %d jorns"
+
+msgid "Last week"
+msgstr "La setmana passada"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "I a %d setmana"
+msgstr[1] "I a %d setmanas"
+
+msgid "Last month"
+msgstr "Lo mes passat"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "I a %d mes"
+msgstr[1] "I a %d meses"
+
+msgid "Last year"
+msgstr "L'an passat"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "I a %d an"
+msgstr[1] "I a %d ans"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Enregistrament %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Cédric Valmary (totenoc.eu).\n"
+"Quentin PAGÈS"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Enregistrar lo son amb un microfòn e lo restituir"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "« %s » suprimit"
+
+msgid "Undo"
+msgstr "Anullar"
+
+msgid "Delete recording?"
+msgstr "Suprimir l'enregistrament ?"
+
+msgid "This recording will not be saved."
+msgstr "Aqueste enregistrament serà pas enregistrat."
+
+msgid "Resume"
+msgstr "Reprendre"
+
+msgid "Export Recording"
+msgstr "Exportar l'enregistrament"
+
+msgid "_Export"
+msgstr "_Exportar"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Enregistrar"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Arrestar l'enregistrament"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Lectura / Pausa / Reprendre"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Suprimir"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Acorchis clavièr"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Enregistrament"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Recular"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Avançar"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Renomenar"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Exportar"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Audio;àudio;aplicacion;enregistrar;son;dictafon;enregistrador;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "L'Enregistrador de son gerís automaticament lo processus d'enregistrament sus disc, aquò evita de se dever tracassar d'una pèrda accidentala d'un enregistrament sonòr precedent."
+
+msgid "Supported audio formats:"
+msgstr "Formats àudio preses en cargar :"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Fa correspondre los tipes de mèdia e los noms predefinits de l'encodador àudio."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Fa correspondre los tipes de mèdia e los noms predefinits de l'encodador àudio. Se i a pas de correspondéncia per un tipe de mèdia, los paramètres de l'encodador per defaut son utilizats."
+
+msgid "Available channels"
+msgstr "Canals disponibles"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Junta amb los canals disponibles. Se cap de correspondéncia es pas definida, lo canal esterèo serà utilizat per defaut."

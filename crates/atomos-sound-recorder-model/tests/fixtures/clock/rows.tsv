@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# formatTime (src/utils.ts:24-34) as the port writes it: nanoseconds, the
+# markup, the upstream line the row holds, and where the port differs, why.
+# U+2236 RATIO is written \u2236.
+0	00 \u2236 00 \u2236 00 . <small>0</small>	utils.ts:25
+99999999	00 \u2236 00 \u2236 00 . <small>0</small>	utils.ts:27
+100000000	00 \u2236 00 \u2236 00 . <small>1</small>	utils.ts:27
+523000000	00 \u2236 00 \u2236 00 . <small>5</small>	utils.ts:27	upstream writes 5.23: the milliseconds over 100, not a digit of tenths
+1000000000	00 \u2236 00 \u2236 01 . <small>0</small>	utils.ts:28
+59999999999	00 \u2236 00 \u2236 59 . <small>9</small>	utils.ts:28	upstream writes 9.99
+60000000000	00 \u2236 01 \u2236 00 . <small>0</small>	utils.ts:29
+3599900000000	00 \u2236 59 \u2236 59 . <small>9</small>	utils.ts:29
+3600000000000	01 \u2236 00 \u2236 00 . <small>0</small>	utils.ts:30
+86399000000000	23 \u2236 59 \u2236 59 . <small>0</small>	utils.ts:30
+86400000000000	24 \u2236 00 \u2236 00 . <small>0</small>	utils.ts:30	upstream wraps the hours to 00 after a day
+360000000000000	100 \u2236 00 \u2236 00 . <small>0</small>	utils.ts:30	upstream wraps the hours
+18446744073709551615	5124095 \u2236 34 \u2236 33 . <small>7</small>	utils.ts:25	the longest GStreamer time; upstream loses precision above 2^53

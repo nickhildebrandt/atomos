@@ -1,0 +1,289 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2025-02-24 22:43+0200\n"
+"Last-Translator: Aurimas Černius\n"
+"Language-Team: Lietuvių\n"
+"Language: lt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Resume Recording"
+msgstr "Tęsti įrašymą"
+
+msgid "Pause Recording"
+msgstr "Pristabdyti įrašymą"
+
+msgid "Stop Recording"
+msgstr "Sustabdyti įrašymą"
+
+msgid "Delete Recording"
+msgstr "Ištrinti įrašą"
+
+msgid "Rename"
+msgstr "Pervadinti"
+
+msgid "Delete"
+msgstr "Ištrinti"
+
+msgid "Seek 10s Backward"
+msgstr "Grįžti 10s atgal"
+
+msgid "Play"
+msgstr "Groti"
+
+msgid "Pause"
+msgstr "Pristabdyti"
+
+msgid "Seek 10s Forward"
+msgstr "Eiti 10s pirmyn"
+
+msgid "Export"
+msgstr "Eksportuoti"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Įrašyti"
+
+msgid "Sound Recorder"
+msgstr "Garso įrašymas"
+
+msgid "Record"
+msgstr "Įrašyti"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Atverti meniu"
+
+msgid "Add Recordings"
+msgstr "Pridėti įrašus"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Naudokite mygtuką <b>Įrašyti</b> garso įrašams padaryti"
+
+msgid "Preferred Format"
+msgstr "Pageidaujamas formatas"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Audio kanalas"
+
+msgid "Stereo"
+msgstr "Stereo"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatūros trumpiniai"
+
+msgid "About Sound Recorder"
+msgstr "Apie garso įrašymą"
+
+msgid "Yesterday"
+msgstr "Vakar"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "Prieš %d dieną"
+msgstr[1] "Prieš %d dienas"
+msgstr[2] "Prieš %d dienų"
+
+msgid "Last week"
+msgstr "Praeitą savaitę"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "Prieš %d savaitę"
+msgstr[1] "Prieš %d savaites"
+msgstr[2] "Prieš %d savaičių"
+
+msgid "Last month"
+msgstr "Praeitą mėnesį"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "Prieš %d mėnesį"
+msgstr[1] "Prieš %d mėnesius"
+msgstr[2] "Prieš %d mėnesių"
+
+msgid "Last year"
+msgstr "Praeitais metais"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "Prieš %d metus"
+msgstr[1] "Prieš %d metus"
+msgstr[2] "Prieš %d metų"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Įrašas %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Išvertė:\n"
+"Aurimas Černius"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Įrašykite garsą mikrofonu ir jį grokite"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "„%s“ ištrintas"
+
+msgid "Undo"
+msgstr "Atšaukti"
+
+msgid "Delete recording?"
+msgstr "Ištrinti įrašą?"
+
+msgid "This recording will not be saved."
+msgstr "Šis įrašas nebus įrašytas."
+
+msgid "Resume"
+msgstr "Tęsti"
+
+msgid "Export Recording"
+msgstr "Eksportuoti įrašą"
+
+msgid "_Export"
+msgstr "_Eksportuoti"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Įrašyti"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Sustabdyti įrašymą"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Groti / pristabdyti / tęsti"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Ištrinti"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Įrašas"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Grįžti atgal"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Eiti pirmyn"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Pervadinti"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Eksportuoti"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Garsas;Programa;Įrašyti;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Garso įrašymas automatiškai apdoroja įrašymo procesą, tad nereikia rūpintis, kad netyčia neišmestumėt ankstesnio įrašo."
+
+msgid "Supported audio formats:"
+msgstr "Palaikomi garso formatai:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Susieja daugialypės terpės tipus su garso koduotojų vardais."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Susieja daugialypės terpės tipus su garso koduotojų vardais. Jei nėra atitinkančio daugialypės terpės tipo, bus naudojamas numatytasis koduotojas."
+
+msgid "Available channels"
+msgstr "Prieinami kanalai"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Susieja prieinamus kanalus. Jei nėra nustatyto susiejimo, numatytai bus naudojamas stereo kanalas."

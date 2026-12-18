@@ -1,0 +1,278 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2024-09-10 15:27+0700\n"
+"Language-Team: Thai\n"
+"Language: th\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Resume Recording"
+msgstr "บันทึกต่อ"
+
+msgid "Pause Recording"
+msgstr "พักการบันทึก"
+
+msgid "Stop Recording"
+msgstr "หยุดบันทึก"
+
+msgid "Delete Recording"
+msgstr "ลบเสียงบันทึก"
+
+msgid "Rename"
+msgstr "เปลี่ยนชื่อ"
+
+msgid "Delete"
+msgstr "ลบ"
+
+msgid "Seek 10s Backward"
+msgstr "กรอย้อนกลับ 10 วินาที"
+
+msgid "Play"
+msgstr "เล่น"
+
+msgid "Pause"
+msgstr "พัก"
+
+msgid "Seek 10s Forward"
+msgstr "กรอไปข้างหน้า 10 วินาที"
+
+msgid "Export"
+msgstr "ส่งออก"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "บันทึก"
+
+msgid "Sound Recorder"
+msgstr ""
+
+msgid "Record"
+msgstr "บันทึก"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr ""
+
+msgid "Add Recordings"
+msgstr "เพิ่มเสียงบันทึก"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "กดปุ่ม <b>บันทึก</b> เพื่อเริ่มบันทึกเสียง"
+
+msgid "Preferred Format"
+msgstr "รูปแบบที่ต้องการ"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "ช่องเสียง"
+
+msgid "Stereo"
+msgstr "สเตอริโอ"
+
+msgid "Mono"
+msgstr "โมโน"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ปุ่_มลัดแป้นพิมพ์"
+
+msgid "About Sound Recorder"
+msgstr ""
+
+msgid "Yesterday"
+msgstr "เมื่อวาน"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d วันที่แล้ว"
+
+msgid "Last week"
+msgstr "สัปดาห์ที่แล้ว"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d สัปดาห์ที่แล้ว"
+
+msgid "Last month"
+msgstr "เดือนที่แล้ว"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d เดือนที่แล้ว"
+
+msgid "Last year"
+msgstr "ปีที่แล้ว"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d ปีที่แล้ว"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "เสียงบันทึก %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Aefgh39622"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "บันทึกเสียงผ่านไมโครโฟนและเล่นเสียง"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr ""
+
+msgid "Undo"
+msgstr "เรียกคืน"
+
+msgid "Delete recording?"
+msgstr ""
+
+msgid "This recording will not be saved."
+msgstr "เสียงบันทึกนี้จะไม่ถูกบันทึกไว้"
+
+msgid "Resume"
+msgstr ""
+
+msgid "Export Recording"
+msgstr "ส่งออกเสียงบันทึก"
+
+msgid "_Export"
+msgstr "_ส่งออก"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "บันทึก"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "หยุดบันทึก"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "เล่น / พัก / ต่อ"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "ลบ"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "เสียงบันทึก"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "กรอย้อนกลับ"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "กรอไปข้างหน้า"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "เปลี่ยนชื่อ"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "ส่งออก"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr ""
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr ""
+
+msgid "Supported audio formats:"
+msgstr "รูปแบบเสียงที่รองรับ:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "แมปประเภทสื่อเข้ากับชื่อค่าที่ตั้งไว้ของตัวเข้ารหัสเสียง"
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "แมปประเภทสื่อเข้ากับชื่อค่าที่ตั้งไว้ของตัวเข้ารหัสเสียง หากไม่มีการกำหนดการแมปไว้ การตั้งค่าตัวเข้ารหัสปริยายจะถูกใช้แทน"
+
+msgid "Available channels"
+msgstr "ช่องที่พร้อมใช้งาน"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "แมปช่องที่พร้อมใช้งาน หากไม่มีการกำหนดการแมปไว้ ช่องสเตอริโอจะถูกใช้ตามค่าปริยาย"

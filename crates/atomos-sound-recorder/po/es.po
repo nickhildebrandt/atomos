@@ -1,0 +1,283 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2020-09-09 20:32+0200\n"
+"Last-Translator: Rodrigo Lledó\n"
+"Language-Team: Español\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Resume Recording"
+msgstr "Reanudar la grabación"
+
+msgid "Pause Recording"
+msgstr "Pausar la grabación"
+
+msgid "Stop Recording"
+msgstr "Detener la grabación"
+
+msgid "Delete Recording"
+msgstr "Eliminar la grabación"
+
+msgid "Rename"
+msgstr "Renombrar"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "Seek 10s Backward"
+msgstr "Retroceder 10s"
+
+msgid "Play"
+msgstr "Reproducir"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "Seek 10s Forward"
+msgstr "Avanzar 10s"
+
+msgid "Export"
+msgstr "Exportar"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Guardar"
+
+msgid "Sound Recorder"
+msgstr "Grabadora de sonidos"
+
+msgid "Record"
+msgstr "Grabar"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Abrir menú"
+
+msgid "Add Recordings"
+msgstr "Añadir grabaciones"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Use el botón <b>Grabar</b> para realizar grabaciones de sonido"
+
+msgid "Preferred Format"
+msgstr "Formato preferido"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Canal de sonido"
+
+msgid "Stereo"
+msgstr "Estéreo"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Atajos de teclado"
+
+msgid "About Sound Recorder"
+msgstr "Acerca de la grabadora de sonidos"
+
+msgid "Yesterday"
+msgstr "Ayer"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "Hace %d día"
+msgstr[1] "Hace %d días"
+
+msgid "Last week"
+msgstr "Última semana"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "Hace %d semana"
+msgstr[1] "Hace %d semanas"
+
+msgid "Last month"
+msgstr "Último mes"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "Hace %d mes"
+msgstr[1] "Hace %d meses"
+
+msgid "Last year"
+msgstr "Último año"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "hace %d año"
+msgstr[1] "hace %d años"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Grabando %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Daniel Mustieles, 2013 - 2015"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Grabar sonido con el micrófono y reproducirlo"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "«%s» eliminado"
+
+msgid "Undo"
+msgstr "Deshacer"
+
+msgid "Delete recording?"
+msgstr "¿Eliminar la grabación?"
+
+msgid "This recording will not be saved."
+msgstr "Esta grabación no se guardará."
+
+msgid "Resume"
+msgstr "Reanudar"
+
+msgid "Export Recording"
+msgstr "Exportar grabación"
+
+msgid "_Export"
+msgstr "_Exportar"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Grabar"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Detener la grabación"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Reproducir / Pausar / Reanudar"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Eliminar"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Atajos de teclado"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Grabando"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Retroceder"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Avanzar"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Renombrar"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Exportar"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "sonido;aplicación;grabar;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "La Grabadora de sonidos gestiona automáticamente el proceso de guardado, por lo que no tiene que preocuparse de que la grabación se pierda accidentalmente."
+
+msgid "Supported audio formats:"
+msgstr "Formatos de sonido soportados:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Mapea los tipos de medios a nombres de codificadores de sonido preestablecidos."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Mapea los tipos de medios a nombres de codificadores de sonido preestablecidos. Si no existe el mapeo para un tipo de medio, se usará la configuración del codificador predeterminado."
+
+msgid "Available channels"
+msgstr "Canales disponibles"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Canales de mapas disponibles. Si no hay ningún mapeo configurado, se usará en canal estéreo de manera predeterminada."

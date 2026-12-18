@@ -1,0 +1,351 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A row's commands: play, pause and seek, the waveform by keyboard and by
+//! drag, rename and its refusals, export, and delete with its undo.
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::Test;
+use atomos_sound_recorder::row::Row;
+use atomos_sound_recorder::waveform::Waveform;
+use atomos_sound_recorder::window::Window;
+
+use super::{
+    DAY, act, chmod, made, names, part, places, row, said, scratch, settled, three, toasted, until,
+    window,
+};
+
+/// The tests of this module.
+pub(crate) fn rows_tests() -> Vec<Test> {
+    vec![
+        Test::new("a_row_plays_pauses_and_seeks", played),
+        Test::new("a_played_recording_ends_and_stops", played_to_the_end),
+        Test::new("the_waveform_seeks_by_keyboard_and_drag", waveform_moved),
+        Test::new("a_name_that_cannot_be_a_file_s_is_refused", refused),
+        Test::new("a_rename_is_left_by_escape", escaped),
+        Test::new("a_deletion_is_undone_by_its_toast", undone),
+        Test::new(
+            "deletions_undone_in_any_order_go_back_in_their_places",
+            undone_in_turn,
+        ),
+        Test::new(
+            "a_cache_that_cannot_move_stays_and_the_rename_goes_on",
+            renamed_uncached,
+        ),
+        Test::new("a_deletion_is_carried_out_when_its_toast_goes", deleted),
+        Test::new(
+            "the_deletions_pending_are_carried_out_as_the_window_closes",
+            closed_with_deletions,
+        ),
+        Test::new("a_recording_is_exported", exported),
+    ]
+}
+
+/// Two deletions undone in the order they were made, not the reverse, put
+/// each recording back in its place by time, not at the index it left.
+fn undone_in_turn() {
+    let root = scratch("undone-in-turn-");
+    let places = places(root.path());
+    three(&places);
+    let window = window(&places);
+    act(&row(&window, "Interview"), "recording.delete", None);
+    act(&row(&window, "Recording 1"), "recording.delete", None);
+    assert_eq!(names(&window), ["Lecture"]);
+    act(&window, "win.undo", Some(&0_u64.to_variant()));
+    act(&window, "win.undo", Some(&1_u64.to_variant()));
+    assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
+    window.destroy();
+}
+
+/// A cache that cannot move to the new name stays where it is, and is
+/// decoded again later; the recording is renamed all the same.
+fn renamed_uncached() {
+    let (root, window, row) = opened("Lecture");
+    let places = places(root.path());
+    until("the cache is written", || {
+        places.cache_of("Lecture").exists()
+    });
+    chmod(places.cache(), 0o555);
+    typed(&row, "Talk");
+    until("the rename ends", || !row.editing());
+    chmod(places.cache(), 0o755);
+    assert!(places.recordings().join("Talk").exists());
+    assert!(places.cache_of("Lecture").exists(), "the cache stays");
+    assert!(!places.cache_of("Talk").exists());
+    window.destroy();
+}
+
+/// The window with the three recordings, the row named `name` open and its
+/// waveform read.
+fn opened(name: &str) -> (tempfile::TempDir, Window, Row) {
+    let root = scratch("rows-");
+    let places = places(root.path());
+    three(&places);
+    let window = window(&places);
+    let row = row(&window, name);
+    row.activate();
+    until("the waveform is read", || {
+        !row.recording().peaks().is_empty()
+    });
+    (root, window, row)
+}
+
+/// The recording's position the player reports.
+fn position(row: &Row) -> u64 {
+    row.player().position_of(&row.recording())
+}
+
+/// Space plays and pauses; the seek keys move ten seconds, clamped to the
+/// recording; a paused recording keeps its place.
+fn played() {
+    let (_root, window, row) = opened("Lecture");
+    act(&row, "recording.play", None);
+    until("it plays", || row.playing());
+    act(&row, "recording.pause", None);
+    until("it pauses", || !row.playing());
+    act(&row, "recording.seek-forward", None);
+    until("it is at its end", || {
+        position(&row) == row.recording().duration()
+    });
+    act(&row, "recording.seek-backward", None);
+    until("it is at its start", || position(&row) == 0);
+    // Another row's play takes the player over.
+    let other = super::row(&window, "Interview");
+    act(&other, "recording.play", None);
+    until("the other plays", || other.playing());
+    assert!(!row.playing());
+    act(&other, "recording.pause", None);
+    window.destroy();
+}
+
+/// A recording played to its end stops, and is at its start again.
+fn played_to_the_end() {
+    let (_root, window, row) = opened("Recording 1");
+    act(&row, "recording.play", None);
+    until("it plays", || row.playing());
+    until("it ends", || !row.playing());
+    assert_eq!(position(&row), 0);
+    window.destroy();
+}
+
+/// Emits a key press on each key controller of `widget`, as GTK does.
+fn key_pressed(widget: &impl IsA<gtk::Widget>, key: gtk::gdk::Key) -> bool {
+    let controllers = widget.as_ref().observe_controllers();
+    let mut handled = false;
+    for position in 0..controllers.n_items() {
+        let controller = controllers
+            .item(position)
+            .and_downcast::<gtk::EventControllerKey>();
+        if let Some(controller) = controller.filter(|_| !handled) {
+            handled = controller.emit_by_name::<bool>(
+                "key-pressed",
+                &[&key, &0_u32, &gtk::gdk::ModifierType::empty()],
+            );
+        }
+    }
+    settled();
+    handled
+}
+
+/// The waveform's keys: Right and Left by five seconds, End and Home to the
+/// ends, any other passed on; its value said to a screen reader; a drag
+/// pauses and seeks where it ends.
+fn waveform_moved() {
+    let (_root, window, row) = opened("Lecture");
+    let waveform = part::<Waveform>(&row, "waveform");
+    let duration = row.recording().duration();
+    assert!(key_pressed(&waveform, gtk::gdk::Key::End));
+    until("it is at its end", || position(&row) == duration);
+    assert!(key_pressed(&waveform, gtk::gdk::Key::Home));
+    until("it is at its start", || position(&row) == 0);
+    assert!(key_pressed(&waveform, gtk::gdk::Key::Right));
+    until("it moved on", || position(&row) > 0);
+    assert!(key_pressed(&waveform, gtk::gdk::Key::Left));
+    until("it moved back", || position(&row) == 0);
+    assert!(!key_pressed(&waveform, gtk::gdk::Key::a));
+    let tree = atomos_desktop_testkit::accessibility::tree(&waveform);
+    assert!(
+        tree.starts_with("Slider AtomosSoundRecorderWaveform [named]"),
+        "{tree}"
+    );
+    act(&row, "recording.play", None);
+    until("it plays", || row.playing());
+    let drag = waveform
+        .observe_controllers()
+        .into_iter()
+        .filter_map(Result::ok)
+        .find_map(|controller| controller.downcast::<gtk::GestureDrag>().ok())
+        .unwrap_or_else(|| panic!("no drag"));
+    drag.emit_by_name::<()>("drag-begin", &[&10.0_f64, &10.0_f64]);
+    settled();
+    until("the press pauses", || !row.playing());
+    drag.emit_by_name::<()>("drag-update", &[&-1000.0_f64, &0.0_f64]);
+    drag.emit_by_name::<()>("drag-end", &[&-1000.0_f64, &0.0_f64]);
+    settled();
+    assert!(waveform.position() > 0.99, "{}", waveform.position());
+    until("it is sought to the end", || position(&row) == duration);
+    window.destroy();
+}
+
+/// The entry of a row in its edit mode, its name being typed.
+fn typed(row: &Row, name: &str) -> gtk::Entry {
+    act(row, "recording.rename", None);
+    assert!(row.editing());
+    let entry = part::<gtk::Entry>(row, "entry");
+    entry.set_text(name);
+    entry.emit_activate();
+    settled();
+    entry
+}
+
+/// An empty name, one with a slash, a dot name, one too long and one taken
+/// are refused with their reason; the same name leaves the edit mode.
+fn refused() {
+    let (_root, window, row) = opened("Lecture");
+    for (name, reason) in [
+        ("", "The name cannot be empty"),
+        ("a/b", "The name cannot contain \u{201c}/\u{201d}"),
+        (
+            "..",
+            "The name cannot be \u{201c}.\u{201d} or \u{201c}..\u{201d}",
+        ),
+        (&"x".repeat(300), "The name is too long"),
+    ] {
+        let entry = typed(&row, name);
+        assert!(row.editing(), "{name:?}");
+        assert!(entry.has_css_class("error"));
+        assert_eq!(entry.tooltip_text().as_deref(), Some(reason), "{name:?}");
+    }
+    let entry = typed(&row, "Interview");
+    until("the taken name is refused", || {
+        entry
+            .tooltip_text()
+            .is_some_and(|said| said.contains("already exists"))
+    });
+    assert!(row.editing());
+    assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
+    typed(&row, "Lecture");
+    assert!(!row.editing(), "its own name leaves the edit mode");
+    assert!(!entry.has_css_class("error"));
+    window.destroy();
+}
+
+/// Escape leaves the edit mode without renaming.
+fn escaped() {
+    let (_root, window, row) = opened("Lecture");
+    act(&row, "recording.rename", None);
+    let entry = part::<gtk::Entry>(&row, "entry");
+    entry.set_text("Other");
+    let keys = entry
+        .observe_controllers()
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter_map(|controller| controller.downcast::<gtk::EventControllerKey>().ok())
+        .collect::<Vec<_>>();
+    let pressed = |key: gtk::gdk::Key| {
+        keys.iter().any(|controller| {
+            controller.emit_by_name::<bool>(
+                "key-pressed",
+                &[&key, &0_u32, &gtk::gdk::ModifierType::empty()],
+            )
+        })
+    };
+    assert!(!pressed(gtk::gdk::Key::b), "a letter is typed");
+    assert!(pressed(gtk::gdk::Key::Escape));
+    settled();
+    assert!(!row.editing());
+    assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
+    window.destroy();
+}
+
+/// The toast of a deletion names it, and its Undo puts the recording back
+/// where it was, its file untouched.
+fn undone() {
+    let (root, window, row) = opened("Lecture");
+    act(&row, "recording.play", None);
+    act(&row, "recording.delete", None);
+    assert_eq!(names(&window), ["Interview", "Recording 1"]);
+    assert!(window.player().recording().is_none(), "its playback stops");
+    toasted(&window, "\"Lecture\" deleted");
+    act(&window, "win.undo", Some(&0_u64.to_variant()));
+    assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
+    assert!(places(root.path()).recordings().join("Lecture").exists());
+    // An undo of a deletion that is not pending changes nothing.
+    act(&window, "win.undo", Some(&7_u64.to_variant()));
+    assert_eq!(names(&window).len(), 3);
+    window.destroy();
+}
+
+/// A deletion's toast dismissed deletes the file and its cache.
+fn deleted() {
+    let (root, window, row) = opened("Lecture");
+    let places = places(root.path());
+    until("the cache is written", || {
+        places.cache_of("Lecture").exists()
+    });
+    act(&row, "recording.delete", None);
+    let toasts = window.toasts();
+    toasted(&window, "deleted");
+    // The overlay dismisses its toasts as it goes.
+    window.set_content(None::<&gtk::Widget>);
+    drop(toasts);
+    until("the file is deleted", || {
+        !places.recordings().join("Lecture").exists()
+    });
+    until("its cache is deleted", || {
+        !places.cache_of("Lecture").exists()
+    });
+    window.destroy();
+}
+
+/// Deletions still pending when the window closes are carried out.
+fn closed_with_deletions() {
+    let root = scratch("closed-");
+    let places = places(root.path());
+    made(&places, "One", 5, DAY);
+    made(&places, "Two", 5, DAY * 2);
+    let window = window(&places);
+    for name in ["One", "Two"] {
+        act(&row(&window, name), "recording.delete", None);
+    }
+    window.close();
+    until("the files are deleted", || {
+        std::fs::read_dir(places.recordings()).map_or(0, Iterator::count) == 0
+    });
+}
+
+/// Export copies the recording over what the person chose, with the
+/// extension of its format; a dismissed dialog copies nothing; a copy that
+/// fails is said.
+fn exported() {
+    let (_root, window, row) = opened("Lecture");
+    act(&row, "recording.export", None);
+    // The file dialog, GTK's own without a portal: dismissed, it exports
+    // nothing.
+    let dialog = gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|toplevel| toplevel.downcast::<gtk::Window>().ok())
+        .find(|toplevel| toplevel.transient_for().as_ref() == Some(window.upcast_ref()))
+        .unwrap_or_else(|| panic!("no file dialog"));
+    assert_eq!(dialog.title().as_deref(), Some("Export Recording"));
+    dialog.close();
+    settled();
+    let destination = scratch("exported-");
+    let chosen = destination.path().join("Lecture.ogg");
+    std::fs::write(&chosen, b"replaced").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let context = glib::MainContext::default();
+    context.block_on(row.export_to(Ok(gio::File::for_path(&chosen))));
+    let copied = std::fs::read(&chosen).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        copied,
+        std::fs::read(row.recording().path()).unwrap_or_else(|error| panic!("{}", said(&error)))
+    );
+    context.block_on(row.export_to(Err(glib::Error::new(
+        gtk::DialogError::Dismissed,
+        "dismissed",
+    ))));
+    context.block_on(row.export_to(Ok(gio::File::for_path(
+        destination.path().join("missing/Lecture.ogg"),
+    ))));
+    toasted(&window, "could not be exported");
+    window.destroy();
+}

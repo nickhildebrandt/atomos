@@ -1,0 +1,395 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What goes wrong, said: a file that is no recording, one that cannot be
+//! read, a sink that refuses, a kept recording or a deleted one gone from
+//! under the window, a directory that cannot be listed; and what a person
+//! cannot reach and the window still answers.
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::picture;
+use atomos_sound_recorder::devices::Devices;
+use atomos_sound_recorder::places::Places;
+use atomos_sound_recorder::recording::{PeaksState, Recording};
+use atomos_sound_recorder::row::Row;
+use atomos_sound_recorder::window::Window;
+use atomos_sound_recorder_model::peaks::Origin;
+
+use super::{
+    DAY, act, chmod, fresh_settings, made, missing, names, places, registered, row, said, scratch,
+    settled, three, toasted, tone, until, window,
+};
+
+/// The tests of this module.
+pub(crate) fn failures_tests() -> Vec<Test> {
+    vec![
+        Test::new("a_file_that_is_no_recording_is_said", unplayable),
+        Test::new("a_date_past_the_calendar_is_not_said", undated),
+        Test::new(
+            "a_recording_listed_while_written_is_listed_once",
+            caught_while_written,
+        ),
+        Test::new("a_sink_that_refuses_is_said", refusing_sink),
+        Test::new("a_missing_sink_is_said", missing_sink),
+        Test::new("a_kept_recording_gone_is_said", kept_gone),
+        Test::new("a_deletion_that_fails_is_said", deletion_failed),
+        Test::new("an_undone_deletion_deletes_nothing", undone_kept),
+        Test::new("a_cache_that_cannot_be_written_is_said", uncached),
+        Test::new("a_directory_that_cannot_be_listed_is_empty", unlisted),
+        Test::new(
+            "a_recording_moved_in_and_out_at_once_is_not_listed",
+            in_and_out,
+        ),
+        Test::new("what_no_person_reaches_still_answers", unreached),
+        Test::new("a_window_closed_while_it_plays_stops", closed_playing),
+    ]
+}
+
+/// A window on `places` with `devices`, presented, its list read: `count`
+/// recordings, whatever their durations.
+fn listed(places: &Places, devices: Devices, count: usize) -> Window {
+    let window = Window::new(&registered(), &fresh_settings(), places, devices);
+    super::icons();
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.load();
+    until("the list is read", || names(&window).len() == count);
+    window
+}
+
+/// A text file is listed, has no waveform, and cannot be played: said; a
+/// recording that cannot be read has no waveform either.
+fn unplayable() {
+    let root = scratch("unplayable-");
+    let places = places(root.path());
+    three(&places);
+    std::fs::write(places.recordings().join("Notes"), b"no sound in here\n")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    super::aged(&places.recordings().join("Notes"), DAY * 5);
+    let locked = made(&places, "Locked", 5, DAY * 6);
+    chmod(&locked, 0o000);
+    let window = listed(&places, super::TONE, 5);
+    let notes = row(&window, "Notes");
+    notes.activate();
+    until("its waveform is given up", || {
+        notes.recording().peaks_state() == PeaksState::Read
+    });
+    assert_eq!(notes.recording().peaks(), Vec::<f32>::new());
+    act(&notes, "recording.play", None);
+    toasted(&window, "could not be played");
+    assert!(!notes.playing());
+    let unreadable = row(&window, "Locked");
+    unreadable.activate();
+    until("its waveform is given up", || {
+        unreadable.recording().peaks_state() == PeaksState::Read
+    });
+    assert_eq!(unreadable.recording().peaks(), Vec::<f32>::new());
+    chmod(&locked, 0o644);
+    window.destroy();
+}
+
+/// A recording dated past the last day the calendar holds, the year 9999,
+/// is listed without an age. Not every file system holds such a time, so
+/// the recording is the list's alone.
+fn undated() {
+    let root = scratch("undated-");
+    let places = places(root.path());
+    let window = listed(&places, super::TONE, 0);
+    let origin = Origin {
+        size: 1,
+        modified: i64::MAX,
+    };
+    let someday = Recording::new(&places.recordings().join("Someday"), origin, None);
+    let row = window
+        .row_for(someday.upcast_ref())
+        .downcast::<Row>()
+        .unwrap_or_else(|_| panic!("no recording's row"));
+    assert_eq!(super::part::<gtk::Label>(&row, "date").label().as_str(), "");
+    window.destroy();
+}
+
+/// A recording kept that a listing already caught while it was being
+/// written is listed once, as kept.
+fn caught_while_written() {
+    let root = scratch("caught-");
+    let places = places(root.path());
+    made(&places, "Caught", 5, DAY);
+    let window = listed(&places, super::TONE, 1);
+    let kept = places.recordings().join("Caught");
+    let list = window.recordings();
+    let context = glib::MainContext::default();
+    let recording = context
+        .block_on(list.kept(&kept, vec![0.5; 5]))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(names(&window), ["Caught"]);
+    assert_eq!(recording.peaks(), vec![0.5; 5]);
+    window.destroy();
+}
+
+/// A sink that cannot be opened.
+fn unopenable() -> Result<gstreamer::Element, glib::BoolError> {
+    gstreamer::ElementFactory::make("filesink")
+        .property("location", "/nonexistent/atomos-sound-recorder/sink")
+        .build()
+}
+
+/// A sink that refuses to start fails the play and the seek: said.
+fn refusing_sink() {
+    let root = scratch("refusing-");
+    let places = places(root.path());
+    three(&places);
+    let window = listed(
+        &places,
+        Devices {
+            source: tone,
+            sink: unopenable,
+        },
+        3,
+    );
+    let lecture = row(&window, "Lecture");
+    act(&lecture, "recording.play", None);
+    toasted(&window, "could not be played");
+    window.player().stop();
+    let interview = row(&window, "Interview");
+    act(&interview, "recording.seek-forward", None);
+    assert!(!interview.playing());
+    window.destroy();
+}
+
+/// A sink that cannot be made fails the play: said.
+fn missing_sink() {
+    let root = scratch("missing-");
+    let places = places(root.path());
+    three(&places);
+    let window = listed(
+        &places,
+        Devices {
+            source: tone,
+            sink: missing,
+        },
+        3,
+    );
+    act(&row(&window, "Lecture"), "recording.play", None);
+    toasted(&window, "could not be played");
+    act(&row(&window, "Interview"), "recording.seek-forward", None);
+    assert!(window.player().recording().is_none());
+    window.destroy();
+}
+
+/// A kept recording whose file goes before the list reads it is said.
+fn kept_gone() {
+    let root = scratch("vanished-");
+    let places = places(root.path());
+    let window = window(&places);
+    let directory = places.recordings().to_owned();
+    window.recorder().connect_kept(move |_| {
+        for entry in std::fs::read_dir(&directory)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    });
+    super::recording::started(&window);
+    act(&window, "recorder.stop", None);
+    toasted(&window, "The recording failed");
+    window.destroy();
+}
+
+/// Takes the window's toasts away, which dismisses them.
+fn dismissed(window: &Window) {
+    window.set_content(None::<&gtk::Widget>);
+    settled();
+}
+
+/// A deleted recording whose file is gone before the toast goes is said;
+/// so is one the closed window can no longer say, in the journal.
+fn deletion_failed() {
+    let root = scratch("undeletable-");
+    let places = places(root.path());
+    three(&places);
+    let first = window(&places);
+    act(&row(&first, "Lecture"), "recording.delete", None);
+    std::fs::remove_file(places.recordings().join("Lecture"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    dismissed(&first);
+    toasted(&first, "could not be deleted");
+    first.destroy();
+    let second = window(&places);
+    act(&row(&second, "Interview"), "recording.delete", None);
+    std::fs::remove_file(places.recordings().join("Interview"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let gone = second.downgrade();
+    second.close();
+    drop(second);
+    until("the window closes", || gone.upgrade().is_none());
+    until("the deletion is tried", || {
+        !places.recordings().join("Interview").exists()
+    });
+}
+
+/// A deletion undone by its toast's button, the toast gone with it,
+/// deletes nothing.
+fn undone_kept() {
+    let root = scratch("undone-");
+    let places = places(root.path());
+    three(&places);
+    let window = window(&places);
+    act(&row(&window, "Lecture"), "recording.delete", None);
+    toasted(&window, "deleted");
+    super::descendants(window.toasts().upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some("Undo"))
+        .unwrap_or_else(|| panic!("no Undo button"))
+        .emit_clicked();
+    settled();
+    assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
+    dismissed(&window);
+    assert!(places.recordings().join("Lecture").exists());
+    window.destroy();
+}
+
+/// A cache that cannot be written is the journal's, and the waveform is
+/// still read.
+fn uncached() {
+    let root = scratch("uncached-");
+    let places = places(root.path());
+    made(&places, "Kept", 5, DAY);
+    std::fs::create_dir_all(root.path().join("cache"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(places.cache(), b"a file where the caches go")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window(&places);
+    let kept = row(&window, "Kept");
+    kept.activate();
+    until("the waveform is read", || {
+        !kept.recording().peaks().is_empty()
+    });
+    settled();
+    assert!(!places.cache_of("Kept").exists());
+    window.destroy();
+}
+
+/// Recordings under a file that is no directory: nothing is listed, and
+/// the journal says why.
+fn unlisted() {
+    let root = scratch("unlisted-");
+    std::fs::write(root.path().join("data"), b"a file")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let places = places(root.path());
+    let window = listed(&places, super::TONE, 0);
+    settled();
+    assert_eq!(window.page(), "empty");
+    window.destroy();
+}
+
+/// A file moved in and out again before the window hears of it is not
+/// listed.
+fn in_and_out() {
+    let root = scratch("passing-");
+    let places = places(root.path());
+    three(&places);
+    let elsewhere = scratch("passing-elsewhere-");
+    let outside = crate::places(elsewhere.path());
+    let passing = made(&outside, "Passing", 5, DAY);
+    let window = window(&places);
+    let inside = places.recordings().join("Passing");
+    std::fs::rename(&passing, &inside).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::rename(&inside, &passing).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // The directory's events come in order: once a file moved in after
+    // both moves is listed, both moves have been heard.
+    let marker = elsewhere.path().join("Marker");
+    std::fs::write(&marker, b"after both moves\n")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::rename(&marker, places.recordings().join("Marker"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the file written after is listed", || {
+        names(&window).contains(&"Marker".to_owned())
+    });
+    assert_eq!(
+        names(&window),
+        ["Marker", "Interview", "Lecture", "Recording 1"]
+    );
+    window.destroy();
+}
+
+/// What no person reaches still answers: a row of an object that is no
+/// recording is empty; a row activated while another is renamed stays
+/// shut; a row already deleted deletes nothing; the recorder's word that
+/// it kept nothing changes nothing; a value set again tells nobody.
+fn unreached() {
+    let root = scratch("unreached-");
+    let places = places(root.path());
+    three(&places);
+    let window = window(&places);
+    // Paused before anything was played: nothing to pause.
+    window.player().pause();
+    assert!(window.player().recording().is_none());
+    // Two rows opened at once: their waveforms are read one after the
+    // other.
+    let first = row(&window, "Lecture");
+    let second = row(&window, "Recording 1");
+    first.set_expanded(true);
+    second.set_expanded(true);
+    until("both waveforms are read", || {
+        !first.recording().peaks().is_empty() && !second.recording().peaks().is_empty()
+    });
+    first.set_expanded(false);
+    second.set_expanded(false);
+    // A waveform too long for a cache keeps none.
+    let long = vec![0.5; atomos_sound_recorder_model::peaks::LONGEST + 1];
+    let cache = places.cache_of("Interview");
+    window
+        .recordings()
+        .keep(&row(&window, "Interview").recording(), &long);
+    settled();
+    assert!(!cache.exists(), "no cache of a waveform beyond the bound");
+    let other = window.row_for(&glib::Object::new::<glib::Object>());
+    assert!(other.is::<gtk::ListBoxRow>());
+    assert!(!other.is::<atomos_sound_recorder::row::Row>());
+    let lecture = row(&window, "Lecture");
+    act(&lecture, "recording.rename", None);
+    let interview = row(&window, "Interview");
+    interview.activate();
+    settled();
+    assert!(!interview.expanded(), "a rename keeps the others shut");
+    lecture.activate();
+    settled();
+    assert!(lecture.editing(), "nor does the renamed row close");
+    let deleted = row(&window, "Recording 1");
+    act(&deleted, "recording.delete", None);
+    act(&deleted, "recording.delete", None);
+    assert_eq!(names(&window), ["Interview", "Lecture"]);
+    window.recorder().emit_by_name::<()>("kept", &[]);
+    settled();
+    assert_eq!(names(&window).len(), 2);
+    let recording = interview.recording();
+    let notified = std::rc::Rc::new(std::cell::Cell::new(0));
+    for property in ["name", "duration", "peaks-state"] {
+        let notified = notified.clone();
+        recording.connect_notify_local(Some(property), move |_, _| {
+            notified.set(notified.get() + 1);
+        });
+    }
+    recording.set_duration(recording.duration());
+    recording.moved_to(&recording.path());
+    recording.set_peaks_state(recording.peaks_state());
+    assert_eq!(notified.get(), 0);
+    interview.set_expanded(false);
+    window.destroy();
+}
+
+/// A window destroyed while a row plays stops the row's tick.
+fn closed_playing() {
+    let root = scratch("playing-");
+    let places = places(root.path());
+    three(&places);
+    let window = window(&places);
+    let lecture = row(&window, "Lecture");
+    lecture.activate();
+    act(&lecture, "recording.play", None);
+    until("it plays", || lecture.playing());
+    window.destroy();
+    settled();
+}
