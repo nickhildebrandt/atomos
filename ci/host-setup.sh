@@ -52,6 +52,7 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     weston dbus-daemon fonts-dejavu-core adwaita-icon-theme \
     gettext libglib2.0-bin gnome-calculator \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
+    libbz2-dev \
     libjemalloc-dev pkg-config uidmap \
     dosfstools fdisk mtools efibootmgr \
     iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \

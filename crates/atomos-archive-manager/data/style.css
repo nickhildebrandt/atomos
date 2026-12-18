@@ -1,0 +1,7 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* From File Roller 44.8's src/ui/app.css: the one class the templates still use. */
+
+.locationbar {
+  border-bottom: 1px solid var(--border-color);
+  padding: 10px;
+}

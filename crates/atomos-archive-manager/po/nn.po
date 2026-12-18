@@ -1,0 +1,749 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2010-12-25 17:38+0200\n"
+"Last-Translator: Torstein Adolf Winterseth\n"
+"Language-Team: Norwegian Nynorsk\n"
+"Language: nn\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "Slett"
+
+msgid "_Cancel"
+msgstr "_Avbryt"
+
+msgid "_Delete"
+msgstr "_Slett"
+
+msgid "_All files"
+msgstr "_Alle filer"
+
+msgid "_Selected files"
+msgstr "_Valde filer"
+
+msgid "_Files:"
+msgstr "_Filer:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Pakk ut"
+
+msgid "_Extract"
+msgstr "_Pakk ut"
+
+msgid "Location"
+msgstr "Plassering"
+
+msgid "_Keep directory structure"
+msgstr "_Behald mappestrukturen"
+
+msgid "Do not _overwrite newer files"
+msgstr "Ikkje skriv _over nyare filer"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Nytt arkiv"
+
+msgid "C_reate"
+msgstr "_Opprett"
+
+msgid "File"
+msgstr "Fil"
+
+msgid "Extension"
+msgstr "Utviding"
+
+msgid "Properties"
+msgstr "Eigenskapar"
+
+msgid "Last Modified"
+msgstr "Sist endra"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Compressed Size"
+msgstr "Komprimert storleik"
+
+msgid "Uncompressed Size"
+msgstr "Ukomprimert storleik"
+
+msgid "Compression Ratio"
+msgstr "Komprimeringsgrad"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Tal på filer"
+
+msgid "_New Archive…"
+msgstr "_Nytt arkiv …"
+
+msgid "_Open…"
+msgstr "_Opne …"
+
+msgid "_Save As…"
+msgstr "_Lagre som …"
+
+msgid "_Test Integrity"
+msgstr "_Test integriteten"
+
+msgid "_Properties"
+msgstr "_Eigenskapar"
+
+msgid "View All _Files"
+msgstr "Vis alle _filene"
+
+msgid "View as a F_older"
+msgstr "Vis som _mappe"
+
+msgid "Side_bar"
+msgstr "_Sidefelt"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tastatursnarvegar"
+
+msgid "_Help"
+msgstr "_Hjelp"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Opne"
+
+msgid "_Open With…"
+msgstr "_Opne med …"
+
+msgid "Open _Item Location"
+msgstr "Opne _staden til elementet"
+
+msgid "_Extract…"
+msgstr "_Pakk ut …"
+
+msgid "_Rename…"
+msgstr "_Endre namn …"
+
+msgid "Extract Files"
+msgstr "Pakk ut filer"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Pakk ut …"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Legg til filer"
+
+msgid "Main Menu"
+msgstr "Hovudmeny"
+
+msgid "Search"
+msgstr "Søk"
+
+msgid "Back"
+msgstr "Tilbake"
+
+msgid "Forward"
+msgstr "Framover"
+
+msgid "Up"
+msgstr "Opp"
+
+msgid "Home"
+msgstr "Heim"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Stad:"
+
+msgid "No Archive Opened"
+msgstr "Ingen arkiv er opna"
+
+msgid "Open an archive or create a new one."
+msgstr "Opne eit arkiv eller lag eit nytt."
+
+msgid "New Archive"
+msgstr "Nytt arkiv"
+
+msgid "Folders"
+msgstr "Mapper"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Namn"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Storleik"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Type"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Endra"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Plassering"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Stopp operasjonen"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Åsmund Skjæveland\n"
+"Torstein Adolf Winterseth\n"
+"Roy-Magne Mo"
+
+msgid "Archive Manager"
+msgstr "Arkivhandsamar"
+
+msgid "Create and modify an archive"
+msgstr "Lag og endre arkiv"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Legg filene til det oppgjeve arkivet og avslutt programmet"
+
+msgid "ARCHIVE"
+msgstr "ARKIV"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Legg til filer etter å ha spurt etter namnet på arkivet, og avslutt programmet"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Pakk ut arkiva til den oppgjevne mappa og avslutt programmet"
+
+msgid "FOLDER"
+msgstr "MAPPE"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Pakk ut arkiva etter å ha spurt etter målmappa, og avslutt programmet"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Pakk ut innhaldet i arkiva i mappa arkiva ligg i, og avslutt programmet"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Standardmappe som skal brukast for kommandoane «--add» og «--extract»"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Lag målmappa utan å be om stadfesting"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Bruk varslingssystemet til å varsle når operasjonen er fullført"
+
+msgid "Show version"
+msgstr "Vis versjon"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Lastar inn «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Pakkar ut filene frå «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Legg til filene i «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Slettar filene frå «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Endrar namn på filene i «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Lagrar «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Testar «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Lagar «%s»"
+
+msgid "Getting the file list"
+msgstr "Hentar fillista"
+
+msgid "Extraction completed successfully"
+msgstr "Utpakkinga er fullført"
+
+msgid "_Show the Files"
+msgstr "_Vis filene"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "«%s» er oppretta"
+
+msgid "_Close"
+msgstr "_Lukk"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Klarte ikkje opne «%s»"
+
+msgid "Could not create the archive"
+msgstr "Klarte ikkje opprette arkivet"
+
+msgid "An error occurred while extracting files."
+msgstr "Det oppstod ein feil under utpakking av filer."
+
+msgid "Could not add the files to the archive"
+msgstr "Klarte ikkje leggje filene til arkivet"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Det oppstod ein feil under sletting av filer frå arkivet."
+
+msgid "An error occurred while testing archive."
+msgstr "Det oppstod ein feil under testing av arkivet."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Klarte ikkje lagre arkivet «%s»"
+
+msgid "Could not rename the file"
+msgstr "Klarte ikkje endre namn på fila"
+
+msgid "Could not rename the folder"
+msgstr "Klarte ikkje endre namn på mappa"
+
+msgid "Could not perform the operation"
+msgstr "Klarte ikkje utføre handlinga"
+
+msgid "Extraction not performed"
+msgstr "Utpakkinga vart ikkje utførd"
+
+msgid "Archive type not supported."
+msgstr "Arkivtypen er ikkje støtta."
+
+msgid "This archive type cannot be modified"
+msgstr "Denne arkivtypen kan ikkje endrast"
+
+msgid "You can’t add an archive to itself."
+msgstr "Du kan ikkje leggje eit arkiv til seg sjølv."
+
+msgid "You don’t have the right permissions."
+msgstr "Du har ikkje rett tilgang."
+
+msgid "You have to specify an archive name."
+msgstr "Du må oppgje eit namn på arkivet."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Du har ikkje løyve til å lage eit arkiv i denne mappa"
+
+msgid "New name is void, please type a name."
+msgstr "Det nye namnet er tomt. Skriv inn eit namn."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Det nye namnet er det same som det gamle. Skriv eit anna namn."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Namnet «%s» er ugyldig fordi det inneheld minst eitt av desse teikna: %s. Skriv eit anna namn."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Ei fil med namnet «%s» finst allereie.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Ei mappe med namnet «%s» finst allereie.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Bruk eit anna namn."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Ei fil med namnet «%s» finst allereie.  Vil du erstatte ho?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Fila finst allereie i «%s».  Erstattar du ho, vert innhaldet skrive over."
+
+msgid "_Replace"
+msgstr "_Erstatt"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Vil du erstatte fila «%s»?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Ei anna fil med det same namnet finst frå før i «%s»."
+
+msgid "Replace _All"
+msgstr "Erstatt _alle"
+
+msgid "Replace _Nothing"
+msgstr "Erstatt _ingen"
+
+msgid "_Skip"
+msgstr "_Hopp over"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Målmappa «%s» finst ikkje.\n"
+"\n"
+"Vil du lage ho?"
+
+msgid "Create _Folder"
+msgstr "Lag _mappe"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Klarte ikkje lage målmappa: %s."
+
+msgid "Test Result"
+msgstr "Testresultat"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Endre namn"
+
+msgid "_New file name:"
+msgstr "_Nytt filnamn:"
+
+msgid "_New folder name:"
+msgstr "_Nytt mappenamn:"
+
+msgid "_Rename"
+msgstr "_Endre namn"
+
+msgid "Save"
+msgstr "Lagre"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Opne"
+
+msgid "All archives"
+msgstr "Alle arkiv"
+
+msgid "All files"
+msgstr "Alle filer"
+
+msgid "Folder"
+msgstr "Mappe"
+
+msgid "[read only]"
+msgstr "[skriveverna]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Det oppstod ein feil."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Legg til"
+
+msgid "_Open the Archive"
+msgstr "_Opne arkivet"
+
+msgid "Archive not found"
+msgstr "Fann ikkje arkivet"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Tastatursnarvegar"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Lukk vindauget"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Arkiv"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Lag nytt arkiv"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Opne eit arkiv"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Pakk ut filer frå arkivet"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Legg til filer i arkivet"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Lagre med eit anna namn"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Vis arkiveigenskapar"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Endre namn på fil eller mappe i eit arkiv"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Vis"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Vis trevisinga av mappene i sidepanelet"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Vis innhaldet i eit arkiv som ei filliste"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Vis innhaldet i eit arkiv som ein mappestruktur"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Oppdater"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Fokuser på staden"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Felles"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Finn"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Vel alle"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Vel bort alle"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Slett filer eller mapper frå eit arkiv"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;unpack;pakk ut;trekk ut;arkiv;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Opne, endre og lage komprimerte arkivfiler"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip-arkiv (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip-arkiv (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz-arkiv (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Korleis filene skal sorterast"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Kva kriterium som skal brukast til å ordne filene. Moglege verdiar: name, size, type, time, path."
+
+msgid "Sort type"
+msgstr "Sorteringsrekkjefølgje"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Om det skal sorterast stigande eller søkkande. Moglege verdiar: ascending, descending."
+
+msgid "List Mode"
+msgstr "Listemodus"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Bruk «all-files» for å sjå alle filene i arkivet i ei enkelt liste, og «as-folder» for å navigere i arkivet som i ei mappe."
+
+msgid "Display type"
+msgstr "Vis type"
+
+msgid "Display the type column in the main window."
+msgstr "Vis typekolonnen i hovudvindauget."
+
+msgid "Display size"
+msgstr "Vis storleik"
+
+msgid "Display the size column in the main window."
+msgstr "Vis storleikskolonnen i hovudvindauget."
+
+msgid "Display time"
+msgstr "Vis tid"
+
+msgid "Display the time column in the main window."
+msgstr "Vis tidskolonnen i hovudvindauget."
+
+msgid "Display path"
+msgstr "Vis sti"
+
+msgid "Display the path column in the main window."
+msgstr "Vis stikolonnen i hovudvindauget."
+
+msgid "Name column width"
+msgstr "Breidd på namnekolonnen"
+
+msgid "The default width of the name column in the file list."
+msgstr "Standardbreidda på namnekolonnen i fillista."
+
+msgid "View the sidebar"
+msgstr "Vis sidefeltet"
+
+msgid "Whether to display the sidebar."
+msgstr "Om sidefeltet skal visast."
+
+msgid "Compression level"
+msgstr "Komprimeringsnivå"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Komprimeringsnivået som vert brukt når filer vert lagde til i eit arkiv. Moglege verdiar: very-fast, fast, normal, maximum."
+
+msgid "Do not overwrite newer files"
+msgstr "Ikkje overskriv nyare filer"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Lag mappene som er lagra i arkivet, på nytt"

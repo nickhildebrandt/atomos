@@ -1,0 +1,754 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2026-08-29 21:10+0300\n"
+"Last-Translator: Yosef Or Boczko\n"
+"Language-Team: Hebrew\n"
+"Language: he\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n>10 && n%10==0 ? 2 : 3)\n"
+
+msgid "Delete"
+msgstr "מחיקה"
+
+msgid "_Cancel"
+msgstr "_ביטול"
+
+msgid "_Delete"
+msgstr "_מחיקה"
+
+msgid "_All files"
+msgstr "_כל הקבצים"
+
+msgid "_Selected files"
+msgstr "קבצים _נבחרים"
+
+msgid "_Files:"
+msgstr "_קבצים:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "חילוץ"
+
+msgid "_Extract"
+msgstr "_חילוץ"
+
+msgid "Location"
+msgstr "מיקום"
+
+msgid "_Keep directory structure"
+msgstr "_שמירה על מבנה התיקיות"
+
+msgid "Do not _overwrite newer files"
+msgstr "אין לש_כתב על קבצים חדשים"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "ארכיון חדש"
+
+msgid "C_reate"
+msgstr "י_צירה"
+
+msgid "File"
+msgstr "קובץ"
+
+msgid "Extension"
+msgstr "הרחבה"
+
+msgid "Properties"
+msgstr "מאפיינים"
+
+msgid "Last Modified"
+msgstr "שונה לאחרונה"
+
+msgid "Type"
+msgstr "סוג"
+
+msgid "Compressed Size"
+msgstr "גודל בדחיסה"
+
+msgid "Uncompressed Size"
+msgstr "גודל ללא דחיסה"
+
+msgid "Compression Ratio"
+msgstr "רמת דחיסה"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "מספר הקבצים"
+
+msgid "_New Archive…"
+msgstr "_ארכיון חדש…"
+
+msgid "_Open…"
+msgstr "_פתיחה…"
+
+msgid "_Save As…"
+msgstr "שמירה _בשם…"
+
+msgid "_Test Integrity"
+msgstr "בדיקת _שלמות"
+
+msgid "_Properties"
+msgstr "_מאפיינים"
+
+msgid "View All _Files"
+msgstr "הצגת כל ה_קבצים"
+
+msgid "View as a F_older"
+msgstr "הצגה כת_יקייה"
+
+msgid "Side_bar"
+msgstr "סרגל _צד"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_צירופי מקשים"
+
+msgid "_Help"
+msgstr "ע_זרה"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "פתיחה"
+
+msgid "_Open With…"
+msgstr "פתיחה ב_אמצעות…"
+
+msgid "Open _Item Location"
+msgstr "פתיחת מיקום ה_פריט"
+
+msgid "_Extract…"
+msgstr "_חילוץ…"
+
+msgid "_Rename…"
+msgstr "שינוי _שם…"
+
+msgid "Extract Files"
+msgstr "חילוץ קבצים"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_חילוץ…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "הוספת קבצים"
+
+msgid "Main Menu"
+msgstr "תפריט ראשי"
+
+msgid "Search"
+msgstr "חיפוש"
+
+msgid "Back"
+msgstr "אחורה"
+
+msgid "Forward"
+msgstr "קדימה"
+
+msgid "Up"
+msgstr "למעלה"
+
+msgid "Home"
+msgstr "בית"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "מי_קום:"
+
+msgid "No Archive Opened"
+msgstr "אין אף ארכיון פתוח"
+
+msgid "Open an archive or create a new one."
+msgstr "ניתן לפתוח ארכיון או ליצור ארכיון חדש."
+
+msgid "New Archive"
+msgstr "ארכיון חדש"
+
+msgid "Folders"
+msgstr "תיקיות"
+
+msgctxt "File"
+msgid "Name"
+msgstr "שם"
+
+msgctxt "File"
+msgid "Size"
+msgstr "גודל"
+
+msgctxt "File"
+msgid "Type"
+msgstr "סוג"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "מועד השינוי"
+
+msgctxt "File"
+msgid "Location"
+msgstr "מיקום"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "עצירת פעולה"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"גיל אשר\n"
+"ירון שהרבני\n"
+"יוסף אור בוצ׳קו\n"
+"מיזם תרגום GNOME לעברית"
+
+msgid "Archive Manager"
+msgstr "מנהל הארכיונים"
+
+msgid "Create and modify an archive"
+msgstr "יצירה ועדכון של ארכיונים"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Add files to the specified archive and quit the program"
+
+msgid "ARCHIVE"
+msgstr "ARCHIVE"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Add files asking the name of the archive and quit the program"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Extract archives to the specified folder and quit the program"
+
+msgid "FOLDER"
+msgstr "FOLDER"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Extract archives asking the destination folder and quit the program"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Extract the contents of the archives in the archive folder and quit the program"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Default folder to use for the “--add” and “--extract” commands"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Create destination folder without asking confirmation"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Use the notification system to notify the operation completion"
+
+msgid "Show version"
+msgstr "Show version"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "‏„%s” נטען"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "הקבצים מחולצים מתוך „%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "הקבצים נוספים אל „%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "נמחקים הקבצים מתוך „%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "שמות הקבצים שבתוך „%s” משתנים"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "‏„%s” נשמר"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "‏„%s” בבדיקה"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "‏„%s” נוצר"
+
+msgid "Getting the file list"
+msgstr "רשימת הקבצים מתקבלת"
+
+msgid "Extraction completed successfully"
+msgstr "החילוץ הסתיים בהצלחה"
+
+msgid "_Show the Files"
+msgstr "ה_צגת הקבצים"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "‏„%s” נוצר בהצלחה"
+
+msgid "_Close"
+msgstr "_סגירה"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "לא ניתן לפתוח את „%s”"
+
+msgid "Could not create the archive"
+msgstr "לא ניתן ליצור את הארכיון"
+
+msgid "An error occurred while extracting files."
+msgstr "ארעה שגיאה בזמן חילוץ קבצים."
+
+msgid "Could not add the files to the archive"
+msgstr "לא ניתן להוסיף את הקבצים לארכיון"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "אירעה שגיאה בזמן מחיקת קבצים מהארכיון."
+
+msgid "An error occurred while testing archive."
+msgstr "אירעה שגיאה בזמן בדיקת הארכיון."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "לא ניתן לשמור את הארכיון „%s”"
+
+msgid "Could not rename the file"
+msgstr "לא ניתן לשנות את שם הקובץ"
+
+msgid "Could not rename the folder"
+msgstr "לא ניתן לשנות את שם התיקייה"
+
+msgid "Could not perform the operation"
+msgstr "לא ניתן לבצע את הפעולה"
+
+msgid "Extraction not performed"
+msgstr "החילוץ לא התבצע"
+
+msgid "Archive type not supported."
+msgstr "סוג הארכיון אינו נתמך."
+
+msgid "This archive type cannot be modified"
+msgstr "לא ניתן לשנות ארכיון זה"
+
+msgid "You can’t add an archive to itself."
+msgstr "אין אפשרות להוסיף ארכיון לעצמו."
+
+msgid "You don’t have the right permissions."
+msgstr "אין לך את ההרשאות המתאימות."
+
+msgid "You have to specify an archive name."
+msgstr "עליך לציין שם ארכיון."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "אין לך הרשאות ליצור ארכיון בתיקייה זו"
+
+msgid "New name is void, please type a name."
+msgstr "השם החדש הוא ריק (void), נא להזין שם."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "השם החדש זהה לישן, נא להזין שם אחר."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "השם „%s” אינו תקני כיוון שהוא כולל לפחות את אחד מהתווים הבאים: %s, נא להזין שם אחר."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"קובץ בשם „%s” כבר קיים.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"תיקייה בשם „%s” כבר קיימת.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "נא להשתמש בשם אחר."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "כבר קיים קובץ בשם „%s”. האם להחליפו?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "הקובץ כבר קיים בתוך „%s”. החלפתו תשכתב על תוכנו."
+
+msgid "_Replace"
+msgstr "ה_חלפה"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "האם להחליף את הקובץ „%s”?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "כבר קיים קובץ בשם זהה תחת „%s”."
+
+msgid "Replace _All"
+msgstr "החלפת ה_כול"
+
+msgid "Replace _Nothing"
+msgstr "לא להחליף _דבר"
+
+msgid "_Skip"
+msgstr "_דילוג"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"תיקיית היעד „%s” אינה קיימת.\n"
+"\n"
+"האם ברצונך ליצור אותה?"
+
+msgid "Create _Folder"
+msgstr "יצירת _תיקייה"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "לא ניתן ליצור את תיקיית היעד: %s."
+
+msgid "Test Result"
+msgstr "תוצאות בדיקה"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "שינוי שם"
+
+msgid "_New file name:"
+msgstr "שם ה_קובץ החדש:"
+
+msgid "_New folder name:"
+msgstr "שם התיקייה ה_חדשה:"
+
+msgid "_Rename"
+msgstr "_שינוי שם"
+
+msgid "Save"
+msgstr "שמירה"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "פתיחה"
+
+msgid "All archives"
+msgstr "כל הארכיונים"
+
+msgid "All files"
+msgstr "כל הקבצים"
+
+msgid "Folder"
+msgstr "תיקייה"
+
+msgid "[read only]"
+msgstr "[קריאה בלבד]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "אירעה שגיאה."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "הוספה"
+
+msgid "_Open the Archive"
+msgstr "פתיחת ה_ארכיון"
+
+msgid "Archive not found"
+msgstr "הארכיון לא נמצא"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "כללי"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "הצגת עזרה"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "צירופי מקשים"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "סגירת חלון"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "יציאה"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "ארכיון"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "יצירת ארכיון חדש"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "פתיחת ארכיון"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "חילוץ קבצים מהארכיון"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "הוספת קבצים לארכיון"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "שמירה בשם אחר"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "הצגת מאפייני ארכיון"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "שינוי שם קובץ או תיקיה בארכיון"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "תצוגה"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "הצגת עץ תצוגה של התיקיות בסרגל צד"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "הצגת תוכן ארכיון כרשימת קבצים"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "הצגת תוכן ארכיון כמבנה תיקיות"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "רענון"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "התמקדות במיקום"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "נפוץ"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "חיפוש"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "בחירת הכול"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "ביטול בחירת הכול"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "מחיקת קבצים או תיקיות מארכיון"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "ארכיון;זיפ;חילוץ;פריסה;ראר;ארכיונים;דחיסה;כיווץ;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "פתיחה, שינוי ויצירת קבצי ארכיונים דחוסים"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "ארכיוני gzip‏ (‎.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "ארכיוני zip‏ (‎.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "ארכיוני xz‏ (‎.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "How to sort files"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+
+msgid "Sort type"
+msgstr "Sort type"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+
+msgid "List Mode"
+msgstr "List Mode"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+
+msgid "Display type"
+msgstr "Display type"
+
+msgid "Display the type column in the main window."
+msgstr "Display the type column in the main window."
+
+msgid "Display size"
+msgstr "Display size"
+
+msgid "Display the size column in the main window."
+msgstr "Display the size column in the main window."
+
+msgid "Display time"
+msgstr "Display time"
+
+msgid "Display the time column in the main window."
+msgstr "Display the time column in the main window."
+
+msgid "Display path"
+msgstr "Display path"
+
+msgid "Display the path column in the main window."
+msgstr "Display the path column in the main window."
+
+msgid "Name column width"
+msgstr "Name column width"
+
+msgid "The default width of the name column in the file list."
+msgstr "The default width of the name column in the file list."
+
+msgid "View the sidebar"
+msgstr "View the sidebar"
+
+msgid "Whether to display the sidebar."
+msgstr "Whether to display the sidebar."
+
+msgid "Compression level"
+msgstr "Compression level"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+
+msgid "Do not overwrite newer files"
+msgstr "Do not overwrite newer files"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Recreate the folders stored in the archive"

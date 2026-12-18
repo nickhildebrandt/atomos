@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Names as a person meets them: the order of a list (upstream sorted by
+//! `g_utf8_collate_key_for_filename`, so that `file2` comes before
+//! `file10`), the search's match, and the check of a new name typed for an
+//! entry (`src/fr-window.c`'s `valid_name`).
+
+use std::cmp::Ordering;
+
+use crate::path::Refusal;
+
+/// The order of two names for a list: case and accents of letters aside
+/// first, runs of digits by their value, then the names as written so that
+/// no two different names are equal.
+#[must_use]
+pub fn compare(one: &str, other: &str) -> Ordering {
+    natural(one, other).then_with(|| one.cmp(other))
+}
+
+/// The natural order of two names, letters compared by their lower case.
+fn natural(one: &str, other: &str) -> Ordering {
+    let mut left = one.chars().peekable();
+    let mut right = other.chars().peekable();
+    loop {
+        match (left.peek().copied(), right.peek().copied()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(a), Some(b)) if a.is_ascii_digit() && b.is_ascii_digit() => {
+                let a_digits = digits(&mut left);
+                let b_digits = digits(&mut right);
+                let order = value_order(&a_digits, &b_digits);
+                if order != Ordering::Equal {
+                    return order;
+                }
+            }
+            (Some(a), Some(b)) => {
+                let order = a.to_lowercase().cmp(b.to_lowercase());
+                if order != Ordering::Equal {
+                    return order;
+                }
+                left.next();
+                right.next();
+            }
+        }
+    }
+}
+
+/// The run of ASCII digits at the start of `characters`, taken from it.
+fn digits(characters: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
+    let mut run = String::new();
+    while let Some(digit) = characters.next_if(char::is_ascii_digit) {
+        run.push(digit);
+    }
+    run
+}
+
+/// The order of two runs of digits by their value, of any length: leading
+/// zeros aside, the longer is the larger.
+fn value_order(one: &str, other: &str) -> Ordering {
+    let one = one.trim_start_matches('0');
+    let other = other.trim_start_matches('0');
+    one.len().cmp(&other.len()).then_with(|| one.cmp(other))
+}
+
+/// Whether `name` holds what the person searches for, case aside.
+#[must_use]
+pub fn matches(name: &str, query: &str) -> bool {
+    name.to_lowercase().contains(&query.to_lowercase())
+}
+
+/// Whether `name` matches one of `patterns`, the "Files:" field of the
+/// extract and delete dialogs: patterns parted by `;`, each a run of text
+/// and `*`, found anywhere in the name, case aside -- upstream's
+/// `_g_regexp_split_from_patterns`, `src/glib-utils.c:663-708`, which made
+/// `*` into `.*` and matched without anchors, caselessly. Upstream left
+/// every other character to the regular expression, so that `a+b` matched
+/// `aab` and a pattern that was no expression ended the list; here every
+/// other character is itself. An empty pattern matches nothing.
+#[must_use]
+pub fn matches_patterns(name: &str, patterns: &str) -> bool {
+    let name = name.to_lowercase();
+    patterns
+        .split(';')
+        .map(str::trim)
+        .filter(|pattern| !pattern.is_empty())
+        .any(|pattern| {
+            let pattern = pattern.to_lowercase();
+            let mut rest = name.as_str();
+            pattern.split('*').all(|part| {
+                rest.find(part)
+                    .map(|at| rest = &rest[at + part.len()..])
+                    .is_some()
+            })
+        })
+}
+
+/// Whether `name` is a name a person may give an entry: not empty, not `.`
+/// or `..`, and without `/`.
+///
+/// # Errors
+///
+/// The [`Refusal`] of a name that is none.
+pub fn checked(name: &str) -> Result<(), Refusal> {
+    match name {
+        "" | "." => Err(Refusal::Empty),
+        ".." => Err(Refusal::Parent),
+        _ if name.contains('/') => Err(Refusal::Separator),
+        _ if name.contains('\0') => Err(Refusal::Nul),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cmp::Ordering;
+
+    use super::{checked, compare, matches, matches_patterns};
+    use crate::path::Refusal;
+
+    #[test]
+    fn patterns_match_anywhere_case_aside_and_only_as_written() {
+        assert!(matches_patterns("Report.TXT", "*.txt"));
+        assert!(matches_patterns("a.txt.bak", "*.txt"));
+        assert!(matches_patterns("notes", "*.txt; not"));
+        assert!(matches_patterns("anything", "*"));
+        assert!(!matches_patterns("aab", "a+b"));
+        assert!(matches_patterns("a+b", "a+b"));
+        assert!(!matches_patterns("a.txt", ""));
+        assert!(!matches_patterns("a.txt", " ; "));
+        assert!(!matches_patterns("photo.png", "*.txt;*.md"));
+        assert!(matches_patterns("photo.png", "p*o*g"));
+        assert!(!matches_patterns("photo.png", "g*p"));
+    }
+
+    #[test]
+    fn names_sort_naturally_and_never_tie() {
+        let mut names = vec![
+            "file10", "File2", "file2", "a", "file02", "B", "file", "10", "9",
+        ];
+        names.sort_by(|one, other| compare(one, other));
+        assert_eq!(
+            names,
+            [
+                "9", "10", "a", "B", "file", "File2", "file02", "file2", "file10"
+            ]
+        );
+        assert_eq!(compare("x", "x"), Ordering::Equal);
+        assert_eq!(compare("ab", "a"), Ordering::Greater);
+    }
+
+    #[test]
+    fn a_search_matches_case_aside() {
+        assert!(matches("Report.PDF", "report.p"));
+        assert!(!matches("Report.PDF", "summary"));
+    }
+
+    #[test]
+    fn a_new_name_is_one_component() {
+        assert_eq!(checked("notes.txt"), Ok(()));
+        assert_eq!(checked(""), Err(Refusal::Empty));
+        assert_eq!(checked("."), Err(Refusal::Empty));
+        assert_eq!(checked(".."), Err(Refusal::Parent));
+        assert_eq!(checked("a/b"), Err(Refusal::Separator));
+        assert_eq!(checked("a\0b"), Err(Refusal::Nul));
+    }
+}

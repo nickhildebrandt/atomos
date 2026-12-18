@@ -1,0 +1,19 @@
+# File Roller 44.8's src/test-safe-path.c, a row per case: the upstream
+# line, the name as an archive holds it, the folder it is taken relative to,
+# and what is left of it -- `refused` where the name is no entry's. Upstream
+# called with absolute paths under /home/user; an entry's name is relative
+# to the archive's root, so each is written relative to /home and the base
+# is `user`. Upstream's unsafe variant, _g_path_get_relative_basename (lines
+# 71 to 73), kept `..`: the port has no unsafe variant, and its rows say
+# what the one reader makes of the same names.
+# line	name	base	expected
+43	user/a/file.txt	user	a/file.txt
+44	user/a/b/file.txt	user	a/b/file.txt
+45	user/../file.txt	user	refused
+46	user/a/../file.txt	user	refused
+47	user/a/../../file.txt	user	refused
+48	user/a/../../file.txt	user	refused
+49	user/a/b/../file.txt	user	refused
+71	user1/file.txt	user1	file.txt
+72	user1/a/file.txt	user1	a/file.txt
+73	user1/../file.txt	user1	refused

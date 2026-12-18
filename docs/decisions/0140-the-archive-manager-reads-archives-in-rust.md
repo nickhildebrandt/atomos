@@ -1,0 +1,109 @@
+# 0140 -- The Archive Manager reads and writes archives in its own process, in Rust
+
+**Date:** 2026-12-18 · **Status:** proposed (the File Roller port's, within
+the owner's decision that GNOME's apps are ported to Rust on GTK 4 and
+libadwaita; numbered from 0140 for QA to renumber) · **Paragraphs:** §3, §4,
+rules R22.16 ·
+[porting specification](../desktop/ports/file-roller.md)
+
+## Context
+
+GNOME's File Roller 44.8 reads and writes archives in two ways: through
+libarchive in its own process, and through some twenty archiver programs it
+runs and whose output it parses (`src/fr-command-*.c`). Which of the two
+serves a type depends on the programs a machine has installed
+(`src/fr-init.c:343-400`), so the same archive behaves differently on two
+machines; the output parsers overflowed their buffers (upstream issues 325
+and 327); passwords went to the programs on their command lines (issue 56);
+and libarchive's extraction followed links already in the destination
+(issue 326, open).
+
+The atomos Desktop's apps run no programs (rules R22.16, CONTRIBUTING §3).
+What is left is a library in the process: libarchive through a binding, or
+crates written in Rust.
+
+## Decision
+
+**The engine, `atomos-archive-manager-model`, reads and writes every archive
+it serves in its own process, through crates written in Rust over Debian's
+compression libraries:**
+
+| What | Crate | Library |
+|---|---|---|
+| tar, read and written | `tar` 0.4 (already a dependency, decision 0007) | -- |
+| ZIP, read and written | `zip` 9.10, features `deflate-flate2-zlib` and `zstd` only | Debian's zlib and libzstd |
+| gzip, xz and LZMA, zstd | `flate2`, `liblzma`, `zstd` (decision 0039) | Debian's zlib, liblzma, libzstd |
+| bzip2 | `bzip2` 0.6.1 with its `bzip2-sys` feature, not its default | Debian's libbz2, found by pkg-config |
+
+1. **`zip`** is the ZIP implementation of the Rust ecosystem: it reads the
+   central directory, ZIP64, the UTF-8 flag and CP437 names, Info-ZIP's
+   Unicode path and extended timestamp fields, and copies an entry as
+   stored (`raw_copy_file_rename`), which lets a change rewrite an archive
+   without decompressing what it does not change. Its features beyond those
+   listed are off: its AES, SHA-1 and HMAC because OpenSSL is the one
+   cryptography library (§4), so encryption waits for a decision of its own
+   (the specification's D3); its LZMA and xz because liblzma is the one; its
+   bzip2 because either of its bzip2 features turns the Rust port of
+   libbzip2, `libbz2-rs-sys`, on through a feature of the same name -- the
+   model decodes a bzip2 entry (APPNOTE method 12) itself, with `bzip2`
+   over Debian's libbz2, and holds it to its CRC-32 with `flate2`'s `Crc`.
+2. **`bzip2`** is linked against Debian's `libbz2` (`libbz2-dev`'s
+   `bzip2.pc`), as decision 0039 links every compression library: a flaw
+   is fixed by Debian's security update, not by our next build. Its default,
+   the Rust port, would be a second bzip2 beside the one every Debian
+   system carries.
+3. **Extraction is the model's own**, not a crate's: every component
+   beneath the destination is opened with `openat2` (`RESOLVE_BENEATH |
+   RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS`) through `rustix`, files are
+   created `O_EXCL | O_NOFOLLOW`, links made after every file; so a link an
+   archive or an earlier archive made is never followed (upstream issue
+   326), whatever the archive's format.
+4. **Every reader is bounded**: entries, name and link lengths and depth by
+   `Limits`, each decoder's memory, each entry's data by its header's size,
+   and every operation cancellable between pieces of 64 KiB.
+
+## Consequences
+
+- The types served are the same on every machine (specification §2); the
+  ones only programs served -- 7z, RAR, ISO 9660, cpio, rpm, deb and the
+  rare ones -- are a product decision each (D2), each needing a reader of
+  its own with a decision.
+- `ci/host-setup.sh` installs `libbz2-dev`. The oracles of
+  `tests/archives.rs` -- GNU tar and Info-ZIP's unzip reading what the
+  engine writes, and the engine reading what GNU tar writes -- ask Debian's
+  `tar`, `gzip`, `xz-utils` and `unzip`, pinned in `ci/oracles/packages`
+  and laid over the machine's in namespaces of the test's own (decision
+  0077): nothing of them is installed where the tests run, and a program
+  the environment lacks fails the test rather than being the machine's.
+- `zip` 9.10 asks `zstd` 0.14.5, which moves the lock of the workspace and
+  of `fuzz/` from 0.14.3 (with it `zstd-safe` 8.4 and `zstd-sys`
+  2.2.0): still Debian's libzstd, found by pkg-config, not the copy the
+  crate carries.
+- The program's binary links `libbz2.so.1.0`, `libz.so.1`, `liblzma.so.5`
+  and `libzstd.so.1`, Debian's.
+
+## Alternatives
+
+- **libarchive through a binding** (`compress-tools`, `libarchive3-sys`):
+  one library for every format upstream reads, Debian's. Its extraction
+  is the one that followed links into other folders (issue 326) and stopped
+  at a warning (issue 11); the bindings are thin `unsafe` layers with few
+  users, and the model forbids `unsafe`. Its readers are C parsing hostile
+  input; a fuzz target over a Rust reader finds a panic, not a write out of
+  bounds.
+- **`sevenz-rust2` for 7z** now: a reader and writer in Rust, with AES of
+  its own -- the second cryptography library §4 forbids for its encrypted
+  archives. Left with D2 and D3.
+- **`bzip2`'s default**, the Rust port: memory-safe, but a copy of bzip2
+  that Debian's updates do not reach; decision 0039 took Debian's for every
+  other compression library, and the Rust ports `lzma-rust2` and
+  `miniz_oxide` were replaced for the same reason.
+- **Dropping bzip2 inside ZIP**: simpler, but Info-ZIP's `zip -Z bzip2`
+  writes it and upstream reads it.
+
+## Cost of dropping it
+
+The engine's readers and writers are three modules each
+(`reading/{tar,zip,single}.rs`, `writing/{mod,sink}.rs`); replacing `zip` is
+replacing `reading/zip.rs` and the ZIP sink, about 600 lines, behind the same
+tests.

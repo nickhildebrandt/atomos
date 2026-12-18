@@ -1,0 +1,615 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Making and changing archives (upstream's `fr_archive_create`,
+//! `fr_archive_add_files`, `fr_archive_remove`, `fr_archive_rename` and
+//! "Save As", `src/fr-archive-libarchive.c`'s `_fr_archive_libarchive_save`).
+//!
+//! An archive is never changed in place. The new one is written beside it,
+//! in the same folder, flushed to the disk and then renamed over it, with
+//! the old one's permission bits: a failure, a full disk or Stop leaves the
+//! old archive as it was. Upstream wrote beside it too, but renamed the new
+//! one over the old even where the old could not be read through, so that a
+//! damaged archive lost the entries after the damage (its
+//! `_fr_archive_libarchive_save` committed before it looked at the read's
+//! result), and gave the new one the default permission bits, so that a
+//! private archive became readable by everyone.
+//!
+//! Between two ZIP archives, an entry kept is copied as it is stored,
+//! without decompressing and compressing it again; a tar archive is read
+//! through and written anew, as its compression is one stream.
+
+mod sink;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{self, File};
+use std::io::BufReader;
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+
+use ::zip::ZipArchive;
+
+use crate::codec::Level;
+use crate::control::Control;
+use crate::entry::{Entry, EntryKind};
+use crate::error::Error;
+use crate::format::{Container, Format};
+use crate::naming;
+use crate::path::EntryPath;
+use crate::reading::{self, Archive, Stoppable, damaged};
+use crate::sources::{Addition, AdditionKind};
+use crate::time::Clock;
+use sink::{Holder, Meta, Payload, Sink, writer_error};
+
+/// Makes a new archive of `format` at `target` holding `additions`,
+/// replacing what is there.
+///
+/// # Errors
+///
+/// [`Error::SingleFile`] where a single compressed file is to hold other
+/// than one file, [`Error::Write`] where the archive cannot be written,
+/// [`Error::Source`] and [`Error::Changed`] where a file to add cannot be
+/// read whole, and [`Error::Cancelled`] where `control` was cancelled.
+pub fn create(
+    target: &Path,
+    format: Format,
+    level: Level,
+    additions: &[Addition],
+    clock: &dyn Clock,
+    control: &Control,
+) -> Result<(), Error> {
+    control.begin(added_size(additions));
+    let Some(holder) = Holder::of(format) else {
+        let [
+            addition @ Addition {
+                kind: AdditionKind::File { size },
+                ..
+            },
+        ] = additions
+        else {
+            return Err(Error::SingleFile { format });
+        };
+        let (file, temporary) = beside(target)?;
+        sink::compressed(
+            addition,
+            *size,
+            format.compression,
+            level,
+            file,
+            target,
+            control,
+        )?;
+        return settle(temporary, target, None);
+    };
+    let (file, temporary) = beside(target)?;
+    let mut sink = sink::sink(holder, level, file, target, clock, control)?;
+    put_additions(sink.as_mut(), additions)?;
+    sink.finish()?;
+    settle(temporary, target, None)
+}
+
+/// Adds `additions` to `archive`, each replacing an entry of its name.
+///
+/// # Errors
+///
+/// [`Error::AddedToItself`] where the archive is among them,
+/// [`Error::NotModifiable`] for a single compressed file,
+/// [`Error::HasRefused`] for an archive with entries whose names were
+/// refused, [`Error::Damaged`] where the archive cannot be read through --
+/// and then nothing is renamed --, [`Error::Write`] where the new one
+/// cannot be written, and [`Error::Cancelled`].
+pub fn add(
+    archive: &Archive,
+    additions: &[Addition],
+    level: Level,
+    clock: &dyn Clock,
+    control: &Control,
+) -> Result<(), Error> {
+    let itself = fs::metadata(&archive.path)
+        .map(|metadata| (metadata.dev(), metadata.ino()))
+        .map_err(|source| Error::Open {
+            path: archive.path.clone(),
+            source,
+        })?;
+    if additions.iter().any(|addition| addition.identity == itself) {
+        return Err(Error::AddedToItself);
+    }
+    let replaced: Vec<&EntryPath> = additions.iter().map(|addition| &addition.path).collect();
+    let keep = |entry: &Entry| {
+        (!replaced
+            .iter()
+            .any(|path| entry.path == **path && !entry.is_folder()))
+        .then(|| entry.path.clone())
+    };
+    rewrite(
+        archive,
+        &archive.path,
+        archive.format,
+        level,
+        &keep,
+        additions,
+        clock,
+        control,
+    )
+}
+
+/// Removes the entries at `positions` from `archive`.
+///
+/// # Errors
+///
+/// [`Error::NotModifiable`] for a single compressed file,
+/// [`Error::HasRefused`] for an archive with entries whose names were
+/// refused, [`Error::Damaged`] where the archive cannot be read through --
+/// and then nothing is renamed --, [`Error::Write`] where the new one
+/// cannot be written, and [`Error::Cancelled`].
+pub fn delete(
+    archive: &Archive,
+    positions: &[usize],
+    level: Level,
+    clock: &dyn Clock,
+    control: &Control,
+) -> Result<(), Error> {
+    let removed: BTreeSet<usize> = positions.iter().copied().collect();
+    let keep = |entry: &Entry| (!removed.contains(&entry.position)).then(|| entry.path.clone());
+    rewrite(
+        archive,
+        &archive.path,
+        archive.format,
+        level,
+        &keep,
+        &[],
+        clock,
+        control,
+    )
+}
+
+/// Renames the entry or folder `from` of `archive` to `name`, in the same
+/// folder; everything under a folder moves with it.
+///
+/// # Errors
+///
+/// [`Error::InvalidName`] where `name` is none, [`Error::NameTaken`] where
+/// an entry of the new name is there, [`Error::NotModifiable`] for a single
+/// compressed file, [`Error::HasRefused`] for an archive with entries whose
+/// names were refused, [`Error::Damaged`] where the archive cannot be read
+/// through -- and then nothing is renamed --, [`Error::Write`] where the new
+/// one cannot be written, and [`Error::Cancelled`].
+pub fn rename(
+    archive: &Archive,
+    from: &EntryPath,
+    name: &str,
+    level: Level,
+    clock: &dyn Clock,
+    control: &Control,
+) -> Result<(), Error> {
+    let invalid = |refusal| Error::InvalidName {
+        name: name.to_owned(),
+        refusal,
+    };
+    naming::checked(name).map_err(invalid)?;
+    let to = from.parent().child(name.as_bytes()).map_err(invalid)?;
+    if to == *from {
+        return Ok(());
+    }
+    if archive.listing.item(&to).is_some() {
+        return Err(Error::NameTaken { path: to });
+    }
+    let keep = |entry: &Entry| Some(entry.path.moved(from, &to));
+    rewrite(
+        archive,
+        &archive.path,
+        archive.format,
+        level,
+        &keep,
+        &[],
+        clock,
+        control,
+    )
+}
+
+/// Writes everything `archive` holds as a new archive of `format` at
+/// `target` (upstream's "Save As").
+///
+/// # Errors
+///
+/// [`Error::NotModifiable`] for a single compressed file,
+/// [`Error::HasRefused`] for an archive with entries whose names were
+/// refused, [`Error::Damaged`] where the archive cannot be read through --
+/// and then nothing is renamed --, [`Error::Write`] where the new one
+/// cannot be written, and [`Error::Cancelled`]. A single compressed file
+/// is not modifiable, since its size is not known before it is read.
+pub fn convert(
+    archive: &Archive,
+    target: &Path,
+    format: Format,
+    level: Level,
+    clock: &dyn Clock,
+    control: &Control,
+) -> Result<(), Error> {
+    let keep = |entry: &Entry| Some(entry.path.clone());
+    rewrite(archive, target, format, level, &keep, &[], clock, control)
+}
+
+/// Writes a new archive of `format` at `target` from `archive`'s entries
+/// that `keep` names -- each under the name it returns -- and then
+/// `additions`, and renames it over what is at `target`.
+///
+/// # Errors
+///
+/// [`Error::NotModifiable`] for a single compressed file,
+/// [`Error::HasRefused`] for an archive with entries whose names were
+/// refused, which the new one could not carry, [`Error::Damaged`] where
+/// the old one cannot be read through -- and then nothing is renamed --,
+/// [`Error::Write`] where the new one cannot be written, and
+/// [`Error::Cancelled`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one rewrite: from, to, as what, and what it keeps and adds"
+)]
+fn rewrite(
+    archive: &Archive,
+    target: &Path,
+    format: Format,
+    level: Level,
+    keep: &dyn Fn(&Entry) -> Option<EntryPath>,
+    additions: &[Addition],
+    clock: &dyn Clock,
+    control: &Control,
+) -> Result<(), Error> {
+    let (Some(_), Some(holder)) = (Holder::of(archive.format), Holder::of(format)) else {
+        return Err(Error::NotModifiable {
+            format: archive.format,
+        });
+    };
+    if !archive.listing.refused().is_empty() {
+        return Err(Error::HasRefused {
+            count: archive.listing.refused().len(),
+        });
+    }
+    let kept: Vec<(&Entry, EntryPath)> = archive
+        .listing
+        .entries()
+        .iter()
+        .filter_map(|entry| keep(entry).map(|path| (entry, path)))
+        .collect();
+    let kept_size: u64 = kept
+        .iter()
+        .filter(|(entry, _)| entry.kind == EntryKind::File)
+        .map(|(entry, _)| entry.size.unwrap_or(0))
+        .fold(0, u64::saturating_add);
+    control.begin(kept_size.saturating_add(added_size(additions)));
+    let (file, temporary) = beside(target)?;
+    if archive.format.container == Container::Zip && holder == Holder::Zip {
+        copy_zip(
+            archive, file, target, level, &kept, additions, clock, control,
+        )?;
+    } else {
+        let mut sink = sink::sink(holder, level, file, target, clock, control)?;
+        let relinked = copy_entries(archive, sink.as_mut(), &kept, additions, clock, control)?;
+        put_additions(sink.as_mut(), additions)?;
+        relink(sink.as_mut(), &relinked)?;
+        sink.finish()?;
+    }
+    let mode = fs::metadata(&archive.path)
+        .ok()
+        .map(|metadata| metadata.permissions());
+    settle(temporary, target, mode)
+}
+
+/// Copies the kept entries of a ZIP archive into a new one as they are
+/// stored, then adds `additions`.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one rewrite of a ZIP archive, as rewrite's"
+)]
+fn copy_zip(
+    archive: &Archive,
+    file: File,
+    target: &Path,
+    level: Level,
+    kept: &[(&Entry, EntryPath)],
+    additions: &[Addition],
+    clock: &dyn Clock,
+    control: &Control,
+) -> Result<(), Error> {
+    // Each entry is copied whole by the zip crate, through a reader that
+    // stops when the operation does.
+    let unreadable = |error: ::zip::result::ZipError| {
+        reading::settled(control, damaged(&archive.path, error.into()))
+    };
+    let source = Stoppable {
+        inner: reading::opened(&archive.path)?,
+        control,
+    };
+    let mut reader = ZipArchive::new(BufReader::new(source)).map_err(unreadable)?;
+    let mut writer = ::zip::ZipWriter::new(file);
+    for (entry, path) in kept {
+        control.checked()?;
+        let stored = reader.by_index_raw(entry.position).map_err(unreadable)?;
+        // A ZIP archive says a folder by the slash its name ends in.
+        let name = if entry.is_folder() {
+            format!("{path}/")
+        } else {
+            path.to_string()
+        };
+        writer
+            .raw_copy_file_rename(stored, name)
+            .map_err(unreadable)?;
+        control.advance(entry.size.unwrap_or(0));
+    }
+    let mut sink = sink::zip(writer, level, target, clock, control);
+    put_additions(sink.as_mut(), additions)?;
+    sink.finish()
+}
+
+/// A hard link kept whose file an addition replaces, put after the
+/// additions: its name, its permission bits and time, and the addition.
+type Relinked<'a> = (EntryPath, Meta, &'a Addition);
+
+/// Reads the kept entries of `archive` through and puts each into `sink`
+/// under its new name. A hard link the sink cannot hold is put as a copy
+/// of the file it links, read in a second pass; one whose file an addition
+/// replaces is returned, to be put after the additions.
+fn copy_entries<'a>(
+    archive: &Archive,
+    sink: &mut dyn Sink,
+    kept: &[(&Entry, EntryPath)],
+    additions: &'a [Addition],
+    clock: &dyn Clock,
+    control: &Control,
+) -> Result<Vec<Relinked<'a>>, Error> {
+    let names: BTreeMap<usize, &EntryPath> = kept
+        .iter()
+        .map(|(entry, path)| (entry.position, path))
+        .collect();
+    let mut copies: Vec<(usize, EntryPath, Meta)> = Vec::new();
+    let mut relinked: Vec<Relinked<'a>> = Vec::new();
+    let unreadable = |source| damaged(&archive.path, source);
+    reading::visit(archive, &names, control, &mut |entry, path, data| {
+        let meta = meta_of(entry, clock);
+        match &entry.kind {
+            EntryKind::Folder => sink.put(path, meta, Payload::Folder),
+            EntryKind::File => sink.put(
+                path,
+                meta,
+                Payload::File {
+                    size: entry.size.unwrap_or(0),
+                    data,
+                    unreadable: &unreadable,
+                },
+            ),
+            EntryKind::SymbolicLink(target) => sink.put(path, meta, Payload::Link(target)),
+            EntryKind::HardLink(original) => {
+                // A link to a file an addition replaces links the new file,
+                // as the link's name in the folder added from would; one to
+                // an entry deleted goes with it (F15); one the format
+                // cannot hold becomes a copy of its file.
+                if let Some(addition) = additions.iter().find(|addition| {
+                    addition.path == *original && matches!(addition.kind, AdditionKind::File { .. })
+                }) {
+                    relinked.push(((*path).clone(), meta, addition));
+                    return Ok(());
+                }
+                let Some((kept_entry, kept_path)) = kept
+                    .iter()
+                    .find(|(kept_entry, _)| kept_entry.path == *original)
+                else {
+                    return Ok(());
+                };
+                if !sink.hard_link(path, meta, kept_path)? {
+                    copies.push((kept_entry.position, (*path).clone(), meta));
+                }
+                Ok(())
+            }
+            EntryKind::Special => Ok(()),
+        }
+    })?;
+    // Each copy is read on its own: two links to one file are two copies.
+    for (position, path, meta) in copies {
+        let one = BTreeMap::from([(position, (path, meta))]);
+        reading::visit(archive, &one, control, &mut |entry, (path, meta), data| {
+            sink.put(
+                path,
+                *meta,
+                Payload::File {
+                    size: entry.size.unwrap_or(0),
+                    data,
+                    unreadable: &unreadable,
+                },
+            )
+        })?;
+    }
+    Ok(relinked)
+}
+
+/// Puts every addition into `sink`, each file read from its source.
+fn put_additions(sink: &mut dyn Sink, additions: &[Addition]) -> Result<(), Error> {
+    for addition in additions {
+        let meta = Meta {
+            mode: addition.mode,
+            modified: addition.modified,
+        };
+        put_addition(sink, addition, &addition.path, meta)?;
+    }
+    Ok(())
+}
+
+/// Puts the links whose file an addition replaced, after the additions:
+/// each a hard link to the new file, or a copy of it where the sink holds
+/// no hard link.
+fn relink(sink: &mut dyn Sink, relinked: &[Relinked<'_>]) -> Result<(), Error> {
+    for (path, meta, addition) in relinked {
+        if !sink.hard_link(path, *meta, &addition.path)? {
+            put_addition(sink, addition, path, *meta)?;
+        }
+    }
+    Ok(())
+}
+
+/// Puts `addition` into `sink` as `path` with `meta`, a file read from its
+/// source.
+fn put_addition(
+    sink: &mut dyn Sink,
+    addition: &Addition,
+    path: &EntryPath,
+    meta: Meta,
+) -> Result<(), Error> {
+    match &addition.kind {
+        AdditionKind::Folder => sink.put(path, meta, Payload::Folder),
+        AdditionKind::Link(target) => sink.put(path, meta, Payload::Link(target)),
+        AdditionKind::File { size } => {
+            let unreadable = |source| Error::Source {
+                path: addition.source.clone(),
+                source,
+            };
+            let file = source_file(&addition.source, *size).map_err(&unreadable)?;
+            let mut data = BufReader::new(file);
+            sink.put(
+                path,
+                meta,
+                Payload::File {
+                    size: *size,
+                    data: &mut data,
+                    unreadable: &unreadable,
+                },
+            )
+        }
+    }
+}
+
+/// The file to add at `path`, opened without following a link and without
+/// waiting on a pipe put there since it was gathered, and still a regular
+/// file of `size` bytes.
+pub(crate) fn source_file(path: &Path, size: u64) -> std::io::Result<File> {
+    use rustix::fs::{Mode, OFlags};
+    let file = File::from(rustix::fs::open(
+        path,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?);
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() != size {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "the file changed after it was chosen",
+        ));
+    }
+    Ok(file)
+}
+
+/// The permission bits and time an entry is written with.
+fn meta_of(entry: &Entry, clock: &dyn Clock) -> Meta {
+    let fallback = if entry.is_folder() { 0o755 } else { 0o644 };
+    Meta {
+        mode: entry.mode.unwrap_or(fallback),
+        modified: entry
+            .modified
+            .and_then(|modified| modified.unix(clock))
+            .unwrap_or(0),
+    }
+}
+
+/// The bytes the additions' files hold.
+fn added_size(additions: &[Addition]) -> u64 {
+    additions
+        .iter()
+        .map(|addition| match addition.kind {
+            AdditionKind::File { size } => size,
+            _ => 0,
+        })
+        .fold(0, u64::saturating_add)
+}
+
+/// A new file beside `target`, in its folder, removed again unless it is
+/// renamed over it.
+fn beside(target: &Path) -> Result<(File, tempfile::TempPath), Error> {
+    // A name without a folder is in the current one: the empty path
+    // tempfile makes its file under.
+    let folder = target.parent().unwrap_or(target);
+    let temporary = tempfile::Builder::new()
+        .prefix(".atomos-archive-")
+        .suffix(".partial")
+        .tempfile_in(folder)
+        .map_err(|source| Error::Write {
+            path: target.to_owned(),
+            source,
+        })?;
+    let (file, path) = temporary.into_parts();
+    Ok((file, path))
+}
+
+/// Renames the written archive over `target`, with `permissions` where an
+/// old archive had them.
+fn settle(
+    temporary: tempfile::TempPath,
+    target: &Path,
+    permissions: Option<fs::Permissions>,
+) -> Result<(), Error> {
+    let unwritable = writer_error(target);
+    if let Some(permissions) = permissions {
+        fs::set_permissions(&temporary, permissions).map_err(&unwritable)?;
+    }
+    temporary
+        .persist(target)
+        .map_err(|error| unwritable(error.error))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, File};
+    use std::io::Read;
+
+    use super::relink;
+    use super::sink::{self, Holder, Meta};
+    use crate::codec::Level;
+    use crate::control::{Control, Limits};
+    use crate::path::EntryPath;
+    use crate::sources::{Addition, AdditionKind};
+    use crate::time::Utc;
+
+    /// The entry path of `name`.
+    fn entry_path(name: &str) -> EntryPath {
+        EntryPath::read(name.as_bytes(), &Limits::default())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    }
+
+    #[test]
+    fn a_link_to_a_replaced_file_becomes_a_copy_where_links_are_not_held() {
+        let folder =
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let source = folder.path().join("data");
+        fs::write(&source, "new")
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let addition = Addition {
+            source,
+            path: entry_path("data"),
+            kind: AdditionKind::File { size: 3 },
+            mode: 0o644,
+            modified: 0,
+            identity: (0, 0),
+        };
+        let target = folder.path().join("links.zip");
+        let file = File::create(&target)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let control = Control::new();
+        let mut zip = sink::sink(Holder::Zip, Level::Fast, file, &target, &Utc, &control)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let meta = Meta {
+            mode: 0o644,
+            modified: 0,
+        };
+        relink(zip.as_mut(), &[(entry_path("again"), meta, &addition)])
+            .and_then(|()| zip.finish())
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let mut archive = ::zip::ZipArchive::new(
+            File::open(&target).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let mut copied = String::new();
+        archive
+            .by_name("again")
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .read_to_string(&mut copied)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert_eq!(copied, "new");
+    }
+}

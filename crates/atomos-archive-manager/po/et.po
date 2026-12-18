@@ -1,0 +1,743 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2014-04-18 13:06+0300\n"
+"Last-Translator: Mattias Põldaru\n"
+"Language-Team: Estonian <>\n"
+"Language: et\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n!=1);\n"
+
+msgid "Delete"
+msgstr "Kustutamine"
+
+msgid "_Cancel"
+msgstr "_Loobu"
+
+msgid "_Delete"
+msgstr ""
+
+msgid "_All files"
+msgstr "Kõ_ik failid"
+
+msgid "_Selected files"
+msgstr "_Valitud failid"
+
+msgid "_Files:"
+msgstr "_Failid:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr ""
+
+msgid "_Extract"
+msgstr "_Paki lahti"
+
+msgid "Location"
+msgstr "Asukoht"
+
+msgid "_Keep directory structure"
+msgstr "_Kataloogistruktuuri säilitamine"
+
+msgid "Do not _overwrite newer files"
+msgstr "Uuemaid faile ei _kirjutata üle"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "_Paki"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "Omadused"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "_Uus arhiiv…"
+
+msgid "_Open…"
+msgstr "_Ava…"
+
+msgid "_Save As…"
+msgstr ""
+
+msgid "_Test Integrity"
+msgstr "Kontrolli _terviklust"
+
+msgid "_Properties"
+msgstr ""
+
+msgid "View All _Files"
+msgstr "Kõigi _failide kuvamine"
+
+msgid "View as a F_older"
+msgstr "_Kataloogina kuvamine"
+
+msgid "Side_bar"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "A_bi"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr ""
+
+msgid "_Open With…"
+msgstr "Ava _rakendusega…"
+
+msgid "Open _Item Location"
+msgstr ""
+
+msgid "_Extract…"
+msgstr "_Paki lahti…"
+
+msgid "_Rename…"
+msgstr "Muuda _nime…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr ""
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "Asu_koht:"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "Uus arhiiv"
+
+msgid "Folders"
+msgstr "Kataloogid"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Nimi"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Suurus"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Liik"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Muudetud"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Asukoht"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ilmar Kerm <ikerm hot ee>, 2002.\n"
+"Tõivo Leedjärv <toivo linux ee>, 2002, 2003.\n"
+"Martin Anderson <martin all-tec ee>, 2004.\n"
+"Ivar Smolin <okul linux ee>, 2005–2011.\n"
+"Priit Laes <plaes plaes org>, 2010, 2011.\n"
+"Mattias Põldaru <mahfiaz gmail com>, 2010."
+
+msgid "Archive Manager"
+msgstr "Arhiivihaldur"
+
+msgid "Create and modify an archive"
+msgstr "Arhiivi loomine ja muutmine"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Failide lisamine määratud arhiivi ja programmist väljumine"
+
+msgid "ARCHIVE"
+msgstr "ARHIIV"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Failide lisamine arhiivi koos arhiivi nime küsimisega ning programmist väljumine"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Arhiivide lahtipakkimine määratud kataloogi ja programmist väljumine"
+
+msgid "FOLDER"
+msgstr "KATALOOG"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Arhiivi lahtipakkimine koos sihtkataloogi nime küsimisega ning programmist väljumine"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Arhiivikataloogis olevate arhiivide lahtipakkimine ja programmist väljumine"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr ""
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Sihtkataloogi loomine kinnitust küsimata"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Teatesüsteemi kasutamine operatsioonide lõpetamisest teatamiseks"
+
+msgid "Show version"
+msgstr "Versiooni näitamine"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr ""
+
+msgid "Getting the file list"
+msgstr "Failide nimekirja hankimine"
+
+msgid "Extraction completed successfully"
+msgstr "Lahtipakkimine lõppes edukalt"
+
+msgid "_Show the Files"
+msgstr "_Näita faile"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr ""
+
+msgid "_Close"
+msgstr "_Sulge"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr ""
+
+msgid "Could not create the archive"
+msgstr "Arhiivi pole võimalik luua"
+
+msgid "An error occurred while extracting files."
+msgstr "Failide lahtipakkimisel tekkis viga."
+
+msgid "Could not add the files to the archive"
+msgstr "Faile pole võimalik arhiivi lisada"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Failide arhiivist kustutamisel tekkis viga."
+
+msgid "An error occurred while testing archive."
+msgstr "Arhiivi kontrollimisel tekkis viga."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr ""
+
+msgid "Could not rename the file"
+msgstr "Arhiivi nime pole võimalik muuta"
+
+msgid "Could not rename the folder"
+msgstr "Kataloogi nime pole võimalik muuta"
+
+msgid "Could not perform the operation"
+msgstr "Toimingut pole võimalik teostada"
+
+msgid "Extraction not performed"
+msgstr "Lahtipakkimist ei teostatud"
+
+msgid "Archive type not supported."
+msgstr "Arhiivi liik pole toetatud."
+
+msgid "This archive type cannot be modified"
+msgstr "Seda liiki arhiivi pole võimalik muuta"
+
+msgid "You can’t add an archive to itself."
+msgstr ""
+
+msgid "You don’t have the right permissions."
+msgstr ""
+
+msgid "You have to specify an archive name."
+msgstr "Sa pead määrama arhiivi nime."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr ""
+
+msgid "New name is void, please type a name."
+msgstr "Sisestatud nimi on tühi, palun sisesta uus nimi."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Sisestatud nimi on sama nagu eelmine, palun sisesta uus nimi."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+msgid "Please use a different name."
+msgstr "Palun kasuta mõnda teist nime."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr ""
+
+msgid "_Replace"
+msgstr "_Asenda"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr ""
+
+msgid "Replace _All"
+msgstr "Asenda _kõik"
+
+msgid "Replace _Nothing"
+msgstr ""
+
+msgid "_Skip"
+msgstr "_Jäta vahele"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+
+msgid "Create _Folder"
+msgstr "Loo _kataloog"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Sihtkataloogi pole võimalik luua: %s."
+
+msgid "Test Result"
+msgstr "Kontrollimise tulemus"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Nime muutmine"
+
+msgid "_New file name:"
+msgstr "Faili _uus nimi:"
+
+msgid "_New folder name:"
+msgstr "Kataloogi _uus nimi:"
+
+msgid "_Rename"
+msgstr "Muuda _nime"
+
+msgid "Save"
+msgstr "Salvesta"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr ""
+
+msgid "All archives"
+msgstr "Kõik arhiivid"
+
+msgid "All files"
+msgstr "Kõik failid"
+
+msgid "Folder"
+msgstr "Kataloog"
+
+msgid "[read only]"
+msgstr "[ainult lugemiseks]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Tekkis viga."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "_Ava arhiiv"
+
+msgid "Archive not found"
+msgstr "Arhiivi ei leitud."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;paki;paki lahti;kompressi;dekompressi;arhiiveeri;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr ""
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr ""
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr ""
+
+msgid "xz archives (.tar.xz)"
+msgstr ""
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Failide sortimine"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Mis kriteeriumi alusel faile järjestatakse. Võimalikud väärtused: name (nimi), size (suurus), type (liik), time (kuupäev), path (asukoht)."
+
+msgid "Sort type"
+msgstr "Sortimise liik"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Kas faile sorditakse kasvavas või kahanevas järjekorras. Võimalikud väärtused on \"ascending\" (kasvavalt) ja \"descending\" (kahanevalt)."
+
+msgid "List Mode"
+msgstr "Nimekirjarežiim"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr ""
+
+msgid "Display type"
+msgstr "Liigi kuvamine"
+
+msgid "Display the type column in the main window."
+msgstr "Põhiaknas liigiveeru kuvamine."
+
+msgid "Display size"
+msgstr "Suuruse kuvamine"
+
+msgid "Display the size column in the main window."
+msgstr "Põhiaknas suuruseveeru kuvamine."
+
+msgid "Display time"
+msgstr "Aja kuvamine"
+
+msgid "Display the time column in the main window."
+msgstr "Põhiaknas ajaveeru kuvamine."
+
+msgid "Display path"
+msgstr "Raja kuvamine"
+
+msgid "Display the path column in the main window."
+msgstr "Põhiaknas rajaveeru kuvamine."
+
+msgid "Name column width"
+msgstr "Nimeveeru laius"
+
+msgid "The default width of the name column in the file list."
+msgstr "Nime tulba vaikimisi laius failide loendis."
+
+msgid "View the sidebar"
+msgstr "Külgriba näitamine"
+
+msgid "Whether to display the sidebar."
+msgstr "Kas külgriba kuvatakse või mitte."
+
+msgid "Compression level"
+msgstr "Pakkimise tase"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Failide arhiivi lisamisel kasutatav pakkimistase. Võimalikud väärtused on \"very-fast\" (väga kiire), \"fast\" (kiire), \"normal\" (tavaline), \"maximum\" (suurim)."
+
+msgid "Do not overwrite newer files"
+msgstr "Uuemaid faile ei kirjutata üle"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Arhiivi salvestatud kaustade taasloomine"

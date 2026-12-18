@@ -1,0 +1,755 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2026-02-23 15:14+0100\n"
+"Last-Translator: Daniel Rusek\n"
+"Language-Team: čeština>\n"
+"Language: cs\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;\n"
+
+msgid "Delete"
+msgstr "Odstranit"
+
+msgid "_Cancel"
+msgstr "_Zrušit"
+
+msgid "_Delete"
+msgstr "O_dstranit"
+
+msgid "_All files"
+msgstr "_Všechny soubory"
+
+msgid "_Selected files"
+msgstr "Vy_brané soubory"
+
+msgid "_Files:"
+msgstr "_Soubory:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Rozbalení"
+
+msgid "_Extract"
+msgstr "_Rozbalit"
+
+msgid "Location"
+msgstr "Umístění"
+
+msgid "_Keep directory structure"
+msgstr "Zachovat stru_kturu složek"
+
+msgid "Do not _overwrite newer files"
+msgstr "Nepřepis_ovat existující soubory"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Nový archiv"
+
+msgid "C_reate"
+msgstr "_Vytvořit"
+
+msgid "File"
+msgstr "Soubor"
+
+msgid "Extension"
+msgstr "Přípona"
+
+msgid "Properties"
+msgstr "Vlastnosti"
+
+msgid "Last Modified"
+msgstr "Naposledy změněno"
+
+msgid "Type"
+msgstr "Typ"
+
+msgid "Compressed Size"
+msgstr "Komprimovaná velikost"
+
+msgid "Uncompressed Size"
+msgstr "Nekomprimovaná velikost"
+
+msgid "Compression Ratio"
+msgstr "Úroveň komprimace"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Počet souborů"
+
+msgid "_New Archive…"
+msgstr "_Nový archiv…"
+
+msgid "_Open…"
+msgstr "_Otevřít…"
+
+msgid "_Save As…"
+msgstr "_Uložit jako…"
+
+msgid "_Test Integrity"
+msgstr "O_testovat integritu"
+
+msgid "_Properties"
+msgstr "V_lastnosti"
+
+msgid "View All _Files"
+msgstr "Zobrazovat _všechny soubory"
+
+msgid "View as a F_older"
+msgstr "Zobrazovat jako sl_ožku"
+
+msgid "Side_bar"
+msgstr "Po_stranní panel"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klávesové zkratky"
+
+msgid "_Help"
+msgstr "_Nápověda"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Otevřít"
+
+msgid "_Open With…"
+msgstr "_Otevřít pomocí…"
+
+msgid "Open _Item Location"
+msgstr "Otevřít u_místění položky"
+
+msgid "_Extract…"
+msgstr "_Rozbalit…"
+
+msgid "_Rename…"
+msgstr "Pře_jmenovat…"
+
+msgid "Extract Files"
+msgstr "Rozbalit soubory"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Rozbalit…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Přidat soubory"
+
+msgid "Main Menu"
+msgstr "Hlavní nabídka"
+
+msgid "Search"
+msgstr "Hledat"
+
+msgid "Back"
+msgstr "Zpět"
+
+msgid "Forward"
+msgstr "Vpřed"
+
+msgid "Up"
+msgstr "Výše"
+
+msgid "Home"
+msgstr "Domů"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Umístění:"
+
+msgid "No Archive Opened"
+msgstr "Není otevřen žádný archiv"
+
+msgid "Open an archive or create a new one."
+msgstr "Otevřete archiv nebo vytvořte nový."
+
+msgid "New Archive"
+msgstr "Nový archiv"
+
+msgid "Folders"
+msgstr "Složky"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Název"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Velikost"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Typ"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Změněn"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Umístění"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Zastavit operaci"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Miloslav Trmač\n"
+"Petr Tomeš\n"
+"Jakub Friedl\n"
+"Kamil Páral\n"
+"Petr Kovář\n"
+"Adrian Guniš\n"
+"Marek Černocký"
+
+msgid "Archive Manager"
+msgstr "Správa archivů"
+
+msgid "Create and modify an archive"
+msgstr "Vytvářet a upravovat archivy"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Přidat soubory do určeného archivu a ukončit program"
+
+msgid "ARCHIVE"
+msgstr "ARCHIV"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Zeptat se na název archivu, přidat soubory a ukončit program"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Rozbalit archivy do určené složky a ukončit program"
+
+msgid "FOLDER"
+msgstr "SLOŽKA"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Zeptat se na cílovou složku, rozbalit archivy a ukončit program"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Rozbalit obsah archivů do složky archivu a ukončit program"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Výchozí složka pro příkazy „--add“ a „--extract“"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Vytvořit cílovou složku bez dotazu na potvrzení"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Použít oznamovací systém k informování o dokončení operace"
+
+msgid "Show version"
+msgstr "Zobrazit verzi"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Načítá se „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Rozbalují se soubory z „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Přidávají se soubory do „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Odstraňují se soubory z „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Přejmenovávají se soubory v „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Ukládá se „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Testuje se „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Vytváří se „%s“"
+
+msgid "Getting the file list"
+msgstr "Získává se seznam souborů"
+
+msgid "Extraction completed successfully"
+msgstr "Rozbalení úspěšně dokončeno"
+
+msgid "_Show the Files"
+msgstr "Zobrazit _soubory"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "„%s“ byl úspěšně vytvořen"
+
+msgid "_Close"
+msgstr "_Zavřít"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Nelze otevřít „%s“"
+
+msgid "Could not create the archive"
+msgstr "Archiv nelze vytvořit"
+
+msgid "An error occurred while extracting files."
+msgstr "Při rozbalování souborů došlo k chybě."
+
+msgid "Could not add the files to the archive"
+msgstr "Nelze přidat soubory do archivu"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Při odstraňování souborů z archivu došlo k chybě."
+
+msgid "An error occurred while testing archive."
+msgstr "Při testování archivu došlo k chybě."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Nelze uložit archiv „%s“"
+
+msgid "Could not rename the file"
+msgstr "Nelze přejmenovat soubor"
+
+msgid "Could not rename the folder"
+msgstr "Nelze přejmenovat složku"
+
+msgid "Could not perform the operation"
+msgstr "Nelze provést operaci"
+
+msgid "Extraction not performed"
+msgstr "Rozbalení nebylo provedeno"
+
+msgid "Archive type not supported."
+msgstr "Typ archivu není podporován."
+
+msgid "This archive type cannot be modified"
+msgstr "Tento typ archivu není možné upravit"
+
+msgid "You can’t add an archive to itself."
+msgstr "Nemůžete přidat archiv sám do sebe."
+
+msgid "You don’t have the right permissions."
+msgstr "Nemáte potřebná oprávnění."
+
+msgid "You have to specify an archive name."
+msgstr "Musíte stanovit název archivu."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Nemáte oprávnění vytvářet archiv v této složce"
+
+msgid "New name is void, please type a name."
+msgstr "Nový název je prázdný, napište prosím nějaký název."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Nový název je stejný jak ten starý, napište prosím jiný název."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Název „%s“ není platný, protože obsahuje některý ze znaků %s. Zadejte prosím jiný název."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Soubor s nazvem „%s“ již existuje.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Složka s nazvem „%s“ již existuje.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Použijte prosím jiný název."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Soubor s názvem „%s“ již existuje. Chcete jej přepsat?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Soubor již existuje v „%s“. Jeho nahrazením se přepíše jeho obsah."
+
+msgid "_Replace"
+msgstr "Nah_radit"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Nahradit soubor „%s“?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "V „%s“ již existuje jiný soubor se stejným názvem."
+
+msgid "Replace _All"
+msgstr "N_ahradit vše"
+
+msgid "Replace _Nothing"
+msgstr "_Nic nenahrazovat"
+
+msgid "_Skip"
+msgstr "Pře_skočit"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Cílová složka „%s“ neexistuje.\n"
+"\n"
+"Chcete ji vytvořit?"
+
+msgid "Create _Folder"
+msgstr "Vytvořit _složku"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Nelze vytvořit cílovou složku: %s."
+
+msgid "Test Result"
+msgstr "Výsledek testu"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Přejmenovat"
+
+msgid "_New file name:"
+msgstr "Název _nového souboru:"
+
+msgid "_New folder name:"
+msgstr "Název _nové složky:"
+
+msgid "_Rename"
+msgstr "Pře_jmenovat"
+
+msgid "Save"
+msgstr "Ukládání"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Otevření"
+
+msgid "All archives"
+msgstr "Všechny archivy"
+
+msgid "All files"
+msgstr "Všechny soubory"
+
+msgid "Folder"
+msgstr "Složka"
+
+msgid "[read only]"
+msgstr "[jen pro čtení]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Došlo k chybě."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Přidat"
+
+msgid "_Open the Archive"
+msgstr "_Otevřít archiv"
+
+msgid "Archive not found"
+msgstr "Archiv nebyl nalezen."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Obecné"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Zobrazit nápovědu"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Klávesové zkratky"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Zavřít okno"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončit"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Archiv"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Vytvořit nový archiv"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Otevřít archiv"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Rozbalit soubory z archivu"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Přidat soubory do archivu"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Uložit s jiným názvem"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Zobrazit vlastnosti archivu"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Přejmenovat soubor nebo složku v archivu"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Zobrazení"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Zobrazit v postranním panelu stromové zobrazení složek"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Zobrazit obsah archivu jako seznam souborů"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Zobrazit obsah archivu jako strukturu složek"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Aktualizovat"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Zaměřit umístění"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Běžné"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Hledat"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Vybrat vše"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Zrušit výběr"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Odstranit soubory nebo složky z archivu"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;rozbalit;vybalit;dekomprimovat;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Otevírejte, upravujte a vytvářejte komprimované archivní soubory"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "archivy gzip (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "archivy zip (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "archivy xz (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Jak řadit soubory"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Jaká kritéria musí být použita k řazení souborů. Možné hodnoty: name (název), size (velikost), type (typ), time (čas), path (cesta)."
+
+msgid "Sort type"
+msgstr "Typ řazení"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Zda řadit ve vzestupném nebo sestupném pořadí. Možné hodnoty: ascending (vzestupně), descending (sestupně)."
+
+msgid "List Mode"
+msgstr "Režim výpisu"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Použijte „all-files“ k zobrazení všech souborů v archivu v jednoduchém seznamu, použijte „as-folder“ k navigaci archivem jako složkou."
+
+msgid "Display type"
+msgstr "Zobrazovat typ"
+
+msgid "Display the type column in the main window."
+msgstr "V hlavním okně zobrazovat sloupec s typem."
+
+msgid "Display size"
+msgstr "Zobrazovat velikost"
+
+msgid "Display the size column in the main window."
+msgstr "V hlavním okně zobrazovat sloupec s velikostí."
+
+msgid "Display time"
+msgstr "Zobrazovat čas"
+
+msgid "Display the time column in the main window."
+msgstr "V hlavním okně zobrazovat sloupec s časem."
+
+msgid "Display path"
+msgstr "Zobrazovat cestu"
+
+msgid "Display the path column in the main window."
+msgstr "V hlavním okně zobrazovat sloupec s cestou"
+
+msgid "Name column width"
+msgstr "Šířka sloupce s názvem"
+
+msgid "The default width of the name column in the file list."
+msgstr "Výchozí šířka sloupce s názvem v seznamu souborů."
+
+msgid "View the sidebar"
+msgstr "Zobrazovat postranní panel"
+
+msgid "Whether to display the sidebar."
+msgstr "Zda zobrazovat postranní panel."
+
+msgid "Compression level"
+msgstr "Úroveň komprimace:"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Úroveň komprimace použitá při přidávání souborů do archivu. Možné hodnoty: very-fast (velmi rychlá), fast (rychlá), normal (normální), maximum (maximální)."
+
+msgid "Do not overwrite newer files"
+msgstr "Nepřepisovat novější soubory"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Znovu vytvářet složky uchované v archivu"

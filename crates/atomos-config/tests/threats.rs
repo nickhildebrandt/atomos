@@ -850,6 +850,10 @@ fn reached_by_nobody(host: &str) -> bool {
             "db-ip.com",
             "atomos.ts13.de",
             "apps.gnome.org",
+            // File Roller's own page, which the Archive Manager's About
+            // names as its origin: a link the person may follow, never
+            // fetched.
+            "gitlab.gnome.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == host)

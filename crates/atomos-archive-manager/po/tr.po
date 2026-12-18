@@ -1,0 +1,748 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2026-03-25 08:00+0300\n"
+"Last-Translator: Emin Tufan Çetin\n"
+"Language-Team: Turkish\n"
+"Language: tr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Delete"
+msgstr "Sil"
+
+msgid "_Cancel"
+msgstr "İ_ptal"
+
+msgid "_Delete"
+msgstr "_Sil"
+
+msgid "_All files"
+msgstr "_Tüm dosyalar"
+
+msgid "_Selected files"
+msgstr "_Seçilen dosyalar"
+
+msgid "_Files:"
+msgstr "_Dosyalar:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Çıkar"
+
+msgid "_Extract"
+msgstr "_Çıkar"
+
+msgid "Location"
+msgstr "Konum"
+
+msgid "_Keep directory structure"
+msgstr "Dizin yapısını _koru"
+
+msgid "Do not _overwrite newer files"
+msgstr "Yeni dosyaların _üzerine yazma"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Yeni Arşiv"
+
+msgid "C_reate"
+msgstr "_Oluştur"
+
+msgid "File"
+msgstr "Dosya"
+
+msgid "Extension"
+msgstr "Uzantı"
+
+msgid "Properties"
+msgstr "Özellikler"
+
+msgid "Last Modified"
+msgstr "Son Değiştirilme"
+
+msgid "Type"
+msgstr "Tür"
+
+msgid "Compressed Size"
+msgstr "Sıkıştırılmış Boyut"
+
+msgid "Uncompressed Size"
+msgstr "Sıkıştırılmamış Boyut"
+
+msgid "Compression Ratio"
+msgstr "Sıkıştırma Oranı"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Dosya Sayısı"
+
+msgid "_New Archive…"
+msgstr "_Yeni Arşiv…"
+
+msgid "_Open…"
+msgstr "_Aç…"
+
+msgid "_Save As…"
+msgstr "_Farklı Kaydet…"
+
+msgid "_Test Integrity"
+msgstr "Tümlüğü _Sına"
+
+msgid "_Properties"
+msgstr "_Özellikler"
+
+msgid "View All _Files"
+msgstr "Tü_m Dosyaları Görüntüle"
+
+msgid "View as a F_older"
+msgstr "Klas_ör Olarak Görüntüle"
+
+msgid "Side_bar"
+msgstr "Kenar _Çubuğu"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klavye Kısayolları"
+
+msgid "_Help"
+msgstr "_Yardım"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Aç"
+
+msgid "_Open With…"
+msgstr "Birlikte _Aç…"
+
+msgid "Open _Item Location"
+msgstr "Öge _Konumunu Aç"
+
+msgid "_Extract…"
+msgstr "_Çıkar…"
+
+msgid "_Rename…"
+msgstr "_Yeniden Adlandır…"
+
+msgid "Extract Files"
+msgstr "Dosyaları Çıkar"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Çıkar…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Dosya Ekle"
+
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgid "Search"
+msgstr "Ara"
+
+msgid "Back"
+msgstr "Geri"
+
+msgid "Forward"
+msgstr "İleri"
+
+msgid "Up"
+msgstr "Yukarı"
+
+msgid "Home"
+msgstr "Ev"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Konum:"
+
+msgid "No Archive Opened"
+msgstr "Arşiv Açılmadı"
+
+msgid "Open an archive or create a new one."
+msgstr "Arşiv aç ya da yenisini oluştur."
+
+msgid "New Archive"
+msgstr "Yeni Arşiv"
+
+msgid "Folders"
+msgstr "Klasörler"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Ad"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Boyut"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Tür"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Değiştirildi"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Konum"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "İşlemi durdur"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Muhammet Kara\n"
+"Emin Tufan Çetin\n"
+"Barış Çiçek\n"
+"Fatih Ergüven"
+
+msgid "Archive Manager"
+msgstr "Arşiv Yöneticisi"
+
+msgid "Create and modify an archive"
+msgstr "Arşiv oluştur ve değiştir"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Dosyaları belirtilen arşive ekle ve programdan çık"
+
+msgid "ARCHIVE"
+msgstr "ARŞİV"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Dosyaları, adını sorduğun arşive ekle ve programdan çık"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Dosyaları belirtilen klasöre çıkar ve programdan çık"
+
+msgid "FOLDER"
+msgstr "KLASÖR"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Dosyaları, adını sorduğun hedef klasörüne çıkar ve programdan çık"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Arşivlerin içeriklerini arşiv klasöründe çıkar ve programdan çık"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "“--add” ve “--extract” komutları için kullanılacak öntanımlı klasör"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Onay almadan hedef klasörü oluştur"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "İşlemin tamamlandığını bildirmek için bildirim sistemini kullan"
+
+msgid "Show version"
+msgstr "Sürümü göster"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "“%s” yükleniyor"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Dosyalar “%s” arşivinden çıkarılıyor"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Dosyalar “%s” arşivine ekleniyor"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Dosyalar “%s” arşivinden siliniyor"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "“%s” içindeki dosyalar yeniden adlandırılıyor"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "“%s” kaydediliyor"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "“%s” sınanıyor"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "“%s” oluşturuluyor"
+
+msgid "Getting the file list"
+msgstr "Dosya listesi alınıyor"
+
+msgid "Extraction completed successfully"
+msgstr "Çıkarma başarıyla tamamlandı"
+
+msgid "_Show the Files"
+msgstr "Do_syaları Göster"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "“%s” başarıyla oluşturuldu"
+
+msgid "_Close"
+msgstr "_Kapat"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "“%s” açılamadı"
+
+msgid "Could not create the archive"
+msgstr "Arşiv oluşturulamadı"
+
+msgid "An error occurred while extracting files."
+msgstr "Dosyalar çıkarılırken hata oluştu."
+
+msgid "Could not add the files to the archive"
+msgstr "Dosyalar arşive eklenemedi"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Arşivden dosyalar silinirken hata oluştu."
+
+msgid "An error occurred while testing archive."
+msgstr "Arşiv sınanırken hata oluştu."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "“%s” arşivi kaydedilemedi"
+
+msgid "Could not rename the file"
+msgstr "Dosya yeniden adlandırılamadı"
+
+msgid "Could not rename the folder"
+msgstr "Klasör yeniden adlandırılamadı"
+
+msgid "Could not perform the operation"
+msgstr "İşlem gerçekleştirilemedi"
+
+msgid "Extraction not performed"
+msgstr "Çıkarma işlemi gerçekleştirilemedi"
+
+msgid "Archive type not supported."
+msgstr "Arşiv türü desteklenmiyor."
+
+msgid "This archive type cannot be modified"
+msgstr "Bu arşiv türü değiştirilemiyor"
+
+msgid "You can’t add an archive to itself."
+msgstr "Bir arşivi kendisine ekleyemezsiniz."
+
+msgid "You don’t have the right permissions."
+msgstr "Doğru izinleriniz yok."
+
+msgid "You have to specify an archive name."
+msgstr "Arşiv adı belirtmelisiniz."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Bu klasör içinde arşiv oluşturmaya izniniz yok"
+
+msgid "New name is void, please type a name."
+msgstr "Yeni ad geçersiz, lütfen ad yazın."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Yeni ad eskisiyle aynı; lütfen başka ad yazın."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "“%s” adı şu karakterlerden en az birini içerdiği için geçersizdir: %s; lütfen başka ad yazın."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"“%s” adında dosya zaten var.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"“%s” adında klasör zaten var.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Lütfen başka ad kullanın."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "“%s” adında dosya zaten var.  Bu dosya ile değiştirmek ister misiniz?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Dosya “%s” klasöründe zaten var.  Onun yerine koymak, dosya içeriğinin üzerine yazacak."
+
+msgid "_Replace"
+msgstr "_Değiştir"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "“%s” dosyası değiştirilsin mi?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "“%s” içinde aynı adda dosya zaten var."
+
+msgid "Replace _All"
+msgstr "_Tümünü Değiştir"
+
+msgid "Replace _Nothing"
+msgstr "_Hiçbirini Değiştirme"
+
+msgid "_Skip"
+msgstr "_Atla"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"“%s” hedef klasörü yok. \n"
+"\n"
+"Oluşturmak istiyor musunuz?"
+
+msgid "Create _Folder"
+msgstr "Klasör _Oluştur"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Belirtilen hedef klasör oluşturulamadı: %s."
+
+msgid "Test Result"
+msgstr "Sınama Sonucu"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Yeniden Adlandır"
+
+msgid "_New file name:"
+msgstr "_Yeni dosya adı:"
+
+msgid "_New folder name:"
+msgstr "_Yeni klasör adı:"
+
+msgid "_Rename"
+msgstr "_Yeniden Adlandır"
+
+msgid "Save"
+msgstr "Kaydet"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Aç"
+
+msgid "All archives"
+msgstr "Tüm arşivler"
+
+msgid "All files"
+msgstr "Tüm dosyalar"
+
+msgid "Folder"
+msgstr "Klasör"
+
+msgid "[read only]"
+msgstr "[salt okunur]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Hata oluştu."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Ekle"
+
+msgid "_Open the Archive"
+msgstr "Arşivi _Aç"
+
+msgid "Archive not found"
+msgstr "Arşiv bulunamadı"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Yardımı göster"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Klavye kısayolları"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Pencereyi kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Arşiv"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Yeni arşiv oluştur"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Arşiv aç"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Dosyaları arşivden çıkar"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Dosyaları arşive ekle"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Başka adla kaydet"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Arşiv özelliklerini gör"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Arşivdeki dosya veya klasörü yeniden adlandır"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Gör"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Kenar bölmede klasörlerin ağaç görünümünü göster"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Arşivin içeriğini dosya listesi olarak gör"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Arşivin içeriğini klasör yapısı olarak gör"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Yenile"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Konuma odaklan"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Ortak"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Bul"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Tümünü seç"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Tüm seçimi kaldır"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Arşivden dosya veya klasör sil"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;aç;çıkart;ayıkla;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Sıkıştırılmış arşiv dosyalarını aç, değiştir ve oluştur"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip arşivleri (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip arşivleri (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz arşivleri (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Dosyalar nasıl sıralanır"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Dosyaları sıralarken hangi kıstasın kullanılması gerektiği. Olası değerler: name, size, type, time, path."
+
+msgid "Sort type"
+msgstr "Sıralama türü"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Büyükten küçüğe ya da küçükten büyüğe doğru sıralanacağı. Olası değerler: ascending, descending."
+
+msgid "List Mode"
+msgstr "Liste Kipi"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Arşivdeki tüm dosyaları tek bir listede görüntülemek için “all-files”, arşivi bir klasör olarak gezinmek için “as-folder” kullanın."
+
+msgid "Display type"
+msgstr "Türü görüntüle"
+
+msgid "Display the type column in the main window."
+msgstr "Ana pencerede tür sütununu görüntüle."
+
+msgid "Display size"
+msgstr "Boyutu görüntüle"
+
+msgid "Display the size column in the main window."
+msgstr "Ana pencerede boyut sütununu görüntüle."
+
+msgid "Display time"
+msgstr "Zamanı görüntüle"
+
+msgid "Display the time column in the main window."
+msgstr "Ana pencerede zaman sütununu görüntüle."
+
+msgid "Display path"
+msgstr "Yolu görüntüle"
+
+msgid "Display the path column in the main window."
+msgstr "Ana pencerede yol sütununu görüntüle."
+
+msgid "Name column width"
+msgstr "Ad sütununun genişliği"
+
+msgid "The default width of the name column in the file list."
+msgstr "Dosya listesindeki ad sütununun öntanımlı genişliği."
+
+msgid "View the sidebar"
+msgstr "Kenar çubuğunu göster"
+
+msgid "Whether to display the sidebar."
+msgstr "Kenar çubuğunun gösterilmesi."
+
+msgid "Compression level"
+msgstr "Sıkıştırma oranı"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Arşive dosya eklerken kullanılan sıkıştırma düzeyi. Olası değerler: very-fast (çok hızlı), fast (hızlı), normal, maximum (en yüksek)."
+
+msgid "Do not overwrite newer files"
+msgstr "Yeni dosyaların üzerine yazma"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Arşivde saklanan klasörleri yeniden oluştur"

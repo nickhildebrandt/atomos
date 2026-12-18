@@ -1,0 +1,751 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2017-09-01 13:57+0200\n"
+"Last-Translator: Xavi Ivars\n"
+"Language-Team: Catalan\n"
+"Language: ca-valencia\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Delete"
+msgstr "Suprimeix"
+
+msgid "_Cancel"
+msgstr "_Cancel·la"
+
+msgid "_Delete"
+msgstr "_Suprimeix"
+
+msgid "_All files"
+msgstr "_Tots els fitxers"
+
+msgid "_Selected files"
+msgstr "Fitxers _seleccionats"
+
+msgid "_Files:"
+msgstr "_Fitxers:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Extreu"
+
+msgid "_Extract"
+msgstr "_Extreu"
+
+msgid "Location"
+msgstr "Ubicació"
+
+msgid "_Keep directory structure"
+msgstr "_Mantingues l'estructura de directoris"
+
+msgid "Do not _overwrite newer files"
+msgstr "No _sobreescriguis els fitxers nous"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "C_rea"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "Propietats"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "Arxiu _nou…"
+
+msgid "_Open…"
+msgstr "_Obri…"
+
+msgid "_Save As…"
+msgstr ""
+
+msgid "_Test Integrity"
+msgstr "_Comprova la integritat"
+
+msgid "_Properties"
+msgstr ""
+
+msgid "View All _Files"
+msgstr "Visualitza tots els _fitxers"
+
+msgid "View as a F_older"
+msgstr "Visualitza-ho com una _carpeta"
+
+msgid "Side_bar"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "A_juda"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Obri"
+
+msgid "_Open With…"
+msgstr "Obri _amb…"
+
+msgid "Open _Item Location"
+msgstr ""
+
+msgid "_Extract…"
+msgstr "_Extreu…"
+
+msgid "_Rename…"
+msgstr "_Canvia el nom…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Afig fitxers"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Ubicació:"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "Arxiu nou"
+
+msgid "Folders"
+msgstr "Carpetes"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Nom"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Mida"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Tipus"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Modificat"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Ubicació"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Raül Cambeiro\n"
+"Jordi Mallach\n"
+"Gil Forcada\n"
+"Jordi Serratosa\n"
+"Jordi Mas i Hernàndez"
+
+msgid "Archive Manager"
+msgstr "Gestor d'arxius"
+
+msgid "Create and modify an archive"
+msgstr "Crea i modifica un arxiu"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Afig els fitxers a l'arxiu especificat i ix del programa"
+
+msgid "ARCHIVE"
+msgstr "ARXIU"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Afig els fitxers, demana el nom de l'arxiu i ix del programa"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Extreu els arxius a la carpeta especificada i ix del programa"
+
+msgid "FOLDER"
+msgstr "CARPETA"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Extreu els arxius, demana el nom de la carpeta de destinació i ix del programa"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Extreu el contingut dels arxius a la carpeta de l'arxiu i ix del programa"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Carpeta predeterminada que s'utilitzarà per a les ordes «--add» i «--extract»"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Crea la carpeta de destinació sense demanar confirmació"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Utilitza el sistema de notificacions per avisar quan s'haja completat una operació"
+
+msgid "Show version"
+msgstr "Mostra la versió"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "S'està carregant «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "S'estan extraient els fitxers de «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "S'estan afegint els fitxers a «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "S'estan suprimint els fitxers de «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "S'està canviant el nom dels fitxers a «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "S'està desant «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "S'està comprovant «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "S'està creant «%s»"
+
+msgid "Getting the file list"
+msgstr "S'està obtenint la llista de fitxers"
+
+msgid "Extraction completed successfully"
+msgstr "S'ha completat l'extracció correctament"
+
+msgid "_Show the Files"
+msgstr "_Mostra els fitxers"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "S'ha creat «%s» correctament"
+
+msgid "_Close"
+msgstr "_Tanca"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "No s'ha pogut obrir «%s»"
+
+msgid "Could not create the archive"
+msgstr "No s'ha pogut crear l'arxiu"
+
+msgid "An error occurred while extracting files."
+msgstr "S'ha produït un error en extreure els fitxers."
+
+msgid "Could not add the files to the archive"
+msgstr "No s'han pogut afegir els fitxers a l'arxiu"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "S'ha produït un error en suprimir els fitxers de l'arxiu."
+
+msgid "An error occurred while testing archive."
+msgstr "S'ha produït un error en verificar l'arxiu."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "No s'ha pogut guardar l'arxiu «%s»"
+
+msgid "Could not rename the file"
+msgstr "No s'ha pogut canviar el nom del fitxer"
+
+msgid "Could not rename the folder"
+msgstr "No s'ha pogut canviar el nom de la carpeta"
+
+msgid "Could not perform the operation"
+msgstr "No s'ha pogut realitzar l'operació"
+
+msgid "Extraction not performed"
+msgstr "No s'ha realitzat l'extracció"
+
+msgid "Archive type not supported."
+msgstr "Este tipus d'arxiu no es pot gestionar."
+
+msgid "This archive type cannot be modified"
+msgstr "Este tipus d'arxiu no es pot modificar"
+
+msgid "You can’t add an archive to itself."
+msgstr "No es pot afegir un arxiu a si mateix."
+
+msgid "You don’t have the right permissions."
+msgstr "No teniu els permisos necessaris."
+
+msgid "You have to specify an archive name."
+msgstr "Heu d'especificar un nom d'arxiu."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "No teniu permís per crear un arxiu en esta carpeta"
+
+msgid "New name is void, please type a name."
+msgstr "El nom nou està buit, escriviu un nom."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "El nom nou és igual que el vell, escriviu un altre nom."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "El nom «%s» no és vàlid perquè conté algun dels caràcters següents: %s, escriviu un altre nom."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Ja existeix un fitxer anomenat «%s».\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Ja existeix una carpeta anomenada «%s».\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Utilitzeu un nom diferent."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Ja existeix el nom de fitxer «%s». Voleu sobreescriure'l?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Ja existeix el fitxer a «%s». Si el reemplaceu en sobreescriureu el seu contingut."
+
+msgid "_Replace"
+msgstr "_Reemplaça"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Voleu reemplaçar el fitxer «%s»?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Ja existeix un altre fitxer amb el mateix nom a «%s»."
+
+msgid "Replace _All"
+msgstr "Reemplaça'ls _tots"
+
+msgid "Replace _Nothing"
+msgstr ""
+
+msgid "_Skip"
+msgstr "_Omet"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"No existeix la carpeta de destinació «%s».\n"
+"\n"
+"Voleu crear-la?"
+
+msgid "Create _Folder"
+msgstr "Crea la _carpeta"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "No s'ha pogut crear la carpeta de destinació: %s."
+
+msgid "Test Result"
+msgstr "Resultat de la comprovació"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Canvia el nom"
+
+msgid "_New file name:"
+msgstr "_Nom nou del fitxer:"
+
+msgid "_New folder name:"
+msgstr "_Nom nou de la carpeta:"
+
+msgid "_Rename"
+msgstr "_Canvia el nom"
+
+msgid "Save"
+msgstr "Guarda"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Obri"
+
+msgid "All archives"
+msgstr "Tots els arxius"
+
+msgid "All files"
+msgstr "Tots els fitxers"
+
+msgid "Folder"
+msgstr "Carpeta"
+
+msgid "[read only]"
+msgstr "[només lectura]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "S'ha produït un error."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "_Obri l'arxiu"
+
+msgid "Archive not found"
+msgstr "No s'ha trobat l'arxiu"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extreure;desempaquetar;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Obri, modifica i crea fitxers d'arxiu comprimit"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "El Gestor d'arxius permet l'ús d'una gran varietat de fitxers d'arxiu, entre els quals:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "arxius gzip (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "arxius zip (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "arxius xz (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Ordenació dels fitxers"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Quin criteri s'ha de fer servir per ordenar els fitxers. Els valors poden ser: «name» (nom), «size» (mida), «type» (tipus), «time» (hora) o «path» (camí)."
+
+msgid "Sort type"
+msgstr "Tipus d'ordenació"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Si l'orde d'ordenació ha de ser ascendent o descendent. Els valors possibles poden ser: «ascending» (ascendent) o «descending» (descendent)."
+
+msgid "List Mode"
+msgstr "Mode de la llista"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Utilitzeu «all-files» (tots els fitxers) per veure tots els fitxers de l'arxiu en una sola llista, per navegar per les carpetes de l'arxiu utilitzeu «as-folder» (com una carpeta)."
+
+msgid "Display type"
+msgstr "Mostra el tipus"
+
+msgid "Display the type column in the main window."
+msgstr "Mostra la columna del tipus a la finestra principal."
+
+msgid "Display size"
+msgstr "Mostra la mida"
+
+msgid "Display the size column in the main window."
+msgstr "Mostra la columna de la mida a la finestra principal."
+
+msgid "Display time"
+msgstr "Mostra l'hora"
+
+msgid "Display the time column in the main window."
+msgstr "Mostra la columna de l'hora a la finestra principal."
+
+msgid "Display path"
+msgstr "Mostra el camí"
+
+msgid "Display the path column in the main window."
+msgstr "Mostra la columna del camí a la finestra principal."
+
+msgid "Name column width"
+msgstr "Amplària de la columna nom"
+
+msgid "The default width of the name column in the file list."
+msgstr "L'amplària per defecte de la columna del nom a la llista de fitxers."
+
+msgid "View the sidebar"
+msgstr "Visualitza la barra lateral"
+
+msgid "Whether to display the sidebar."
+msgstr "Si s'ha de mostrar la barra lateral."
+
+msgid "Compression level"
+msgstr "Nivell de compressió"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Nivell de compressió quan s'afigen fitxers a un arxiu. Els valors possibles són: «very-fast» (molt ràpid), «fast» (ràpid), «normal» (normal) o «maximum» (màxim)."
+
+msgid "Do not overwrite newer files"
+msgstr "No sobreescriguis els fitxers nous"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Torna a crear les carpetes emmagatzemades a l'arxiu"

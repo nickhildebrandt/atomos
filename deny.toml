@@ -60,6 +60,8 @@ exceptions = [
     # grant here is used.
     { crate = "atomos-calculator", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-calculator-model", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-archive-manager", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-archive-manager-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-fuzz", allow = ["GPL-3.0-or-later"] },
     { crate = "gmp-mpfr-sys", allow = ["LGPL-3.0-or-later"] },
     { crate = "rug", allow = ["LGPL-3.0-or-later"] },

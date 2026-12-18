@@ -1,0 +1,739 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2013-02-11 20:53+0530\n"
+"Last-Translator: Anish A\n"
+"Language-Team: Swatantra Malayalam Computing\n"
+"Language: ml\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "നീക്കം ചെയ്യുക"
+
+msgid "_Cancel"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "_All files"
+msgstr "_എല്ലാ ഫയലുകളും"
+
+msgid "_Selected files"
+msgstr "_തെരഞ്ഞെടുത്ത ഫയലുകള്‍"
+
+msgid "_Files:"
+msgstr "_ഫയലുകള്‍:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr ""
+
+msgid "_Extract"
+msgstr "_തുറന്നിടുക"
+
+msgid "Location"
+msgstr "സ്ഥാനം"
+
+msgid "_Keep directory structure"
+msgstr "ഡയറക്ടറിയുടെ ശൈലി സൂക്ഷിയ്ക്കു_ക"
+
+msgid "Do not _overwrite newer files"
+msgstr "പുതിയ ഫയലുകല്‍ _ തിരുത്തിയെഴുതേണ്ടതില്ല"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "_നിര്‍മ്മിക്കുക"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr ""
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr ""
+
+msgid "_Open…"
+msgstr ""
+
+msgid "_Save As…"
+msgstr ""
+
+msgid "_Test Integrity"
+msgstr "_കെട്ടുറപ്പു് പരിശോധിയ്ക്കുക"
+
+msgid "_Properties"
+msgstr ""
+
+msgid "View All _Files"
+msgstr "എല്ലാ ഫയലുകളും കാണുക"
+
+msgid "View as a F_older"
+msgstr "ഒരു അ_റയായി കാണുക"
+
+msgid "Side_bar"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "_സഹായം"
+
+msgid "_About Archive Manager"
+msgstr "ശേഖരപാല_കനെപ്പറ്റി"
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr ""
+
+msgid "_Open With…"
+msgstr "_തുറക്കാനുള്ള പ്രയോഗം..."
+
+msgid "Open _Item Location"
+msgstr ""
+
+msgid "_Extract…"
+msgstr "_തുറന്നിടുക..."
+
+msgid "_Rename…"
+msgstr "പേരു് _മാറ്റുക..."
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr ""
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_സ്ഥാനം:"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "പുതിയ ശേഖരം"
+
+msgid "Folders"
+msgstr "അറകള്‍"
+
+msgctxt "File"
+msgid "Name"
+msgstr "പേരു്"
+
+msgctxt "File"
+msgid "Size"
+msgstr "വലിപ്പം"
+
+msgctxt "File"
+msgid "Type"
+msgstr "തരം"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "മാറ്റം വരുത്തിയതു്"
+
+msgctxt "File"
+msgid "Location"
+msgstr "സ്ഥാനം"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"അനി പീറ്റര്‍\n"
+"സന്തോഷ് തോട്ടിങ്ങല്‍അനീഷ് എ"
+
+msgid "Archive Manager"
+msgstr "ശേഖരപാലകന്‍"
+
+msgid "Create and modify an archive"
+msgstr "ഒരു പുതിയ ശേഖരം നിര്‍മ്മിക്കുകയോ മാറ്റം വരുത്തുകയോ ചെയ്യുക"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "പറഞ്ഞിരിക്കുന്ന ശേഖരത്തിലേയ്ക്കു് ഫയലുകളെ ചേര്‍ത്തു് പ്രോഗ്രാമില്‍ നിന്നും പുറത്തു് പോകുക"
+
+msgid "ARCHIVE"
+msgstr "ARCHIVE"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "ശേഖരത്തിന്റെ പേരു് ആവശ്യപ്പെട്ട് ഫയലുകള്‍ ചേര്‍ത്തു് പ്രോഗ്രാമില്‍ നിന്നും പുറത്തു് പോകുക"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "പറഞ്ഞിരിക്കുന്ന അറയിലേയ്ക്കു് ശേഖരങ്ങള്‍ തുറന്നിട്ടശേഷം പ്രോഗ്രാമില്‍ നിന്നും പുറത്തു് പോകുക"
+
+msgid "FOLDER"
+msgstr "FOLDER"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "തുറന്നിടേണ്ട അറ ആവശ്യപ്പെട്ട് ശേഖരങ്ങള്‍ തുറന്നിട്ടു് പ്രോഗ്രാമില്‍ നിന്നും പുറത്തു് പോകുക"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "ആര്‍ക്കൈവിലുള്ളവ ആര്‍ക്കൈവ് ഫോള്‍ഡറിലേക്ക് ലഭ്യമാക്കി പ്രോഗ്രമില്‍ നിന്നും പുറത്തു് കടക്കുക"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr ""
+
+msgid "Create destination folder without asking confirmation"
+msgstr "ഉറപ്പ് വരുത്തല്‍ ഇല്ലാതെ ലക്ഷ്യസ്ഥാനത്തു് അറ  ഉണ്ടാക്കുക"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "പ്രക്രിയ പൂര്‍ത്തിയാക്കിയ വിവരം അറിയിയ്ക്കുന്നതിനായി അറിയിപ്പിനുള്ള സിസ്റ്റം ഉപയോഗിയ്ക്കുക"
+
+msgid "Show version"
+msgstr "പതിപ്പു് കാണിയ്ക്കുക"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr ""
+
+msgid "Getting the file list"
+msgstr "ഫയലുകളുടെ പട്ടിക ലഭ്യമാകുന്നു"
+
+msgid "Extraction completed successfully"
+msgstr "തുറന്നിടല്‍ വിജയകരമായി അവസാനിച്ചിരിയ്ക്കുന്നു"
+
+msgid "_Show the Files"
+msgstr "ഫയലുകള്‍ _കാണിക്കുക"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr ""
+
+msgid "_Close"
+msgstr ""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr ""
+
+msgid "Could not create the archive"
+msgstr "ശേഖരം ഉണ്ടാക്കുവാന്‍ സാധ്യമായില്ല"
+
+msgid "An error occurred while extracting files."
+msgstr "ഫയലുകള്‍ തുറന്നിടുമ്പോള്‍ പിശകു് സംഭവിച്ചിരിക്കുന്നു."
+
+msgid "Could not add the files to the archive"
+msgstr "ഫയലുകള്‍ ശേഖരത്തിലേയ്ക്കു് ചേര്‍ക്കുവാന്‍ സാധ്യമായില്ല"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "ശേഖരത്തില്‍ നിന്നും ഫയലുകള്‍ വെട്ടി നീക്കുമ്പോള്‍ ലോഡ് പിശക് സംഭവിച്ചിരിക്കുന്നു."
+
+msgid "An error occurred while testing archive."
+msgstr "ശേഖരം പരിശോധിക്കുമ്പോള്‍ പിശക് സംഭവിച്ചിരിക്കുന്നു."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr ""
+
+msgid "Could not rename the file"
+msgstr "ഫയലിന്റെ പേരു് മാറ്റുവാന്‍ സാധ്യമായില്ല."
+
+msgid "Could not rename the folder"
+msgstr "അറയുടെ പേരു് മാറ്റുവാന്‍ സാധ്യമായില്ല."
+
+msgid "Could not perform the operation"
+msgstr "പ്രയോഗം പ്രവര്‍ത്തിപ്പിക്കുവാന്‍ സാധ്യമായില്ല"
+
+msgid "Extraction not performed"
+msgstr "തുറന്നിടാന്‍ സാധ്യമായില്ല"
+
+msgid "Archive type not supported."
+msgstr "ശേഖരം പിന്തുണയില്ലാത്ത തരമാണു്"
+
+msgid "This archive type cannot be modified"
+msgstr "ശേഖരം മാറ്റം വരുത്താന്‍ പറ്റുന്ന തരമല്ല"
+
+msgid "You can’t add an archive to itself."
+msgstr ""
+
+msgid "You don’t have the right permissions."
+msgstr ""
+
+msgid "You have to specify an archive name."
+msgstr "ശേഖരത്തിനു് ഒരു് പേരു് പറഞ്ഞിരിയ്ക്കണം."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr ""
+
+msgid "New name is void, please type a name."
+msgstr "ദയവായി പുതിയ പേരു് നല്‍കുക."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "പഴയ പേരു് തന്നെ പുതിയതായി വീണ്ടും നല്‍കിയിരിയ്ക്കുന്നു, ദയവായി വേറൊന്നും നല്‍കുക."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+
+msgid "Please use a different name."
+msgstr "ദയവായി മറ്റൊരു പേരു് തെരഞ്ഞെടുക്കുക."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr ""
+
+msgid "_Replace"
+msgstr "_മാറ്റിസ്ഥാപിയ്ക്കുക"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr ""
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr ""
+
+msgid "Replace _All"
+msgstr "_എല്ലാം മാറ്റിസ്ഥാപിയ്ക്കുക"
+
+msgid "Replace _Nothing"
+msgstr ""
+
+msgid "_Skip"
+msgstr "_ഉപേക്ഷിയ്ക്കുക"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+
+msgid "Create _Folder"
+msgstr "അറ _നിര്‍മ്മിക്കുക"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "ലക്ഷ്യസ്ഥാന അറ നിര്‍മ്മിക്കുവാന്‍ സാധ്യമായില്ല: %s."
+
+msgid "Test Result"
+msgstr "പരിശോധനാ ഫലം"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "പേരു് മാറ്റുക"
+
+msgid "_New file name:"
+msgstr "പുതിയ ഫയലിന്റെ _പേരു്:"
+
+msgid "_New folder name:"
+msgstr "പുതി_യ അറയുടെ പേരു്:"
+
+msgid "_Rename"
+msgstr "പേരു് _മാറ്റുക"
+
+msgid "Save"
+msgstr "സംരക്ഷിക്കുക"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr ""
+
+msgid "All archives"
+msgstr "എല്ലാ ശേഖരങ്ങളും"
+
+msgid "All files"
+msgstr "എല്ലാ ഫയലുകളും"
+
+msgid "Folder"
+msgstr "അറ"
+
+msgid "[read only]"
+msgstr "[വായിയ്ക്കാന്‍ മാത്രം]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "ഒരു പിശകു് സംഭവിച്ചിരിക്കുന്നു."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "ശേഖരം തുറക്കുക"
+
+msgid "Archive not found"
+msgstr "ശേഖരം ലഭ്യമായില്ല"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;unpack;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr ""
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr ""
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr ""
+
+msgid "xz archives (.tar.xz)"
+msgstr ""
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "ഫയലുകള്‍ എങ്ങനെ ക്രമീകരിയ്ക്കണം"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "ഫയലുകള്‍ എങ്ങനെ ക്രമീകരിയ്ക്കണം. സാധ്യമായ മൂല്ല്യങ്ങള്‍: പേരു്, വലിപ്പം, തരം, സമയം, പാഥ്."
+
+msgid "Sort type"
+msgstr "ക്രമീകരണ രീതി"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "ഏതു് ക്രമത്തില്‍ ഇതു് സജ്ജമാക്കണം. സാധ്യമായ മൂല്ല്യങ്ങള്‍: ആരോഹണം, അവരോഹണം."
+
+msgid "List Mode"
+msgstr "പട്ടിക മോഡ്"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr ""
+
+msgid "Display type"
+msgstr "പ്രദര്‍ശന രീതി"
+
+msgid "Display the type column in the main window."
+msgstr "പ്രധാന ജാലകത്തില്‍ ഏതു് തരം എന്നുള്ള നിര കാണിയ്ക്കുക"
+
+msgid "Display size"
+msgstr "വലിപ്പം കാണിയ്ക്കുക"
+
+msgid "Display the size column in the main window."
+msgstr "പ്രധാന ജാലകത്തില്‍ വലിപ്പം എന്നുള്ള നിര കാണിയ്ക്കുക"
+
+msgid "Display time"
+msgstr "സമയം കാണിയ്ക്കുക"
+
+msgid "Display the time column in the main window."
+msgstr "പ്രധാന ജാലകത്തില്‍ സമയം എന്നുള്ള നിര കാണിയ്ക്കുക"
+
+msgid "Display path"
+msgstr "പാഥ് കാണിയ്ക്കുക"
+
+msgid "Display the path column in the main window."
+msgstr "പ്രധാന ജാലകത്തില്‍ പാഥ് എന്നുള്ള നിര കാണിയ്ക്കുക"
+
+msgid "Name column width"
+msgstr "പേരിന്റെ നിരയുടെ വീതി"
+
+msgid "The default width of the name column in the file list."
+msgstr "ഫയല്‍ പട്ടികയില്‍ പേരിന്റെ നിരയുടെ സ്വതവേയുള്ള വീതി."
+
+msgid "View the sidebar"
+msgstr ""
+
+msgid "Whether to display the sidebar."
+msgstr ""
+
+msgid "Compression level"
+msgstr "ചുരുക്കുന്ന തോതു്"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "ഒരു ശേഖരത്തിലേക്കു് ഫയലുകള്‍ ചേര്‍ക്കുമ്പോള്‍ ഉപയോഗിയ്ക്കുക കമ്പ്രഷന്‍ തോതു്, സാധ്യമായ മൂല്ല്യങ്ങള്‍: വളരെ വേഗം, വേഗം, സാധാരണ, ഏറ്റവും കൂടിയ."
+
+msgid "Do not overwrite newer files"
+msgstr "പുതിയ ഫയലുകള്‍ തിരുത്തേണ്ടതില്ല"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "ആര്‍ക്കൈവിലെ ഫയലുകള്‍ വീണ്ടും തയ്യാറാക്കുക"

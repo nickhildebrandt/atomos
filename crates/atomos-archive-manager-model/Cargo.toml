@@ -1,0 +1,42 @@
+[package]
+name = "atomos-archive-manager-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable"
+
+[dependencies]
+# bzip2's streams, of .bz2 and .tar.bz2 (decision 0140).
+bzip2 = { workspace = true }
+# gzip's streams, through Debian's zlib (decision 0039).
+flate2 = { workspace = true }
+# xz's and lzma's streams, through Debian's liblzma (decision 0039).
+liblzma = { workspace = true }
+# The system calls extraction stays beneath its destination with:
+# openat2(2)'s RESOLVE_BENEATH and the *at(2) calls on one name (decision
+# 0140).
+rustix = { workspace = true, features = ["fs"] }
+# The tar format, read and written (decision 0140).
+tar = { workspace = true }
+# The new archive written beside the old and renamed over it, so that a
+# failed change never leaves half an archive (decision 0140).
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+# The ZIP format, read and written (decision 0140).
+zip = { workspace = true }
+# zstd's streams, through Debian's libzstd (decision 0039).
+zstd = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# Debian's GNU tar, gzip, xz and unzip, pinned and laid over the machine's
+# in a namespace of the oracle test's own (decision 0077).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,750 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2026-06-06 22:03+0300\n"
+"Last-Translator: Aurimas Černius\n"
+"Language-Team: Lietuvių\n"
+"Language: lt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Delete"
+msgstr "Ištrinti"
+
+msgid "_Cancel"
+msgstr "_Atsisakyti"
+
+msgid "_Delete"
+msgstr "Iš_trinti"
+
+msgid "_All files"
+msgstr "_Visi failai"
+
+msgid "_Selected files"
+msgstr "_Pasirinkti failai"
+
+msgid "_Files:"
+msgstr "_Failai:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Išskleisti"
+
+msgid "_Extract"
+msgstr "_Išskleisti"
+
+msgid "Location"
+msgstr "Vieta"
+
+msgid "_Keep directory structure"
+msgstr "Išlai_kyti katalogų struktūrą"
+
+msgid "Do not _overwrite newer files"
+msgstr "Neper_rašyti naujesnių failų"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "Naujas archyvas"
+
+msgid "C_reate"
+msgstr "Suku_rti"
+
+msgid "File"
+msgstr "Failas"
+
+msgid "Extension"
+msgstr "Plėtinys"
+
+msgid "Properties"
+msgstr "Savybės"
+
+msgid "Last Modified"
+msgstr "Keitimo data"
+
+msgid "Type"
+msgstr "Tipas"
+
+msgid "Compressed Size"
+msgstr "Suglaudinto dydis"
+
+msgid "Uncompressed Size"
+msgstr "Pradinis dydis"
+
+msgid "Compression Ratio"
+msgstr "Glaudinimo santykis"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "Failų skaičius"
+
+msgid "_New Archive…"
+msgstr "_Naujas archyvas…"
+
+msgid "_Open…"
+msgstr "_Atverti…"
+
+msgid "_Save As…"
+msgstr "Į_rašyti kaip…"
+
+msgid "_Test Integrity"
+msgstr "_Tikrinti vientisumą"
+
+msgid "_Properties"
+msgstr "_Savybės"
+
+msgid "View All _Files"
+msgstr "Peržiūrėti _visus failus"
+
+msgid "View as a F_older"
+msgstr "Žiūrėti k_aip aplanką"
+
+msgid "Side_bar"
+msgstr "Šoninė _juosta"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatūros trumpiniai"
+
+msgid "_Help"
+msgstr "_Žinynas"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Atverti"
+
+msgid "_Open With…"
+msgstr "Atverti _su…"
+
+msgid "Open _Item Location"
+msgstr "Atverti elemento _vietą"
+
+msgid "_Extract…"
+msgstr "_Išskleisti…"
+
+msgid "_Rename…"
+msgstr "Pe_rvardinti…"
+
+msgid "Extract Files"
+msgstr "Išskleisti failus"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Išskleisti…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Įdėti failus"
+
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgid "Search"
+msgstr "Ieškoti"
+
+msgid "Back"
+msgstr "Grįžti"
+
+msgid "Forward"
+msgstr "Pirmyn"
+
+msgid "Up"
+msgstr "Aukštyn"
+
+msgid "Home"
+msgstr "Namų aplankas"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Vieta:"
+
+msgid "No Archive Opened"
+msgstr "Nėra atverto archyvo"
+
+msgid "Open an archive or create a new one."
+msgstr "Atverkite archyvą arba sukurkite naują."
+
+msgid "New Archive"
+msgstr "Naujas archyvas"
+
+msgid "Folders"
+msgstr "Aplankai"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Pavadinimas"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Dydis"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Tipas"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Keitimo data"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Vieta"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Stabdyti veiksmą"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Žygimantas Beručka\n"
+"Aurimas Černius"
+
+msgid "Archive Manager"
+msgstr "Archyvų tvarkymo programa"
+
+msgid "Create and modify an archive"
+msgstr "Kurti ir modifikuoti archyvą"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Įdėti failus į nurodytą archyvą ir uždaryti programą"
+
+msgid "ARCHIVE"
+msgstr "ARCHYVAS"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Pridėti failus į archyvą paklausus archyvo vardo ir uždaryti programą"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Išskleisti archyvus į nurodytą aplanką ir uždaryti programą"
+
+msgid "FOLDER"
+msgstr "APLANKAS"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Išskleisti archyvus paklausus paskirties aplanko ir uždaryti programą"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Išskleisti archyvus į archyvų aplanką ir užverti programą"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Numatytasis aplankas, naudojamas „--add“ ir „--extract“ komandų"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Sukurti paskirties aplanką neklausiant patvirtinimo"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Naudoti pranešimų sistemą pranešti apie veiksmo užbaigimą"
+
+msgid "Show version"
+msgstr "Rodyti versiją"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Įkeliamas „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Failai išskleidžiami iš „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Failai dedami į „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Iš „%s“ šalinami failai"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Pervadinami „%s“ failai"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Įrašomas „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Bandomas „%s“"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Kuriamas „%s“"
+
+msgid "Getting the file list"
+msgstr "Gaunamas failų sąrašas"
+
+msgid "Extraction completed successfully"
+msgstr "Išskleidimas sėkmingai baigtas"
+
+msgid "_Show the Files"
+msgstr "_Rodyti failus"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "„%s“ sėkmingai sukurtas"
+
+msgid "_Close"
+msgstr "_Užverti"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Nepavyko atverti „%s“"
+
+msgid "Could not create the archive"
+msgstr "Nepavyko sukurti archyvo"
+
+msgid "An error occurred while extracting files."
+msgstr "Įvyko klaida išskleidžiant failus."
+
+msgid "Could not add the files to the archive"
+msgstr "Nepavyko įdėti failų į archyvą"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Įvyko klaida šalinant failus iš archyvo."
+
+msgid "An error occurred while testing archive."
+msgstr "Įvyko klaida testuojant archyvą."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Nepavyko įrašyti archyvo „%s“"
+
+msgid "Could not rename the file"
+msgstr "Nepavyko pervadinti failo"
+
+msgid "Could not rename the folder"
+msgstr "Nepavyko pervadinti aplanko"
+
+msgid "Could not perform the operation"
+msgstr "Nepavyko atlikti operacijos"
+
+msgid "Extraction not performed"
+msgstr "Išskleidimas neatliktas"
+
+msgid "Archive type not supported."
+msgstr "Archyvo tipas nepalaikomas."
+
+msgid "This archive type cannot be modified"
+msgstr "Šio tipo archyvai negali būti keičiami"
+
+msgid "You can’t add an archive to itself."
+msgstr "Negalima įdėti archyvo į jį patį."
+
+msgid "You don’t have the right permissions."
+msgstr "Neturite reikiamų teisių."
+
+msgid "You have to specify an archive name."
+msgstr "Turite nurodyti archyvo pavadinimą."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Neturite leidimo sukurti archyvą šiame aplanke"
+
+msgid "New name is void, please type a name."
+msgstr "Naujas vardas tuščias, įveskite vardą."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Naujas vardas yra toks pat kaip ir senas, įveskite kitą vardą."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Pavadinimas „%s“ yra netinkamas, nes jame yra bent vienas iš šių simbolių: %s, įveskite kitą vardą."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Failas pavadinimu „%s“ jau yra.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Aplankas pavadinimu „%s“ jau yra.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Naudokite kitą pavadinimą."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Failas pavadinimu „%s“ jau yra. Ar norite jį perrašyti?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Failas jau yra aplanke „%s“.  Jo pakeitimas perrašys turinį."
+
+msgid "_Replace"
+msgstr "Pa_keisti"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Pakeisti failą „%s“?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Kitas failas tuo pačiu pavadinimu jau yra vietoje „%s“."
+
+msgid "Replace _All"
+msgstr "P_akeisti visus"
+
+msgid "Replace _Nothing"
+msgstr "_Nieko nepakeisti"
+
+msgid "_Skip"
+msgstr "P_raleisti"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Paskirties aplankas „%s“ neegzistuoja.\n"
+"\n"
+"Ar norite jį sukurti?"
+
+msgid "Create _Folder"
+msgstr "Sukurti _aplanką"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Nepavyko sukurti paskirties aplanko: %s."
+
+msgid "Test Result"
+msgstr "Tikrinimo rezultatas"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Pervadinti"
+
+msgid "_New file name:"
+msgstr "N_aujas failo pavadinimas:"
+
+msgid "_New folder name:"
+msgstr "_Naujas aplanko pavadinimas:"
+
+msgid "_Rename"
+msgstr "Pe_rvardinti"
+
+msgid "Save"
+msgstr "Įrašyti"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Atverti"
+
+msgid "All archives"
+msgstr "Visi archyvai"
+
+msgid "All files"
+msgstr "Visi failai"
+
+msgid "Folder"
+msgstr "Aplankas"
+
+msgid "[read only]"
+msgstr "[tik skaitymui]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Įvyko klaida."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "Pridėti"
+
+msgid "_Open the Archive"
+msgstr "_Atverti archyvą"
+
+msgid "Archive not found"
+msgstr "Archyvas nerastas."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Archyvas"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Sukurti naują archyvą"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Atverti archyvą"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "Išskleisti failus iš archyvo"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "Pridėti failų į archyvą"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Įrašyti kitu pavadinimu"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Rodyti archyvo savybes"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Pervadinti failą ar aplanką archyve"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Rodyti"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Rodyti aplankų medį šoniniame skydelyje"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Rodyti archyvo turinį kaip failų sąrašą"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Rodyti archyvo turinį kaip aplankų struktūrą"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Atnaujinti"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "Fokusuoti vietą"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Bendra"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Rasti"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Žymėti viską"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Nežymėti nieko"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Trinti failus ar aplankus iš archyvo"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;išskleisti;išpakuoti;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Atverti, keisti ar sukurti suspaustus archyvų failus"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip archyvai (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip archyvai (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz archyvai (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Kaip rikiuoti failus"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Koks kriterijus turi būti naudojamas failų rikiavimui. Galimo reikšmės: name, size, type, time, path."
+
+msgid "Sort type"
+msgstr "Rikiavimo tipas"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Ar rikiuoti didėjimo, ar mažėjimo tvarka. Galimo reikšmės: ascending, descending."
+
+msgid "List Mode"
+msgstr "Sąrašo veiksena"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Naudokite „all-files“ visiems archyvo failams rodyti viename sąraše, naudokite „as-folder“ archyvo naršymui kaip po aplanką."
+
+msgid "Display type"
+msgstr "Rodyti tipą"
+
+msgid "Display the type column in the main window."
+msgstr "Rodyti tipo stulpelį pagrindiniame lange."
+
+msgid "Display size"
+msgstr "Rodyti dydį"
+
+msgid "Display the size column in the main window."
+msgstr "Rodyti dydžio stulpelį pagrindiniame lange."
+
+msgid "Display time"
+msgstr "Rodyti laiką"
+
+msgid "Display the time column in the main window."
+msgstr "Rodyti laiko stulpelį pagrindiniame lange."
+
+msgid "Display path"
+msgstr "Rodyti kelią"
+
+msgid "Display the path column in the main window."
+msgstr "Rodyti kelio stulpelį pagrindiniame lange."
+
+msgid "Name column width"
+msgstr "Pavadinimo stulpelio plotis"
+
+msgid "The default width of the name column in the file list."
+msgstr "Numatytas pavadinimo stulpelio plotis failų sąraše."
+
+msgid "View the sidebar"
+msgstr "Rodyti šoninę juostą"
+
+msgid "Whether to display the sidebar."
+msgstr "Ar rodyti šoninę juostą."
+
+msgid "Compression level"
+msgstr "Glaudinimo lygis"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Suspaudimo lygis, naudojamas pridedant failus į archyvą. Galimo reikšmės: very-fast, fast, normal, maximum."
+
+msgid "Do not overwrite newer files"
+msgstr "Neperrašyti naujesnių failų"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Perkurti aplankus iš archyvo"

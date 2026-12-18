@@ -1,0 +1,750 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2022-08-28 22:36+0900\n"
+"Last-Translator: Seong-ho Cho\n"
+"Language-Team: GNOME Korea\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Delete"
+msgstr "삭제"
+
+msgid "_Cancel"
+msgstr "취소(_C)"
+
+msgid "_Delete"
+msgstr "삭제(_D)"
+
+msgid "_All files"
+msgstr "모든 파일(_A)"
+
+msgid "_Selected files"
+msgstr "선택한 파일(_S)"
+
+msgid "_Files:"
+msgstr "파일(_F):"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "풀기"
+
+msgid "_Extract"
+msgstr "풀기(_E)"
+
+msgid "Location"
+msgstr "위치"
+
+msgid "_Keep directory structure"
+msgstr "디렉터리 구조 유지(_K)"
+
+msgid "Do not _overwrite newer files"
+msgstr "새 파일 덮어 쓰지 않기(_O)"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "만들기(_R)"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "속성"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "새 압축 파일(_N)…"
+
+msgid "_Open…"
+msgstr "열기(_O)…"
+
+msgid "_Save As…"
+msgstr "다른 이름으로 저장(_S)…"
+
+msgid "_Test Integrity"
+msgstr "올바른지 테스트(_T)"
+
+msgid "_Properties"
+msgstr "속성(_P)"
+
+msgid "View All _Files"
+msgstr "모든 파일 보기(_F)"
+
+msgid "View as a F_older"
+msgstr "폴더로 보기(_O)"
+
+msgid "Side_bar"
+msgstr "가장자리 창(_B)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "키보드 바로 가기 키(_K)"
+
+msgid "_Help"
+msgstr "도움말(_H)"
+
+msgid "_About Archive Manager"
+msgstr "압축 관리자 정보(_A)"
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "열기"
+
+msgid "_Open With…"
+msgstr "다른 프로그램으로 열기(_O)…"
+
+msgid "Open _Item Location"
+msgstr "항목 위치 열기(_I)"
+
+msgid "_Extract…"
+msgstr "풀기(_E)…"
+
+msgid "_Rename…"
+msgstr "이름 바꾸기(_R)…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "파일 추가"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "위치(_L):"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "새 압축 파일"
+
+msgid "Folders"
+msgstr "폴더"
+
+msgctxt "File"
+msgid "Name"
+msgstr "이름"
+
+msgctxt "File"
+msgid "Size"
+msgstr "크기"
+
+msgctxt "File"
+msgid "Type"
+msgstr "종류"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "수정함"
+
+msgctxt "File"
+msgid "Location"
+msgstr "위치"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "동작 중단"
+
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기 키"
+
+msgid "translator-credits"
+msgstr ""
+"강정희\n"
+"차영호\n"
+"류창우\n"
+"임준열\n"
+"강영선\n"
+"조성호"
+
+msgid "Archive Manager"
+msgstr "압축 관리자"
+
+msgid "Create and modify an archive"
+msgstr "압축 파일을 만들고 수정합니다"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "지정한 압축 파일에 파일을 추가하고 프로그램을 마칩니다"
+
+msgid "ARCHIVE"
+msgstr "<압축파일>"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "압축 파일의 이름을 물어본 뒤 프로그램을 마칩니다"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "압축 파일이 풀릴 폴더를 지정한 뒤 프로그램을 마칩니다"
+
+msgid "FOLDER"
+msgstr "<폴더>"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "풀어낼 폴더를 물어보고 압축을 푼 다음 프로그램을 끝냅니다"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "압축 폴더에 압축 파일의 내용을 푼 뒤 프로그램을 마칩니다"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "“--add”와 “--extract” 명령에 쓰이는 기본 폴더"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "물어보지 않고 대상 폴더를 만듭니다"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "처리 완료를 알리는 알리미를 사용합니다"
+
+msgid "Show version"
+msgstr "버전 표시"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "“%s” 불러오는 중"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "“%s”의 파일 풀어내는 중"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "“%s”에 파일을 추가중"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "“%s”의 파일 삭제중"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "“%s”의 파일 이름을 바꾸는 중"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "“%s” 저장중"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "“%s” 검사중"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "“%s” 만드는 중"
+
+msgid "Getting the file list"
+msgstr "파일 목록 가져오는 중"
+
+msgid "Extraction completed successfully"
+msgstr "압축 풀기를 성공적으로 마쳤습니다"
+
+msgid "_Show the Files"
+msgstr "파일 보이기(_S)"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "“%s”을(를) 성공적으로 만들었습니다"
+
+msgid "_Close"
+msgstr "닫기(_C)"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "“%s”을(를) 열 수 없습니다"
+
+msgid "Could not create the archive"
+msgstr "압축 파일을 만들 수 없습니다"
+
+msgid "An error occurred while extracting files."
+msgstr "파일을 풀어내는 동안 오류가 발생했습니다."
+
+msgid "Could not add the files to the archive"
+msgstr "압축 파일에 파일을 추가할 수 없습니다"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "압축 파일에 파일을 지우는 동안 오류가 발생했습니다."
+
+msgid "An error occurred while testing archive."
+msgstr "압축 파일을 검사하는 동안 오류가 발생했습니다."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "“%s” 압축 파일을 저장할 수 없습니다"
+
+msgid "Could not rename the file"
+msgstr "파일의 이름을 바꿀 수 없습니다"
+
+msgid "Could not rename the folder"
+msgstr "폴더 이름을 바꿀 수 없습니다"
+
+msgid "Could not perform the operation"
+msgstr "작업을 수행할 수 없습니다"
+
+msgid "Extraction not performed"
+msgstr "풀 수 없었습니다"
+
+msgid "Archive type not supported."
+msgstr "지원하지 않는 압축 형식입니다."
+
+msgid "This archive type cannot be modified"
+msgstr "이 형식의 압축 파일은 수정할 수 없습니다"
+
+msgid "You can’t add an archive to itself."
+msgstr "압축 파일 자신을 추가할 수 없습니다."
+
+msgid "You don’t have the right permissions."
+msgstr "작업을 할 수 있는 권한이 없습니다."
+
+msgid "You have to specify an archive name."
+msgstr "압축 파일 이름을 지정해야 합니다."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "이 폴더에 압축 파일을 만들 권한이 없습니다"
+
+msgid "New name is void, please type a name."
+msgstr "새 이름이 없습니다. 이름을 입력하십시오."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "새 이름이 이전과 같습니다. 다른 이름을 입력하십시오."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "“%s” 이름은 올바르지 않습니다. 다음 문자가 들어 있으면 안 됩니다: %s, 다른 이름을 입력하십시오."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"“%s” 파일이 이미 있습니다.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"“%s” 폴더가 이미 있습니다.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "다른 이름을 사용하십시오."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "“%s” 파일이 이미 있습니다. 바꾸시겠습니까?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "“%s”에 파일이 이미 존재합니다. 바꾸면 내용을 덮어씁니다."
+
+msgid "_Replace"
+msgstr "바꾸기(_R)"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "“%s” 파일을 바꾸시겠습니까?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "“%s”에 같은 이름을 가진 파일이 이미 있습니다."
+
+msgid "Replace _All"
+msgstr "모두 바꾸기(_A)"
+
+msgid "Replace _Nothing"
+msgstr "바꾸지 않음(_N)"
+
+msgid "_Skip"
+msgstr "건너 뛰기(_S)"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"목표 폴더 “%s”(이)가 없습니다.\n"
+"\n"
+"만드시겠습니까?"
+
+msgid "Create _Folder"
+msgstr "폴더 만들기(_F)"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "대상 폴더를 만들 수 없습니다: %s."
+
+msgid "Test Result"
+msgstr "검사 결과"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "이름 바꾸기"
+
+msgid "_New file name:"
+msgstr "새 파일 이름(_N):"
+
+msgid "_New folder name:"
+msgstr "새 폴더 이름(_N):"
+
+msgid "_Rename"
+msgstr "이름 바꾸기(_R)"
+
+msgid "Save"
+msgstr "저장"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "열기"
+
+msgid "All archives"
+msgstr "모든 압축 파일"
+
+msgid "All files"
+msgstr "모든 파일"
+
+msgid "Folder"
+msgstr "폴더"
+
+msgid "[read only]"
+msgstr "[읽기 전용]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "오류가 발생했습니다."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "압축 파일 열기(_O)"
+
+msgid "Archive not found"
+msgstr "파일이 없습니다"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "도움말 표시"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "키보드 바로 가기 키"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "창 닫기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "끝내기"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "압축 파일"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "새 압축 파일 만들기"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "압축 파일 열기"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "다른 이름으로 저장"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "압축 파일 속성 보기"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "압축 파일 안의 파일 또는 폴더 이름 바꾸기"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "보기"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "가장자리 창에 폴더 트리 보기 표시"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "압축 파일 내용을 파일 목록으로 보기"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "압축 파일 내용을 폴더 구조로 보기"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "새로 고침"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "공통"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "찾기"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "모두 선택"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "모두 선택 해제"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "압축 파일에서 파일 또는 폴더 삭제"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;압축;unpack;풀기;집;타르;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "압축 파일을 열고, 수정하고, 만듭니다"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "압축 관리자는 다음의 여러가지 종류의 압축 파일을 지원합니다:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip 압축(.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip 압축(.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz 압축(.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "파일 정렬 방식"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "파일을 정렬하는데 사용할 기준. 가능한 값은: name, size, type, time, path."
+
+msgid "Sort type"
+msgstr "정렬 종류"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "낮은 순으로 정렬할지 아니면 높은 순으로 정렬할지 여부. 가능한 값은: ascending, descending."
+
+msgid "List Mode"
+msgstr "목록 모드"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "값이 “all-files”이면 압축 파일에 들어 있는 모든 파일을 하나의 목록에서 봅니다. 'as-folder'인 경우 압축 파일이 폴더인 것처럼 이용합니다."
+
+msgid "Display type"
+msgstr "종류 표시"
+
+msgid "Display the type column in the main window."
+msgstr "메인 창의 종류 열을 표시합니다."
+
+msgid "Display size"
+msgstr "크기 표시"
+
+msgid "Display the size column in the main window."
+msgstr "메인 창의 크기 열을 표시합니다."
+
+msgid "Display time"
+msgstr "시각 표시"
+
+msgid "Display the time column in the main window."
+msgstr "메인 창의 시각 열을 표시합니다."
+
+msgid "Display path"
+msgstr "경로 표시"
+
+msgid "Display the path column in the main window."
+msgstr "메인 창의 경로 열을 표시합니다."
+
+msgid "Name column width"
+msgstr "이름 열 너비"
+
+msgid "The default width of the name column in the file list."
+msgstr "파일 목록에서 이름 열의 기본 너비입니다."
+
+msgid "View the sidebar"
+msgstr "가장자리 창을 봅니다"
+
+msgid "Whether to display the sidebar."
+msgstr "가장자리 창을 표시할지 여부."
+
+msgid "Compression level"
+msgstr "압축 단계"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "압축 파일에 파일을 추가할 때 사용할 압축 단계. 가능한 값은: very-fast, fast, normal, maximum."
+
+msgid "Do not overwrite newer files"
+msgstr "최근 파일 덮어쓰지 않기"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "압축 파일에 들어 있는 폴더 다시 만들기"

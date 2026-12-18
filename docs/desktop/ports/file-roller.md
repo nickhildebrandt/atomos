@@ -1,0 +1,549 @@
+# Porting GNOME File Roller 44.8
+
+The porting specification of `atomos-archive-manager` and
+`atomos-archive-manager-model` ([the playbook](../porting.md), step 0.2): the
+map of upstream's files to Rust modules, the formats, the windows, the
+settings, the command line, the tests and the translations, and the list of
+upstream's bugs and weaknesses the port fixes (**F**) or leaves to a product
+decision (**D**). It was written from the 44.8 release (2026-11-15), its
+issues and its tests before the program's first line; the crates' own
+documentation says what each module is now, and `ATTRIBUTION.md` beside each
+manifest what it ports. Where the port departs from this plan, the crate's
+documentation is right and this page is the record of what was planned.
+
+`src/x.c:N` refers to 44.8. Issues are
+`https://gitlab.gnome.org/GNOME/file-roller/-/issues/N`, read 2026-12-18
+(140 open, about 200 recently closed).
+
+## 1. Architecture map
+
+### 1.1 Upstream structure
+
+- One program, `file-roller`, of 42,312 lines of C in `src/` (56 headers
+  beside them), on GTK 4 and libadwaita, with a D-Bus service
+  (`org.gnome.ArchiveManager1`), a Nautilus extension (`nautilus/`) and a
+  PackageKit installer for missing archivers.
+- The engine is `FrArchive` (`src/fr-archive.c`, 2,225 lines) with two kinds
+  of back end: `FrArchiveLibarchive` (`src/fr-archive-libarchive.c`, 2,358
+  lines), in process, and `FrCommand` (`src/fr-command.c`, 3,115 lines) with
+  twenty subclasses (`fr-command-*.c`) that run an archiver program each and
+  parse its output (`src/fr-process.c`, 1,167 lines). Which back end serves a
+  type depends on the programs installed (`src/fr-init.c:343-400`).
+- The window is one file, `src/fr-window.c` (9,258 lines): the list, the
+  sidebar, the location bar, every operation's flow, drag and drop, the
+  clipboard, the batch mode of the command line.
+- Interface definitions in `src/ui/` (16 files, 1,426 lines with
+  `app.css`); the window itself is built in code.
+
+### 1.2 File -> Rust module map
+
+| Upstream file (lines) | Content | Rust target | Notes |
+|---|---|---|---|
+| fr-archive.c (2225), fr-archive.h | `FrArchive`: open, list, extract, add, remove, rename, paste, test; content type detection; the async operation API | model `reading` (`open`, `visit`, `test`), `extraction`, `writing` (`create`, `add`, `delete`, `rename`, `convert`), `format` (detection, types) | one engine, no back-end choice |
+| fr-archive-libarchive.c (2358) | listing, extraction, writing via libarchive | model `reading/{tar,zip,single}.rs`, `destination.rs`, `extraction.rs`, `writing/{mod,sink}.rs` | in-process Rust crates (decision 0140) |
+| fr-command.c (3115), fr-process.c (1167), fr-command-*.c (20 files, 7,980), rar-utils.c, java-utils.c, fr-init.c (649) | archiver programs and their output parsers; MIME/back-end registry | model `format.rs` (`TYPES`, a static table) | dropped: rules R22.16, §3 (no external commands) |
+| fr-file-data.c (178) | one listed entry | model `entry.rs` (`Entry`, `EntryKind`, `Refused`) | |
+| glib-utils.c (1541), file-utils.c (752), gio-utils.c (1505) | path helpers, `sanitize_filename`, temporary folders, recursive enumeration | model `path.rs` (`EntryPath`), `naming.rs`, `sources.rs` (files to add), `destination.rs` | one component-wise reader of names (F5) |
+| fr-error.c (121) | error domain | model `error.rs` (`Error`), program `messages.rs` | typed errors in the model, upstream's words in the program |
+| test-safe-path.c (84) | 10 assertions | model `tests/listing.rs` + `tests/fixtures/paths/rows.tsv` | all 10 rows |
+| fr-application.c (751), main.c (62) | `AdwApplication`, options, batch mode | program `application.rs`, `batch.rs` | `--service` dropped |
+| fr-application-menu.c (261), preferences.c (72) | app actions, settings keys | program `application.rs`, `settings.rs` | |
+| fr-window.c (9258), fr-window-actions-callbacks.c (511), fr-window-actions-entries.h | the window, its 39 actions and 13 accelerators | program `window/` (template `data/ui/window.ui`), `session/` (ViewModel), `item/` (row object), `keys.rs`; every widget and GObject type a folder of its own, `mod.rs` and `imp.rs` (R3.5) | |
+| fr-location-bar.c (332), fr-location-button.c (271) | back, forward, up, home, location entry; a folder button | program `window/` (in the template), `GtkFileDialog` for folders | |
+| fr-places-sidebar.c (637) | folder tree sidebar (GtkTreeView) | program `window/` (`GtkTreeListModel` + `GtkListView`) | |
+| fr-new-archive-dialog.c (996), new-archive-dialog.ui | new archive: name, extension, location, encryption, volumes | program `new_archive/`, `data/ui/new_archive.ui` (`AdwDialog`) | encryption and volumes dropped (D3, D4) |
+| dlg-extract.c (408), extract-dialog-options.ui | `GtkFileChooserDialog` with an options widget | program `extract_dialog/`, `data/ui/extract_dialog.ui` (`AdwDialog`, folder by `GtkFileDialog`) | D10 |
+| dlg-add.c (893), fr-file-selector-dialog.c (1266), file-selector.ui, add-dialog-options.ui, add-options.ui, dlg-batch-add.c (127) | own file browser with include/exclude options | `GtkFileDialog` (`open_multiple`, `select_multiple_folders`) | D11 |
+| dlg-delete.c (202), delete.ui | all / selected / pattern | program `delete_dialog/`, `data/ui/delete_dialog.ui` | |
+| dlg-prop.c (172), properties.ui | properties | program `properties/`, `data/ui/properties.ui` | |
+| dlg-ask-password.c (205), dlg-password.c (136), password.ui, ask-password.ui | passwords | dropped (D3) | |
+| dlg-update.c (419), update.ui | update archive after editing an opened file | dropped (D7) | |
+| dlg-open-with.c (172) | `GtkAppChooserDialog` | `GtkFileLauncher` with `always-ask` | |
+| dlg-package-installer.c (346), packages.match | PackageKit | dropped: nothing to install | |
+| gtk-utils.c (839) | `_gtk_dialog_run`, error dialogs | `adw::AlertDialog`, kit `journal::failed` | |
+| progress-dialog.ui, request-dialog.ui | progress, questions | in-window progress bar with Stop; `adw::AlertDialog` | |
+| help-overlay.ui (159) | shortcuts window | kit `shortcuts::dialog` from `keys.rs` | |
+| gears-menu.ui, menus.ui | main menu, context menus | `data/ui/window.ui` menus | |
+| app.css (27) | five classes | `data/style.css` | |
+| open-file.c (75) | a member opened in an application | program `window/` (extract to a private cache folder, `GtkFileLauncher`) | F4 |
+| test-server.c (276), org.gnome.ArchiveManager1.* | D-Bus service and its test | dropped (R14.2's GDBus amendment is pending) | |
+| nautilus/ | Nautilus extension | dropped: Nautilus is not part of the atomos Desktop | |
+
+## 2. Formats
+
+Upstream's types are its `mime_type_desc` (`src/fr-init.c:57-110`); which
+are served depends on the programs installed (`src/fr-init.c:343-400`,
+`src/fr-archive-libarchive.c:147-194`). The port serves a fixed set, the same
+on every machine (F21), read and written in the program's own process:
+
+| Type | MIME | Extensions | Port |
+|---|---|---|---|
+| tar | application/x-tar | .tar | read, write |
+| tar + gzip | application/x-compressed-tar | .tar.gz .tgz | read, write |
+| tar + bzip2 | application/x-bzip-compressed-tar | .tar.bz2 .tbz2 | read, write |
+| tar + xz | application/x-xz-compressed-tar | .tar.xz .txz | read, write |
+| tar + lzma | application/x-lzma-compressed-tar | .tar.lzma .tzma | read, write |
+| tar + zstd | application/x-zstd-compressed-tar | .tar.zst .tzst | read, write |
+| ZIP | application/zip | .zip | read, write |
+| comic book ZIP | application/x-cbz | .cbz | read, write |
+| EPUB, Android package, Java archives | application/epub+zip, application/vnd.android.package-archive, application/x-java-archive, application/x-ear, application/x-war | .epub .apk .jar .ear .war | read, extract; not changed (D1) |
+| one compressed file | application/gzip, application/x-bzip, application/x-xz, application/x-lzma, application/zstd | .gz .bz2 .xz .lzma .zst | read, write (one file) |
+
+- **Detection** by content first (F18): the ZIP signatures, then the
+  compression magic numbers (gzip `1f 8b`, bzip2 `BZh`, xz `fd 37 7a 58 5a
+  00`, zstd `28 b5 2f fd`), then the first 512 bytes -- of the file, or of
+  what a compression holds -- as a tar header (the `ustar` magic at offset
+  257, or a pre-POSIX header whose checksum holds). The name decides only
+  what the bytes cannot: raw LZMA, which has no magic number, and an empty tar
+  archive, whose first block is its end.
+- **Tar** is written in GNU format (long names and link targets of any
+  length), read in every format the `tar` crate reads (v7, ustar, GNU, pax
+  with its extended headers). Hard links, symbolic links, folders and
+  modification times are kept; owners are not (F6).
+- **ZIP** names are UTF-8 where the flag says so, else CP437 (APPNOTE
+  Appendix D), the Info-ZIP Unicode Path field preferred where present (F29);
+  `\` parts the names of archives made on DOS, OS/2 or Windows (F5). Times
+  are the extended timestamp (0x5455) where present, else the DOS time in
+  the local time zone (F26). Written: deflate at the chosen level (F20),
+  Unix permissions, a DOS time and an extended timestamp, ZIP64 where an
+  entry needs it.
+- **Changes** -- add, delete, rename, convert -- write a new archive beside
+  the old one and rename it over the old one only after every entry was read
+  and written and synced (F15, F16, F12); a ZIP archive's unchanged entries
+  are copied as stored, never decompressed (F54).
+- **Not served** (D2): 7z, RAR, CAB, ISO 9660, cpio, rpm, deb, ar, LHA, ARJ,
+  ACE, ALZ, ZOO, StuffIt, squashfs, DMG, WIM, XAR, lzip, lzop, lz4, brotli,
+  bzip3, compress (`.Z`), lrzip, rzip; encryption of any kind (D3); volumes
+  (D4).
+
+## 3. Windows and dialogs
+
+### 3.1 The window
+
+`AdwApplicationWindow`, default 600 x 480 as upstream's `window-width` and
+`window-height`:
+
+- header bar: **Extract…** (`win.extract-all-by-default`: every entry
+  chosen at first, the selection offered; `folder-download-symbolic` for
+  upstream's own `archive-extract-symbolic`, D12), **Add Files**
+  (`list-add-symbolic`, a menu of "Add _Files…" `win.add-files` and "Add
+  F_olders…" `win.add-folders`, D11), the main menu, search (`win.find`,
+  `edit-find-symbolic`);
+- location bar, shown while a folder of an archive is listed: back,
+  forward, up, home, the location entry ("_Location:");
+- an `AdwOverlaySplitView` whose sidebar is the archive's folders
+  (`GtkTreeListModel`, F33), shown by `win.view-sidebar` (F9);
+- the list: a `GtkColumnView` with Name, Size, Type, Modified, Location
+  (context "File"; Location only while every file is listed, as upstream),
+  sortable, folders first whichever way a column sorts (they are the
+  model's sections, which a column's order does not turn round), over the
+  archive's folder or all files (`win.list-mode`, Ctrl+1 / Ctrl+2);
+- a search bar filtering by name, case aside (upstream's
+  `fr-window.c` filter);
+- with no archive: `AdwStatusPage` "No Archive Opened", "Open an archive or
+  create a new one.", with Open (suggested) and New Archive side by side;
+- during work: a progress bar with its message and **Stop** (`win.stop`),
+  the window's actions off; nothing raises the window (F35);
+- an `AdwToastOverlay` for results, an `AdwBanner` for entries the archive
+  holds under names that were refused (F1, F5).
+
+Context menus (menus.ui): on a file -- Open, Open With…, Open Item Location
+(all-files view), Extract…, Rename…, Delete; on a folder -- Open,
+Extract…, Rename…, Delete. Cut, Copy and Paste are dropped (D8), as is the
+sidebar's own menu (D9).
+
+Main menu (gears-menu.ui): New Archive…, Open…, Save As…, Test Integrity,
+Properties, View All Files, View as a Folder, Sidebar, Keyboard Shortcuts,
+Help, About. Password… is dropped (D3). "About File Roller" becomes "About
+Archive Manager" (generic name, rules §17).
+
+### 3.2 Actions and keys
+
+| Action | Key | Upstream |
+|---|---|---|
+| app.new | Ctrl+N | fr-application-menu.c |
+| app.open | Ctrl+O | |
+| app.help | F1 | |
+| app.quit | Ctrl+Q | |
+| app.shortcuts | Ctrl+? | help-overlay.ui |
+| win.list-mode::all-files | Ctrl+1 | upstream's `list-mode::flat` |
+| win.list-mode::as-folder | Ctrl+2 | upstream's `list-mode::as-dir` |
+| window.close | Ctrl+W | fr-window-actions-entries.h:180 |
+| win.add-files | Ctrl+plus | :192 |
+| win.extract-files | Ctrl+E | :183 |
+| win.find | Ctrl+F | :184 |
+| win.reload | Ctrl+R | :185 |
+| win.rename | F2 | :186 |
+| win.save-as | Shift+Ctrl+S | :187 |
+| win.select-all | Ctrl+A | :188 |
+| win.deselect-all | Shift+Ctrl+A | :181 |
+| win.view-properties | Alt+Return | :189 |
+| win.view-sidebar | F9 | :190 |
+| win.focus-location | Ctrl+L | :191 |
+| win.go-back, win.go-forward, win.go-up, win.go-home | Alt+Left, Alt+Right, Alt+Up, Alt+Home | the location bar's buttons |
+| win.delete | Delete | the list's key handler |
+| win.stop | Escape while working | the progress dialog's Stop |
+
+`win.edit-copy` (Ctrl+C), `edit-cut`, `edit-paste` and `edit-password` are
+dropped with D3 and D8. `win.test-archive`, `win.view-selection`,
+`win.open-with`, `win.open-folder` and `win.navigate-to` have no key, as
+upstream; nor do `win.add-folders` and `win.extract-all-by-default`, the
+Add menu's second item and the Extract button.
+
+### 3.3 Dialogs
+
+- **New Archive** (`AdwDialog`, "New Archive", context "Window title"):
+  `AdwEntryRow` "File", `AdwComboRow` "Extension" of the creatable types,
+  "Location" (a folder chosen by `GtkFileDialog`), Create. The extension
+  remembered in `default-extension`. Questions: the name empty ("You have to
+  specify an archive name."), the archive one of the files to add ("You
+  can’t add an archive to itself."), an existing file ("A file named “%s”
+  already exists.  Do you want to replace it?").
+- **Extract** (`AdwDialog`, "Extract", context "Window title"): the
+  destination (default the archive's folder, chosen by `GtkFileDialog`),
+  "_All files" / "_Selected files" / "_Files:" with a pattern,
+  "_Keep directory structure", "Do not _overwrite newer files". `--extract`
+  asks the same dialog, and what it chooses is what is extracted.
+  Then the conflicts: "Replace file “%s”?" with "Another file with the same
+  name already exists in “%s”.", answered _Skip, _Replace, Replace _All,
+  Replace _Nothing. Then "Extraction completed successfully" with
+  "_Show the Files".
+- **Delete** (`AdwAlertDialog`-shaped `AdwDialog`, "Delete"): all files,
+  the selected files, or a pattern; "_Delete", the default only where the
+  selection is chosen (F33).
+- **Rename** (`AdwAlertDialog` with an `AdwEntryRow`, "Rename", "_New file
+  name:", "_Rename"): upstream's checks and messages (empty, unchanged,
+  `/`), and upstream's first selection: a file's name without its
+  extension -- both of `.tar.gz` -- a folder's whole.
+- **Properties** (`AdwDialog`, "Properties"): Location, Last Modified,
+  Type, Compressed Size, Uncompressed Size, Compression Ratio, Number of
+  Files (context "properties dialog").
+- **Save As**: `GtkFileDialog::save`, the type by the name typed; the new
+  archive written by conversion.
+- **Add**: `GtkFileDialog` for files and for folders (D11). Upstream's
+  "Follow symbolic links" option is not ported: a link is always stored as
+  a link, never followed, so that adding a folder never walks out of it.
+- **Writing errors** say what the system said where the person can act on
+  it: "You don’t have the right permissions.", "“%s” could not be written:
+  the disk is full." (a full disk or quota), "“%s” could not be written:
+  the disk is read-only.", otherwise "“%s” could not be written."
+- **Errors**: `AdwAlertDialog` with upstream's heading ("Could not open
+  “%s”", "An error occurred while extracting files.", "Could not add the
+  files to the archive", "Could not delete the files from the archive",
+  "Could not rename the file", "Could not save the archive “%s”") and the
+  reason in words.
+
+### 3.4 CSS
+
+`app.css`'s five classes: `locationbar` and `extra-widget` (spacing of the
+bars), `dialog-content`, `fr-sidebar`, `fr-sidebar-row`. Only `locationbar`
+is used by the port's templates, and only it is ported (`data/style.css`);
+the dialogs and the sidebar are libadwaita's own.
+
+## 4. Settings
+
+Schema `de.ts13.atomos.ArchiveManager` at `/de/ts13/atomos/ArchiveManager/`,
+`gettext-domain` `atomos-archive-manager`, one flat schema as the
+Calculator's (rules §8). Kept, with upstream's defaults:
+
+| Key | Type | Default | Upstream |
+|---|---|---|---|
+| sort-method | enum name, size, type, time, path | name | Listing |
+| sort-type | enum ascending, descending | ascending | Listing |
+| list-mode | enum all-files, as-folder | as-folder | Listing |
+| show-type, show-size, show-time, show-path | b | true | Listing |
+| name-column-width | i | 250 | Listing |
+| window-width, window-height | i | 600, 480 | UI |
+| sidebar-width | i | 200 | UI |
+| view-sidebar | b | false | UI |
+| compression-level | enum very-fast, fast, normal, maximum | normal | General |
+| skip-newer | b | false | Dialogs.Extract |
+| recreate-folders | b | true | Dialogs.Extract |
+| default-extension | s | '.tar.gz' | Dialogs.New |
+
+Dropped (F49): `editors`, `encrypt-header` (twice), `other-options`,
+`expand-options`, `volume-size`, the extract dialog's `width`/`height`, the
+whole FileSelector, Add and LastOutput schemas (their dialogs are gone).
+
+## 5. The command line
+
+Upstream's options (`src/fr-application.c:57-94`, `README_COMMANDLINE`),
+kept:
+
+| Option | Meaning |
+|---|---|
+| `-a`, `--add-to=ARCHIVE` | add the files to ARCHIVE, made where missing, and quit |
+| `-d`, `--add` | add the files, asking for the archive's name -- the one file's, or the folder's of many, in that folder or at home where it cannot be written, as upstream's `dlg-batch-add.c` -- and quit |
+| `-e`, `--extract-to=FOLDER` | extract the archives into FOLDER and quit |
+| `-f`, `--extract` | extract the archives, asking for the destination, and quit |
+| `-h`, `--extract-here` | extract each archive beside it, into a new folder named after it where it holds more than one item at its top, and quit |
+| `--default-dir=FOLDER` | the folder `--add` and `--extract` start in |
+| `--force` | make the destination folder without asking |
+| `--notify` | a notification when the work is done |
+| `-v`, `--version` | the version, printed |
+
+`--service` is dropped with the D-Bus service. Remaining arguments are
+archives to open, or the files of `--add-to` / `--add`.
+
+## 6. Tests
+
+| Upstream | Rows | Port |
+|---|---|---|
+| `src/test-safe-path.c` | 10 (`:43-49`, `:69-71`) | model `tests/listing.rs` with `tests/fixtures/paths/rows.tsv`, all 10 |
+| `src/test-server.c` | a D-Bus client, no assertions | dropped with the service |
+
+Upstream has no other tests. The port adds:
+
+- model: unit tests per module; `tests/archives.rs` (every creatable type
+  round-tripped, add, delete, rename, convert, links, conflicts; and its
+  oracles: GNU tar and Info-ZIP's unzip reading what the engine writes,
+  and the engine reading what GNU tar writes, Debian's programs pinned and
+  laid over the machine's in namespaces of the test's own, decision 0077),
+  `tests/safety.rs` (every escape of the destination upstream had, F1-F7),
+  `tests/failures.rs` (every error said), `tests/properties.rs`;
+- a fuzz target `fuzz/targets/extract_archive.rs`: any bytes identified,
+  read, tested and extracted into a scratch folder, nothing written beside
+  it;
+- program: the window tests (`tests/window.rs`, `harness = false`) --
+  every template constructed, behaviour through actions and keys, reference
+  pictures (light, dark, high contrast, German), accessibility trees, the
+  keyboard walk, the command line through the built binary -- and the
+  translations test.
+
+## 7. Translations
+
+- Upstream's domain `file-roller`: 106 catalogues in `po/`, 114 words in
+  `po/LINGUAS` (some list languages without a catalogue).
+- The port's domain is `atomos-archive-manager`. Its template is made by
+  `tests/translations.rs` from the interface definitions, `messages.rs`, the
+  kit's messages, the desktop entry, the metainfo and the schema; each
+  catalogue takes upstream's translations by context and identifier.
+- Messages that go with what is dropped -- every archiver program's output,
+  passwords, volumes, the D-Bus service, the package installer, update after
+  editing, the add dialog's options -- are not in the template.
+- Completeness per language, `po/LINGUAS` and `po/untranslated.tsv` are
+  the translations test's to hold. At the port: 106 catalogues, 42 of them
+  complete but for the port's new messages and so in `po/LINGUAS`, German
+  among them; the new messages are the rows of `po/untranslated.tsv`.
+
+## 8. What is dropped, and why
+
+| Dropped | Why |
+|---|---|
+| The archiver programs (`fr-command-*`, `fr-process.c`) | R22.16 and §3: an app runs no program. The formats they served are D2. |
+| Encryption and passwords | §4: OpenSSL is the one cryptography library; the `zip` crate's AES and ZipCrypto would be a second. D3. |
+| Volumes | written only by 7-Zip and RAR programs. D4. |
+| The D-Bus service `org.gnome.ArchiveManager1` and its test | R14.2's GDBus amendment is pending; Nautilus, its client, is not on the atomos Desktop. |
+| The Nautilus extension | no Nautilus. |
+| The PackageKit installer | nothing to install. |
+| Update after editing an opened member (`dlg-update.c`) | D7. |
+| Cut, copy and paste between archives and with the file manager | D8. |
+| Drag and drop | D6. |
+| The own file browser of the add dialog and its option sets | `GtkFileDialog` (F34); D11. |
+| `.jar` package-path rewriting (`java-utils.c`) | D1. |
+
+## 9. Improvement list
+
+Legend: **F** = fixed without asking (a bug; no visible design change),
+**D** = a person would see it; upstream's behaviour is kept until it is
+decided. Numbers in brackets are upstream issues.
+
+### 9.1 Security
+
+1. **F** Extraction follows symbolic links already in the destination, so
+   two archives extracted one after the other write outside it [#326, open];
+   upstream's guard is an in-memory list of links the current run made
+   (`fr-archive-libarchive.c:735-770`). Port: every component opened with
+   `openat2(RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS)`
+   from the destination's descriptor, the last created with `O_EXCL |
+   O_NOFOLLOW`; links are made after every file (`tests/safety.rs`).
+2. **F** A hard link's target is not checked for symbolic parents
+   (`:937-958`): resolved beneath the destination, and only to a file this
+   extraction made.
+3. **F** Opening a member escapes the temporary folder with `../` [#282]
+   (`fr-window.c:8225-8228`): members are extracted through the same
+   `Destination` into a private folder, with their paths. What Open and
+   Open With hand to an application is first found beneath that folder
+   through no link (`Destination::kind`: `openat2` under
+   `RESOLVE_NO_SYMLINKS`, the name opened `O_PATH | O_NOFOLLOW`, its own
+   `fstat`) and must be a regular file: a member that is a symbolic link
+   -- `notes.pdf -> ~/.ssh/id_ed25519` -- would hand the file it names to
+   the application, and is refused with "“%s” is a link; extract it to see
+   where it points."; any other member that is no file with "“%s” is not
+   a file; extract it to see what it is." (found in QA's review). Each
+   opening extracts into a fresh folder of its own beneath the window's
+   (both 0700), which nothing writes again, so the file found is the file
+   the application opens, for as long as it keeps it: another archive
+   opened in the window never replaces it with a link. A toast says a
+   name as plain text, never as markup. Nothing else of an archive's is
+   handed to another program: "Show the Files" opens the destination the
+   person chose, Properties the archive's own folder, Help a fixed
+   address; there is no preview and no dragging out (D6).
+4. **F** `\` and `..` are not parts of names to upstream's
+   `sanitize_filename` (`glib-utils.c:986-1012`): one reader of names,
+   `EntryPath::read`, for listing, extraction and opening; refused names are
+   listed in a banner, never extracted (CVE-2019-16680, CVE-2013-4668 lineage).
+5. **F** Extracted files keep setuid, setgid, sticky and world-writable
+   bits and ignore the umask (`:635-671`): `mode & 0o777`, owner read and
+   write always, the umask applied by `open`; no `chown`.
+6. **F** Editing resets the archive's permissions to the default and the
+   temporary copy is readable by all while written (`:1240-1243`,
+   `:1283-1289`): the temporary file is made 0600 beside the archive, given
+   the old permissions, synced and renamed.
+7. **F** Passwords visible in `/proc/*/cmdline` [#56], never wiped [#125]:
+   gone with the archiver programs and with D3.
+8. **F** Temporary work folders left in `$HOME` [#191, #204, #203]:
+   extraction writes into the destination itself; opened members go to a
+   folder of their window's under the program's cache folder, removed when
+   the window closes or the application quits (quitting closes each
+   window, the dialogs over it first); its name holds the process's ID, and a folder of a process that
+   ended without removing it -- killed, or crashed -- is swept when the next
+   starts.
+9. **F** Output parsers of archiver programs overflowed their buffers
+   [#325, #327]: no output is parsed.
+10. **F** The archive's name is URI-unescaped for display [#117]: names are
+    shown from the path.
+
+### 9.2 Correctness
+
+11. **F** Editing a damaged archive replaces it with what was read before
+    the damage (`:1695` sets the error after the commit at `:1282`): nothing
+    is renamed over the archive unless all of it was read and written
+    (`tests/archives.rs`).
+12. **F** No `fsync` before the archive is replaced [#71]: the new archive
+    is synced before the rename.
+13. **F** A libarchive warning ends listing and extraction early, the
+    remaining entries silently missing [#11] (`:485`, `:802`): a warning is
+    not an end; a damaged entry is an error said.
+14. **F** Detection reads 32 bytes, so tar is told only by its name [#67,
+    #83, #121]: §2's detection by content.
+15. **F** Rename and delete leave hard links to the renamed or deleted entry
+    dangling (`:1984-1990`, `:2082-2088`): a hard link follows its original's
+    new name, and goes with it; a link to a file an addition replaces links
+    the new file (a copy of it where the format holds no hard links).
+16. **F** The compression level is ignored for ZIP [#20] (`:1360-1366`):
+    deflate's level is the chosen one.
+17. **F** The back end, and with it names, permissions and encryption,
+    depends on the programs installed [#174, #236, #137, #299, #163]: one
+    engine.
+18. **F** A read-only archive offers Delete and hangs [#187]: an archive
+    that cannot be changed has its changing actions off: a single compressed
+    file; a type read alone, told by the file's name, since a `.jar` is a
+    ZIP by its content (D1); a file one may not write, or one in a folder
+    one may not write, where its replacement is made. Whether one may is
+    asked of the kernel (`access(2)`) when the archive is read, off the main
+    thread.
+19. **F** Names with leading or trailing spaces are merged or dropped [#49,
+    #320]: names are bytes, compared whole.
+20. **F** A zero DOS time shows as 1970, the ZIP extended timestamp is
+    ignored [#36]: §2.
+21. **F** The tar `ctime` is filled from the file's creation time
+    (`:1505-1507`): not written.
+22. **F** ZIP names without the UTF-8 flag are shown as raw bytes [#48, #16,
+    #222]: CP437 and the Unicode Path field (§2).
+23. **F** Non-UTF-8 file names are converted where they can be and lost
+    where not (`fr-window.c:3286`, `:7649`): names are bytes end to end; a
+    ZIP archive, whose names are UTF-8, refuses a name -- or a symbolic
+    link's target -- that is not, rather than writing another.
+24. **F** A cancelled operation leaves a half-written file: the file being
+    written is removed, and the application waits for the work to end --
+    a window closed, or the application quit, while it runs stops it first
+    -- so that the process never ends under it. Every operation running is
+    stopped, two that overlap included (a member opened while other work
+    runs); the look for files already in the destination ends on Stop
+    before anything is asked; and no work starts once its window closed. A
+    dialog over a window takes the window's close request, and the window,
+    its work and its opened members stay.
+25. **F** Extraction fills the disk before failing: the sizes the archive
+    declares are held against the destination's free space first; an entry
+    that holds more data than its header says is stopped at the header's
+    size (lying headers); a file whose size is not declared (a single
+    compressed file's) is stopped once it would take more than the free
+    space left, removed, and said as too little space.
+26. **F** Every limit of a hostile archive: entries, name length, depth and
+    link-target length are bounded (`Limits`), decoders' memory bounded
+    (1 GiB), every operation cancellable between pieces of 64 KiB, the
+    reading of an archive itself included: skipping a large entry stops at
+    the next read. A size an archive claims near 2^64 adds up to the most a
+    folder can hold, never to an overflow.
+27. **F** (found in the port) Stop during a tar entry never ended: a
+    cancelled read must not say `Interrupted`, which `io::copy` retries.
+28. **F** (found in the port) An archive emptied by deleting every entry
+    could not be opened again: its first block is its end.
+
+### 9.3 Interface
+
+29. **F** `GtkTreeView`, `GtkDialog`, `GtkFileChooser`,
+    `GtkAppChooserDialog`, `gtk_show_uri`, `GtkStyleContext`,
+    `GSimpleAsyncResult` (`gtk-utils.c:30-56` and others): `GtkColumnView`,
+    `GtkListView` with `GtkTreeListModel`, `AdwDialog`, `AdwAlertDialog`,
+    `GtkFileDialog`, `GtkFileLauncher`, `gio::spawn_blocking`.
+30. **F** Long operations raise the window and steal focus [#250]
+    (`fr-window.c:2326-2330`): nothing is raised.
+31. **F** No accessible names anywhere in `src/`; icon buttons without
+    tooltips (`dlg-add.c:197-198`): every control named (rules §11).
+32. **F** A capture-phase click gesture makes tap-to-click unreliable
+    [#242] (`fr-window.c:4755-4762`): the list's `activate` signal.
+33. **F** "Extract…" with a selection defaults to All files [#315]; the
+    delete dialog focuses a radio button [#130]: Selected files is the
+    default when there is a selection, and Delete then is the default
+    response and has the focus; where nothing is selected and every file is
+    chosen, Cancel has the focus and nothing is the default, so that Enter
+    never empties an archive (the HIG on destructive actions).
+34. **F** The date format is a translatable pattern "%d %B %Y, %H:%M"
+    [#74] (`fr-window.c:1479`): `GDateTime`'s locale format.
+35. **F** Every navigation recomputes the size of every visible folder over
+    all entries (`fr-window.c:1161-1182`) [#149, #52]: `Listing` indexes
+    folders and sizes once.
+36. **F** Every change decompresses and recompresses a ZIP archive whole
+    [#53]: unchanged entries are copied as stored.
+37. **F** Start-up looks for about 40 programs on `$PATH` (`fr-init.c:222-259`):
+    a static table.
+38. **F** A single compressed file is extracted into a temporary folder,
+    then copied [#29]: written straight into the destination.
+39. **F** Opening or changing an archive blocks the window [#147, #61,
+    #205, #329]: all work off the main thread with progress and Stop, and
+    nothing on the main thread waits on the file system: whether a folder
+    is there or may be written, a folder made, a window's folder removed,
+    is done off it (R12.4).
+40. **F** The schema's unused keys (§4).
+41. **F** (found in the port) A hard link opened or extracted without its
+    file got nothing: it gets the file's data under its own name, and a
+    second link to the same file links that copy.
+
+### 9.4 For a decision
+
+Each keeps upstream's behaviour, or is what the port cannot keep, until it
+is decided.
+
+| # | Item | Upstream | Recommendation |
+|---|---|---|---|
+| D1 | `.jar`, `.ear`, `.war`, `.apk`, `.epub` are read, not changed; `.jar` package-path rewriting [#325, #47] | changed through `zip` and `java-utils.c` | keep read-only; a jar is a ZIP, rename it to change it |
+| D2 | Formats beyond §2: 7z, RAR, ISO, cpio, rpm, deb, ar, CAB, LHA and the rare ones | read through programs or libarchive | read-only 7z, ISO 9660, cpio, rpm and deb by memory-safe Rust readers once each has its decision; drop the rare ones and RAR writing |
+| D3 | Encryption (ZIP AES / ZipCrypto, 7z AES) [#293, #25, #286] | by whichever program is installed | a decision whether OpenSSL may serve ZIP's AE-2 through our own code, or the `zip` crate's `aes-crypto` admitted as a second library for archives |
+| D4 | Volumes | 7-Zip and RAR only | drop |
+| D5 | Symbolic links that point outside the destination are made as the archive says [#326] | made | skip by default, name them in the result, an "Allow links that point outside" switch |
+| D6 | Drag and drop out of and into the window [#4, 53 votes] | into the window only; out of it broken in GTK 4 | both, out of it by `GdkFileList` extracted on demand |
+| D7 | Update the archive after editing an opened member | asks after the application saves | drop; extract, edit, add |
+| D8 | Cut, copy and paste inside an archive and with the file manager [#32] | inside the window | paste from the file manager as add; copy out as D6 |
+| D9 | The sidebar's own context menu | Open, Extract, Cut, Copy, Paste, Rename, Delete | drop; the list's menu does the same |
+| D10 | The extract dialog: a folder chooser with options | `GtkFileChooserDialog` with an extra widget | an `AdwDialog` whose destination row opens `GtkFileDialog`, as the port has it |
+| D11 | Add: one dialog for files and folders with include/exclude patterns, "update only newer", saved option sets [#330] | own file browser | `GtkFileDialog` for files and for folders, no option sets, as the port has it |
+| D12 | The Extract button's icon | own `archive-extract-symbolic` | `folder-download-symbolic` (rules R10.3), as the port has it |
+| D13 | Decompression ratio bombs within the free space | extracted | stop and ask beyond a ratio of 1:1000 per entry |
+| D14 | Extracting many top-level items into the chosen folder [#218, #38] | spilled, but for `--extract-here` | propose a new folder named after the archive whenever extraction would make more than one top-level item |
+| D15 | Compression level only as a hidden key [#89, 9 votes] | hidden key | a level row in New Archive |
+| D16 | ZIP names in a Windows OEM code page other than CP437 [#310, #211] | raw bytes | a "File name encoding" choice in Properties |
+| D17 | Status line of counts and sizes [#94, #143] | none | "N items, M selected, size" under the list |
+| D18 | Breadcrumb path bar instead of the location entry [#289] | entry with buttons | keep the entry |
+| D19 | Extracted members keep their times; "set to now" [#244] | kept | keep |
+| D20 | Close the window after a batch operation started from the file manager [#26] | stays | close when it was opened only for that |
+| D21 | An empty archive shows a blank list [#177] | blank | `AdwStatusPage` "Drop files here to add them" with D6 |
+
+### 9.5 Against the rulebook's later rules
+
+| Rule | State |
+|---|---|
+| R16.3, R22.9 budgets | not measured yet: File Roller is not installed where the port was made, and nothing may be installed there; to be measured as the Calculator's was (measurement 0103) |
+| R20.3, R22.12 fluidity | no fluidity harness exists yet (FL-3, DQ-7) |
+| R22.14, R22.15 sandbox | no `sandbox.toml`: the helper and its format do not exist yet |

@@ -1,0 +1,1260 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Every operation the window runs on an archive, as a person asks it:
+//! extract, add, delete, rename, save as, test, the properties and opening
+//! a member; the questions each asks, the way each is stopped, and how
+//! each failure is said.
+
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use adw::prelude::*;
+use atomos_archive_manager::delete_dialog::DeleteDialog;
+use atomos_archive_manager::extract_dialog::ExtractDialog;
+use atomos_archive_manager::messages;
+use atomos_archive_manager::properties::Properties;
+use atomos_archive_manager::session::Failure;
+use atomos_archive_manager::settings::keys as setting;
+use atomos_archive_manager::window::Window;
+use atomos_archive_manager::window::operations::{self, Which};
+use atomos_archive_manager_model::error::Error;
+use atomos_archive_manager_model::extraction::{Replace, Request};
+use atomos_archive_manager_model::path::EntryPath;
+use atomos_desktop_testkit::harness::Test;
+use gtk::gdk::{Key, ModifierType};
+
+use super::navigation::key_pressed;
+use super::{
+    act, activate_row, alert, close_chooser, dialog, dialog_compared, dismissed, enabled, laid_out,
+    made, made_of, names, opened, part, respond, said, scratch, select, settled, toasted, until,
+    window,
+};
+
+/// The tests of this module.
+pub(crate) fn operation_tests() -> Vec<Test> {
+    vec![
+        Test::new("the_extract_dialog_extracts_what_it_names", extracted),
+        Test::new(
+            "an_extraction_asks_to_make_the_folder_and_to_replace",
+            extraction_questions,
+        ),
+        Test::new("an_extraction_s_failures_are_said", extraction_failures),
+        Test::new("files_and_folders_are_added_to_the_archive", added),
+        Test::new("the_delete_dialog_deletes_what_it_names", deleted),
+        Test::new("a_row_is_renamed_unless_the_name_is_refused", renamed),
+        Test::new("the_archive_is_saved_as_another_type", saved_as),
+        Test::new("the_archive_is_tested_and_the_result_said", tested),
+        Test::new("the_properties_describe_the_archive", properties),
+        Test::new("a_member_is_opened_from_a_folder_of_its_own", members),
+        Test::new("a_member_that_is_no_file_is_never_opened", unopened_members),
+        Test::new("work_is_stopped_and_a_panic_is_said", stopped),
+        Test::new("a_read_only_archive_offers_no_change", read_only),
+        Test::new(
+            "entries_with_refused_names_are_left_out_and_said",
+            refused_names,
+        ),
+        Test::new(
+            "without_an_archive_the_operations_do_nothing",
+            without_archive,
+        ),
+        Test::new("a_reload_reads_the_archive_as_it_is_now", reloaded),
+    ]
+}
+
+/// A window showing the archive `name`, made under a scratch folder.
+fn operated(name: &str) -> (Window, tempfile::TempDir, PathBuf) {
+    let root = scratch("operated-");
+    let path = made(root.path(), name);
+    let window = window();
+    opened(&window, &path);
+    (window, root, path)
+}
+
+/// Runs the main context until the session's work has ended.
+fn idle(window: &Window) {
+    until("the work ends", || !window.session().busy());
+}
+
+/// The extract dialog shown now.
+fn extract_dialog(window: &Window) -> ExtractDialog {
+    dialog(window)
+}
+
+/// The extract dialog: every entry, the selected ones beneath the folder
+/// shown, and those the patterns name; the switches written to the
+/// settings; the end said with the files a click away.
+fn extracted() {
+    let (window, root, _path) = operated("project.tar.gz");
+    act(&window, "win.extract-files", None);
+    let asked = extract_dialog(&window);
+    dialog_compared(&asked, "extract", root.path());
+    let into = root.path().join("all");
+    asked.set_destination(&into);
+    let switch: adw::SwitchRow = part(&asked, "newer_row");
+    switch.set_active(true);
+    asked.chosen();
+    respond(&window, "Create _Folder");
+    idle(&window);
+    assert_eq!(alert(&window).0, "Extraction completed successfully");
+    respond(&window, "_Close");
+    for (name, _) in super::FILES {
+        assert!(into.join(name).is_file(), "{name}");
+    }
+    assert!(window.settings().boolean(setting::SKIP_NEWER));
+    // The selected rows, beneath the folder shown.
+    activate_row(&window, "docs");
+    select(&window, &["guide"]);
+    act(&window, "win.extract-files", None);
+    let asked = extract_dialog(&window);
+    assert_eq!(asked.choice().which, Which::Selected);
+    let into = root.path().join("selected");
+    std::fs::create_dir(&into).unwrap_or_else(|error| panic!("{}", said(&error)));
+    asked.set_destination(&into);
+    asked.chosen();
+    idle(&window);
+    respond(&window, "_Close");
+    assert!(into.join("guide/intro.txt").is_file());
+    assert!(!into.join("readme.txt").exists());
+    // Rows of every file span folders: each keeps its whole path.
+    act(&window, "win.list-mode", Some(&"all-files".to_variant()));
+    select(&window, &["intro.txt", "notes.txt"]);
+    act(&window, "win.extract-files", None);
+    let asked = extract_dialog(&window);
+    let into = root.path().join("spanning");
+    std::fs::create_dir(&into).unwrap_or_else(|error| panic!("{}", said(&error)));
+    asked.set_destination(&into);
+    asked.chosen();
+    idle(&window);
+    respond(&window, "_Close");
+    assert!(into.join("docs/guide/intro.txt").is_file());
+    assert!(into.join("notes.txt").is_file());
+    act(&window, "win.list-mode", Some(&"as-folder".to_variant()));
+    // The extract button chooses every entry, the selection offered.
+    select(&window, &["guide"]);
+    act(&window, "win.extract-all-by-default", None);
+    let asked = extract_dialog(&window);
+    assert_eq!(asked.choice().which, Which::All);
+    // By pattern, without the folders.
+    let pattern: gtk::CheckButton = part(&asked, "pattern_check");
+    pattern.set_active(true);
+    let entry: gtk::Entry = part(&asked, "pattern_entry");
+    entry.set_text("*.txt;main*");
+    let keep: adw::SwitchRow = part(&asked, "keep_row");
+    keep.set_active(false);
+    let into = root.path().join("pattern");
+    std::fs::create_dir(&into).unwrap_or_else(|error| panic!("{}", said(&error)));
+    asked.set_destination(&into);
+    asked.chosen();
+    idle(&window);
+    respond(&window, "_Show the Files");
+    toasted(&window, "could not be opened");
+    let mut found: Vec<String> = std::fs::read_dir(&into)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    found.sort();
+    assert_eq!(
+        found,
+        ["intro.txt", "main.rs", "notes.txt", "readme.txt"].map(String::from)
+    );
+    assert!(!window.settings().boolean(setting::RECREATE_FOLDERS));
+    // A pattern that names nothing extracts nothing, and asks nothing.
+    act(&window, "win.extract-files", None);
+    let asked = extract_dialog(&window);
+    part::<gtk::CheckButton>(&asked, "pattern_check").set_active(true);
+    part::<gtk::Entry>(&asked, "pattern_entry").set_text("*.none");
+    asked.chosen();
+    settled();
+    assert!(window.visible_dialog().is_none());
+    // Cancelled, and closed, nothing is extracted.
+    act(&window, "win.extract-files", None);
+    let asked = extract_dialog(&window);
+    let cancel = super::descendants(asked.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some("_Cancel"))
+        .unwrap_or_else(|| panic!("no cancel"));
+    cancel.emit_clicked();
+    settled();
+    assert!(window.visible_dialog().is_none());
+    act(&window, "win.extract-files", None);
+    dismissed(&window);
+    window.destroy();
+}
+
+/// The folder chooser of the extract dialog: a folder chosen is taken, a
+/// dismissed chooser changes nothing.
+fn folder_chosen(asked: &ExtractDialog, folder: &Path) {
+    asked.folder_chosen(Err(glib::Error::new(
+        gtk::DialogError::Dismissed,
+        "dismissed",
+    )));
+    assert_ne!(asked.choice().destination, folder);
+    asked.folder_chosen(Ok(gio::File::for_path(folder)));
+    assert_eq!(asked.choice().destination, folder);
+}
+
+/// Extracting where the files are already: each asked about, replaced or
+/// left, every one at once, and the newer ones left unasked where the
+/// switch says; a folder that is not there made after a question, or not.
+fn extraction_questions() {
+    let (window, root, _path) = operated("project.zip");
+    let into = root.path().join("into");
+    // Declined, the folder is not made.
+    act(&window, "win.extract-files", None);
+    let asked = extract_dialog(&window);
+    folder_chosen(&asked, &into);
+    let location: adw::ActionRow = part(&asked, "destination_row");
+    location.emit_by_name::<()>("activated", &[]);
+    settled();
+    close_chooser();
+    asked.chosen();
+    respond(&window, "_Cancel");
+    assert!(!into.exists());
+    let request = || Request {
+        positions: Vec::new(),
+        base: EntryPath::root(),
+        keep_structure: true,
+        skip_newer: false,
+        replace: Replace::Nothing,
+    };
+    assert!(extract_answering(&window, request(), &into, &[]));
+    let notes = into.join("notes.txt");
+    std::fs::write(&notes, "changed").unwrap_or_else(|error| panic!("{}", said(&error)));
+    // Skip, then Replace, then Replace All.
+    let answers = ["_Skip", "_Replace", "Replace _All"];
+    let ended = extract_answering(&window, request(), &into, &answers);
+    assert!(ended);
+    assert_eq!(
+        std::fs::read_to_string(&notes).unwrap_or_default(),
+        "Notes.\n"
+    );
+    // Leave every one, at once.
+    std::fs::write(&notes, "changed").unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(extract_answering(
+        &window,
+        request(),
+        &into,
+        &["Replace _Nothing"]
+    ));
+    assert_eq!(
+        std::fs::read_to_string(&notes).unwrap_or_default(),
+        "changed"
+    );
+    // Newer files are left without a question where the switch says so.
+    let newer = Request {
+        skip_newer: true,
+        ..request()
+    };
+    assert!(extract_answering(&window, newer, &into, &["Replace _All"]));
+    assert_eq!(
+        std::fs::read_to_string(&notes).unwrap_or_default(),
+        "changed"
+    );
+    // Replace All up front asks nothing.
+    let all = Request {
+        replace: Replace::All,
+        ..request()
+    };
+    assert!(extract_answering(&window, all, &into, &[]));
+    assert_eq!(
+        std::fs::read_to_string(&notes).unwrap_or_default(),
+        "Notes.\n"
+    );
+    window.destroy();
+}
+
+/// Runs an extraction into `destination`, answering its questions with
+/// `answers` in turn; whether it ended.
+#[track_caller]
+fn extract_answering(
+    window: &Window,
+    request: Request,
+    destination: &Path,
+    answers: &[&str],
+) -> bool {
+    let ended = std::rc::Rc::new(std::cell::Cell::new(None));
+    let held = ended.clone();
+    let shown = window.clone();
+    let place = destination.to_owned();
+    glib::spawn_future_local(async move {
+        held.set(Some(
+            operations::extract_into(&shown, request, &place, true).await,
+        ));
+    });
+    for answer in answers {
+        respond(window, answer);
+    }
+    until("the extraction ends", || ended.get().is_some());
+    ended.get().unwrap_or(false)
+}
+
+/// The failures of an extraction: a folder that cannot be made, a
+/// destination that cannot be written, conflicts that cannot be read.
+fn extraction_failures() {
+    let (window, root, _path) = operated("project.tar.gz");
+    let file = root.path().join("a-file");
+    std::fs::write(&file, "").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let request = Request {
+        positions: Vec::new(),
+        base: EntryPath::root(),
+        keep_structure: true,
+        skip_newer: false,
+        replace: Replace::All,
+    };
+    assert!(!extract_answering(
+        &window,
+        request.clone(),
+        &file.join("below"),
+        &[]
+    ));
+    let (heading, body) = alert(&window);
+    assert_eq!(heading, "Extraction not performed");
+    assert!(
+        body.starts_with("Could not create the destination folder"),
+        "{body}"
+    );
+    respond(&window, "_Close");
+    let locked = root.path().join("locked");
+    std::fs::create_dir(&locked).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(!extract_answering(&window, request.clone(), &locked, &[]));
+    assert_eq!(
+        alert(&window).0,
+        "An error occurred while extracting files."
+    );
+    respond(&window, "_Close");
+    let asking = Request {
+        replace: Replace::Nothing,
+        ..request
+    };
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(!extract_answering(&window, asking, &locked, &[]));
+    assert_eq!(
+        alert(&window).0,
+        "An error occurred while extracting files."
+    );
+    respond(&window, "_Close");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.destroy();
+}
+
+/// The result of an async operation of the window, run to its end.
+#[track_caller]
+fn ran<T: 'static>(future: impl std::future::Future<Output = T> + 'static) -> T {
+    let ended = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let held = ended.clone();
+    glib::spawn_future_local(async move {
+        held.replace(Some(future.await));
+    });
+    until("the operation ends", || ended.borrow().is_some());
+    ended
+        .take()
+        .unwrap_or_else(|| panic!("the operation gave nothing"))
+}
+
+/// Files and folders added: into the folder shown, through the file
+/// chooser's list; into a new archive, which they make; and the failures
+/// said.
+fn added() {
+    let (window, root, path) = operated("project.tar.gz");
+    let more = root.path().join("more");
+    std::fs::create_dir_all(more.join("folder")).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(more.join("added.txt"), "added")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::write(more.join("folder/inner.txt"), "inner")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    activate_row(&window, "src");
+    let chosen = gio::ListStore::new::<gio::File>();
+    chosen.append(&gio::File::for_path(more.join("added.txt")));
+    chosen.append(&gio::File::for_path(more.join("folder")));
+    operations::add_chosen(&window, Ok(chosen.upcast()));
+    until("the files are added", || names(&window).len() == 3);
+    assert_eq!(
+        names(&window),
+        ["folder", "added.txt", "main.rs"].map(String::from)
+    );
+    assert_eq!(window.session().location(), "/src");
+    operations::add_chosen(
+        &window,
+        Err(glib::Error::new(gtk::DialogError::Dismissed, "dismissed")),
+    );
+    for action in ["win.add-files", "win.add-folders"] {
+        act(&window, action, None);
+        close_chooser();
+    }
+    // A file that is not there.
+    assert!(!ran({
+        let window = window.clone();
+        let missing = more.join("missing");
+        async move { operations::add_paths(&window, vec![missing]).await }
+    }));
+    assert_eq!(alert(&window).0, "Could not add the files to the archive");
+    respond(&window, "_Close");
+    // A new archive is made by its first files.
+    let target = root.path().join("new.zip");
+    window.session().start(
+        &target,
+        atomos_archive_manager_model::format::by_name("new.zip")
+            .map_or_else(|| panic!("no zip"), |(found, _)| found.format),
+    );
+    settled();
+    assert!(window.session().pending().is_some());
+    assert_eq!(window.session().path(), Some(target.clone()));
+    assert!(enabled(&window, "win.add-files"));
+    assert!(!enabled(&window, "win.extract-files"));
+    assert!(ran({
+        let window = window.clone();
+        let file = more.join("added.txt");
+        async move { operations::add_paths(&window, vec![file]).await }
+    }));
+    assert!(target.is_file());
+    assert_eq!(names(&window), ["added.txt"].map(String::from));
+    // A new archive that cannot be written.
+    let unwritable = root.path().join("missing/new.tar");
+    window.session().start(
+        &unwritable,
+        atomos_archive_manager_model::format::by_name("new.tar")
+            .map_or_else(|| panic!("no tar"), |(found, _)| found.format),
+    );
+    assert!(!ran({
+        let window = window.clone();
+        let file = more.join("added.txt");
+        async move { operations::add_paths(&window, vec![file]).await }
+    }));
+    assert_eq!(alert(&window).0, "Could not create the archive");
+    respond(&window, "_Close");
+    // Without an archive, nothing is added.
+    let empty = window_without_archive();
+    assert!(!ran({
+        let window = empty.clone();
+        async move { operations::add_paths(&window, Vec::new()).await }
+    }));
+    empty.destroy();
+    let _ = path;
+    window.destroy();
+}
+
+/// A window with no archive.
+fn window_without_archive() -> Window {
+    window()
+}
+
+/// The delete dialog: the selected rows by default, every entry, or those
+/// the patterns name; cancelled, nothing.
+fn deleted() {
+    let (window, root, _path) = operated("project.tar.gz");
+    select(&window, &["notes.txt"]);
+    act(&window, "win.delete", None);
+    let asked: DeleteDialog = dialog(&window);
+    dialog_compared(&asked, "delete", root.path());
+    assert_eq!(asked.choice(), Which::Selected);
+    // The selection chosen: Enter deletes it.
+    assert!(asked.default_widget().is_some());
+    asked.chosen();
+    until("the file is deleted", || names(&window).len() == 3);
+    assert_eq!(
+        names(&window),
+        ["docs", "src", "data.bin"].map(String::from)
+    );
+    act(&window, "win.delete", None);
+    let asked: DeleteDialog = dialog(&window);
+    assert_eq!(asked.choice(), Which::All);
+    // Every file chosen: Enter deletes nothing, and Cancel has the focus.
+    assert!(asked.default_widget().is_none());
+    assert_eq!(
+        asked
+            .focus()
+            .and_downcast::<gtk::Button>()
+            .and_then(|button| button.label())
+            .as_deref(),
+        Some("_Cancel")
+    );
+    part::<gtk::CheckButton>(&asked, "pattern_check").set_active(true);
+    part::<gtk::Entry>(&asked, "pattern_entry").set_text("*.rs");
+    assert_eq!(asked.choice(), Which::Pattern("*.rs".to_owned()));
+    asked.chosen();
+    until("the source is deleted", || {
+        window.session().archive().is_some_and(|archive| {
+            archive
+                .listing
+                .entries()
+                .iter()
+                .all(|entry| entry.path.file_name() != "main.rs")
+        })
+    });
+    act(&window, "win.delete", None);
+    let asked: DeleteDialog = dialog(&window);
+    part::<gtk::CheckButton>(&asked, "pattern_check").set_active(true);
+    part::<gtk::Entry>(&asked, "pattern_entry").set_text("*.none");
+    asked.chosen();
+    settled();
+    act(&window, "win.delete", None);
+    let asked: DeleteDialog = dialog(&window);
+    let cancel = super::descendants(asked.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().as_deref() == Some("_Cancel"))
+        .unwrap_or_else(|| panic!("no cancel"));
+    cancel.emit_clicked();
+    settled();
+    act(&window, "win.delete", None);
+    let asked: DeleteDialog = dialog(&window);
+    part::<gtk::CheckButton>(&asked, "all_check").set_active(true);
+    asked.chosen();
+    until("everything is deleted", || names(&window).is_empty());
+    // An archive gone from its place cannot be changed.
+    let gone = scratch("gone-");
+    let path = made(gone.path(), "gone.tar");
+    opened(&window, &path);
+    std::fs::remove_file(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.delete", None);
+    let asked: DeleteDialog = dialog(&window);
+    part::<gtk::CheckButton>(&asked, "pattern_check").set_active(true);
+    part::<gtk::Entry>(&asked, "pattern_entry").set_text("*.txt");
+    asked.chosen();
+    assert_eq!(
+        alert(&window).0,
+        "An error occurred while deleting files from the archive."
+    );
+    respond(&window, "_Close");
+    window.destroy();
+}
+
+/// The rename dialog, once it is shown: the window not presented again,
+/// which would give the entry the focus anew and select all of it.
+#[track_caller]
+fn rename_dialog(window: &Window) -> adw::AlertDialog {
+    until("the rename dialog shows", || {
+        window
+            .visible_dialog()
+            .and_downcast::<adw::AlertDialog>()
+            .is_some_and(|shown| shown.is_mapped())
+    });
+    window
+        .visible_dialog()
+        .and_downcast::<adw::AlertDialog>()
+        .unwrap_or_else(|| panic!("no rename dialog"))
+}
+
+/// Asks a rename of the row selected and answers it with `name`.
+fn rename_to(window: &Window, name: &str) {
+    act(window, "win.rename", None);
+    let asked: adw::AlertDialog = dialog(window);
+    let entry = super::descendants(asked.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<adw::EntryRow>().ok())
+        .unwrap_or_else(|| panic!("no name entry"));
+    entry.set_text(name);
+    respond(window, "_Rename");
+}
+
+/// A rename: refused for no name, the same name and a slash; refused for a
+/// name a file or a folder has; done otherwise; cancelled, nothing.
+fn renamed() {
+    let (window, root, _path) = operated("project.tar.gz");
+    select(&window, &["notes.txt"]);
+    act(&window, "win.rename", None);
+    let asked = rename_dialog(&window);
+    let entry = super::descendants(asked.upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<adw::EntryRow>().ok())
+        .unwrap_or_else(|| panic!("no name entry"));
+    assert_eq!(entry.text(), "notes.txt");
+    until("the stem is selected", || {
+        entry.selection_bounds() == Some((0, 5))
+    });
+    respond(&window, "_Cancel");
+    // A folder's name is selected whole, an archive's without both of its
+    // extensions, a name without one whole.
+    let more = root.path().join("more");
+    std::fs::create_dir(&more).unwrap_or_else(|error| panic!("{}", said(&error)));
+    for name in ["old.tar.gz", "README", ".hidden"] {
+        std::fs::write(more.join(name), name).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    assert!(ran({
+        let window = window.clone();
+        let paths = ["old.tar.gz", "README", ".hidden"]
+            .map(|name| more.join(name))
+            .to_vec();
+        async move { operations::add_paths(&window, paths).await }
+    }));
+    for (name, bounds) in [
+        ("docs", (0, 4)),
+        ("old.tar.gz", (0, 3)),
+        ("README", (0, 6)),
+        (".hidden", (0, 7)),
+    ] {
+        select(&window, &[name]);
+        act(&window, "win.rename", None);
+        let asked = rename_dialog(&window);
+        let entry = super::descendants(asked.upcast_ref())
+            .into_iter()
+            .find_map(|widget| widget.downcast::<adw::EntryRow>().ok())
+            .unwrap_or_else(|| panic!("no name entry"));
+        until("the part is selected", || {
+            entry.selection_bounds() == Some(bounds)
+        });
+        respond(&window, "_Cancel");
+    }
+    select(&window, &["notes.txt"]);
+    for (name, body) in [
+        ("", "New name is void, please type a name."),
+        (
+            "notes.txt",
+            "New name is the same as old one, please type other name.",
+        ),
+        (
+            "a/b",
+            "Name “a/b” is not valid because it contains at least one of the following characters: /, please type other name.",
+        ),
+        (
+            "data.bin",
+            "A file named “data.bin” already exists.\n\nPlease use a different name.",
+        ),
+        (
+            "docs",
+            "A folder named “docs” already exists.\n\nPlease use a different name.",
+        ),
+    ] {
+        rename_to(&window, name);
+        let (heading, said) = alert(&window);
+        assert_eq!(heading, "Could not rename the file", "{name:?}");
+        assert_eq!(said, body, "{name:?}");
+        respond(&window, "_Close");
+    }
+    rename_to(&window, "letters.txt");
+    until("the file is renamed", || {
+        names(&window).contains(&"letters.txt".to_owned())
+    });
+    select(&window, &["src"]);
+    rename_to(&window, "");
+    assert_eq!(alert(&window).0, "Could not rename the folder");
+    respond(&window, "_Close");
+    rename_to(&window, "code");
+    until("the folder is renamed", || {
+        names(&window).contains(&"code".to_owned())
+    });
+    // The archive gone from its place: the rename fails as any failure.
+    let path = window.session().path().unwrap_or_default();
+    std::fs::remove_file(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    select(&window, &["code"]);
+    rename_to(&window, "sources");
+    assert_eq!(alert(&window).0, "Could not rename the folder");
+    respond(&window, "_Close");
+    window.destroy();
+}
+
+/// Save as: another type by the name, the new archive a click away; a
+/// name of no type refused; a place that cannot be written said.
+fn saved_as() {
+    let (window, root, _path) = operated("project.tar.gz");
+    act(&window, "win.save-as", None);
+    close_chooser();
+    operations::save_chosen(
+        &window,
+        Err(glib::Error::new(gtk::DialogError::Dismissed, "dismissed")),
+    );
+    let target = root.path().join("copy.zip");
+    operations::save_chosen(&window, Ok(gio::File::for_path(&target)));
+    until("the copy is written", || {
+        !window.session().busy() && window.visible_dialog().is_some()
+    });
+    assert_eq!(alert(&window).0, "“copy.zip” created successfully");
+    respond(&window, "_Open the Archive");
+    until("the copy opens", || {
+        window
+            .session()
+            .archive()
+            .is_some_and(|archive| archive.path == target)
+    });
+    assert!(!ran({
+        let window = window.clone();
+        let target = root.path().join("copy.rar");
+        async move { operations::saved_as(&window, &target).await }
+    }));
+    let (heading, body) = alert(&window);
+    assert_eq!(heading, "Could not save the archive “copy.rar”");
+    assert_eq!(body, "Archive type not supported.");
+    respond(&window, "_Close");
+    assert!(!ran({
+        let window = window.clone();
+        let target = root.path().join("missing/copy.tar");
+        async move { operations::saved_as(&window, &target).await }
+    }));
+    assert_eq!(alert(&window).0, "Could not save the archive “copy.tar”");
+    respond(&window, "_Close");
+    window.destroy();
+}
+
+/// The test of an archive: passed, and a damaged archive's failure.
+fn tested() {
+    let (window, root, _path) = operated("project.tar.gz");
+    act(&window, "win.test-archive", None);
+    let (heading, body) = alert(&window);
+    assert_eq!(heading, "Test Result");
+    assert_eq!(body, "No errors were found in the archive.");
+    respond(&window, "_Close");
+    // The data damaged after the archive was read.
+    let path = made(root.path(), "damaged.zip");
+    opened(&window, &path);
+    let mut bytes = std::fs::read(&path).unwrap_or_default();
+    let middle = bytes.len() / 3;
+    for byte in &mut bytes[middle..middle + 16] {
+        *byte ^= 0xff;
+    }
+    std::fs::write(&path, &bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.test-archive", None);
+    assert_eq!(alert(&window).0, "An error occurred while testing archive.");
+    respond(&window, "_Close");
+    window.destroy();
+}
+
+/// The properties of the archive `window` shows, presented over it.
+fn described(window: &Window) -> Properties {
+    let archive = window
+        .session()
+        .archive()
+        .unwrap_or_else(|| panic!("no archive"));
+    let shown = Properties::new(&archive);
+    shown.present(Some(window));
+    shown
+}
+
+/// The properties of an archive, and its folder opened from them.
+fn properties() {
+    let (window, root, path) = operated("project.tar.gz");
+    act(&window, "win.view-properties", None);
+    let shown: Properties = dialog(&window);
+    let modified: adw::ActionRow = part(&shown, "date_row");
+    assert_ne!(modified.subtitle().unwrap_or_default(), "");
+    modified.set_subtitle("DATE");
+    dialog_compared(&shown, "properties", root.path());
+    let location: adw::ActionRow = part(&shown, "location_row");
+    location.emit_by_name::<()>("activated", &[]);
+    settled();
+    dismissed(&window);
+    // A ZIP named otherwise is described by what it is; an empty archive
+    // has no ratio; an archive gone keeps the date it was read with, not
+    // looked up again.
+    let odd = root.path().join("odd.tar");
+    std::fs::copy(made(root.path(), "inner.zip"), &odd)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    opened(&window, &odd);
+    let empty = made_of(root.path(), "empty.tar", &[]);
+    for (archive, kind) in [(&odd, "application/zip"), (&empty, "application/x-tar")] {
+        opened(&window, archive);
+        let shown = described(&window);
+        assert_eq!(
+            part::<adw::ActionRow>(&shown, "type_row")
+                .subtitle()
+                .as_deref(),
+            Some(kind)
+        );
+        dismissed(&window);
+    }
+    std::fs::remove_file(&empty).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let shown = described(&window);
+    assert_eq!(
+        part::<adw::ActionRow>(&shown, "ratio_row")
+            .subtitle()
+            .as_deref(),
+        Some("0.00")
+    );
+    assert_ne!(
+        part::<adw::ActionRow>(&shown, "date_row")
+            .subtitle()
+            .as_deref(),
+        Some("")
+    );
+    dismissed(&window);
+    let _ = path;
+    window.destroy();
+}
+
+/// A member opened: extracted into the window's own folder, launched
+/// there; chosen an application for; and said where the folder cannot be
+/// made.
+fn members() {
+    let (window, _root, _path) = operated("project.tar.gz");
+    activate_row(&window, "notes.txt");
+    toasted(&window, "could not be opened");
+    let folder = glib::MainContext::default()
+        .block_on(window.opened_folder())
+        .unwrap_or_else(|| panic!("no folder"));
+    assert!(opened_member(&folder, "notes.txt").is_some_and(|file| file.is_file()));
+    activate_row(&window, "docs");
+    select(&window, &["readme.txt"]);
+    act(&window, "win.view-selection", None);
+    until("the member is extracted", || {
+        opened_member(&folder, "docs/readme.txt").is_some_and(|file| file.is_file())
+    });
+    act(&window, "win.open-with", None);
+    toasted(&window, "could not be opened");
+    // A member's own folder cannot be made in a window folder locked.
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o500))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let refused = glib::MainContext::default().block_on(window.member_folder());
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(refused, None);
+    toasted(&window, "could not be opened");
+    // The folder of opened members cannot be made under a locked cache.
+    let cache = glib::user_cache_dir().join(messages::DOMAIN);
+    std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o500))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let other = window_without_archive();
+    opened(&other, &window.session().path().unwrap_or_default());
+    activate_row(&other, "notes.txt");
+    toasted(&other, "could not be opened");
+    assert_eq!(
+        glib::MainContext::default().block_on(other.opened_folder()),
+        None
+    );
+    std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(0o700))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // A member of an archive gone from its place cannot be opened.
+    std::fs::remove_file(window.session().path().unwrap_or_default())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.go-home", None);
+    activate_row(&window, "notes.txt");
+    assert_eq!(
+        alert(&window).0,
+        "An error occurred while extracting files."
+    );
+    respond(&window, "_Close");
+    other.destroy();
+    // A dialog over the window takes its close request: the window, its
+    // folder and its work stay.
+    let described = Properties::new(
+        &window
+            .session()
+            .archive()
+            .unwrap_or_else(|| panic!("no archive")),
+    );
+    described.present(Some(&window));
+    let _: Properties = dialog(&window);
+    window.close();
+    settled();
+    assert!(window.is_visible(), "the dialog closed, not the window");
+    assert!(!window.session().is_closed());
+    assert!(folder.exists());
+    window.close();
+    until("the folder goes with its window", || !folder.exists());
+    // Work asked once the window closed never starts.
+    let late = glib::MainContext::default().block_on(window.session().run("late", |_| Ok(())));
+    assert!(matches!(late, Err(Failure::Engine(Error::Cancelled))));
+    // A folder made as the window closed is removed, not kept.
+    assert_eq!(
+        glib::MainContext::default().block_on(window.opened_folder()),
+        None
+    );
+    // Two members opened at once make two folders: one kept, the other
+    // removed.
+    let twice = window_without_archive();
+    let found = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    for _ in 0..2 {
+        let (asking, held) = (twice.clone(), found.clone());
+        glib::spawn_future_local(async move {
+            let folder = asking.opened_folder().await;
+            held.borrow_mut().push(folder);
+        });
+    }
+    until("both folders are asked for", || found.borrow().len() == 2);
+    let kept = found.borrow()[0]
+        .clone()
+        .unwrap_or_else(|| panic!("no folder"));
+    assert_eq!(found.borrow()[1].as_ref(), Some(&kept));
+    let cache = glib::user_cache_dir().join(messages::DOMAIN);
+    let prefix = atomos_archive_manager::application::opened_prefix();
+    until("the other folder is removed", || {
+        std::fs::read_dir(&cache).map_or(0, |entries| {
+            entries
+                .flatten()
+                .filter(|entry| entry.file_name().to_string_lossy().starts_with(&prefix))
+                .count()
+        }) == 1
+    });
+    twice.close();
+    until("the kept folder goes with its window", || !kept.exists());
+}
+
+/// A member that is a symbolic link -- to a secret key outside the archive
+/// -- is never handed to an application, by Open or by Open With: a toast
+/// says what it is and how to see it. A special member, which extraction
+/// skips, is said as no file; a regular one, of another archive, still
+/// opens.
+fn unopened_members() {
+    let root = scratch("unopened-");
+    let secret = root.path().join("id_ed25519");
+    std::fs::write(&secret, b"secret").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let path = root.path().join("links.tar");
+    tar_with(
+        &path,
+        &[
+            ("notes.pdf", b'2', &secret.to_string_lossy()),
+            ("pipe", b'6', ""),
+            ("Tom & Jerry <b>.pdf", b'2', &secret.to_string_lossy()),
+        ],
+    );
+    let window = window();
+    opened(&window, &path);
+    activate_row(&window, "notes.pdf");
+    toasted(
+        &window,
+        "\u{201c}notes.pdf\u{201d} is a link; extract it to see where it points.",
+    );
+    dismiss_toasts(&window);
+    select(&window, &["notes.pdf"]);
+    act(&window, "win.open-with", None);
+    toasted(&window, "is a link");
+    dismiss_toasts(&window);
+    // A name is said as it is, never read as markup.
+    activate_row(&window, "Tom & Jerry <b>.pdf");
+    until("the name said as it is", || {
+        toast_says(&window, "\u{201c}Tom & Jerry <b>.pdf\u{201d} is a link")
+    });
+    dismiss_toasts(&window);
+    activate_row(&window, "pipe");
+    // The extraction says first that it skipped the pipe.
+    until("a toast saying the pipe is no file", || {
+        toast_says(
+            &window,
+            "\u{201c}pipe\u{201d} is not a file; extract it to see what it is.",
+        ) || {
+            dismiss_shown(&window);
+            false
+        }
+    });
+    dismiss_toasts(&window);
+    // Nothing was launched: a launch fails here, and would be said.
+    for _ in 0..50 {
+        settled();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(!toast_says(&window, "could not be opened"));
+    // The link stays a link, and the key is untouched.
+    let folder = glib::MainContext::default()
+        .block_on(window.opened_folder())
+        .unwrap_or_else(|| panic!("no folder"));
+    assert!(
+        opened_member(&folder, "notes.pdf")
+            .and_then(|link| std::fs::symlink_metadata(link).ok())
+            .is_some_and(|metadata| metadata.file_type().is_symlink())
+    );
+    assert_eq!(std::fs::read(&secret).ok(), Some(b"secret".to_vec()));
+    // A regular member is handed on: its launch fails here, and is said.
+    opened(&window, &made(root.path(), "project.tar.gz"));
+    activate_row(&window, "notes.txt");
+    toasted(&window, "could not be opened");
+    dismiss_toasts(&window);
+    let handed = opened_member(&folder, "notes.txt").unwrap_or_else(|| panic!("no member"));
+    // Another archive opened in the window, its member of the same name a
+    // link to the key: the file handed on is never replaced by the link.
+    let swapped = root.path().join("swapped.tar");
+    tar_with(&swapped, &[("notes.txt", b'2', &secret.to_string_lossy())]);
+    opened(&window, &swapped);
+    activate_row(&window, "notes.txt");
+    toasted(&window, "is a link");
+    assert_eq!(std::fs::read(&handed).ok(), Some(b"Notes.\n".to_vec()));
+    assert!(
+        std::fs::symlink_metadata(&handed).is_ok_and(|metadata| metadata.file_type().is_file())
+    );
+    window.destroy();
+}
+
+/// Where the member `name` was opened beneath the window's folder: in the
+/// folder made last, by the folder's own time, of those that hold it.
+fn opened_member(folder: &Path, name: &str) -> Option<PathBuf> {
+    let mut found: Vec<(Option<std::time::SystemTime>, PathBuf)> = std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .filter(|entry| std::fs::symlink_metadata(entry.path().join(name)).is_ok())
+        .map(|entry| {
+            let made = entry
+                .metadata()
+                .and_then(|metadata| metadata.created())
+                .ok();
+            (made, entry.path().join(name))
+        })
+        .collect();
+    found.sort();
+    found.pop().map(|(_, path)| path)
+}
+
+/// Whether a toast the window shows says `words`, as it is drawn.
+fn toast_says(window: &Window, words: &str) -> bool {
+    toasts(window)
+        .iter()
+        .flat_map(super::descendants)
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .any(|label| label.text().contains(words))
+}
+
+/// The toasts the window shows now, each libadwaita's widget of one.
+fn toasts(window: &Window) -> Vec<gtk::Widget> {
+    super::descendants(window.upcast_ref())
+        .into_iter()
+        .filter(|widget| widget.type_().name() == "AdwToastWidget")
+        .collect()
+}
+
+/// Closes every toast the window shows, by its close button, and those
+/// queued behind it as they come, until none is left: a toast after is a
+/// new one.
+fn dismiss_toasts(window: &Window) {
+    until("no toast is shown", || {
+        dismiss_shown(window);
+        toasts(window).is_empty()
+    });
+}
+
+/// Closes the toast the window shows now, by its close button.
+fn dismiss_shown(window: &Window) {
+    toasts(window)
+        .iter()
+        .flat_map(super::descendants)
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .for_each(|button| button.emit_clicked());
+}
+
+/// Work stopped by Escape and by the Stop button, said by nothing; other
+/// keys pass; a panic in the work said as a fault.
+fn stopped() {
+    let (window, _root, _path) = operated("project.tar.gz");
+    let session = window.session();
+    for stop in [
+        |window: &Window| assert!(key_pressed(window, Key::Escape, ModifierType::empty())),
+        |window: &Window| act(window, "win.stop", None),
+    ] {
+        let ended = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let held = ended.clone();
+        let running = session.clone();
+        glib::spawn_future_local(async move {
+            let result = running
+                .run("waiting", |control| {
+                    while !control.is_cancelled() {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                    control.checked()
+                })
+                .await;
+            held.replace(Some(result));
+        });
+        until("the work runs", || session.busy());
+        assert_eq!(session.message(), "waiting");
+        let bar: gtk::ActionBar = part(&window, "progress_bar");
+        assert!(bar.is_revealed());
+        assert!(enabled(&window, "win.stop"));
+        // Waits for the progress to be read once.
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        settled();
+        stop(&window);
+        until("the work ends", || ended.borrow().is_some());
+        let result = ended.take().unwrap_or_else(|| panic!("no result"));
+        assert!(matches!(result, Err(Failure::Engine(Error::Cancelled))));
+        operations::failed(
+            &window,
+            messages::TESTING_FAILED,
+            &[],
+            &Failure::Engine(Error::Cancelled),
+        );
+        settled();
+        assert!(window.visible_dialog().is_none(), "a stop is no failure");
+    }
+    assert!(!key_pressed(&window, Key::Escape, ModifierType::empty()));
+    session.stop();
+    let panicked = ran({
+        let session = session.clone();
+        async move {
+            session
+                .run("panicking", |_| -> Result<(), Error> {
+                    panic!("on purpose")
+                })
+                .await
+        }
+    });
+    assert!(matches!(panicked, Err(Failure::Panicked)));
+    operations::failed(
+        &window,
+        messages::TESTING_FAILED,
+        &[],
+        &panicked.err().unwrap_or(Failure::Panicked),
+    );
+    let (heading, body) = alert(&window);
+    assert_eq!(heading, "An error occurred while testing archive.");
+    assert_eq!(body, "An error occurred.");
+    respond(&window, "_Close");
+    window.destroy();
+}
+
+/// A read-only archive: nothing that would change it is on.
+fn read_only() {
+    let root = scratch("read-only-");
+    let path = made(root.path(), "project.tar.gz");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = window();
+    opened(&window, &path);
+    assert!(!window.session().modifiable());
+    for action in [
+        "win.add-files",
+        "win.add-folders",
+        "win.delete",
+        "win.rename",
+    ] {
+        assert!(!enabled(&window, action), "{action}");
+    }
+    let add: gtk::MenuButton = part(&window, "add_button");
+    assert!(!add.is_sensitive());
+    assert!(enabled(&window, "win.extract-files"));
+    // A single compressed file is read, but never changed.
+    let single = root.path().join("notes.txt.gz");
+    let _ = laid_out(root.path());
+    let _ = made_of(
+        root.path(),
+        "notes.txt.gz",
+        &[root.path().join("project/notes.txt")],
+    );
+    opened(&window, &single);
+    assert!(!window.session().modifiable());
+    // A Java archive is a ZIP read alone, as upstream's MIME types say.
+    let zip = made(root.path(), "library.zip");
+    let jar = root.path().join("library.jar");
+    std::fs::rename(&zip, &jar).unwrap_or_else(|error| panic!("{}", said(&error)));
+    opened(&window, &jar);
+    assert!(!window.session().modifiable());
+    assert!(!enabled(&window, "win.delete"));
+    // A writable archive in a folder that is not: its replacement could
+    // not be made beside it.
+    let locked = scratch("locked-");
+    let inside = made(locked.path(), "project.zip");
+    std::fs::set_permissions(locked.path(), std::fs::Permissions::from_mode(0o555))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    opened(&window, &inside);
+    let modifiable = window.session().modifiable();
+    std::fs::set_permissions(locked.path(), std::fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(!modifiable);
+    window.destroy();
+}
+
+/// A tar archive of `members` -- each a name, a type flag and a link's
+/// target -- with no data, its headers written by hand.
+fn tar_with(path: &Path, members: &[(&str, u8, &str)]) {
+    let mut bytes = Vec::new();
+    for (name, kind, link) in members {
+        let mut header = [0_u8; 512];
+        header[..name.len()].copy_from_slice(name.as_bytes());
+        header[100..108].copy_from_slice(b"0000644\0");
+        header[108..116].copy_from_slice(b"0001750\0");
+        header[116..124].copy_from_slice(b"0001750\0");
+        header[124..136].copy_from_slice(b"00000000000\0");
+        header[136..148].copy_from_slice(b"14577276600\0");
+        header[156] = *kind;
+        header[157..157 + link.len()].copy_from_slice(link.as_bytes());
+        header[257..263].copy_from_slice(b"ustar\0");
+        header[263..265].copy_from_slice(b"00");
+        header[148..156].copy_from_slice(b"        ");
+        let sum: u32 = header.iter().map(|byte| u32::from(*byte)).sum();
+        header[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        bytes.extend_from_slice(&header);
+    }
+    bytes.extend_from_slice(&[0_u8; 1024]);
+    std::fs::write(path, bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// Entries whose names lead outside the archive are left out, the banner
+/// says how many, and the archive is not changed.
+fn refused_names() {
+    let root = scratch("refused-");
+    let path = root.path().join("evil.tar");
+    tar_with(
+        &path,
+        &[
+            ("../evil.txt", b'0', ""),
+            ("fine.txt", b'0', ""),
+            ("deep/../../climb.txt", b'0', ""),
+        ],
+    );
+    let window = window();
+    opened(&window, &path);
+    assert_eq!(names(&window), ["fine.txt"].map(String::from));
+    let banner: adw::Banner = part(&window, "refused_banner");
+    assert!(banner.is_revealed());
+    assert_eq!(window.session().refused(), 2);
+    assert!(banner.title().contains('2'), "{}", banner.title());
+    window.destroy();
+}
+
+/// Every operation on a window without an archive does nothing.
+fn without_archive() {
+    let window = window_without_archive();
+    for operation in [
+        operations::delete,
+        operations::rename,
+        operations::save_as,
+        operations::test,
+        operations::properties,
+        operations::reload,
+    ] {
+        operation(&window);
+    }
+    operations::extract(&window, false);
+    settled();
+    assert!(window.visible_dialog().is_none());
+    let request = Request {
+        positions: Vec::new(),
+        base: EntryPath::root(),
+        keep_structure: true,
+        skip_newer: false,
+        replace: Replace::All,
+    };
+    let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+    assert!(!ran({
+        let window = window.clone();
+        let place = place.clone();
+        async move { operations::extract_into(&window, request, &place, true).await }
+    }));
+    assert!(!ran({
+        let window = window.clone();
+        async move { operations::saved_as(&window, &place.join("copy.zip")).await }
+    }));
+    window.destroy();
+}
+
+/// A reload stays in the folder shown while the archive still has it, goes
+/// to the top where it does not, and says an archive gone.
+fn reloaded() {
+    let (window, root, path) = operated("project.tar.gz");
+    let session = window.session();
+    activate_row(&window, "docs");
+    act(&window, "win.reload", None);
+    until("the archive is read again", || !session.busy());
+    assert_eq!(session.location(), "/docs");
+    assert!(session.can_go_back());
+    let other = made_of(
+        root.path(),
+        "other.tar.gz",
+        &[root.path().join("project/notes.txt")],
+    );
+    std::fs::rename(&other, &path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.reload", None);
+    until("the other archive is read", || {
+        names(&window) == ["notes.txt"]
+    });
+    assert_eq!(session.location(), "/");
+    assert!(!session.can_go_back(), "the way back led into what is gone");
+    std::fs::remove_file(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "win.reload", None);
+    assert_eq!(
+        alert(&window).0,
+        "Could not open \u{201c}project.tar.gz\u{201d}"
+    );
+    respond(&window, "_Close");
+    window.destroy();
+}

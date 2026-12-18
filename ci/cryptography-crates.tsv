@@ -26,6 +26,8 @@ cmov	legacy	ctutils's conditional moves
 sha1dc	legacy	SHA-1 with collision detection, the Git object names gitoxide reads from atomos's own repository at build time (EX-7)
 secrecy	memory	the box a secret lives in, wiped and never printed
 zeroize	memory	memory wiped when a secret goes
+zeroize_derive	memory	zeroize's derive, for the zip crate's ZipCrypto and AES keys, which the Archive Manager never gives (its D3)
+constant_time_eq	memory	the zip crate's constant-time check of a ZipCrypto or AES password, which the Archive Manager never gives (its D3)
 getrandom	non-security	the kernel's randomness, for a temporary file's name, a hash table's seed and proptest's cases
 fastrand	non-security	tempfile's names
 rand	non-security	proptest's cases

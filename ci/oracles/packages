@@ -21,3 +21,11 @@ openssl
 # And the sandbox a daemon's unit puts it in, where the oracle starts it:
 # the address families it may open, as a seccomp filter bwrap loads.
 bubblewrap
+# GNU tar, gzip and xz, and Info-ZIP's unzip: what reads the archives the
+# Archive Manager's engine writes, and writes those it reads (decision
+# 0140). tar and gzip are essential, and named all the same: the oracle
+# asks them.
+tar
+gzip
+xz-utils
+unzip

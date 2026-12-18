@@ -1,0 +1,753 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2023-11-25 15:13+0330\n"
+"Last-Translator: Danial Behzadi\n"
+"Language-Team: Persian <>\n"
+"Language: fa\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "حذف"
+
+msgid "_Cancel"
+msgstr "_لغو"
+
+msgid "_Delete"
+msgstr "_حذف"
+
+msgid "_All files"
+msgstr "_همهٔ پرونده‌ها"
+
+msgid "_Selected files"
+msgstr "پرونده‌های _گزیده"
+
+msgid "_Files:"
+msgstr "_پرونده‌ها:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "استخراج"
+
+msgid "_Extract"
+msgstr "ا_ستخراج"
+
+msgid "Location"
+msgstr "مکان"
+
+msgid "_Keep directory structure"
+msgstr "_نگاه داشتن ساختار شاخه"
+
+msgid "Do not _overwrite newer files"
+msgstr "پرونده‌های جدیدتر _رونویسی نشوند"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr "بایگانی جدید"
+
+msgid "C_reate"
+msgstr "_ایجاد"
+
+msgid "File"
+msgstr "پرونده"
+
+msgid "Extension"
+msgstr "افزونه"
+
+msgid "Properties"
+msgstr "ویژگی‌ها"
+
+msgid "Last Modified"
+msgstr "آخرین تغییر"
+
+msgid "Type"
+msgstr "گونه"
+
+msgid "Compressed Size"
+msgstr "اندازهٔ فشرده شده"
+
+msgid "Uncompressed Size"
+msgstr "اندازهٔ فشرده نشده"
+
+msgid "Compression Ratio"
+msgstr "نسبت فشردگی"
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr "تعداد پرونده‌ها"
+
+msgid "_New Archive…"
+msgstr "بایگانی _جدید…"
+
+msgid "_Open…"
+msgstr "گشودن…"
+
+msgid "_Save As…"
+msgstr "_ذخیره به عنوان…"
+
+msgid "_Test Integrity"
+msgstr "_آزمون یکپارچگی"
+
+msgid "_Properties"
+msgstr "_ترجیحات"
+
+msgid "View All _Files"
+msgstr "نمایش همهٔ _پرونده‌ها"
+
+msgid "View as a F_older"
+msgstr "نمایش به شکل _شاخه"
+
+msgid "Side_bar"
+msgstr "_نوار کناری"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_میان‌برهای صفحه‌کلید"
+
+msgid "_Help"
+msgstr "_راهنما"
+
+msgid "_About Archive Manager"
+msgstr ""
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "گشودن"
+
+msgid "_Open With…"
+msgstr "گشودن _با…"
+
+msgid "Open _Item Location"
+msgstr "گشودن _مکان مورد"
+
+msgid "_Extract…"
+msgstr "ا_ستخراج…"
+
+msgid "_Rename…"
+msgstr "_تغییر نام…"
+
+msgid "Extract Files"
+msgstr "استخراج پرونده‌ها"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_استخراج…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "افزودن پرونده‌ها"
+
+msgid "Main Menu"
+msgstr "فهرست اصلی"
+
+msgid "Search"
+msgstr "جست‌وجو"
+
+msgid "Back"
+msgstr "بازگشت"
+
+msgid "Forward"
+msgstr "پیش‌روی"
+
+msgid "Up"
+msgstr "بالا"
+
+msgid "Home"
+msgstr "خانه"
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_مکان:"
+
+msgid "No Archive Opened"
+msgstr "هیچ بایگانی‌ای گشوده نشده"
+
+msgid "Open an archive or create a new one."
+msgstr "گشودن یا ایجاد بایگانی‌ها."
+
+msgid "New Archive"
+msgstr "بایگانی جدید"
+
+msgid "Folders"
+msgstr "شاخه‌ها"
+
+msgctxt "File"
+msgid "Name"
+msgstr "نام"
+
+msgctxt "File"
+msgid "Size"
+msgstr "اندازه"
+
+msgctxt "File"
+msgid "Type"
+msgstr "نوع"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "تغییر داده شده"
+
+msgctxt "File"
+msgid "Location"
+msgstr "مکان"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "نمایش عملیات"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"آرش موسوی\n"
+"دانیال بهزادی\n"
+"مهیار مقیمی\n"
+"روزبه پورنادر\n"
+"بهنام پورنادر\n"
+"میلاد زکریا\n"
+"الناز سربر"
+
+msgid "Archive Manager"
+msgstr "مدیر بایگانی"
+
+msgid "Create and modify an archive"
+msgstr "ایجاد و تغییر بایگانی"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "افزودن پرونده‌ها به بایگانی و ترک برنامه"
+
+msgid "ARCHIVE"
+msgstr "ARCHIVE"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "افزودن پرونده‌ها با پرسیدن نام بایگانی و ترک برنامه"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "استخراج بایگانی‌ها به شاخهٔ مشخّص شده و ترک برنامه"
+
+msgid "FOLDER"
+msgstr "شاخه"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "استخراج بایگانی‌ها با پرسیدن شاخهٔ مقصد و ترک برنامه"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "استخراج محتویات بایگانی‌ها در شاخهٔ بایگانی و خروج از برنامه"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "شاخهٔ پیش‌گزیده برای فرمان‌های «‪--add‬» و «‪--extract‬»"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "ایجاد شاخهٔ مقصد بدون تصدیق"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "استفاده از سیستم اعلان برای اطلاع دادن از پایان عملیات"
+
+msgid "Show version"
+msgstr "نمایش نسخه"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "در حال بارگیری «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "در حال استخراج پرونده‌ها از «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "در حال افزودن پرونده‌ها به «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "در حال حذف پرونده‌ها از «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "در حال نامگذاری مجدد پرونده‌ها در «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "در حال ذخیره «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "در حال آزمودن «%s»"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "در حال ساختن «%s»"
+
+msgid "Getting the file list"
+msgstr "گرفتن سیاههٔ پرونده‌ها"
+
+msgid "Extraction completed successfully"
+msgstr "استخراج با موفقیت تکمیل شد"
+
+msgid "_Show the Files"
+msgstr "_نمایش پرونده‌ها"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "«%s» با موفقیت ساخته شد"
+
+msgid "_Close"
+msgstr "_بستن"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "امکان گشودن «%s» وجود ندارد"
+
+msgid "Could not create the archive"
+msgstr "نمی‌توان بایگانی را ایجاد کرد"
+
+msgid "An error occurred while extracting files."
+msgstr "هنگام استخراج پرونده‌ها خطایی رخ داد."
+
+msgid "Could not add the files to the archive"
+msgstr "نمی‌توان پرونده‌ها را به بایگانی اضافه کرد"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "هنگام حذف پرونده‌ها از بایگانی، خطایی رخ داد."
+
+msgid "An error occurred while testing archive."
+msgstr "هنگام آزمایش بایگانی، خطایی رخ داد."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "نمی‌توان بایگانی «%s» را ذخیره کرد."
+
+msgid "Could not rename the file"
+msgstr "نمی‌توان نام پرونده را تغییر داد"
+
+msgid "Could not rename the folder"
+msgstr "نمی‌توان نام شاخه را تغییر داد"
+
+msgid "Could not perform the operation"
+msgstr "نمی‌توان عملیات را انجام داد"
+
+msgid "Extraction not performed"
+msgstr "استخراج انجام نشد"
+
+msgid "Archive type not supported."
+msgstr "نوع بایگانی پشتیبانی نمی‌شود."
+
+msgid "This archive type cannot be modified"
+msgstr "این نوع بایگانی را نمی‌توان دست‌کاری کرد"
+
+msgid "You can’t add an archive to itself."
+msgstr "بایگانی را نمی‌توان به خودش اضافه کرد."
+
+msgid "You don’t have the right permissions."
+msgstr "شما اجازه‌های لازم را ندارید."
+
+msgid "You have to specify an archive name."
+msgstr "باید نامی به بایگانی اختصاص دهید."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "شما اجازهٔ ایجاد بایگانی در این شاخه را ندارید"
+
+msgid "New name is void, please type a name."
+msgstr "نام جدید بی‌اعتبار است، لطفا یک نام وارد کنید."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "نام جدید هم‌مانند نام قبلی است، لطفا یک نام دیگر تایپ کنید."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "نام «%s» معتبر نیست چون حداقل حاوی یکی از این نویسه‌هاست: %s، لطفا یک نام دیگر تایپ کنید."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"پرونده‌ای به نام «%s» از قبل موجود است.\n"
+"\n"
+"‏%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"شاخه‌ای به نام «%s» از قبل موجود است.\n"
+"\n"
+"‏%s"
+
+msgid "Please use a different name."
+msgstr "لطفاً از نام دیگری استفاده کنید."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "یک پرونده به نام «%s» از قبل وجود دارد. آیا می‌خواهید جایگزین‌اش کنید؟"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "پرونده از قبل در «%s» وجود دارد. جابجایی آن، محتویاتش را بازنویسی می‌کند."
+
+msgid "_Replace"
+msgstr "_جای‌گزینی"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "جای‌گزینی پروندهٔ «%s»؟"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "پرونده‌ای با نام مشابه از قبل در «%s» وجود دارد."
+
+msgid "Replace _All"
+msgstr "جای‌گزینی _همه"
+
+msgid "Replace _Nothing"
+msgstr "جای‌گزینی هی_چ"
+
+msgid "_Skip"
+msgstr "_پرش"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"پو‌شهٔ مقصد «%s» وجود ندارد.\n"
+"\n"
+"آیا می‌خواهید آن را ایجاد کنید؟"
+
+msgid "Create _Folder"
+msgstr "ایجاد _شاخه"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "نمی‌توان پو‌شهٔ مقصد را ایجاد کرد: %s."
+
+msgid "Test Result"
+msgstr "نتیجهٔ آزمایش"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "تغییر نام"
+
+msgid "_New file name:"
+msgstr "نام پروندهٔ _جدید:"
+
+msgid "_New folder name:"
+msgstr "نام شاخهٔ _جدید:"
+
+msgid "_Rename"
+msgstr "_تغییر نام"
+
+msgid "Save"
+msgstr "ذخیره"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "گشودن"
+
+msgid "All archives"
+msgstr "همهٔ بایگانی‌ها"
+
+msgid "All files"
+msgstr "همهٔ پرونده‌ها"
+
+msgid "Folder"
+msgstr "شاخه"
+
+msgid "[read only]"
+msgstr "[فقط خواندنی]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "خطایی رخ داد."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr "افزودن"
+
+msgid "_Open the Archive"
+msgstr "_گشودن بایگانی"
+
+msgid "Archive not found"
+msgstr "بایگانی پیدا نشد"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "نمایش راهنما"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "بستن پنجره"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "خروج"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "بایگانی"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "ایجاد بایگانی جدید"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "گشودن بایگانی"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr "استخراج پرونده‌ها از بایگانی"
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr "افزودن پرونده‌ها به بایگانی"
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "ذخیره با نامی دیگر"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "دیدن ترجیحات بایگانی"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "تغییر نام پرونده یا شاخه در بایگانی"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "نما"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "نمایش نمای درختی شاخه‌ها در قاب کناری"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "دیدن محتوای بایگانی به شکل سیاهه‌ای از پرونده‌ها"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "دیدن محتوای بایگانی به شکل  ساختار شاخه‌ای"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "نوسازی"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr "تمرکز روی مکان"
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "معمول"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "یافتن"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "گزینش همه"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "ناگزینش همه"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "حذف پرونده‌ها یا شاخه‌ها از بایگانی"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;unpack;زیپ;تر;استخراج;فشرده;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "گشودن، تغییر و ایجاد پرونده‌های بایگانی فشرده"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr ""
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "بایگانی‌های gzip (مانند ‪.tar.gz و .tgz‬)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "بایگانی‌های zip (مانند ‪.zip‬)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "بایگانی‌های xz (مانند ‪.tar.xz‬)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "چگونگی چینش پرونده‌ها"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "چه معیارهایی باید برای چینش پرونده‌ها به کار رود. مقادیر ممکن: نام، اندازه، نوع، زمان، مسیر."
+
+msgid "Sort type"
+msgstr "گونهٔ چینش"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "این که به صورت صعودی یا نزولی مرتب سازی شود. مقادیر ممکن: صعودی نزولی."
+
+msgid "List Mode"
+msgstr "حالت سیاهه‌‌ای"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "برای مشاهدهٔ تمام پرونده‌های درون بایگانی از «all-files» استفاده کنید، برای ناوش بایگانی به صورت یک شاخه از «as-folder» استفاده کنید."
+
+msgid "Display type"
+msgstr "نمایش گونه"
+
+msgid "Display the type column in the main window."
+msgstr "نمایش ستون گونه در پنجرهٔ اصلی."
+
+msgid "Display size"
+msgstr "نمایش اندازه"
+
+msgid "Display the size column in the main window."
+msgstr "نمایش ستون اندازه در پنجرهٔ اصلی."
+
+msgid "Display time"
+msgstr "نمایش زمان"
+
+msgid "Display the time column in the main window."
+msgstr "نمایش ستون زمان در پنجرهٔ اصلی."
+
+msgid "Display path"
+msgstr "نمایش مسیر"
+
+msgid "Display the path column in the main window."
+msgstr "نمایش ستون مسیر در پنجرهٔ اصلی."
+
+msgid "Name column width"
+msgstr "عرض ستون نام"
+
+msgid "The default width of the name column in the file list."
+msgstr "پهنای پیش‌گزیدهٔ ستون نام در سیاههٔ پرونده‌ها."
+
+msgid "View the sidebar"
+msgstr "نمایش نوار کناری"
+
+msgid "Whether to display the sidebar."
+msgstr "این که نوار کناری نشان داده شود یا نه."
+
+msgid "Compression level"
+msgstr "سطح فشردگی"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "سطح فشرده‌سازی که هنگام افزودن پرونده‌ها به یک بایگانی استفاده می‌شود. مقادیر ممکن: خیلی سریع، سریع، معمولی، بیشینه."
+
+msgid "Do not overwrite newer files"
+msgstr "پرونده‌های جدیدتر رونویسی نشوند"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "بازتولیدشاخه‌های ذخیره شده درون بایگانی"

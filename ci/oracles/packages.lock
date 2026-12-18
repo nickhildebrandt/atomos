@@ -3,19 +3,19 @@
 # against. Written by atomos -- a build adds what it installs, `atomos lock
 # update` raises it to the archive as it is now -- and kept in the project's
 # repository. Not edited by hand.
-archive ef9da29b831e405618ab56058f02e6182ebb1f633b816fc2b7f778837d75593c
+archive 66633276461223ce23fd0d46a3cff30398e1ef4bae56f82f8eabe520041c139f
 release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1797258058
+release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1797604440
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1797200118
-index main/binary-amd64/Packages feb0a02aacd978e6784b5e364bc9cd51ee2040a2513bd449624905cc7171b400 2349765
+release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1797544424
+index main/binary-amd64/Packages 6e4324048b4681d12da7430e9784ec2630a5ec62e73acc50d69fd4a210cabe0c 2371707
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
@@ -136,7 +136,7 @@ package libxtables12 1.8.11-2 amd64 4de5aa59faef5e98d6ba9f5f521a915be5641f224f59
 package libxxhash0 0.8.3-2 amd64 81da7064d56fc044f5db4bb3c1e80ff50a4986dcbbf80d958eeca565b44c157f 27096 http://deb.debian.org/debian/pool/main/x/xxhash/libxxhash0_0.8.3-2_amd64.deb oracles
 package libzstd1 1.5.7+dfsg-1+deb13u1 amd64 23a6f8a774d5dceda5f759b4ecdcdd652dfbefbf8271912e6a7ab0ee3250dc75 304140 http://deb.debian.org/debian-security/pool/updates/main/libz/libzstd/libzstd1_1.5.7+dfsg-1+deb13u1_amd64.deb oracles
 package login 1:4.16.0-2+really2.41.5-0+deb13u1 amd64 8fc5869532a73d577c4abb5ed917e048bbd72148702ea1dcadd3817064f3e887 114952 http://deb.debian.org/debian/pool/main/u/util-linux/login_4.16.0-2+really2.41.5-0+deb13u1_amd64.deb oracles
-package login.defs 1:4.17.4-2+deb13u1 all 5573474d7bdfab60b27abdb6cbd5c5d4bf898e86d17fd8956eed6a4ebf1a4246 186196 http://deb.debian.org/debian-security/pool/updates/main/s/shadow/login.defs_4.17.4-2+deb13u1_all.deb oracles
+package login.defs 1:4.17.5-0+deb13u1 all 3fb067d6e9491eb88024ed12f2356394c1ae60e6da50291830ec9bccb28bd798 186252 http://deb.debian.org/debian-security/pool/updates/main/s/shadow/login.defs_4.17.5-0+deb13u1_all.deb oracles
 package mariadb-common 1:11.8.9+ds-0+deb13u1 all 6e7b81b9edd56b40830e04b7fbe9711c76d7d6657199486a1ee59938cf54a2a4 30540 http://deb.debian.org/debian/pool/main/m/mariadb/mariadb-common_11.8.9+ds-0+deb13u1_all.deb oracles
 package mawk 1.3.4.20250131-1 amd64 ade14470c4dff8921bca6ca8b1ea20eadc0f2178b48caff3c74534b17a633292 140808 http://deb.debian.org/debian/pool/main/m/mawk/mawk_1.3.4.20250131-1_amd64.deb oracles
 package media-types 13.0.0 all 0788e4b0b72db1bcf74a19cb24c3511e7770ad0b341f0f30e361701c3072f53e 29336 http://deb.debian.org/debian/pool/main/m/media-types/media-types_13.0.0_all.deb oracles
@@ -148,7 +148,7 @@ package netbase 6.5 all 76bafa92947ebd37b0a6f9ec6570412041f56edebc1c66d323731216
 package nftables 1.1.3-1 amd64 2ddfa61baaf3a76e2c499db9e521ba6affb226f85af0b6fef739f346ac5f0c39 75864 http://deb.debian.org/debian/pool/main/n/nftables/nftables_1.1.3-1_amd64.deb oracles
 package openssl 3.5.10-1~deb13u1 amd64 e525d011b6f9911b831260b9204e421c0fc1c3bf007b0070d4928ee7f7f4b890 1524276 http://deb.debian.org/debian-security/pool/updates/main/o/openssl/openssl_3.5.10-1~deb13u1_amd64.deb oracles
 package openssl-provider-legacy 3.5.10-1~deb13u1 amd64 15c713d20c7a6793d71cd1fc701410d4dd263ca4dd993361387dce1d48bb0bda 325656 http://deb.debian.org/debian-security/pool/updates/main/o/openssl/openssl-provider-legacy_3.5.10-1~deb13u1_amd64.deb oracles
-package passwd 1:4.17.4-2+deb13u1 amd64 e7f364ab275542ba9cfdf0c6bec9276fbac3ef6fe27d3a65674bd29ba3d32096 1228272 http://deb.debian.org/debian-security/pool/updates/main/s/shadow/passwd_4.17.4-2+deb13u1_amd64.deb oracles
+package passwd 1:4.17.5-0+deb13u1 amd64 35deae8ce611c865bc9fc88120d9e4eaa93e001324a1db8403adfec280ce693b 1227048 http://deb.debian.org/debian-security/pool/updates/main/s/shadow/passwd_4.17.5-0+deb13u1_amd64.deb oracles
 package perl-base 5.40.1-6+deb13u1 amd64 b795464137a0f4d443fc9284f4b93e883fb83883cb533adf300ac660807a352a 1666320 http://deb.debian.org/debian/pool/main/p/perl/perl-base_5.40.1-6+deb13u1_amd64.deb oracles
 package readline-common 8.2-6 all f77e8aa0bf0de618f11cb0b21658a4ed60f177d63b3cf26d7fc3706b6d0eaaa9 69360 http://deb.debian.org/debian/pool/main/r/readline/readline-common_8.2-6_all.deb oracles
 package sed 4.9-2+deb13u1 amd64 7071270ed4f6adda55bc4f926347fb847bacaffbdee3dff917bc6006ed7e3775 330696 http://deb.debian.org/debian/pool/main/s/sed/sed_4.9-2+deb13u1_amd64.deb oracles
@@ -157,5 +157,7 @@ package sysvinit-utils 3.14-4 amd64 c7e957360dff89675b491e501b00047cf750695178ca
 package tar 1.35+dfsg-3.1 amd64 214c02e1aa291076a3147b8a4c4cae02fadf4c67df629186e3e313726faef1de 814968 http://deb.debian.org/debian/pool/main/t/tar/tar_1.35+dfsg-3.1_amd64.deb oracles
 package tzdata 2026f-0+deb13u1 all 2c1c561091402883430d0d47c57a3c0aa00b44afc8a6239265065a87211a5c11 267528 http://deb.debian.org/debian/pool/main/t/tzdata/tzdata_2026f-0+deb13u1_all.deb oracles
 package unbound 1.26.3-0+deb13u1 amd64 be65bf1f2e4c35c9a97b93152c5a3b3c6ff7958b3ee7bb9925c91b078e62abe9 1128944 http://deb.debian.org/debian-security/pool/updates/main/u/unbound/unbound_1.26.3-0+deb13u1_amd64.deb oracles
+package unzip 6.0-29+deb13u1 amd64 fc11f8736bdec6fc46a6864f75bce0c8206a790df37dbcab5ddb25b1bf0f58f0 172916 http://deb.debian.org/debian/pool/main/u/unzip/unzip_6.0-29+deb13u1_amd64.deb oracles
 package util-linux 2.41.5-0+deb13u1 amd64 7d5b1176cc3d8cc6b290b3ec17af458f362d9200845f30da22057a8198744430 1242392 http://deb.debian.org/debian/pool/main/u/util-linux/util-linux_2.41.5-0+deb13u1_amd64.deb oracles
+package xz-utils 5.8.1-1+deb13u2 amd64 66b060ef2f09722c947ba019da5e9a63f6bac9d7bf90b32339a72c0390acc53f 659760 http://deb.debian.org/debian/pool/main/x/xz-utils/xz-utils_5.8.1-1+deb13u2_amd64.deb oracles
 package zlib1g 1:1.3.dfsg+really1.3.1-1+deb13u1 amd64 8c27c342230503b73dfde629642c3b352e87b554e06d60cf58772f236a305ceb 88720 http://deb.debian.org/debian/pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+deb13u1_amd64.deb oracles

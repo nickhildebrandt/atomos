@@ -140,3 +140,5 @@ crates/atomos-oci/src/fetch/controller.rs	Duration::from_millis(20)	the gap betw
 crates/atomos-oci/src/fetch/files.rs	Duration::from_hours(48)	how long ago a build left a partial file: the subject, older than the day after which a collection takes it
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(72)	how long ago a killed build left a lock and a partial file: the subject, older than the day after which a collection takes them
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(24)	the day after which a collection takes an arriving file: the subject, what a lock and a partial file a build holds stay younger than
+crates/atomos-archive-manager-model/tests/archives.rs	Duration::from_hours(24)	a file a day newer than the archive's entry, set as its modification time
+crates/atomos-archive-manager-model/tests/failures.rs	Duration::from_hours(24 * 3650)	ten years before 1970, a time neither a DOS time nor a ZIP extended timestamp holds

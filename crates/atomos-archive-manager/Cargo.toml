@@ -1,0 +1,50 @@
+[package]
+name = "atomos-archive-manager"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita"
+
+# The window, its dialogs and the command line on a headless display: GTK
+# on one thread, the harness's (decision 0104).
+[[test]]
+name = "window"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# The engine: the archives read, listed, extracted and written, without a
+# screen.
+atomos-archive-manager-model = { workspace = true }
+# The application's skeleton, translations, settings, about and shortcuts
+# dialogs every app of the atomos Desktop is built on.
+atomos-desktop-kit = { workspace = true }
+# The desktop's one way of filling a translated message's placeholders,
+# upstream's printf style (`%s`, `%d`), so that every translation taken over
+# from File Roller fills as it was written.
+atomos-gettext = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# The version and commit `--version` prints (decision 0068).
+atomos-version = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+gtk = { workspace = true }
+# The folder an archive's member is opened from, removed with its window.
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the UI tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

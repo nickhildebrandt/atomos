@@ -77,3 +77,10 @@ where they cannot be had.**
   reproducible.
 - Unprivileged user namespaces are required, as stage 2 already needs them
   for the sandbox.
+- GNU tar, gzip, xz and Info-ZIP's unzip joined on 2026-12-18, the
+  Archive Manager's oracles (decision 0140), for the second and third
+  reasons above: the first build asked the machine's by bare name and had
+  `ci/host-setup.sh` install `unzip`, so the version asked was the
+  machine's, and a build machine that had it hid a pin that was missing.
+  `tar` and `gzip` are essential and in the environment anyway; they are
+  named because the oracle asks them.

@@ -1,0 +1,744 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2023-04-01 08:33+0700\n"
+"Last-Translator: Trần Ngọc Quân\n"
+"Language-Team: Vietnamese\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Delete"
+msgstr "Xóa"
+
+msgid "_Cancel"
+msgstr "_Thôi"
+
+msgid "_Delete"
+msgstr "_Xóa bỏ"
+
+msgid "_All files"
+msgstr "_Mọi tập tin"
+
+msgid "_Selected files"
+msgstr "Tập tin đã _chọn"
+
+msgid "_Files:"
+msgstr "_Tập tin:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Giải nén"
+
+msgid "_Extract"
+msgstr "_Giải nén"
+
+msgid "Location"
+msgstr "Vị trí"
+
+msgid "_Keep directory structure"
+msgstr "_Giữ cấu trúc thư mục"
+
+msgid "Do not _overwrite newer files"
+msgstr "_Không ghi đè tập tin mới hơn"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "Tạ_o"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "Thuộc tính"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "Tạo kho _mới…"
+
+msgid "_Open…"
+msgstr "_Mở…"
+
+msgid "_Save As…"
+msgstr "Lưu _mới…"
+
+msgid "_Test Integrity"
+msgstr "_Kiểm tra tính toàn vẹn"
+
+msgid "_Properties"
+msgstr "Th_uộc tính"
+
+msgid "View All _Files"
+msgstr "Xem tất cả tậ_p tin"
+
+msgid "View as a F_older"
+msgstr "Xem dạng thư _mục"
+
+msgid "Side_bar"
+msgstr "Khung _bên"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Phím tắt bàn phím"
+
+msgid "_Help"
+msgstr "Trợ g_iúp"
+
+msgid "_About Archive Manager"
+msgstr "_Giới thiệu bộ quản lý kho"
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Mở"
+
+msgid "_Open With…"
+msgstr "Mở _bằng…"
+
+msgid "Open _Item Location"
+msgstr "Mở Vị trí Mục t_in"
+
+msgid "_Extract…"
+msgstr "_Giải nén…"
+
+msgid "_Rename…"
+msgstr "Đổ_i tên…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Thêm tập tin"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Vị trí:"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "Kho mới"
+
+msgid "Folders"
+msgstr "Thư mục"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Tên"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Cỡ"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Kiểu"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Sửa đổi"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Vị trí"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Dừng thao tác"
+
+msgid "Keyboard Shortcuts"
+msgstr "Phím tắt bàn phím"
+
+msgid "translator-credits"
+msgstr "Nhóm Việt hóa GNOME"
+
+msgid "Archive Manager"
+msgstr "Quản lý kho nén"
+
+msgid "Create and modify an archive"
+msgstr "Tạo và sửa đổi kho nén"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Thêm tập tin vào kho đã xác định rồi thoát khỏi chương trình"
+
+msgid "ARCHIVE"
+msgstr "KHO"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Thêm tập tin yêu cầu đặt tên cho kho rồi thoát khỏi chương trình"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Giải nén kho vào thư mục đã xác định rồi thoát khỏi chương trình"
+
+msgid "FOLDER"
+msgstr "THƯMỤC"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Giải nén kho, yêu cầu thư mục đích, rồi thoát khỏi chương trình"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Giải nén nội dung của kho nén vào thư mục chứa kho nén, sau đó thoát khỏi chương trình"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Thư mục mặc định dùng cho lệnh “--add” (thêm) và “--extract” (giải nén)"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Tạo thư mục đích, không yêu cầu phải xác nhận"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Dùng hệ thống thông báo để thông báo hoàn tất tác vụ"
+
+msgid "Show version"
+msgstr "Hiện phiên bản"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Đang tải “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Đang trích tập tin từ “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Đang thêm tập tin vào “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Đang xóa các tập tin khỏi “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Đang đổi tên tập tin trong “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Đang ghi “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Đang kiểm tra “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Đang tạo “%s”"
+
+msgid "Getting the file list"
+msgstr "Đang lấy danh sách tập tin"
+
+msgid "Extraction completed successfully"
+msgstr "Việc giải nén đã hoàn tất"
+
+msgid "_Show the Files"
+msgstr "_Hiện các tập tin"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "Tạo “%s” thành công"
+
+msgid "_Close"
+msgstr "Đón_g"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Không thể mở “%s”"
+
+msgid "Could not create the archive"
+msgstr "Không thể tạo kho"
+
+msgid "An error occurred while extracting files."
+msgstr "Gặp lỗi khi giải nén tập tin."
+
+msgid "Could not add the files to the archive"
+msgstr "Không thể thêm tập tin vào kho"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Gặp lỗi trong khi đang xóa bỏ tập tin khỏi kho."
+
+msgid "An error occurred while testing archive."
+msgstr "Có lỗi nảy sinh trong quá trình kiểm tra kho."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Không thể lưu kho “%s”"
+
+msgid "Could not rename the file"
+msgstr "Không thể thay đổi tên của tập tin"
+
+msgid "Could not rename the folder"
+msgstr "Không thể đổi tên của thư mục"
+
+msgid "Could not perform the operation"
+msgstr "Không thể thực hiện thao tác"
+
+msgid "Extraction not performed"
+msgstr "Chưa giải nén"
+
+msgid "Archive type not supported."
+msgstr "Không hỗ trợ kiểu kho đó."
+
+msgid "This archive type cannot be modified"
+msgstr "Bạn không thể thay đổi kho nén kiểu này"
+
+msgid "You can’t add an archive to itself."
+msgstr "Bạn không thể thêm một kho vào chính bản thân nó."
+
+msgid "You don’t have the right permissions."
+msgstr "Bạn không có đủ thẩm quyền truy cập."
+
+msgid "You have to specify an archive name."
+msgstr "Cần phải đặt tên cho kho nén."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Bạn không có quyền tạo kho nén trong thư mục này"
+
+msgid "New name is void, please type a name."
+msgstr "Tên không hợp lệ, vui lòng nhập lại."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Tên mới trùng với tên cũ, vui lòng nhập tên khác."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Tên “%s” không hợp lệ vì có chứa ký tự không cho phép sau đây: %s, vui lòng nhập tên khác."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Tập tin tên “%s” đã sẵn có.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Đã sẵn có thư mục có tên “%s”.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Vui lòng chọn một cái tên khác."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Đã có tập tin mang tên “%s”. Bạn có muốn thay thế nó không?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Tập tin đã có trong “%s”. Thay thế nó đồng nghĩa với việc ghi đè lên nội dung cũ."
+
+msgid "_Replace"
+msgstr "Th_ay thế"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Thay thế tập tin “%s” chứ?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Đã sẵn có tập tin khác có cùng tên trong “%s”."
+
+msgid "Replace _All"
+msgstr "Thay thế _tất cả"
+
+msgid "Replace _Nothing"
+msgstr "_Không thay thế gì cả"
+
+msgid "_Skip"
+msgstr "_Bỏ qua"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Thư mục đích “%s” không tồn tại.\n"
+"\n"
+"Bạn có muốn tạo nó không?"
+
+msgid "Create _Folder"
+msgstr "Tạo thư _mục"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Không thể tạo thư mục đích: %s."
+
+msgid "Test Result"
+msgstr "Kết quả kiểm tra"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Đổi tên"
+
+msgid "_New file name:"
+msgstr "Tên tập tin _mới:"
+
+msgid "_New folder name:"
+msgstr "Tên thư mục _mới:"
+
+msgid "_Rename"
+msgstr "Đổ_i tên"
+
+msgid "Save"
+msgstr "Lưu"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Mở"
+
+msgid "All archives"
+msgstr "Mọi kiểu kho"
+
+msgid "All files"
+msgstr "Mọi tập tin"
+
+msgid "Folder"
+msgstr "Thư mục"
+
+msgid "[read only]"
+msgstr "[chỉ đọc]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Có lỗi xảy ra."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "Mở kh_o"
+
+msgid "Archive not found"
+msgstr "Không tìm thấy kho"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Hiện trợ giúp"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Phím tắt bàn phím"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Đóng cửa sổ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Thoát"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Nén"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Tạo kho nén mới"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Mở kho nén"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Lưu bằng tên mới"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Hiển thị các thuộc tính của kho nén"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Đổi tên tập tin hoặc thư mục trong kho nén"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Xem"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Hiển thị xem thư mục dạng cây ở khung bên"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Xem nội dung của tệp lưu trữ dưới dạng danh sách các tệp"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Xem nội dung của tệp lưu trữ dưới dạng cấu trúc thư mục"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Cập nhật"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Tìm kiếm"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Chọn tất cả"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Bỏ chọn hết"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Xóa bỏ các tập tin hay thư mục khỏi kho"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;extract;trích;xuất;trich;xuat;unpack;giải;nén;giai;nen;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Mở, sửa và tạo các tập tin kho nén"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "Bộ quản lý kho hỗ trợ nhiều kiểu nén khác nhau, bao gồm:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "Kho gzip (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "Kho zip (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "Kho xz (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Cách sắp xếp thứ tự các tập tin"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Tiêu chuẩn để sắp xếp tập tin. Các giá trị có thể: name (tên), size (cỡ), type (kiểu), time (thời gian), path (đường dẫn)."
+
+msgid "Sort type"
+msgstr "Kiểu sắp xếp"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Sắp xếp theo thứ tự tăng hay giảm dần. Giá trị có thể: ascending (tăng dần), descending (giảm dần)."
+
+msgid "List Mode"
+msgstr "Chế độ danh sách"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Dùng “all-files” (mọi tập tin) để xem danh sách các kho trong danh sách đơn, dùng “as-folder” (như là thư mục) để xem kho nén dưới dạng thư mục."
+
+msgid "Display type"
+msgstr "Hiện thị kiểu"
+
+msgid "Display the type column in the main window."
+msgstr "Hiển thị cột biểu thị kiểu của tập tin ở trong cửa sổ chính."
+
+msgid "Display size"
+msgstr "Hiển thị cỡ"
+
+msgid "Display the size column in the main window."
+msgstr "Hiển thị cột biểu thị kích cỡ ở trong cửa sổ chính."
+
+msgid "Display time"
+msgstr "Hiện thời gian"
+
+msgid "Display the time column in the main window."
+msgstr "Hiển thị cột biểu thị thời gian ở trong cửa sổ chính."
+
+msgid "Display path"
+msgstr "Hiện đường dẫn"
+
+msgid "Display the path column in the main window."
+msgstr "Hiển thị cột chứa đường dẫn ở cửa sổ chính."
+
+msgid "Name column width"
+msgstr "Độ rộng của cột tên"
+
+msgid "The default width of the name column in the file list."
+msgstr "Chiều ngang cố định của cột tên trong danh sách tập tin."
+
+msgid "View the sidebar"
+msgstr "Hiện khung bên"
+
+msgid "Whether to display the sidebar."
+msgstr "Có hiển thị khung bên hay không."
+
+msgid "Compression level"
+msgstr "Mức nén"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Mức nén có thể dùng khi thêm tập tin vào kho. Giá trị cho phép: very-fast (rất nhanh nhanh), fast (nhanh), normal (bình thường), maximum (tối đa)."
+
+msgid "Do not overwrite newer files"
+msgstr "Không ghi đè tập tin mới"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Tạo lại thư mục được lưu trong kho"

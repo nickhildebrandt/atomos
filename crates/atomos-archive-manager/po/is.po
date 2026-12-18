@@ -1,0 +1,748 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2022-10-17 10:01+0000\n"
+"Last-Translator: Sveinn í Felli\n"
+"Language-Team: Icelandic\n"
+"Language: is\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Delete"
+msgstr "Eyða"
+
+msgid "_Cancel"
+msgstr "_Hætta við"
+
+msgid "_Delete"
+msgstr "_Eyða"
+
+msgid "_All files"
+msgstr "_Allar skrár"
+
+msgid "_Selected files"
+msgstr "_Valdar skrár"
+
+msgid "_Files:"
+msgstr "_Skjöl:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Afþjappa"
+
+msgid "_Extract"
+msgstr "_Afþjappa"
+
+msgid "Location"
+msgstr "Staðsetning"
+
+msgid "_Keep directory structure"
+msgstr "Halda _möppuuppbyggingu"
+
+msgid "Do not _overwrite newer files"
+msgstr "_Ekki skrifa yfir nýrri skrár"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "_Búa til"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "Eiginleikar"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "_Ný safnskrá…"
+
+msgid "_Open…"
+msgstr "_Opna…"
+
+msgid "_Save As…"
+msgstr "Vi_sta sem…"
+
+msgid "_Test Integrity"
+msgstr "_Leita að göllum"
+
+msgid "_Properties"
+msgstr "_Eiginleikar"
+
+msgid "View All _Files"
+msgstr "Sko_ða allar skrár"
+
+msgid "View as a F_older"
+msgstr "Skoða sem _möppu"
+
+msgid "Side_bar"
+msgstr "Hliðars_pjald"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Flýtily_klar"
+
+msgid "_Help"
+msgstr "_Hjálp"
+
+msgid "_About Archive Manager"
+msgstr "_Um safnskráastjórann"
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Opna"
+
+msgid "_Open With…"
+msgstr "_Opna með…"
+
+msgid "Open _Item Location"
+msgstr "Opna staðsetn_ingu atriðis"
+
+msgid "_Extract…"
+msgstr "_Afþjappa…"
+
+msgid "_Rename…"
+msgstr "Endu_rnefna…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Bæta við skrám"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "S_taðsetning:"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "Ný safnskrá"
+
+msgid "Folders"
+msgstr "Möppur"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Heiti"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Stærð"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Gerð"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Breytt þann"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Staðsetning"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr "Stöðva aðgerðina"
+
+msgid "Keyboard Shortcuts"
+msgstr "Flýtilyklar"
+
+msgid "translator-credits"
+msgstr ""
+"Samúel Jón Gunnarsson\n"
+"Sveinn í Felli"
+
+msgid "Archive Manager"
+msgstr "Safnskráastjóri"
+
+msgid "Create and modify an archive"
+msgstr "Búa til og breyta safnskrá"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Bæta skrám við í tilgreint safnskrá og loka svo forritinu"
+
+msgid "ARCHIVE"
+msgstr "SAFNSKRÁ"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Bæta við skrám með fyrirspurn um nafn safnskrás og loka forriti"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Afþjappa safnskrám í tilgreinda möppu og loka forriti"
+
+msgid "FOLDER"
+msgstr "MAPPA"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Afþjappa safnskrá á áfangastað og loka forritinu"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Afþjappa innihaldi safnskrár í tilgreinda möppu og loka forriti"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Sjálfgefin mappa við notkun á '--add' og '--extract' skipununum"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Búa til áfangastaðsmöppu án þess að spyrja um staðfestingu"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Nota tilkynningakerfið til að gera vart við lok aðgerða"
+
+msgid "Show version"
+msgstr "Birta útgáfuupplýsingar"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Hleð inn \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Afþjappa skránum úr \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Bæti skránum við \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Eyði skrám úr \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Endurnefni skrárnar í \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Vista '%s'"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Prófa \"%s\""
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Bý til \"%s\""
+
+msgid "Getting the file list"
+msgstr "Sæki skráalista"
+
+msgid "Extraction completed successfully"
+msgstr "Afþjöppun er lokið"
+
+msgid "_Show the Files"
+msgstr "_Sýna skrárnar"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "Það tókst að búa til \"%s\""
+
+msgid "_Close"
+msgstr "_Loka"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Ekki tókst að opna \"%s\""
+
+msgid "Could not create the archive"
+msgstr "Ekki tókst að stofna safnskráið"
+
+msgid "An error occurred while extracting files."
+msgstr "Villa átti sér stað við afþjöppun skráa."
+
+msgid "Could not add the files to the archive"
+msgstr "Ekki tókst að bæta skrám við í safnskrá"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Villa átti sér stað við að eyða skrám úr safnskrá."
+
+msgid "An error occurred while testing archive."
+msgstr "Villa átti sér stað við athugun safnskrár."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Ekki tókst að vista safnskrána \"%s\""
+
+msgid "Could not rename the file"
+msgstr "Ekki tókst að endurnefna skrána"
+
+msgid "Could not rename the folder"
+msgstr "Ekki tókst að endurnefna möppuna"
+
+msgid "Could not perform the operation"
+msgstr "Gat ekki framkvæmt aðgerð"
+
+msgid "Extraction not performed"
+msgstr "Afþjöppun átti sér ekki stað"
+
+msgid "Archive type not supported."
+msgstr "Skráarsafn ekki stutt."
+
+msgid "This archive type cannot be modified"
+msgstr "Það er ekki hægt að breyta þessari gerð safnskráa"
+
+msgid "You can’t add an archive to itself."
+msgstr "Þú getur ekki bætt safnskránni í sjálfa sig."
+
+msgid "You don’t have the right permissions."
+msgstr "Þú hefur ekki réttar heimildir."
+
+msgid "You have to specify an archive name."
+msgstr "Þú verður að skilgreina gerð safnskrás."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Þú hefur ekki réttindi til að búa til safnskrá í þessari möppu"
+
+msgid "New name is void, please type a name."
+msgstr "Nýja heitið er autt, settu inn skráarheiti."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Nýja heitið er það sama og það gamla, settu inn annað skráarheiti."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Skráarheitið \"%s\" er ógilt vegna þess að það inniheldur eitt af eftirfarandi táknum: %s, notaðu eitthvað annað skráarheiti."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Skrá með heitinu '%s' er þegar til\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Mappa með heitinu \"%s\" er þegar til.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Notaðu eitthvað annað heiti."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Það er þegar til skrá sem heitir „%s“. Viltu skipta henni út?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "Þess skrá er þegar til í „%s“. Verði henni skipt út verður skrifað yfir innihaldið."
+
+msgid "_Replace"
+msgstr "_Skipta út"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Skipta út skránni \"%s\"?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Önnur skrá með sama heiti er þegar til í \"%s\"."
+
+msgid "Replace _All"
+msgstr "Skipt_a út öllu"
+
+msgid "Replace _Nothing"
+msgstr "Skipta e_ngu út"
+
+msgid "_Skip"
+msgstr "_Sleppa"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Úttaksmappan „%s“ er ekki til.\n"
+"\n"
+"Viltu búa hana til?"
+
+msgid "Create _Folder"
+msgstr "Búa til möppu"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Ekki tókst að stofna úttaksmöppu: %s."
+
+msgid "Test Result"
+msgstr "Prufuniðurstöður"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Endurnefna"
+
+msgid "_New file name:"
+msgstr "_Nýtt skráarheiti:"
+
+msgid "_New folder name:"
+msgstr "_Nýtt möppuheiti:"
+
+msgid "_Rename"
+msgstr "Endu_rnefna"
+
+msgid "Save"
+msgstr "Vista"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Opna"
+
+msgid "All archives"
+msgstr "Allar safnskrár"
+
+msgid "All files"
+msgstr "Allar skrár"
+
+msgid "Folder"
+msgstr "Mappa"
+
+msgid "[read only]"
+msgstr "[ritvarið]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Villa kom upp."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "_Opna safnskrána"
+
+msgid "Archive not found"
+msgstr "Safnskráin fannst ekki"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Almennt"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Birta hjálp"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Flýtilyklar"
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr "Loka glugga"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Hætta"
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr "Safnskrá"
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr "Búa til nýja safnskrá"
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr "Opna safnskrá"
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr "Vista með öðru heiti"
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr "Skoða eiginleika safnskrár"
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr "Endurnefna skrá eða möppu í safnskrá"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Skoða"
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr "Birta greinasýn á möppur á hliðarspjaldi"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr "Skoða innihald safnskrár sem skráalista"
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr "Skoða innihald safnskrár sem möppugreinar"
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr "Endurlesa"
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr "Almennt"
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr "Finna"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Velja allt"
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr "Afvelja allt"
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr "Eyða skrám eða möppum úr safnskrá"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;afþjappa;afpakka;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Opna, breyta og búa til þjappaðar safnskrár"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "Safnskráastjórn styður fjölbreytt snið safnskráa, þar með talin:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip safnskrár (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip safnskrár (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz safnskrár (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Hvernig á að raða skrám"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Hvaða skilyrði verði að nota við að raða skrám. Möguleg gildi eru heiti, stærð, tegund, tími, slóð"
+
+msgid "Sort type"
+msgstr "Tegund röðunar"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Skilgreinir hvort atriðum sé raðað í hækkandi eða lækkandi röð."
+
+msgid "List Mode"
+msgstr "Listahamur"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Notaðu 'allar skrár' til að skoða allar skrárnar í safnskránni í einum lista, notaðu 'sem möppu' til að flakka í safnskránni eins og um möppur sé að ræða."
+
+msgid "Display type"
+msgstr "Birta tegund"
+
+msgid "Display the type column in the main window."
+msgstr "Birta dálk fyrir tegund í aðalglugga."
+
+msgid "Display size"
+msgstr "Birta stærð"
+
+msgid "Display the size column in the main window."
+msgstr "Birta dálk fyrir stærð í aðalglugga."
+
+msgid "Display time"
+msgstr "Birta tíma"
+
+msgid "Display the time column in the main window."
+msgstr "Birta dálk fyrir tímasetningu í aðalglugga."
+
+msgid "Display path"
+msgstr "Birta slóð skráa"
+
+msgid "Display the path column in the main window."
+msgstr "Birta dálk fyrir slóð í aðalglugga."
+
+msgid "Name column width"
+msgstr "Breidd dálks með heiti"
+
+msgid "The default width of the name column in the file list."
+msgstr "Sjálfgefin breidd nafnadálks í skráalistanum."
+
+msgid "View the sidebar"
+msgstr "Birta hliðarspjaldið"
+
+msgid "Whether to display the sidebar."
+msgstr "Hvort hliðarspjaldið eigi að vera sýnilegt."
+
+msgid "Compression level"
+msgstr "Þjöppunarstig"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Þjöppunarstigið sem er notað þegar skrám er bætt í safnskrá. Möguleg gildi eru mjög-hratt, hratt, venjulegt, hámark."
+
+msgid "Do not overwrite newer files"
+msgstr "Ekki skrifa yfir nýrri skrár"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Endurgera möppurnar sem geymdar eru í safnskránni"

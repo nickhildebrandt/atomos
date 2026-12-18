@@ -48,6 +48,8 @@ members = [
     "crates/atomos-desktop-testkit",
     "crates/atomos-calculator-model",
     "crates/atomos-calculator",
+    "crates/atomos-archive-manager-model",
+    "crates/atomos-archive-manager",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -78,6 +80,10 @@ adw = { package = "libadwaita", version = "0.9.2", features = ["gtk_v4_18", "v1_
 anyhow = "1.0.104"
 aya = { version = "0.16.0", default-features = false }
 aya-obj = { version = "0.6.0", default-features = false }
+# bzip2 for the Archive Manager's .bz2 and .tar.bz2 (decision 0140), linked
+# against Debian's libbz2 through bzip2-sys, which pkg-config finds
+# (decision 0039); not the Rust port the crate takes by default.
+bzip2 = { version = "0.6.1", default-features = false, features = ["bzip2-sys"] }
 chacha20poly1305 = { version = "0.11.0", default-features = false }
 clap = "4.6.7"
 clap_complete = "4.6.11"
@@ -136,6 +142,13 @@ tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false }
 ureq = { version = "3.4.2", default-features = false }
 zeroize = "1.9.0"
+# ZIP, read and written by the Archive Manager in its own process (decision
+# 0140): deflate through Debian's zlib as flate2's is, zstd as above; its
+# own AES, SHA-1 and LZMA left out (CONTRIBUTING §4: OpenSSL is the one
+# cryptography library; liblzma the one LZMA), and its bzip2, whose either
+# feature brings the Rust port of libbzip2 in: the model decodes a bzip2
+# entry with the bzip2 above.
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib", "zstd"] }
 zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
 
 # The workspace's own crates that another depends on, by path. The programs
@@ -151,6 +164,7 @@ atomos-dyndns = { path = "crates/atomos-dyndns", version = "0.1.0" }
 atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
+atomos-archive-manager-model = { path = "crates/atomos-archive-manager-model", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }

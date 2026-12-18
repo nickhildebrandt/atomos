@@ -1,0 +1,754 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-archive-manager\n"
+"PO-Revision-Date: 2019-01-16 16:35+0100\n"
+"Last-Translator: Carmen Bianca BAKKER\n"
+"Language-Team: Esperanto\n"
+"Language: eo\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Delete"
+msgstr "Forigi"
+
+msgid "_Cancel"
+msgstr "_Rezigni"
+
+msgid "_Delete"
+msgstr "_Forigi"
+
+msgid "_All files"
+msgstr "Ĉiuj d_osieroj"
+
+msgid "_Selected files"
+msgstr "_Elektitaj dosieroj"
+
+msgid "_Files:"
+msgstr "_Dosieroj:"
+
+msgid "Files"
+msgstr ""
+
+msgctxt "Window title"
+msgid "Extract"
+msgstr "Elpaki"
+
+msgid "_Extract"
+msgstr "_Elpaki"
+
+msgid "Location"
+msgstr "Loko"
+
+msgid "_Keep directory structure"
+msgstr "_Teni dosierujan strukturon"
+
+msgid "Do not _overwrite newer files"
+msgstr "Ne _anstataŭigi pli novajn dosierojn"
+
+msgctxt "Window title"
+msgid "New Archive"
+msgstr ""
+
+msgid "C_reate"
+msgstr "K_rei"
+
+msgid "File"
+msgstr ""
+
+msgid "Extension"
+msgstr ""
+
+msgid "Properties"
+msgstr "Atributoj"
+
+msgid "Last Modified"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Compressed Size"
+msgstr ""
+
+msgid "Uncompressed Size"
+msgstr ""
+
+msgid "Compression Ratio"
+msgstr ""
+
+msgctxt "properties dialog"
+msgid "Number of Files"
+msgstr ""
+
+msgid "_New Archive…"
+msgstr "_Nova arĥivo…"
+
+msgid "_Open…"
+msgstr "_Malfermi…"
+
+msgid "_Save As…"
+msgstr ""
+
+msgid "_Test Integrity"
+msgstr "_Testi integrecon"
+
+msgid "_Properties"
+msgstr ""
+
+msgid "View All _Files"
+msgstr "Montri ĉ_iujn dosierojn"
+
+msgid "View as a F_older"
+msgstr "Montri kiel dosier_ujon"
+
+msgid "Side_bar"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "_Helpo"
+
+msgid "_About Archive Manager"
+msgstr "_Pri Arĥivilo"
+
+msgid "Add _Files…"
+msgstr ""
+
+msgid "Add F_olders…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Open"
+msgstr "Malfermi"
+
+msgid "_Open With…"
+msgstr "Mal_fermi per…"
+
+msgid "Open _Item Location"
+msgstr ""
+
+msgid "_Extract…"
+msgstr "_Elpaki…"
+
+msgid "_Rename…"
+msgstr "_Alinomi…"
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Aldoni dosierojn"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
+msgstr ""
+
+#. Translators: after the colon there is a folder name.
+msgid "_Location:"
+msgstr "_Loko:"
+
+msgid "No Archive Opened"
+msgstr ""
+
+msgid "Open an archive or create a new one."
+msgstr ""
+
+msgid "New Archive"
+msgstr "Nova arĥivo"
+
+msgid "Folders"
+msgstr "Dosierujoj"
+
+msgctxt "File"
+msgid "Name"
+msgstr "Nomo"
+
+msgctxt "File"
+msgid "Size"
+msgstr "Grando"
+
+msgctxt "File"
+msgid "Type"
+msgstr "Tipo"
+
+msgctxt "File"
+msgid "Modified"
+msgstr "Ŝanĝita"
+
+msgctxt "File"
+msgid "Location"
+msgstr "Loko"
+
+msgctxt "shortcut window"
+msgid "Stop the operation"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ed GLEZ\n"
+"Michael MORONI\n"
+"Patrick (Petriko) OUDEJANS\n"
+"Kristjan SCHMIDT\n"
+"Tiffany ANTOPOLSKI\n"
+"Ryan LORTIE\n"
+"Daniel PUENTES\n"
+"Carmen Bianca BAKKER"
+
+msgid "Archive Manager"
+msgstr "Arĥivilo"
+
+msgid "Create and modify an archive"
+msgstr "Krei kaj modifi arĥivon"
+
+msgid "Add files to the specified archive and quit the program"
+msgstr "Aldoni dosierojn al la specifita arĥivo kaj fermi la programon"
+
+msgid "ARCHIVE"
+msgstr "ARĤIVO"
+
+msgid "Add files asking the name of the archive and quit the program"
+msgstr "Peti la nomon por la arĥivo, aldoni dosierojn kaj fermi la programon"
+
+msgid "Extract archives to the specified folder and quit the program"
+msgstr "Elpaki arĥivojn al la specifita dosierujo kaj fermi la programon"
+
+msgid "FOLDER"
+msgstr "DOSIERUJO"
+
+msgid "Extract archives asking the destination folder and quit the program"
+msgstr "Demandinte la celdosierujon elpaki arĥivojn kaj fermi la programon"
+
+msgid "Extract the contents of the archives in the archive folder and quit the program"
+msgstr "Elpaki la enhavon de la arĥivoj en la arĥiv-dosierujo kaj fermi la programon"
+
+msgid "Default folder to use for the “--add” and “--extract” commands"
+msgstr "Implicite uzenda dosierujo por la komandoj “--add” kaj “--extract”"
+
+msgid "Create destination folder without asking confirmation"
+msgstr "Krei celdosierujon sen peti permeson"
+
+msgid "Use the notification system to notify the operation completion"
+msgstr "Uzi la sciiga sistemo por sciigi pri operacia kompleteco"
+
+msgid "Show version"
+msgstr "Montri version"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Loading “%s”"
+msgstr "Ŝargante “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Extracting the files from “%s”"
+msgstr "Elpakante la dosierojn el “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Adding the files to “%s”"
+msgstr "Aldonante la dosierojn al “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Deleting the files from “%s”"
+msgstr "Forigante la dosierojn el “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Renaming the files in “%s”"
+msgstr "Alinomante la dosierojn en “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Saving “%s”"
+msgstr "Konservante “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Testing “%s”"
+msgstr "Testante “%s”"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Creating “%s”"
+msgstr "Kreante “%s”"
+
+msgid "Getting the file list"
+msgstr "Akirante la dosierliston"
+
+msgid "Extraction completed successfully"
+msgstr "Elpako sukcese efektiviĝis"
+
+msgid "_Show the Files"
+msgstr "M_ontri la dosierojn"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "“%s” created successfully"
+msgstr "“%s” kreita sukcese"
+
+msgid "_Close"
+msgstr "_Fermi"
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not open “%s”"
+msgstr "Ne eblis malfermi “%s”"
+
+msgid "Could not create the archive"
+msgstr "Ne eblis krei la arĥivon"
+
+msgid "An error occurred while extracting files."
+msgstr "Okazis eraro dum elpakado de dosieroj."
+
+msgid "Could not add the files to the archive"
+msgstr "Ne eblis aldoni la dosierojn al la arĥivo"
+
+msgid "An error occurred while deleting files from the archive."
+msgstr "Okazis eraro dum forigo de dosieroj el la arĥivo."
+
+msgid "An error occurred while testing archive."
+msgstr "Okazis eraro dum testado de la arĥivo."
+
+#. Translators: %s is the name of an archive, such as photos.zip.
+msgid "Could not save the archive “%s”"
+msgstr "Ne eblis konservi la arĥivon “%s”"
+
+msgid "Could not rename the file"
+msgstr "Ne eblis alinomi la dosieron"
+
+msgid "Could not rename the folder"
+msgstr "Ne eblis alinomi la dosierujon"
+
+msgid "Could not perform the operation"
+msgstr "Ne eblis lanĉi la operacion"
+
+msgid "Extraction not performed"
+msgstr "Elpako ne plenumiĝis"
+
+msgid "Archive type not supported."
+msgstr "Arĥivtipo ne subtenata."
+
+msgid "This archive type cannot be modified"
+msgstr "Ne eblas modifi tiun arĥivotipon"
+
+msgid "You can’t add an archive to itself."
+msgstr "Ne eblas aldoni arĥivon al si mem."
+
+msgid "You don’t have the right permissions."
+msgstr "Vi ne havas la ĝustajn rajtojn."
+
+msgid "You have to specify an archive name."
+msgstr "Necesas specifigi arĥiv-nomon."
+
+msgid "You don’t have permission to create an archive in this folder"
+msgstr "Vi ne havas rajton krei arĥivon en tiu dosierujo"
+
+msgid "New name is void, please type a name."
+msgstr "Nova nomo estas vaka, bonvolu tajpi nomon."
+
+msgid "New name is the same as old one, please type other name."
+msgstr "Nova nomo estas sama kiel la malnova nomo, bonvolu tajpi alian nomon."
+
+#. Translators: the first %s is the name typed, the second the characters it may not hold.
+msgid "Name “%s” is not valid because it contains at least one of the following characters: %s, please type other name."
+msgstr "Nomo “%s” ne estas valida ĉar ĝi enhavas almenaŭ unu de la sekvaj signoj: %s, bonvolu tajpi alian nomon."
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A file named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Dosiero kun nomo “%s” jam ekzistas.\n"
+"\n"
+"%s"
+
+#. Translators: %s is the name of a file.
+msgid ""
+"A folder named “%s” already exists.\n"
+"\n"
+"%s"
+msgstr ""
+"Dosierujo kun nomo “%s” jam ekzistas.\n"
+"\n"
+"%s"
+
+msgid "Please use a different name."
+msgstr "Bonvolu uzi alian nomon."
+
+#. Translators: %s is the name of a file.
+msgid "A file named “%s” already exists.  Do you want to replace it?"
+msgstr "Dosiero nomita “%s” jam ekzistas.  Ĉu vi volas anstataŭigi ĝin?"
+
+#. Translators: %s is the name of a folder.
+msgid "The file already exists in “%s”.  Replacing it will overwrite its contents."
+msgstr "La dosiero jam ekzistas en “%s”.  Anstataŭigi ĝin anstataŭigos sian enhavon."
+
+msgid "_Replace"
+msgstr "_Anstataŭigi"
+
+#. Translators: %s is the name of a file.
+msgid "Replace file “%s”?"
+msgstr "Ĉu anstataŭigi dosieron “%s”?"
+
+#. Translators: %s is the name of a folder.
+msgid "Another file with the same name already exists in “%s”."
+msgstr "Alia dosiero kun la sama nomo jam ekzistas en “%s”."
+
+msgid "Replace _All"
+msgstr "Anstataŭigi ĉ_iujn"
+
+msgid "Replace _Nothing"
+msgstr "Anstataŭigi _nenion"
+
+msgid "_Skip"
+msgstr "_Preterpasi"
+
+#. Translators: %s is the name of a folder.
+msgid ""
+"Destination folder “%s” does not exist.\n"
+"\n"
+"Do you want to create it?"
+msgstr ""
+"Celdosierujo “%s” ne ekzistas.\n"
+"\n"
+"Ĉu vi volas krei ĝin?"
+
+msgid "Create _Folder"
+msgstr "Krei _dosierujon"
+
+#. Translators: %s is the reason, as the system says it.
+msgid "Could not create the destination folder: %s."
+msgstr "Ne eblis krei la celdosierujon: %s."
+
+msgid "Test Result"
+msgstr "Testrezulto"
+
+msgid "No errors were found in the archive."
+msgstr ""
+
+msgid "Rename"
+msgstr "Alinomi"
+
+msgid "_New file name:"
+msgstr "_Nova dosiernomo:"
+
+msgid "_New folder name:"
+msgstr "_Nova dosieruja nomo:"
+
+msgid "_Rename"
+msgstr "_Alinomi"
+
+msgid "Save"
+msgstr "Konservi"
+
+msgctxt "Window title"
+msgid "Open"
+msgstr "Malfermi"
+
+msgid "All archives"
+msgstr "Ĉiuj arĥivoj"
+
+msgid "All files"
+msgstr "Ĉiuj dosieroj"
+
+msgid "Folder"
+msgstr "Dosierujo"
+
+msgid "[read only]"
+msgstr "[nur legi]"
+
+#. Translators: %d is a number of entries.
+msgid "%d entry has a name that leads outside the archive and is left out"
+msgid_plural "%d entries have names that lead outside the archive and are left out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of entries.
+msgid "%d file was not extracted"
+msgid_plural "%d files were not extracted"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The archive is damaged."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is encrypted, which is not supported."
+msgstr ""
+
+#. Translators: %d is a number of entries.
+msgid "The archive holds more than %d entries."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is full."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be written: the disk is read-only."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” could not be read."
+msgstr ""
+
+#. Translators: %s is the path of a file.
+msgid "“%s” changed while it was read."
+msgstr ""
+
+#. Translators: the first %s is the size the files need, the second the size free, such as 1.2 GB.
+msgid "There is not enough free space: %s are needed, %s are free."
+msgstr ""
+
+msgid "This archive type holds exactly one file."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is already in the archive."
+msgstr ""
+
+msgid "The archive holds entries whose names were refused, and is not changed."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” cannot be a name in this archive."
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The file could not be opened"
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is a link; extract it to see where it points."
+msgstr ""
+
+#. Translators: %s is the name of a file.
+msgid "“%s” is not a file; extract it to see what it is."
+msgstr ""
+
+msgid "An error occurred."
+msgstr "Eraro okazis."
+
+msgctxt "Window title"
+msgid "Add"
+msgstr ""
+
+msgid "_Open the Archive"
+msgstr "_Malfermi la arĥivon"
+
+msgid "Archive not found"
+msgstr "Arĥivo ne trovita"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Create new archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Extract files from the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Add files to the archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Save with another name"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View archive properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename file or folder in an archive"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Display the tree view of the folders in the side pane"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a list of files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "View the content of an archive as a folder structure"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Refresh"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Focus the location"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Common"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Find"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Deselect all"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete files or folders from an archive"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "zip;tar;extract;unpack;"
+msgstr "zip;tar;eltiri;malkompaktigi;malpaki;elpaki;"
+
+msgid "Open, modify and create compressed archive files"
+msgstr "Malfermi, aliigi kaj krei densigitajn arĥivo-dosierojn"
+
+msgid "Archive Manager is an application for opening, creating, and modifying archive and compressed archive files."
+msgstr ""
+
+msgid "Archive Manager supports a wide range of different archive files, including:"
+msgstr "Arĥivilo subtenas multajn diversajn arĥivo-dosierojn, kiel:"
+
+msgid "gzip archives (.tar.gz, .tgz)"
+msgstr "gzip-arĥivoj (.tar.gz, .tgz)"
+
+msgid "bzip2 archives (.tar.bz2, .tbz2)"
+msgstr ""
+
+msgid "zip archives (.zip)"
+msgstr "zip-arĥivoj (.zip)"
+
+msgid "xz archives (.tar.xz)"
+msgstr "xz-arĥivoj (.tar.xz)"
+
+msgid "zstd archives (.tar.zst)"
+msgstr ""
+
+msgid "How to sort files"
+msgstr "Kiel ordigi dosierojn"
+
+msgid "What criteria must be used to arrange files. Possible values: name, size, type, time, path."
+msgstr "Kiun kriterion uzi por aranĝi dosierojn. Eblaj valoroj: 'name' (nomo), 'size' (grando), 'type' (speco), 'time' (tempo), 'path' (vojo)."
+
+msgid "Sort type"
+msgstr "Ordig-tipo"
+
+msgid "Whether to sort in ascending or descending direction. Possible values: ascending, descending."
+msgstr "Ĉu ordigi kreske aŭ malkreske. Eblaj valoroj: 'ascending' (kreske), 'descending' (malkreske)."
+
+msgid "List Mode"
+msgstr "Lista reĝimo"
+
+msgid "Use “all-files” to view all the files in the archive in a single list, use “as-folder” to navigate the archive as a folder."
+msgstr "Uzi “all-files” por vidi ĉiujn dosierojn en la arĥivo kiel unuobla listo. Uzi “as-folder” por navigi en la arĥivo kiel dosierujoj."
+
+msgid "Display type"
+msgstr "Montri specon"
+
+msgid "Display the type column in the main window."
+msgstr "Montri la speco-kolumnon en la ĉefa fenstro."
+
+msgid "Display size"
+msgstr "Montri grandon"
+
+msgid "Display the size column in the main window."
+msgstr "Montri la grando-kolumnon en la ĉefa fenstro."
+
+msgid "Display time"
+msgstr "Montri horon"
+
+msgid "Display the time column in the main window."
+msgstr "Montri la horo-kolumnon en la ĉefa fenstro."
+
+msgid "Display path"
+msgstr "Montri vojon"
+
+msgid "Display the path column in the main window."
+msgstr "Montri la vojo-kolumnon en la ĉefa fenstro."
+
+msgid "Name column width"
+msgstr "Noma kolumna larĝo"
+
+msgid "The default width of the name column in the file list."
+msgstr "La defaŭlta larĝo de la noma kolumno en la dosiera listo."
+
+msgid "View the sidebar"
+msgstr "Montri la statobreton"
+
+msgid "Whether to display the sidebar."
+msgstr "Ĉu montri la flankan breton."
+
+msgid "Compression level"
+msgstr "Nivelo de densigo"
+
+msgid "Compression level used when adding files to an archive. Possible values: very-fast, fast, normal, maximum."
+msgstr "Nivelo de densigo uzita kiam aldoni dosierojn al arĥivo. Eblaj valoroj: 'very-fast' (rapidege), 'fast' (rapide), 'normal' (norme), 'maximum' (maksimume)."
+
+msgid "Do not overwrite newer files"
+msgstr "Ne anstataŭigi pli novajn dosierojn"
+
+msgid "Recreate the folders stored in the archive"
+msgstr "Rekrei la dosierujojn konservite en la arĥivo"
