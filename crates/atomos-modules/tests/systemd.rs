@@ -1563,9 +1563,9 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
             file
         })
         .collect();
-    let out = std::process::Command::new("systemd-analyze")
-        .args(["verify", "--man=no"])
-        .args(&files)
+    let argv = atomos_testkit::systemd::verify(&files);
+    let out = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
         .output()
         .expect("systemd-analyze runs");
     let said = format!(
@@ -2668,9 +2668,9 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
                 .expect("the unit"),
         )
         .expect("written");
-        let verified = std::process::Command::new("systemd-analyze")
-            .args(["verify", "--man=no"])
-            .arg(&file)
+        let argv = atomos_testkit::systemd::verify(&[&file]);
+        let verified = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
             .output()
             .expect("systemd-analyze runs");
         assert!(
@@ -2695,9 +2695,9 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
             .expect("the unit"),
     )
     .expect("written");
-    let verified = std::process::Command::new("systemd-analyze")
-        .args(["verify", "--man=no"])
-        .arg(&file)
+    let argv = atomos_testkit::systemd::verify(&[&file]);
+    let verified = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
         .output()
         .expect("systemd-analyze runs");
     assert!(
@@ -2932,10 +2932,12 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
             .expect("written");
         std::fs::write(directory.join(name), unit).expect("the unit is written");
     }
-    let out = std::process::Command::new("systemd-analyze")
-        .args(["verify", "--man=no"])
-        .arg(directory.join("thing.timer"))
-        .arg(directory.join("thing.service"))
+    let argv = atomos_testkit::systemd::verify(&[
+        directory.join("thing.timer"),
+        directory.join("thing.service"),
+    ]);
+    let out = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
         .output()
         .expect("systemd-analyze runs");
     let said = format!(

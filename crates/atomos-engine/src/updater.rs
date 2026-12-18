@@ -672,9 +672,9 @@ mod tests {
             })
             .collect();
         let verified = |units: &[std::path::PathBuf]| {
-            let out = std::process::Command::new("systemd-analyze")
-                .args(["verify", "--man=no"])
-                .args(units)
+            let argv = atomos_testkit::systemd::verify(units);
+            let out = std::process::Command::new(&argv[0])
+                .args(&argv[1..])
                 .output()
                 .expect("systemd-analyze runs");
             format!(

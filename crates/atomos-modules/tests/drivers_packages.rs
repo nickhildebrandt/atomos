@@ -24,7 +24,7 @@ fn every_package_a_category_names_is_a_package_debian_has() {
     use atomos_config::schema::hardware::Hardware;
 
     let suite = atomos_config::debian::RELEASE;
-    let index = Index::fetched(suite);
+    let index = Index::fetched(ARCHIVE, suite);
 
     let every = [
         Hardware::AmdGraphics,
@@ -82,6 +82,21 @@ fn every_package_a_category_names_is_a_package_debian_has() {
     );
 }
 
+/// An index apt could not fetch whole fails as one it could not fetch, with
+/// apt's own reason -- never as names missing from it, which is what an
+/// index apt ignored part of reads as: a mirror that refuses every
+/// connection is the index cut short with no network asked at all.
+#[test]
+#[ignore = "an oracle: needs apt, and the mechanism stage runs it"]
+#[should_panic(expected = "apt could not fetch trixie's index: ")]
+fn an_index_apt_could_not_fetch_whole_fails_as_unfetched() {
+    // Port 9, discard, which nothing on a test machine listens on.
+    let _ = Index::fetched("http://127.0.0.1:9/debian", atomos_config::debian::RELEASE);
+}
+
+/// Where the index is fetched from: Debian's own redirector.
+const ARCHIVE: &str = "http://deb.debian.org/debian";
+
 /// Debian's package index of one release, fetched by apt into a directory of
 /// the test's own and asked there: apt's answer, with none of the build
 /// machine's state in it.
@@ -91,8 +106,9 @@ struct Index {
 
 impl Index {
     /// The index of `suite` -- every component the driver categories draw
-    /// on -- fetched from Debian's archive and verified against its keyring.
-    fn fetched(suite: &str) -> Self {
+    /// on -- fetched from `archive`, a mirror of Debian's, and verified
+    /// against Debian's keyring.
+    fn fetched(archive: &str, suite: &str) -> Self {
         let root = tempfile::Builder::new()
             .prefix("atomos-drivers-index-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -105,17 +121,23 @@ impl Index {
         std::fs::write(
             root.path().join("sources.list"),
             format!(
-                "deb [signed-by={}] http://deb.debian.org/debian {suite} main contrib non-free \
-                 non-free-firmware\n",
+                "deb [signed-by={}] {archive} {suite} main contrib non-free non-free-firmware\n",
                 keyring.display()
             ),
         )
         .expect("the source");
         let index = Self { root };
-        let fetched = index.run("apt-get", &["update"]);
+        // apt ends 0 where an index file could not be fetched, or was
+        // fetched and refused -- a hash that does not match the release's
+        // while a mirror syncs -- and goes on without it: the names it holds
+        // would then read as no packages. `--error-on=any` (apt 2.1.16, and
+        // trixie's 3.0) makes every such warning an error, so an index cut
+        // short fails here, with apt's reason, and never as names missing.
+        let fetched = index.run("apt-get", &["update", "--error-on=any"]);
         assert!(
             fetched.status.success(),
-            "apt could not fetch {suite}'s index: {}",
+            "apt could not fetch {suite}'s index: {}{}",
+            String::from_utf8_lossy(&fetched.stdout),
             String::from_utf8_lossy(&fetched.stderr)
         );
         index
@@ -141,6 +163,8 @@ impl Index {
             "Acquire::Languages=none".to_owned(),
         ];
         let mut command = std::process::Command::new(program);
+        // apt's reason in the words a log reader searches for.
+        command.env("LC_ALL", "C");
         for option in &options {
             command.args(["-o", option]);
         }
