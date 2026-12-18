@@ -274,14 +274,18 @@ impl Resealer {
             .collect();
         let mut macs = Vec::new();
         while at <= tail && at != 0 {
-            let size = index(number(at + 8, 8)?)?;
+            let size = index(number(at.checked_add(8)?, 8)?)?;
             if size < 16 {
                 return None;
             }
             let object = bytes.get(at..at.checked_add(size)?)?;
+            // A data or field object shorter than the 24 bytes its seal
+            // covers before its payload is no object to seal: none, as for
+            // any other that does not walk (the router VM's fuzzer,
+            // 2026-12-16: twelve such files, every one a panic here).
             let covered = match object[0] {
-                1 => [&object[..24], object.get(payload..)?].concat(),
-                2 => [&object[..24], object.get(40..)?].concat(),
+                1 => [object.get(..24)?, object.get(payload..)?].concat(),
+                2 => [object.get(..24)?, object.get(40..)?].concat(),
                 3 => object.to_vec(),
                 7 => object.get(..32)?.to_vec(),
                 _ => object.get(..16)?.to_vec(),
@@ -543,6 +547,22 @@ mod tests {
         .expect("an offset");
         short[header + 8..header + 16].fill(0);
         assert!(resealer.resealed(&short).is_none());
+        // A data object, and a field object, shorter than the part of it a
+        // seal covers before its payload: no object, never a panic.
+        for kind in [1u8, 2] {
+            let mut bytes = vec![0u8; 288];
+            bytes[88..96].copy_from_slice(&272u64.to_le_bytes());
+            bytes[136..144].copy_from_slice(&272u64.to_le_bytes());
+            bytes[272] = kind;
+            bytes[280..288].copy_from_slice(&16u64.to_le_bytes());
+            assert!(resealer.resealed(&bytes).is_none(), "object type {kind}");
+        }
+        // A first object claimed at the end of the address space: no
+        // object, never an overflow.
+        let mut far = vec![0u8; 144];
+        far[88..96].copy_from_slice(&u64::MAX.to_le_bytes());
+        far[136..144].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert!(resealer.resealed(&far).is_none());
         // And no more tags than a bound: a file may claim any number.
         let tags = |count: usize| {
             let mut bytes = vec![0u8; 272 + count * 64];

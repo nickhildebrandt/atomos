@@ -7,15 +7,12 @@ use std::path::Path;
 
 use super::atomos_test::{atomos_test_told, release_tier};
 use super::booted::tail;
-use super::vaulted::{PASSPHRASE, admitted, atomos_typed};
+use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE};
+use crate::common::variants::{assembled, prepared};
 
 /// How many variants the release tier boots at once, each a machine and its
 /// prober, beside the acceptance tests the stage runs at once.
 pub(crate) const VARIANTS_AT_ONCE: usize = 2;
-
-/// What a variant's vault holds for each secret it references: base64, as
-/// a TSIG key is written, and long enough for a WLAN's passphrase.
-const A_SECRET: &str = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 
 /// Why `atomos test` cannot boot a configuration, where it cannot: a vault
 /// a TPM opens is not opened at boot until the installer that seals it is
@@ -38,26 +35,6 @@ fn unbootable(config: &atomos_config::schema::Config) -> Option<&'static str> {
     )
 }
 
-/// `variant`'s one machine, assembled with its project as a build
-/// assembles it.
-fn assembled_variant(variant: &atomos_testkit::variants::Variant) -> atomos_config::schema::Config {
-    use atomos_config::project;
-    let read = project::read(project::FILE, &variant.project)
-        .unwrap_or_else(|error| panic!("{}: {}", variant.levels, atomos_journal::said(&error)));
-    let file = variant.file();
-    let machine = project::machine(&file, &variant.machine)
-        .unwrap_or_else(|error| panic!("{}: {}", variant.levels, atomos_journal::said(&error)));
-    project::assemble_every(
-        &read,
-        project::FILE,
-        vec![(&read.machines[0], file, machine)],
-    )
-    .unwrap_or_else(|error| panic!("{}: {}", variant.levels, atomos_journal::said(&error)))
-    .pop()
-    .map(|(_, _, config)| config)
-    .expect("the project's one machine")
-}
-
 /// The variants this run boots (round 14, A1), of those `atomos test` can:
 /// every one in the release tier (Q-189); otherwise the one `ATOMOS_VARIANT`
 /// names, to boot again one that failed, or one a day -- the day since the
@@ -70,7 +47,9 @@ pub(crate) fn to_boot(
     let bootable: Vec<_> = variants
         .into_iter()
         .filter(|(variant, name)| {
-            let Some(why) = unbootable(&assembled_variant(variant)) else {
+            // A variant whose files do not read is booted, and its refusal
+            // said there with the others' results.
+            let Some(why) = assembled(variant).ok().as_ref().and_then(unbootable) else {
                 return true;
             };
             // The line the effect stage reports as a skip -- written past the
@@ -111,29 +90,12 @@ pub(crate) fn booted(
     name: &str,
 ) -> Result<(), String> {
     let directory = at.join(name);
-    let configuration = variant.write(&directory);
-    let config = assembled_variant(variant);
-    if config.vault.is_some() {
-        let named = configuration.as_os_str();
-        admitted(named);
-        let entries: std::collections::BTreeSet<String> = config
-            .references()
-            .iter()
-            .map(|reference| reference.entry.to_string())
-            .collect();
-        // The internal CA's root and each `WireGuard` key are the build's to
-        // make; the rest an operator puts in.
-        for entry in entries
-            .iter()
-            .filter(|entry| *entry != atomos_config::schema::vault::CA_ROOT)
-            .filter(|entry| !entry.starts_with("wireguard_"))
-        {
-            atomos_typed(
-                &["vault".as_ref(), "set".as_ref(), named, entry.as_ref()],
-                &[PASSPHRASE, A_SECRET],
-            );
-        }
-    }
+    let configuration = prepared(
+        &directory,
+        variant,
+        Path::new(ADMINISTRATOR_KEY),
+        PASSPHRASE,
+    )?;
     let (said, passed) = atomos_test_told(
         &configuration,
         at,

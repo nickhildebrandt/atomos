@@ -296,11 +296,14 @@ impl Draft {
                 );
             }
         }
-        // Every choice written where it applies (decision 0100): sleep on a
-        // machine that provides nothing, the file cache's share beside a
-        // pool, the threat feeds where a machine would take them -- each as
-        // atomos recommends it -- and a radio's country, a fact, where the
-        // site's clock does not settle it.
+        // The choices that are this generator's own (decision 0100): sleep
+        // on a machine that provides nothing, the file cache's share beside
+        // a pool, the threat feeds where a machine would take them -- each
+        // as atomos recommends it -- and a radio's country, a fact, where
+        // the site's clock does not settle it. Every other choice a variant
+        // leaves out is written by whoever reads it, as atomos recommends
+        // (`atomos_config::recommended`): the modules' tests in memory, the
+        // CLI's into its files once its administrator is admitted.
         if !serving && !has(&self.top, "services:") {
             self.top.push(format!("sleep: {}\n", self.sleep));
         }

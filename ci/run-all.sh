@@ -6218,6 +6218,12 @@ oracle_groups() {
         # configuration decides (Q-118, M3.24).
         "atomos-image:/usr/sbin/mkfs.btrfs btrfs unshare:mkfs_btrfs_makes_the_filesystem_the_writer_makes"
         "atomos-image:partx:partx_reads_back_the_partitions"
+        # The slots added to a table another system's sfdisk wrote, and
+        # sfdisk's own reading of every partition afterwards (decision 0061):
+        # a group of its own, so that a machine without sfdisk skips it by
+        # name rather than failing in the crate's general group (stage 3,
+        # 2026-12-17, on a host without util-linux's fdisk package).
+        "atomos-image:/usr/sbin/sfdisk:a_table_sfdisk_wrote"
         # A slot's hash tree and parity, held to veritysetup's (decision
         # 0061): written, opened over a flipped bit, and repaired.
         "atomos-image:/usr/sbin/veritysetup:veritysetup_"
@@ -7312,10 +7318,14 @@ stage_effect() {
     # tests passed" on the strength of unit tests that the `unit` stage has
     # already run -- a green line for work that did not happen, which is the
     # one thing §10 is about.
+    # A target is a file directly in a crate's tests/: by git's glob magic,
+    # whose `*` stays within one directory. A plain pathspec's `*` crosses
+    # them, and took the modules qemu.rs keeps in tests/qemu/ for targets of
+    # a crate named "tests", which never built (from 758cedc9 on).
     local targets=() target
     while IFS= read -r target; do
         targets+=("$target")
-    done < <(tracked_files 'crates/*/tests/qemu*.rs' | sort)
+    done < <(tracked_files ':(glob)crates/*/tests/qemu*.rs' | sort)
 
     if [ ${#targets[@]} -eq 0 ]; then
         skip "L3-L4 tests: none are written yet"

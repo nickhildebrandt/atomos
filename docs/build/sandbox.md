@@ -173,7 +173,15 @@ is a directory, so that it can read the upper layer and fold it in once the
 programs are gone. Their PID namespace is made by a process in between,
 because a process that has made one for its children can start no thread, and
 the first process reads and folds on every core. The inside is **this binary under another name**,
-because only our own code may run between `unshare` and the programs. The commands
+because only our own code may run between `unshare` and the programs. Each
+part starts the next from `/proc/self/exe`, the file the kernel started the
+build from, never from its path: an upgrade of atomos replaces that file
+while a build may run, and the path then names another version, or, as
+the process's own link reads it, `<path> (deleted)`, which nothing can
+start (proc(5)). Every part of a run is the program that began it. Each
+part carries the program's own name as the first word of its command line,
+and calls itself `atomos-sandbox`, the name a list of processes, the
+journal and the audit log show, rather than the link's `exe`. The commands
 reach each part of it on its standard input, never on its command line, which
 every account of the machine reads in `/proc` and a command may carry a
 secret in: the parts' command lines hold the sentinel, the directory and the
