@@ -2753,7 +2753,7 @@ echo '{said}'
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, grep, find, sort, tr and unshare, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs bash, grep, find, sort, tr, unshare and mount, and the mechanism stage runs it"]
     fn the_receiver_s_sandbox_claims_hold_in_such_a_sandbox_and_bite_outside_it() {
         // A process of an account's with no capability: powerless.
         assert_eq!(asked_here(super::POWERLESS, &[]), (true, String::new()));
@@ -2777,15 +2777,53 @@ echo '{said}'
             !held && said.starts_with("the receiver opened a socket to 127.0.0.1: "),
             "{said}"
         );
-        // This machine's /run holds other sockets than the receiver's.
-        let (held, said) = asked_here(
-            &super::sees_its_sockets(&["/run/atomos-update/report".to_owned()]),
-            &[],
+        // Of a /run of the test's own: its socket alone holds; one more
+        // beside it is said by its path.
+        assert_eq!(sockets_asked(&[]), (true, String::new()));
+        assert_eq!(
+            sockets_asked(&["another.sock"]),
+            (
+                false,
+                "the receiver sees the sockets /run/another.sock /run/atomos-update/report \n"
+                    .to_owned()
+            )
         );
-        assert!(
-            !held && said.starts_with("the receiver sees the sockets /run/"),
-            "{said}"
+    }
+
+    /// What `updates:receiver_sees_its_sockets` says of a `/run` of the
+    /// test's own holding the receiver's socket and a socket named each of
+    /// `others`: whether it held, and what it said. That `/run` is a
+    /// directory of the test's bound over the machine's in a user and mount
+    /// namespace of its own, so the claim's `find` walks nothing of the
+    /// machine's -- a FUSE mount of a person's session under `/run/user`
+    /// held a walk of the machine's `/run` for hours (2026-12-18).
+    fn sockets_asked(others: &[&str]) -> (bool, String) {
+        // Under the system's temporary directory, which namespaces see
+        // whole, and each socket bound through its descriptor: a socket's
+        // address holds 107 bytes.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::create_dir(directory.path().join("atomos-update")).expect("made");
+        let run = std::fs::File::open(directory.path()).expect("the directory");
+        let at = |name: &str| {
+            format!(
+                "/proc/self/fd/{}/{name}",
+                std::os::fd::AsRawFd::as_raw_fd(&run)
+            )
+        };
+        let _sockets: Vec<std::os::unix::net::UnixListener> = others
+            .iter()
+            .chain(&["atomos-update/report"])
+            .map(|name| std::os::unix::net::UnixListener::bind(at(name)).expect("a socket"))
+            .collect();
+        let script = format!(
+            "mount --bind '{}' /run || exit 2; {}",
+            directory.path().display(),
+            super::sees_its_sockets(&["/run/atomos-update/report".to_owned()])
         );
+        asked_here(
+            &script,
+            &["unshare", "--user", "--map-root-user", "--mount"],
+        )
     }
 
     #[test]

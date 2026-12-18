@@ -329,10 +329,9 @@ fn systemd_verifies_the_unit_a_service_is_written_as() {
         (UNPRIVILEGED, "echo", ("/usr/bin/socat", "/usr/bin/env")),
     ] {
         let (_directory, file) = unit_file(&common::built_case(source), name, Some(program));
-        let out = std::process::Command::new("systemd-analyze")
-            .args(["verify", "--man=no"])
-            .arg(&file)
-            .env("LANG", "C")
+        let argv = atomos_testkit::systemd::verify(&[&file]);
+        let out = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
             .output()
             .expect("systemd-analyze runs");
         let said = format!(

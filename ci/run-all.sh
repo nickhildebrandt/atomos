@@ -3963,6 +3963,15 @@ check_shared_helpers() {
     #   literal or a `json!` anywhere else, is a record written by hand --
     #   which stage 3 at 0dd5b3f5 found saying nothing of what its image
     #   needs.
+    # - systemd's verifier is asked through atomos-testkit's `systemd::verify`
+    #   (§5d rule 30): it looks units up where an image has them, never in
+    #   the machine's own configuration, whose foreign units -- Defender's
+    #   socket on the build VMs -- failed three oracle tests (2026-12-18).
+    #   Anywhere else, the program named by a literal -- its name or a path
+    #   ending in it -- with a literal "verify" in the same statement, or a
+    #   literal that says both, is a verifier that reads the machine's units
+    #   again. A name held in a constant first is beyond it; review holds
+    #   that.
     have_python "the shared helpers" || return
     local sources=() found
     mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
@@ -3983,6 +3992,9 @@ top_level = re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?(fn|const)\s+([A-Za-z0-9_]+)"
 record_keys = "outputs|hardware_warnings|initramfs|steps|tooling"
 record_key = re.compile(r"\\?\"(" + record_keys + r")\\?\"\s*:")
 record_writer = "crates/atomos-engine/src/manifest.rs"
+unit_verifier = "crates/atomos-testkit/src/systemd.rs"
+analyzer = re.compile(r"(?:\S*/)?systemd-analyze")
+analyzed_script = re.compile(r"(?:^|[\s;&|(\x27\"/])systemd-analyze\s+(?:-\S+\s+)*verify\s")
 
 def record_written(text):
     # Each key of a build record written as a JSON key: inside a string
@@ -4047,6 +4059,20 @@ for path in paths:
     if where != record_writer:
         for at, key in record_written(text):
             print(f"RECORD\t{where}\t{line_of(text, at)}\t{key}")
+    if where != unit_verifier:
+        for at, content in literals:
+            # The program by its name or its path, and "verify" a literal
+            # of the same statement; or a script that runs it so -- the
+            # verb and an argument after it, where a message that names the
+            # verifier ends the verb with a colon.
+            if analyzer.fullmatch(content):
+                end = code.find(";", at)
+                said = any(other == "verify" and at < later < (len(code) if end < 0 else end)
+                           for later, other in literals)
+            else:
+                said = analyzed_script.search(content) is not None
+            if said:
+                print(f"VERIFY\t{where}\t{line_of(text, at)}\tsystemd-analyze verify")
     if re.fullmatch(r"crates/[^/]+/build\.rs", where):
         for m in top_level.finditer(code):
             if m.group(2) != "main":
@@ -4094,13 +4120,17 @@ print(len(paths))
                 refused=$((refused + 1))
                 fail "$what both define $path (§5d rule 8)"
                 action "write it once, in atomos-epoch, the build scripts' build-dependency crate" ;;
+            VERIFY)
+                refused=$((refused + 1))
+                fail "$path:$line starts $what itself, which reads the machine's own units (§5d rule 30)"
+                action "start the command line atomos_testkit::systemd::verify makes: the units looked up where an image has them" ;;
             RECORD)
                 refused=$((refused + 1))
                 fail "$path:$line writes a build's record by hand, its key \"$what\" (§5d rule 32)"
                 action "begin it with atomos_engine::manifest::Manifest::of and write it with .json(); change what it made where a test needs what no build writes" ;;
         esac
     done <<<"$found"
-    note "$count source(s): bytes to hex, the mount table, journal priorities, the build scripts' code and a build's record each in one place, $refused found elsewhere"
+    note "$count source(s): bytes to hex, the mount table, journal priorities, the build scripts' code, a build's record and systemd's verifier each in one place, $refused found elsewhere"
 }
 
 check_attributes() {
@@ -4348,7 +4378,7 @@ check_readme() {
     done <<<"$found"
     note "the README: $counted"
     cargo_test_step --nothing-fails "the README's commands, held to the grammar" "no command was held" \
-        cargo test --quiet -p atomos-cli --test readme
+        cargo test -p atomos-cli --test readme
 }
 
 # docs/test-kinds.md (M0.17): each crate's row says, kind by kind, yes or no
@@ -5377,7 +5407,7 @@ check_manual() {
         fail "the manual's generated pages: not where cargo xtask manual check writes them (§8a)"
     fi
     cargo_test_step --nothing-fails "the manual's examples" "no example was run or read" \
-        cargo test --quiet -p atomos-cli --test manual
+        cargo test -p atomos-cli --test manual
 }
 
 # §8: an example that goes stale fails the build.
@@ -5396,7 +5426,7 @@ check_manual() {
 # and cannot be -- a file it names is nowhere -- fails.
 check_documented_transcripts() {
     cargo_test_step --nothing-fails "the documentation's transcripts" "no transcript was run" \
-        cargo test --quiet -p atomos-cli --test documented
+        cargo test -p atomos-cli --test documented
 }
 
 # Decision 0068: every atomos program says the exact version and commit it
@@ -5805,12 +5835,12 @@ cargo_test_step() {
     fi
     local log status total
     log="$(mktemp)"
-    "$@" >"$log" 2>&1; status=$?
+    bounded_test_run "$what" "$log" "$@"; status=$?
     total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
     if [ "$status" -ne 0 ]; then
         cat "$log" >&2
+        fail "$(past_deadline "$log" || printf '%s failed' "$what")"
         rm -f "$log"
-        fail "$what failed"
         return 1
     fi
     local reason
@@ -5826,8 +5856,102 @@ cargo_test_step() {
         skip "$what: $nothing"
         return 0
     fi
-    note "$what passed ($total tests)"
+    note "$what passed ($total tests, $BOUNDED_TOOK s of its $BOUNDED_DEADLINE s)"
     return 0
+}
+
+# Every step that runs cargo's tests is built first, bounded by nothing but
+# the run, and its tests are then run to a deadline of their own: the effect
+# stage's rule (deadlines_of) -- three times the most they took in their
+# last five runs in the tier on this machine (Q-269), STEP_FLOOR at the
+# least, STEP_UNMEASURED where they were never measured here. A test that
+# hangs fails its step past that, named, rather than holding the tier for
+# hours: an oracle that walked the machine's /run into a FUSE mount of a
+# person's session held one for hours (2026-12-18). Each run's time, the
+# build left out, is kept in STEP_TIMES as keep_time keeps every time: `ok`,
+# `failed`, or `hung`. A run that passed and one that hung are measured --
+# the one that hung took its deadline at least -- so a step that grew on
+# purpose past its deadline fails once, named, and is given three times as
+# long the next time, where a hung test fails every run until it is mended;
+# a run that failed is measured by nothing. A hung run raises it no further
+# than STEP_UNMEASURED, so a test that hangs for good costs that at most.
+STEP_TIMES="$TIMES/steps.tsv"
+STEP_FLOOR=300
+STEP_UNMEASURED=1800
+BOUNDED_TOOK=""
+BOUNDED_DEADLINE=""
+
+# The cargo test command of the step `what`, the rest -- `env` and its
+# variables before it, where it has them -- built, then run to the step's
+# deadline, all it says in `log`. Its status is the command's: the build's
+# where that failed, 124 or 137 where the tests ran past their deadline, in
+# which case the log's last line says so (past_deadline).
+bounded_test_run() {
+    local what="$1" log="$2"; shift 2
+    local built=() word
+    for word in "$@"; do
+        [ "$word" = -- ] && break
+        built+=("$word")
+    done
+    "${built[@]}" --no-run >"$log" 2>&1 || return
+    local began status result=failed
+    BOUNDED_DEADLINE="$(deadlines_of "$STEP_TIMES" "$STEP_FLOOR" "$STEP_UNMEASURED" "ok hung" "$what" \
+        | cut -f1)"
+    began="$(date +%s.%N)"
+    # timeout leads a process group of its own, which it ends whole at the
+    # deadline -- the tests a cargo started among it -- and which a signal
+    # to the run's group no longer reaches: an interrupt, or the bound of a
+    # timeout around the whole run, is passed on to it, and then raised
+    # again on this shell, which ends by it as it would have -- a subshell
+    # too, so that the shell waiting for it ends as well.
+    timeout -k 60 "$BOUNDED_DEADLINE" "$@" >>"$log" 2>&1 &
+    local running=$! signal
+    for signal in INT TERM HUP; do
+        # shellcheck disable=SC2064 # the group of this run, fixed as it starts
+        trap "kill -TERM -- -$running 2>/dev/null; trap - $signal; kill -$signal \$BASHPID" "$signal"
+    done
+    wait "$running"; status=$?
+    trap - INT TERM HUP
+    BOUNDED_TOOK="$(seconds_since "$began")"
+    case "$status" in
+        0) result=ok ;;
+        124 | 137)
+            result=hung
+            # On a line of its own: a test's line may still wait for its
+            # result.
+            printf '\nDEADLINE: %s ran past its deadline of %s s, %s\n' "$what" "$BOUNDED_DEADLINE" \
+                "$(still_running "$log")" >>"$log" ;;
+    esac
+    keep_time "$STEP_TIMES" "$BOUNDED_TOOK" "$result" "$what"
+    return "$status"
+}
+
+# What a run cut off at its deadline was still running, from what libtest
+# said in the log $1 -- in its full form, which the steps keep: where it
+# runs one test at a time, the test whose line has no result; where it runs
+# more, those it said had run for over a minute and never said the end of;
+# or else the test binary cargo started last.
+still_running() {
+    awk '
+        / has been running for over 60 seconds$/ {
+            name = $2; long[name] = 1; order[++n] = name; next
+        }
+        /^test .* \.\.\. / { delete long[$2] }
+        /^ *Running / { binary = $0; sub(/^ *Running /, "", binary) }
+        { last = $0 }
+        END {
+            for (i = 1; i <= n; i++) if (order[i] in long) { said = said sep order[i]; sep = ", " }
+            if (last ~ /^test .* \.\.\. ?$/) { split(last, word, " "); print "still running " word[2] }
+            else if (said != "") print "still running " said
+            else if (binary != "") print "still in " binary
+            else print "still building or starting"
+        }' "$1"
+}
+
+# The step's failure, where it ran past its deadline: the line
+# bounded_test_run left in the log $1. Fails where it did not.
+past_deadline() {
+    sed -n 's/^DEADLINE: //p' "$1" | grep .
 }
 
 # The tests that ask a reference implementation, of every crate or of the
@@ -5846,6 +5970,9 @@ oracle_groups() {
         # through it, between two namespaces of the test's own.
         "atomos-modules:/usr/sbin/nft /usr/sbin/ip unshare nsenter python3 ping:a_client_of_a_served_network_is_answered"
         "atomos-modules:apt-cache network:every_package_a_category_names"
+        # And an index apt could not fetch whole, failed as unfetched with
+        # apt's reason: a mirror that refuses, no network asked.
+        "atomos-modules:apt-get network:an_index_apt_could_not_fetch_whole"
         # By its full path: modprobe lives in /usr/sbin, which a user's PATH
         # need not carry, and the test calls it the same way.
         "atomos-modules:/usr/sbin/modprobe:modprobe_reads_the_blocklist"
@@ -6096,8 +6223,9 @@ oracle_groups() {
         "atomos-config:bash cat tr sed:the_sockets_the_receiver_hands_on_to_are_its_account_s_alone"
         # And what the receiver's sandbox is asked in it -- no capability, no
         # network, no socket but a Unix one, of /run its sockets alone --
-        # held in a namespace of the test's own and failed outside it.
-        "atomos-config:bash grep find sort tr unshare:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
+        # held in a namespace of the test's own and failed outside it; /run
+        # a directory of the test's own, bound over the machine's.
+        "atomos-config:bash grep find sort tr unshare mount:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
         "atomos-config:bash sh tr:the_hardware_claim_starts_the_unit_and_says_why_it_failed"
         "atomos-config:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
@@ -6429,7 +6557,10 @@ stage_affected() {
             break
         fi
     done
-    cargo_test_step "L1-L2 tests of ${#crates[@]} crate(s)" "none of them has a test yet" \
+    # Named for its crates, in order: its deadline is measured on the runs
+    # of the same tests, never of another set as many.
+    cargo_test_step "L1-L2 tests of $(printf '%s\n' "${crates[@]}" | sort | paste -sd' ')" \
+        "none of them has a test yet" \
         cargo test --workspace "${excluded[@]}" "${targets[@]}"
     oracle_tests "${crates[@]}"
 }
@@ -6521,7 +6652,8 @@ registry_tests() {
 network_test_suite() {
     local crate="$1" target="$2"
     local log; log="$(mktemp)"
-    if cargo test -p "$crate" --features network --test "$target" >"$log" 2>&1; then
+    if bounded_test_run "$crate/$target over the network" "$log" \
+        cargo test -p "$crate" --features network --test "$target"; then
         local total reason
         total="$(awk '/^test result:/ { for (i = 1; i <= NF; i++) if ($i == "passed;") sum += $(i - 1) } END { print sum + 0 }' "$log")"
         # A suite that could not run here says why on a `skipped:` line, and
@@ -6539,14 +6671,15 @@ network_test_suite() {
         return
     fi
 
-    if grep -qiE 'answered 429|toomanyrequests|rate.?limit' "$log"; then
+    if ! past_deadline "$log" >/dev/null \
+        && grep -qiE 'answered 429|toomanyrequests|rate.?limit' "$log"; then
         skip "$crate/$target: the registry is rate-limiting anonymous callers right now"
         rm -f "$log"
         return
     fi
     cat "$log" >&2
+    fail "$(past_deadline "$log" || printf '%s/%s over the network failed' "$crate" "$target")"
     rm -f "$log"
-    fail "$crate/$target over the network failed"
 }
 
 # The core, which §7 holds to 100 % coverage and to every mutant caught: planner, cache-key derivation, composer expansion,
@@ -6712,7 +6845,11 @@ coverage_run_failed() {
     # the fact or not at all.
     local kept="$REPO_ROOT/target/coverage-failed-$(date +%Y%m%dT%H%M%S).log"
     cp "$output" "$kept" 2>/dev/null || kept="(not kept: $output)"
-    if grep -qE '^test result: FAILED|^error: test failed|^FAILED: ' "$output"; then
+    local late
+    if late="$(past_deadline "$output")"; then
+        fail "$late, while coverage was measured (§7)"
+        action "the whole run in $(rel "$kept"): run the test named alone; one that hangs only under instrumentation is timing on something"
+    elif grep -qE '^test result: FAILED|^error: test failed|^FAILED: ' "$output"; then
         # A test with the standard harness says its name on its stdout
         # header; one of a harness = false target says `FAILED: <check>`.
         grep -E -- '---- .* stdout ----|^error: test failed|^FAILED: ' "$output" >&2
@@ -6746,9 +6883,10 @@ print("\n".join(sorted(programs)))
 PYEOF
 }
 
-# One measurement's build and run: the workspace at $1 built for coverage in
-# the build directory $2, every program the build linked named in the run's
-# own directory $3, and the fixed tests run with the rest of the arguments.
+# One measurement's build and run: the workspace at $2 built for coverage in
+# the build directory $3, every program the build linked named in the run's
+# own directory $4, and the fixed tests run with the rest of the arguments,
+# to the deadline of the step $1 names (bounded_test_run).
 #
 # The run's directory is made anew, and the report reads it alone
 # (coverage_report): a link to each program cargo's messages name, under
@@ -6765,8 +6903,8 @@ PYEOF
 # The environment is cargo-llvm-cov's own for running the build outside
 # it (`show-env`), so cargo itself is run and says what it linked.
 coverage_measure() {
-    local workspace="$1" build="$2" run="$3"
-    shift 3
+    local step="$1" workspace="$2" build="$3" run="$4"
+    shift 4
     rm -rf -- "$run"
     mkdir -p -- "$run/debug" || return
     (
@@ -6783,7 +6921,10 @@ coverage_measure() {
             count=$((count + 1))
             mkdir -- "$run/debug/$count" && ln -s -- "$program" "$run/debug/$count/" || exit
         done <"$run/programs"
-        cargo test --workspace --tests -- "$@"
+        bounded_test_run "$step" "$run/tests.log" cargo test --workspace --tests -- "$@"
+        status=$?
+        cat -- "$run/tests.log"
+        exit "$status"
     )
 }
 
@@ -6839,7 +6980,7 @@ publish = false
 [workspace]
 EOF
     coverage_breaker_source retired >"$fixture/src/lib.rs"
-    if ! coverage_measure "$fixture" "$build" "$run" >"$said" 2>&1; then
+    if ! coverage_measure "the coverage breaker's tests" "$fixture" "$build" "$run" >"$said" 2>&1; then
         coverage_run_failed "$said" "the coverage breaker's crate could not be measured"
         return 1
     fi
@@ -6852,7 +6993,7 @@ EOF
         return 1
     fi
     coverage_breaker_source >"$fixture/src/lib.rs"
-    if ! coverage_measure "$fixture" "$build" "$run" >"$said" 2>&1 \
+    if ! coverage_measure "the coverage breaker's tests" "$fixture" "$build" "$run" >"$said" 2>&1 \
         || ! coverage_report "$fixture" "$run" "$lcov" "$build" >>"$said" 2>&1; then
         coverage_run_failed "$said" "the coverage breaker's crate could not be measured"
         return 1
@@ -6944,7 +7085,7 @@ stage_coverage() {
     lcov="$(mktemp)"
     local build="$REPO_ROOT/target/llvm-cov-target"
     local run="$build/measured"
-    if ! coverage_measure "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >"$measured" 2>&1 \
+    if ! coverage_measure "coverage's tests" "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >"$measured" 2>&1 \
         || ! coverage_report "$REPO_ROOT" "$run" "$lcov" "$build" >>"$measured" 2>&1; then
         coverage_run_failed "$measured" "coverage run failed"
         rm -f "$measured" "$lcov"
@@ -7327,29 +7468,36 @@ sample_beside() {
     done
 }
 
-# How long one acceptance test may run: three times the most it took in its
-# last five passing runs in the tier, a quarter of an hour at the least.
-# Where it never passed there: an hour, past which it is taken for hung (no
-# limit holds the tier as a whole, F14); in the release tier a night's eight
-# -- the pairwise variants, every one booted, take hours.
+# How long each of the rest may run, by the times kept in `file`: three
+# times the most it took in its last five runs in the tier that came out
+# one of `counted` (a list, a space between), `floor` at the least, and
+# `unmeasured` where none did, past which it is taken for hung -- the
+# deadline and its name, a line each. A run counted that `hung` raises it
+# no further than `unmeasured`, or three times the most a run that did not
+# hang took: a test that hangs for good is then given half an hour at
+# most, never three times as long each run.
 deadlines_of() {
-    local file="$1" unmeasured=3600
-    shift
-    [ "$TIER" = release ] && unmeasured=28800
+    local file="$1" floor="$2" unmeasured="$3" counted="$4"
+    shift 4
     [ -f "$file" ] || file=/dev/null
-    printf '%s\n' "$@" | awk -F '\t' -v tier="$TIER" -v unmeasured="$unmeasured" '
+    printf '%s\n' "$@" | awk -F '\t' -v tier="$TIER" -v floor="$floor" -v unmeasured="$unmeasured" \
+        -v counted=" $counted " '
         FILENAME == ARGV[1] {
-            if ($2 == tier && ($5 == "ok" || $5 == "high" || $5 == "moved")) {
-                n[$6]++; took[$6, n[$6]] = $4
+            if ($2 == tier && index(counted, " " $5 " ")) {
+                n[$6]++; took[$6, n[$6]] = $4; hung[$6, n[$6]] = ($5 == "hung")
             }
             next
         }
         {
-            most = 0
-            for (i = (n[$0] > 5 ? n[$0] - 4 : 1); i <= n[$0]; i++)
+            most = 0; ended = 0
+            for (i = (n[$0] > 5 ? n[$0] - 4 : 1); i <= n[$0]; i++) {
                 if (took[$0, i] + 0 > most) most = took[$0, i] + 0
+                if (!hung[$0, i] && took[$0, i] + 0 > ended) ended = took[$0, i] + 0
+            }
             deadline = n[$0] ? int(3 * most) : unmeasured
-            print (deadline < 900 ? 900 : deadline) "\t" $0
+            ceiling = 3 * ended > unmeasured ? int(3 * ended) : unmeasured
+            if (deadline > ceiling) deadline = ceiling
+            print (deadline < floor ? floor : deadline) "\t" $0
         }' "$file" -
 }
 
@@ -7419,9 +7567,15 @@ run_acceptance() {
     while IFS=$'\t' read -r held name; do
         need[$name]="$held"
     done < <(needs_of "$memory" "${tests[@]}")
+    # An acceptance test's: a quarter of an hour at the least; where it
+    # never passed, an hour (no limit holds the tier as a whole, F14), in
+    # the release tier a night's eight -- the pairwise variants, every one
+    # booted, take hours.
+    local unmeasured=3600
+    [ "$TIER" = release ] && unmeasured=28800
     while IFS=$'\t' read -r held name; do
         deadline[$name]="$held"
-    done < <(deadlines_of "$history" "${tests[@]}")
+    done < <(deadlines_of "$history" 900 "$unmeasured" "ok high moved" "${tests[@]}")
     local pending=("${tests[@]}") used=0 going=0 index=0 i pick test ended
     MOST_AT_ONCE=0
     while [ ${#pending[@]} -gt 0 ] || [ "$going" -gt 0 ]; do

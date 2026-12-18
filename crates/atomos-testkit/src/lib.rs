@@ -14,6 +14,9 @@
 //! [`oracle`]. And the log of a test's process, [`heard`]. And what a
 //! page's [`transcript`] shows, held to what the program printed. And a
 //! sealed journal file changed where only its seal notices, [`sealed`].
+//! And `systemd-analyze verify` asked of atomos's own units, looked up where
+//! an image has them, never in the machine's own configuration:
+//! [`systemd`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -33,6 +36,7 @@ pub mod qemu;
 pub mod screen;
 pub mod sealed;
 pub mod served;
+pub mod systemd;
 pub mod timeout;
 pub mod transcript;
 pub mod variants;

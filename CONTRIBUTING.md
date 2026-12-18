@@ -1692,6 +1692,26 @@ unit the build wrote and installed as the seccomp filter systemd installs
 fails the first machine booted, as it failed Unbound's `getifaddrs` on every
 router at stage 3.
 
+**An oracle judges atomos's files, and nothing the machine running it
+configured for itself.** What it reads of that machine is decided by origin,
+never by a list of names. `systemd-analyze verify` is asked through
+`atomos_testkit::systemd::verify`. That looks units up in the directories
+of the units the test hands and in the vendor directory,
+`/usr/lib/systemd/system`. It never looks in the machine's `/etc/systemd`
+or `/run/systemd`, the local configuration where its administrator, or a
+foreign package's script, enables units. On the build VMs, Microsoft
+Defender enables a socket there, and three oracle tests failed on it
+(2026-12-18). The vendor directory is still the machine's: a foreign
+package that shipped a static link there would be read. The `contract`
+stage refuses a verifier started anywhere else, by the program's name or
+path and `verify` in one statement or one script
+(`check_shared_helpers`). A name held in a constant first is beyond the
+check; review holds it. An oracle that asks of a tree asks of one of
+the test's own and never walks the machine's: a directory of the test's own
+bound over `/run` in a mount namespace, not the machine's `/run`. A walk of
+the machine's `/run` crossed into a FUSE mount of a person's session there
+and hung for hours (2026-12-18).
+
 ### What the installer binds, it proves
 
 Everything the installer writes is a **binding to hardware**: this network to
@@ -2362,6 +2382,23 @@ to the command line's grammar, and that no acceptance test starts any other
 `atomos validate` as its tests build it -- admitted, but those
 `data/built-without-an-administrator.tsv` lists, and in each form a test
 changes it into (`tests/common/fixtures.rs`).
+
+**Every step that runs cargo's tests has a deadline of its own, by the
+effect stage's deadline rule.** That covers every oracle group, the L1--L2
+runs, the suites over the network, the documentation's tests and
+coverage's run. Each is built first, bounded only by the run. Its tests
+then run to three times the most they took in their last five runs on the
+machine, in the tier, and never less than five minutes. A step never
+measured there gets half an hour. A step past its deadline fails, naming
+the test still running, or else the test binary. It does not hold its tier
+for hours, as an oracle hung in a FUSE mount once did (2026-12-18). A run
+that hung counts as one that took its deadline, though it raises the next
+no further than half an hour, or three times the most a run that did not
+hang took. So a step that grew on purpose fails once and has longer the
+next time, while a hung test fails every run, half an hour at most, until
+it is mended. Each step's time, the build left
+out, is kept in `steps.tsv`, under the name of what it runs: an affected
+run under its crates, and coverage's breaker apart from coverage's run.
 
 ### Three stages
 
