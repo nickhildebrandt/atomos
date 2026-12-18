@@ -1,0 +1,37 @@
+# The settings the pairs that apply to a document give the Text Editor: GNOME Text Editor 51.0's
+# src/editorconfig/editor-page-editorconfig.c (PE below, editor_page_editorconfig_reload) and
+# src/editorconfig/editorconfig-glib.c (EG, editorconfig_glib_read), with libeditorconfig's defaults of the
+# indentation before them. A row marked "fixed" is where this port corrects upstream, and says what upstream did.
+# pairs: written in one section [*], divided by ' | '; expected: in the order spaces (insert_spaces_instead_of_tabs),
+# tab, indent, margin (right_margin_position), newline (implicit_trailing_newline), or - for none.
+# pairs	expected	origin
+indent_style = space	spaces=true	PE:86-90
+indent_style = Space	spaces=true	PE:86-90, the value lowered as libeditorconfig lowers it
+indent_style = tab	spaces=false indent=tab	PE:92-95 fixed: libeditorconfig's indent_size = tab was read by EG:103 as 0, an indentation of no width
+indent_style = unset	-	PE:89 fixed: every value but tab inserted spaces, unset among them
+indent_style = spaces	-	PE:89 fixed: a misspelt value inserted spaces; the specification asks a plugin to ignore it
+indent_size = 4	tab=4 indent=4	PE:92-95, PE:76-80 with libeditorconfig's tab_width = indent_size
+indent_size = tab | tab_width = 4	tab=4 indent=4	PE:92-95 libeditorconfig's indent_size = tab_width
+indent_size = tab	indent=tab	PE:92-95 fixed: EG:103 read tab as 0
+indent_size = 0	-	PE:94 fixed: an indentation of no width was taken
+indent_size = 33	-	PE:94 fixed: beyond GtkSourceView's 32 for both widths
+indent_size = 4.5	-	EG:103 fixed: strtoll read 4 of a value that is no whole number
+tab_width = 8	tab=8	PE:76-80
+tab_width = 32	tab=32	PE:76-80 the widest tab
+tab_width = 33	-	PE:78 fixed: beyond GtkSourceView's 32, which refused it
+tab_width = -1	-	PE:78 fixed: a guint of four billion
+tab_width = 99999999999	-	EG:103 fixed: strtoll's number cut to an int
+tab_width = 08	tab=8	EG:103 leading noughts are a whole number still
+max_line_length = 100	margin=100	PE:81-85
+max_line_length = 1000	margin=1000	PE:81-85 the farthest margin
+max_line_length = 1001	-	PE:83 fixed: beyond GtkSourceView's 1000
+max_line_length = off	-	PE:83 fixed: off was read as a margin at column 0
+max_line_length = OFF	-	PE:83 fixed: and in capitals too
+insert_final_newline = true	newline=true	PE:97-101, EG:109
+insert_final_newline = false	newline=false	PE:97-101, EG:109
+insert_final_newline = TRUE	newline=true	EG:109, the value lowered as libeditorconfig lowers it
+insert_final_newline = yes	-	EG:109 fixed: every value but true was false
+insert_final_newline = unset	-	EG:109 fixed: unset was false
+indent_style = tab | indent_size = 2 | tab_width = 8	spaces=false tab=8 indent=2	PE:76-95
+indent_style = space | indent_size = unset	spaces=true	the specification's unset takes indent_size back
+trim_trailing_whitespace = true | end_of_line = crlf | charset = latin1	-	PE:71-101 upstream takes none of them

@@ -833,6 +833,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-text-editor"
+version = "0.1.0"
+dependencies = [
+ "atomos-desktop-kit",
+ "atomos-desktop-testkit",
+ "atomos-gettext",
+ "atomos-journal",
+ "atomos-testkit",
+ "atomos-text-editor-model",
+ "atomos-version",
+ "gio",
+ "glib",
+ "gtk4",
+ "libadwaita",
+ "rustix",
+ "sourceview5",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-text-editor-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-tui"
 version = "0.1.0"
 dependencies = [

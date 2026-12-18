@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Text Editor 51.0's src/editor-theme-selector.ui. -->
+<interface domain="atomos-text-editor">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosTextEditorThemeSelector" parent="GtkBox">
+    <property name="hexpand">true</property>
+    <property name="orientation">horizontal</property>
+    <property name="spacing">12</property>
+    <child>
+      <object class="GtkCheckButton" id="follow">
+        <style>
+          <class name="theme-selector"/>
+          <class name="follow"/>
+        </style>
+        <property name="hexpand">true</property>
+        <property name="halign">center</property>
+        <property name="group">light</property>
+        <property name="focus-on-click">false</property>
+        <property name="action-target">'follow'</property>
+        <property name="tooltip-text" translatable="yes">Follow System Style</property>
+        <accessibility>
+          <property name="label" translatable="yes">Follow system style</property>
+        </accessibility>
+      </object>
+    </child>
+    <child>
+      <object class="GtkCheckButton" id="light">
+        <style>
+          <class name="theme-selector"/>
+          <class name="light"/>
+        </style>
+        <property name="hexpand">true</property>
+        <property name="halign">center</property>
+        <property name="focus-on-click">false</property>
+        <property name="action-target">'light'</property>
+        <property name="tooltip-text" translatable="yes">Light Style</property>
+        <accessibility>
+          <property name="label" translatable="yes">Light style</property>
+        </accessibility>
+      </object>
+    </child>
+    <child>
+      <object class="GtkCheckButton" id="dark">
+        <style>
+          <class name="theme-selector"/>
+          <class name="dark"/>
+        </style>
+        <property name="hexpand">true</property>
+        <property name="halign">center</property>
+        <property name="group">light</property>
+        <property name="focus-on-click">false</property>
+        <property name="action-target">'dark'</property>
+        <property name="tooltip-text" translatable="yes">Dark Style</property>
+        <accessibility>
+          <property name="label" translatable="yes">Dark style</property>
+        </accessibility>
+      </object>
+    </child>
+  </template>
+</interface>

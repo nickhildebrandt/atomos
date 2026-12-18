@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The Text Editor's rules for the high contrast style, which GNOME Text
+   Editor 51.0 wrote as a media query in src/style.css; GTK 4.18 reads none,
+   so the program loads this file while the style is on (src/style.rs). */
+
+flowbox.scheme-previews flowboxchild GtkSourceStyleSchemePreview:not(.selected) {
+  box-shadow: 0 0 0 1px var(--border-color),
+              0 1px 3px 1px alpha(black, .07),
+              0 2px 6px 2px alpha(black, .03);
+}

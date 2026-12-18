@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Text Editor 51.0's src/editor-sidebar-row.ui. -->
+<interface domain="atomos-text-editor">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="Adw" version="1.7"/>
+  <template class="AtomosTextEditorRecentRow" parent="AdwBin">
+    <binding name="tooltip-text">
+      <lookup name="location" type="AtomosTextEditorRecent">
+        <lookup name="item">AtomosTextEditorRecentRow</lookup>
+      </lookup>
+    </binding>
+    <child>
+      <object class="GtkGrid" id="grid">
+        <property name="margin-top">3</property>
+        <property name="margin-start">0</property>
+        <property name="margin-end">6</property>
+        <property name="margin-bottom">3</property>
+        <property name="row-spacing">3</property>
+        <property name="column-spacing">6</property>
+        <child>
+          <object class="GtkStack" id="stack">
+            <property name="hhomogeneous">true</property>
+            <property name="vhomogeneous">true</property>
+            <binding name="visible-child-name">
+              <closure type="gchararray" function="modified_child">
+                <lookup name="is-modified" type="AtomosTextEditorRecent">
+                  <lookup name="item">AtomosTextEditorRecentRow</lookup>
+                </lookup>
+              </closure>
+            </binding>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">unmodified</property>
+                <property name="child">
+                  <object class="GtkLabel">
+                    <property name="accessible-role">presentation</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">modified</property>
+                <property name="child">
+                  <object class="GtkLabel" id="is_modified">
+                    <property name="accessible-role">presentation</property>
+                    <property name="halign">center</property>
+                    <property name="valign">baseline</property>
+                    <property name="label">•</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkInscription" id="title">
+            <property name="xalign">0</property>
+            <property name="text-overflow">ellipsize-middle</property>
+            <property name="hexpand">true</property>
+            <binding name="text">
+              <lookup name="title" type="AtomosTextEditorRecent">
+                <lookup name="item">AtomosTextEditorRecentRow</lookup>
+              </lookup>
+            </binding>
+            <layout>
+              <property name="column">1</property>
+              <property name="column-span">2</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkInscription" id="subtitle">
+            <property name="text-overflow">ellipsize-end</property>
+            <property name="min-chars">25</property>
+            <property name="nat-chars">25</property>
+            <property name="hexpand">true</property>
+            <property name="min-lines">1</property>
+            <property name="nat-lines">1</property>
+            <property name="xalign">0</property>
+            <binding name="text">
+              <lookup name="directory" type="AtomosTextEditorRecent">
+                <lookup name="item">AtomosTextEditorRecentRow</lookup>
+              </lookup>
+            </binding>
+            <style>
+              <class name="caption"/>
+              <class name="dim-label"/>
+            </style>
+            <layout>
+              <property name="row">1</property>
+              <property name="column">1</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkInscription" id="age">
+            <property name="valign">center</property>
+            <property name="halign">end</property>
+            <property name="min-chars">0</property>
+            <property name="nat-chars">12</property>
+            <binding name="text">
+              <lookup name="age" type="AtomosTextEditorRecent">
+                <lookup name="item">AtomosTextEditorRecentRow</lookup>
+              </lookup>
+            </binding>
+            <style>
+              <class name="caption"/>
+              <class name="dim-label"/>
+            </style>
+            <layout>
+              <property name="column">2</property>
+              <property name="row">1</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="remove">
+            <property name="valign">center</property>
+            <property name="halign">end</property>
+            <property name="icon-name">window-close-symbolic</property>
+            <property name="tooltip-text" translatable="yes">Remove</property>
+            <property name="action-name">app.remove-recent</property>
+            <!-- The action takes a string: a row of no item names none,
+                 where a target left unset is refused by GTK with a
+                 warning. -->
+            <property name="action-target">''</property>
+            <binding name="action-target">
+              <closure type="GVariant" function="removal_target">
+                <lookup name="key" type="AtomosTextEditorRecent">
+                  <lookup name="item">AtomosTextEditorRecentRow</lookup>
+                </lookup>
+              </closure>
+            </binding>
+            <accessibility>
+              <property name="label" translatable="yes">Remove</property>
+            </accessibility>
+            <style>
+              <class name="circular"/>
+              <class name="flat"/>
+            </style>
+            <layout>
+              <property name="column">3</property>
+              <property name="row">0</property>
+              <property name="row-span">2</property>
+            </layout>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

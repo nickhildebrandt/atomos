@@ -1,0 +1,187 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The Text Editor's stylesheet: GNOME Text Editor 51.0's src/style.css where it
+   applies, and the info bar the port draws itself (GtkInfoBar is deprecated). */
+
+page .info-bar {
+  padding: 6px 12px;
+  background-color: alpha(@accent_bg_color, .15);
+  border-bottom: 1px solid alpha(currentColor, .15);
+}
+
+page .info-bar.warning {
+  background-color: alpha(@warning_bg_color, .2);
+}
+
+page .info-bar.error {
+  background-color: alpha(@error_bg_color, .2);
+}
+
+.zoom-box {
+  margin-top: 3px;
+  margin-bottom: 3px;
+}
+
+/* The preferences and the theme selector (src/preferences, src/theme_selector). */
+
+/* The style schemes of the preferences */
+flowbox.scheme-previews flowboxchild {
+  outline-offset: 2px;
+  border-radius: 12px;
+  padding: 0;
+}
+flowbox.scheme-previews flowboxchild GtkSourceStyleSchemePreview {
+  margin: 0;
+}
+flowbox.scheme-previews flowboxchild GtkSourceStyleSchemePreview:not(.selected) {
+  box-shadow: 0 0 0 1px alpha(black, 0.03),
+              0 1px 3px 1px alpha(black, .07),
+              0 2px 6px 2px alpha(black, .03);
+}
+
+/* The theme selector of the main menu */
+themeselector {
+  margin: 9px;
+}
+themeselector checkbutton {
+  padding: 1px;
+  min-height: 44px;
+  min-width: 44px;
+  background-clip: content-box;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1px var(--border-color);
+}
+themeselector checkbutton.follow:checked,
+themeselector checkbutton.light:checked,
+themeselector checkbutton.dark:checked {
+  box-shadow: inset 0 0 0 2px var(--accent-bg-color);
+}
+themeselector checkbutton.follow {
+  background-image: linear-gradient(to bottom right, #fff 49.99%, #202020 50.01%);
+}
+themeselector checkbutton.light {
+  background-color: #fff;
+}
+themeselector checkbutton.dark {
+  background-color: #202020;
+}
+themeselector checkbutton radio {
+  -gtk-icon-source: none;
+  border: none;
+  background: none;
+  box-shadow: none;
+  min-width: 12px;
+  min-height: 12px;
+  transform: translate(27px, 14px);
+  padding: 2px;
+}
+themeselector checkbutton.theme-selector radio:checked {
+  -gtk-icon-source: -gtk-icontheme("object-select-symbolic");
+  background-color: var(--accent-bg-color);
+  color: var(--accent-fg-color);
+}
+
+/* The source view's neighbours (src/source_map, src/position_label). */
+/* The overview map beside the text. Its side space is the map's margin
+   (data/ui/source_map.ui), which upstream gave as this node's padding. */
+documentmap:dir(ltr) {
+  border-left: 1px solid color-mix(in srgb, var(--border-color) 30%, transparent);
+}
+
+documentmap:dir(rtl) {
+  border-right: 1px solid color-mix(in srgb, var(--border-color) 30%, transparent);
+}
+
+documentmap textview.GtkSourceMap {
+  background: transparent;
+  font-family: BuilderBlocks;
+  font-size: 1.75pt;
+  line-height: 5px;
+  margin: 0;
+}
+
+documentmap textview.GtkSourceMap slider {
+  padding-left: 13px;
+  padding-right: 13px;
+  margin-left: -13px;
+  margin-right: -13px;
+}
+
+/* The position shown over the text a moment after a jump. */
+positionlabel {
+  border-radius: 8px;
+  padding: 3px 12px;
+  margin: 4px;
+  background-color: var(--view-bg-color);
+  box-shadow: inset 0 100px 0 0 color-mix(in srgb, currentColor 10%, transparent);
+}
+
+positionlabel:backdrop {
+  opacity: 0.7;
+}
+
+/* The open popover (upstream's EditorOpenPopover). */
+window.text-editor .open-popover contents {
+  padding: 0;
+}
+window.text-editor .open-popover listview {
+  margin-bottom: 3px;
+  background: none;
+  color: inherit;
+}
+window.text-editor .open-popover listview row {
+  border-radius: 6px;
+  margin: 3px 6px;
+}
+window.text-editor .open-popover listview row:first-child {
+  margin-top: 6px;
+}
+window.text-editor .open-popover listview row button {
+  padding: 3px;
+  margin: 0;
+  min-height: 24px;
+  min-width: 24px;
+}
+
+/* The search bar (upstream's EditorSearchBar). */
+window.text-editor page .searchbar button.flat.circular {
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 3px;
+}
+
+/* The Vim status bar. */
+box.statusbar {
+  font-family: monospace;
+  min-width: 100px;
+  padding: 3px 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* The language dialog. */
+.language-dialog row {
+  padding: 0;
+}
+.language-dialog row:last-child {
+  border-bottom: 1px solid transparent;
+}
+.language-dialog label.placeholder {
+  min-height: 55px;
+  margin-left: 12px;
+  margin-right: 12px;
+  padding-left: 2px;
+  padding-right: 2px;
+}
+
+page positionlabel:backdrop {
+  opacity: 0.7;
+}
+
+/* The location row of the properties keeps its subtitle undimmed. */
+row.location.property .subtitle {
+  filter: none;
+}
+
+popover button.pill.flat {
+  padding: 0;
+}

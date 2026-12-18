@@ -1,0 +1,434 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Text Editor 51.0's src/editor-page.ui and
+     src/editor-info-bar.ui. The info bar is a revealed box of its own (GtkInfoBar
+     is deprecated), one page of a stack for each state upstream relabels its
+     bars for; its labels wrap between any characters where a word is too
+     long, so that a long path in a message never widens the window. The
+     source view, its map and the position label are made in code
+     (src/page/imp.rs). -->
+<interface domain="atomos-text-editor">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosTextEditorPage" parent="GtkWidget">
+    <property name="layout-manager">
+      <object class="GtkBinLayout"/>
+    </property>
+    <child>
+      <object class="GtkBox" id="box">
+        <property name="orientation">vertical</property>
+        <child>
+          <object class="GtkRevealer" id="info_revealer">
+            <property name="transition-type">slide-down</property>
+            <property name="child">
+              <object class="GtkStack" id="info_stack">
+                <property name="vhomogeneous">false</property>
+                <property name="hhomogeneous">true</property>
+                <property name="transition-type">crossfade</property>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">failed</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">12</property>
+                        <style>
+                          <class name="info-bar"/>
+                          <class name="error"/>
+                        </style>
+                        <accessibility>
+                          <property name="label" translatable="yes">Could Not Open File</property>
+                        </accessibility>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="hexpand">true</property>
+                            <property name="valign">center</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Could Not Open File</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="failure_label">
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                                <property name="selectable">true</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="retry_button">
+                            <property name="label" translatable="yes">_Retry</property>
+                            <property name="use-underline">true</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">page.retry</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="administrator_button">
+                            <property name="label" translatable="yes">Open As _Administrator</property>
+                            <property name="use-underline">true</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">page.open-as-administrator</property>
+                            <style>
+                              <class name="suggested-action"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">encoding</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">12</property>
+                        <style>
+                          <class name="info-bar"/>
+                          <class name="warning"/>
+                        </style>
+                        <accessibility>
+                          <property name="label" translatable="yes">Invalid Characters Detected</property>
+                        </accessibility>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="hexpand">true</property>
+                            <property name="valign">center</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Invalid Characters Detected</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">There was an encoding conversion error so a fallback character was used.</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="label" translatable="yes">Change _Encoding…</property>
+                            <property name="use-underline">true</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">page.change-encoding</property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">changed</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">12</property>
+                        <style>
+                          <class name="info-bar"/>
+                          <class name="warning"/>
+                        </style>
+                        <accessibility>
+                          <property name="label" translatable="yes">File Has Changed on Disk</property>
+                        </accessibility>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="hexpand">true</property>
+                            <property name="valign">center</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">File Has Changed on Disk</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">The file has been changed by another program.</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="label" translatable="yes">_Discard Changes and Reload</property>
+                            <property name="use-underline">true</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">page.reload</property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">restored-draft</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">12</property>
+                        <style>
+                          <class name="info-bar"/>
+                        </style>
+                        <accessibility>
+                          <property name="label" translatable="yes">Document Restored</property>
+                        </accessibility>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="hexpand">true</property>
+                            <property name="valign">center</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Document Restored</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Unsaved document has been restored.</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="label" translatable="yes">Save _As…</property>
+                            <property name="use-underline">true</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">page.save-as</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="icon-name">window-close-symbolic</property>
+                            <property name="valign">center</property>
+                            <property name="tooltip-text" translatable="yes">Close</property>
+                            <property name="action-name">page.dismiss-info</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Close</property>
+                            </accessibility>
+                            <style>
+                              <class name="flat"/>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">restored-file</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">12</property>
+                        <style>
+                          <class name="info-bar"/>
+                        </style>
+                        <accessibility>
+                          <property name="label" translatable="yes">Draft Changes Restored</property>
+                        </accessibility>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="hexpand">true</property>
+                            <property name="valign">center</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Draft Changes Restored</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label" translatable="yes">Unsaved changes to the document have been restored.</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="label" translatable="yes">_Discard…</property>
+                            <property name="use-underline">true</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">page.discard-changes</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="label" translatable="yes">_Save…</property>
+                            <property name="use-underline">true</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">page.save</property>
+                            <style>
+                              <class name="suggested-action"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="icon-name">window-close-symbolic</property>
+                            <property name="valign">center</property>
+                            <property name="tooltip-text" translatable="yes">Close</property>
+                            <property name="action-name">page.dismiss-info</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Close</property>
+                            </accessibility>
+                            <style>
+                              <class name="flat"/>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwToolbarView" id="toolbar_view">
+            <property name="vexpand">true</property>
+            <property name="bottom-bar-style">raised</property>
+            <property name="content">
+              <object class="GtkOverlay" id="overlay">
+                <property name="vexpand">true</property>
+                <property name="child">
+                  <object class="GtkBox" id="view_box">
+                    <property name="orientation">horizontal</property>
+                    <child>
+                      <object class="GtkScrolledWindow" id="scroller">
+                        <property name="hexpand">true</property>
+                        <property name="vexpand">true</property>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+                <child type="overlay">
+                  <object class="GtkProgressBar" id="progress_bar">
+                    <property name="can-focus">false</property>
+                    <property name="can-target">false</property>
+                    <property name="halign">fill</property>
+                    <property name="valign">start</property>
+                    <property name="visible">false</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Loading</property>
+                    </accessibility>
+                    <style>
+                      <class name="osd"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </property>
+            <child type="bottom">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <child>
+                  <object class="GtkRevealer" id="go_to_line_revealer">
+                    <property name="transition-type">slide-up</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="halign">center</property>
+                        <property name="spacing">6</property>
+                        <property name="margin-top">6</property>
+                        <property name="margin-bottom">6</property>
+                        <child>
+                          <object class="GtkLabel" id="go_to_line_label">
+                            <property name="label" translatable="yes">Go to Line</property>
+                            <property name="margin-start">3</property>
+                            <property name="margin-end">3</property>
+                            <style>
+                              <class name="dim-label"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="go_to_line_entry">
+                            <property name="width-chars">3</property>
+                            <property name="max-width-chars">7</property>
+                            <property name="input-purpose">digits</property>
+                            <accessibility>
+                              <relation name="labelled-by">go_to_line_label</relation>
+                            </accessibility>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="go_to_line_button">
+                            <property name="label" translatable="yes">Go</property>
+                            <property name="width-request">50</property>
+                            <property name="action-name">page.goto-line</property>
+                            <style>
+                              <class name="suggested-action"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkRevealer" id="search_revealer">
+                    <property name="transition-type">slide-up</property>
+                    <property name="child">
+                      <object class="AdwClamp" id="search_clamp">
+                        <property name="maximum-size">500</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

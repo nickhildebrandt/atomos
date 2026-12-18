@@ -1,0 +1,1029 @@
+# Porting GNOME Text Editor 51.0
+
+The porting specification of `atomos-text-editor` and
+`atomos-text-editor-model` ([the playbook](../porting.md), step 0.2): the
+map of upstream's files to Rust modules, the formats the port reads and
+writes, its windows, settings, command line, tests and translations, what
+it drops, and the list of upstream's bugs and weaknesses the port fixes
+(**F**) or leaves to a product decision (**D**).
+
+It was written from the 51.0 release (tag `51.0`, commit `0eda8f02`), its
+336 issues read on 2026-12-18 (all 41 open, and the 295 closed ones
+updated since 2024-01-01) and its source, before the bulk of the port, and
+reconciled with the code on 2026-12-18: the map says what each upstream
+file became, and each item of section 11 what the code does, with the
+module or function that does it. An **F** item the code does not fix, or
+fixes only in part, is marked **open**; a **D** item where the code departs
+from upstream is marked **differs**. The crates' own documentation says
+what each module is now, and `ATTRIBUTION.md` beside each manifest what it
+ports. Where the port departs from this page, the crate's documentation is
+right and this page is the record of what was planned.
+
+## 1. Architecture map
+
+### 1.1 Upstream structure (51.0)
+
+- One program, `gnome-text-editor`, in C: `src/` (about 32 000 lines of C,
+  interface definitions and CSS), with three sub-directories for settings
+  discovery: `src/modelines/` (a modeline parser), `src/editorconfig/` (a
+  GLib wrapper over the system's libeditorconfig) and `src/defaults/`
+  (built-in settings per language).
+- Upstream needs GTK 4.19.4 and libadwaita 1.8, GtkSourceView 5, libspelling
+  and libeditorconfig (meson.build). Debian 13 has GTK 4.18 and libadwaita
+  1.7 (rules §2). Of what upstream uses, only `AdwShortcutsDialog` is new in
+  1.8, and the kit's shortcuts dialog replaces it (R7.4).
+  `AdwMultiLayoutView`, `AdwBottomSheet` and `AdwLayoutSlot` are in 1.7.
+- Deprecated in GTK 4.18 and used upstream: `GtkInfoBar`
+  (`editor-info-bar.ui`) and the per-widget `GtkStyleContext` provider
+  (`editor-source-view.c:802-810`). Both are replaced (R5.5; item 109).
+- Upstream has no unit tests. Its `meson test` runs
+  `desktop-file-validate` and `appstreamcli validate` on the data files.
+- Global state upstream that becomes values passed in: the application
+  singleton `EDITOR_APPLICATION_DEFAULT` (read from the document, the page
+  and the session), the position table filled from the command line and
+  consumed by the document (`_editor_application_consume_position`), and
+  the system font name held on the application.
+
+### 1.2 File -> Rust module map
+
+Model crate `atomos-text-editor-model` (no GTK, every input bounded, every
+reader a `read` with a fuzz target):
+
+| Upstream file (lines) | Content | Rust target | Notes |
+|---|---|---|---|
+| src/modelines/modeline-parser.c, editor-modeline-settings-provider.c, language-mappings | Vim, Emacs and Kate modelines; Vim/Emacs/Kate language names to GtkSourceView ids | `modeline` | ported; items 65-71; a line longer than 4096 bytes is passed over, ten head and ten tail lines |
+| src/editorconfig/editorconfig-glib.c, editor-page-editorconfig.c, libeditorconfig (system) | `.editorconfig` lookup, glob matching, properties | `editorconfig` (`mod`, `glob`) | ported; the glob engine is written here and held to the EditorConfig core test suite (item 77); items 72-77 |
+| src/defaults/editor-page-defaults.c | built-in settings per language | `defaults` | ported |
+| src/editor-page-settings.c, editor-page-settings-provider.c, editor-page-gsettings.c (layering) | precedence of the settings sources | `settings` (`resolve`, `Layers`, `Sources`) | ported; range checks for every value (item 63) |
+| src/editor-application.c `parse_line_and_offset`, `editor_application_command_line` (file and `+N` parsing), main.c `check_early_opts` | positions and files on the command line | `position`, `arguments` | ported; items 95, 96 |
+| src/editor-document.c `editor_document_dup_title`, `_editor_document_suggest_filename` | title from the first words, suggested file name | `title` | ported; the Unicode script classifier is handed in by the program |
+| src/editor-session.c (state, drafts, recents), recently-used.xbel, editor-sidebar-model.c (order) | the session file, the drafts list, the recent documents | `session` (`mod`, `identifiers`, `drafts`, `history`, `windows`) | ported; one JSON file instead of GVariant, xbel and GVfs metadata (section 2) |
+| src/editor-document-statistics.c | lines, words, characters | `statistics` (`mod`, `categories`) | ported; the counting thread is the program's (`properties::statistics`) |
+| src/editor-sidebar-item.c (matching), editor-search-model.c (order), GtkSourceView's fuzzy match | fuzzy matching of recent documents | `fuzzy` (`mod`, `case`) | ported |
+| src/editor-path.c | `~` collapsing and expansion | `path` | ported; portal host paths are not translated, as the program runs outside a sandbox and is handed host paths |
+| src/editor-recoloring.c (colours) | window colours from the style scheme | `recolouring` | ported; the program reads the scheme and hands it in (`style::Scheme`) |
+
+App crate `atomos-text-editor` (GTK 4, libadwaita, GtkSourceView 5; MVVM
+per rules §4):
+
+| Upstream file (lines) | Content | Rust target | Notes |
+|---|---|---|---|
+| main.c (109), editor-application.c (1027), editor-application-actions.c (394) | options, `--standalone` pre-scan, app actions, style following, portal font | `main`, `application` (`mod`) | ported; `--version` is printed with `g_print` before the application registers; the font is libadwaita's (`style`, section 10) |
+| shortcuts-dialog.ui (363), accels in editor-application.c and editor-window.c | keys and the shortcuts dialog | `keys` (one table, R7.3) | ported; section 5 |
+| gettext calls throughout | messages | `messages` | ported; upstream's exact msgids with their contexts |
+| data/org.gnome.TextEditor.gschema.xml | settings | `settings`, `data/de.ts13.atomos.TextEditor.gschema.xml` | ported; section 4 |
+| editor-document.c (2667), editor-buffer-monitor.c (382) | the buffer subclass, load, save, drafts, the change watch | `document` (`mod`, `imp`) | ported; the watch is part of the document |
+| editor-session.c (2688) | documents, drafts, restore, autosave, recents | `session` (`mod`, `imp`, `window_state`; ViewModel over the model's `session`, holding no widget, R4.2) | ported; the windows and pages are the view's (`application::windows`, the next row); section 2.2 |
+| editor-session.c (2688), the window half | making windows and pages, restoring windows, opening files, recents and closed pages into a window, the quit's alert | `application::windows` (`Windows`, the view's coordinator) | ported; split from the session so that the ViewModel holds no widget (section 2.2) |
+| editor-window.c (1397), editor-window-actions.c (820), editor-window-dnd.c (68), editor-window.ui (457), editor-fullscreen-box.c (592), editor-joined-menu.c (325) | the window, its tab view, header bar, menus, drag and drop, fullscreen bars | `window` (`mod`, `imp`, `actions`), `data/ui/window.ui` | ported; the fullscreen box is replaced by `AdwToolbarView`'s reveal properties (`Window::fullscreen_changed`), the joined menu by one menu model with the theme selector and zoom row as custom items |
+| editor-page.c (1850), editor-page-actions.c (266), editor-page.ui (144), editor-info-bar.c/.ui | one tab: view, map, go-to-line, search revealer, info bar | `page` (`mod`, `imp`, `actions`), `data/ui/page.ui` | ported; the info bar is a `GtkRevealer` around a `GtkStack` of boxes styled `info-bar`, one page per state, in `page.ui` (item 109); there is no `page::banner`. Every `page.*` action is in one `GSimpleActionGroup` of the page's own, inserted into the page as `page` and by the window for its visible page, where upstream's window installed `page.*` actions of its own that forwarded to the page (`page::actions`) |
+| editor-position-label.c/.ui | the position shown after a jump | `position_label` | ported; its fade is `AdwTimedAnimation` |
+| editor-page-gsettings.c, editor-page-settings.c (the GObject) | a page's settings bound to its view | `page_settings` | ported; the layering is the model's `settings` |
+| editor-page-vim.c (187) | the Vim input method of a page | `source_view` (Vim input), `statusbar` | ported |
+| editor-source-view.c (1063), editor-source-iter.c (757) | the view: zoom, font CSS, word-extending selection, line actions | `source_view` (`mod`, `imp`) | ported; not `page::view` |
+| editor-source-map.c/.ui | the map beside the text | `source_map` (`mod`, `imp`) | ported; not `page::map` |
+| editor-search-bar.c (969), .ui (183), editor-search-entry.c (260), .ui, editor-focus-chain.c (101) | search and replace | `search_bar` (`mod`, `imp`, `entry`) | ported; the focus chain is not ported, GTK's own focus order and the entry's keys (`keys::SEARCH_ENTRY`) take its place |
+| editor-open-popover.c (429), .ui, editor-search-model.c (299), editor-sidebar-item.c (681), editor-sidebar-model.c (684), editor-sidebar-row.c (351), .ui | the open popover with recent documents | `open_popover` (`mod`, `imp`), `recent` (the item ViewModel), `recent_row` | ported; ranking and order are the model's (`fuzzy`, `session::State::items`) |
+| editor-preferences-dialog.c (798), .ui (243), editor-preferences-font.c, -radio.c, -row.c, -spin.c, -switch.c | preferences | `preferences` (`mod`, `imp`) | ported; the row helpers are replaced by libadwaita's rows bound to the settings |
+| editor-theme-selector.c (210), .ui | follow/light/dark selector in the menu | `theme_selector` (`mod`, `imp`) | ported; a module of its own, not `window::theme_selector` |
+| editor-properties.c (845), editor-properties-panel.c (223), .ui (220), editor-indent-model.c, editor-newline-model.c | the document properties panel and its ViewModel | `properties` (`mod`, `imp`, `panel`, `statistics`) | ported |
+| editor-language-dialog.c (447), .ui, editor-language-row.c, .ui | choose the syntax | `language_dialog` (`mod`, `imp`, `query`, `row`) | ported |
+| editor-encoding-dialog.c (338), .ui, editor-encoding-row.c, .ui, editor-encoding-model.c | choose the encoding to reopen in | `encoding_dialog` (`mod`, `imp`, `row`) | ported |
+| editor-save-changes-dialog.c (391) | ask before closing unsaved documents | `save_changes` | ported; a draft is saved through the save dialog (item 28) |
+| editor-print-operation.c (360) | printing | `print` | ported |
+| editor-statusbar.c (318), .ui | the Vim command and mode bar | `statusbar` (`mod`, `imp`) | ported; shown only while Vim's keys are on, as upstream (`Window::bind_session`) |
+| editor-recoloring.c (397) | window colours from the style scheme | `recolouring` over the model's `recolouring` | ported |
+| styles/*.xml | Builder and Peninsula schemes, printing scheme | `style`, `data/styles/` | ported; installed at `/usr/share/atomos-text-editor/styles` |
+| style.css (168) | the app's CSS | `data/style.css`, `data/style-hc.css` | ported; window selectors use `window.text-editor`; the high contrast rule is a file of its own (item 111) |
+| editor-animation.c (1187), editor-frame-source.c (173) | a frame-clock animation engine | dropped | libadwaita's `AdwTimedAnimation` replaces it (`position_label`'s fade) |
+| editor-file-manager.c (210) | "Show in Files" over the FileManager1 D-Bus interface | replaced by `gtk::FileLauncher::open_containing_folder` in `properties` (the panel's location row) | no D-Bus of the app's own; a failure is said in a toast |
+| editor-utils.c (433) | binding transforms, date formatting, font CSS | spread over the modules that use them | ported; dates in `recent`, font CSS in `source_view` and `preferences` |
+| editor-types.h, *-private.h, build-ident.h.in, org.gnome.TextEditor.gresource.xml, win32.rc.in, data/macos/ | build and platform files | dropped | no GResource (R5.1), no macOS or Windows |
+
+## 2. Formats
+
+### 2.1 Settings discovery (model)
+
+- **Modelines** (`modeline-parser.c`): Vim (`vim:`, `vi:`, `ex:`, with or
+  without `set`), Emacs (`-*- ... -*-`) and Kate (`kate:`), with the options
+  upstream understands; the table in the `modeline` module's documentation
+  lists them. Lines scanned: upstream's head and tail counts with the
+  off-by-one corrected (item 67). A number is read as C's `atoi` reads it,
+  its leading digits, and then range-checked; one past 32 bits is no number
+  (item 65). A line longer than 4096 bytes is passed over (item 70).
+- **EditorConfig** (specification commit `f5805131`): section globs with
+  `*`, `**`, `?`, `[...]`, `[!...]`, `{a,b}` and `{n..m}`; properties
+  `indent_style`, `indent_size`, `tab_width`, `insert_final_newline`,
+  `max_line_length`, with `unset` honoured (items 72, 73). Files are read by
+  the program off the main thread (`page_settings`, item 74) and parsed by
+  the model.
+- **Precedence** (`editor-page-settings.c:231-240`): per-page override,
+  then modeline, then EditorConfig, then the built-in language defaults,
+  then the user's settings. The modeline, EditorConfig and language layers
+  apply only with `discover-settings` on. Kept as upstream has it (item 64).
+
+### 2.2 Session and drafts
+
+Upstream keeps `session.gvariant` (an `a{sv}` of version 1),
+`recently-used.xbel` (at most 1000 entries) and, per file, GVfs metadata
+`metadata::gte-cursor`, `gte-syntax` and `gte-spelling`; drafts are
+`$XDG_DATA_HOME/org.gnome.TextEditor/drafts/<uuid>`.
+
+The port keeps one JSON file, `session.json`, under
+`glib::user_data_dir()/de.ts13.atomos.TextEditor/`
+(`application::data_directory`), read and written by the model's `session`
+module with bounded sizes:
+
+- the windows with their size, whether maximised and in front, and their
+  pages (file URI, draft identifier, the document's character set, the
+  language a person chose, the selection, which page is shown);
+- the drafts: identifier, title, the URI of the file they belong to, when
+  they were stashed;
+- the recent documents: URI, last visit, cursor position, the language a
+  person chose, a spelling language (unused while spell checking is
+  dropped), at most 1000, newest first.
+
+The session is split along R4.2. The ViewModel, `session::Session`, holds
+the model's `State`, makes and follows the documents (drafts written after
+the auto-save delay, listed before their first write), keeps the history and
+the open popover's list (`recents`, a `gio::ListModel`, with
+`can-clear-history`), decides what a file opens with (its listed draft, the
+cursor the command line asked or the history remembers, the language chosen),
+writes the session file one write at a time, and sets a refused file aside.
+It holds no widget, no window and no page, and its logic is unit-tested
+without a display (`session::tests`, on the GSettings memory backend and the
+schema of `tests/fixtures/settings`). Of each open window it knows a
+`session::WindowState`: the window's documents in their order (a
+`gtk::MapListModel` over the tab view's pages, as a `gio::ListModel` of
+documents), the one shown, its size, and whether it is maximised and in
+front, all bound to the window (R4.3); the session follows each window's
+documents, refilling the open popover as they change and writing when one
+leaves. What it decides for the windows it returns as values: the windows of
+the session file to restore (`Session::restoration`), the documents restored
+for each, the shown one marked (`Session::restored_documents`), the file to
+reopen (`Session::reopenable`); and what a quit could not keep as an
+`Err(session::Unkept)` of the future `Session::quit` returns.
+
+The view's side is `application::Windows`, plain Rust (R6.1), held by the
+application's handlers and by each window: it makes the windows and their
+pages, restores the windows at the first launch (a second launch meanwhile
+waiting for it), opens files, the open popover's entries and the pages
+closed last into a window -- raising the page that shows one already,
+replacing an empty new document --, gives each window its `WindowState`,
+and runs the quit: every window closes where the session is not kept; else
+the session writes, and an alert over the current window says what it could
+not keep.
+
+Drafts are `drafts/<uuid>` beside it, written by the document itself
+(`document::Document::write_draft`):
+
+- the text as GtkSourceView's saver would write it, in UTF-8, with the
+  document's line ends and its implicit last line end;
+- `FileCreateFlags::PRIVATE | REPLACE_DESTINATION`: readable by the owner
+  alone (item 44), replaced atomically;
+- one write after another, a change during a write causing one more, and
+  a write asked meanwhile answering once that one ended (item 45);
+- the directory made with mode 0700 on `gio::spawn_blocking`, and set so
+  where it was there already (items 44, 94);
+- listed in the session file before a document's first draft is written,
+  and deleted when a file's document is no longer modified (item 45).
+
+The print settings and page setup are kept beside them, in
+`print-settings` and `page-setup` (`print`, item 99).
+
+GVfs metadata is not used: it is not kept by every backend (item 33) and
+outlives the session's own switches (item 48). No earlier format is read
+(no compatibility before 1.0).
+
+### 2.3 Documents
+
+- A document's file is read through the document's own `GtkSourceFile`, so
+  that its compression and time of change reach the save (item 21). Its
+  draft is read through a `GtkSourceFile` of its own.
+- A draft, where one exists, is read instead of the file (upstream; item
+  15).
+- An encoding a person chooses is applied by reading the bytes and
+  converting them with `glib::convert`, because
+  `gtk_source_file_loader_set_candidate_encodings` has no Rust binding --
+  within the one read of a file (`Document::read_file`), so that a file
+  opened in an encoding the file dialog names is read as any other (item
+  5).
+- Saves go through `GtkSourceFileSaver::new_with_target`, which moves the
+  document's location only on success (item 31), with
+  `IGNORE_MODIFICATION_TIME | IGNORE_INVALID_CHARS` as upstream (items 6,
+  7).
+- A file of 1 MiB or more is large: syntax and bracket highlighting are off
+  (upstream's `IS_LARGE_FILE`, `document::LARGE`).
+
+### 2.4 Style schemes
+
+Upstream's `builder`, `builder-dark`, `peninsula`, `peninsula-dark` and
+`printing` schemes are installed at `/usr/share/atomos-text-editor/styles`
+(`style::SCHEMES_DIRECTORY`) and prepended to the scheme manager's path;
+tests prepend `data/styles`.
+
+## 3. Windows and dialogs
+
+Each a template in `data/ui/` (R5.1), with upstream's widgets except where
+noted:
+
+- **Window** (`window.ui`): `AdwApplicationWindow` with `AdwToolbarView`,
+  header bar (open button with the open popover, new tab, title with the
+  modified mark, the main menu with the theme selector and zoom),
+  `AdwTabBar` and `AdwTabView`, `AdwOverlaySplitView` with the properties
+  panel, `AdwMultiLayoutView` and `AdwBottomSheet` for the narrow layout,
+  the Vim status bar, shown only while Vim's keys are on, and an
+  `AdwStatusPage` when no tab is open. Fullscreen hides the bars through
+  `AdwToolbarView`'s reveal properties instead of `EditorFullscreenBox`.
+- **Page** (`page.ui`): the source view in a scrolled window with the map,
+  the go-to-line bar (its entry named by its label, item 78), the search
+  bar in a revealer, the progress bar, the position label, and the info
+  bar. `GtkInfoBar` is deprecated; the info bar is a `GtkRevealer` around a
+  `GtkStack` of boxes styled `info-bar` (`data/style.css`), one for each
+  state upstream relabels its bars for: could not open (with Retry and Open
+  As Administrator), invalid characters, changed on disk, draft restored,
+  draft changes restored.
+- **Search bar**: search and replace entries, previous/next, replace mode,
+  options menu (case, whole word, regular expression), close; the
+  occurrence count in the entry.
+- **Open popover**: search entry, the recent documents in a `GtkListView`,
+  each row with a remove button; "Browse" opens `GtkFileDialog`.
+- **Preferences** (`AdwPreferencesDialog`): appearance (style scheme
+  previews, font, line height), behaviour (discover settings, restore
+  session, Vim keys), editing (indentation, tab width, margin), view (line
+  numbers, map, grid, current line, wrap, draw spaces).
+- **Properties panel**: file location, encoding, line ends, indentation,
+  syntax, statistics.
+- **Language and encoding dialogs**: `AdwDialog` with a searchable list.
+- **Save changes**: `AdwAlertDialog` listing the unsaved documents, with
+  Save, Discard (Discard All for several) and Cancel.
+- **About**: the kit's, with upstream's credits (R7.1).
+- **Shortcuts**: the kit's (R7.4).
+
+CSS: upstream's `style.css` minus the rules for what is dropped; window
+selectors use the app's own class, `window.text-editor`, instead of
+`window.org-gnome-TextEditor`. The high contrast rule is
+`data/style-hc.css`, loaded while the high contrast style is on (item 111).
+
+Icons (R10.3): every icon the templates and the code name is in the Adwaita
+theme of Debian 13. A tab shows unsaved changes as its icon and a file
+reached as the administrator as its indicator, as upstream's
+(`editor-window.c:1250-1255`, `editor-page.c:715-734`;
+`window::Window::add_page`). Upstream's own and missing ones are substituted:
+`emblem-system-symbolic` by `preferences-system-symbolic`,
+`document-modified-symbolic` by `document-edit-symbolic`,
+`document-admin-symbolic` by `dialog-warning-symbolic`; no GResource is
+needed.
+
+## 4. Settings
+
+Schema `de.ts13.atomos.TextEditor`, path `/de/ts13/atomos/TextEditor/`,
+`gettext-domain` `atomos-text-editor`, in
+`data/de.ts13.atomos.TextEditor.gschema.xml`: upstream's keys without
+`spellcheck` (25 keys), with upstream's defaults:
+
+- enumerations `StyleVariant` (follow, light, dark), `IndentStyle` (tab,
+  space), `Keybindings` (default, vim); flags `DrawSpaces`;
+- `auto-save-delay` stays 3 s, upstream's default. R22.13's draft within
+  2 s is `[pending DQ-5]` and not decided here.
+
+Each setting is written when it changes (rules §8); upstream does the
+same. A compiled fixture for the window tests is
+`tests/fixtures/settings/gschemas.compiled`, made by `make-fixtures.sh`.
+
+## 5. Actions and keys
+
+One table, `keys::TABLE` (R7.3), each row with its action, keys, scope,
+section and title:
+
+- **Application**: accelerators on the application;
+- **Page** and **View**: widget-class bindings, active only where the page
+  or the view has focus (Escape, Ctrl+I, Ctrl+D, Ctrl+L, Ctrl+Alt+D,
+  Ctrl+G and Ctrl+Shift+G);
+- **Built**: keys GtkSourceView, GtkTextView or `AdwTabView` bind
+  themselves, listed so that the dialog shows them.
+
+Every key is listed in the shortcuts dialog. Alt+1 to Alt+9 are left to
+`AdwTabView`'s built-in shortcuts, and upstream's `page.change` action is
+not ported. Ctrl+Shift+Page Up and Page Down, `AdwTabView`'s own, move a
+tab; the tab menu's Move Left and Move Right (`page.move-left`,
+`page.move-right`, `window::actions`) carry no key of their own (item
+105).
+
+**Deviation from R7.1:** Ctrl+W goes to `win.close-page-or-window` and the
+kit's `window.close` key is cleared. The GNOME HIG gives Ctrl+W to closing
+the current tab in a tabbed program; R7.1's Ctrl+W for `window.close` would
+close every tab at once. The coordinator decides whether R7.1 gets this
+exception written in.
+
+Ctrl+Shift+A ("Increment number", item 80) is taken by GtkTextView's own
+select-none binding upstream; the port's view takes it first, in a key
+controller of the capture phase (`source_view::SourceView::key_pressed`),
+outside Vim mode and while the view is editable.
+
+## 6. Command line
+
+Upstream's options, through GApplication: `-i`/`--ignore-session`,
+`-n`/`--new-window`, `-s`/`--standalone` (also pre-scanned before
+registration so that the instance is `NON_UNIQUE`), `--version`; files and
+URIs, `-` for standard input, and `+N`, `+N:M` and `+` (the end) before or
+after a file (`arguments::Arguments::of`, items 95, 96). A process started
+with `--standalone` or `--ignore-session` neither restores nor writes the
+session (item 38). `--new-window` without files opens a new window with a
+new document, as upstream's `new-window` action (the desktop entry's New
+Window, `Windows::command`). Upstream's hidden `--exit-after-startup` is not ported;
+the window tests start the application directly
+(`application::prepared`). Standard input is read asynchronously to its end
+and opened as a new draft, without upstream's 500 ms timer (item 93), its
+loader given `/dev/stdin` as location (item 110).
+
+## 7. Tests
+
+Upstream has none beyond validating the desktop entry and metainfo. The
+port's:
+
+- model: unit tests per module and the targets `tests/defaults.rs`,
+  `editorconfig.rs`, `fuzzy.rs`, `modeline.rs`, `path.rs`, `session.rs`,
+  `settings.rs` and `statistics.rs`, with table fixtures under
+  `tests/fixtures/`; `editorconfig` against the EditorConfig core test
+  suite (`editorconfig-core-test` commit `895b3a65`, BSD-2-Clause) as the
+  197 rows of `tests/fixtures/editorconfig/core.tsv`; Python oracles
+  (`oracle.py`, `make-fixtures.py`) for `fuzzy`, `path` and `statistics`;
+  property tests in every target but `defaults`; fuzz targets
+  `scan_modeline`, `read_editorconfig`, `read_session` and `read_position`
+  (`fuzz/Cargo.toml`);
+- app: `tests/window.rs` with its parts in `tests/window/*.rs`, a
+  `harness = false` target on a headless display: the window in English,
+  dark, high-contrast, with Vim's status bar, at a text scale of 1.5, in
+  German and without documents; the keyboard walk; the properties panel,
+  the preferences, the language and encoding dialogs, the search bar and
+  the shortcuts dialog; every key of the table reaching an action and none
+  of the system's taken; the recolouring; every enumeration nick against
+  the schema; the command line through the built binary (`--version`); the
+  compiled schema fixture against `glib-compile-schemas` (an oracle, run by
+  the mechanism stage); documents typed, opened at a position, opened
+  twice, saved with their encoding and line ends, saved as, changed on
+  disk, gone through by line, closed and reopened, set by a modeline and an
+  `.editorconfig` file, read from standard input, and unreadable; a draft
+  kept and restored, and the recent documents; and the session's
+  ViewModel without a window, in its unit tests (`session::tests`: the
+  session file deciding the windows restored and the drafts kept, a refused
+  file set aside, a session not kept, the last window closing, a window's
+  documents refilling the open popover, the languages offered first, a
+  session alone quitting nothing). Reference pictures and
+  accessibility trees are under `tests/golden/<topic>/`: pictures and trees
+  for `window`, `dark`, `high-contrast`, `vim`, `empty`, `german` and
+  `search`, a picture for `large-text`, trees for `preferences`,
+  `properties`, `shortcuts`, `language-dialog` and `encoding-dialog`;
+- translations: `tests/translations.rs` holds the template to the sources,
+  every catalogue to the template, `po/untranslated.tsv` to the template's
+  order and `po/LINGUAS` to the complete languages (section 8);
+- data: `desktop-file-validate` and `appstreamcli validate` as oracles, as
+  upstream: **open**, no test runs them yet.
+
+## 8. Translations
+
+- Domain `atomos-text-editor`; template `po/atomos-text-editor.pot`, held
+  to the sources by a test (R9.4): 281 messages, of which 12 are new in
+  the port.
+- Catalogues from upstream's 59 languages (`po/*.po`: ab ar be bg ca cs da
+  de el en_GB eo es eu fa fi fr fur gl he hi hr hu id ie is it ja ka kab
+  kk ko lt lv mi mjw nb ne nl nn oc pa pl pt pt_BR ro ru sk sl sr
+  sr@latin sv th tr ug uk uz vi zh_CN zh_TW), the template's messages with
+  translations taken by context and identifier.
+- Completeness against the port's template (msgfmt): 46 languages
+  translate all 269 messages but those `po/untranslated.tsv` lists, and
+  `po/LINGUAS` names them (ar be bg ca cs da de el en_GB eo es eu fa fr fur
+  gl he hu id it ja ka kk ko lt nb nl nn oc pl pt pt_BR ro ru sk sl sr
+  sr@latin sv th tr ug uk vi zh_CN zh_TW). Not shipped, translated of the
+  269: ab 29, fi 261, hi 230, hr 191, ie 163 (11 fuzzy), is 196, kab 186,
+  lv 230, mi 38, mjw 53, ne 222, pa 253 (1 fuzzy), uz 264 (2 fuzzy).
+- Messages that go with what is dropped: spell checking ("Check Spelling",
+  "Languages", the spelling menu), "Help", the diagnostic data, the macOS
+  menu items, `--exit-after-startup`.
+- New messages, listed in `po/untranslated.tsv` until translated: "Close"
+  (the info bar's close button), "Loading" (the progress bar's name),
+  "Document Modified" (the modified mark's name), "Keyboard Shortcuts",
+  "The document could not be printed", "The folder could not be opened",
+  "The session could not be saved", "Today", "Move to tab by its number",
+  "Print" and "Quit" in the shortcuts context, and the reworded metainfo
+  summary ("Text Editor is a simple text editor focused on a pleasing
+  default experience."). Which languages ship, and how new messages are
+  translated, is a product question.
+
+## 9. Dropped, and why
+
+- **Spell checking.** Upstream uses libspelling; it has no Rust binding,
+  and Debian 13 has no `libspelling-1-dev`. Writing a binding, or checking
+  through enchant directly, is a product question (section 12).
+- **Help** (`app.help`): the GNOME user manual is not ported; atomos's
+  manual has no Text Editor page yet.
+- **Diagnostic data in About** (`editor-application-actions.c:132-150`): it
+  dumps every setting and the Documents path with the user name (item 86).
+- **macOS and Windows code** (`data/macos/`, `win32.rc.in`, `#ifdef`
+  branches).
+- **GVfs metadata** for cursor, syntax and spelling: replaced by the
+  session file (section 2.2).
+- **`AdwShortcutsDialog`**: libadwaita 1.8; the kit's dialog instead
+  (R7.4).
+- **`page.change`** (Alt+1..9): `AdwTabView`'s own shortcuts do this.
+  `page.move-left` and `page.move-right` are kept for the tab menu, without
+  the key upstream advertised (item 105).
+- **`--exit-after-startup`**: a hidden option for upstream's profiling.
+- **The frame-clock animation engine**: libadwaita's animations instead.
+
+## 10. Rules still pending
+
+- **R14.2** is marked proposed. It no longer concerns this port: the
+  system monospace font is libadwaita's
+  `adw::StyleManager::monospace_font_name()`, followed through its notify
+  signal (libadwaita 1.7; `style::system_font`, `style::connect_changed`),
+  and the program serves and asks nothing on the bus beyond what
+  `GApplication` does itself, as the Calculator (item 92). The folder of a
+  document is opened by `gtk::FileLauncher`, GTK's own.
+- **Messages type.** The `Message` type (context, identifier, plural) is a
+  copy of the Calculator's in `messages.rs`. CONTRIBUTING §5d rule 28 wants
+  one shared definition; hoisting it into `atomos-gettext` is recommended
+  to the coordinator rather than done by one app's port.
+- **R22.13** (`[pending DQ-5]`): see section 4.
+- **R16.1**: start-up and memory are measured against Debian's
+  `gnome-text-editor` 48.3, which neither build VM has installed yet.
+- **R22.14, R22.15**: no `sandbox.toml` and no seccomp list, as for the
+  Calculator: the sandbox helper and its profile format do not exist yet.
+
+## 11. Improvement list
+
+Legend: **F** = fixed without asking (a bug, no visible design change);
+**D** = a change a person would see, so upstream's behaviour is kept until
+it is decided. Numbers 1-103 are the research's
+(<https://gitlab.gnome.org/GNOME/gnome-text-editor/-/issues/N> for `#N`;
+"insp." = found by reading 51.0); 104-112 were found while porting. Each
+port line says what the code does; **open** marks an F item the code does
+not fix, or fixes only in part; **differs** marks a D item where the code
+departs from upstream.
+
+### 11.1 Documents and files
+
+1. **F** #862 a valid UTF-16LE file with a BOM fails as "invalid byte
+   sequence" yet a partial buffer is editable. Port: the failure is shown
+   in the info bar with its Retry (`page::Page::update_info_bar`). While
+   the last load or reload failed with the file read in part
+   (`document::Document::is_partial`) a person's edits are stopped by the
+   document: an insertion or deletion within a user action -- typing, an
+   input method, the clipboard -- has its signal's emission stopped before
+   any handler sees it (`document::imp::Document::constructed`), while the
+   program's own edits pass; the view stays editable, as upstream keeps it
+   for input methods (#454, `editor-page.c:270-275`). A conversion
+   fallback reads every character, those of no encoding as escapes: it is
+   no such failure, and its text stays editable under the invalid
+   characters bar, as upstream. `document::Document::save` refuses to
+   write over the document's own file (a partial input error, said in the
+   save's alert); a save as elsewhere is still allowed. Such a save keeps
+   the document's draft, which may hold all of the text, and the failure:
+   the text stays locked and undrafted after it, since lifting the lock
+   would let the next autosave write the part read over that draft; the
+   person reads the text again with Retry, or discards the draft. A load
+   or reload that succeeds clears the failure.
+2. **D** #821 choosing an encoding in the properties panel changes only
+   the next save. Kept (`properties`); recommendation: label it "Save as
+   encoding" and keep "Reopen with encoding" in the dialog.
+3. **D** #754 choosing an encoding in the dialog reloads at once and drops
+   unsaved edits. Kept (`encoding_dialog::choose`,
+   `Document::reload`); recommendation: ask first, as upstream main now
+   does.
+4. **F** #873 the detected encoding is adopted without notification.
+   Port: `charset` is a notifying property
+   (`document::imp::Document::set_charset`).
+5. **F** the detected encoding becomes the only candidate on restore.
+   Port: a restored encoding is never a loader candidate: a file is read
+   with GtkSourceView's detection (`Document::read_file`), a chosen one by
+   conversion (`Document::read_converted`) within that same read, so that
+   a file opened in an encoding the file dialog names is read as any other:
+   its language guessed or the one remembered, the large-file guard, the
+   read-only mark (`Document::load_in`). The session writes every page's
+   character set, not only a chosen one (`session::kept_window`); it
+   survives only as a restored draft's save encoding.
+6. **D** saves pass `IGNORE_INVALID_CHARS`: characters the encoding cannot
+   hold are escaped. Kept (`Document::write_to`); recommendation: refuse
+   and offer UTF-8.
+7. **D** saves pass `IGNORE_MODIFICATION_TIME`. Kept
+   (`Document::write_to`); recommendation: keep it, the info bar warns
+   first (items 8-12 fixed).
+8. **F** a draft write pauses the change watch and clears its state, so the
+   banner vanishes. Port: draft writes do not touch the watch
+   (`Document::write_draft_once`).
+9. **F** unpausing recreates the monitor without comparing etags. Port:
+   the watch is never paused; every event queries the etag asynchronously
+   (`Document::watch`, `Document::check_changed`).
+10. **F** the etag baseline comes from the draft or the last save. Port:
+    from the file at every read (`read_file`, in whichever encoding, and
+    `read_draft`, which asks the file's own) and after every save
+    (`Document::save`).
+11. **F** `g_file_monitor_file` blocks and fails silently. Port: **open**
+    in part. A failure is said to the journal; only native files are
+    watched, as upstream (`Document::watch`). The call stays on the main
+    thread (R12.4 departs): GIO has no asynchronous form of it, and its
+    monitor is no object a worker thread may hand over without unsafe code;
+    for a native file it adds a kernel watch and reads nothing. Without a
+    cancellable GIO gives no error: it asks a file's own monitor with no
+    error to fill and polls where that fails (`g_file_monitor_file`, GLib
+    2.84 `gio/gfile.c:6064-6076`), so the journal's line is not reached.
+12. **F** a stale etag query can mark the document changed. Port: queries
+    are counted, and an outdated answer or one during a load or save is
+    ignored (`etag_queries`, `Document::check_changed`).
+13. **D** #615 a rename shows "changed on disk" and Reload reloads the old
+    path. Kept (`Document::watch` checks the old path on a move);
+    recommendation: follow moves within the file system.
+14. **D** #852 an unmounted location reads as "changed". Kept;
+    recommendation: a separate "unreachable" info bar.
+15. **D** a draft always wins over a newer file. Kept (`Document::read`);
+    recommendation: compare times and ask when the file is newer.
+16. **F** a failed file load also skips the draft, and the next autosave
+    overwrites it. Port: the draft is read first (`Document::read`), so a
+    failing file no longer skips it; and no draft is written for a document
+    read in part (`Document::is_partial`): the autosave is not
+    queued (`session::Session::queue_draft`), one queued before the failure
+    does not write, and quitting skips it (`Session::quit`).
+17. **F** (first listed as D) saving is allowed after a failed load, which
+    writes the partial text read over the file and loses the rest of it --
+    data lost, not a design. Port: `document::Document::save` refuses to
+    write over the document's own file while it was read in part
+    (`Document::is_partial`); a save as elsewhere is allowed, keeps the
+    draft and leaves the text locked (item 1).
+18. **F** a mount failure leaves the page busy forever. Port: every path
+    of `Document::load` unmarks busy and keeps the error, the mount's
+    included. One read or save runs at a time: the document refuses
+    another while it is busy, with a busy error (`Document::idle`, before
+    any state changes -- the administrator's location included,
+    `Document::load_as_administrator`); two reads side by side let the
+    first to end mark the document read while the second still wrote its
+    text in, whose changes then counted as the person's and were drafted
+    half read. Upstream asserts that no load runs
+    (`_editor_document_load_async`) but offers its reads regardless; the
+    port offers Reload, Retry, Open as Administrator, the encoding, Discard
+    Changes, Save As and Print only while the document is idle (`Page::update_actions`,
+    whose rules are `page::actions::enabled`); Discard Changes besides only
+    where upstream offers it, for a file's changes or a file changed
+    elsewhere, never a draft's, and Reset Zoom only while the view is zoomed
+    (`_editor_window_actions_update`). What a person asked of a document that
+    became busy after the asking -- a save before closing, a save as
+    answered, an encoding chosen while a save runs -- waits until it is
+    idle and then runs at once, unrefused (`Document::until_idle`); the
+    encoding and line ends of a save as are set only then.
+19. **F** text typed during a save gets no draft. Port: every change
+    outside a load sets `needs_draft` and counts one change
+    (`document::imp`), and a change during a draft write causes one more.
+    `Document::save` notes the count when it starts; where it differs when
+    the file is written, the document is marked modified again (the saver
+    marked it unmodified), `needs_draft` stays set and the draft is kept,
+    so the text typed meanwhile is saved by the next save and drafted by
+    the next draft. The view stays editable while the document is busy.
+    An edit during a read cannot be told from the read's own: GtkSourceView's
+    loader holds one user action from its first write to its close
+    (`gtksourcebufferoutputstream.c`), and the view's edits fall within it.
+    The text read from standard input, typed into or not, is drafted as
+    its read ends (item 45); a draft's text typed into during its read is
+    drafted with the next edit, and asked about at closing meanwhile; a
+    file's is taken as the file's text, unmodified, as upstream's is -- an
+    open point, which only making the view read-only while it reads would
+    close.
+20. **D** #578 no binary, FIFO or device check. Kept; recommendation:
+    refuse non-regular files and ask before opening binary content.
+21. **F** a temporary `GtkSourceFile` loses the compression. Port: the
+    document's own file is read (`Document::read_file`).
+22. **D** #330 no `access::can-write` check; a denied save retries as
+    `admin://` and moves the location there. Kept (`Document::save`);
+    recommendation: show read-only up front and ask before writing as the
+    administrator.
+23. **F** `use_admin` builds the URI unescaped. Port: `admin://` is built
+    from the escaped URI (`page::Page::open_as_administrator`,
+    `Document::save`).
+24. **F** #677 saving into the document portal fails. Port: **open**. A
+    file in the portal is saved through GtkSourceView's saver like any
+    other (`Document::write_to`); nothing is done for the portal, and no
+    test writes into one.
+25. **D** #692 saves replace the file and lose its creation time, hard
+    links and attributes. Kept.
+26. **D** the implicit trailing newline is on and mixed line ends are
+    normalised. Kept (`document::imp::Document::constructed`,
+    `Document::write_to`).
+27. **D** #738 asks to save an empty document. Kept
+    (`window::Window::close_page_requested` asks for every modified page);
+    recommendation: no question for a draft that is empty.
+28. **D** "Save" in the close dialog writes an untitled document to
+    `~/Documents/<title>.txt` without asking. Kept: `Page::save_on_closing`
+    saves a draft to `save_changes::target` without a further question
+    (`Window::close_page_requested`, `Window::close_after_asking`); where it
+    writes is item 113.
+29. **F** that path crashes without an XDG documents directory. Port: the
+    home directory as fallback (`save_changes::documents_folder`).
+30. **F** a failed save while closing is dropped and the window closes.
+    Port: the close stops and the error is shown in an alert
+    (`Window::close_after_asking`, `Window::close_page_requested`,
+    `Page::saved`). The pages left checked are saved first; only once all
+    are saved are the changes of the unchecked ones dropped and the window
+    closed, so that a failed save leaves every page as it was, its draft
+    too (`Window::close_answered`). The answer stands for the text as it
+    was: the pages take no edit while they are saved (the tab view, or the
+    page of a tab, insensitive; the alert of a failure stays answerable);
+    an unchecked page whose text changed or was read again meanwhile keeps
+    it, and a page modified once the saves end -- any page -- is asked
+    about again, as every closing asks (`Document::revision`). A tab whose
+    text changed again once its save wrote it stays open
+    (`Window::page_answered`). From the question to the end of the saves a
+    further close request -- the close button, its key -- asks nothing: one
+    question and one round of saves at a time (`window::imp::Window`'s
+    `answering`, cleared however the round ends).
+113. **F** (insp.) that path writes over a file of the same name already in
+    the Documents folder (`editor-save-changes-dialog.c:337`,
+    `_editor_document_suggest_file`, then a replacing save): an unrelated
+    document of the person's is lost. Port: `save_changes::target`
+    reserves the first name no file holds -- `name.txt`, else
+    `name (2).txt` up to `name (100).txt` -- by making the file, empty,
+    only where none is: a name a file takes meanwhile is passed over, and
+    the save replaces nothing but the empty file reserved. A reservation
+    the draft was not saved to, its save having failed, goes again, while
+    it is the empty file made -- an empty regular file of the entity tag GIO
+    gave it when it was made, so that another program's empty file put in
+    its place meanwhile stays -- asked of GIO without blocking
+    (`save_changes::Reservation::release`, R12.4). Between the question and
+    the delete a file could still be swapped in; GIO offers no delete
+    conditional on a tag, and the window is the time of one local delete.
+    Where GIO gives no entity tag -- a file system without one -- the
+    reservation goes on its name and its emptiness alone (an empty regular
+    file), which another program's empty file of that name meets too.
+    Where no name is free or none can be
+    made in the folder, the save fails, which stops the closing.
+31. **F** an untitled document's location is set before its save. Port:
+    `FileSaver::with_target` sets it on success (`Document::write_to`).
+32. **F** #857 restored remote files get no highlighting. Port: the
+    language is guessed from the name and content type for every file
+    (`Document::guess_language`).
+33. **F** #539 the spelling language is lost on `davs://`. Port: no GVfs
+    metadata; the session file keeps per-file state (`session`; spelling
+    itself is dropped).
+34. **F** #318 an unreadable path opens as an empty document. Port: the
+    "could not open" info bar with the error (`Page::update_info_bar`).
+
+### 11.2 Session and drafts
+
+35. **D** #869 drafts are written even with Restore Session off. Kept
+    (`Session::queue_draft`); recommendation: keep crash recovery, say it in
+    the preferences.
+36. **F** orphaned drafts are never deleted; **D** for an expiry. Port:
+    orphans are removed at every start of a kept session
+    (`Session::delete_unused_drafts`, `State::unused_drafts`); no expiry.
+37. **F** a corrupt session file leads to every draft being deleted. Port:
+    a file that cannot be read -- its information asked with any error but
+    its absence (a link that loops, say), its bytes, its form -- or is
+    refused, is said once in the journal and set aside as
+    `session.json.refused`, replacing an older one (`Session::read_state`,
+    `Session::set_aside`, `session::REFUSED_FILE_NAME`), so the next write
+    does not replace it; that start deletes no draft, and lists every draft
+    of the directory in the open popover instead (`Session::adopt_drafts`),
+    since which of them a page needed is not known; past the most a list
+    takes, the rest stay in their directory for the run, and the journal
+    says how many. Where the file cannot be set aside, every write tries
+    again and writes nothing while it stays in its place
+    (`Session::write_once`, `session::Error::Refused`): the file is kept for
+    the person, its drafts offered again at the next start, and a quit says
+    that the session could not be saved.
+38. **F** #455 `--standalone` instances share one session file. Port: a
+    standalone instance neither restores nor writes the session
+    (`application::local_options`).
+39. **D** #630 missing files are skipped silently and stay in recents.
+    Kept (`Session::restored_documents`); recommendation: show them as
+    missing.
+40. **F** #842 one synchronous existence check per restored file. Port:
+    asynchronous queries only (`session::exists`).
+41. **F** pages still loading are left out of the session at quit. Port:
+    a page with a file is kept while it loads; a page of a draft alone
+    whose draft is still being read -- restored, or opened from the open
+    popover -- is kept with its draft (`session::kept_window`, the
+    session's drafts being read); an empty new document is left out.
+42. **F** a late autosave overwrites the shutdown save. Port: the session
+    file is written one write at a time (`Session::write`): a write asked
+    while another runs waits for it and then writes the session as it is
+    then. The shutdown write -- at quit, or as the last window closes --
+    keeps the windows open as it is asked: the last window's pages are
+    taken before the window leaves, as upstream's
+    (`editor-session.c:1035-1053`), so the next start restores them
+    (`Session::window_closed`, `Session::kept_windows`). It
+    cancels the pending one-second write, and no autosave is queued after
+    it until a window opens again (`Session::quit`, `write_now`,
+    `queue_write`); an autosave that waited for its turn while the shutdown
+    write was asked writes nothing (`Session::write`).
+43. **F** recents are NULL on first start. Port: an empty list (the
+    model's `History`).
+44. **F** drafts are world-readable. Port: `FileCreateFlags::PRIVATE` and a
+    0700 directory, set so where it was there already
+    (`Document::write_draft_once`, `document::private_directory`, the one
+    function the session and printing make their directory with too).
+45. **F** draft writes are not serialised. Port: serial writes
+    (`Document::write_draft`); a write asked while one runs waits for it,
+    which writes the text changed meanwhile, and answers as it ends, so a
+    quit finds every draft written. A draft discarded while it is written --
+    the document saved, read again or its changes discarded meanwhile -- is
+    deleted once written and its writing not told
+    (`Document::write_draft_once`). A file's document no longer modified --
+    its text undone back to the file's -- has its draft deleted, as upstream
+    (`editor-document.c:1132-1140`), and so it does where its page closes,
+    its window closes or the program quits within the auto-save delay,
+    before that write comes: upstream closed such a page unasked and left
+    its draft listed, so the file opened again as changes restored. A
+    document with nothing to draft -- a file's text that is the file's, or
+    an empty draft -- read whole and not being read has its draft deleted
+    and taken off the list then (`session::discard_stale_draft`, from
+    `Session::document_closed`, `Session::window_closed` and
+    `Session::quit`). No draft is written or deleted while its document is
+    being read or was read in part (`Document::write_draft`): the loader
+    marks the text modified as it comes in, and the text half read would
+    replace a draft that may hold all of it. So the autosave whose delay
+    ends during a read -- read again as the administrator, say -- writes
+    nothing (`Session::queue_draft`), and a quit while a large restored
+    draft is still being read keeps that draft on disk whole and its page
+    in the session written as ended (`Session::quit`), as does any page
+    being read -- Retry, as the administrator -- whose text is not in yet
+    (`session::kept_window`, from `Document::loading`). A draft write
+    taken by a read begun while it makes its folder writes nothing
+    (`Document::write_draft_once`). As a read ends, a draft due then is
+    queued (`Session::reading_changed`, from `Document::read_ended`): the
+    text of standard input, held nowhere else, with what a person typed
+    into it while it was read, whose changes queued none meanwhile; a
+    restored draft read whole is not written again. Before a document's
+    first draft is
+    written the session file lists it (`Session::list_first_draft`): a
+    crash between the two leaves no draft the next start deletes as no
+    one's. The application is held while the autosave writes a draft. A
+    draft that cannot be written is said in a banner over its page until a
+    write succeeds or the draft is discarded
+    (`page::Page::update_draft_banner`, R13.2), the journal saying each
+    failure; a draft the full list cannot take keeps its page at quit (item
+    108) until a later write lists it, the list having room again
+    (`Session::list_draft`).
+46. **F** `delete_unused` deletes temporary files and newer drafts. Port:
+    only names of a draft identifier's form that the session lists neither
+    as a draft nor as a page's are deleted, with what GIO leaves of a write
+    a crash cut short (`.goutputstream-*`); a file of any other name is left
+    alone (`State::unused_drafts`). The directory is listed before the start
+    makes a document, and only the primary, session-keeping process writes
+    drafts, so no newer draft is among the names; no age is checked.
+47. **D** #503 no question after an unclean shutdown. Kept
+    (`State::restoration` restores without asking).
+48. **D** #764 positions are kept with restore off. Kept
+    (`Session::remember`); the history leaves the file only where
+    `remember-recent-files` is off, as upstream
+    (`State::without_history`). The desktop's privacy settings are opened
+    once, through the kit, their schema asked first (R8.2); where it is not
+    installed the journal says so, and recent files are remembered, as
+    upstream (`session::privacy_settings`); recommendation: keep nothing when
+    "remember recent files" is off.
+49. **F** leaks. Port: Rust ownership (by construction).
+50. **F** an empty restored window can overwrite the default size with 0.
+    Port: sizes are bounded to 1-8000 pixels (`session::Size::new`), and a
+    maximised window does not set the default (`Session::window_closed`).
+
+### 11.3 Search
+
+51. **F** #867 Ctrl+F does not refocus an open search bar. Port:
+    `search_bar::SearchBar::begin` takes the focus back while shown.
+52. **F** #868 Ctrl+H does not switch modes. Port: `SearchBar::begin` sets
+    the mode every time.
+53. **F** Replace and Replace All unescape differently. Port: one path
+    (`SearchBar::replacement`).
+54. **F** the selection is copied into the entry unescaped. Port: escaped
+    for the mode (`SearchBar::begin`).
+55. **D** #833 plain search interprets backslash escapes. Kept
+    (`SearchBar::apply_search_text`).
+56. **D** no message for an invalid regular expression. Kept; the entry is
+    marked invalid for assistive technology (R11.3); recommendation: show
+    GLib's message under the entry.
+57. **D** #861 Enter closes the bar instead of moving to the next match.
+    Kept (`SearchBar::activate_search`).
+58. **F** every cursor move during a search rescans the whole buffer.
+    Port: the current match is updated once per idle moment, and its tag
+    removed only where it lies (`SearchBar::schedule_update`,
+    `SearchBar::clear_current`).
+59. **F** #877 fast clicks on Replace reach the window handle. Port: the
+    bar claims every click no control takes (`SearchBar::wire`).
+60. **F** backward search finishes with the forward call. Port: moves use
+    GtkSourceView's search of the scanned region, forward or backward,
+    once the count is known (`SearchBar::make_move`).
+61. **F** tags and handlers leak when a tab moves windows. Port: the tag
+    and handlers belong to the search, made by `SearchBar::start` and
+    removed by `SearchBar::stop`.
+62. **F** a toggle during the reveal animation attaches the context twice.
+    Port: a context is made only where none exists (`SearchBar::begin`).
+
+### 11.4 Settings discovery
+
+63. **F** provider values are not range-checked. Port: `settings` holds
+    every value to its range by its type (model).
+64. **D** language defaults override the user's settings. Kept
+    (`settings::resolve`); recommendation: the user's explicit settings
+    above the defaults.
+65. **F** `atoi` in the modeline parser. Port: a number's leading digits,
+    as `atoi` reads them, bounded to the setting's range; one past 32 bits
+    is no number (`modeline`).
+66. **F** (first listed as D) Kate `indent-width` is ignored: upstream
+    parses and stores the value but omits the `MODELINE_SET_INDENT_WIDTH`
+    flag that each neighbouring option sets (`modeline-parser.c:486-489`
+    against `:476-484`), a slip rather than a design. Port: `modeline` sets
+    the indent width from it (`tests/fixtures/modeline/rows.tsv:76`).
+67. **F** off-by-one in the tail lines; **D** for Vim's count of 5. Port:
+    the off-by-one fixed, upstream's counts kept
+    (`modeline::scanned_lines`).
+68. **F** `nots=4`, `sw=0`, `ex:` at a line start parsed wrongly; **D** for
+    the newer Vim forms. Port: fixed (`sw=0` is the tab width, a colon ends
+    the `set` form); new forms not added (`modeline`).
+69. **D** Emacs quirks and missing `Local Variables:`. Kept.
+70. **F** modelines scanned on the main thread over unbounded lines. Port:
+    at most 21 lines are scanned, and a line longer than 4096 bytes
+    (`modeline::MAXIMUM_LINE_LENGTH`) is passed over: the program measures
+    each line's length in the buffer and copies only those the model reads
+    (`page_settings::PageSettings::read_modelines`), so no scanned line is
+    copied beyond 4096 bytes.
+71. **D** a modeline overrides a language chosen by hand; **F** the stale
+    indent-width flag. Port: the answer is the document's alone
+    (`modeline`); the override kept (`PageSettings::read_modelines`).
+72. **F** EditorConfig integers misread. Port: whole numbers within the
+    setting's range (`editorconfig`).
+73. **F** EditorConfig booleans and `unset`. Port: a value the
+    specification does not define is ignored, and `unset` leaves the
+    default (`editorconfig`).
+74. **F** libeditorconfig blocks the main thread. Port: files read on
+    `gio::spawn_blocking`, parsed by the model, an overtaken read dropped
+    (`page_settings::PageSettings::read_editorconfig`); a worker that
+    panicked, or a document's path the files cannot be matched against,
+    is said to the journal and answers nothing (R12.2,
+    `page_settings::editorconfig_answered`). A file that is there but
+    cannot be opened, read as UTF-8 or parsed is passed over and said to
+    the journal with its whole cause (R13.2), the others still read
+    (`page_settings::editorconfig_read`). Each file is opened without
+    waiting (`O_NONBLOCK`), never as a controlling terminal (`O_NOCTTY`),
+    and its type read of the open file, so that no FIFO -- found there, or
+    put in a regular file's place after a look at its name -- holds a
+    worker (`page_settings::editorconfig_text`).
+75. **F** stale values after a reload. Port: every read starts empty
+    (`editorconfig`, `PageSettings::read_editorconfig`).
+76. **D** `end_of_line`, `charset` and `trim_trailing_whitespace` ignored
+    (`max_line_length` is read, as upstream). Kept.
+77. **D** lookup by the opened path, not the symlink target. Kept; the
+    rule is documented in `editorconfig`.
+
+### 11.5 Interface and accessibility
+
+78. **F** the go-to-line entry has no accessible name. Port: labelled by
+    its label (`data/ui/page.ui`).
+79. **F** the custom-font switch has no accessible label. Port: named by
+    its row's title (`preferences`).
+80. **F** #623 Ctrl+Shift+A is taken by GtkTextView. Port: the view takes
+    it first (`source_view::SourceView::key_pressed`; section 5).
+81. **F** #840 the compose key does not work until focus returns. Port:
+    **open**: nothing in the port addresses it; to be checked on the build
+    VM.
+82. **F** go-to-line takes a character offset, the label shows a visual
+    column. Port: the position label and the status bar show the visual
+    column (`visual_column`), and go-to-line and the command line's
+    `+line:column` place the cursor at that visual column
+    (`Document::place_cursor_at`): tabs count to the next multiple of the
+    tab width the page draws with (the document's `tab-width`, bound from
+    the page's settings), a column within a tab is the tab's start, and one
+    past the line its end. A reload keeps the cursor's character offset.
+83. **F** #874 tab stops narrower than a space [GTK]. Port: **open**, not
+    checked yet.
+84. **F** #721 Home does not scroll into the padding. Port:
+    `SourceView::reveal_padding`.
+85. **F** #385 CJK text shifts [GTK]. Port: **open**, not checked yet.
+86. **F** #853 the diagnostic data leaks the user name. Port: dropped; the
+    kit's About.
+87. **D** #770 layout at minimum width. Kept; libadwaita breakpoints as
+    upstream (`window.ui`).
+
+Found while the window tests were written:
+
+111. **F** (insp.) `src/style.css` uses `@media (prefers-contrast: more)`,
+     which GTK 4.18 does not read ("Unknown @ rule"): the high contrast
+     rule of the scheme previews never applies there. Port:
+     `data/style-hc.css`, put on the display while
+     `AdwStyleManager:high-contrast` is on (`style::follow_contrast`), as the
+     Calculator.
+112. **D** (insp.) the position over the text after a jump shows only while
+     line numbers are shown (`editor-page.c:302`); with line numbers and the
+     status bar both hidden (the defaults) a jump shows no position at all.
+     Kept (`page::Page::show_position` reads the application's
+     `show-line-numbers` setting, as upstream, so line numbers a modeline
+     gives the page alone do not show it); recommendation: show it on every
+     jump.
+
+### 11.6 Start-up and performance
+
+88. **D** no long-line guard. Kept (only the 1 MiB rule,
+    `document::LARGE`); recommendation: a large-file mode also for single
+    long lines.
+89. **F** #879 memory not returned after closing tabs. Port: **open**: not
+    measured, no `malloc_trim`.
+90. **F** #533 hangs on some files [GSV]. Port: **open**, not checked yet.
+91. **F** #858 spell checking lags. Port: spell checking dropped.
+92. **F** the portal is read synchronously at start-up. Port: no portal
+    call of the program's own: libadwaita's
+    `StyleManager::monospace_font_name` and its notify
+    (`style::system_font`; section 10).
+93. **F** standard input after a 500 ms timer. Port: read asynchronously
+    (`Windows::read_standard_input`, `Document::load_stream`), into a
+    window shown before it is read, as upstream's; neither the window nor
+    the application is held while it is read, so a window closed meanwhile
+    goes with its page (`Windows::command`).
+94. **F** synchronous draft-directory creation and deletion. Port:
+    `spawn_blocking` and `delete_future` (`Document::write_draft_once`,
+    `Document::discard_draft`).
+
+### 11.7 Command line, printing, platform
+
+95. **F** `+N` leaves the column uninitialised. Port: `position::read`.
+96. **F** #810 `+3 file` opens a file named `+3`. Port: a position
+    before or after its file (`arguments::Arguments::of`).
+97. **F** a `%` in the file name is expanded in the print header. Port:
+    escaped (`print::literal`); the display name, and a remote address
+    without its user name (`print::shown_address`).
+98. **D** #798 the whole print settings are kept. Kept (`print::keep`);
+    recommendation: keep only paper and printer.
+99. **F** the print state directory is 0770. Port: 0700, set so where it
+    was there already, files readable by the owner alone
+    (`document::private_directory`, `print::write`).
+100. **F** printing composes from the live document. Port: a copy made when
+     printing begins (`print::copied`).
+101. **D** #660 header and footer always printed. Kept (`print::composed`).
+102. **D** #737 unsaved documents inhibit logout. Kept: a window holds the
+     logout off through `gtk_application_inhibit` while one of its pages is
+     modified, with upstream's reason "There are unsaved documents", and
+     lets go when none is or the window goes away
+     (`window::Window::update_inhibit`, as `editor_window_update_inhibit`,
+     `editor-window.c:1152`). Where GTK answers no cookie (0: the session
+     manager's refusal on X11, or a backend without a session) the window
+     holds nothing and asks again at the next change; on Wayland GTK
+     answers a cookie of its own whatever the session manager answered
+     (GTK 4.18 `gtk/gtkapplication-wayland.c:151-176`).
+103. **F** a latent wrong cast in `_editor_document_guess_language_finish`.
+     Port: not ported.
+104. **F** `add_closed_document` compares `GFile` and draft-id pointers
+     (`editor-window.c:79-85`), so a document closed twice is listed twice
+     for "undo close". Port: files are compared with `gio::File::equal`, and
+     a file already open is skipped (`Session::document_closed`,
+     `Session::reopenable`); a draft is not listed, as it closes only
+     once saved or discarded.
+105. **F** the tab menu advertises Ctrl+Shift+Alt+Page Up for "Move Left"
+     (`editor-window.ui:429-430`), a key nothing binds. Port: Move Left and
+     Move Right stay in the tab menu without a key (`page.move-left`,
+     `page.move-right` in `window::actions`); `AdwTabView`'s own
+     Ctrl+Shift+Page Up and Page Down reorder tabs and are listed.
+106. **F** a failed print is only a warning, with a `TODO` for a dialog
+     (`editor-page.c:1396-1401`). Port: an alert, translated, headed by
+     what happened (`print::Error::heading`): "The document could not be
+     printed" over GTK's reason with every cause, or, where GTK gave none
+     or one without a message, "The printing system gave no reason"; where the document was printed
+     but its settings could not be kept, "Print settings not kept" over
+     that it was printed, and why (`Page::print`, `print::Error::told`). No
+     heading contradicts its body, and no body is empty. An alert, not a
+     toast (R13.2): the window has no toast overlay, the properties panel
+     says its own failure in an alert too, and the reason is a whole error
+     chain, which a toast's moment would cut short.
+107. **F** `gtk_print_operation_run` runs without `allow-async`, blocking
+     the window in a nested main loop, and the result is handled twice,
+     once in `done` and once after `run` (`editor-page.c:1412-1450`). Port:
+     asynchronous, handled once (`print::print`, `print::finished`).
+108. **F** a session that cannot be saved at quit is only a warning, and the
+     program quits (`editor-session.c:1016-1022`). Port: the drafts are
+     written first, each waiting for one being written. Where a draft cannot
+     be written, the full list cannot take one, or the session cannot be
+     written, each failure is said to the journal and in one alert ("The
+     session could not be saved"; its body each unkept draft by its title
+     and why, and the session's cause in GIO's or the system's words,
+     `session::Error::told`), and the program stays, its pages open
+     (`Session::quit`, `Session::drafted_at_quit`, the alert in
+     `Windows::quit`).
+109. **F** deprecated `GtkInfoBar` and per-widget `GtkStyleContext`
+     providers. Port: the info bar of `page.ui` (section 3), and a provider
+     on the display per view whose rule names the view's own class
+     (`source_view`).
+110. **F** (insp.) GtkSourceView 5.16's `gtk_source_file_loader_load_finish`
+     reads the path of a stream load's absent location for its profiler
+     mark: two GLib criticals per standard-input load, which upstream
+     (`editor-session.c:2576`) inherits. Port: the loader is given a
+     location naming `/dev/stdin`, which a stream load otherwise ignores
+     (`Document::load_stream`). To be reported to GtkSourceView.
+
+## 12. Product questions
+
+- Spell checking: a libspelling binding, enchant directly, or none.
+- Which languages ship, and how the new messages get translated.
+- Ctrl+W for closing a tab (section 5) as a written exception to R7.1.
+- The D items above, each with its recommendation. Items 17 and 66, first
+  listed as D, are fixes (a partial load written over its file, a flag
+  upstream forgot), and are confirmed or returned with the rest.
+- The visible departures the port made as fixes, outside the D list: a
+  document is printed in the font the page shows and, where highlighted,
+  with the printing scheme (`print`); a recent document's row shows how
+  long ago it was used, "Today" included (`recent`); a search of the open
+  popover that matches nothing says "No Results Found" (`open_popover`).
+  Each is to be confirmed or returned to upstream's behaviour.

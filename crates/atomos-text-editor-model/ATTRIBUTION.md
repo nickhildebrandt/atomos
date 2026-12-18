@@ -1,0 +1,92 @@
+# Attribution
+
+This crate, the model of the Text Editor of the atomos Desktop, ports the
+parts of **GNOME Text Editor 51.0** (repository
+<https://gitlab.gnome.org/GNOME/gnome-text-editor>) that need no toolkit to
+Rust, and replaces the C library libeditorconfig that upstream links. GNOME
+is named here as the origin only; the product is "Text Editor" of the atomos
+Desktop.
+
+## Licence
+
+GNOME Text Editor is licensed GPL-3.0-or-later (`COPYING`, `meson.build`).
+This crate is GPL-3.0-or-later accordingly; the text is in
+`LICENSES/GPL-3.0-or-later.txt`.
+
+`src/modelines/modeline-parser.c` is licensed GPL-2.0-or-later, which its
+"or later" lets this port carry under GPL-3.0-or-later.
+
+Three parts are ported from libraries upstream links, each licensed
+LGPL-2.1-or-later, which lets a port carry them under the GPL (LGPL-2.1
+section 3):
+
+- GtkSourceView 5's fuzzy match, `gtk_source_completion_fuzzy_match`
+  (`gtksourceview/gtksourcecompletion.c`) -> `fuzzy`.
+- Pango's word starts and ends, `default_break` (`pango/break.c`) ->
+  `statistics`.
+- GLib's path joining, `g_build_path_va` (`glib/gfileutils.c`) -> `path`.
+
+The tables of `fuzzy::case` and `statistics::categories` are generated
+from GLib 2.84's answers for every character (`g_utf8_casefold`,
+`g_unichar_toupper`, `g_unichar_type`, `glib/guniprop.c`), which are
+Unicode 16.0's character data; the program that generates each stands in
+its module's documentation.
+
+Files under another licence than the crate's:
+
+- `tests/fixtures/editorconfig/core/`: the EditorConfig core test suite,
+  BSD-2-Clause, its licence beside it in `LICENSE.txt`.
+
+## What was ported, file by file
+
+One line per upstream file: the file, the copyright line of its header as
+upstream writes it, and the modules it became.
+
+- `src/editor-application.c` and `src/main.c` (Copyright 2020 Christian
+  Hergert) -> `arguments`, `position` (the command line's `+line:column`).
+- `src/editor-page-actions.c` (Copyright 2020 Christian Hergert) ->
+  `position` (the go-to-line bar's text).
+- `src/defaults/editor-page-defaults.c` (Copyright 2020 Christian Hergert)
+  -> `defaults`.
+- `src/editor-page-settings.c`, `src/editor-page-gsettings.c` and
+  `src/editor-page-settings-provider.h` (Copyright 2020 Christian Hergert)
+  -> `settings`.
+- `src/modelines/modeline-parser.c` (Copyright 2005-2007 - Steve
+  Frécinaux) and `src/modelines/editor-modeline-settings-provider.c`
+  (Copyright 2020 Christian Hergert) -> `modeline`.
+- `src/editorconfig/editor-page-editorconfig.c` (Copyright 2020 Christian
+  Hergert) -> `editorconfig`; libeditorconfig itself is not ported but
+  replaced, after the EditorConfig specification 0.17.2
+  (<https://spec.editorconfig.org/>, its repository at commit `f5805131`):
+  `editorconfig`, `editorconfig::glob`.
+- `src/editor-document.c` (Copyright 2020-2023 Christian Hergert) ->
+  `title`, and the drafts' and the metadata's part of `session`.
+- `src/editor-session.c` (Copyright 2020 Christian Hergert),
+  `src/editor-sidebar-model.c` (Copyright 2020-2023 Christian Hergert) and
+  `src/editor-sidebar-item.c` (Copyright 2020 Christian Hergert) ->
+  `session`.
+- `src/editor-search-model.c` (Copyright 2025 Christian Hergert) and the
+  matching of `src/editor-sidebar-item.c` -> `fuzzy`.
+- `src/editor-path.c` (Copyright 2020 Christian Hergert) -> `path`.
+- `src/editor-document-statistics.c` (Copyright 2025 Christian Hergert) and
+  `src/line-reader-private.h` (Copyright 2015-2023 Christian Hergert) ->
+  `statistics`.
+- `src/editor-recoloring.c` (Copyright 2021 Christian Hergert) ->
+  `recolouring`.
+
+Upstream has no test suite of its own. The tests hold the modules to
+upstream's behaviour, read from its code; oracle tests hold them to
+Debian's GLib, Pango and GtkSourceView themselves; and
+`tests/editorconfig.rs` runs the EditorConfig core test suite
+(<https://github.com/editorconfig/editorconfig-core-test>, commit
+`895b3a65`; Copyright (c) 2011-2018 EditorConfig Team), its cases kept in
+`tests/fixtures/editorconfig/core/` and listed in
+`tests/fixtures/editorconfig/core.tsv`.
+
+## What was left out
+
+- libeditorconfig: its C code is not taken; the crate reads `.editorconfig`
+  files itself, after the specification.
+- The GVariant session file `session.gvariant` and the GIO metadata upstream
+  kept beside it: the session is one JSON document (`session`), and no
+  compatibility with upstream's files is kept.

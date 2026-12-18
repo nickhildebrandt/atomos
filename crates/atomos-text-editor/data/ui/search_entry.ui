@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Text Editor 51.0's src/editor-search-entry.ui. -->
+<interface domain="atomos-text-editor">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosTextEditorSearchEntry" parent="GtkWidget">
+    <child>
+      <object class="GtkImage">
+        <property name="icon-name">edit-find-symbolic</property>
+        <property name="accessible-role">presentation</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkText" id="text">
+        <property name="accessible-role">text-box</property>
+        <property name="placeholder-text" translatable="yes">Search</property>
+        <property name="hexpand">true</property>
+        <property name="vexpand">true</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel" id="info">
+        <property name="xalign">1</property>
+        <property name="accessible-role">presentation</property>
+        <attributes>
+          <attribute name="foreground-alpha" value="33000"/>
+          <attribute name="font-features" value="tnum"/>
+        </attributes>
+      </object>
+    </child>
+    <child>
+      <object class="GtkImage" id="clear">
+        <property name="visible">false</property>
+        <property name="accessible-role">button</property>
+        <property name="tooltip-text" translatable="yes">Clear Entry</property>
+        <property name="icon-name">edit-clear-symbolic</property>
+        <accessibility>
+          <property name="label" translatable="yes">Clear Entry</property>
+        </accessibility>
+        <child>
+          <object class="GtkGestureClick" id="clear_click"/>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

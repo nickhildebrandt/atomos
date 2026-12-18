@@ -1,0 +1,36 @@
+# What GNOME Text Editor 51.0's statistics count, as Pango 1.56 says when its
+# attributes are read one for each character (make-fixtures.py, oracle.py).
+# text	characters	lines	spaces	words	upstream (characters/lines/spaces/words, "-": the same)	why
+""	0	0	0	0	-	
+"a"	1	1	0	1	-	
+"a\n"	2	1	1	1	-	
+"\n"	1	1	1	0	-	
+"\n\n"	2	2	2	0	-	
+"a\nb"	3	2	1	2	-	
+"one two  three"	14	1	3	3	-	
+"don't stop"	10	1	1	3	-	
+"e-mail, U.S.A. and 3.14"	23	1	3	8	-	
+"foo_bar a1b 42nd"	16	1	2	4	-	
+"tab\tand\ffeed"	12	1	2	3	-	
+"vertical\u000btab"	12	1	0	2	-	
+"a\r\nb\r\n"	6	2	4	2	6/2/2/2	upstream counts a CRLF line end as one space
+"a\rb"	3	1	1	2	-	
+"a\r"	2	1	1	1	-	
+"caf\u00e9 cafe\u0301"	10	1	1	2	10/1/2/2	upstream reads a line's attributes by bytes, past its characters
+"Silben\u00adtrennung"	15	1	0	1	15/1/1/1	upstream reads a line's attributes by bytes, past its characters
+"x\u200cy \u200ca"	6	1	1	2	6/1/2/2	upstream reads a line's attributes by bytes, past its characters
+"\u0301a"	2	1	0	1	2/1/1/1	upstream reads a line's attributes by bytes, past its characters
+"\u03b1\u03b2\u03b3 \u03b4\u03b5\u03b6 \u03b7\u03b8\nx \u00e9\u00e9"	15	2	4	5	15/2/6/5	upstream reads a line's attributes by bytes, past its characters
+"x y z w\n\u00e9\u00e9\u00e9"	11	2	4	5	11/2/6/6	upstream reads a line's attributes by bytes, past its characters
+"\u65e5\u672c\u8a9e\u3072\u3089\u304c\u306a\u30ab\u30bf\u30ab\u30ca"	11	1	0	3	11/1/1/3	upstream reads a line's attributes by bytes, past its characters
+"\u3072\u3089\u30ab\u30bf"	4	1	0	2	4/1/1/2	upstream reads a line's attributes by bytes, past its characters
+"\u30ab\u30bf\u3072\u3089"	4	1	0	1	4/1/1/1	upstream reads a line's attributes by bytes, past its characters
+"\u2f00\u3072\u2f01x"	4	1	0	2	4/1/1/2	upstream reads a line's attributes by bytes, past its characters
+"1\u3072"	2	1	0	1	2/1/1/1	upstream reads a line's attributes by bytes, past its characters
+"\u2160\u2161 \u24b6\u24b7"	5	1	1	1	5/1/2/1	upstream reads a line's attributes by bytes, past its characters
+"$100 \u20ac5"	7	1	1	2	7/1/2/2	upstream reads a line's attributes by bytes, past its characters
+"no\u00a0break\u3000ideographic\u2028line\u2029paragraph"	35	1	4	5	35/1/5/5	upstream reads a line's attributes by bytes, past its characters
+"\u0645\u0631\u062d\u0628\u0627 \u0628\u0627\u0644\u0639\u0627\u0644\u0645"	13	1	1	2	13/1/2/2	upstream reads a line's attributes by bytes, past its characters
+"\u043f\u0440\u0438\u0432\u0435\u0442, \u043c\u0438\u0440!"	12	1	1	2	12/1/2/2	upstream reads a line's attributes by bytes, past its characters
+"emoji \ud83d\ude00 here"	12	1	2	2	12/1/3/2	upstream reads a line's attributes by bytes, past its characters
+"  leading and trailing  "	24	1	6	3	-	

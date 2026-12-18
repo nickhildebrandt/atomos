@@ -1,0 +1,90 @@
+# What a document's modelines say: GNOME Text Editor 51.0's src/modelines/modeline-parser.c (MP below),
+# src/modelines/language-mappings (LM) and src/modelines/editor-modeline-settings-provider.c (SP). Upstream has
+# no test of them; each row derives its expectation from the line it names, and a row marked "fixed" is where
+# this port corrects upstream (the module's documentation says how).
+# text: \n, \r, \t, \\ and \u{...} are escapes; expected: the settings answered, in the order language, spaces
+# (insert_spaces_instead_of_tabs), tab, indent, wrap, margin (right_margin_position), shown (show_right_margin),
+# or - for none.
+# text	expected	origin
+/* vim: ts=4 sw=4 et */	spaces=true tab=4 indent=4	MP:191 the first form, options to the line's end
+x vim: set ts=8 sw=2 noet: ts=3	spaces=false tab=8 indent=2	MP:192 the second form ends at its colon
+vi: ts=3	tab=3	MP:552-554 vi: at the line's start
+ex: ts=5	tab=5	MP:552 ex: at the line's start too
+vim:ts=6:sw=2	tab=6 indent=2	MP:209 colons divide options
+vim: tabstop=7 shiftwidth=7 expandtab	spaces=true tab=7 indent=7	MP:259,265,276 the long names
+vim: set tabstop=2:	tab=2	MP:215-219 set and its colon
+vim: se ts=2	tab=2	MP:216 se for set
+vim: noet	spaces=false	MP:223-226,261 no negates
+vim: et	spaces=true	MP:261 et alone
+vim: nowrap	wrap=false	MP:288 nowrap
+vim: wrap	wrap=true	MP:288 wrap
+vim: tw=72	margin=72 shown=true	MP:292-305 textwidth shows the margin at its column
+vim: textwidth=100	margin=100 shown=true	MP:292 the long name
+vim: tw=0	-	MP:297 a width of nought is passed over
+vim: ts=0	-	MP:269 a tab width of nought is passed over
+vim: ts=	-	MP:267 no digits are nought to atoi
+vim: ts=4x	tab=4	MP:267 atoi reads the leading digits
+vim: ts=+4	tab=4	MP:267 atoi takes a plus
+vim: ts=-4	-	MP:267 fixed: atoi's minus four became four billion as a guint
+vim: ts=33	-	MP:271 fixed: a tab width beyond GtkSourceView's 32
+vim: ts=32	tab=32	MP:271 the widest tab
+vim: ts=99999999999	-	MP:267 fixed: beyond 32 bits, undefined for atoi
+vim: ts=4294967296	-	MP:267 fixed: one beyond 32 bits
+vim: sw=0	indent=tab	MP:280 fixed: Vim reads a shiftwidth of nought as the tab width
+vim: sw=33	-	SP:143-147 the provider takes an indent width of 1 to 32
+vim: sw=32	indent=32	SP:143 the widest indent
+vim: sw=abc	-	MP:278 no digits, no width
+vim: tw=1001	-	MP:299 fixed: a margin beyond GtkSourceView's 1000
+vim: tw=1000	margin=1000 shown=true	MP:299 the farthest margin
+x vim: set ts=4 : sw=8	tab=4	MP:209 fixed: a colon after a blank ends the set form, as Vim reads it
+x vim: set ts=4: sw=8	tab=4	MP:207 the set form ends at its colon
+xvim: ts=4	-	MP:545 a modeline begins after a blank
+text vim: ts=4	tab=4	MP:545 or after a blank
+text\tvim: ts=4	tab=4	MP:545 a tab is a blank
+Vim: ts=4	-	MP:552-554 the prefixes are lower case
+vim: ft=javascript	language=js	LM:4 javascript is js
+vim: filetype=CS	language=c-sharp	MP:137 lowered, LM:2 cs is c-sharp
+vim: ft=docbk	language=docbook	LM:3
+vim: ft=lhaskell	language=haskell-literate	LM:5
+vim: ft=spec	language=rpmspec	LM:6
+vim: ft=tex	language=latex	LM:7
+vim: ft=xhtml	language=html	LM:8
+vim: ft=python	language=python	MP:150 an unmapped name is the identifier
+vim: ft=c++	language=c++	LM:10-11 c++ is mapped for Emacs alone
+vim: ft=text	language=plain	SP:124-127 text is no language
+vim: ft=	-	SP:131-134 GtkSourceView knows no empty identifier
+vim: ts=4 kate: tab-width 2;	tab=4	MP:207 the first form reads Kate's modeline as its own options
+vim: nots=3	tab=3	MP:223 no before an option that is no flag is passed over
+vim: ts=4\n\nvim: ts=6	tab=6	MP:603-621 a later line overrides an earlier
+vim: ft=c ft=cpp	language=cpp	MP:253 a later option overrides an earlier
+/* -*- mode: c; tab-width: 4; indent-tabs-mode: nil -*- */	language=c spaces=true tab=4	MP:316 Emacs's form
+-*- Mode: C++ -*-	language=cpp	MP:369 Mode in any case, LM:11 c++ is cpp
+-*- MODE: Python -*-	language=python	MP:369 mode in capitals
+-*- c-basic-offset: 2 -*-	indent=2	MP:387
+-*- indent-offset: 3 -*-	indent=3	MP:386
+-*- js-indent-level: 4 -*-	indent=4	MP:388
+-*- c-basic-offset: 40 -*-	-	SP:143 an indent beyond 32
+-*- indent-tabs-mode: t -*-	spaces=false	MP:400 anything but nil inserts tabs
+-*- autowrap: nil -*-	wrap=false	MP:407
+-*- autowrap: t -*-	wrap=true	MP:407
+-*- tab-width: 8;mode:python -*-	language=python tab=8	MP:333 a semicolon divides without blanks
+-*-mode: c-*-	language=c-*-	MP:358 a value runs to a blank or a semicolon
+-*- mode:	-	MP:355-356 a key without a value is passed over
+-*- foo bar: x; tab-width: 2 -*-	tab=2	MP:351-352 a word without a colon is passed over
+-*- tab-width 2 -*-	-	MP:351 Emacs needs the colon
+-*- c -*-	-	MP:351 the one-word form naming the mode is not read
+kate: tab-width 4; indent-width 4; space-indent on;	spaces=true tab=4 indent=4	MP:486-489 fixed: Kate's indent-width was never marked set
+kate: word-wrap true; word-wrap-column 100;	wrap=true margin=100 shown=true	MP:500-522
+kate: hl Python;	language=python	MP:468
+kate: syntax C++;	language=c++	MP:468, LM:13 Kate's group maps nothing
+kate: space-indent off;	spaces=false	MP:493
+kate: space-indent 1	spaces=true	MP:495
+kate: space-indent yes	spaces=false	MP:493-495 only on, true and 1 are true
+kate: word-wrap on	wrap=true	MP:502
+kate: word-wrap false	wrap=false	MP:502
+kate: replace-tabs on;	-	MP:468-522 replace-tabs is not understood
+kate: tab-width;indent-width 2	indent=2	MP:454-455 a key without a value is passed over
+kate: indent-width 0	-	MP:489 nought is passed over
+kate: indent-width 33	-	SP:143 an indent beyond 32
+kate: word-wrap-column 0	-	MP:514 nought is passed over
+xkate: tab-width 4	-	MP:545 a modeline begins after a blank

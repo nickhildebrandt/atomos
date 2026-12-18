@@ -20,6 +20,10 @@
 //! first instruction. The child runs the tests and its exit code is the
 //! target's. Listing the tests, as `cargo test -- --list` and nextest do,
 //! starts no display.
+//!
+//! A target may name variables of its own ([`Harness::environment`]):
+//! they are written last, and so replace any of the above of the same
+//! name, the display's session bus or the settings schemas among them.
 
 use std::ffi::OsString;
 use std::io;
@@ -125,6 +129,7 @@ pub enum Error {
 pub struct Harness {
     tests: Vec<Test>,
     schemas: Option<PathBuf>,
+    environment: Vec<(OsString, OsString)>,
 }
 
 impl Harness {
@@ -134,6 +139,7 @@ impl Harness {
         Self {
             tests,
             schemas: None,
+            environment: Vec::new(),
         }
     }
 
@@ -143,6 +149,18 @@ impl Harness {
     #[must_use]
     pub fn schemas(mut self, directory: impl Into<PathBuf>) -> Self {
         self.schemas = Some(directory.into());
+        self
+    }
+
+    /// A variable of the tests' process's environment, `name` set to
+    /// `value` after the display's own and so in place of one of them: a
+    /// target whose tests run where something the display gives is
+    /// missing, its session bus among them. The value replaces any other of
+    /// the name, the display's, the schemas' or one kept from the target's
+    /// own process; it does not extend it.
+    #[must_use]
+    pub fn environment(mut self, name: impl Into<OsString>, value: impl Into<OsString>) -> Self {
+        self.environment.push((name.into(), value.into()));
         self
     }
 
@@ -186,6 +204,7 @@ impl Harness {
         if let Some(schemas) = &self.schemas {
             command.env("GSETTINGS_SCHEMA_DIR", schemas);
         }
+        command.envs(self.environment);
         let mut started = command.spawn().map_err(Error::Start)?;
         let status = waited(&mut started, Timeout::Scenario.duration())?;
         drop(display);

@@ -1,0 +1,355 @@
+Window AtomosTextEditorWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwMultiLayoutView
+          Group AdwToolbarView
+            Group AdwOverlaySplitView
+              Generic AdwBin
+                Group AdwLayoutSlot
+                  Group GtkStack
+                    TabPanel GtkStackPage
+                      Generic GtkBox
+                        Group AdwTabView
+                          TabPanel AdwTabPage [named]
+                            Generic AdwBin
+                              Group AtomosTextEditorPage
+                                Generic GtkBox
+                                  Group GtkRevealer
+                                  Group AdwToolbarView
+                                    Generic GtkOverlay
+                                      Generic GtkBox
+                                        Generic GtkScrolledWindow
+                                          TextBox AtomosTextEditorSourceView [named]
+                                            Generic GtkTextViewChild
+                                              Generic GtkSourceGutter
+                                    Group GtkRevealer
+                                      Generic GtkWindowHandle
+                                        Generic GtkBox
+                                    Group GtkRevealer
+                                      Generic GtkWindowHandle
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Group GtkRevealer
+                                            Group GtkRevealer
+                    TabPanel GtkStackPage
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+                  Group AdwLayoutSlot
+                    Group AdwHeaderBar
+                      Generic GtkWindowHandle
+                        Generic GtkCenterBox
+                          Generic AdwGizmo
+                            Generic GtkBox
+                              Button GtkMenuButton [named]
+                                ToggleButton GtkToggleButton [named]
+                                  Generic GtkBox
+                                    Group GtkGizmo
+                                      Group GtkStack
+                                        TabPanel GtkStackPage
+                                          Generic GtkBox
+                                            Label GtkLabel "_Open" [named]
+                                            Img GtkImage
+                                        TabPanel GtkStackPage
+                              Button GtkButton [named]
+                                Presentation GtkImage
+                          Generic AdwBin
+                            Generic GtkBox
+                              Generic GtkCenterBox
+                                Label GtkLabel "New Document" [named]
+                              Generic GtkCenterBox
+                                Label GtkLabel "Draft" [named]
+                          Generic AdwGizmo
+                            Generic GtkBox
+                              ToggleButton GtkToggleButton [named]
+                                Presentation GtkImage
+                              Button GtkMenuButton [named]
+                                ToggleButton GtkToggleButton [named]
+                                  Generic GtkBox
+                                    Presentation GtkImage
+                              Group GtkWindowControls
+                                Button GtkButton [named] [described]
+                                  Presentation GtkImage
+                                Button GtkButton [named] [described]
+                                  Presentation GtkImage
+                                Button GtkButton [named] [described]
+                                  Presentation GtkImage
+                  Group AdwLayoutSlot
+                    Generic AdwTabBar
+                      Group GtkRevealer
+            Group GtkRevealer
+              Generic GtkWindowHandle
+                Generic GtkBox
+    Dialog AtomosTextEditorPreferences [named]
+      Generic AdwBreakpointBin
+        Generic AdwFloatingSheet
+          Generic GtkWindowHandle
+          Generic AdwGizmo
+            Generic AdwBreakpointBin
+              Group AdwToastOverlay
+                Group AdwNavigationView
+                  Group AdwNavigationPage [named]
+                    Generic AdwBreakpointBin
+                      Group AdwToolbarView
+                        Group GtkStack
+                          TabPanel GtkStackPage
+                            Group AdwToolbarView
+                              Group AdwViewStack
+                                TabPanel AdwViewStackPage [named]
+                                  Group AdwPreferencesPage [described]
+                                    Generic GtkScrolledWindow
+                                      Generic GtkViewport
+                                        Group AdwClamp
+                                          Generic GtkBox
+                                            Group AdwPreferencesGroup
+                                              Generic GtkBox
+                                                Generic GtkBox
+                                                  Generic GtkBox
+                                                    Label GtkLabel "Appearance" [named]
+                                                Generic GtkBox
+                                                  Presentation GtkSourceView
+                                                    Generic GtkTextViewChild
+                                                      Generic GtkSourceGutter
+                                                  Grid GtkFlowBox
+                                                    GridCell GtkFlowBoxChild
+                                                      Generic GtkSourceStyleSchemePreview [named]
+                                                        TextBox GtkSourceView [named]
+                                                        Label GtkLabel ""
+                                                        Img GtkImage
+                                                    GridCell GtkFlowBoxChild
+                                                      Generic GtkSourceStyleSchemePreview [named]
+                                                        TextBox GtkSourceView [named]
+                                                        Label GtkLabel ""
+                                                    GridCell GtkFlowBoxChild
+                                                      Generic GtkSourceStyleSchemePreview [named]
+                                                        TextBox GtkSourceView [named]
+                                                        Label GtkLabel ""
+                                                    GridCell GtkFlowBoxChild
+                                                      Generic GtkSourceStyleSchemePreview [named]
+                                                        TextBox GtkSourceView [named]
+                                                        Label GtkLabel ""
+                                                    GridCell GtkFlowBoxChild
+                                                      Generic GtkSourceStyleSchemePreview [named]
+                                                        TextBox GtkSourceView [named]
+                                                        Label GtkLabel ""
+                                                    GridCell GtkFlowBoxChild
+                                                      Generic GtkSourceStyleSchemePreview [named]
+                                                        TextBox GtkSourceView [named]
+                                                        Label GtkLabel ""
+                                                    GridCell GtkFlowBoxChild
+                                                      Generic GtkSourceStyleSchemePreview [named]
+                                                        TextBox GtkSourceView [named]
+                                                        Label GtkLabel ""
+                                                    GridCell GtkFlowBoxChild
+                                                      Generic GtkSourceStyleSchemePreview [named]
+                                                        TextBox GtkSourceView [named]
+                                                        Label GtkLabel ""
+                                            Group AdwPreferencesGroup
+                                              Generic GtkBox
+                                                Generic GtkBox
+                                                  List GtkListBox [named] [described]
+                                                    ListItem AdwExpanderRow
+                                                      Generic GtkBox
+                                                        Generic GtkListBox
+                                                          ListItem AdwActionRow [named] [described]
+                                                            Generic GtkBox
+                                                              Generic GtkBox
+                                                                Label GtkLabel "Custom _Font" [named]
+                                                              Generic GtkBox
+                                                                Generic GtkBox
+                                                                  Switch GtkSwitch [named]
+                                                                    None GtkImage
+                                                                    None GtkImage
+                                                                    None GtkGizmo
+                                                                Presentation GtkImage
+                                                        Group GtkRevealer
+                                            Group AdwPreferencesGroup
+                                              Generic GtkBox
+                                                Generic GtkBox
+                                                  List GtkListBox [named] [described]
+                                                    Switch AdwSwitchRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "Display _Line Numbers" [named]
+                                                        Generic GtkBox
+                                                          Switch GtkSwitch [named] [described]
+                                                            None GtkImage
+                                                            None GtkImage
+                                                            None GtkGizmo
+                                                    Switch AdwSwitchRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "_Highlight Current Line" [named]
+                                                        Generic GtkBox
+                                                          Switch GtkSwitch [named] [described]
+                                                            None GtkImage
+                                                            None GtkImage
+                                                            None GtkGizmo
+                                                    Switch AdwSwitchRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "Display _Overview Map" [named]
+                                                        Generic GtkBox
+                                                          Switch GtkSwitch [named] [described]
+                                                            None GtkImage
+                                                            None GtkImage
+                                                            None GtkGizmo
+                                            Group AdwPreferencesGroup
+                                              Generic GtkBox
+                                                Generic GtkBox
+                                                  Generic GtkBox
+                                                    Label GtkLabel "Line Wrap" [named]
+                                                Generic GtkBox
+                                                  List GtkListBox [named] [described]
+                                                    Switch AdwSwitchRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "Show _Right Margin" [named]
+                                                        Generic GtkBox
+                                                          Switch GtkSwitch [named] [described]
+                                                            None GtkImage
+                                                            None GtkImage
+                                                            None GtkGizmo
+                                                    Presentation AdwSpinRow "80" [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "_Margin Position" [named]
+                                                        Generic GtkBox
+                                                          SpinButton GtkSpinButton "80" [named] [described]
+                                                            None GtkText "80"
+                                                            None GtkButton
+                                                              Presentation GtkImage
+                                                            None GtkButton
+                                                              Presentation GtkImage
+                                                    Switch AdwSwitchRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "_Wrap Lines Automatically (Alt+W)" [named]
+                                                        Generic GtkBox
+                                                          Switch GtkSwitch [named] [described]
+                                                            None GtkImage
+                                                            None GtkImage
+                                                            None GtkGizmo
+                                            Group AdwPreferencesGroup
+                                              Generic GtkBox
+                                                Generic GtkBox
+                                                  Generic GtkBox
+                                                    Label GtkLabel "Indentation" [named]
+                                                Generic GtkBox
+                                                  List GtkListBox [named] [described]
+                                                    Switch AdwSwitchRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "A_uto Indentation" [named]
+                                                        Generic GtkBox
+                                                          Switch GtkSwitch [named] [described]
+                                                            None GtkImage
+                                                            None GtkImage
+                                                            None GtkGizmo
+                                                    ComboBox AdwComboRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "_Character" [named]
+                                                        Generic GtkBox
+                                                          List GtkListView
+                                                            ListItem GtkListItemWidget
+                                                              Generic GtkBox
+                                                                Label GtkLabel "Tab" [named]
+                                                          Generic GtkBox
+                                                            Presentation GtkImage
+                                                    Presentation AdwSpinRow "8" [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "Spaces Per _Tab" [named]
+                                                        Generic GtkBox
+                                                          SpinButton GtkSpinButton "8" [named] [described]
+                                                            None GtkText "8"
+                                                            None GtkButton
+                                                              Presentation GtkImage
+                                                            None GtkButton
+                                                              Presentation GtkImage
+                                                    Presentation AdwSpinRow "8" [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "Spaces Per _Indent" [named]
+                                                        Generic GtkBox
+                                                          SpinButton GtkSpinButton "8" [named] [described]
+                                                            None GtkText "8"
+                                                            None GtkButton
+                                                              Presentation GtkImage
+                                                            None GtkButton
+                                                              Presentation GtkImage
+                                            Group AdwPreferencesGroup
+                                              Generic GtkBox
+                                                Generic GtkBox
+                                                  Generic GtkBox
+                                                    Label GtkLabel "Behavior" [named]
+                                                Generic GtkBox
+                                                  List GtkListBox [named] [described]
+                                                    Switch AdwSwitchRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "_Discover Document Settings" [named]
+                                                          Label GtkLabel "Apply settings using modelines, editorconfig, or sensible defaults" [named]
+                                                        Generic GtkBox
+                                                          Switch GtkSwitch [named] [described]
+                                                            None GtkImage
+                                                            None GtkImage
+                                                            None GtkGizmo
+                                                    Switch AdwSwitchRow [named] [described]
+                                                      Generic GtkBox
+                                                        Generic GtkBox
+                                                          Label GtkLabel "_Restore Session" [named]
+                                                          Label GtkLabel "Return to your previous session when Text Editor is started" [named]
+                                                        Generic GtkBox
+                                                          Switch GtkSwitch [named] [described]
+                                                            None GtkImage
+                                                            None GtkImage
+                                                            None GtkGizmo
+                                            Group AdwPreferencesGroup
+                                              Generic GtkBox
+                                                Generic GtkBox
+                                                  List GtkListBox [named] [described]
+                                                    Button AdwButtonRow [named]
+                                                      Generic GtkBox
+                                                        Label GtkLabel "_Clear History" [named]
+                                      Scrollbar GtkScrollbar
+                                        Generic GtkRange
+                                          None GtkGizmo
+                                            Generic GtkGizmo
+                              Group GtkRevealer
+                                Generic GtkWindowHandle
+                                  Generic GtkBox
+                              Group GtkRevealer
+                                Generic GtkWindowHandle
+                                  Generic GtkBox
+                                    Generic AdwViewSwitcherBar
+                                      Generic GtkActionBar
+                                        Group GtkRevealer
+                          TabPanel GtkStackPage
+                        Group GtkRevealer
+                          Generic GtkWindowHandle
+                            Generic GtkBox
+                              Group AdwHeaderBar
+                                Generic GtkWindowHandle
+                                  Generic GtkCenterBox
+                                    Generic AdwGizmo
+                                    Generic AdwBin
+                                      Group GtkStack
+                                        TabPanel GtkStackPage
+                                          Group GtkStack
+                                            TabPanel GtkStackPage
+                                            TabPanel GtkStackPage
+                                              Generic AdwWindowTitle
+                                                Generic GtkBox
+                                                  Label GtkLabel "Preferences" [named]
+                                        TabPanel GtkStackPage
+                                    Generic AdwGizmo
+                                      Generic GtkBox
+                                        Group AdwSheetControls
+                                          Button GtkButton [named] [described]
+                                            Presentation GtkImage
+                        Group GtkRevealer
+                          Generic GtkWindowHandle
+                            Generic GtkBox

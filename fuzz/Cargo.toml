@@ -77,6 +77,10 @@ atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
 atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
+# A document's modelines and EditorConfig files, and the Text Editor's
+# session file, and the places a person names (`scan_modeline`,
+# `read_editorconfig`, `read_session`, `read_position`).
+atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
@@ -417,3 +421,19 @@ path = "targets/read_clocks_records.rs"
 [[bin]]
 name = "read_waveform"
 path = "targets/read_waveform.rs"
+
+[[bin]]
+name = "scan_modeline"
+path = "targets/scan_modeline.rs"
+
+[[bin]]
+name = "read_editorconfig"
+path = "targets/read_editorconfig.rs"
+
+[[bin]]
+name = "read_session"
+path = "targets/read_session.rs"
+
+[[bin]]
+name = "read_position"
+path = "targets/read_position.rs"

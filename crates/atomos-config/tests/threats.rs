@@ -851,6 +851,7 @@ fn reached_by_nobody(host: &str) -> bool {
             "atomos.ts13.de",
             "apps.gnome.org",
             "gitlab.gnome.org",
+            "gnome.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == host)

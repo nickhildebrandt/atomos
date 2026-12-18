@@ -1,0 +1,23 @@
+# The rows of GNOME Text Editor 51.0's src/defaults/editor-page-defaults.c, `defaults[]`, each with its line
+# and its initialiser as upstream writes it, and what the layer of the language answers by
+# editor_page_defaults_get_*: spaces (:162), tab (:137), indent where above nought (:149), margin where above
+# nought (:127), and newline=true always (:169).
+# line	initialiser	expected
+48	{ "python", 79, 4, -1, TRUE },	spaces=true tab=4 margin=79 newline=true
+49	{ "python3", 79, 4, -1, TRUE },	spaces=true tab=4 margin=79 newline=true
+52	{ "c", 80, 8, 2, TRUE },	spaces=true tab=8 indent=2 margin=80 newline=true
+53	{ "chdr", 80, 8, 2, TRUE },	spaces=true tab=8 indent=2 margin=80 newline=true
+56	{ "cpp", 80, 8, 2, TRUE },	spaces=true tab=8 indent=2 margin=80 newline=true
+57	{ "cpphdr", 80, 8, 2, TRUE },	spaces=true tab=8 indent=2 margin=80 newline=true
+60	{ "js", 80, 4, -1, TRUE },	spaces=true tab=4 margin=80 newline=true
+63	{ "c-sharp", 80, 8, -1, FALSE },	spaces=false tab=8 margin=80 newline=true
+66	{ "java", 100, 2, -1, TRUE },	spaces=true tab=2 margin=100 newline=true
+69	{ "ruby", 80, 2, -1, TRUE },	spaces=true tab=2 margin=80 newline=true
+72	{ "rust", 100, 4, -1, TRUE },	spaces=true tab=4 margin=100 newline=true
+75	{ "css", 80, 2, -1, TRUE },	spaces=true tab=2 margin=80 newline=true
+76	{ "html", 80, 2, -1, TRUE },	spaces=true tab=2 margin=80 newline=true
+77	{ "makefile", 80, 8, -1, FALSE },	spaces=false tab=8 margin=80 newline=true
+78	{ "meson", 80, 2, -1, TRUE },	spaces=true tab=2 margin=80 newline=true
+79	{ "markdown", 0, 4, -1, TRUE },	spaces=true tab=4 newline=true
+80	{ "vala", 100, 4, -1, FALSE },	spaces=false tab=4 margin=100 newline=true
+81	{ "xml", 80, 2, -1, TRUE },	spaces=true tab=2 margin=80 newline=true

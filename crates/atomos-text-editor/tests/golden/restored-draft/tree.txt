@@ -1,0 +1,33 @@
+Group AtomosTextEditorPage
+  Generic GtkBox
+    Group GtkRevealer
+      Group GtkStack
+        TabPanel GtkStackPage
+        TabPanel GtkStackPage
+        TabPanel GtkStackPage
+        TabPanel GtkStackPage
+          Generic GtkBox [named]
+            Generic GtkBox
+              Label GtkLabel "Document Restored" [named]
+              Label GtkLabel "Unsaved document has been restored." [named]
+            Button GtkButton "Save _As\u{2026}" [named]
+              Label GtkLabel "Save _As\u{2026}" [named]
+            Button GtkButton [named]
+              Presentation GtkImage
+        TabPanel GtkStackPage
+    Group AdwToolbarView
+      Generic GtkOverlay
+        Generic GtkBox
+          Generic GtkScrolledWindow
+            TextBox AtomosTextEditorSourceView [named]
+              Generic GtkTextViewChild
+                Generic GtkSourceGutter
+      Group GtkRevealer
+        Generic GtkWindowHandle
+          Generic GtkBox
+      Group GtkRevealer
+        Generic GtkWindowHandle
+          Generic GtkBox
+            Generic GtkBox
+              Group GtkRevealer
+              Group GtkRevealer

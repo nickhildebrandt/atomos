@@ -1,0 +1,34 @@
+# GNOME Text Editor 51.0's src/editor-path.c, run on GLib 2.84 (make-fixtures.py, oracle.py).
+# operation	path	home	answer	why the port departs
+collapse	"/home/ann"	"/home/ann"	"~/"	
+collapse	"/home/ann/"	"/home/ann"	"~/"	
+collapse	"/home/ann/notes"	"/home/ann"	"~/notes"	
+collapse	"/home/ann/notes/"	"/home/ann"	"~/notes/"	
+collapse	"/home/ann//notes"	"/home/ann"	"~/notes"	
+collapse	"/etc/fstab"	"/home/ann"	"/etc/fstab"	
+collapse	"/"	"/home/ann"	"/"	
+collapse	"/home"	"/home/ann"	"/home"	
+collapse	"notes"	"/home/ann"	"~/notes"	
+collapse	""	"/home/ann"	"~/"	
+collapse	"/home/ann/it's here"	"/home/ann"	"~/it's here"	
+collapse	"/home/ann/$HOME"	"/home/ann"	"~/$HOME"	
+collapse	"/home/ann/a b/c"	"/home/ann"	"~/a b/c"	
+collapse	"/home/ann/notes"	"/home/ann/"	"~/notes"	
+collapse	"/home/ann"	"/home/ann/"	"/home/ann"	
+collapse	"/etc"	"/"	"~/etc"	
+collapse	"/"	"/"	"~/"	
+expand	"/etc"	"/home/ann"	"/etc"	
+expand	"notes"	"/home/ann"	"/home/ann/notes"	
+expand	"notes/"	"/home/ann"	"/home/ann/notes/"	
+expand	""	"/home/ann"	"/home/ann"	
+expand	"~bob/x"	"/home/ann"	"/home/ann/~bob/x"	
+expand	"a//b"	"/home/ann/"	"/home/ann/a//b"	
+collapse	"/home/annabel/x"	"/home/ann"	"/home/annabel/x"	upstream: "~/abel/x" (a home directory is a path's prefix only where a separator follows it)
+collapse	"/home/anna"	"/home/ann"	"/home/anna"	upstream: "~/a" (a home directory is a path's prefix only where a separator follows it)
+collapse	"~/notes"	"/home/ann"	"~/notes"	upstream: "~/~/notes" (~ is expanded before the path is collapsed)
+collapse	"~"	"/home/ann"	"~/"	upstream: "~/~" (~ is expanded before the path is collapsed)
+expand	"~/notes"	"/home/ann"	"/home/ann/notes"	upstream: "/home/ann/~/notes" (~ is expanded; upstream's quotes kept it)
+expand	"~"	"/home/ann"	"/home/ann"	upstream: "/home/ann/~" (~ is expanded; upstream's quotes kept it)
+expand	"~/"	"/home/ann"	"/home/ann/"	upstream: "/home/ann/~/" (~ is expanded; upstream's quotes kept it)
+collapse	"/etc"	""	"/etc"	upstream: "~/etc" (an empty home directory collapses nothing)
+expand	"'quoted"	"/home/ann"	"/home/ann/'quoted"	upstream: "/home/ann" (glibc's wordexp splits the quoted path into an empty word and the rest)

@@ -482,6 +482,7 @@ check_toolchain() {
 GPL_CRATES=(atomos-calculator atomos-calculator-model)
 GPL_CRATES+=(atomos-clocks atomos-clocks-model)
 GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
+GPL_CRATES+=(atomos-text-editor atomos-text-editor-model)
 
 # The crates of the atomos Desktop (§14, decision 0103): the GPL ones and
 # atomos's own Apache-2.0 kit and harness. Their programs run on
@@ -851,6 +852,8 @@ check_dependency_direction() {
         "atomos-clocks: atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         "atomos-sound-recorder-model: atomos-gettext"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version"
+        "atomos-text-editor-model:"
+        "atomos-text-editor: atomos-text-editor-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -6296,6 +6299,15 @@ oracle_groups() {
         "atomos-clocks:/usr/bin/glib-compile-schemas /usr/bin/glib-compile-resources /usr/bin/xmllint"
         # The Sound Recorder's, likewise.
         "atomos-sound-recorder:/usr/bin/glib-compile-schemas"
+        # The Text Editor's settings schema, compiled by GLib's compiler, held
+        # to the committed fixture its window tests open settings from.
+        "atomos-text-editor:/usr/bin/glib-compile-schemas"
+        # Debian's GLib, Pango and GtkSourceView 5, called through python3's
+        # ctypes: every character folded, upper-cased and placed in a word
+        # as they do it, and random texts and paths answered by them as by
+        # the Text Editor's model (its counts, its fuzzy scores, its paths).
+        "atomos-text-editor-model:python3:every_character"
+        "atomos-text-editor-model:python3:as_the_port"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
         "atomos-modules:/usr/sbin/nft unshare"

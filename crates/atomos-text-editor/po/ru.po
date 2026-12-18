@@ -1,0 +1,954 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2026-01-23 15:18+0300\n"
+"Last-Translator: Artur So\n"
+"Language-Team: Russian\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Change Encoding"
+msgstr "Изменение кодировки"
+
+msgid "Search encodings"
+msgstr "Поиск кодировок"
+
+msgid "No Results Found"
+msgstr "Результатов не найдено"
+
+msgid "Try a different search"
+msgstr "Попробуйте другой поисковый запрос"
+
+msgid "Document Type"
+msgstr "Тип документа"
+
+msgid "Search"
+msgstr "Поиск"
+
+msgid "Search documents"
+msgstr "Поиск документов"
+
+msgid "Open New Document"
+msgstr "Открыть новый документ"
+
+msgid "No Recent Documents"
+msgstr "Отсутствуют недавно открытые документы"
+
+msgid "Recently Used Documents"
+msgstr "Недавно использованные документы"
+
+msgid "Could Not Open File"
+msgstr "Не удалось открыть файл"
+
+msgid "_Retry"
+msgstr "_Повторить"
+
+msgid "Open As _Administrator"
+msgstr "Открыть как _Администратор"
+
+msgid "Invalid Characters Detected"
+msgstr "Обнаружены недопустимые символы"
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr "Произошла ошибка преобразования кодировки, поэтому был использован резервный символ."
+
+msgid "Change _Encoding…"
+msgstr "Изменить _кодировку…"
+
+msgid "File Has Changed on Disk"
+msgstr "Файл на диске был изменен"
+
+msgid "The file has been changed by another program."
+msgstr "Этот файл был изменен другой программой."
+
+msgid "_Discard Changes and Reload"
+msgstr "_Отменить изменения и перезагрузить"
+
+msgid "Document Restored"
+msgstr "Документ восстановлен"
+
+msgid "Unsaved document has been restored."
+msgstr "Несохраненный документ был восстановлен."
+
+msgid "Save _As…"
+msgstr "Сохранить _как…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "Черновик изменений восстановлен"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "Несохраненные изменения в документе восстановлены."
+
+msgid "_Discard…"
+msgstr "_Сбросить…"
+
+msgid "_Save…"
+msgstr "С_охранить…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "Перейти к строке"
+
+msgid "Go"
+msgstr "Перейти"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "Стр."
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "Столб."
+
+msgid "Appearance"
+msgstr "Внешний вид"
+
+msgid "Custom _Font"
+msgstr "Текущий _шрифт"
+
+msgid "Show Grid Pattern"
+msgstr "Показывать сетку"
+
+msgid "Display _Line Numbers"
+msgstr "Отображать _номера строк"
+
+msgid "_Highlight Current Line"
+msgstr "_Выделять текущую строку"
+
+msgid "Display _Overview Map"
+msgstr "Показывать _обзорную карту"
+
+msgid "Line Wrap"
+msgstr "Перенос строки"
+
+msgid "Show _Right Margin"
+msgstr "Показывать _правый край"
+
+msgid "_Margin Position"
+msgstr "Положение _края"
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr "Автоматический п_еренос строк (Alt+W)"
+
+msgid "Indentation"
+msgstr "Отступ"
+
+msgid "A_uto Indentation"
+msgstr "_Автоматический отступ"
+
+msgid "_Character"
+msgstr "С_имвол"
+
+msgid "Spaces Per _Tab"
+msgstr "Пробелов на _табуляцию"
+
+msgid "Spaces Per _Indent"
+msgstr "Пробелов на _отступ"
+
+msgid "Behavior"
+msgstr "Поведение"
+
+msgid "_Discover Document Settings"
+msgstr "Авто_матически определять настройки документа"
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "Применять настройки из modeline, editorconfig или использовать разумные значения по умолчанию"
+
+msgid "_Restore Session"
+msgstr "Восс_танавливать сеанс"
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "Возвращаться к предыдущему сеансу при запуске текстового редактора"
+
+msgid "_Clear History"
+msgstr "Очистить _историю"
+
+msgid "File Name"
+msgstr "Имя файла"
+
+msgid "Location"
+msgstr "Расположение"
+
+msgid "Open in File Manager"
+msgstr "Открыть в файловом менеджере"
+
+msgid "_Document Type"
+msgstr "Тип _документа"
+
+msgid "Change Document Type"
+msgstr "Изменить тип документа"
+
+msgid "_Encoding"
+msgstr "_Кодировка"
+
+msgid "_Line Feed"
+msgstr "Перевод _строки"
+
+msgid "Statistics"
+msgstr "Статистика"
+
+msgid "Lines"
+msgstr "Строк"
+
+msgid "Words"
+msgstr "Слов"
+
+msgid "Characters, No Spaces"
+msgstr "Символов без пробелов"
+
+msgid "All Characters"
+msgstr "Всего символов"
+
+msgid "Remove"
+msgstr "Удалить"
+
+msgid "Replace"
+msgstr "Заменить"
+
+msgid "Previous Match"
+msgstr "Предыдущее совпадение"
+
+msgid "Next Match"
+msgstr "Следующее совпадение"
+
+msgid "Search & Replace"
+msgstr "Найти и заменить"
+
+msgid "Search Options"
+msgstr "Параметры поиска"
+
+msgid "Close Search"
+msgstr "Закрыть поиск"
+
+msgid "_Replace"
+msgstr "_Заменить"
+
+msgid "Replace _All"
+msgstr "Заменить _все"
+
+msgid "Re_gular Expressions"
+msgstr "_Регулярные выражения"
+
+msgid "_Case Sensitive"
+msgstr "_Учитывать регистр"
+
+msgid "Match Whole _Word Only"
+msgstr "Искать только слово _целиком"
+
+msgid "Clear Entry"
+msgstr "Очистить запись"
+
+msgid "Follow System Style"
+msgstr "Системный стиль"
+
+msgid "Follow system style"
+msgstr "Системный стиль"
+
+msgid "Light Style"
+msgstr "Светлый стиль"
+
+msgid "Light style"
+msgstr "Светлый стиль"
+
+msgid "Dark Style"
+msgstr "Темный стиль"
+
+msgid "Dark style"
+msgstr "Тёмный стиль"
+
+msgid "Open a Document"
+msgstr "Открыть документ"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Создайте новый документ (Ctrl+N) или откройте существующий (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Создать пустой файл"
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "_Открыть"
+
+msgid "New Tab"
+msgstr "Новая вкладка"
+
+msgid "Leave Fullscreen"
+msgstr "Выйти из полноэкранного режима"
+
+msgid "Main Menu"
+msgstr "Главное меню"
+
+msgid "Document Properties"
+msgstr "Свойства документа"
+
+msgid "_New Window"
+msgstr "_Создать окно"
+
+msgid "_Save"
+msgstr "Со_хранить"
+
+msgid "_Discard Changes…"
+msgstr "_Отменить изменения…"
+
+msgid "_Find/Replace…"
+msgstr "_Найти/Заменить…"
+
+msgid "_Print…"
+msgstr "_Печать…"
+
+msgid "Fullscreen"
+msgstr "Полноэкранный режим"
+
+msgid "P_references"
+msgstr "_Параметры"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Комбинации клавиш"
+
+msgid "A_bout Text Editor"
+msgstr "_О приложении"
+
+msgid "Move _Left"
+msgstr "Переместить в_лево"
+
+msgid "Move _Right"
+msgstr "Переместить в_право"
+
+msgid "_Move to New Window"
+msgstr "Переместить в _новое окно"
+
+msgid "Close _Other Tabs"
+msgstr "Закрыть _остальные вкладки"
+
+msgid "_Close"
+msgstr "_Закрыть"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ser82-png <asvmail.as@gmail.com>, 2022\n"
+"Aleksandr Melman, 2023"
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s) - текстовый редактор"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s (Администратор)"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s (новый)"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u из %u"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "Около %u года назад"
+msgstr[1] "Около %u лет назад"
+msgstr[2] "Около %u лет назад"
+
+msgid "About a year ago"
+msgstr "Около года назад"
+
+msgid "All Files"
+msgstr "Все файлы"
+
+msgid "An hour ago"
+msgstr "Час назад"
+
+msgid "Clear File History?"
+msgstr "Очистить историю файлов?"
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "Отменить изменения в «%s»?"
+
+msgid "Do not restore session at startup"
+msgstr "Не восстанавливать сеанс при запуске"
+
+msgid "Draft"
+msgstr "Черновик"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "Черновик: %s"
+
+msgid "Failed to save document"
+msgstr "Ошибка при сохранении документа"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "Файл: %s"
+
+msgid "Just now"
+msgstr "Прямо сейчас"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "Стр. %u, Столб. %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "Mac OS Classic (CR)"
+
+msgid "New Document"
+msgstr "Новый документ"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "В открытых документах есть несохраненные изменения. Изменения, которые не были сохранены, будут безвозвратно потеряны."
+
+msgid "Open provided files in a new window"
+msgstr "Открыть предоставленные файлы в новом окне"
+
+msgid "Other Document Types"
+msgstr "Другие типы документов"
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "Страница %N из %Q"
+
+msgid "Plain Text"
+msgstr "Простой текст"
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "Напечатать информацию о версии и выйти"
+
+msgid "Reset Zoom"
+msgstr "Сбросить масштаб"
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "Запустить новый экземпляр текстового редактора (подразумевается --ignore-session)"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "Сохранить изменения в «%s»?"
+
+msgid "Save Changes?"
+msgstr "Сохранить изменения?"
+
+msgid "Saving changes will replace the previously saved version."
+msgstr "Сохранение изменений заменит ранее сохраненную версию."
+
+msgid "Space"
+msgstr "Пробел"
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "Стандартный ввод был запрошен несколько раз. Запрос проигнорирован."
+
+msgid "Tab"
+msgstr "Табуляция"
+
+msgid "Text Editor"
+msgstr "Текстовый редактор"
+
+msgid "Text Files"
+msgstr "Текстовые файлы"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "Имеются несохранённые документы"
+
+msgid "This action cannot be undone"
+msgstr "Это действие не может быть отменено"
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "Unix/Linux (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "Несохраненные изменения будут безвозвратно утеряны."
+
+msgid "View and edit text files"
+msgstr "Просмотр и редактирование текстовых файлов"
+
+msgid "Windows (CR+LF)"
+msgstr "Windows (CR+LF)"
+
+msgid "Yesterday"
+msgstr "Вчера"
+
+msgid "Zoom In"
+msgstr "Увеличить"
+
+msgid "Zoom Out"
+msgstr "Уменьшить"
+
+msgid "Zoom in"
+msgstr "Увеличить"
+
+msgid "Zoom out"
+msgstr "Уменьшить"
+
+msgid "[FILES…]"
+msgstr "[ФАЙЛЫ…]"
+
+msgid "[Read-Only]"
+msgstr "[Только чтение]"
+
+msgid "_Cancel"
+msgstr "_Отменить"
+
+msgid "_Clear All"
+msgstr "_Очистить все"
+
+msgid "_Discard"
+msgstr "_Не сохранять"
+
+msgid "_Discard All"
+msgstr "Не сохранять _все"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "Обзор для открытия документа"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "Закрыть документ"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "Копировать все в буфер обмена"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "Копировать и вставить"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "Копировать текущую строку вниз"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "Копировать выделенный текст в буфер обмена"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "Вырезать выделенный текст в буфер обмена"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "Уменьшить число под курсором"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "Удалить от курсора до конца абзаца"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "Удалить от курсора до начала абзаца"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "Удалить от курсора до конца слова"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "Удалить от курсора до начала слова"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "Удалить текущую строку"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "Удаление"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "Документы"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "Редактирование"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "Искать документ по названию"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "Найти/Заменить"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общие"
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "Перейти к строке"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "Увеличить число под курсором"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "Вставить эмодзи в документ"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "Переместить текущую или выбранную строку вниз"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "Переместить текущую или выбранную строку вверх"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "Переместить документ в новое окно"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "Перейти к началу документа"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "Перейти к концу документа"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "Перейти к концу следующего абзаца"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "Перейти к следующей вкладке"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "Перейти к предыдущей вкладке"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "Перейти к началу предыдущего абзаца"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "Перемещения"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "Создать документ"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "Создать окно"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr "Открыть свойства документа"
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "Вставить текст из буфера обмена"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "Повторить предыдущую команду"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "Перегруппировать после следующей вкладки"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "Перегруппировать перед предыдущей вкладкой"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "Сбросить масштаб"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "Восстановить ранее закрытую вкладку"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "Сохранить"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "Сохранить как"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "Поиск и замена в документе"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "Поиск в документе"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Выделить все"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "Выделить текущую строку"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "Выделение"
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr "Показать комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "Переключить перезапись"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr "Переключить перенос текста"
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "Переключить видимость символа вставки"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "Отменить и повторить"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "Отменить предыдущую команду"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "Окна"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "Масштаб"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Увеличить"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Уменьшить"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "write;notepad;писать;блокнот;"
+
+msgid "New Window"
+msgstr "Создать окно"
+
+msgid "Edit text files"
+msgstr "Редактирование текстовых файлов"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "Задержка автосохранения"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "Задержка в секундах до автоматического сохранения черновика."
+
+msgid "Style Variant"
+msgstr "Вариант стиля"
+
+msgid "Use the light or dark variant of the GTK theme and/or GtkSourceView style scheme."
+msgstr "Используйте светлый или тёмный вариант темы GTK и/или схемы стиля GtkSourceView."
+
+msgid "Indentation Style"
+msgstr "Стиль отступа"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "Должен ли редактор вставлять несколько символов пробела вместо табуляции."
+
+msgid "Auto Indent"
+msgstr "Автоматический отступ"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "Автоматически делать отступ для новых строк, копируя отступ предыдущей строки."
+
+msgid "Tab Width"
+msgstr "Ширина табуляции"
+
+msgid "The number of spaces represented by a tab."
+msgstr "Количество пробелов, представленных табуляцией."
+
+msgid "Indent Width"
+msgstr "Ширина отступа"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "Число пробелов для отступа или -1 для использования ширины табуляции."
+
+msgid "Show Line Numbers"
+msgstr "Показывать номера строк"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "Должны ли номера строк отображаться рядом с каждой строкой."
+
+msgid "Show Right Margin"
+msgstr "Показывать правый край"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "Должна ли отображаться линия края в правой части редактора."
+
+msgid "Right Margin Position"
+msgstr "Положение правого края"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "Позиция в символах, на которую должен быть отображён правый края."
+
+msgid "Show Overview Map"
+msgstr "Показывать обзорную карту"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "Если включено, обзорная карта файла будет отображаться сбоку от редактора."
+
+msgid "Show Background Grid"
+msgstr "Показывать фоновую сетку"
+
+msgid "If enabled, a blueprint style grid is printed on the editor background."
+msgstr "Если включено, то на фоне редактора будет отображена сетка."
+
+msgid "Highlight current line"
+msgstr "Выделять текущую строку"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "Если включено, текущая строка будет выделена."
+
+msgid "Text Wrapping"
+msgstr "Переносить текст"
+
+msgid "Whether text should be wrapped."
+msgstr "Должен ли переноситься текст."
+
+msgid "Use System Font"
+msgstr "Использовать системный шрифт"
+
+msgid "Whether the default system monospace font should be used."
+msgstr "Должен ли использоваться по умолчанию системный моноширинный шрифт."
+
+msgid "Custom Font"
+msgstr "Текущий шрифт"
+
+msgid "A custom font to use in the editor."
+msgstr "Текущий шрифт для использования в редакторе."
+
+msgid "Style Scheme"
+msgstr "Схема стиля"
+
+msgid "The style scheme to use by the editor. It may translate this into a dark format when available."
+msgstr "Схема стилей, используемая редактором. Можно перевести в темный формат, если таковой имеется."
+
+msgid "Discover File Settings"
+msgstr "Определить параметры файла"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "Если этот параметр включен, текстовый редактор будет пытаться обнаружить настройки файла из modelines, editorconfig или значений по умолчанию для каждого языка."
+
+msgid "Restore session"
+msgstr "Восстанавливать сеанс"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr "Восстанавливается предыдущий сеанс при запуске текстового редактора."
+
+msgid "Recolor Window"
+msgstr "Перекрасить окно"
+
+msgid "Use the style-scheme to recolor the application window."
+msgstr "Используйте схему стиля, чтобы перекрасить окно приложения."
+
+msgid "Keybindings"
+msgstr "Назначение клавиш"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "Привязки клавиш для использования в текстовом редакторе."
+
+msgid "Last Save Directory"
+msgstr "Каталог последнего сохранения"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "Каталог, который последний раз использовался в диалоговом окне «Сохранить как»."
+
+msgid "Draw Spaces"
+msgstr "Отображение пробелов"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "Различные типы пробелов для отображения в редакторе."
+
+msgid "Enable Snippets"
+msgstr "Включить сниппеты"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "Включить использование сниппетов, зарегистрированных в GtkSourceView,  в редакторе."
+
+msgid "Line Height"
+msgstr "Высота строки"
+
+msgid "The line height to use for the selected font."
+msgstr "Высота строки для выбранного шрифта."
+
+msgid "Highlight Matching Brackets"
+msgstr "Подсвечивать парные скобки"
+
+msgid "Highlight matching brackets and braces."
+msgstr "Подсвечивать квадратные и фигурные скобки."

@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "shutdown": false,
+  "default_window_size": {
+    "width": 900,
+    "height": 700
+  },
+  "windows": [
+    {
+      "size": {
+        "width": 900,
+        "height": 700
+      },
+      "maximised": false,
+      "active": true,
+      "pages": [
+        {
+          "uri": "file:///home/ada/notes.md",
+          "draft": "4f9ae3c2-8d1b-4e63-a0f5-0c2b7d1e9a44",
+          "encoding": "UTF-8",
+          "language": {
+            "id": "markdown"
+          },
+          "selection": {
+            "insert": {
+              "line": 3,
+              "column": 4
+            },
+            "bound": {
+              "line": 3,
+              "column": 9
+            }
+          },
+          "active": true
+        },
+        {
+          "uri": null,
+          "draft": "0b8c4c56-2a9e-4d1f-9b3e-6f7a8c9d0e1f",
+          "encoding": null,
+          "language": "plain",
+          "selection": {
+            "insert": {
+              "line": 0,
+              "column": 0
+            },
+            "bound": {
+              "line": 0,
+              "column": 0
+            }
+          },
+          "active": false
+        }
+      ]
+    },
+    {
+      "size": null,
+      "maximised": true,
+      "active": false,
+      "pages": []
+    }
+  ],
+  "drafts": [
+    {
+      "id": "0b8c4c56-2a9e-4d1f-9b3e-6f7a8c9d0e1f",
+      "title": "Shopping list",
+      "uri": null,
+      "stashed": 1765000000
+    },
+    {
+      "id": "11111111-2222-4333-8444-555555555555",
+      "title": null,
+      "uri": "sftp://host/a%20b",
+      "stashed": -1
+    }
+  ],
+  "history": [
+    {
+      "uri": "file:///home/ada/notes.md",
+      "visited": 1765000100,
+      "cursor": {
+        "line": 3,
+        "column": 4
+      },
+      "language": "plain",
+      "spelling": "en_GB"
+    },
+    {
+      "uri": "file:///etc/hosts",
+      "visited": 1765000000,
+      "cursor": null,
+      "language": null,
+      "spelling": null
+    }
+  ]
+}

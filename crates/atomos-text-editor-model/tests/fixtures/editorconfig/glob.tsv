@@ -1,0 +1,76 @@
+# Globs beyond the core test suite's cases: each glob, a path below its file's directory, whether it matches,
+# and the line of the EditorConfig specification 0.17.2 (https://github.com/editorconfig/specification,
+# index.rst, commit f58051318a657b52b73ff2d7774a66fa6c296bd8) it follows, or what this reader decides where the
+# specification is silent (the glob module's documentation names each).
+# glob	path	matches	origin
+*.c	a.c	yes	index.rst:169-170 * within a name
+*.c	src/deep/a.c	yes	index.rst:190-194 a glob without / matches at any level
+*.c	a.c/b	no	index.rst:169-170 * stops at /
+*	.hidden	yes	index.rst:169-170 * matches a leading dot
+src/*.c	src/a.c	yes	index.rst:195-196 a glob with / from the file's directory
+src/*.c	lib/src/a.c	no	index.rst:195-196 and only there
+/src/*.c	src/a.c	yes	index.rst:198-199 a leading / is not relevant beside another
+/a.c	a.c	yes	index.rst:190-191 a leading / anchors
+/a.c	sub/a.c	no	index.rst:190-191 at the file's directory alone
+src/	src/a.c	no	index.rst:201 a name ending with / matches no file
+src/	src	no	index.rst:201 not even the directory
+**	a/b/c	yes	index.rst:171-172 ** matches any characters
+**/a.c	a.c	yes	**/ at the start of a glob with a / matches no directory
+**/a.c	x/y/a.c	yes	**/ at the start matches any directories
+a/**/b	a/b	yes	/**/ matches one /
+a/**/b	a/x/y/b	yes	/**/ matches any directories between
+a/**/b	ab	no	/**/ keeps a /
+a/**	a/x/y	yes	index.rst:171-172 a trailing ** below a directory
+???.c	abc.c	yes	index.rst:173-174 ? is one character
+?.c	/.c	no	index.rst:173-174 ? is no /
+?	€	yes	index.rst:173-174 ? is a character, not a byte
+[ab*c{1..2}]	*	yes	index.rst:175-178 what brackets hold is literal
+[ab*c{1..2}]	{	yes	index.rst:175-178 a brace in brackets is literal
+[ab*c{1..2}]	x	no	index.rst:175-178 and nothing else
+[!a]	b	yes	index.rst:179-181 [!seq]
+[!a]	/	no	no bracket expression matches /
+[^a]	^	yes	^ negates nothing
+[^a]	b	no	^ negates nothing, so b is not in [^a]
+[]a]	]	yes	a ] right after [ is one of the set
+[]a]	a	yes	and so is what follows it
+[!]a]	b	yes	a ] right after [! is one of the set
+[!]a]	]	no	so [!]a] does not match it
+[z-a]	m	no	a range whose end comes before its start matches nothing
+[a-]	-	yes	a - at the end is one of the set
+[\-]	-	yes	a \ in brackets takes the next character
+[a	[a	yes	a [ without its ] is itself
+x[a/b]	x[a/b]	yes	a [ whose brackets hold / is itself
+{a,b}	a	yes	index.rst:182-183 alternatives
+{a,b}	c	no	index.rst:182-183 and nothing else
+{a}	{a}	yes	index.rst:183 {s1} matches itself
+{a}	a	no	index.rst:183 and not s1
+{a*}	{abc}	yes	what a literal brace holds is a glob still
+{a,{b,{c,d}}}	d	yes	index.rst:183 alternatives nest
+{1..3}	2	yes	index.rst:184-188 a numeric range
+{1..3}	4	no	index.rst:184-188 beyond it
+{-1..4}	-1	yes	index.rst:187 a negative bound
+{-1..4}	0	yes	index.rst:187 nought within
+{-1..4}	-0	no	nought is written without a sign
+{-1..4}	+1	no	a number is written without a plus
+{-1..4}	01	no	nor with a leading nought
+{+1..4}	1	yes	a bound may be written with a plus
+{3..1}	2	no	index.rst:187-188 a range whose end comes before its start matches nothing
+{3..1}	{3..1}	no	and is no literal either
+{3..3}	3	yes	a range of one number
+{1..999999999}	123456789	yes	a wide range is never expanded
+{1..999999999}	1000000000	no	beyond its end
+{-999999999999999999..999999999999999999}	-999999999999999999	yes	the widest bounds of 18 digits
+{1..1234567890123456789}	5	no	a bound of 19 digits makes the braces literal
+{1..1234567890123456789}	{1..1234567890123456789}	yes	and they match themselves
+{1..9}x	12x	no	a number is all of what stands there
+{1..5}	99999999999999999999	no	a number beyond 64 bits is in no range
+file{1..20}.txt	file17.txt	yes	a range within a name
+{aa,a}{1..9}	aa5	yes	alternatives before a range
+\*	*	yes	index.rst:203-204 a \ takes the next character
+\*	a	no	index.rst:203-204 not as a wildcard
+a\	a\	yes	a \ at the end is itself
+a\/b	a/b	yes	an escaped / is a / and anchors
+a\/b	x/a/b	no	so it does not match below
+{a\,b,c}	a,b	yes	an escaped , divides nothing
+*a*a*a*a*a*a*a*a*a*a*b	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	no	stars that would backtrack without end are followed at once
+**/**/**/**/**/**/**/**/x	a/b/c/d/e/f/g/h/i/j/k/l/m/n/o/p/q/r/s/t/u/v/w/x	yes	double stars are followed at once

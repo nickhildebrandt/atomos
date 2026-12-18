@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Text Editor 51.0's src/editor-source-map.ui. The
+     space beside the map is the map's own margin, which upstream gave the
+     widget as CSS padding and painted by reading it through the deprecated
+     GtkStyleContext; the overview repeats the text the view holds, so it is
+     hidden from assistive technology. -->
+<interface domain="atomos-text-editor">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosTextEditorSourceMap" parent="GtkWidget">
+    <child>
+      <object class="GtkSourceMap" id="map">
+        <property name="top-margin">5</property>
+        <property name="bottom-margin">5</property>
+        <property name="left-margin">0</property>
+        <property name="right-margin">0</property>
+        <property name="margin-start">13</property>
+        <property name="margin-end">13</property>
+        <property name="overflow">visible</property>
+        <accessibility>
+          <state name="hidden">true</state>
+        </accessibility>
+      </object>
+    </child>
+  </template>
+</interface>

@@ -1,0 +1,957 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2025-08-03 20:01+0300\n"
+"Last-Translator: Ahmed Najmawi\n"
+"Language-Team: Arabic\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);\n"
+
+msgid "Change Encoding"
+msgstr "غيِّر الترميز"
+
+msgid "Search encodings"
+msgstr "ابحث عن الترميزات"
+
+msgid "No Results Found"
+msgstr "لم يُعثر على نتائج"
+
+msgid "Try a different search"
+msgstr "جرِّب بحثًا مختلفًا"
+
+msgid "Document Type"
+msgstr "نوع المستند"
+
+msgid "Search"
+msgstr "ابحث"
+
+msgid "Search documents"
+msgstr "ابحث في المستندات"
+
+msgid "Open New Document"
+msgstr "افتح مستندًا جديدًا"
+
+msgid "No Recent Documents"
+msgstr "لا توجد مستندات حديثة"
+
+msgid "Recently Used Documents"
+msgstr "المستندات المستخدمة حديثًا"
+
+msgid "Could Not Open File"
+msgstr "تعذَّر فتح الملف"
+
+msgid "_Retry"
+msgstr "أ_عد المحاولة"
+
+msgid "Open As _Administrator"
+msgstr "افتح كم_دير"
+
+msgid "Invalid Characters Detected"
+msgstr "اكتشفت محارف غير صالحة"
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr "حدث خطأ في تحويل الترميز لذلك استُخدم محرف لجوء."
+
+msgid "Change _Encoding…"
+msgstr "غيِّر الترمي_ز…"
+
+msgid "File Has Changed on Disk"
+msgstr "تغيَّر الملف على القرص"
+
+msgid "The file has been changed by another program."
+msgstr "غيَّر الملف برنامج آخر."
+
+msgid "_Discard Changes and Reload"
+msgstr "أ_همل التغييرات وأعِد التحميل"
+
+msgid "Document Restored"
+msgstr "استُعيد المستند"
+
+msgid "Unsaved document has been restored."
+msgstr "استعيد المستند الغير محفوظ."
+
+msgid "Save _As…"
+msgstr "احفظ _باسم…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "استُعيدت تغييرات المسودة"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "استُعيدت تغييرات المستند الغير محفوظة."
+
+msgid "_Discard…"
+msgstr "أ_همل…"
+
+msgid "_Save…"
+msgstr "ا_حفظ…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "اذهب إلى السطر"
+
+msgid "Go"
+msgstr "اذهب"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "س"
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "ع"
+
+msgid "Appearance"
+msgstr "المظهر"
+
+msgid "Custom _Font"
+msgstr "خط م_خصَّص"
+
+msgid "Show Grid Pattern"
+msgstr "أظهر نمطًا شبكيًا"
+
+msgid "Display _Line Numbers"
+msgstr "إظهار أر_قام الأسطر"
+
+msgid "_Highlight Current Line"
+msgstr "إبراز ال_سطر الحالي"
+
+msgid "Display _Overview Map"
+msgstr "إظهار خارطة الن_ظرة العامة"
+
+msgid "Line Wrap"
+msgstr "لف الأسطر"
+
+msgid "Show _Right Margin"
+msgstr "إظهار الهامش الأي_من"
+
+msgid "_Margin Position"
+msgstr "موضع الهام_ش"
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr "لَ_ف الأسطر تلقائيًا (Alt+W)"
+
+msgid "Indentation"
+msgstr "الإزاحة"
+
+msgid "A_uto Indentation"
+msgstr "الإزاحة ت_لقائيًا"
+
+msgid "_Character"
+msgstr "الم_حرف"
+
+msgid "Spaces Per _Tab"
+msgstr "المسافات لكل جد_ولة"
+
+msgid "Spaces Per _Indent"
+msgstr "المسافات لكل إ_زاحة"
+
+msgid "Behavior"
+msgstr "السلوك"
+
+msgid "_Discover Document Settings"
+msgstr "إعدادات ا_كتشاف المستند"
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "يطبَّق الإعدادات باستخدام modelines، أو editorconfig، أو إعدادات مبدئية منطقية"
+
+msgid "_Restore Session"
+msgstr "است_عادة الجلسة"
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "يعيدك إلى جلستك السابقة عند بدء محرِّر النصوص"
+
+msgid "_Clear History"
+msgstr "ا_محُ التأريخ"
+
+msgid "File Name"
+msgstr "اسم الملف"
+
+msgid "Location"
+msgstr "الموقع"
+
+msgid "Open in File Manager"
+msgstr "افتح في مدير الملفات"
+
+msgid "_Document Type"
+msgstr "ن_وع المستند"
+
+msgid "Change Document Type"
+msgstr "غيِّر نوع المستند"
+
+msgid "_Encoding"
+msgstr "ال_ترميز"
+
+msgid "_Line Feed"
+msgstr "تلقيم ال_سطر"
+
+msgid "Statistics"
+msgstr "الإحصاءات"
+
+msgid "Lines"
+msgstr "الأسطر"
+
+msgid "Words"
+msgstr "الكلمات"
+
+msgid "Characters, No Spaces"
+msgstr "المحارف، بدون مسافات"
+
+msgid "All Characters"
+msgstr "كل المحارف"
+
+msgid "Remove"
+msgstr "أزل"
+
+msgid "Replace"
+msgstr "استبدل"
+
+msgid "Previous Match"
+msgstr "المطابقة السابقة"
+
+msgid "Next Match"
+msgstr "المطابقة التالية"
+
+msgid "Search & Replace"
+msgstr "ابحث واستبدل"
+
+msgid "Search Options"
+msgstr "خيارات البحث"
+
+msgid "Close Search"
+msgstr "أغلق البحث"
+
+msgid "_Replace"
+msgstr "ا_ستبدل"
+
+msgid "Replace _All"
+msgstr "استبدل ال_كل"
+
+msgid "Re_gular Expressions"
+msgstr "تعبيرات ن_مطية"
+
+msgid "_Case Sensitive"
+msgstr "حسَّاس لحالة الأحر_ف"
+
+msgid "Match Whole _Word Only"
+msgstr "_طابق كامل الكلمة فقط"
+
+msgid "Clear Entry"
+msgstr "امحُ المدخلة"
+
+msgid "Follow System Style"
+msgstr "اتبع نمط النظام"
+
+msgid "Follow system style"
+msgstr "اتبع نمط النظام"
+
+msgid "Light Style"
+msgstr "النمط الفاتح"
+
+msgid "Light style"
+msgstr "النمط الفاتح"
+
+msgid "Dark Style"
+msgstr "النمط الداكن"
+
+msgid "Dark style"
+msgstr "النمط الداكن"
+
+msgid "Open a Document"
+msgstr "افتح مستندًا"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "أنشئ مستندًا جديدًا (Ctrl+N)، أو افتح مستندًا موجودًا (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "ملف فار_غ جديد"
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "ا_فتح"
+
+msgid "New Tab"
+msgstr "لسان جديد"
+
+msgid "Leave Fullscreen"
+msgstr "غادر ملء الشاشة"
+
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgid "Document Properties"
+msgstr "خصائص المستند"
+
+msgid "_New Window"
+msgstr "نافذة _جديدة"
+
+msgid "_Save"
+msgstr "ا_حفظ"
+
+msgid "_Discard Changes…"
+msgstr "أ_همل التغييرات…"
+
+msgid "_Find/Replace…"
+msgstr "ا_بحث\\استبدل…"
+
+msgid "_Print…"
+msgstr "ا_طبع…"
+
+msgid "Fullscreen"
+msgstr "املئ الشاشة"
+
+msgid "P_references"
+msgstr "ال_تفضيلات"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ا_ختصارات لوحة المفاتيح"
+
+msgid "A_bout Text Editor"
+msgstr "_عَنْ محرِّر النصوص"
+
+msgid "Move _Left"
+msgstr "انقل _إلى اليسار"
+
+msgid "Move _Right"
+msgstr "انقل إلى ال_يمين"
+
+msgid "_Move to New Window"
+msgstr "انقل إلى ناف_ذة جديدة"
+
+msgid "Close _Other Tabs"
+msgstr "أغل_ق الألسنة الأخرى"
+
+msgid "_Close"
+msgstr "أ_غلق"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"علي الجشي <ahj696@hotmail.com>\n"
+"أحمد النجماوي <iramosu@protonmail.com>"
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s) - محرِّر النصوص"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s (مدير)"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s (جديد)"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u من %u"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "منذ أقل من سنة"
+msgstr[1] "منذ سنة"
+msgstr[2] "منذ سنتين"
+msgstr[3] "منذ %u سنوات"
+msgstr[4] "منذ %u سنة"
+msgstr[5] "منذ %u سنة"
+
+msgid "About a year ago"
+msgstr "منذ سنة تقريبًا"
+
+msgid "All Files"
+msgstr "كل الملفات"
+
+msgid "An hour ago"
+msgstr "منذ ساعة"
+
+msgid "Clear File History?"
+msgstr "سَتَمْحُ تأريخ الملف؟"
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "سَتُهمِل تغييرات «%s»؟"
+
+msgid "Do not restore session at startup"
+msgstr "لا تستعد الجلسة عند البدء"
+
+msgid "Draft"
+msgstr "مسودة"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "المسودة: %s"
+
+msgid "Failed to save document"
+msgstr "تعذَّر حفظ المستند"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "الملف: %s"
+
+msgid "Just now"
+msgstr "للتو"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "س %u، ع %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "ماك أو إس التقليدي (CR)"
+
+msgid "New Document"
+msgstr "مستند جديد"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "في المستندات المفتوحة تغييرات لم تحفظ. ستُحذف التغييرات الغير المحفوظة نهائيًا."
+
+msgid "Open provided files in a new window"
+msgstr "افتح الملفات الموفَّرة في نافذة جديدة"
+
+msgid "Other Document Types"
+msgstr "أنواع المستندات الأخرى"
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "الصفحة %N من %Q"
+
+msgid "Plain Text"
+msgstr "نص عادي"
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "اطبع معلومات الإصدار واخرج"
+
+msgid "Reset Zoom"
+msgstr "صفِّر التحجيم"
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "شغِّل مثيلًا جديدًا لمحرِّر النصوص (يضم --ignore-session)"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "سَتَحفَظُ تغييرات «%s»؟"
+
+msgid "Save Changes?"
+msgstr "سَتَحفَظُ التغييرات؟"
+
+msgid "Saving changes will replace the previously saved version."
+msgstr "سيستبدل حفظ التغييرات النسخة المحفوظة السابقة."
+
+msgid "Space"
+msgstr "مسافة"
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "طُلب الإدخال القياسي عدة مرات. سيُتجاهل الطلب."
+
+msgid "Tab"
+msgstr "جدولة"
+
+msgid "Text Editor"
+msgstr "محرر النصوص"
+
+msgid "Text Files"
+msgstr "الملفات النصية"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "توجد مستندات غير محفوظة"
+
+msgid "This action cannot be undone"
+msgstr "لا يمكن التراجع عن هذا الإجراء"
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "يونكس\\لينكس (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "ستُفقد التغييرات الغير محفوظة نهائيًا."
+
+msgid "View and edit text files"
+msgstr "اعرض وحرِّر الملفات النصية"
+
+msgid "Windows (CR+LF)"
+msgstr "ويندوز (CR+LF)"
+
+msgid "Yesterday"
+msgstr "أمس"
+
+msgid "Zoom In"
+msgstr "كبِّر"
+
+msgid "Zoom Out"
+msgstr "صغِّر"
+
+msgid "Zoom in"
+msgstr "كبِّر"
+
+msgid "Zoom out"
+msgstr "صغِّر"
+
+msgid "[FILES…]"
+msgstr "[ملفات…]"
+
+msgid "[Read-Only]"
+msgstr "[للقراءة فقط]"
+
+msgid "_Cancel"
+msgstr "أ_لغِ"
+
+msgid "_Clear All"
+msgstr "ام_حُ الكل"
+
+msgid "_Discard"
+msgstr "أ_همل"
+
+msgid "_Discard All"
+msgstr "أ_همل الكل"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "تصفَّح لفتح مستند"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "أغلق مستندًا"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "انسخ الكل للحافظة"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "النسخ واللصق"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "انسخ السطر الحالي للأسفل"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "انسخ النص المحدَّد إلى الحافظة"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "قص النص المحدَّد إلى الحافظة"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "أنقص الرقم عند المنزلقة"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "احذف من المنزلقة إلى نهاية الفقرة"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "احذف من المنزلقة إلى بداية الفقرة"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "احذف من المنزلقة إلى نهاية الكلمة"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "احذف من المنزلقة إلى بداية الكلمة"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "احذف السطر الحالي"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "الحذف"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "المستندات"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "التحرير"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "جِد مستندًا باسمه"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "ابحث\\استبدل"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "اذهب إلى السطر"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "زِد الرقم عند المنزلقة"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "أدرج إموجي في المستند"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "انقل الأسطر الحالية أو المحدَّدة إلى أسفل"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "انقل الأسطر الحالية أو المحدَّدة إلى أعلى"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "انقل المستند إلى نافذة جديدة"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "انتقل إلى بداية المستند"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "انتقل إلى نهاية المستند"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "انتقل إلى بداية الفقرة التالية"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "انتقل إلى اللسان التالي"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "انتقل إلى اللسان السابق"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "انتقل إلى بداية الفقرة السابقة"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "التنقُّل"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "مستند جديد"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "نافذة جديدة"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr "افتح خصائص المستند"
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "ألصق نصًا من الحافظة"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "أعِد الأمر السابق"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "أعد الترتيب بعد اللسان التالي"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "أعد الترتيب قبل اللسان السابق"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "صفِّر التحجيم"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "استعد لسانًا أُغلق"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "احفظ"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "احفظ باسم"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "ابحث واستبدل في المستند"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "ابحث في المستند"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "حدِّد الكل"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "حدِّد السطر الحالي"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "التحديدات"
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr "أظهر اختصارات لوحة المفاتيح"
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr "أظهر التفضيلات"
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "بدِّل الكتابة الفوقية"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr "بدِّل لف النص"
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "بدِّل رؤية علامة الإقحام"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "التراجع والإعادة"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "تراجع عن الأمر السابق"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "النوافذ"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "التحجيم"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "كبِّر"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "صغِّر"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "الكتابة;الكتابات;اكتب;الدفتر;الملاحظات;الملاحظة;المحرر;المفكرة;المفكرات;write;notepad;"
+
+msgid "New Window"
+msgstr "نافذة جديدة"
+
+msgid "Edit text files"
+msgstr "حرِّر الملفات النصية"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "مهلة الحفظ التلقائي"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "المهلة بالثواني قبل حفظ مسودة تلقائيًا."
+
+msgid "Style Variant"
+msgstr "النمط"
+
+msgid "Use the light or dark variant of the GTK theme and/or GtkSourceView style scheme."
+msgstr "يستخدم النمط الفاتح أو الداكن من سمة جتك مع\\أو مخطَّط نمط GtkSourceView."
+
+msgid "Indentation Style"
+msgstr "أسلوب الإزاحة"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "أيدرج المحرِّر مسافات متعدِّدة أم محرف الجدولة."
+
+msgid "Auto Indent"
+msgstr "الإزاحة تلقائيًا"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "يزيح الأسطر الجديدة تلقائيا بنسخ إزاحة السطر السابق."
+
+msgid "Tab Width"
+msgstr "عرض الجدولة"
+
+msgid "The number of spaces represented by a tab."
+msgstr "عدد المسافات التي تمثلها الجدولة."
+
+msgid "Indent Width"
+msgstr "عرض الإزاحة"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "عدد المسافات التي تمثلها الإزاحة. استخدم 1- لاستخدام عرض الجدولة."
+
+msgid "Show Line Numbers"
+msgstr "إظهار أرقام الأسطر"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "أتعرض أرقام الأسطر بجانب كل خط أم لا."
+
+msgid "Show Right Margin"
+msgstr "إظهار الهامش الأيمن"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "أيعرض خط الهامش يمين المحرِّر أم لا."
+
+msgid "Right Margin Position"
+msgstr "موضع الهامش الأيمن"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "الموضع الذي يُعرض فيه الهامش الأيمن. يُحسب بعدد الأحرف."
+
+msgid "Show Overview Map"
+msgstr "إظهار خارطة النظرة العامة"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "إن فعِّل، فستُعرض خريطة النظرة العامة جنب المحرِّر."
+
+msgid "Show Background Grid"
+msgstr "إظهار شبكة الخلفية"
+
+msgid "If enabled, a blueprint style grid is printed on the editor background."
+msgstr "إن فعِّل، فستُعرض شبكة مخطَّط في خلفية المحرِّر."
+
+msgid "Highlight current line"
+msgstr "إبراز السطر الحالي"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "إن فعِّل، فسيُبرز السطر الحالي."
+
+msgid "Text Wrapping"
+msgstr "لَف النص"
+
+msgid "Whether text should be wrapped."
+msgstr "أيلفّ النص أم لا."
+
+msgid "Use System Font"
+msgstr "استخدام خط النظام"
+
+msgid "Whether the default system monospace font should be used."
+msgstr "أيستخدم خط النظام ثابت العرض أم لا."
+
+msgid "Custom Font"
+msgstr "خط مخصَّص"
+
+msgid "A custom font to use in the editor."
+msgstr "خط مخصَّص لاستخدامه في المحرِّر."
+
+msgid "Style Scheme"
+msgstr "مخطَّط النمط"
+
+msgid "The style scheme to use by the editor. It may translate this into a dark format when available."
+msgstr "مخطَّط النمط الذي سيستخدمه المحرِّر. قد يُستخدم نسق داكن إن توفَّر."
+
+msgid "Discover File Settings"
+msgstr "إعدادات اكتشاف الملف"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "إن فعِّل، فسيحاول محرِّر النصوص اكتشاف إعدادات الملف من modelines، أو editorconfig، أو الإعدادات المبدئية حسب لغة."
+
+msgid "Restore session"
+msgstr "استعادة الجلسة"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr "يستعيد الجلسة السابقة عند تشغيل محرِّر النصوص."
+
+msgid "Recolor Window"
+msgstr "إعادة تلوين النافذة"
+
+msgid "Use the style-scheme to recolor the application window."
+msgstr "يستخدم تخطيط النمط لإعادة تلوين نافذة التطبيق."
+
+msgid "Keybindings"
+msgstr "ارتباطات المفاتيح"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "ارتباطات المفاتيح المستخدمة في محرِّر النصوص."
+
+msgid "Last Save Directory"
+msgstr "آخر مجلد حفظ"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "المجلد الذي استخدم أخيرًا في مربع حوار «احفظ» أو «احفظ باسم»."
+
+msgid "Draw Spaces"
+msgstr "ارسم المسافات"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "أنواع المسافات التي يمكن رسمها في المحرِّر."
+
+msgid "Enable Snippets"
+msgstr "تفعيل القصاصات"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "يفعِّل القصاصات المسجلة باستخدام GtkSourceView داخل المحرِّر."
+
+msgid "Line Height"
+msgstr "ارتفاع السطر"
+
+msgid "The line height to use for the selected font."
+msgstr "ارتفاع السطر المستخدم للخط المحدَّد."
+
+msgid "Highlight Matching Brackets"
+msgstr "إبراز الأقواس المتطابقة"
+
+msgid "Highlight matching brackets and braces."
+msgstr "يبرز الأقواس المعقوفة والمتموجة المتطابقة."

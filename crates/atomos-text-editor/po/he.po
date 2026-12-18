@@ -1,0 +1,955 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2026-02-01 09:18+0200\n"
+"Last-Translator: Yaron Shahrabani\n"
+"Language-Team: Hebrew\n"
+"Language: he\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n>10 && n%10==0 ? 2 : 3);\n"
+
+msgid "Change Encoding"
+msgstr "שינוי קידוד"
+
+msgid "Search encodings"
+msgstr "חיפוש קידודים"
+
+msgid "No Results Found"
+msgstr "לא נמצאו תוצאות"
+
+msgid "Try a different search"
+msgstr "כדאי לנסות חיפוש אחר"
+
+msgid "Document Type"
+msgstr "סוג מסמך"
+
+msgid "Search"
+msgstr "חיפוש"
+
+msgid "Search documents"
+msgstr "חיפוש מסמכים"
+
+msgid "Open New Document"
+msgstr "פתיחת מסמך חדש"
+
+msgid "No Recent Documents"
+msgstr "אין מסמכים אחרונים"
+
+msgid "Recently Used Documents"
+msgstr "מסמכים אחרונים"
+
+msgid "Could Not Open File"
+msgstr "לא נתן לפתוח קובץ"
+
+msgid "_Retry"
+msgstr "_ניסיון חוזר"
+
+msgid "Open As _Administrator"
+msgstr "פתיחה כ_מנהל מערכת"
+
+msgid "Invalid Characters Detected"
+msgstr "זוהו תווים לא תקינים"
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr "התרחשה שגיאה בהמרת הקידוד, לכן נעשה שימוש בתו חלופי."
+
+msgid "Change _Encoding…"
+msgstr "שינוי _קידוד…"
+
+msgid "File Has Changed on Disk"
+msgstr "הקובץ שונה בכונן"
+
+msgid "The file has been changed by another program."
+msgstr "הקובץ שונה על ידי תכנה אחרת."
+
+msgid "_Discard Changes and Reload"
+msgstr "_ביטול שינויים וטעינה מחדש"
+
+msgid "Document Restored"
+msgstr "שוחזר מסמך"
+
+msgid "Unsaved document has been restored."
+msgstr "שוחזר מסמך שטרם נשמר."
+
+msgid "Save _As…"
+msgstr "שמירה _בשם…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "שוחזרו שינויים בטיוטה"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "שוחזרו שינויים שטרם נשמרו במסמך."
+
+msgid "_Discard…"
+msgstr "_השלכה…"
+
+msgid "_Save…"
+msgstr "_שמירה…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "מעבר לשורה"
+
+msgid "Go"
+msgstr "מעבר"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "שורה"
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "עמודה"
+
+msgid "Appearance"
+msgstr "מראה"
+
+msgid "Custom _Font"
+msgstr "_גופן מותאם אישית"
+
+msgid "Show Grid Pattern"
+msgstr "הצגת תבנית רשת"
+
+msgid "Display _Line Numbers"
+msgstr "הצגת _מספרי שורות"
+
+msgid "_Highlight Current Line"
+msgstr "ה_דגשת השורה הנוכחית"
+
+msgid "Display _Overview Map"
+msgstr "הצגת מפת _ממוזערת"
+
+msgid "Line Wrap"
+msgstr "גלישת טקסט"
+
+msgid "Show _Right Margin"
+msgstr "הצגת שול _ימני"
+
+msgid "_Margin Position"
+msgstr "מיקום _שוליים"
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr "לאפשר _גלישת טקסט אוטומטית (Alt+W)"
+
+msgid "Indentation"
+msgstr "הזחה"
+
+msgid "A_uto Indentation"
+msgstr "הזחה _אוטומטית"
+
+msgid "_Character"
+msgstr "_תו"
+
+msgid "Spaces Per _Tab"
+msgstr "רווחים _לכל טאב"
+
+msgid "Spaces Per _Indent"
+msgstr "רווחים לכל _הזחה"
+
+msgid "Behavior"
+msgstr "התנהגות"
+
+msgid "_Discover Document Settings"
+msgstr "_גילוי הגדרות מסמך"
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "החלת הגדרות באמצעות מצב שורות, הגדרות עורך או הגיון בבררת מחדל"
+
+msgid "_Restore Session"
+msgstr "_שחזור הפעלה"
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "חזרה להפעלה הקודמת שלך ברגע הפעלת עורך הטקסט"
+
+msgid "_Clear History"
+msgstr "_ניקוי היסטוריה"
+
+msgid "File Name"
+msgstr "שם הקובץ"
+
+msgid "Location"
+msgstr "מיקום"
+
+msgid "Open in File Manager"
+msgstr "פתיחה במנהל הקבצים"
+
+msgid "_Document Type"
+msgstr "סוג _מסמך"
+
+msgid "Change Document Type"
+msgstr "שינוי סוג מסמך"
+
+msgid "_Encoding"
+msgstr "_קידוד"
+
+msgid "_Line Feed"
+msgstr "סוף _שורה"
+
+msgid "Statistics"
+msgstr "סטטיסטיקה"
+
+msgid "Lines"
+msgstr "שורות"
+
+msgid "Words"
+msgstr "מילים"
+
+msgid "Characters, No Spaces"
+msgstr "תווים, ללא רווחים"
+
+msgid "All Characters"
+msgstr "כל התווים"
+
+msgid "Remove"
+msgstr "הסרה"
+
+msgid "Replace"
+msgstr "החלפה"
+
+msgid "Previous Match"
+msgstr "תוצאה קודמת"
+
+msgid "Next Match"
+msgstr "תוצאה הבאה"
+
+msgid "Search & Replace"
+msgstr "חיפוש והחלפה"
+
+msgid "Search Options"
+msgstr "אפשרויות חיפוש"
+
+msgid "Close Search"
+msgstr "סגירת החיפוש"
+
+msgid "_Replace"
+msgstr "ה_חלפה"
+
+msgid "Replace _All"
+msgstr "החלפה של ה_כול"
+
+msgid "Re_gular Expressions"
+msgstr "ביטוי _רגולרי"
+
+msgid "_Case Sensitive"
+msgstr "תלוי _רישיות"
+
+msgid "Match Whole _Word Only"
+msgstr "התאמת _מילים שלמות בלבד"
+
+msgid "Clear Entry"
+msgstr "פינוי הרשומה"
+
+msgid "Follow System Style"
+msgstr "שימוש בסגנון מערכת"
+
+msgid "Follow system style"
+msgstr "שימוש בסגנון מערכת"
+
+msgid "Light Style"
+msgstr "סגנון בהיר"
+
+msgid "Light style"
+msgstr "סגנון בהיר"
+
+msgid "Dark Style"
+msgstr "סגנון כהה"
+
+msgid "Dark style"
+msgstr "סגנון כהה"
+
+msgid "Open a Document"
+msgstr "פתיחת מסמך"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "ניתן ליצור מסמך חדש (Ctrl+N), או לפתוח מסמך קיים (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_קובץ חדש ריק"
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "_פתיחה"
+
+msgid "New Tab"
+msgstr "לשונית חדשה"
+
+msgid "Leave Fullscreen"
+msgstr "יציאה ממצב מסך מלא"
+
+msgid "Main Menu"
+msgstr "תפריט ראשי"
+
+msgid "Document Properties"
+msgstr "מאפייני מסמך"
+
+msgid "_New Window"
+msgstr "_חלון חדש"
+
+msgid "_Save"
+msgstr "_שמירה"
+
+msgid "_Discard Changes…"
+msgstr "הת_עלמות מהשינויים…"
+
+msgid "_Find/Replace…"
+msgstr "_חיפוש והחלפה…"
+
+msgid "_Print…"
+msgstr "_הדפסה…"
+
+msgid "Fullscreen"
+msgstr "מסך מלא"
+
+msgid "P_references"
+msgstr "_העדפות"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_צירופי מקשים"
+
+msgid "A_bout Text Editor"
+msgstr "_על אודות עורך טקסט"
+
+msgid "Move _Left"
+msgstr "העברה ל_ימין"
+
+msgid "Move _Right"
+msgstr "העברה ל_שמאל"
+
+msgid "_Move to New Window"
+msgstr "ה_עברה לחלון חדש"
+
+msgid "Close _Other Tabs"
+msgstr "סגירת _שאר הלשוניות"
+
+msgid "_Close"
+msgstr "_סגירה"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"יוסף אור בוצ׳קו <yoseforb@gmail.com>\n"
+"מיזם תרגום GNOME לעברית https://l10n.gnome.org/teams/he/"
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "‏‎%s ‏(%s) - עורך טקסט"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "‏‎%s (מנהל)"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "‏%s ‏(חדש)"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u מתוך %u"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "בערך לפני שנה"
+msgstr[1] "בערך לפני שנתיים"
+msgstr[2] "בערך לפני %u שנים"
+msgstr[3] "בערך לפני %u שנים"
+
+msgid "About a year ago"
+msgstr "לפני כשנה"
+
+msgid "All Files"
+msgstr "כל הקבצים"
+
+msgid "An hour ago"
+msgstr "לפני שעה"
+
+msgid "Clear File History?"
+msgstr "לנקות את היסטוריית הקבצים?"
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "השלכת השינויים בקובץ „%s”?"
+
+msgid "Do not restore session at startup"
+msgstr "לא לשחזר הפעלה אחרונה עם הפעלת היישום"
+
+msgid "Draft"
+msgstr "טיוטה"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "טיוטה: %s"
+
+msgid "Failed to save document"
+msgstr "שמירת המסמך נכשלה"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "קובץ: %s"
+
+msgid "Just now"
+msgstr "רק עכשיו"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "שורה %u, עמודה %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "‏Mac OS קלאסי (CR)"
+
+msgid "New Document"
+msgstr "מסמך חדש"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "קיימים שינויים שטרם נשמרו. שינויים שלא ישמרו יאבדו לצמיתות."
+
+msgid "Open provided files in a new window"
+msgstr "פתיחת הקבצים שסופקו בחלון חדש"
+
+msgid "Other Document Types"
+msgstr "סוגי מסמכים נוספים"
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "עמוד %N מתוך %Q"
+
+msgid "Plain Text"
+msgstr "טקסט פשוט"
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "הצגת נתוני הגרסה ולצאת"
+
+msgid "Reset Zoom"
+msgstr "איפוס התקריב"
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "הרצת מופע חדש של עורך הטקסט (מרמז ‎--ignore-session‎)"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "שמירת השינויים בקובץ „%s”?"
+
+msgid "Save Changes?"
+msgstr "שמירת השינויים?"
+
+msgid "Saving changes will replace the previously saved version."
+msgstr "שמירת השינויים תחליף את הגרסה השמורה הקודמת."
+
+msgid "Space"
+msgstr "רווח"
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "קלט תקני נדרש מספר פעמים. התעלמות מהבקשה."
+
+msgid "Tab"
+msgstr "טאב"
+
+msgid "Text Editor"
+msgstr "עורך טקסט"
+
+msgid "Text Files"
+msgstr "קובצי טקסט"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "ישנם מסמכים שלא נשמרו"
+
+msgid "This action cannot be undone"
+msgstr "פעולת זו לא ניתנת לביטול"
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "יוניקס/לינוקס (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "שינויים שלא נשמרו יאבדו לנצח."
+
+msgid "View and edit text files"
+msgstr "הצגת ועריכת קובצי טקסט"
+
+msgid "Windows (CR+LF)"
+msgstr "חלונות (CR+LF)"
+
+msgid "Yesterday"
+msgstr "אתמול"
+
+msgid "Zoom In"
+msgstr "התקרבות"
+
+msgid "Zoom Out"
+msgstr "התרחקות"
+
+msgid "Zoom in"
+msgstr "התקרבות"
+
+msgid "Zoom out"
+msgstr "התרחקות"
+
+msgid "[FILES…]"
+msgstr "[קבצים…]"
+
+msgid "[Read-Only]"
+msgstr "[קריאה בלבד]"
+
+msgid "_Cancel"
+msgstr "_ביטול"
+
+msgid "_Clear All"
+msgstr "_ניקוי הכל"
+
+msgid "_Discard"
+msgstr "השל_כה"
+
+msgid "_Discard All"
+msgstr "השלכה של ה_כול"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "פתיחת מסמך חדש"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "סגירת מסמך"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "העתקת הכל ללוח הגזירים"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "העתקה והדבקה"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "העתקת השורה הנוכחית מטה"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "העתקה הטקסט הנבחר ללוח הגזירים"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "גזירת הטקסט הנבחר ללוח הגזירים"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "הקטנת המספר שתחת הסמן"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "מחיקה מהסמןעד לסוף הפסקה"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "מחיקה מהסמן עד לתחילת הפסקה"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "מחיקה מהסמן עד לסוף המילה"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "מחיקה מהסמן עד לתחילת המילה"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "מחיקת השורה הנוכחית"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "מחיקה"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "מסמכים"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "עריכה"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "חיפוש מסמך לפי שם"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "חיפוש והחלפה"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "כללי"
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "מעבר לשורה"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "הגדלת המספר שתחת הסמן"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "הכנסת רגשון למסמך"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "מעבר למטה מהשורה הנוכחית או הנבחרת"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "מעבר למעלה לשורה הנוכחית או הנבחרת"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "העברת מסמך לחלון חדש"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "מעבר לתחילת המסמך"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "מעבר לסוף המסמך"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "מעבר לסוף הפסקה הבאה"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "העברה ללשונית הבאה"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "העברה ללשונית הקודמת"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "מעבר לתחילת הפסקה הקודמת"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "מעברים"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "מסמך חדש"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "חלון חדש"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr "פתיחת מאפייני מסמך"
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "הדבקת טקסט מלוח הגזירים"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "ביצוע חוזר של הפקודה האחרונה"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "סידור מחדש אחרי הלשונית הבאה"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "סידור מחדש אחרי הלשונית הקודמת"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "איפוס התקריב"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "שחזור הלשוניות האחרונה שנסגרה"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "שמירה"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "שמירה בשם"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "חיפוש והחלפה במסמך"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "חיפוש במסמך"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "בחירת הכול"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "בחירת השורה הנוכחית"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "בחירות"
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr "הצגת צירופי מקשים"
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr "הצגת העדפות"
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "מצב דריסה"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr "שינוי מצב גלישת טקסט"
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "הצגת הסמן"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "ביטול וביצוע חוזר"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "ביטול הפקודה האחרונה"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "חלונות"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "תקריב"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "התקרבות"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "התרחקות"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "כתיבה;כתבן;עורך;עורך טקסט;"
+
+msgid "New Window"
+msgstr "חלון חדש"
+
+msgid "Edit text files"
+msgstr "עריכת קובצי טקסט"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "Auto Save Delay"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "The delay in seconds to wait before auto-saving a draft."
+
+msgid "Style Variant"
+msgstr "Style Variant"
+
+msgid "Use the light or dark variant of the GTK theme and/or GtkSourceView style scheme."
+msgstr "Use the light or dark variant of the GTK theme and/or GtkSourceView style scheme."
+
+msgid "Indentation Style"
+msgstr "Indentation Style"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "האם על העורך להוסיף כמה תוי רווח במקום טאבים/טבלרים."
+
+msgid "Auto Indent"
+msgstr "Auto Indent"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "Automatically indent new lines copying the previous line's indentation."
+
+msgid "Tab Width"
+msgstr "Tab Width"
+
+msgid "The number of spaces represented by a tab."
+msgstr "The number of spaces represented by a tab."
+
+msgid "Indent Width"
+msgstr "Indent Width"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "The number of spaces to indent or -1 to use tab-width."
+
+msgid "Show Line Numbers"
+msgstr "Show Line Numbers"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "האם להציג את מספרי השורות ליד כל אחת מהשורות."
+
+msgid "Show Right Margin"
+msgstr "Show Right Margin"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "האם להציג קו שול בצד השמאלי של העורך."
+
+msgid "Right Margin Position"
+msgstr "Right Margin Position"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "The position in characters at which the right margin should be displayed."
+
+msgid "Show Overview Map"
+msgstr "Show Overview Map"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "If enabled, an overview map of the file will be displayed to the side of the editor."
+
+msgid "Show Background Grid"
+msgstr "Show Background Grid"
+
+msgid "If enabled, a blueprint style grid is printed on the editor background."
+msgstr "If enabled, a blueprint style grid is printed on the editor background."
+
+msgid "Highlight current line"
+msgstr "Highlight current line"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "If enabled, the current line will be highlighted."
+
+msgid "Text Wrapping"
+msgstr "Text Wrapping"
+
+msgid "Whether text should be wrapped."
+msgstr "האם שורות הטקסט צריכות לגלוש."
+
+msgid "Use System Font"
+msgstr "שימוש בגופן מערכת"
+
+msgid "Whether the default system monospace font should be used."
+msgstr "האם להשתמש בגופן הרוחב האחיד שמוגדר בברירת המחדל של המערכת."
+
+msgid "Custom Font"
+msgstr "גופן מותאם אישית"
+
+msgid "A custom font to use in the editor."
+msgstr "A custom font to use in the editor."
+
+msgid "Style Scheme"
+msgstr "Style Scheme"
+
+msgid "The style scheme to use by the editor. It may translate this into a dark format when available."
+msgstr "The style scheme to use by the editor. It may translate this into a dark format when available."
+
+msgid "Discover File Settings"
+msgstr "Discover File Settings"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "אם האפשרות פעילה, אז עורך הטקסט ינסה לגלות את הגדרות הקובץ מתוך שורות מצב, הגדרות עורך או ברירות מחדל לפי שפה."
+
+msgid "Restore session"
+msgstr "Restore session"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr "כאשר עורך הטקסט מופעל, לשחזר את ההפעלה הקודמת."
+
+msgid "Recolor Window"
+msgstr "Recolor Window"
+
+msgid "Use the style-scheme to recolor the application window."
+msgstr "Use the style-scheme to recolor the application window."
+
+msgid "Keybindings"
+msgstr "Keybindings"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "The keybindings to use within Text Editor."
+
+msgid "Last Save Directory"
+msgstr "Last Save Directory"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "The directory last used in a save or save-as dialog."
+
+msgid "Draw Spaces"
+msgstr "Draw Spaces"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "The various types of spaces to draw in the editor."
+
+msgid "Enable Snippets"
+msgstr "Enable Snippets"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "Enable the use of snippets registered with GtkSourceView from within the editor."
+
+msgid "Line Height"
+msgstr "Line Height"
+
+msgid "The line height to use for the selected font."
+msgstr "The line height to use for the selected font."
+
+msgid "Highlight Matching Brackets"
+msgstr "הדגשת סוגרים מתאימים"
+
+msgid "Highlight matching brackets and braces."
+msgstr "הדגשת סוגריים מרובעים ומסולסלים מתאימים."
