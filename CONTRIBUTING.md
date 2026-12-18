@@ -608,8 +608,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   requirements into it (`atomos-config`, `atomos-engine`), the command line
   and the updater on the target judge a machine with it (`atomos-cli`,
   `atomos-update`), the installer and the pools tell by it what carries a
-  disk (`atomos-cli`, `atomos-pools`), and the updater carries none of the
-  configuration's dependencies for it (§5d rule 28).
+  disk (`atomos-cli`, `atomos-pools`), the test daemon reads a machine with
+  it to hold the updater's record to what the machine shows
+  (`atomos-testd`), and the updater carries none of the configuration's
+  dependencies for it (§5d rule 28).
 - `atomos-journal`, `atomos-mounts` and `atomos-world` depend on nothing of this project.
   Both sides need them and no crate both may reach holds what they hold (§5d
   rule 28): the programs inside an image say their journal lines with the

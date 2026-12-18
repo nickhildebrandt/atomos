@@ -72,6 +72,11 @@
 //!   count: whether it takes IPv4 too is its own option (`IPV6_V6ONLY`),
 //!   which the tables do not show -- a server is told `127.0.0.1`.
 //!
+//! A look that finds no socket of the server's there yet is taken again
+//! until the attempt's time is up: the kernel writes a table a page at a
+//! time, and a reading beside sockets that come and go may skip a row, the
+//! server's among them -- never make one up (the reading of `holding`, below).
+//!
 //! **What it proves, and no more.** At that look, the port is the server's
 //! and a client of `127.0.0.1` reaches it. A TCP listener keeps it so for as
 //! long as it listens: the kernel binds no second socket to a port a
@@ -408,9 +413,21 @@ fn descendants(proc: &Path, process: u32) -> Vec<u32> {
 }
 
 /// What the kernel's tables under `proc` say of `process` and `port` (the
-/// module's proof). A process that is ending shows its descriptors and its
-/// namespace to nobody for a moment, its state not yet a zombie's: that
-/// refusal is an error here, and the next look finds it ended.
+/// module's proof), at one look. A process that is ending shows its
+/// descriptors and its namespace to nobody for a moment, its state not yet a
+/// zombie's: that refusal is an error here, and the next look finds it
+/// ended.
+///
+/// A look is sound in what it finds and not in what it misses. The kernel
+/// writes a table a page at a time, each `read` starting again where the
+/// last one stopped by counting the sockets before it; a socket opened or
+/// closed in between moves that count, and the reading skips a row or
+/// repeats one -- on a host where other tests open and close sockets all
+/// the time, now and then the server's own. A row is never made up: every
+/// one read was a socket on the port, so [`Holding::Listens`] and
+/// [`Holding::Taken`] stand at once. [`Holding::NotYet`] is the one answer a
+/// skipped row gives, and it is no verdict: the caller looks again within
+/// the attempt's time, as [`started_by`] does.
 fn holding(proc: &Path, process: u32, transport: Transport, port: u16) -> std::io::Result<Holding> {
     let own = proc.join(process.to_string());
     match std::fs::read_to_string(own.join("stat")) {
@@ -669,28 +686,117 @@ mod tests {
         assert!(ended(NO_PROCESS));
     }
 
+    /// What the kernel's tables say of this process and `port`, looked at
+    /// again while a look finds no row of the port, until
+    /// [`Timeout::Answer`] is over: what [`started_by`] does within each
+    /// attempt, as a look may miss a row a reading skipped (the module's
+    /// proof). The first answer that is not [`Holding::NotYet`], or that.
+    fn seen(transport: Transport, port: u16) -> Holding {
+        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+        loop {
+            let looked =
+                holding(Path::new("/proc"), std::process::id(), transport, port).expect("readable");
+            if looked != Holding::NotYet || std::time::Instant::now() >= deadline {
+                return looked;
+            }
+            std::thread::sleep(super::BETWEEN_LOOKS);
+        }
+    }
+
     #[test]
     fn this_process_is_found_listening_on_a_port_of_its_own_and_not_on_another() {
-        let proc = Path::new("/proc");
-        let own = std::process::id();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
-        assert_eq!(
-            holding(proc, own, Transport::Tcp, port).expect("readable"),
-            Holding::Listens
-        );
+        assert_eq!(seen(Transport::Tcp, port), Holding::Listens);
         let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let datagrams = socket.local_addr().expect("its address").port();
-        assert_eq!(
-            holding(proc, own, Transport::Udp, datagrams).expect("readable"),
-            Holding::Listens
-        );
-        // A port nobody listens on, held: no socket of the table is there.
+        assert_eq!(seen(Transport::Udp, datagrams), Holding::Listens);
+        // A port nobody listens on, held: no socket of the table is there,
+        // at any look -- a reading that skips a row never makes one.
         let (_held, refused) = refusing();
         assert_eq!(
-            holding(proc, own, Transport::Tcp, refused.port()).expect("readable"),
+            holding(
+                Path::new("/proc"),
+                std::process::id(),
+                Transport::Tcp,
+                refused.port()
+            )
+            .expect("readable"),
             Holding::NotYet
         );
+    }
+
+    #[test]
+    fn a_server_is_found_listening_while_sockets_come_and_go_beside_it() {
+        // The flake of stage 2 on fix/stage3-vm-2, made to happen: the
+        // tables are read a page at a time, and sockets opened and closed
+        // meanwhile -- the other tests' -- may make a reading skip a row,
+        // the server's among them. A look then finds the server not yet
+        // listening, never another's socket nor one that is not there, and
+        // the look after finds it: within the time every attempt has, the
+        // answer is the server's port, at every round. Enough sockets are
+        // held beside it that each table spans many pages, and as many again
+        // are opened and closed for as long as the rounds last.
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let churning = {
+            let stop = std::sync::Arc::clone(&stop);
+            std::thread::spawn(move || {
+                let mut opened = 0_u64;
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    let held: Vec<(TcpListener, UdpSocket)> = (0..64)
+                        .map(|_| {
+                            (
+                                TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port"),
+                                UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port"),
+                            )
+                        })
+                        .collect();
+                    opened += 2 * held.len() as u64;
+                    drop(held);
+                }
+                opened
+            })
+        };
+        let beside: Vec<(TcpListener, UdpSocket)> = (0..256)
+            .map(|_| {
+                (
+                    TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port"),
+                    UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port"),
+                )
+            })
+            .collect();
+        let (_held, refused) = refusing();
+        for round in 0..64 {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+            let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+            for (transport, port) in [
+                (
+                    Transport::Tcp,
+                    listener.local_addr().expect("its address").port(),
+                ),
+                (
+                    Transport::Udp,
+                    socket.local_addr().expect("its address").port(),
+                ),
+            ] {
+                assert_eq!(seen(transport, port), Holding::Listens, "round {round}");
+            }
+            assert_eq!(
+                holding(
+                    Path::new("/proc"),
+                    std::process::id(),
+                    Transport::Tcp,
+                    refused.port()
+                )
+                .expect("readable"),
+                Holding::NotYet,
+                "round {round}"
+            );
+        }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        let opened = churning.join().expect("the churning thread");
+        drop(beside);
+        assert!(opened > 0, "sockets came and went beside the rounds");
     }
 
     #[test]

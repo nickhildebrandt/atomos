@@ -4,7 +4,7 @@
 //! told where each is with; which of them each command the tests run is
 //! handed; and the tests' `atomos`, alone in a directory of its own.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Every program a release puts beside `atomos` -- the Debian package's
 /// `/usr/lib/atomos/`, whose assets are the one list of them
@@ -107,26 +107,20 @@ pub(crate) fn options(command: &str) -> Vec<String> {
 /// looks beside itself for a program it was not handed, it finds none, and
 /// says so -- on every machine, however many programs an earlier build left
 /// in `target/debug` beside the tests' own (M0.58's first defect, green on
-/// the laptop and red on the first fresh host). Copied once a run of the
-/// tests, whole and then put in place under its name, so that a run beside
-/// this one never starts half a program -- and written by a process of its
-/// own (§5d rule 36). A copy already in place with the same bytes, another
-/// test process's of the same build, is kept: the effect stage starts each
-/// test in a process of its own, and put in place again, it is another file
-/// under every build that runs it (the stage of 2026-12-17).
+/// the laptop and red on the first fresh host). The copy is the testkit's
+/// ([`atomos_testkit::executable::alone`]): named by its content, made once
+/// by whichever test process asks first, never written over, and held for
+/// as long as this process runs -- every test runs as a process of its own
+/// in the effect stage, and each starts programs from it by its path.
 pub(crate) fn alone() -> &'static Path {
-    static ALONE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-    ALONE.get_or_init(|| {
-        let directory = Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-alone");
-        std::fs::create_dir_all(&directory).expect("a directory for atomos alone");
-        let program = directory.join("atomos");
-        let built = std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("atomos, read");
-        if std::fs::read(&program).is_ok_and(|placed| placed == built) {
-            return program;
-        }
-        let partial = directory.join(format!("atomos.{}.partial", std::process::id()));
-        atomos_testkit::executable::write(&partial, built, 0o755);
-        std::fs::rename(&partial, &program).expect("atomos, in place");
-        program
-    })
+    static ALONE: std::sync::OnceLock<atomos_testkit::executable::Alone> =
+        std::sync::OnceLock::new();
+    ALONE
+        .get_or_init(|| {
+            atomos_testkit::executable::alone(
+                Path::new(env!("CARGO_BIN_EXE_atomos")),
+                &Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-alone"),
+            )
+        })
+        .program()
 }

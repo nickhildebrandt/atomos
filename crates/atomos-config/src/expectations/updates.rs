@@ -73,7 +73,9 @@
 //!   `updates:floor` is; a claim of its own, so that its breaker bites it
 //!   alone: the record written a day lower under its own policy -- PCR 7
 //!   of this start, as only a start of atomos's writes it -- and what it
-//!   held written back.
+//!   held written back; where no record is there yet, and the claim holds
+//!   on the reading unit's word that the version is unproven, as
+//!   `updates:floor` is broken.
 //! - `updates:units`: every unit of the updater's is loaded, and so is
 //!   every unit each requires or wants -- one the image does not carry
 //!   fails each start of the unit that requires it -- and chrony says it
@@ -610,15 +612,20 @@ fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
 
 /// The claims of the hardware's unit (`atomos-update hardware`, decision
 /// 0099), on every machine that carries the updater, pushed to or not: the
-/// unit, started again, records the machine's hardware and holds it to
-/// what the version that runs needs, as the manifest that proves it signs
-/// it -- the comparison of the installer, the writer and `atomos doctor`,
-/// made in full on every booted image, where a reader's false negative
-/// would refuse no update but be said at the highest priority. One claim a
-/// reader, each broken by a drop-in that makes its reader see nothing --
-/// no TPM, no firmware variable, no disk -- which the comparison must then
-/// find short, and by hiding the memory blocks, which the reader must then
-/// refuse to read; the processor's capabilities are CPUID's, which no
+/// unit, started again, ends well -- the machine recorded, and held to what
+/// the version that runs needs, as the manifest that proves it signs it,
+/// where one does: the comparison of the installer, the writer and `atomos
+/// doctor`, made in full on every booted image, where a reader's false
+/// negative would refuse no update but be said at the highest priority --
+/// and its record is what the same reader reads of the machine outside the
+/// unit's confinement ([`Check::HardwareSeen`]). One claim a reader, each
+/// broken by a drop-in that makes its reader see nothing -- no TPM, no
+/// firmware variable, no disk -- which the record then says and the
+/// machine does not, and by hiding the memory blocks, which the reader must
+/// then refuse to read. So each bites on every machine, a test's disk among
+/// them, whose version no manifest proves and whose unit compares nothing
+/// (the pairwise variants' breaking runs of 02559723, where hiding the TPM
+/// changed no answer). The processor's capabilities are CPUID's, which no
 /// drop-in hides, and its unit tests hold. And its confinement, as
 /// `systemctl show` says it, broken by lifting `ProcSubset=pid`.
 fn hardware_claims(origin: &Origin) -> Vec<Expectation> {
@@ -627,11 +634,14 @@ fn hardware_claims(origin: &Origin) -> Vec<Expectation> {
         id: id.to_owned(),
         level: Level::Two,
         origin: origin.clone(),
-        check: bash(&recorded_and_held(&format!(
-            "{}/{}",
-            atomos_hardware::inventory::RECORDED,
-            atomos_hardware::inventory::RECORD
-        ))),
+        check: Check::HardwareSeen {
+            unit: HARDWARE.to_owned(),
+            record: format!(
+                "{}/{}",
+                atomos_hardware::inventory::RECORDED,
+                atomos_hardware::inventory::RECORD
+            ),
+        },
     };
     vec![
         held(
@@ -672,17 +682,6 @@ const HARDWARE_CONFINED: &[&str] = &[
     "PrivatePIDs=yes",
     "DevicePolicy=closed",
 ];
-
-/// The script of the hardware's claims: its unit started again -- a
-/// oneshot, so `systemctl start` waits for its end -- and the record at
-/// `record` there after it; where either does not hold, what the unit said
-/// last, on one line.
-fn recorded_and_held(record: &str) -> String {
-    format!(
-        "systemctl start {HARDWARE} && [ -s {record} ] || {{ journalctl -b -o cat -n 8 -u \
-         {HARDWARE} | tr '\\n' ' '; exit 1; }}"
-    )
-}
 
 /// Which half of the minimum a claim holds to the day of the version that
 /// runs: the TPM's counter (`updates:floor`), or the record beside it of
@@ -821,11 +820,8 @@ fn floored_on_the_machine(half: Half) -> Check {
 fn floored(origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
-            breaks: "sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20260101T0000Z/' /etc/os-release \
-                     > /run/atomos-broken-os-release && \
-                     mount --bind /run/atomos-broken-os-release /etc/os-release"
-                .to_owned(),
-            mends: "umount /etc/os-release && rm /run/atomos-broken-os-release".to_owned(),
+            breaks: RENAMED.to_owned(),
+            mends: NAMED_AGAIN.to_owned(),
         },
         id: "updates:floor".to_owned(),
         level: Level::Three,
@@ -834,14 +830,35 @@ fn floored(origin: Origin) -> Expectation {
     }
 }
 
+/// What breaks a claim of the minimum by the day of the version that runs:
+/// an `os-release` bound over the machine's whose version is of the epoch's
+/// day, which no version marked good is of -- and which the unit that reads
+/// the minimum never said unproven, where no manifest proves the version.
+const RENAMED: &str = "sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20260101T0000Z/' /etc/os-release \
+                       > /run/atomos-broken-os-release && \
+                       mount --bind /run/atomos-broken-os-release /etc/os-release";
+
+/// What mends [`RENAMED`].
+const NAMED_AGAIN: &str = "umount /etc/os-release && rm /run/atomos-broken-os-release";
+
 /// Where the breaker of `updates:recorded` keeps the record it read, to
 /// write it back.
 const RECORD_KEPT: &str = "/run/atomos-broken-record";
 
+/// What the breaker of `updates:recorded` leaves where it broke the claim
+/// by the version's day, no record being there.
+const RENAMED_INSTEAD: &str = "/run/atomos-broken-record.renamed";
+
 /// The claim `updates:recorded` ([`floor_held`] of the record beside the
 /// counter, decision 0094): broken by the record written one day lower --
 /// under the policy it is written by, PCR 7 of this start, as only a start
-/// of atomos's writes it -- and mended by what it held written back.
+/// of atomos's writes it -- and mended by what it held written back. Where
+/// no record is there -- no proven version anchored the minimum yet, a
+/// test's disk among them -- the claim holds on the reading unit's word
+/// that the version is unproven, and is broken as `updates:floor` is, by
+/// the version's day; the record's index looked for first, as lowering one
+/// that is not there fails (the pairwise variants' breaking runs of
+/// 02559723).
 fn recorded(origin: Origin) -> Expectation {
     let tpm = "TPM2TOOLS_TCTI=device:/dev/tpmrm0";
     let index = format!("{PROVEN_INDEX:#x}");
@@ -852,14 +869,19 @@ fn recorded(origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
-                "{tpm} /usr/bin/tpm2_nvread -C {index} -s 8 -o {RECORD_KEPT} {index} && \
+                "if {tpm} /usr/bin/tpm2_nvreadpublic {index} > /dev/null 2>&1; then \
+                 {tpm} /usr/bin/tpm2_nvread -C {index} -s 8 -o {RECORD_KEPT} {index} && \
                  v=$(($(od -An -tu8 --endian=big {RECORD_KEPT} | tr -d ' ') - 1)) && \
                  for s in 56 48 40 32 24 16 8 0; do \
                  printf \"\\\\$(printf %03o $(((v >> s) & 255)))\"; done >{lowered} && \
-                 {} && rm -f {lowered}",
+                 {} && rm -f {lowered}; else {RENAMED} && touch {RENAMED_INSTEAD}; fi",
                 written(&lowered)
             ),
-            mends: format!("{} && rm -f {RECORD_KEPT}", written(RECORD_KEPT)),
+            mends: format!(
+                "if [ -e {RENAMED_INSTEAD} ]; then rm {RENAMED_INSTEAD} && {NAMED_AGAIN}; else \
+                 {} && rm -f {RECORD_KEPT}; fi",
+                written(RECORD_KEPT)
+            ),
         },
         id: "updates:recorded".to_owned(),
         level: Level::Three,
@@ -1632,7 +1654,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs sh, od, tr and cp, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs sh, od, tr, cp, touch and rm, and the mechanism stage runs it"]
     fn the_record_s_breaker_writes_it_a_day_lower_and_its_mend_writes_it_back() {
         // The review of 2026-12-16 (finding 5): `updates:recorded` broken
         // by the record one day lower, and mended by what it held. The
@@ -1643,6 +1665,10 @@ mod tests {
         let index = at.join("index");
         std::fs::write(&index, 347u64.to_be_bytes()).expect("written");
         for (tool, script) in [
+            (
+                "tpm2_nvreadpublic",
+                format!("#!/bin/sh\n[ -e {} ]\n", index.display()),
+            ),
             (
                 "tpm2_nvread",
                 format!(
@@ -1667,10 +1693,17 @@ mod tests {
             panic!("{:?}", claim.breaker);
         };
         let kept = at.join("kept");
+        let renamed = at.join("renamed");
+        let instead = at.join("instead");
+        // The version's day bound over `os-release`, which a test cannot
+        // mount, stood in for by a file made and taken away.
         let here = |command: &str| {
             command
                 .replace("/usr/bin/", &format!("{}/", at.display()))
+                .replace(super::RENAMED_INSTEAD, &instead.display().to_string())
                 .replace(super::RECORD_KEPT, &kept.display().to_string())
+                .replace(super::RENAMED, &format!("touch {}", renamed.display()))
+                .replace(super::NAMED_AGAIN, &format!("rm {}", renamed.display()))
         };
         let ran = |command: &str| {
             let out = Command::new("sh")
@@ -1681,9 +1714,17 @@ mod tests {
         };
         ran(breaks);
         assert_eq!(std::fs::read(&index).expect("read"), 346u64.to_be_bytes());
+        assert!(!renamed.exists(), "a record there is broken by itself");
         ran(mends);
         assert_eq!(std::fs::read(&index).expect("read"), 347u64.to_be_bytes());
         assert!(!kept.exists(), "the kept record left behind");
+        // No record there -- nothing anchored the minimum yet: the version's
+        // day broken instead, and put back.
+        std::fs::remove_file(&index).expect("removed");
+        ran(breaks);
+        assert!(renamed.exists() && instead.exists() && !index.exists());
+        ran(mends);
+        assert!(!renamed.exists() && !instead.exists() && !index.exists());
     }
 
     #[test]
@@ -2484,6 +2525,11 @@ mod tests {
                 && breaks.contains("Requires=systemd-journald.service"),
             "{breaks}"
         );
+    }
+
+    #[test]
+    fn the_record_is_claimed_and_broken_whichever_way_it_holds() {
+        let claims = super::derive(&receiving());
         // The record beside the counter, a claim of its own, broken by the
         // record written a day lower under this start's policy, and mended
         // by what it held written back (the review of 2026-12-16, finding
@@ -2504,19 +2550,31 @@ mod tests {
         let Breaker::Commands { breaks, mends } = &recorded.breaker else {
             panic!("{:?}", recorded.breaker);
         };
+        // Where no record is there, the version's day, as `updates:floor`'s.
+        assert!(
+            breaks.starts_with(
+                "if TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvreadpublic 0x1a70002 > \
+                 /dev/null 2>&1; then "
+            ),
+            "{breaks}"
+        );
         for asked in [
             "/usr/bin/tpm2_nvread -C 0x1a70002 -s 8 -o /run/atomos-broken-record 0x1a70002",
             "- 1))",
             "/usr/bin/tpm2_nvwrite -C 0x1a70002 -P pcr:sha256:7 -i \
              /run/atomos-broken-record.lowered 0x1a70002",
+            "; else sed 's/^IMAGE_VERSION=.*/IMAGE_VERSION=20260101T0000Z/'",
+            "&& touch /run/atomos-broken-record.renamed; fi",
         ] {
             assert!(breaks.contains(asked), "{asked}: {breaks}");
         }
         assert_eq!(
             mends,
-            "TPM2TOOLS_TCTI=device:/dev/tpmrm0 /usr/bin/tpm2_nvwrite -C 0x1a70002 -P \
-             pcr:sha256:7 -i /run/atomos-broken-record 0x1a70002 && rm -f \
-             /run/atomos-broken-record"
+            "if [ -e /run/atomos-broken-record.renamed ]; then rm \
+             /run/atomos-broken-record.renamed && umount /etc/os-release && rm \
+             /run/atomos-broken-os-release; else TPM2TOOLS_TCTI=device:/dev/tpmrm0 \
+             /usr/bin/tpm2_nvwrite -C 0x1a70002 -P pcr:sha256:7 -i /run/atomos-broken-record \
+             0x1a70002 && rm -f /run/atomos-broken-record; fi"
         );
     }
 
@@ -2882,18 +2940,17 @@ echo '{said}'
                 "{id}: {breaks}"
             );
         }
-        let Check::CommandSucceeds { argv } = &hardware[0].check else {
-            panic!("{:?}", hardware[0].check);
-        };
-        assert!(
-            argv[2].ends_with(
-                "systemctl start atomos-update-hardware.service && [ -s \
-                 /run/atomos-update-hardware/inventory ] || { journalctl -b -o cat -n 8 -u \
-                 atomos-update-hardware.service | tr '\\n' ' '; exit 1; }"
-            ),
-            "{}",
-            argv[2]
-        );
+        for claim in &hardware[..4] {
+            assert_eq!(
+                claim.check,
+                Check::HardwareSeen {
+                    unit: "atomos-update-hardware.service".to_owned(),
+                    record: "/run/atomos-update-hardware/inventory".to_owned(),
+                },
+                "{}",
+                claim.id
+            );
+        }
         let Check::CommandSucceeds { argv } = &hardware[4].check else {
             panic!("{:?}", hardware[4].check);
         };
@@ -2905,55 +2962,5 @@ echo '{said}'
             "{}",
             argv[2]
         );
-    }
-
-    /// What a hardware claim says where `systemctl start` ends with
-    /// `started` and the record holds `recorded`.
-    fn hardware_asked(started: u8, recorded: &str) -> (bool, String) {
-        let directory = tempfile::tempdir().expect("a directory");
-        let at = directory.path();
-        atomos_testkit::executable::write(
-            at.join("systemctl"),
-            format!("#!/bin/sh\nexit {started}\n"),
-            0o755,
-        );
-        atomos_testkit::executable::write(
-            at.join("journalctl"),
-            "#!/bin/sh\nprintf 'the machine was read to lack TPM 2.0\\nunit failed\\n'\n",
-            0o755,
-        );
-        let record = at.join("inventory");
-        std::fs::write(&record, recorded).expect("written");
-        let out = Command::new("bash")
-            .args([
-                "-c",
-                &super::recorded_and_held(&record.display().to_string()),
-            ])
-            .env(
-                "PATH",
-                format!(
-                    "{}:{}",
-                    at.display(),
-                    std::env::var("PATH").unwrap_or_default()
-                ),
-            )
-            .output()
-            .expect("bash runs");
-        (
-            out.status.success(),
-            String::from_utf8_lossy(&out.stdout).into_owned(),
-        )
-    }
-
-    #[test]
-    #[ignore = "an oracle: needs bash and tr, and the mechanism stage runs it"]
-    fn the_hardware_claim_starts_the_unit_and_says_why_it_failed() {
-        assert_eq!(hardware_asked(0, "memory 1\n"), (true, String::new()));
-        let failed = (
-            false,
-            "the machine was read to lack TPM 2.0 unit failed ".to_owned(),
-        );
-        assert_eq!(hardware_asked(1, "memory 1\n"), failed);
-        assert_eq!(hardware_asked(0, ""), failed);
     }
 }

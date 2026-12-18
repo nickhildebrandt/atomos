@@ -1103,6 +1103,7 @@ fn check(check: &Check) -> Vec<String> {
             remaking,
         } => two("xdp-vlan-remade", interface, remaking),
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
+        Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }
@@ -1912,6 +1913,20 @@ mod tests {
     }
 
     #[test]
+    fn the_hardware_seen_is_its_reader_s_unit_and_record() {
+        assert!(
+            write(&[claim(Check::HardwareSeen {
+                unit: "atomos-update-hardware.service".to_owned(),
+                record: "/run/atomos-update-hardware/inventory".to_owned(),
+            })])
+            .ends_with(
+                "\thardware-seen\tatomos-update-hardware.service\t\
+                 /run/atomos-update-hardware/inventory\n"
+            )
+        );
+    }
+
+    #[test]
     fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         let port = crate::schema::firewall::Port::tcp(443);
         let line = |check: Check| write(&[claim(check)]);
@@ -2163,6 +2178,10 @@ mod tests {
                 vlan: 0,
             },
             Check::IngressPrivilegeUnheld,
+            Check::HardwareSeen {
+                unit: String::new(),
+                record: String::new(),
+            },
             Check::WiresEncrypted,
             Check::Apart {
                 network: String::new(),

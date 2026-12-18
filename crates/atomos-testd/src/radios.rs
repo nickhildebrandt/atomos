@@ -238,13 +238,30 @@ fn pid_of(index: usize) -> String {
     format!("/run/atomos-air{index}.pid")
 }
 
-/// The `index`th access point broadcasting on `radio`, in its namespace.
-fn on_the_air(index: usize, radio: &str) -> Result<(), String> {
-    run(&[
+/// The rights the access point keeps once it broadcasts: `nl80211`, the
+/// bridge and its interfaces administered, and the raw socket the
+/// authentication's frames come and go by on the bridge -- and no other.
+/// Standing it up takes more -- a network namespace made and entered, which
+/// is `CAP_SYS_ADMIN`'s -- and that is done by this daemon, which ends;
+/// what stays in the unit that ran it is the access point alone, which
+/// holds no right to load a program into the kernel (`ingress:privilege_unheld`,
+/// decision 0086) nor any it does not use.
+const KEPT: &str = "-all,+net_admin,+net_raw";
+
+/// What starts the `index`th access point on `radio`, in its namespace:
+/// `wpa_supplicant` as an access point, in the background, started by
+/// `setpriv` with every right but [`KEPT`] out of its bounding set and none
+/// inheritable -- root's, so its permitted and effective sets are what the
+/// bounding set leaves.
+fn starting(index: usize, radio: &str) -> Vec<String> {
+    [
         "ip",
         "netns",
         "exec",
         &format!("air{index}"),
+        "setpriv",
+        &format!("--bounding-set={KEPT}"),
+        "--inh-caps=-all",
         "wpa_supplicant",
         "-B",
         "-D",
@@ -257,8 +274,16 @@ fn on_the_air(index: usize, radio: &str) -> Result<(), String> {
         &told(index),
         "-P",
         &pid_of(index),
-    ])
-    .map(drop)
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect()
+}
+
+/// The `index`th access point broadcasting on `radio`, in its namespace.
+fn on_the_air(index: usize, radio: &str) -> Result<(), String> {
+    let argv = starting(index, radio);
+    run(&argv.iter().map(String::as_str).collect::<Vec<_>>()).map(drop)
 }
 
 /// The radio's interface in the `index`th access point's namespace, as
@@ -344,7 +369,7 @@ pub(crate) fn air(arguments: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{Point, configuration, read, simulated};
+    use super::{Point, configuration, read, simulated, starting};
 
     fn point(ssid: &str, passphrase: &str) -> Point {
         Point {
@@ -397,5 +422,45 @@ mod tests {
             );
             assert_eq!(told.lines().count(), 12, "{told}");
         }
+    }
+
+    #[test]
+    fn an_access_point_keeps_the_rights_it_broadcasts_with_alone() {
+        let argv = starting(1, "wlan1");
+        assert_eq!(
+            argv[..7],
+            [
+                "ip",
+                "netns",
+                "exec",
+                "air1",
+                "setpriv",
+                "--bounding-set=-all,+net_admin,+net_raw",
+                "--inh-caps=-all"
+            ]
+        );
+        assert_eq!(
+            argv[7..],
+            [
+                "wpa_supplicant",
+                "-B",
+                "-D",
+                "nl80211",
+                "-i",
+                "wlan1",
+                "-b",
+                "bridge",
+                "-c",
+                "/run/atomos-air1.conf",
+                "-P",
+                "/run/atomos-air1.pid"
+            ]
+        );
+        // Neither right to load a program into the kernel.
+        assert!(
+            !argv
+                .iter()
+                .any(|word| word.contains("sys_admin") || word.contains("bpf"))
+        );
     }
 }

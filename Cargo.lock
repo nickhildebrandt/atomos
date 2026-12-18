@@ -641,6 +641,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dyndns",
  "atomos-engine",
+ "atomos-hardware",
  "atomos-https",
  "atomos-ingress",
  "atomos-journal",

@@ -537,6 +537,19 @@ pub enum Check {
     /// daemon's own holds `CAP_BPF`, and the units that load and attach the
     /// ingress program have no process left (decision 0086).
     IngressPrivilegeUnheld,
+    /// The reader of the machine's hardware, `unit`, started again -- a
+    /// oneshot, which ends before it is asked -- ends well, and its record
+    /// at `record` is what the same reader reads of the machine outside the
+    /// unit's confinement, line for line (decision 0099): the confinement
+    /// hides nothing the reader needs, whatever version of the machine's is
+    /// proven or not, and the unit holds the machine to what the version
+    /// that runs needs where one is.
+    HardwareSeen {
+        /// The reader's unit.
+        unit: String,
+        /// Where it records what it read.
+        record: String,
+    },
     /// A flood of DHCP discoveries for made-up hardware addresses, sent on
     /// `network` as `flood` says, is answered within the newcomers' budgets,
     /// while a client asking at the same time gets its lease.

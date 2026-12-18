@@ -241,7 +241,13 @@ mended by the network's unit started again; for `ingress:judged/<n>`, the
 network's unit started again attaching the next VLAN; for
 `ingress:served/<n>`, the network's Kea told to serve no interface -- its
 configuration kept under `/run`, the edit held to the line it makes --
-mended by the configuration put back and the Kea started again; for
+and started again where the interface is there; where it is not, which
+the claim holds by too, an interface of its name made, a dummy, so that
+the network is there and its Kea, started by the network's unit as it
+appears, serves it not -- a Kea started for an interface that is not there
+would wait for a device that never comes; mended by the configuration put
+back and the Kea started again, or the dummy taken away, which stops the
+network's unit and its Kea; for
 `ingress:dhcp_held_back/<n>`, the Kea's binding to the network's unit
 (`BindsTo=`, `After=`) taken out of its unit file, which no drop-in can
 do; for `ingress:late_port/<n>` and `ingress:vlan_remade/<n>`, the
