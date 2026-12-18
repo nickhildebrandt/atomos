@@ -979,7 +979,10 @@ rule.
    `[workspace.dependencies]` names each dependency with its version, the
    workspace's own crates included; a member writes `{ workspace = true }`
    and adds only the features it needs. `fuzz/Cargo.lock` is refreshed in the
-   same commit.
+   same commit, and resolves every crate it shares with the workspace's lock
+   at the workspace's version wherever Cargo counts the two compatible, so
+   that a parser is fuzzed with the dependencies an image links (the deps
+   stage, `check_fuzz_lock`).
 2. **A member manifest has one shape**: `[package]`, for `atomos-cli` alone
    `[package.metadata.deb]` (the Debian package, decision 0069), `[[bin]]`
    and `[[test]]`, `[dependencies]`, `[dev-dependencies]`,

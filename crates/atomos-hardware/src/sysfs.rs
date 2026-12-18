@@ -10,20 +10,17 @@
 //! Each takes exactly what the kernel writes -- the value and a line's end
 //! -- and refuses anything else.
 
-/// The size of a memory block, as `block_size_bytes` says it: hexadecimal
-/// without `0x`, a line's end after (`Documentation/admin-guide/mm/memory-hotplug.rst`);
-/// never nought.
+/// The size of a memory block, as `block_size_bytes` says it: lowercase
+/// hexadecimal without `0x` and without a leading nought, `%lx` in
+/// `drivers/base/memory.c`, a line's end after
+/// (`Documentation/admin-guide/mm/memory-hotplug.rst`); never nought.
 #[must_use]
 pub fn block_size(text: &str) -> Option<u64> {
+    // No leading nought, and at least one digit: never nought.
     let digits = text.strip_suffix('\n')?;
-    let canonical = !digits.is_empty()
-        && digits
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    canonical
-        .then(|| u64::from_str_radix(digits, 16).ok())
+    (!digits.starts_with('0'))
+        .then(|| lowercase_hexadecimal(digits))
         .flatten()
-        .filter(|size| *size > 0)
 }
 
 /// A switch as sysfs writes one -- a memory block's `online`, a disk's
@@ -205,6 +202,11 @@ mod tests {
             "\n",
             "Z\n",
             "A\n",
+            // A leading nought, which `%lx` never writes (found by the fuzz
+            // target `read_hardware`).
+            "08000000\n",
+            "000000007\n",
+            "00\n",
         ] {
             assert_eq!(block_size(refused), None, "{refused:?}");
         }

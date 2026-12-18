@@ -92,10 +92,15 @@ impl Verdict {
         format!("{word} {}\n", one_line(said))
     }
 
-    /// The verdict `line` says, where it says one.
+    /// The verdict `line` says, where it says one: only as [`Verdict::line`]
+    /// writes it, so that what it says holds no control character -- no
+    /// second line, and nothing an administrator's terminal would act on.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
         let (word, said) = line.strip_suffix('\n')?.split_once(' ')?;
+        if said.chars().any(char::is_control) {
+            return None;
+        }
         let said = said.to_owned();
         match word {
             "written" if crate::manifest::is_version(&said) => {
@@ -449,6 +454,28 @@ mod tests {
         assert_eq!(Verdict::read("written yesterday\n"), None);
         assert_eq!(Verdict::read("refused cut"), None);
         assert_eq!(Verdict::read("noted it\n"), None);
+        // What `line` never writes: a control character in what it says,
+        // C0, DEL or C1, a second line among them -- each a campaign of the
+        // fuzz target `read_machine_report` found read and written otherwise.
+        for written_otherwise in [
+            "refused \u{1b}\n",
+            "refused qj\tyrial\n",
+            "failed on\ntrial\n",
+            "refused \u{7f}\n",
+            "refused \u{9b}31m\n",
+        ] {
+            assert_eq!(
+                Verdict::read(written_otherwise),
+                None,
+                "{written_otherwise:?}"
+            );
+        }
+        assert_eq!(
+            Verdict::read(&broken.line()),
+            Some(Verdict::Refused {
+                said: "one two ".to_owned()
+            })
+        );
     }
 
     #[test]
@@ -645,6 +672,13 @@ mod tests {
         for (said, why) in [
             (
                 &b"../etc/shadow\n"[..],
+                "neither a file asked for nor a verdict",
+            ),
+            // A verdict as `Verdict::line` never writes one, with a control
+            // character in it: the administrator is not told it at all
+            // (found by the fuzz target `relay_push`).
+            (
+                b"refused no\trial\n",
                 "neither a file asked for nor a verdict",
             ),
             (b"", "the writer said nothing more"),

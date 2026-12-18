@@ -5149,8 +5149,59 @@ check_licence_boundary() {
     [ -f "$REPO_ROOT/LICENSES/GPL-3.0-or-later.txt" ] || fail "LICENSES/GPL-3.0-or-later.txt is missing, and ${#GPL_CRATES[@]} crate(s) are licensed under it (§11)"
 }
 
+# §5d rule 1: fuzz/ resolves its own graph into its own lock, and a crate
+# both graphs hold is fuzzed at the version the workspace builds, or the
+# targets hold a parser to a dependency no image links. A version of the fuzz
+# lock's fails where the workspace's lock resolves the same crate at another
+# version Cargo counts as compatible with it -- the same major, or the same
+# minor below 1.0, or the same patch below 0.1; a version of its own that the
+# workspace has no compatible one of is the fuzz harness's own dependency.
+check_fuzz_lock() {
+    have_python "the fuzz targets' lock" || return
+    [ -f "$REPO_ROOT/fuzz/Cargo.toml" ] || return
+    if [ ! -f "$REPO_ROOT/fuzz/Cargo.lock" ]; then
+        fail "fuzz/Cargo.lock is missing, and fuzz/Cargo.toml resolves through it (§5d rule 1)"
+        action "cargo generate-lockfile --manifest-path fuzz/Cargo.toml, then commit it"
+        return
+    fi
+    local found
+    if ! found="$(python3 -I -c '
+import re, sys, tomllib
+
+def versions(path):
+    resolved = {}
+    for package in tomllib.load(open(path, "rb")).get("package", []):
+        resolved.setdefault(package["name"], set()).add(package["version"])
+    return resolved
+
+def compatible(version):
+    major, minor, patch = (int(part) for part in re.match(r"(\d+)\.(\d+)\.(\d+)", version).groups())
+    return (major,) if major else (0, minor) if minor else (0, 0, patch)
+
+workspace, fuzz = versions(sys.argv[1]), versions(sys.argv[2])
+for name in sorted(fuzz.keys() & workspace.keys()):
+    for version in sorted(fuzz[name] - workspace[name]):
+        wanted = [other for other in workspace[name] if compatible(other) == compatible(version)]
+        if wanted:
+            print(name, version, *sorted(wanted))
+' "$REPO_ROOT/Cargo.lock" "$REPO_ROOT/fuzz/Cargo.lock")"; then
+        fail "the fuzz targets' lock: the two locks could not be read"
+        return
+    fi
+    if [ -z "$found" ]; then
+        note "fuzz/Cargo.lock resolves every crate it shares with the workspace's lock at the workspace's version, wherever Cargo counts the two compatible"
+        return
+    fi
+    local name version wanted
+    while read -r name version wanted; do
+        fail "fuzz/Cargo.lock resolves $name $version, and the workspace's lock $wanted (§5d rule 1)"
+        action "cargo update --manifest-path fuzz/Cargo.toml -p $name@$version --precise $wanted"
+    done <<<"$found"
+}
+
 stage_deps() {
     check_manifests
+    check_fuzz_lock
     check_dependency_docs
     check_linked_from_debian
     check_licence_fence
