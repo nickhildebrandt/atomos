@@ -1,4 +1,4 @@
-# The forty-three crates of CONTRIBUTING.md §5, each added deliberately and
+# The forty-six crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -48,10 +48,15 @@ members = [
     "crates/atomos-desktop-testkit",
     "crates/atomos-calculator-model",
     "crates/atomos-calculator",
+    "crates/atomos-graphics",
+    "crates/atomos-wayland",
+    "crates/atomos-compositor",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
-exclude = ["fuzz"]
+# forks/ holds others' crates as they published them but for a recorded change
+# (decision 0150): no member of ours, and held to its upstream instead.
+exclude = ["fuzz", "forks"]
 
 [workspace.package]
 edition = "2024"
@@ -78,11 +83,22 @@ adw = { package = "libadwaita", version = "0.9.2", features = ["gtk_v4_18", "v1_
 anyhow = "1.0.104"
 aya = { version = "0.16.0", default-features = false }
 aya-obj = { version = "0.6.0", default-features = false }
+# The compositor's event loop, on epoll, which the Wayland server
+# dispatches on (decision 0150).
+calloop = "0.14.5"
 chacha20poly1305 = { version = "0.11.0", default-features = false }
 clap = "4.6.7"
 clap_complete = "4.6.11"
 clap_mangen = "0.3.4"
 dbus = "0.9.12"
+# The kernel's mode setting, for the compositor's KMS backend (decision
+# 0150).
+drm = "0.15.0"
+# Mesa's buffer manager, scanout buffers for KMS (decision 0151), without
+# its drm-rs support: that would bring drm 0.14 and rustix 0.38 beside the
+# workspace's drm 0.15 and rustix 1; the compositor makes a framebuffer of
+# the handle atomos-graphics reads for it instead.
+gbm = { version = "0.18.0", default-features = false }
 # The C library's gettext, bound for an app's domain: glibc's own on the
 # GNU target, nothing compiled (decisions 0104, 0105).
 gettext-rs = { version = "0.9.0", default-features = false, features = ["gettext-system"] }
@@ -135,6 +151,13 @@ thiserror = "2.0.21"
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false }
 ureq = { version = "3.4.2", default-features = false }
+# A Wayland client, for the compositor's tests alone (decision 0150).
+wayland-client = "0.31.15"
+# The protocols beyond the core the compositor serves (decision 0150).
+wayland-protocols = { version = "0.32.13", default-features = false, features = ["server"] }
+# The Wayland server on the pure-Rust backend (decision 0150; desktop-quality
+# ST-8: no libwayland).
+wayland-server = "0.31.14"
 zeroize = "1.9.0"
 zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
 
@@ -155,6 +178,7 @@ atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
 atomos-desktop-testkit = { path = "crates/atomos-desktop-testkit", version = "0.1.0" }
 atomos-feeds = { path = "crates/atomos-feeds", version = "0.1.0" }
 atomos-gettext = { path = "crates/atomos-gettext", version = "0.1.0" }
+atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
 atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
@@ -180,6 +204,7 @@ atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
 atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
+atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
 atomos-world = { path = "crates/atomos-world", version = "0.1.0" }
 
 # Lints live here so that a crate cannot quietly opt out of them. Each crate
@@ -266,3 +291,9 @@ opt-level = "s"
 # atomos-init carried its 828 symbols into every initramfs and the package
 # (lintian: unstripped-binary-or-object).
 strip = "symbols"
+
+# calloop 0.14.5 as published, but for one line of its manifest: its tracing
+# without the `log` feature, which no feature of calloop's turns off and which
+# would give every crate's tracing a log fallback (decision 0150).
+[patch.crates-io]
+calloop = { path = "forks/calloop" }

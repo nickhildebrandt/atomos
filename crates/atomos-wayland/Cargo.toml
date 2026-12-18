@@ -1,0 +1,38 @@
+[package]
+name = "atomos-wayland"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend"
+
+[dependencies]
+# How a refused connection is waited out and said (atomos_journal::accepting).
+atomos-journal = { workspace = true }
+calloop = { workspace = true }
+# A pool's descriptor asked what it is -- its seals, file system and kind --
+# before it is read (the shm module).
+rustix = { workspace = true, features = ["fs"] }
+thiserror = { workspace = true }
+wayland-protocols = { workspace = true }
+wayland-server = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits for the event loop: one of the named categories
+# (§5d rule 35).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# The descriptor limit lowered in a test's own process, so that accept(2)
+# fails as a client that filled the compositor's descriptors makes it fail.
+rustix = { workspace = true, features = ["fs", "process"] }
+tempfile = { workspace = true }
+# The client side of the tests: a client speaking to the server over a
+# socket pair, as a real one would.
+wayland-client = { workspace = true }
+# xdg-shell's client side, for the tests' client.
+wayland-protocols = { workspace = true, features = ["client"] }
+
+[lints]
+workspace = true

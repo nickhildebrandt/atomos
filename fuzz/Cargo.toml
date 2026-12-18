@@ -72,6 +72,12 @@ atomos-gettext = { path = "../crates/atomos-gettext" }
 # An expression typed into the Calculator, the store's files and the
 # display's presses (`evaluate_expression`).
 atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
+# The geometry of a client's pixels, checked before GL reads them
+# (`check_texture_upload`): the graphics crate's one pure check.
+atomos-graphics = { path = "../crates/atomos-graphics" }
+# A client's shared-memory buffer, checked against its pool before the
+# compositor reads it (`check_shm_buffer`).
+atomos-wayland = { path = "../crates/atomos-wayland" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
@@ -404,3 +410,16 @@ path = "targets/read_po_catalogue.rs"
 [[bin]]
 name = "evaluate_expression"
 path = "targets/evaluate_expression.rs"
+
+[[bin]]
+name = "check_texture_upload"
+path = "targets/check_texture_upload.rs"
+
+[[bin]]
+name = "check_shm_buffer"
+path = "targets/check_shm_buffer.rs"
+
+# The workspace's calloop, forked by one line of its manifest (decision 0150):
+# fuzz/ resolves its own graph, so it names the fork again.
+[patch.crates-io]
+calloop = { path = "../forks/calloop" }

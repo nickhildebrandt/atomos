@@ -9,6 +9,7 @@ Files paragraph of its own: the crate where `cargo vendor --versioned-dirs`
 lays it out, its copyright holders as its licence files name them (the
 manifest's authors where they name none), its SPDX licence written in DEP-5's
 syntax, and the text of each licence file the crate ships, as it ships it.
+A fork under forks/ (decision 0150) is named where the source tree holds it.
 The one text Debian keeps itself, the Apache License 2.0, is referred to in
 /usr/share/common-licenses rather than repeated: Debian's policy, 12.5.
 
@@ -351,6 +352,13 @@ def crate_paragraph(package):
     if not expression:
         raise Unwritable(f"{name} {version} names no SPDX licence")
     notices = holders([text for _, text in texts], package)
+    if not package["source"]:
+        # A fork stays where the source tree holds it; cargo vendor lays out
+        # only what comes from a registry.
+        if "/forks/" not in directory:
+            raise Unwritable(f"{name} {version} comes from a path outside forks/, which no rule allows")
+        place = "forks/" + directory.rsplit("/forks/", 1)[1]
+        return paragraph(f"{place}/*", expression, texts, notices)
     return paragraph(f"vendor/{name}-{version}/*", expression, texts, notices)
 
 
@@ -466,6 +474,10 @@ def document(metadata, roots, sysroot, target):
     for package in reachable(metadata, roots):
         if package["source"]:
             crates[(package["name"], package["version"])] = package
+        elif package["id"] not in metadata["workspace_members"]:
+            # A fork under forks/ (decision 0150): another's crate compiled
+            # in as the published one would be, so named as it is.
+            crates[(package["name"], package["version"])] = package
     out = [
         f"Format: {FORMAT}",
         "Upstream-Name: atomos",
@@ -476,6 +488,8 @@ def document(metadata, roots, sysroot, target):
         " licence files it ships, as it ships them. Rust's standard library, compiled",
         " in as well, is named where the toolchain's rust-src component lays it",
         " (rust/library).",
+        " A fork, which the lock patches to forks/, is named where the source tree",
+        " holds it.",
         "",
         "Files: *",
         "Copyright: The atomos authors",

@@ -1,0 +1,48 @@
+[package]
+name = "atomos-compositor"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU"
+
+[dependencies]
+# The pixels: EGL, GLES and GBM behind a safe interface, the graphics
+# exception of CONTRIBUTING section 3 (decision 0151).
+atomos-graphics = { workspace = true }
+# A failure said whole, with every cause under it (section 5d rule 39).
+atomos-journal = { workspace = true }
+# The Wayland protocol: atomos's own fork of Smithay's frontend (decision
+# 0150).
+atomos-wayland = { workspace = true }
+# The event loop the display, the listening socket, the DRM device's
+# events and SIGTERM and SIGINT, by signalfd, are sources of (decision
+# 0150).
+calloop = { workspace = true, features = ["signals"] }
+# Kernel mode setting: connectors, modes, framebuffers and page flips
+# (decision 0151).
+drm = { workspace = true }
+# CLOCK_MONOTONIC, the clock page flips and Wayland's presentation times
+# are counted in.
+rustix = { workspace = true, features = ["time"] }
+thiserror = { workspace = true }
+wayland-protocols = { workspace = true }
+wayland-server = { workspace = true }
+
+[dev-dependencies]
+# The categories a test waits by (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# A GTK 4 window, shown on the compositor by a client process the test
+# starts (decision 0104's toolkit).
+gtk = { workspace = true }
+proptest = { workspace = true }
+# SIGTERM sent to the program a test started.
+rustix = { workspace = true, features = ["fs", "process", "time"] }
+tempfile = { workspace = true }
+wayland-client = { workspace = true }
+wayland-protocols = { workspace = true, features = ["client"] }
+
+[lints]
+workspace = true

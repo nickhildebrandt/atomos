@@ -35,3 +35,6 @@ crates/atomos-jinja/src/defaults.rs:center	Jinja2's filter center, which a templ
 crates/atomos-jinja/src/filters.rs:capitalize	Jinja2's filter capitalize, which a template writes by that name
 crates/atomos-jinja/src/filters.rs:center	Jinja2's filter center, which a template writes by that name
 tokenizer	html5ever's tokenizer module, its Tokenizer and TokenizerOpts, which read the built manual's pages (decision 0070)
+crates/atomos-graphics/src/raw.rs:color	the Khronos headers' glClearColor, GL_COLOR_BUFFER_BIT and GL_COLOR_ATTACHMENT0 (gl2.h)
+crates/atomos-graphics/src/raw.rs:initialize	the Khronos headers' eglInitialize (egl.h)
+minimized	wayland-protocols' generated xdg_toplevel::Request::SetMinimized and XdgToplevel::set_minimized, from xdg-shell.xml's request set_minimized

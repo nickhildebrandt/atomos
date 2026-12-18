@@ -140,3 +140,5 @@ crates/atomos-oci/src/fetch/controller.rs	Duration::from_millis(20)	the gap betw
 crates/atomos-oci/src/fetch/files.rs	Duration::from_hours(48)	how long ago a build left a partial file: the subject, older than the day after which a collection takes it
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(72)	how long ago a killed build left a lock and a partial file: the subject, older than the day after which a collection takes them
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(24)	the day after which a collection takes an arriving file: the subject, what a lock and a partial file a build holds stay younger than
+crates/atomos-compositor/tests/harness/mod.rs	Duration::from_millis(2)	the longest one sleep between the harness's exchanges lasts, so that a frame due sooner is not overslept; a poll interval, bounded by PATIENCE
+crates/atomos-compositor/tests/screen.rs	Duration::from_millis(10)	the pause a refused accept carries, which the session is handed and passes over

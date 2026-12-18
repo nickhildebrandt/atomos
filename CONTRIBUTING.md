@@ -86,25 +86,34 @@ and never installed.
 
 ## §3 `unsafe` and the no-C policy
 
-Every crate except `atomos-init` carries `#![forbid(unsafe_code)]` at the crate
-root.
+Every crate except `atomos-init` and `atomos-graphics` carries
+`#![forbid(unsafe_code)]` at the crate root.
 
-`atomos-init` is the **single** exception, because it holds a clearly delimited
-syscall module that cannot do its job without `unsafe`: `finit_module`, `mount`,
-`MS_MOVE`, `chroot`, `exec`.
+They are the **two** exceptions, each because it holds a clearly delimited
+module that cannot do its job without `unsafe`:
 
-That crate carries `#![deny(unsafe_code)]` instead, and exactly one
-`#[allow(unsafe_code)]`, on the syscall module, with a comment stating why.
+- `atomos-init`, its syscall module (`src/sys.rs`): `finit_module`,
+  `mount`, `MS_MOVE`, `chroot`, `exec`.
+- `atomos-graphics`, its `raw` module (`src/raw.rs`): the one place atomos
+  talks to Mesa -- EGL, GLES and GBM -- which the atomos Desktop's
+  compositor draws through (the owner, 2026-12-18; decision 0151). Each of
+  its functions makes one foreign call and nothing else, and each `SAFETY:`
+  comment names the preconditions (GR-1 to GR-12) it relies on.
+
+A third exception is argued on its own, never a widening of these two.
+
+Each carries `#![deny(unsafe_code)]` instead, and exactly one
+`#[allow(unsafe_code)]`, on its module, with a comment stating why.
 `forbid` is deliberately not liftable from inside the crate by any `#[allow]` —
 that is its whole purpose — so a crate cannot carry `forbid` and contain the
 module at the same time. The strength that `forbid` would have given is supplied
 by the check instead, which is why that check is not optional. See
 [Q-004](docs/QUESTIONS.md).
 
-In the syscall module:
+In those two modules:
 
-- It is the only place in the entire workspace with `unsafe`. Not "the main
-  place" — the only one.
+- They are the only places in the entire workspace with `unsafe`. Not "the
+  main places" — the only ones.
 - Every individual `unsafe` block carries a safety justification in the source:
   which precondition holds, why it holds, and what happens if it is violated.
   A comment that restates the call is not a justification.
@@ -215,10 +224,10 @@ a build runs on the operator's.
 **Enforcement:** the `contract` stage rejects `std::process::Command` and its
 relatives anywhere outside test code, which is what makes "inside the binary" a
 rule rather than an aspiration. The `unsafe` stage verifies that
-`#![forbid(unsafe_code)]` is present in every crate root except `atomos-init`;
-that `atomos-init` carries `#![deny(unsafe_code)]`; that exactly one hard-coded
-module path carries `#[allow(unsafe_code)]`; and that every `unsafe` block is
-immediately preceded by a `// SAFETY:` comment.
+`#![forbid(unsafe_code)]` is present in every crate root except the two
+exceptions; that each of them carries `#![deny(unsafe_code)]`; that exactly two
+hard-coded module paths carry `#[allow(unsafe_code)]`, one in each; and that
+every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
 
 ## §4 Dependencies
 
@@ -501,6 +510,9 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, and an app's translations compiled for a test |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
 | `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
+| `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
+| `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend |
+| `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
@@ -989,6 +1001,15 @@ rule.
    on `atomos-testkit` -- a harness may depend on the harness, whose
    timeouts it waits by (rule 35) -- and only ever a development dependency
    too (decision 0104).
+4. **Another's crate changed is a fork under `forks/`** (decision 0150):
+   the `.crate` file crates.io serves, unpacked whole, with one recorded
+   change and nothing else. `ci/forks.tsv` names it with the `.crate`'s
+   checksum, `ci/forks/<crate>.sha256` lists the published files and
+   `ci/forks/<crate>.diff` is the change. Both `Cargo.toml` and
+   `fuzz/Cargo.toml` put it in place with `[patch.crates-io]`. It is no
+   member and no atomos code: the rules of atomos code do not read it. A
+   crate rewritten as atomos code, as `atomos-wayland` is of Smithay, is a
+   member under `crates/` instead, held to every rule.
 
 **Enforcement:** the `deps` stage fails a version written in a member and a
 `description` that differs from §5's table; the `contract` stage's direction
@@ -996,6 +1017,11 @@ table names `atomos-testkit` for no crate but `atomos-desktop-testkit`, and
 `atomos-desktop-testkit` for none, so that it fails either harness anywhere
 else but under `[dev-dependencies]`; the `deps` stage's manifest check
 fails a table of dependencies out of the order of their names.
+For rule 4, the `deps` stage's `check_forks` fails a fork that is anything
+but its published files and its recorded change, anything under `forks/`
+that `ci/forks.tsv` does not record, and a manifest that does not patch the
+crate. It audits the published crate by its name and version, as a path
+source hides it from `cargo audit` and `cargo deny`.
 
 ### A crate
 
@@ -1127,7 +1153,7 @@ the compiler alone knows, and review holds it.
     type outside `atomos-cli` and test code. There is no `type Result` alias.
 23. **A lint is suppressed with `#[expect(lint, reason = "…")]`.** `#[allow]`
     only where the lint fires in some configurations and not in others, with
-    its reason; §3's one `allow(unsafe_code)` stays as §3 words it.
+    its reason; §3's two `allow(unsafe_code)` stay as §3 words them.
 24. **A derive lists** `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord,
     Hash, Default` as needed, in that order, then `Serialize, Deserialize`,
     then every other crate's derive -- clap's `Parser`, `Args`, `Subcommand`,
@@ -2342,7 +2368,7 @@ The pipeline runs at least:
 A suppressed warning says why in the attribute itself:
 **`#[expect(lint, reason = "...")]`, and an `allow` or an `expect` without its
 reason is an error** (§5d rule 23). The reason says why this specific case is
-sound, not that the lint is annoying. §3's one `allow(unsafe_code)` keeps its
+sound, not that the lint is annoying. §3's two `allow(unsafe_code)` keep their
 justification as a comment on the same line.
 
 ### One script
@@ -4147,7 +4173,9 @@ still finds it; the eighth, the tenth and the fourteenth places are withdrawn
 ones. The fourth was withdrawn and is granted again, the eleventh and twelfth
 are granted and not built yet, and the fifth narrowed to dpkg when apt left:
 
-1. **The syscall module in `atomos-init` may use `unsafe`** (§3).
+1. **The syscall module in `atomos-init` and the `raw` module in
+   `atomos-graphics` may use `unsafe`** (§3; the second the owner's of
+   2026-12-18, decision 0151).
 2. **The live installer system logs in automatically without a password** and
    runs the TUI as the payload of PID 1. Justification: the live system has no
    state, no secrets, and no network services; its only purpose is to show the

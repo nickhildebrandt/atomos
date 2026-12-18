@@ -1,0 +1,816 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A headless session showing a client's window: configured, placed,
+//! drawn on the GPU, read back, its frames paced by the display.
+
+mod harness;
+
+use atomos_compositor::paint::BACKGROUND;
+use atomos_compositor::time::{callback_time, now_us};
+
+use harness::{HEIGHT, WIDTH, World};
+
+/// The background as the screen holds it, RGBA: `#241f31`.
+fn background() -> [u8; 4] {
+    let byte = |channel: f32| {
+        (0..=255_u8).find(|byte| (f32::from(*byte) / 255.0 - channel).abs() < 0.5 / 255.0)
+    };
+    [
+        byte(BACKGROUND.red).expect("a byte"),
+        byte(BACKGROUND.green).expect("a byte"),
+        byte(BACKGROUND.blue).expect("a byte"),
+        255,
+    ]
+}
+
+/// Whether two pixels differ by at most one in every channel.
+fn near(one: [u8; 4], other: [u8; 4]) -> bool {
+    one.iter().zip(other).all(|(a, b)| a.abs_diff(b) <= 1)
+}
+
+#[test]
+fn a_window_is_configured_with_the_output_as_its_bounds() {
+    let mut world = World::new(60_000);
+    assert_eq!(
+        world.told.mode,
+        Some((
+            i32::try_from(WIDTH).unwrap(),
+            i32::try_from(HEIGHT).unwrap(),
+            60_000
+        ))
+    );
+    let _window = world.window();
+    assert_eq!(world.told.bounds, Some((320, 240)));
+    let (width, height, states) = world.told.toplevel.last().cloned().expect("a configure");
+    assert_eq!((width, height), (0, 0), "the client chooses its size");
+    // One state, activated (4), as a 32-bit word.
+    assert_eq!(states, 4_u32.to_ne_bytes());
+}
+
+#[test]
+fn a_committed_window_is_drawn_in_the_middle_of_the_screen() {
+    let mut world = World::new(60_000);
+    world.until(|_| true, "the first frame");
+    let window = world.window();
+    let handle = world.handle();
+    let buffer = world.buffer(100, 60, 0xff33_66cc);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 100, 60);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| !told.done.is_empty(), "the window's first frame");
+    world.until(|told| told.released > 0, "the buffer's release");
+    // 100x60 centred on 320x240: from (110, 90) to (210, 150).
+    assert!(
+        near(world.pixel(160, 120), [0x33, 0x66, 0xcc, 0xff]),
+        "{:?}",
+        world.pixel(160, 120)
+    );
+    assert!(near(world.pixel(110, 90), [0x33, 0x66, 0xcc, 0xff]));
+    assert!(near(world.pixel(209, 149), [0x33, 0x66, 0xcc, 0xff]));
+    assert!(
+        near(world.pixel(109, 90), background()),
+        "{:?}",
+        world.pixel(109, 90)
+    );
+    assert!(near(world.pixel(210, 120), background()));
+    assert!(near(world.pixel(0, 0), background()));
+    assert_eq!(world.session.desktop().windows().len(), 1);
+}
+
+#[test]
+fn damage_updates_only_what_changed_and_keeps_the_rest() {
+    let mut world = World::new(60_000);
+    let window = world.window();
+    let handle = world.handle();
+    let first = world.buffer(100, 60, 0xff00_ff00);
+    window.surface.attach(Some(&first), 0, 0);
+    window.surface.damage_buffer(0, 0, 100, 60);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    // A second buffer of another colour, damaged in a band of rows and
+    // columns: the texture is updated there, and the old pixels stay
+    // around it.
+    let second = world.buffer(100, 60, 0xffff_0000);
+    window.surface.attach(Some(&second), 0, 0);
+    window.surface.damage_buffer(20, 30, 50, 10);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the second frame");
+    // The window's corner is at (110, 90).
+    let red = [0xff, 0, 0, 0xff];
+    let green = [0, 0xff, 0, 0xff];
+    assert!(
+        near(world.pixel(150, 125), red),
+        "{:?}",
+        world.pixel(150, 125)
+    );
+    assert!(near(world.pixel(130, 120), red));
+    assert!(near(world.pixel(179, 129), red));
+    assert!(
+        near(world.pixel(150, 119), green),
+        "{:?}",
+        world.pixel(150, 119)
+    );
+    assert!(
+        near(world.pixel(150, 130), green),
+        "{:?}",
+        world.pixel(150, 130)
+    );
+    assert!(near(world.pixel(129, 125), green));
+    assert!(near(world.pixel(180, 125), green));
+}
+
+#[test]
+fn a_frame_without_damage_is_paced_by_the_display_and_draws_nothing() {
+    let mut world = World::new(60_000);
+    let window = world.window();
+    let handle = world.handle();
+    let buffer = world.buffer(10, 10, 0xffff_ffff);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 10, 10);
+    window.surface.commit();
+    world.until(|told| told.released > 0, "the frame drawn");
+    let drawn = world.session.render_us();
+    assert!(drawn.is_some());
+    // Ten frame callbacks without a change: each answered a refresh
+    // apart, none drawn.
+    let mut times = Vec::new();
+    for round in 0..10 {
+        let _frame = window.surface.frame(&handle, ());
+        window.surface.commit();
+        world.until(|told| told.done.len() > round, "an idle frame");
+        times.push(*world.told.done.last().expect("a time"));
+    }
+    let gaps: Vec<u32> = times
+        .windows(2)
+        .map(|pair| pair[1].wrapping_sub(pair[0]))
+        .collect();
+    assert!(gaps.iter().all(|gap| (15..=40).contains(gap)), "{gaps:?}");
+    assert_eq!(world.session.render_us(), drawn, "nothing was drawn");
+}
+
+#[test]
+fn a_destroyed_window_leaves_the_background() {
+    let mut world = World::new(144_000);
+    let window = world.window();
+    let handle = world.handle();
+    let buffer = world.buffer(320, 240, 0xff12_3456);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 320, 240);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the window drawn");
+    assert!(near(world.pixel(5, 5), [0x12, 0x34, 0x56, 0xff]));
+    window.toplevel.destroy();
+    window.xdg_surface.destroy();
+    window.surface.destroy();
+    world.until(|_| true, "the destruction read");
+    world.until(|told| told.done.len() == 1, "the session's frame");
+    // The next frame shows the background again.
+    for _ in 0..20 {
+        world.until(|_| true, "a pump");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(world.session.desktop().windows().is_empty());
+    assert!(
+        near(world.pixel(5, 5), background()),
+        "{:?}",
+        world.pixel(5, 5)
+    );
+}
+
+#[test]
+fn a_frame_reads_only_the_surfaces_that_committed_a_buffer() {
+    let mut world = World::new(60_000);
+    let renderer = world.session.screen().renderer_name().to_owned();
+    assert!(
+        renderer.contains("llvmpipe") || renderer.contains("radeonsi") || renderer.len() > 3,
+        "{renderer}"
+    );
+    assert_eq!(world.session.clock().refresh_interval_us(), 16_667);
+    let handle = world.handle();
+    let left = world.window();
+    let right = world.window();
+    let first = world.buffer(40, 40, 0xff11_2233);
+    let second = world.buffer(40, 40, 0xff44_5566);
+    left.surface.attach(Some(&first), 0, 0);
+    left.surface.damage_buffer(0, 0, 40, 40);
+    right.surface.attach(Some(&second), 0, 0);
+    right.surface.damage_buffer(0, 0, 40, 40);
+    let _frame = right.surface.frame(&handle, ());
+    left.surface.commit();
+    right.surface.commit();
+    world.until(|told| told.done.len() == 1, "both drawn");
+    assert_eq!(world.told.released, 2);
+    // Only the right window commits again; the left keeps its texture.
+    let third = world.buffer(40, 40, 0xff77_8899);
+    right.surface.attach(Some(&third), 0, 0);
+    right.surface.damage_buffer(0, 0, 40, 40);
+    let _frame = right.surface.frame(&handle, ());
+    right.surface.commit();
+    world.until(|told| told.done.len() == 2, "the right redrawn");
+    // Both are centred, the newer above: the right window covers the left.
+    assert!(
+        near(world.pixel(160, 120), [0x77, 0x88, 0x99, 0xff]),
+        "{:?}",
+        world.pixel(160, 120)
+    );
+    assert_eq!(world.told.released, 3);
+    // A report of flips from a screen that has none changes nothing.
+    world.session.flipped(now_us()).expect("no flips");
+    assert_eq!(world.session.desktop().windows().len(), 2);
+}
+
+#[test]
+fn a_new_buffer_without_damage_keeps_the_pixels_shown() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let first = world.buffer(50, 50, 0xff00_00ff);
+    window.surface.attach(Some(&first), 0, 0);
+    window.surface.damage_buffer(0, 0, 50, 50);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    let second = world.buffer(50, 50, 0xffff_ffff);
+    window.surface.attach(Some(&second), 0, 0);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the second frame");
+    assert!(
+        near(world.pixel(160, 120), [0, 0, 0xff, 0xff]),
+        "{:?}",
+        world.pixel(160, 120)
+    );
+    assert_eq!(world.told.released, 2);
+}
+
+#[test]
+fn commits_between_frames_merge_their_damage_and_release_unread_buffers() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let base = world.buffer(60, 60, 0xff00_0000);
+    window.surface.attach(Some(&base), 0, 0);
+    window.surface.damage_buffer(0, 0, 60, 60);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    // Two commits before the next frame: the first buffer is never read,
+    // and released; the damage of both is drawn from the second.
+    let unread = world.buffer(60, 60, 0xffff_0000);
+    let shown = world.buffer(60, 60, 0xff00_ff00);
+    window.surface.attach(Some(&unread), 0, 0);
+    window.surface.damage_buffer(0, 0, 10, 10);
+    window.surface.commit();
+    window.surface.attach(Some(&shown), 0, 0);
+    window.surface.damage_buffer(50, 50, 10, 10);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the merged frame");
+    assert_eq!(world.told.released, 3);
+    // The window is at (130, 90); both corners are the second buffer's.
+    assert!(
+        near(world.pixel(132, 92), [0, 0xff, 0, 0xff]),
+        "{:?}",
+        world.pixel(132, 92)
+    );
+    assert!(
+        near(world.pixel(187, 147), [0, 0xff, 0, 0xff]),
+        "{:?}",
+        world.pixel(187, 147)
+    );
+}
+
+#[test]
+fn a_buffer_removed_before_it_is_read_is_released_unread() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let shown = world.buffer(60, 60, 0xff00_0000);
+    window.surface.attach(Some(&shown), 0, 0);
+    window.surface.damage_buffer(0, 0, 60, 60);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    assert_eq!(world.told.released, 1, "the shown buffer, once read");
+    // A buffer committed and taken away again before the next frame: the
+    // frame never reads it, and it goes back to its client at once.
+    let unread = world.buffer(60, 60, 0xffff_0000);
+    window.surface.attach(Some(&unread), 0, 0);
+    window.surface.damage_buffer(0, 0, 60, 60);
+    window.surface.commit();
+    window.surface.attach(None, 0, 0);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the unmapped frame");
+    assert_eq!(world.told.released, 2);
+    assert!(world.session.desktop().windows()[0].location.is_none());
+    assert!(
+        near(world.pixel(160, 120), background()),
+        "{:?}",
+        world.pixel(160, 120)
+    );
+}
+
+#[test]
+fn the_same_buffer_committed_twice_before_a_frame_is_released_once() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let buffer = world.buffer(40, 40, 0xff00_00ff);
+    for _ in 0..2 {
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, 40, 40);
+        window.surface.commit();
+    }
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the frame");
+    world.until(|_| true, "anything more");
+    assert_eq!(world.told.released, 1, "released once, after it was read");
+}
+
+#[test]
+fn a_buffer_of_another_size_is_drawn_whole_whatever_was_damaged() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let small = world.buffer(30, 30, 0xff00_0000);
+    window.surface.attach(Some(&small), 0, 0);
+    window.surface.damage_buffer(0, 0, 30, 30);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    // A larger buffer damaged in its corner, never read; then one of the
+    // first size again, damaged in a corner of its own.
+    let large = world.buffer(60, 60, 0xffff_0000);
+    window.surface.attach(Some(&large), 0, 0);
+    window.surface.damage_buffer(50, 50, 10, 10);
+    window.surface.commit();
+    let again = world.buffer(30, 30, 0xff00_ff00);
+    window.surface.attach(Some(&again), 0, 0);
+    window.surface.damage_buffer(0, 0, 1, 1);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the second frame");
+    let said = world.session.take_said();
+    assert!(said.is_empty(), "{said:?}");
+    // The window is centred: (145, 105) to (175, 135); all of it is new.
+    for (x, y) in [(145, 105), (160, 120), (174, 134)] {
+        assert!(
+            near(world.pixel(x, y), [0, 0xff, 0, 0xff]),
+            "{x},{y}: {:?}",
+            world.pixel(x, y)
+        );
+    }
+}
+
+#[test]
+fn a_destroyed_surface_releases_the_buffer_it_never_read() {
+    let mut world = World::new(60_000);
+    let window = world.window();
+    let buffer = world.buffer(40, 40, 0xff00_00ff);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.commit();
+    window.toplevel.destroy();
+    window.xdg_surface.destroy();
+    window.surface.destroy();
+    world.until(|told| told.released == 1, "the buffer's release");
+    assert!(!world.told.ended);
+}
+
+#[test]
+fn asking_to_be_maximised_before_the_first_commit_is_answered_by_the_first_configure() {
+    let mut world = World::new(60_000);
+    let compositor: wayland_client::protocol::wl_compositor::WlCompositor =
+        world.bind("wl_compositor", 6);
+    let wm_base: wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase =
+        world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    let surface = compositor.create_surface(&handle, ());
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let toplevel = xdg_surface.get_toplevel(&handle, ());
+    toplevel.set_maximized();
+    world.until(|_| true, "the request read");
+    world.until(|_| true, "anything more");
+    assert!(world.told.toplevel.is_empty(), "{:?}", world.told.toplevel);
+    surface.commit();
+    world.until(|told| told.configure.is_some(), "the first configure");
+    assert_eq!(world.told.toplevel.len(), 1);
+    assert_eq!(world.told.bounds, Some((320, 240)));
+    let (_, _, states) = world.told.toplevel[0].clone();
+    assert_eq!(states, 4_u32.to_ne_bytes(), "activated");
+}
+
+#[test]
+fn an_initial_commit_with_no_buffer_attached_is_configured() {
+    let mut world = World::new(60_000);
+    let compositor: wayland_client::protocol::wl_compositor::WlCompositor =
+        world.bind("wl_compositor", 6);
+    let wm_base: wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase =
+        world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    let surface = compositor.create_surface(&handle, ());
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let _toplevel = xdg_surface.get_toplevel(&handle, ());
+    // A null attach on a surface never mapped is no unmapping.
+    surface.attach(None, 0, 0);
+    surface.commit();
+    world.until(|told| told.configure.is_some(), "the first configure");
+    assert!(!world.told.ended);
+}
+
+#[test]
+fn a_surface_without_pixels_destroyed_takes_its_subsurfaces_pixels_with_it() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    // A second window, unmapped, whose commits change nothing on the
+    // screen: they only ask for frames.
+    let other = world.window();
+    let base = world.buffer(100, 100, 0xff00_0000);
+    window.surface.attach(Some(&base), 0, 0);
+    window.surface.damage_buffer(0, 0, 100, 100);
+    window.surface.commit();
+    // A middle surface with no buffer, and a blue leaf under it.
+    let (middle, middle_subsurface) = world.subsurface(&window.surface, 0, 0);
+    let (leaf, _leaf_subsurface) = world.subsurface(&middle, 10, 10);
+    let blue = world.buffer(20, 20, 0xff00_00ff);
+    leaf.attach(Some(&blue), 0, 0);
+    leaf.damage_buffer(0, 0, 20, 20);
+    leaf.commit();
+    middle.commit();
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    // The window at (110, 70); the leaf at (120, 80).
+    assert!(near(world.pixel(125, 85), [0, 0, 0xff, 0xff]));
+    // The middle surface destroyed, its subsurface object left: the tree
+    // loses it and the leaf, and nothing else says so.
+    middle.destroy();
+    world.until(|_| true, "the destruction read");
+    let _frame = other.surface.frame(&handle, ());
+    other.surface.commit();
+    world.until(|told| told.done.len() == 2, "the frame without them");
+    drop(middle_subsurface);
+    assert!(
+        near(world.pixel(125, 85), [0, 0, 0, 0xff]),
+        "{:?}",
+        world.pixel(125, 85)
+    );
+}
+
+#[test]
+fn asking_to_be_maximised_or_full_screen_is_answered_with_a_configure() {
+    let mut world = World::new(60_000);
+    let window = world.window();
+    let before = world.told.toplevel.len();
+    window.toplevel.set_maximized();
+    world.until(|told| told.toplevel.len() == before + 1, "the configure");
+    window.toplevel.unset_maximized();
+    window.toplevel.set_fullscreen(None);
+    window.toplevel.unset_fullscreen();
+    world.until(|told| told.toplevel.len() == before + 4, "three configures");
+    // Minimising is not answered.
+    window.toplevel.set_minimized();
+    world.until(|_| true, "the request read");
+    world.until(|_| true, "anything more");
+    assert_eq!(world.told.toplevel.len(), before + 4);
+    let (width, height, states) = world.told.toplevel.last().cloned().expect("a configure");
+    assert_eq!((width, height), (0, 0), "the window's state as it is");
+    assert_eq!(states, 4_u32.to_ne_bytes());
+}
+
+#[test]
+fn a_subsurface_moved_or_destroyed_is_drawn_where_it_is() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let base = world.buffer(100, 100, 0xff00_0000);
+    window.surface.attach(Some(&base), 0, 0);
+    window.surface.damage_buffer(0, 0, 100, 100);
+    window.surface.commit();
+    let (child, subsurface) = world.subsurface(&window.surface, 0, 0);
+    // A second child that never commits: in the tree, with nothing to show.
+    let (_silent, _silent_subsurface) = world.subsurface(&window.surface, 40, 40);
+    let blue = world.buffer(20, 20, 0xff00_00ff);
+    child.attach(Some(&blue), 0, 0);
+    child.damage_buffer(0, 0, 20, 20);
+    child.commit();
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    // The window is at (110, 70); its child in its corner.
+    assert!(near(world.pixel(115, 75), [0, 0, 0xff, 0xff]));
+    // Moved: a commit of the parent alone, no buffer.
+    subsurface.set_position(50, 50);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the moved frame");
+    assert!(
+        near(world.pixel(115, 75), [0, 0, 0, 0xff]),
+        "{:?}",
+        world.pixel(115, 75)
+    );
+    assert!(near(world.pixel(165, 125), [0, 0, 0xff, 0xff]));
+    // Destroyed: gone at the next frame.
+    subsurface.destroy();
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 3, "the frame without it");
+    assert!(
+        near(world.pixel(165, 125), [0, 0, 0, 0xff]),
+        "{:?}",
+        world.pixel(165, 125)
+    );
+}
+
+#[test]
+fn a_buffer_of_a_surface_no_frame_shows_is_neither_read_nor_released() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let bare = world.bare();
+    let buffer = world.buffer(64, 64, 0xff00_ff00);
+    bare.attach(Some(&buffer), 0, 0);
+    bare.damage_buffer(0, 0, 64, 64);
+    let _frame = bare.frame(&handle, ());
+    bare.commit();
+    world.until(|told| told.done.len() == 1, "a frame");
+    world.until(|_| true, "anything more");
+    assert_eq!(world.told.released, 0, "kept, never read");
+    let said = world.session.take_said();
+    assert!(said.is_empty(), "{said:?}");
+    // Destroyed, it goes back to its client.
+    bare.destroy();
+    world.until(|told| told.released == 1, "the buffer's release");
+}
+
+#[test]
+fn rows_padded_past_a_page_or_textures_past_the_budget_are_refused_unread() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let padded = world.strided(4, 4, 4 * 4 + 4096 + 4, 0xffff_ffff);
+    window.surface.attach(Some(&padded), 0, 0);
+    window.surface.damage_buffer(0, 0, 4, 4);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the refused frame");
+    let said = world.session.take_said();
+    assert_eq!(
+        said,
+        [(
+            atomos_journal::Priority::Warning,
+            String::from(
+                "a surface's buffer was not shown: its stride, 4116 bytes, is longer than its row of 16 bytes and a page"
+            )
+        )]
+    );
+    // A texture of 16384 x 16384 would hold 1 GiB, past a client's budget;
+    // the pool is sparse, and never read.
+    let (huge, _file) = world.shrinkable(16_384, 16_384);
+    window.surface.attach(Some(&huge), 0, 0);
+    window.surface.damage_buffer(0, 0, 16_384, 16_384);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the second refused frame");
+    let said = world.session.take_said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0]
+            .1
+            .ends_with("and a new one would pass the most a client may"),
+        "{said:?}"
+    );
+    assert!(!world.told.ended);
+}
+
+#[test]
+fn after_a_refused_buffer_the_next_is_read_whole_whatever_its_damage() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let red = world.buffer(20, 20, 0xffff_0000);
+    window.surface.attach(Some(&red), 0, 0);
+    window.surface.damage_buffer(0, 0, 20, 20);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the red frame");
+    // Green with a stride of no whole pixel: refused.
+    let uneven = world.strided(20, 20, 81, 0xff00_ff00);
+    window.surface.attach(Some(&uneven), 0, 0);
+    window.surface.damage_buffer(0, 0, 20, 20);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the refused frame");
+    assert_eq!(world.session.take_said().len(), 1);
+    // Green again, readable, damaged in one pixel: drawn whole.
+    let green = world.buffer(20, 20, 0xff00_ff00);
+    window.surface.attach(Some(&green), 0, 0);
+    window.surface.damage_buffer(0, 0, 1, 1);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 3, "the green frame");
+    assert!(
+        near(world.pixel(160, 120), [0, 0xff, 0, 0xff]),
+        "{:?}",
+        world.pixel(160, 120)
+    );
+}
+
+#[test]
+fn a_window_without_a_buffer_is_unmapped_and_shown_again_when_it_maps() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let buffer = world.buffer(320, 240, 0xffab_cdef);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 320, 240);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the window drawn");
+    window.surface.attach(None, 0, 0);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the unmapped frame");
+    assert!(
+        near(world.pixel(5, 5), background()),
+        "{:?}",
+        world.pixel(5, 5)
+    );
+    assert!(world.session.desktop().windows()[0].location.is_none());
+    // The commit that took the buffer away is not configured; the initial
+    // commit after it is, as Mutter answers it.
+    assert_eq!(world.told.configure, None);
+    window.surface.commit();
+    world.until(
+        |told| told.configure.is_some(),
+        "the configure of the initial commit",
+    );
+    // It acknowledges the new configure and maps again.
+    let serial = world.told.configure.take().expect("a serial");
+    window.xdg_surface.ack_configure(serial);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 320, 240);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 3, "the window mapped again");
+    assert!(world.session.desktop().windows()[0].location.is_some());
+    assert!(
+        near(world.pixel(5, 5), [0xab, 0xcd, 0xef, 0xff]),
+        "{:?}",
+        world.pixel(5, 5)
+    );
+}
+
+#[test]
+fn frame_callbacks_past_the_bound_are_answered_at_once() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    // 65 commits of 64 callbacks each before a frame: 4,160, of which the
+    // 64 past the bound are answered at once, with the time they are.
+    let asked = callback_time(now_us());
+    for _ in 0..65 {
+        for _ in 0..64 {
+            let _frame = window.surface.frame(&handle, ());
+        }
+        window.surface.commit();
+    }
+    world.until(|told| told.done.len() >= 64, "the callbacks past the bound");
+    let answered = callback_time(now_us());
+    assert!(
+        world.told.done[..64]
+            .iter()
+            .all(|time| time.wrapping_sub(asked) <= answered.wrapping_sub(asked)),
+        "{:?} not within {asked}..={answered}",
+        &world.told.done[..64]
+    );
+    world.until(|told| told.done.len() == 65 * 64, "every callback");
+}
+
+#[test]
+fn a_popup_is_dismissed_until_popups_are_placed() {
+    let mut world = World::new(60_000);
+    let parent = world.window();
+    let compositor: wayland_client::protocol::wl_compositor::WlCompositor =
+        world.bind("wl_compositor", 6);
+    let wm_base: wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase =
+        world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    let positioner = wm_base.create_positioner(&handle, ());
+    positioner.set_size(10, 10);
+    positioner.set_anchor_rect(0, 0, 1, 1);
+    let surface = compositor.create_surface(&handle, ());
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let _popup = xdg_surface.get_popup(Some(&parent.xdg_surface), &positioner, &handle, ());
+    surface.commit();
+    world.until(|told| told.popups_done == 1, "the popup dismissed");
+    // A surface destroyed before it ever committed leaves nothing to draw.
+    let bare = compositor.create_surface(&handle, ());
+    bare.destroy();
+    world.until(|_| true, "the destruction");
+    assert!(!world.told.ended);
+}
+
+#[test]
+fn a_buffer_that_cannot_be_read_or_drawn_is_said_and_keeps_the_old_pixels() {
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let first = world.buffer(20, 20, 0xff10_2030);
+    window.surface.attach(Some(&first), 0, 0);
+    window.surface.damage_buffer(0, 0, 20, 20);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 1, "the first frame");
+    // Wider than any texture GL makes.
+    let wide = world.buffer(65_536, 1, 0xffff_ffff);
+    window.surface.attach(Some(&wide), 0, 0);
+    window.surface.damage_buffer(0, 0, 65_536, 1);
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 2, "the refused frame");
+    let said = world.session.take_said();
+    assert!(
+        said.iter().any(|(_, line)| line.starts_with(
+            "a surface's buffer was not shown: its size, 65536x1, is larger than the largest texture, "
+        )),
+        "{said:?}"
+    );
+    assert!(near(world.pixel(160, 120), [0x10, 0x20, 0x30, 0xff]));
+    // The same refusal again, frame after frame, is said once.
+    for frame in 3..6 {
+        window.surface.attach(Some(&wide), 0, 0);
+        window.surface.damage_buffer(0, 0, 65_536, 1);
+        let _frame = window.surface.frame(&handle, ());
+        window.surface.commit();
+        world.until(|told| told.done.len() == frame, "a refused frame");
+    }
+    let said = world.session.take_said();
+    assert!(said.is_empty(), "{said:?}");
+    // A pool shrunk under its buffer: the read comes short, the client is
+    // ended with wl_shm.invalid_fd.
+    let (shrunk, file) = world.shrinkable(20, 20);
+    world.until(|_| true, "the buffer made");
+    file.set_len(0).expect("the pool shrunk");
+    window.surface.attach(Some(&shrunk), 0, 0);
+    window.surface.damage_buffer(0, 0, 20, 20);
+    window.surface.commit();
+    world.until(|told| told.ended, "the client ended");
+    let said = world.session.take_said();
+    assert!(
+        said.iter()
+            .any(|(_, line)| line.contains("its client shrank it")),
+        "{said:?}"
+    );
+}
+
+/// The frame times of the headless renderer, for measurement 0150: three
+/// opaque 800x600 windows on a 1920x1080 output, every window's whole
+/// buffer committed again each frame, so that each frame reads, uploads
+/// and draws all of them -- the most a frame of this compositor does today.
+/// Prints the distribution; asserts only that every frame was measured.
+#[test]
+#[ignore = "a measurement: run it with --ignored when measurement 0150 is taken again, alone, in a release build"]
+fn frame_times_on_the_headless_renderer() {
+    const WARM_UP: usize = 60;
+    const FRAMES: usize = 600;
+    let mut world = World::sized(1920, 1080, 60_000);
+    let handle = world.handle();
+    let windows: Vec<_> = (0..3).map(|_| world.window()).collect();
+    let buffers: Vec<_> = (0..3_u32)
+        .map(|index| world.buffer(800, 600, 0xff00_0000 | (0x40 * (index + 1))))
+        .collect();
+    let mut times = Vec::with_capacity(FRAMES);
+    for frame in 0..WARM_UP + FRAMES {
+        for (window, buffer) in windows.iter().zip(&buffers) {
+            window.surface.attach(Some(buffer), 0, 0);
+            window.surface.damage_buffer(0, 0, 800, 600);
+            window.surface.commit();
+        }
+        let _frame = windows[0].surface.frame(&handle, ());
+        windows[0].surface.commit();
+        world.until(|told| told.done.len() > frame, "a frame");
+        if frame >= WARM_UP {
+            times.push(world.session.render_us().expect("a frame drawn"));
+        }
+    }
+    times.sort_unstable();
+    let at = |share: usize| times[(times.len() - 1) * share / 100];
+    let headless = world.session.screen();
+    println!(
+        "renderer {:?}: {} frames, render+upload+finish in microseconds: \
+         p50 {}, p90 {}, p99 {}, max {}",
+        headless.renderer_name(),
+        times.len(),
+        at(50),
+        at(90),
+        at(99),
+        times[times.len() - 1]
+    );
+    assert_eq!(times.len(), FRAMES);
+}

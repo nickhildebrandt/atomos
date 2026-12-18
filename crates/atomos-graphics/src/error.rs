@@ -1,0 +1,329 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What can go wrong talking to Mesa, each failure with the code EGL or GL
+//! gave for it and what was being done.
+
+use std::fmt;
+
+use crate::geometry::{Rect, Size};
+use crate::upload::Misfit;
+
+/// What the renderer was doing when GL said it failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Operation {
+    /// Making its programs, buffers and state.
+    Setup,
+    /// Uploading a texture.
+    Upload,
+    /// Uploading a part of a texture.
+    Update,
+    /// Making an offscreen framebuffer.
+    Offscreen,
+    /// Drawing a frame.
+    Draw,
+    /// Reading pixels back.
+    Read,
+}
+
+impl fmt::Display for Operation {
+    /// What was being done, as a sentence continues it.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Setup => "setting the renderer up",
+            Self::Upload => "uploading a texture",
+            Self::Update => "uploading a part of a texture",
+            Self::Offscreen => "making an offscreen framebuffer",
+            Self::Draw => "drawing a frame",
+            Self::Read => "reading pixels back",
+        })
+    }
+}
+
+/// A failure of EGL, GL or GBM, or of what was asked of them.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// No EGL display could be had or initialised for the platform.
+    #[error("no EGL display could be had for the platform (EGL error {code:#x})")]
+    Display {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// The display speaks an EGL older than 1.5.
+    #[error("the EGL display speaks EGL {major}.{minor}, and 1.5 is needed")]
+    Version {
+        /// The major version.
+        major: i32,
+        /// The minor version.
+        minor: i32,
+    },
+    /// The display lacks an extension the renderer needs.
+    #[error("the EGL display lacks {name}")]
+    EglExtension {
+        /// The extension.
+        name: &'static str,
+    },
+    /// The context lacks an extension the renderer needs.
+    #[error("the GL context lacks {name}")]
+    GlExtension {
+        /// The extension.
+        name: &'static str,
+    },
+    /// OpenGL ES could not be made the thread's API.
+    #[error("OpenGL ES could not be bound (EGL error {code:#x})")]
+    Api {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// The display's configs could not be asked.
+    #[error("the display's configs could not be asked (EGL error {code:#x})")]
+    Config {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// No config of the display draws into a GBM surface of XRGB8888.
+    #[error("no config of the display draws into a GBM surface of XRGB8888")]
+    NoConfig,
+    /// The GLES context could not be made.
+    #[error("the GLES context could not be made (EGL error {code:#x})")]
+    Context {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// The context could not be made current on this thread.
+    #[error("the GLES context could not be made current (EGL error {code:#x})")]
+    Current {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// The GBM device could not be made on the DRM node.
+    #[error("no GBM device could be made on the DRM node")]
+    Device(#[source] std::io::Error),
+    /// A GBM surface could not be made.
+    #[error("a GBM surface of {size} could not be made")]
+    GbmSurface {
+        /// The size asked.
+        size: Size,
+        /// What GBM said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The EGL surface on a GBM surface could not be made.
+    #[error("the EGL surface on the GBM surface could not be made (EGL error {code:#x})")]
+    Surface {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// A GBM surface has no buffer free to draw into: every one is still
+    /// held for scanout.
+    #[error("the GBM surface has no buffer free to draw into")]
+    NoFreeBuffer,
+    /// The frame could not be swapped to the front.
+    #[error("the frame could not be swapped to the front (EGL error {code:#x})")]
+    Swap {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// `LIBGL_ALWAYS_SOFTWARE` puts EGL on the software rasteriser while
+    /// `GBM_ALWAYS_SOFTWARE` leaves the GBM device on the hardware driver:
+    /// Mesa (25.0.7) then calls a null pointer at the first swap.
+    #[error(
+        "LIBGL_ALWAYS_SOFTWARE is set without GBM_ALWAYS_SOFTWARE, which would put EGL and GBM on two drivers"
+    )]
+    SoftwareForEglOnly,
+    /// The software rasteriser was to draw into a GBM surface on a render
+    /// node: Mesa's `kms_swrast` puts its frames into dumb buffers, which
+    /// only a primary node has, and its swaps fail with `EGL_BAD_ALLOC`.
+    #[error(
+        "the software rasteriser draws into GBM surfaces only on a primary node, and this is a render node"
+    )]
+    SoftwareOnRenderNode,
+    /// An object another renderer made was handed to this one: its names
+    /// mean nothing in this renderer's context (GR-3).
+    #[error("the {what} was made by another renderer")]
+    Foreign {
+        /// What was handed over.
+        what: &'static str,
+    },
+    /// The GBM surface's front buffer could not be locked for scanout.
+    #[error("the GBM surface's front buffer could not be locked for scanout")]
+    FrontBuffer,
+    /// The dmabuf formats could not be asked.
+    #[error("the dmabuf formats could not be asked (EGL error {code:#x})")]
+    Dmabuf {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// The size holds no pixel.
+    #[error("the size {size} holds no pixel")]
+    Empty {
+        /// The size.
+        size: Size,
+    },
+    /// The size is larger than GL takes.
+    #[error("the size {size} is larger than GL's {maximum} pixels a side")]
+    TooLarge {
+        /// The size asked.
+        size: Size,
+        /// GL's largest side.
+        maximum: u32,
+    },
+    /// A rectangle does not lie whole inside what it is of.
+    #[error("the rectangle {rect} does not lie whole inside {size}")]
+    Outside {
+        /// The rectangle.
+        rect: Rect,
+        /// What it should lie inside.
+        size: Size,
+    },
+    /// The pixels do not fit their geometry.
+    #[error("the pixels do not fit their geometry")]
+    Upload(#[from] Misfit),
+    /// A shader did not compile.
+    #[error("a shader did not compile: {log}")]
+    Shader {
+        /// GL's log.
+        log: String,
+    },
+    /// A program did not link.
+    #[error("a program did not link: {log}")]
+    Link {
+        /// GL's log.
+        log: String,
+    },
+    /// An offscreen framebuffer is not complete.
+    #[error("the offscreen framebuffer is not complete (status {status:#x})")]
+    Framebuffer {
+        /// `glCheckFramebufferStatus`'s value.
+        status: u32,
+    },
+    /// GL said an operation failed.
+    #[error("GL failed {operation} (GL error {code:#x})")]
+    Gl {
+        /// What was being done.
+        operation: Operation,
+        /// `glGetError`'s code.
+        code: u32,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, Operation};
+    use crate::geometry::{Rect, Size};
+    use crate::upload::Misfit;
+
+    #[test]
+    fn each_failure_says_what_failed_and_its_code() {
+        let size = Size {
+            width: 2,
+            height: 3,
+        };
+        let said: Vec<String> = [
+            Error::Display { code: 0x3001 },
+            Error::Version { major: 1, minor: 4 },
+            Error::EglExtension {
+                name: "EGL_KHR_no_config_context",
+            },
+            Error::GlExtension {
+                name: "GL_EXT_unpack_subimage",
+            },
+            Error::Api { code: 0x300c },
+            Error::Config { code: 0x3005 },
+            Error::NoConfig,
+            Error::Context { code: 0x3006 },
+            Error::Current { code: 0x3009 },
+            Error::Device(std::io::Error::from_raw_os_error(19)),
+            Error::GbmSurface {
+                size,
+                source: std::io::Error::from_raw_os_error(12),
+            },
+            Error::Surface { code: 0x300b },
+            Error::NoFreeBuffer,
+            Error::SoftwareForEglOnly,
+            Error::SoftwareOnRenderNode,
+            Error::Swap { code: 0x300d },
+            Error::Foreign { what: "texture" },
+            Error::FrontBuffer,
+            Error::Dmabuf { code: 0x300c },
+            Error::Empty { size },
+            Error::TooLarge { size, maximum: 1 },
+            Error::Outside {
+                rect: Rect::of(size),
+                size,
+            },
+            Error::Upload(Misfit::Overflow),
+            Error::Shader {
+                log: "0:1(1): error".to_owned(),
+            },
+            Error::Link {
+                log: "unresolved".to_owned(),
+            },
+            Error::Framebuffer { status: 0x8cd6 },
+            Error::Gl {
+                operation: Operation::Draw,
+                code: 0x502,
+            },
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "no EGL display could be had for the platform (EGL error 0x3001)",
+                "the EGL display speaks EGL 1.4, and 1.5 is needed",
+                "the EGL display lacks EGL_KHR_no_config_context",
+                "the GL context lacks GL_EXT_unpack_subimage",
+                "OpenGL ES could not be bound (EGL error 0x300c)",
+                "the display's configs could not be asked (EGL error 0x3005)",
+                "no config of the display draws into a GBM surface of XRGB8888",
+                "the GLES context could not be made (EGL error 0x3006)",
+                "the GLES context could not be made current (EGL error 0x3009)",
+                "no GBM device could be made on the DRM node",
+                "a GBM surface of 2x3 could not be made",
+                "the EGL surface on the GBM surface could not be made (EGL error 0x300b)",
+                "the GBM surface has no buffer free to draw into",
+                "LIBGL_ALWAYS_SOFTWARE is set without GBM_ALWAYS_SOFTWARE, which would put EGL and GBM on two drivers",
+                "the software rasteriser draws into GBM surfaces only on a primary node, and this is a render node",
+                "the frame could not be swapped to the front (EGL error 0x300d)",
+                "the texture was made by another renderer",
+                "the GBM surface's front buffer could not be locked for scanout",
+                "the dmabuf formats could not be asked (EGL error 0x300c)",
+                "the size 2x3 holds no pixel",
+                "the size 2x3 is larger than GL's 1 pixels a side",
+                "the rectangle 2x3 at 0,0 does not lie whole inside 2x3",
+                "the pixels do not fit their geometry",
+                "a shader did not compile: 0:1(1): error",
+                "a program did not link: unresolved",
+                "the offscreen framebuffer is not complete (status 0x8cd6)",
+                "GL failed drawing a frame (GL error 0x502)",
+            ]
+        );
+    }
+
+    #[test]
+    fn each_operation_continues_a_sentence() {
+        let said: Vec<String> = [
+            Operation::Setup,
+            Operation::Upload,
+            Operation::Update,
+            Operation::Offscreen,
+            Operation::Draw,
+            Operation::Read,
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "setting the renderer up",
+                "uploading a texture",
+                "uploading a part of a texture",
+                "making an offscreen framebuffer",
+                "drawing a frame",
+                "reading pixels back",
+            ]
+        );
+    }
+}

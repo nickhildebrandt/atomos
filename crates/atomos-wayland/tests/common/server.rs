@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The compositor's side of a test: a state type that implements each
+//! handler of the crate and delegates each protocol to it, as a compositor
+//! does.
+
+use std::sync::{Arc, Mutex};
+
+use atomos_wayland::compositor::{self, CompositorHandler, CompositorState};
+use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
+use atomos_wayland::geometry::{Point, Size, Transform};
+use atomos_wayland::output::{Identity, Mode, Output, State};
+use atomos_wayland::serial::SerialCounter;
+use atomos_wayland::shm::ShmState;
+use atomos_wayland::xdg::{
+    PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
+};
+use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
+use wayland_server::protocol::wl_data_source::WlDataSource;
+use wayland_server::protocol::wl_seat::WlSeat;
+use wayland_server::protocol::wl_surface::WlSurface;
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New};
+
+/// The version of the tests' `wl_seat`: the one the server offers, so that
+/// the requests of xdg-shell that name a seat can name one.
+const SEAT_VERSION: u32 = 9;
+
+/// A state type a test's display serves: its globals made on `handle`.
+pub(crate) trait Served: Sized + 'static {
+    /// The state, its globals made.
+    fn made(handle: &DisplayHandle) -> Self;
+}
+
+/// The screen every test's display has.
+pub(crate) fn screen() -> Output {
+    Output::new(
+        Identity {
+            name: "HEADLESS-1".to_owned(),
+            description: "the tests' screen".to_owned(),
+            make: "atomos".to_owned(),
+            model: "headless".to_owned(),
+            size_millimetres: Size::new(300, 200),
+        },
+        State {
+            mode: Mode {
+                size: Size::new(1920, 1080),
+                refresh: 60_000,
+            },
+            transform: Transform::Normal,
+            scale: 1,
+            location: Point::new(0, 0),
+        },
+    )
+}
+
+/// The compositor of the tests: every handler, each call it is told of kept
+/// for the test to read.
+pub(crate) struct Server {
+    pub(crate) compositor: CompositorState,
+    pub(crate) shm: ShmState,
+    pub(crate) xdg: XdgShellState,
+    pub(crate) data_device: DataDeviceState,
+    pub(crate) output: Output,
+    pub(crate) serials: Arc<SerialCounter>,
+    /// Each surface made, oldest first.
+    pub(crate) created: Vec<WlSurface>,
+    /// Each surface whose state was applied, in the order it was.
+    pub(crate) committed: Vec<WlSurface>,
+    /// Each surface destroyed.
+    pub(crate) destroyed: Vec<WlSurface>,
+    /// Each surface whose `wl_subsurface` was destroyed, with the parent it
+    /// had as the compositor was told.
+    pub(crate) subsurfaces_destroyed: Vec<(WlSurface, Option<WlSurface>)>,
+    /// Each window made.
+    pub(crate) toplevels: Vec<ToplevelSurface>,
+    /// Each popup made.
+    pub(crate) popups: Vec<PopupSurface>,
+    /// Each window whose role object was destroyed.
+    pub(crate) toplevels_destroyed: Vec<ToplevelSurface>,
+    /// Each popup whose role object was destroyed.
+    pub(crate) popups_destroyed: Vec<PopupSurface>,
+    /// What the windows asked for, in order.
+    pub(crate) requests: Vec<WindowRequest>,
+    /// Each selection a client asked for, in order.
+    pub(crate) selections: Vec<Option<WlDataSource>>,
+}
+
+impl Served for Server {
+    fn made(handle: &DisplayHandle) -> Self {
+        let serials = Arc::new(SerialCounter::new());
+        let output = screen();
+        let _ = output.create_global::<Self>(handle);
+        handle.create_global::<Self, WlSeat, ()>(SEAT_VERSION, ());
+        Self {
+            compositor: CompositorState::new::<Self>(handle),
+            shm: ShmState::new::<Self>(handle),
+            xdg: XdgShellState::new::<Self>(handle, serials.clone()),
+            data_device: DataDeviceState::new::<Self>(handle),
+            output,
+            serials,
+            created: Vec::new(),
+            committed: Vec::new(),
+            destroyed: Vec::new(),
+            subsurfaces_destroyed: Vec::new(),
+            toplevels: Vec::new(),
+            popups: Vec::new(),
+            toplevels_destroyed: Vec::new(),
+            popups_destroyed: Vec::new(),
+            requests: Vec::new(),
+            selections: Vec::new(),
+        }
+    }
+}
+
+impl CompositorHandler for Server {
+    fn new_surface(&mut self, surface: &WlSurface) {
+        self.created.push(surface.clone());
+    }
+
+    fn commit(&mut self, surface: &WlSurface) {
+        self.committed.push(surface.clone());
+    }
+
+    fn destroyed(&mut self, surface: &WlSurface) {
+        self.destroyed.push(surface.clone());
+    }
+
+    fn subsurface_destroyed(&mut self, surface: &WlSurface) {
+        self.subsurfaces_destroyed
+            .push((surface.clone(), compositor::parent(surface)));
+    }
+}
+
+impl XdgShellHandler for Server {
+    fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+        &mut self.xdg
+    }
+
+    fn new_toplevel(&mut self, toplevel: ToplevelSurface) {
+        self.toplevels.push(toplevel);
+    }
+
+    fn new_popup(&mut self, popup: PopupSurface) {
+        self.popups.push(popup);
+    }
+
+    fn toplevel_destroyed(&mut self, toplevel: ToplevelSurface) {
+        self.toplevels_destroyed.push(toplevel);
+    }
+
+    fn popup_destroyed(&mut self, popup: PopupSurface) {
+        self.popups_destroyed.push(popup);
+    }
+
+    fn window_request(&mut self, _toplevel: ToplevelSurface, request: WindowRequest) {
+        self.requests.push(request);
+    }
+}
+
+impl DataDeviceHandler for Server {
+    fn selection_requested(&mut self, source: Option<WlDataSource>) {
+        self.selections.push(source);
+    }
+}
+
+/// A compositor that keeps every handler's default: what the crate does when
+/// the compositor asks to be told only what it must.
+pub(crate) struct Quiet {
+    pub(crate) compositor: CompositorState,
+    pub(crate) shm: ShmState,
+    pub(crate) xdg: XdgShellState,
+    pub(crate) data_device: DataDeviceState,
+    pub(crate) committed: usize,
+}
+
+impl Served for Quiet {
+    fn made(handle: &DisplayHandle) -> Self {
+        let _ = screen().create_global::<Self>(handle);
+        handle.create_global::<Self, WlSeat, ()>(SEAT_VERSION, ());
+        Self {
+            compositor: CompositorState::new::<Self>(handle),
+            shm: ShmState::new::<Self>(handle),
+            xdg: XdgShellState::new::<Self>(handle, Arc::new(SerialCounter::new())),
+            data_device: DataDeviceState::new::<Self>(handle),
+            committed: 0,
+        }
+    }
+}
+
+impl CompositorHandler for Quiet {
+    fn commit(&mut self, _surface: &WlSurface) {
+        self.committed += 1;
+    }
+}
+
+impl DataDeviceHandler for Quiet {}
+
+impl XdgShellHandler for Quiet {
+    fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+        &mut self.xdg
+    }
+
+    fn new_toplevel(&mut self, _toplevel: ToplevelSurface) {}
+
+    fn new_popup(&mut self, _popup: PopupSurface) {}
+}
+
+/// Each protocol of the crate delegated, and a seat that does nothing.
+macro_rules! served {
+    ($state:ty) => {
+        atomos_wayland::delegate_compositor!($state);
+        atomos_wayland::delegate_shm!($state);
+        atomos_wayland::delegate_output!($state);
+        atomos_wayland::delegate_xdg_shell!($state);
+        atomos_wayland::delegate_data_device!($state);
+
+        impl GlobalDispatch<WlSeat, ()> for $state {
+            fn bind(
+                _state: &mut Self,
+                _handle: &DisplayHandle,
+                _client: &Client,
+                resource: New<WlSeat>,
+                _global_data: &(),
+                data_init: &mut DataInit<'_, Self>,
+            ) {
+                data_init.init(resource, ());
+            }
+        }
+
+        impl Dispatch<WlSeat, ()> for $state {
+            fn request(
+                _state: &mut Self,
+                _client: &Client,
+                _seat: &WlSeat,
+                _request: wayland_server::protocol::wl_seat::Request,
+                _data: &(),
+                _handle: &DisplayHandle,
+                _data_init: &mut DataInit<'_, Self>,
+            ) {
+            }
+        }
+    };
+}
+
+served!(Server);
+served!(Quiet);
+
+/// What the display knows of the test's client: why it was disconnected,
+/// once it was.
+#[derive(Debug, Default)]
+pub(crate) struct Kept {
+    pub(crate) reason: Mutex<Option<DisconnectReason>>,
+}
+
+impl ClientData for Kept {
+    // The backend's own empty answer to the client's start is kept: the
+    // tests read only why it ended.
+    fn disconnected(&self, _client: ClientId, reason: DisconnectReason) {
+        *self.reason.lock().expect("the reason's lock") = Some(reason);
+    }
+}

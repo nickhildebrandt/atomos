@@ -202,9 +202,13 @@ rust_sources() {
 # The second half matters: a file deleted but not yet staged is still "cached",
 # and a check that read it would open nothing and report whatever an empty file
 # lacks. That happened on the first rename.
+#
+# forks/ is left out: it holds others' crates as they published them, which
+# no rule of atomos code reaches; check_forks holds them to their upstream.
 tracked_files() {
     git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard -z -- "$@" \
         | tr '\0' '\n' | sed "s|^|$REPO_ROOT/|" \
+        | sed "\|^$REPO_ROOT/forks/|d" \
         | while IFS= read -r path; do [ -f "$path" ] && printf '%s\n' "$path"; done
 }
 
@@ -476,12 +480,13 @@ check_toolchain() {
 # licensed GPL-3.0-or-later from their first commit, as their manifests say.
 # One list, so that adding one is a visible diff here; the deps stage holds
 # it to the manifests and to what links them (ci/licence-boundary.py).
-GPL_CRATES=(atomos-calculator atomos-calculator-model)
+GPL_CRATES=(atomos-calculator atomos-calculator-model atomos-compositor)
 
-# The crates of the atomos Desktop (§14, decision 0103): the GPL ones and
-# atomos's own Apache-2.0 kit and harness. Their programs run on
-# GLib's main loop, and theirs alone may be async on it.
-DESKTOP_CRATES=(atomos-desktop-kit atomos-desktop-testkit "${GPL_CRATES[@]}")
+# The crates of the atomos Desktop that run on GLib's main loop (§14,
+# decision 0103): the apps, their kit and their harness, which alone may be
+# async on it. The compositor is not one of them: it runs on calloop,
+# synchronous (decision 0150).
+DESKTOP_CRATES=(atomos-desktop-kit atomos-desktop-testkit atomos-calculator atomos-calculator-model)
 
 # The licence a source file carries (§11): GPL-3.0-or-later in a crate of
 # GPL_CRATES, and in the fuzz target that feeds one; Apache-2.0 everywhere
@@ -842,6 +847,14 @@ check_dependency_direction() {
         "atomos-desktop-testkit: atomos-gettext atomos-testkit"
         "atomos-calculator-model: atomos-gettext"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
+        # The compositor (decision 0150): Mesa behind the graphics exception
+        # crate, a leaf (decision 0151); the Wayland protocol as atomos's own
+        # fork of Smithay's frontend, which says a refused connection as the
+        # journal's accepting does; and the program on both, GPL as it ports
+        # Mutter, which nothing else depends on.
+        "atomos-graphics:"
+        "atomos-wayland: atomos-journal"
+        "atomos-compositor: atomos-graphics atomos-journal atomos-wayland"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -4369,6 +4382,9 @@ check_one_way_of_speaking() {
     # And the atomos Desktop's one journal line (§5d rule 27): every app
     # inside an image says it through the kit's `journal::say`, one file.
     local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress)/|^crates/atomos-desktop-kit/src/journal\.rs$'
+    # The compositor is a program inside an image too, which the unit that
+    # runs it reads; its journal lines are written in one file, as the kit's.
+    exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0
@@ -4615,12 +4631,22 @@ check_core_paths() {
 # Stage: unsafe — §3, and the reason the check is not optional
 # ---------------------------------------------------------------------------
 
-# The single granted exception (§15.1). Adding a path here is a visible diff.
-UNSAFE_ALLOWLIST=("crates/atomos-init/src/sys.rs")
-# atomos-init cannot carry forbid and still hold the syscall module: forbid is
-# deliberately not liftable from inside the crate. It carries deny, and this
-# stage supplies the strength the attribute would have. See Q-004.
-UNSAFE_DENY_ROOT="crates/atomos-init/src/main.rs"
+# The granted exceptions (§3, §15.1): atomos-init's syscall module, and
+# atomos-graphics' module of foreign calls into Mesa (the owner's graphics
+# exception of 2026-12-18, decision 0151). Adding a path here is a visible
+# diff.
+UNSAFE_ALLOWLIST=("crates/atomos-init/src/sys.rs" "crates/atomos-graphics/src/raw.rs")
+# A crate that holds such a module cannot carry forbid and still hold it:
+# forbid is deliberately not liftable from inside the crate. Its root carries
+# deny, and this stage supplies the strength the attribute would have. See
+# Q-004.
+UNSAFE_DENY_ROOTS=("crates/atomos-init/src/main.rs" "crates/atomos-graphics/src/lib.rs")
+
+is_unsafe_deny_root() {
+    local candidate="$1"
+    for entry in "${UNSAFE_DENY_ROOTS[@]}"; do [ "$entry" = "$candidate" ] && return 0; done
+    return 1
+}
 
 is_unsafe_allowlisted() {
     local candidate="$1"
@@ -4631,14 +4657,14 @@ is_unsafe_allowlisted() {
 stage_unsafe() {
     while IFS= read -r root; do
         local relpath; relpath="$(rel "$root")"
-        if [ "$relpath" = "$UNSAFE_DENY_ROOT" ]; then
+        if is_unsafe_deny_root "$relpath"; then
             grep -qE '^[[:space:]]*#!\[deny\(unsafe_code\)\]' "$root" && continue
             fail "$relpath must carry #![deny(unsafe_code)] (§3, Q-004)"
             continue
         fi
         grep -qE '^[[:space:]]*#!\[forbid\(unsafe_code\)\]' "$root" && continue
         fail "$relpath must carry #![forbid(unsafe_code)] (§3)"
-        action "add it at the crate root; only atomos-init is exempt, and it uses deny"
+        action "add it at the crate root; only atomos-init and atomos-graphics are exempt, and they use deny"
     done < <(crate_roots)
 
     # deny is softenable by a further #[allow]; forbid is not. That difference
@@ -4651,8 +4677,8 @@ stage_unsafe() {
         [ "$count" -eq 0 ] && continue
         allow_total=$((allow_total + count))
         if ! is_unsafe_allowlisted "$relpath"; then
-            fail "$relpath lifts the unsafe lint (§3 permits that only in the allowlisted syscall module)"
-            action "if this genuinely needs syscalls, it belongs in the syscall module, not here"
+            fail "$relpath lifts the unsafe lint (§3 permits that only in the two allowlisted modules)"
+            action "a system call belongs in atomos-init's syscall module, a call into Mesa in atomos-graphics' raw module, not here"
         elif [ "$count" -ne 1 ]; then
             fail "$relpath carries $count allow(unsafe_code) attributes (§3 permits exactly one)"
         fi
@@ -4665,7 +4691,7 @@ stage_unsafe() {
             [ -z "$line" ] && continue
             unsafe_uses=$((unsafe_uses + 1))
             if ! is_unsafe_allowlisted "$relpath"; then
-                fail "$relpath:$line uses unsafe outside the allowlisted syscall module (§3, §15)"
+                fail "$relpath:$line uses unsafe outside the two allowlisted modules (§3, §15)"
                 continue
             fi
             # Walk up through the comment block directly above, not just the
@@ -4709,7 +4735,7 @@ stage_unsafe() {
     if [ "$unsafe_uses" -eq 0 ]; then
         note "no unsafe anywhere; every crate root forbids or denies it"
     else
-        note "$unsafe_uses unsafe use(s), each in the allowlisted syscall module under a SAFETY comment"
+        note "$unsafe_uses unsafe use(s), each in one of the two allowlisted modules under a SAFETY comment"
     fi
     check_gtk_macros
 }
@@ -5140,8 +5166,63 @@ check_licence_boundary() {
     [ -f "$REPO_ROOT/LICENSES/GPL-3.0-or-later.txt" ] || fail "LICENSES/GPL-3.0-or-later.txt is missing, and ${#GPL_CRATES[@]} crate(s) are licensed under it (§11)"
 }
 
+# forks/ holds others' crates as their authors published them, but for a
+# change ci/forks.tsv records (decision 0150). No check of atomos code reads
+# them (tracked_files leaves them out); they are held to their upstream
+# instead. ci/forks.py finds every published file there, the changed ones once
+# the recorded diff is undone, and both workspaces patched to the fork.
+# calloop's change is for one thing, and that is checked as well: no tracing in
+# either graph has its `log` feature, whose fallback in every event macro is a
+# branch no test under a dispatcher runs, in every program of a workspace
+# build. A path source hides a crate from cargo audit and cargo deny, so the
+# crates the forks stand for are audited by their published names and
+# versions, a yanked, unmaintained or unsound one failing as deny.toml fails it
+# for the rest. Anything under forks/ that ci/forks.tsv does not record fails,
+# and so does a .crate in cargo's cache that is not the one the list was
+# written from.
+check_forks() {
+    have_python "the forks" || return
+    local said kind text
+    if ! said="$(python3 -I "$REPO_ROOT/ci/forks.py" check "$REPO_ROOT")"; then
+        fail "ci/forks.py could not read the forks (decision 0150)"
+        return
+    fi
+    while IFS=$'\t' read -r kind text; do
+        case "$kind" in
+            FAIL)
+                fail "$text (decision 0150)"
+                action "a fork is the published .crate unpacked, ci/forks/<crate>.diff applied, and nothing else, every file added (git add -f where its own .gitignore names it); on an update, write the version and checksum crates.io gives into ci/forks.tsv, run python3 -I ci/forks.py record . <crate>-<version>.crate, unpack it and apply the diff (decision 0150)" ;;
+            NOTE) note "$text" ;;
+        esac
+    done <<<"$said"
+    local project features
+    for project in . fuzz; do
+        if ! features="$(cd "$REPO_ROOT/$project" \
+            && cargo tree --locked --offline -e features -i tracing --all-features --target all 2>&1)"; then
+            fail "cargo tree could not say the features of tracing in $project/Cargo.lock (decision 0150)"
+            continue
+        fi
+        if grep -q 'tracing feature "log"' <<<"$features"; then
+            fail "tracing has its log feature in $project/Cargo.lock (decision 0150)"
+            action "cargo tree -e features -i tracing names what asks for it; calloop is forked so that nothing does"
+        else
+            note "tracing has no log feature in $project/Cargo.lock, on every target, with every feature"
+        fi
+    done
+    local lock
+    lock="$(mktemp)"
+    if python3 -I "$REPO_ROOT/ci/forks.py" lock "$REPO_ROOT" >"$lock"; then
+        cargo_step "cargo audit (the forks' published crates)" cargo-audit \
+            cargo audit --file "$lock" --deny warnings || true
+    else
+        fail "ci/forks.py could not write the forks' published crates (decision 0150)"
+    fi
+    rm -f "$lock"
+}
+
 stage_deps() {
     check_manifests
+    check_forks
     check_dependency_docs
     check_linked_from_debian
     check_licence_fence

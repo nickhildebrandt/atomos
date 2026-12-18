@@ -1,0 +1,1663 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The foreign calls into Mesa, and the only module of this crate that may
+//! say `unsafe`: CONTRIBUTING §3's second granted exception (decision 0151).
+//!
+//! Every function here makes one call into libEGL, libGLESv2 or libgbm,
+//! with its arguments converted and its result turned into a value or the
+//! crate's [`Error`] for that call, and nothing else: the decisions are in
+//! the safe modules beside it, which test them without this one. Two
+//! functions make two calls, because a precondition is the pair's:
+//! [`display`] (GR-1) and [`swap_and_lock`] (GR-10); and the two uploads
+//! set the unpack state they are read by through [`unpack`] first (GR-4). No function here is
+//! `unsafe` to call: what each foreign call needs is held by the types it
+//! takes -- a handle only this module makes, a slice whose length it checks
+//! -- and the module's preconditions are named once, below, so that each
+//! `SAFETY:` comment says only which of them it relies on. Each has a test
+//! that names it.
+//!
+//! - **GR-1** An `EGLDisplay` handed to EGL is the one `eglGetPlatformDisplay`
+//!   returned for a native display that outlives it -- none for the
+//!   surfaceless platform, the GBM device the [`crate::Display`] owns for the
+//!   GBM platform -- and on which `eglInitialize` succeeded: a
+//!   [`DisplayHandle`], which only [`display`] makes, after both. The
+//!   surfaceless display is never terminated: EGL keeps one display per
+//!   native display and process, and termination is not counted, so a second
+//!   [`crate::Display`] on it would lose its own. A GBM display is terminated
+//!   once, by the GBM device it is made on, when nothing made on it is left
+//!   -- no context, surface or buffer, and nothing of it current on the
+//!   thread: a context is released before it is destroyed, since EGL
+//!   destroys a current one only once it is released, and a GBM device
+//!   gone under a context still current leaves the thread's next
+//!   `eglMakeCurrent` reading freed memory.
+//! - **GR-2** Every attribute list handed to EGL ends with `EGL_NONE`; a list
+//!   that does not is refused before the call.
+//! - **GR-3** GL is called only by a method of the renderer, or of its
+//!   frame, that made its own context current on this thread just before --
+//!   a frame again before each of its calls, since a drop or another
+//!   renderer may have made another current in between -- with objects that
+//!   renderer made, another's refused; and every value that holds the
+//!   context is `!Send`: a context is current on one thread, and its
+//!   objects' names mean nothing in another context.
+//! - **GR-4** The pixels handed to `glTexImage2D` and `glTexSubImage2D` cover
+//!   every byte GL reads for the rows it is told, at the row length it is
+//!   told; a slice that is shorter is refused before the call, the length
+//!   computed with checked arithmetic. The unpack state GL reads them by --
+//!   the row length, the alignment, no rows or pixels skipped -- is set by
+//!   the same function just before the call, never left to another.
+//! - **GR-5** Every buffer a foreign call fills is allocated zero-filled at
+//!   the size the call is told, never reserved and then given a length, and
+//!   a count the call returns is clamped to that size. (Smithay's dmabuf
+//!   query reserved its arrays and set their length; Mesa's software driver
+//!   never writes one of them, so it read memory nobody had written.)
+//! - **GR-6** A string handed to EGL or GL is a `CStr` or goes with its
+//!   length; a string either returns is checked for null and copied before
+//!   the next call.
+//! - **GR-7** An extension's entry point is turned into a function only from
+//!   the non-null address `eglGetProcAddress` gave for exactly its name, as
+//!   the signature its specification gives, and called only on a display
+//!   that advertises the extension.
+//! - **GR-8** A GL object is deleted once, by the value that created it in its
+//!   context, while that context is current.
+//! - **GR-9** The vertex attribute array reads from the renderer's vertex
+//!   buffer, bound when the attribute's pointer is set, never from the
+//!   process's memory: its pointer is an offset into that buffer.
+//! - **GR-10** A native window handed to EGL is a GBM surface that outlives
+//!   the EGL surface made on it, and its front buffer is locked once after
+//!   each successful `eglSwapBuffers` on it, never before one; a locked
+//!   buffer keeps both surfaces alive until it is given back, since GBM's
+//!   release of it calls back into the EGL surface.
+//! - **GR-11** Each foreign function, and each extension entry point's type,
+//!   is declared as the Khronos headers (`egl.h`, `eglext.h`, `gl2.h`) give
+//!   it for this platform's C ABI: `EGLint` and `GLint` are `i32`,
+//!   `EGLBoolean`, `GLenum` and `GLuint` are `u32`, `EGLAttrib` is `isize`,
+//!   and every handle is a pointer.
+//! - **GR-12** (tests only) The tests' counting allocator hands every call on
+//!   to the system's allocator unchanged, and counts in a thread-local cell
+//!   that needs no allocation of its own.
+//! - **GR-14** A context of the surfaceless display is never destroyed while
+//!   the process runs; a renderer that goes releases it and keeps it, as a
+//!   [`Spare`], for the next renderer on that display. radeonsi destroys a
+//!   context by waiting for the screen's shader-compiler queue, which every
+//!   context on the display shares (`si_destroy_context` ->
+//!   `util_queue_finish`), and Mesa 25.0.7's `util_queue_finish` reads the
+//!   queue's number of threads again, unlocked, after it queued one barrier
+//!   job a thread: a thread another context's compile adds in between makes
+//!   it wait for a fence past its array, which nothing signals, while it
+//!   holds the display's lock, so every thread's next EGL call on the
+//!   display waits behind it. A spare is current on no thread and taken by
+//!   one renderer at a time, so it may move between threads, as EGL lets a
+//!   released context. One that cannot be made current again -- bound to
+//!   another thread, lost with the GPU -- is left: never kept again, never
+//!   destroyed. A renderer that fails deletes what it made in its context
+//!   before it goes, since the context outlives it.
+//! - **GR-13** A scanout buffer's GEM handle is read from the `u32` member of
+//!   the `gbm_bo_handle` union `gbm_bo_get_handle` returns, the member GBM's
+//!   DRI backend writes it to for a buffer on a DRM device; the union holds
+//!   plain integers and a pointer, each a value whatever its bytes. The
+//!   handle is GBM's: valid while the buffer lives, and never closed by
+//!   this crate or the caller it is handed to.
+
+// The one place this crate lifts the lint, and the reason §3 names this file.
+#![expect(
+    clippy::allow_attributes_without_reason,
+    reason = "the one `allow(unsafe_code)` of CONTRIBUTING section 3 in this crate, worded as it words it and as its CI stage counts it"
+)]
+#![allow(unsafe_code)] // §3, decision 0151: the calls into Mesa, and nothing beyond them.
+
+use std::ffi::{CStr, CString, c_char, c_void};
+use std::ptr;
+
+use crate::error::Error;
+
+// ---------------------------------------------------------------------------
+// The types and numbers of the Khronos headers this crate uses.
+// ---------------------------------------------------------------------------
+
+type EglBoolean = u32;
+type EglInt = i32;
+type EglAttribute = isize;
+type EglPointer = *mut c_void;
+
+/// `EGL_NONE`, the end of an attribute list.
+pub(crate) const EGL_NONE: i32 = 0x3038;
+/// `EGL_EXTENSIONS`, for [`query_string`].
+pub(crate) const EGL_EXTENSIONS: i32 = 0x3055;
+/// `EGL_PLATFORM_SURFACELESS_MESA`.
+pub(crate) const EGL_PLATFORM_SURFACELESS_MESA: u32 = 0x31DD;
+/// `EGL_PLATFORM_GBM_KHR`.
+pub(crate) const EGL_PLATFORM_GBM_KHR: u32 = 0x31D7;
+/// `EGL_RENDERABLE_TYPE`.
+pub(crate) const EGL_RENDERABLE_TYPE: i32 = 0x3040;
+/// `EGL_OPENGL_ES2_BIT`.
+pub(crate) const EGL_OPENGL_ES2_BIT: i32 = 0x0004;
+/// `EGL_SURFACE_TYPE`.
+pub(crate) const EGL_SURFACE_TYPE: i32 = 0x3033;
+/// `EGL_WINDOW_BIT`.
+pub(crate) const EGL_WINDOW_BIT: i32 = 0x0004;
+/// `EGL_RED_SIZE`.
+pub(crate) const EGL_RED_SIZE: i32 = 0x3024;
+/// `EGL_GREEN_SIZE`.
+pub(crate) const EGL_GREEN_SIZE: i32 = 0x3023;
+/// `EGL_BLUE_SIZE`.
+pub(crate) const EGL_BLUE_SIZE: i32 = 0x3022;
+/// `EGL_NATIVE_VISUAL_ID`: for a GBM display, the GBM format of a config.
+pub(crate) const EGL_NATIVE_VISUAL_ID: i32 = 0x302E;
+/// `EGL_CONTEXT_MAJOR_VERSION`.
+pub(crate) const EGL_CONTEXT_MAJOR_VERSION: i32 = 0x3098;
+/// `EGL_OPENGL_ES_API`.
+const EGL_OPENGL_ES_API: u32 = 0x30A0;
+
+/// `GL_NO_ERROR`.
+pub(crate) const GL_NO_ERROR: u32 = 0;
+/// `GL_EXTENSIONS`, for [`gl_string`].
+pub(crate) const GL_EXTENSIONS: u32 = 0x1F03;
+/// `GL_RENDERER`, for [`gl_string`].
+pub(crate) const GL_RENDERER: u32 = 0x1F01;
+/// `GL_MAX_TEXTURE_SIZE`.
+pub(crate) const GL_MAX_TEXTURE_SIZE: u32 = 0x0D33;
+/// `GL_MAX_RENDERBUFFER_SIZE`.
+pub(crate) const GL_MAX_RENDERBUFFER_SIZE: u32 = 0x84E8;
+/// `GL_ARRAY_BUFFER_BINDING`, which a test asks (GR-9).
+#[cfg(test)]
+pub(crate) const GL_ARRAY_BUFFER_BINDING: u32 = 0x8894;
+/// `GL_TEXTURE_MIN_FILTER`.
+pub(crate) const GL_TEXTURE_MIN_FILTER: u32 = 0x2801;
+/// `GL_TEXTURE_MAG_FILTER`.
+pub(crate) const GL_TEXTURE_MAG_FILTER: u32 = 0x2800;
+/// `GL_TEXTURE_WRAP_S`.
+pub(crate) const GL_TEXTURE_WRAP_S: u32 = 0x2802;
+/// `GL_TEXTURE_WRAP_T`.
+pub(crate) const GL_TEXTURE_WRAP_T: u32 = 0x2803;
+/// `GL_LINEAR`.
+pub(crate) const GL_LINEAR: i32 = 0x2601;
+/// `GL_CLAMP_TO_EDGE`.
+pub(crate) const GL_CLAMP_TO_EDGE: i32 = 0x812F;
+/// `GL_UNPACK_ROW_LENGTH_EXT` (`GL_EXT_unpack_subimage`).
+const GL_UNPACK_ROW_LENGTH: u32 = 0x0CF2;
+/// `GL_UNPACK_SKIP_ROWS_EXT` (`GL_EXT_unpack_subimage`).
+const GL_UNPACK_SKIP_ROWS: u32 = 0x0CF3;
+/// `GL_UNPACK_SKIP_PIXELS_EXT` (`GL_EXT_unpack_subimage`).
+const GL_UNPACK_SKIP_PIXELS: u32 = 0x0CF4;
+/// `GL_UNPACK_ALIGNMENT`.
+const GL_UNPACK_ALIGNMENT: u32 = 0x0CF5;
+/// `GL_FRAMEBUFFER_COMPLETE`.
+pub(crate) const GL_FRAMEBUFFER_COMPLETE: u32 = 0x8CD5;
+/// `GL_SCISSOR_TEST`.
+pub(crate) const GL_SCISSOR_TEST: u32 = 0x0C11;
+/// `GL_BLEND`.
+pub(crate) const GL_BLEND: u32 = 0x0BE2;
+/// `GL_VERTEX_SHADER`.
+pub(crate) const GL_VERTEX_SHADER: u32 = 0x8B31;
+/// `GL_FRAGMENT_SHADER`.
+pub(crate) const GL_FRAGMENT_SHADER: u32 = 0x8B30;
+
+const GL_TEXTURE_2D: u32 = 0x0DE1;
+const GL_TEXTURE0: u32 = 0x84C0;
+const GL_RGBA: u32 = 0x1908;
+const GL_RGBA8: u32 = 0x8058;
+const GL_UNSIGNED_BYTE: u32 = 0x1401;
+const GL_FRAMEBUFFER: u32 = 0x8D40;
+const GL_RENDERBUFFER: u32 = 0x8D41;
+const GL_COLOR_ATTACHMENT0: u32 = 0x8CE0;
+const GL_COLOR_BUFFER_BIT: u32 = 0x0000_4000;
+const GL_ONE: u32 = 1;
+const GL_ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
+const GL_COMPILE_STATUS: u32 = 0x8B81;
+const GL_LINK_STATUS: u32 = 0x8B82;
+const GL_INFO_LOG_LENGTH: u32 = 0x8B84;
+const GL_ARRAY_BUFFER: u32 = 0x8892;
+const GL_STATIC_DRAW: u32 = 0x88E4;
+const GL_FLOAT: u32 = 0x1406;
+const GL_TRIANGLE_STRIP: u32 = 0x0005;
+const GL_FALSE: u8 = 0;
+
+/// The bytes of one pixel of every format this crate uploads or reads.
+pub(crate) const BYTES_PER_PIXEL: usize = 4;
+
+#[link(name = "EGL")]
+// SAFETY: GR-11, as egl.h declares them.
+unsafe extern "C" {
+    fn eglGetPlatformDisplay(
+        platform: u32,
+        native: *mut c_void,
+        attributes: *const EglAttribute,
+    ) -> EglPointer;
+    fn eglInitialize(display: EglPointer, major: *mut EglInt, minor: *mut EglInt) -> EglBoolean;
+    fn eglTerminate(display: EglPointer) -> EglBoolean;
+    fn eglQueryString(display: EglPointer, name: EglInt) -> *const c_char;
+    fn eglGetError() -> EglInt;
+    fn eglBindAPI(api: u32) -> EglBoolean;
+    fn eglChooseConfig(
+        display: EglPointer,
+        attributes: *const EglInt,
+        configs: *mut EglPointer,
+        size: EglInt,
+        count: *mut EglInt,
+    ) -> EglBoolean;
+    fn eglGetConfigAttrib(
+        display: EglPointer,
+        config: EglPointer,
+        attribute: EglInt,
+        value: *mut EglInt,
+    ) -> EglBoolean;
+    fn eglCreateContext(
+        display: EglPointer,
+        config: EglPointer,
+        share: EglPointer,
+        attributes: *const EglInt,
+    ) -> EglPointer;
+    fn eglDestroyContext(display: EglPointer, context: EglPointer) -> EglBoolean;
+    fn eglMakeCurrent(
+        display: EglPointer,
+        draw: EglPointer,
+        read: EglPointer,
+        context: EglPointer,
+    ) -> EglBoolean;
+    fn eglGetCurrentContext() -> EglPointer;
+    fn eglGetCurrentDisplay() -> EglPointer;
+    fn eglGetProcAddress(name: *const c_char) -> *mut c_void;
+    fn eglCreatePlatformWindowSurface(
+        display: EglPointer,
+        config: EglPointer,
+        window: *mut c_void,
+        attributes: *const EglAttribute,
+    ) -> EglPointer;
+    fn eglDestroySurface(display: EglPointer, surface: EglPointer) -> EglBoolean;
+    fn eglSwapBuffers(display: EglPointer, surface: EglPointer) -> EglBoolean;
+}
+
+#[link(name = "GLESv2")]
+// SAFETY: GR-11, as gl2.h declares them.
+unsafe extern "C" {
+    fn glGetError() -> u32;
+    fn glGetString(name: u32) -> *const u8;
+    fn glGetIntegerv(name: u32, value: *mut i32);
+    fn glGenTextures(count: i32, names: *mut u32);
+    fn glDeleteTextures(count: i32, names: *const u32);
+    fn glBindTexture(target: u32, name: u32);
+    fn glActiveTexture(unit: u32);
+    fn glTexParameteri(target: u32, name: u32, value: i32);
+    fn glPixelStorei(name: u32, value: i32);
+    fn glTexImage2D(
+        target: u32,
+        level: i32,
+        internal: i32,
+        width: i32,
+        height: i32,
+        border: i32,
+        format: u32,
+        kind: u32,
+        pixels: *const c_void,
+    );
+    fn glTexSubImage2D(
+        target: u32,
+        level: i32,
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        kind: u32,
+        pixels: *const c_void,
+    );
+    fn glGenFramebuffers(count: i32, names: *mut u32);
+    fn glDeleteFramebuffers(count: i32, names: *const u32);
+    fn glBindFramebuffer(target: u32, name: u32);
+    fn glFramebufferRenderbuffer(target: u32, attachment: u32, kind: u32, name: u32);
+    fn glCheckFramebufferStatus(target: u32) -> u32;
+    fn glGenRenderbuffers(count: i32, names: *mut u32);
+    fn glDeleteRenderbuffers(count: i32, names: *const u32);
+    fn glBindRenderbuffer(target: u32, name: u32);
+    fn glRenderbufferStorage(target: u32, internal: u32, width: i32, height: i32);
+    fn glViewport(x: i32, y: i32, width: i32, height: i32);
+    fn glScissor(x: i32, y: i32, width: i32, height: i32);
+    fn glEnable(capability: u32);
+    fn glBlendFunc(source: u32, destination: u32);
+    fn glClearColor(red: f32, green: f32, blue: f32, alpha: f32);
+    fn glClear(mask: u32);
+    fn glCreateShader(kind: u32) -> u32;
+    fn glShaderSource(shader: u32, count: i32, sources: *const *const c_char, lengths: *const i32);
+    fn glCompileShader(shader: u32);
+    fn glGetShaderiv(shader: u32, name: u32, value: *mut i32);
+    fn glGetShaderInfoLog(shader: u32, size: i32, length: *mut i32, log: *mut c_char);
+    fn glDeleteShader(shader: u32);
+    fn glCreateProgram() -> u32;
+    fn glAttachShader(program: u32, shader: u32);
+    fn glBindAttribLocation(program: u32, index: u32, name: *const c_char);
+    fn glLinkProgram(program: u32);
+    fn glGetProgramiv(program: u32, name: u32, value: *mut i32);
+    fn glGetProgramInfoLog(program: u32, size: i32, length: *mut i32, log: *mut c_char);
+    fn glDeleteProgram(program: u32);
+    #[cfg(test)]
+    fn glIsProgram(program: u32) -> u8;
+    #[cfg(test)]
+    fn glIsShader(shader: u32) -> u8;
+    fn glUseProgram(program: u32);
+    fn glGetUniformLocation(program: u32, name: *const c_char) -> i32;
+    fn glUniform1i(location: i32, value: i32);
+    fn glUniform1f(location: i32, value: f32);
+    fn glUniform2f(location: i32, first: f32, second: f32);
+    fn glUniform4f(location: i32, first: f32, second: f32, third: f32, fourth: f32);
+    fn glGenBuffers(count: i32, names: *mut u32);
+    fn glDeleteBuffers(count: i32, names: *const u32);
+    fn glBindBuffer(target: u32, name: u32);
+    fn glBufferData(target: u32, size: isize, data: *const c_void, usage: u32);
+    fn glVertexAttribPointer(
+        index: u32,
+        size: i32,
+        kind: u32,
+        normalised: u8,
+        stride: i32,
+        offset: *const c_void,
+    );
+    fn glEnableVertexAttribArray(index: u32);
+    fn glDrawArrays(mode: u32, first: i32, count: i32);
+    fn glReadPixels(
+        x: i32,
+        y: i32,
+        width: i32,
+        height: i32,
+        format: u32,
+        kind: u32,
+        pixels: *mut c_void,
+    );
+    fn glFinish();
+}
+
+/// `eglQueryDmaBufFormatsEXT` (`EGL_EXT_image_dma_buf_import_modifiers`).
+// SAFETY: GR-11, as eglext.h declares `PFNEGLQUERYDMABUFFORMATSEXTPROC`.
+type Formats = unsafe extern "C" fn(EglPointer, EglInt, *mut EglInt, *mut EglInt) -> EglBoolean;
+/// `eglQueryDmaBufModifiersEXT` (`EGL_EXT_image_dma_buf_import_modifiers`).
+// SAFETY: GR-11, as eglext.h declares `PFNEGLQUERYDMABUFMODIFIERSEXTPROC`.
+type Modifiers = unsafe extern "C" fn(
+    EglPointer,
+    EglInt,
+    EglInt,
+    *mut u64,
+    *mut EglBoolean,
+    *mut EglInt,
+) -> EglBoolean;
+
+// ---------------------------------------------------------------------------
+// The handles, which only this module makes.
+// ---------------------------------------------------------------------------
+
+/// An initialised EGL display (GR-1). A copy is the same display: the GBM
+/// device keeps one to terminate it, after every context made on it is
+/// gone and nothing else uses the display.
+#[derive(Debug, Clone)]
+pub(crate) struct DisplayHandle(EglPointer);
+
+/// One of a display's configs, as `eglChooseConfig` gave it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ConfigHandle(EglPointer);
+
+/// A context made on a display.
+#[derive(Debug)]
+pub(crate) struct ContextHandle(EglPointer);
+
+/// A context of a display that no renderer holds, released, kept for the
+/// next renderer on that display (GR-14).
+#[derive(Debug)]
+pub(crate) struct Spare {
+    display: EglPointer,
+    context: EglPointer,
+}
+
+// SAFETY: GR-14, a spare is current on no thread and held by one owner at a
+// time; EGL's handles are the process's, and a context released on one
+// thread is made current on another by EGL's own rules (EGL 1.5, 3.7.3).
+unsafe impl Send for Spare {}
+
+impl Spare {
+    /// `context` of `display`, kept: the caller releases it first, and holds
+    /// no other handle of it afterwards.
+    pub(crate) fn keep(display: &DisplayHandle, context: &ContextHandle) -> Self {
+        Self {
+            display: display.0,
+            context: context.0,
+        }
+    }
+
+    /// Whether it was made on `display`.
+    pub(crate) fn is_on(&self, display: &DisplayHandle) -> bool {
+        self.display == display.0
+    }
+
+    /// Whether it is the same context as `other`.
+    #[cfg(test)]
+    pub(crate) fn is(&self, other: &Self) -> bool {
+        self.context == other.context
+    }
+
+    /// The context, taken by its next renderer.
+    pub(crate) fn taken(self) -> ContextHandle {
+        ContextHandle(self.context)
+    }
+}
+
+/// A window surface made on a display (GR-10).
+#[derive(Debug)]
+pub(crate) struct SurfaceHandle(EglPointer);
+
+/// The two queries of `EGL_EXT_image_dma_buf_import_modifiers`, found by
+/// their names (GR-7).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DmabufQueries {
+    formats: Formats,
+    modifiers: Modifiers,
+}
+
+/// What a native display is: its EGL platform and its pointer, null for the
+/// surfaceless platform (GR-1).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NativeDisplay {
+    /// The `EGL_PLATFORM_*` number.
+    pub(crate) platform: u32,
+    /// The native display, or null.
+    pub(crate) pointer: *mut c_void,
+}
+
+// ---------------------------------------------------------------------------
+// EGL.
+// ---------------------------------------------------------------------------
+
+/// `eglGetError`: the code of the last EGL call's failure on this thread.
+pub(crate) fn egl_error() -> i32 {
+    // SAFETY: eglGetError takes nothing and reads thread-local state.
+    unsafe { eglGetError() }
+}
+
+/// An EGL call's boolean as a result: its failure, as `failed` makes it of
+/// the code EGL gives, read at once.
+fn succeeded(result: EglBoolean, failed: fn(i32) -> Error) -> Result<(), Error> {
+    if result == 0 {
+        return Err(failed(egl_error()));
+    }
+    Ok(())
+}
+
+/// An EGL call's handle as a result: null is its failure, as `failed` makes
+/// it of the code EGL gives, read at once.
+fn made(handle: EglPointer, failed: fn(i32) -> Error) -> Result<EglPointer, Error> {
+    if handle.is_null() {
+        return Err(failed(egl_error()));
+    }
+    Ok(handle)
+}
+
+/// Refuses an attribute list that does not end with `EGL_NONE` (GR-2), as
+/// `failed` makes the refusal of `EGL_BAD_ATTRIBUTE`.
+fn terminated(attributes: &[i32], failed: fn(i32) -> Error) -> Result<(), Error> {
+    match attributes.last() {
+        Some(&EGL_NONE) => Ok(()),
+        _ => Err(failed(EGL_BAD_ATTRIBUTE)),
+    }
+}
+
+/// A count EGL returned, as a length: a negative one is none.
+fn length(count: EglInt) -> usize {
+    usize::try_from(count).unwrap_or(0)
+}
+
+/// A length as the size EGL is told of an array.
+fn size(length: usize) -> EglInt {
+    EglInt::try_from(length).unwrap_or(EglInt::MAX)
+}
+
+/// `EGL_BAD_ATTRIBUTE`, what an unterminated list is refused as.
+pub(crate) const EGL_BAD_ATTRIBUTE: i32 = 0x3004;
+
+/// `eglGetPlatformDisplay` and `eglInitialize`: the display of `native`,
+/// initialised, and the EGL version it speaks (GR-1). The two calls are one
+/// function because GR-1 is theirs together: no handle exists between them.
+pub(crate) fn display(native: NativeDisplay) -> Result<(DisplayHandle, (i32, i32)), Error> {
+    let attributes: [EglAttribute; 1] = [EGL_NONE as EglAttribute];
+    let (platform, pointer) = (native.platform, native.pointer);
+    let failed = |code| Error::Display { code };
+    // SAFETY: GR-1, the native display is null or a GBM device that outlives
+    // the display; GR-2, the list ends with EGL_NONE.
+    let display = unsafe { eglGetPlatformDisplay(platform, pointer, attributes.as_ptr()) };
+    let display = made(display, failed)?;
+    let (mut major, mut minor) = (0, 0);
+    // SAFETY: GR-1, the display was just returned; the two out-pointers are
+    // this frame's integers.
+    let initialised = unsafe { eglInitialize(display, &raw mut major, &raw mut minor) };
+    succeeded(initialised, failed)?;
+    Ok((DisplayHandle(display), (major, minor)))
+}
+
+/// `eglTerminate`: a GBM display ended, before its device goes (GR-1).
+pub(crate) fn terminate(display: &DisplayHandle) {
+    // SAFETY: GR-1, the display is initialised; it is terminated once, by
+    // the GBM device it is made on, when nothing made on it is left.
+    unsafe { eglTerminate(display.0) };
+}
+
+/// `eglQueryString`: a string of `display`, copied (GR-6); none where EGL
+/// has none for `name`.
+pub(crate) fn query_string(display: &DisplayHandle, name: i32) -> Option<String> {
+    // SAFETY: GR-1; the string EGL returns is checked for null and copied
+    // before anything else is called (GR-6).
+    let text = unsafe { eglQueryString(display.0, name) };
+    (!text.is_null()).then(|| {
+        // SAFETY: GR-6, a non-null pointer EGL returned is a NUL-terminated
+        // string that lives as long as the display.
+        unsafe { CStr::from_ptr(text) }
+            .to_string_lossy()
+            .into_owned()
+    })
+}
+
+/// `eglBindAPI(EGL_OPENGL_ES_API)`.
+pub(crate) fn bind_gles() -> Result<(), Error> {
+    // SAFETY: eglBindAPI takes a number and sets this thread's API.
+    let bound = unsafe { eglBindAPI(EGL_OPENGL_ES_API) };
+    succeeded(bound, |code| Error::Api { code })
+}
+
+/// `eglChooseConfig` with no array: how many configs of `display` match
+/// `attributes`.
+pub(crate) fn config_count(display: &DisplayHandle, attributes: &[i32]) -> Result<usize, Error> {
+    let failed = |code| Error::Config { code };
+    terminated(attributes, failed)?;
+    let mut count = 0;
+    // SAFETY: GR-1; GR-2, the list ends with EGL_NONE; a null array asks
+    // for the count alone.
+    let asked = unsafe {
+        eglChooseConfig(
+            display.0,
+            attributes.as_ptr(),
+            ptr::null_mut(),
+            0,
+            &raw mut count,
+        )
+    };
+    succeeded(asked, failed)?;
+    Ok(length(count))
+}
+
+/// `eglChooseConfig`: up to `count` configs of `display` that match
+/// `attributes`.
+pub(crate) fn choose_configs(
+    display: &DisplayHandle,
+    attributes: &[i32],
+    count: usize,
+) -> Result<Vec<ConfigHandle>, Error> {
+    let failed = |code| Error::Config { code };
+    terminated(attributes, failed)?;
+    let mut configs = vec![ptr::null_mut(); count];
+    let mut written = 0;
+    // SAFETY: GR-1, GR-2; GR-5, the array is zero-filled and EGL is told its
+    // size, and the count it returns is clamped to it.
+    let asked = unsafe {
+        eglChooseConfig(
+            display.0,
+            attributes.as_ptr(),
+            configs.as_mut_ptr(),
+            size(configs.len()),
+            &raw mut written,
+        )
+    };
+    succeeded(asked, failed)?;
+    configs.truncate(length(written));
+    Ok(configs.into_iter().map(ConfigHandle).collect())
+}
+
+/// `eglGetConfigAttrib`.
+pub(crate) fn config_attribute(
+    display: &DisplayHandle,
+    config: ConfigHandle,
+    attribute: i32,
+) -> Result<i32, Error> {
+    let mut value = 0;
+    // SAFETY: GR-1; the config was chosen on this display; the out-pointer is
+    // this frame's integer.
+    let asked = unsafe { eglGetConfigAttrib(display.0, config.0, attribute, &raw mut value) };
+    succeeded(asked, |code| Error::Config { code })?;
+    Ok(value)
+}
+
+/// `eglCreateContext`, on `config` or, where there is none, with
+/// `EGL_KHR_no_config_context`'s no config.
+pub(crate) fn create_context(
+    display: &DisplayHandle,
+    config: Option<ConfigHandle>,
+    attributes: &[i32],
+) -> Result<ContextHandle, Error> {
+    let failed = |code| Error::Context { code };
+    terminated(attributes, failed)?;
+    let config = config.map_or(ptr::null_mut(), |config| config.0);
+    let (shared, attributes) = (ptr::null_mut(), attributes.as_ptr());
+    // SAFETY: GR-1; GR-2; the config is null or one chosen on this display;
+    // no context is shared.
+    let context = unsafe { eglCreateContext(display.0, config, shared, attributes) };
+    Ok(ContextHandle(made(context, failed)?))
+}
+
+/// `eglDestroyContext`. A context still current is destroyed once it is no
+/// longer.
+pub(crate) fn destroy_context(display: &DisplayHandle, context: &ContextHandle) {
+    // SAFETY: GR-1; the context was made on this display and is destroyed
+    // once, by the value that owns it (GR-8).
+    unsafe { eglDestroyContext(display.0, context.0) };
+}
+
+/// `eglGetCurrentContext`: whether `context` is the one current on this
+/// thread.
+pub(crate) fn is_current_context(context: &ContextHandle) -> bool {
+    // SAFETY: eglGetCurrentContext takes nothing and reads thread-local
+    // state.
+    let current = unsafe { eglGetCurrentContext() };
+    current == context.0
+}
+
+/// `eglGetCurrentDisplay`: whether a context of `display` is current on
+/// this thread.
+pub(crate) fn is_current_display(display: &DisplayHandle) -> bool {
+    // SAFETY: eglGetCurrentDisplay takes nothing and reads thread-local
+    // state.
+    let current = unsafe { eglGetCurrentDisplay() };
+    current == display.0
+}
+
+/// `eglMakeCurrent` of no context and no surface: whatever is current on
+/// this thread released, so that a context destroyed, or a display
+/// terminated, next goes at once rather than with the thread (GR-1). On a
+/// display GR-1 holds valid it cannot fail, and a drop could do nothing
+/// with a failure.
+pub(crate) fn release(display: &DisplayHandle) {
+    let none = ptr::null_mut();
+    // SAFETY: GR-1; no surface and no context are handed over.
+    unsafe { eglMakeCurrent(display.0, none, none, none) };
+}
+
+/// `eglMakeCurrent`: `context` current on this thread, drawing to `surface`
+/// or, where there is none, to no surface (`EGL_KHR_surfaceless_context`).
+pub(crate) fn make_current(
+    display: &DisplayHandle,
+    surface: Option<&SurfaceHandle>,
+    context: &ContextHandle,
+) -> Result<(), Error> {
+    let surface = surface.map_or(ptr::null_mut(), |surface| surface.0);
+    // SAFETY: GR-1; the context and the surface, if any, were made on this
+    // display and are alive while their owners are.
+    let made_current = unsafe { eglMakeCurrent(display.0, surface, surface, context.0) };
+    succeeded(made_current, |code| Error::Current { code })
+}
+
+/// `eglGetProcAddress`: whether `name` has an entry point (GR-6, GR-7).
+fn proc_address(name: &str) -> Option<*mut c_void> {
+    let name = CString::new(name).ok()?;
+    // SAFETY: GR-6, the name is a NUL-terminated string that outlives the
+    // call.
+    let address = unsafe { eglGetProcAddress(name.as_ptr()) };
+    (!address.is_null()).then_some(address)
+}
+
+/// The dmabuf queries, where `display` advertises
+/// `EGL_EXT_image_dma_buf_import_modifiers` and EGL has both (GR-7).
+pub(crate) fn dmabuf_queries(extensions: &str) -> Option<DmabufQueries> {
+    if !extensions
+        .split_ascii_whitespace()
+        .any(|name| name == "EGL_EXT_image_dma_buf_import_modifiers")
+    {
+        return None;
+    }
+    let (formats, modifiers) = (
+        proc_address("eglQueryDmaBufFormatsEXT")?,
+        proc_address("eglQueryDmaBufModifiersEXT")?,
+    );
+    // SAFETY: GR-7, both addresses are non-null, given for exactly these
+    // names, on a display that advertises the extension; the types are its
+    // specification's signatures.
+    let (formats, modifiers) = unsafe {
+        (
+            std::mem::transmute::<*mut c_void, Formats>(formats),
+            std::mem::transmute::<*mut c_void, Modifiers>(modifiers),
+        )
+    };
+    Some(DmabufQueries { formats, modifiers })
+}
+
+impl DmabufQueries {
+    /// `eglQueryDmaBufFormatsEXT` with no array: how many fourcc codes
+    /// `display` imports.
+    pub(crate) fn format_count(self, display: &DisplayHandle) -> Result<usize, Error> {
+        let mut count = 0;
+        // SAFETY: GR-1, GR-7; a null array asks for the count alone.
+        let asked = unsafe { (self.formats)(display.0, 0, ptr::null_mut(), &raw mut count) };
+        succeeded(asked, |code| Error::Dmabuf { code })?;
+        Ok(length(count))
+    }
+
+    /// `eglQueryDmaBufFormatsEXT`: up to `count` of the fourcc codes
+    /// `display` imports.
+    pub(crate) fn formats(self, display: &DisplayHandle, count: usize) -> Result<Vec<u32>, Error> {
+        let mut formats: Vec<EglInt> = vec![0; count];
+        let mut written = 0;
+        // SAFETY: GR-1, GR-7; GR-5, the array is zero-filled, EGL is told
+        // its size, and the count is clamped to it.
+        let asked = unsafe {
+            (self.formats)(
+                display.0,
+                size(formats.len()),
+                formats.as_mut_ptr(),
+                &raw mut written,
+            )
+        };
+        succeeded(asked, |code| Error::Dmabuf { code })?;
+        formats.truncate(length(written));
+        Ok(formats.into_iter().map(i32::cast_unsigned).collect())
+    }
+
+    /// `eglQueryDmaBufModifiersEXT` with no arrays: how many modifiers
+    /// `format` has.
+    pub(crate) fn modifier_count(
+        self,
+        display: &DisplayHandle,
+        format: u32,
+    ) -> Result<usize, Error> {
+        let mut count = 0;
+        // SAFETY: GR-1, GR-7; null arrays ask for the count alone.
+        let asked = unsafe {
+            (self.modifiers)(
+                display.0,
+                format.cast_signed(),
+                0,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                &raw mut count,
+            )
+        };
+        succeeded(asked, |code| Error::Dmabuf { code })?;
+        Ok(length(count))
+    }
+
+    /// `eglQueryDmaBufModifiersEXT`: up to `count` modifiers of `format`,
+    /// each with whether it can be sampled only as an external texture.
+    pub(crate) fn modifiers(
+        self,
+        display: &DisplayHandle,
+        format: u32,
+        count: usize,
+    ) -> Result<Vec<(u64, bool)>, Error> {
+        let (mut modifiers, mut external) = (vec![0_u64; count], vec![0_u32; count]);
+        let mut written = 0;
+        // SAFETY: GR-1, GR-7; GR-5, both arrays are zero-filled at the size
+        // EGL is told, which Mesa's software driver leaves `external`
+        // unwritten in, and the count is clamped to it.
+        let asked = unsafe {
+            (self.modifiers)(
+                display.0,
+                format.cast_signed(),
+                size(count),
+                modifiers.as_mut_ptr(),
+                external.as_mut_ptr(),
+                &raw mut written,
+            )
+        };
+        succeeded(asked, |code| Error::Dmabuf { code })?;
+        Ok(modifiers
+            .into_iter()
+            .zip(external)
+            .take(length(written))
+            .map(|(modifier, external)| (modifier, external != 0))
+            .collect())
+    }
+}
+
+/// `eglCreatePlatformWindowSurface` on a GBM surface (GR-10).
+pub(crate) fn create_window_surface(
+    display: &DisplayHandle,
+    config: ConfigHandle,
+    window: &gbm::Surface<()>,
+) -> Result<SurfaceHandle, Error> {
+    use gbm::AsRaw as _;
+    let attributes: [EglAttribute; 1] = [EGL_NONE as EglAttribute];
+    // SAFETY: GR-1; GR-2; GR-10, the window is a GBM surface its target owns
+    // for longer than the EGL surface made on it.
+    let surface = unsafe {
+        eglCreatePlatformWindowSurface(
+            display.0,
+            config.0,
+            window.as_raw_mut().cast(),
+            attributes.as_ptr(),
+        )
+    };
+    Ok(SurfaceHandle(made(surface, |code| Error::Surface {
+        code,
+    })?))
+}
+
+/// `eglDestroySurface`.
+pub(crate) fn destroy_surface(display: &DisplayHandle, surface: &SurfaceHandle) {
+    // SAFETY: GR-1; the surface was made on this display and is destroyed
+    // once, by its owner.
+    unsafe { eglDestroySurface(display.0, surface.0) };
+}
+
+/// `gbm_bo_get_handle(bo).u32`: the GEM handle of `buffer` on the DRM device
+/// its display was made on (GR-13).
+pub(crate) fn buffer_handle(buffer: &gbm::BufferObject<()>) -> u32 {
+    let handle = buffer.handle();
+    // SAFETY: GR-13, the u32 member is the one GBM writes the GEM handle to,
+    // and every member of the union is a plain value.
+    unsafe { handle.u32_ }
+}
+
+/// `eglSwapBuffers`, then the GBM surface's front buffer locked: the two in
+/// the one order GBM allows (GR-10). They are one function because GR-10
+/// is theirs together: no lock without the swap just before it.
+pub(crate) fn swap_and_lock(
+    display: &DisplayHandle,
+    surface: &SurfaceHandle,
+    window: &gbm::Surface<()>,
+) -> Result<gbm::BufferObject<()>, Error> {
+    // SAFETY: GR-1; the surface was made on this display, on `window`.
+    let swapped = unsafe { eglSwapBuffers(display.0, surface.0) };
+    succeeded(swapped, |code| Error::Swap { code })?;
+    // SAFETY: GR-10, a swap has just succeeded on the EGL surface made on
+    // this GBM surface, and its front buffer is locked once for it.
+    unsafe { window.lock_front_buffer() }.map_err(|_| Error::FrontBuffer)
+}
+
+// ---------------------------------------------------------------------------
+// GLES 2. Every function below is called right after its renderer made its
+// context current (GR-3).
+// ---------------------------------------------------------------------------
+
+/// `glGetError`.
+pub(crate) fn gl_error() -> u32 {
+    // SAFETY: GR-3.
+    unsafe { glGetError() }
+}
+
+/// `glGetString`, copied (GR-6).
+pub(crate) fn gl_string(name: u32) -> Option<String> {
+    // SAFETY: GR-3; the string is checked for null and copied (GR-6).
+    let text = unsafe { glGetString(name) };
+    (!text.is_null()).then(|| {
+        // SAFETY: GR-6, a non-null string GL returns is NUL-terminated and
+        // static.
+        unsafe { CStr::from_ptr(text.cast()) }
+            .to_string_lossy()
+            .into_owned()
+    })
+}
+
+/// `glGetIntegerv` of a single value.
+pub(crate) fn gl_integer(name: u32) -> i32 {
+    let mut value = 0;
+    // SAFETY: GR-3; every name this crate asks has one value.
+    unsafe { glGetIntegerv(name, &raw mut value) };
+    value
+}
+
+/// `glGenTextures` of one texture.
+pub(crate) fn create_texture() -> u32 {
+    let mut name = 0;
+    // SAFETY: GR-3; one name into one integer.
+    unsafe { glGenTextures(1, &raw mut name) };
+    name
+}
+
+/// `glDeleteTextures` of one texture (GR-8).
+pub(crate) fn delete_texture(name: u32) {
+    // SAFETY: GR-3, GR-8.
+    unsafe { glDeleteTextures(1, &raw const name) };
+}
+
+/// `glActiveTexture(GL_TEXTURE0)` and `glBindTexture(GL_TEXTURE_2D)`; the
+/// unit is set once, by the renderer.
+pub(crate) fn bind_texture(name: u32) {
+    // SAFETY: GR-3.
+    unsafe { glBindTexture(GL_TEXTURE_2D, name) };
+}
+
+/// `glActiveTexture(GL_TEXTURE0)`.
+pub(crate) fn first_texture_unit() {
+    // SAFETY: GR-3.
+    unsafe { glActiveTexture(GL_TEXTURE0) };
+}
+
+/// `glTexParameteri` on the bound texture.
+pub(crate) fn texture_parameter(name: u32, value: i32) {
+    // SAFETY: GR-3; a wrong name is a GL error, not a memory access.
+    unsafe { glTexParameteri(GL_TEXTURE_2D, name, value) };
+}
+
+/// `glPixelStorei`.
+fn pixel_store(name: u32, value: i32) {
+    // SAFETY: GR-3.
+    unsafe { glPixelStorei(name, value) };
+}
+
+/// The unpack state an upload of rows of `row_length` pixels is read by,
+/// set whole: rows of whole pixels at four-byte alignment, none skipped
+/// (GR-4). Whatever another upload left is overwritten.
+fn unpack(row_length: u32) {
+    pixel_store(GL_UNPACK_ALIGNMENT, 4);
+    pixel_store(GL_UNPACK_ROW_LENGTH, signed(row_length));
+    pixel_store(GL_UNPACK_SKIP_ROWS, 0);
+    pixel_store(GL_UNPACK_SKIP_PIXELS, 0);
+}
+
+/// The bytes GL reads for `width` by `height` pixels at `row_length`
+/// pixels a row (GR-4), or none where that does not fit a `usize`.
+fn bytes_read(width: u32, height: u32, row_length: u32) -> Option<usize> {
+    // At most (2^32 - 1)^2 + 2^32 - 1 < 2^64 pixels: only their bytes can
+    // overflow.
+    let pixels = u64::from(height.checked_sub(1)?) * u64::from(row_length) + u64::from(width);
+    let bytes = pixels.checked_mul(u64::try_from(BYTES_PER_PIXEL).unwrap_or(u64::MAX))?;
+    usize::try_from(bytes).ok()
+}
+
+/// Whether `pixels` holds every byte GL reads (GR-4).
+fn covers(pixels: &[u8], width: u32, height: u32, row_length: u32) -> bool {
+    row_length >= width
+        && bytes_read(width, height, row_length).is_some_and(|needed| needed <= pixels.len())
+}
+
+/// A GL size as GL's signed integer.
+fn signed(value: u32) -> i32 {
+    i32::try_from(value).unwrap_or(i32::MAX)
+}
+
+/// `glTexImage2D` of the bound texture, RGBA bytes, `row_length` pixels a
+/// row; refused unless `pixels` covers what GL reads, by the unpack state
+/// set just before (GR-4).
+pub(crate) fn texture_image(width: u32, height: u32, row_length: u32, pixels: &[u8]) -> bool {
+    if !covers(pixels, width, height, row_length) {
+        return false;
+    }
+    unpack(row_length);
+    // SAFETY: GR-3; GR-4, the slice covers every byte GL reads by the unpack
+    // state just set.
+    unsafe {
+        glTexImage2D(
+            GL_TEXTURE_2D,
+            0,
+            signed(GL_RGBA),
+            signed(width),
+            signed(height),
+            0,
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            pixels.as_ptr().cast(),
+        );
+    }
+    true
+}
+
+/// `glTexSubImage2D` of the bound texture, as [`texture_image`] (GR-4).
+pub(crate) fn texture_sub_image(
+    x: u32,
+    y: u32,
+    width: u32,
+    height: u32,
+    row_length: u32,
+    pixels: &[u8],
+) -> bool {
+    if !covers(pixels, width, height, row_length) {
+        return false;
+    }
+    unpack(row_length);
+    // SAFETY: GR-3; GR-4, the slice covers every byte GL reads by the unpack
+    // state just set.
+    unsafe {
+        glTexSubImage2D(
+            GL_TEXTURE_2D,
+            0,
+            signed(x),
+            signed(y),
+            signed(width),
+            signed(height),
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            pixels.as_ptr().cast(),
+        );
+    }
+    true
+}
+
+/// `glGenFramebuffers` of one framebuffer.
+pub(crate) fn create_framebuffer() -> u32 {
+    let mut name = 0;
+    // SAFETY: GR-3; one name into one integer.
+    unsafe { glGenFramebuffers(1, &raw mut name) };
+    name
+}
+
+/// `glDeleteFramebuffers` of one framebuffer (GR-8).
+pub(crate) fn delete_framebuffer(name: u32) {
+    // SAFETY: GR-3, GR-8.
+    unsafe { glDeleteFramebuffers(1, &raw const name) };
+}
+
+/// `glBindFramebuffer`; 0 is the surface's own.
+pub(crate) fn bind_framebuffer(name: u32) {
+    // SAFETY: GR-3.
+    unsafe { glBindFramebuffer(GL_FRAMEBUFFER, name) };
+}
+
+/// `glFramebufferRenderbuffer`: `renderbuffer` as the bound framebuffer's
+/// colour.
+pub(crate) fn attach_renderbuffer(renderbuffer: u32) {
+    // SAFETY: GR-3.
+    unsafe {
+        glFramebufferRenderbuffer(
+            GL_FRAMEBUFFER,
+            GL_COLOR_ATTACHMENT0,
+            GL_RENDERBUFFER,
+            renderbuffer,
+        );
+    };
+}
+
+/// `glCheckFramebufferStatus` of the bound framebuffer.
+pub(crate) fn framebuffer_status() -> u32 {
+    // SAFETY: GR-3.
+    unsafe { glCheckFramebufferStatus(GL_FRAMEBUFFER) }
+}
+
+/// `glGenRenderbuffers` of one renderbuffer.
+pub(crate) fn create_renderbuffer() -> u32 {
+    let mut name = 0;
+    // SAFETY: GR-3; one name into one integer.
+    unsafe { glGenRenderbuffers(1, &raw mut name) };
+    name
+}
+
+/// `glDeleteRenderbuffers` of one renderbuffer (GR-8).
+pub(crate) fn delete_renderbuffer(name: u32) {
+    // SAFETY: GR-3, GR-8.
+    unsafe { glDeleteRenderbuffers(1, &raw const name) };
+}
+
+/// `glBindRenderbuffer`.
+pub(crate) fn bind_renderbuffer(name: u32) {
+    // SAFETY: GR-3.
+    unsafe { glBindRenderbuffer(GL_RENDERBUFFER, name) };
+}
+
+/// `glRenderbufferStorage` of the bound renderbuffer, RGBA with eight bits
+/// a channel (`GL_OES_rgb8_rgba8`).
+pub(crate) fn renderbuffer_storage(width: u32, height: u32) {
+    // SAFETY: GR-3.
+    unsafe { glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, signed(width), signed(height)) };
+}
+
+/// `glViewport`.
+pub(crate) fn viewport(width: u32, height: u32) {
+    // SAFETY: GR-3.
+    unsafe { glViewport(0, 0, signed(width), signed(height)) };
+}
+
+/// `glScissor`, in GL's coordinates.
+pub(crate) fn scissor(x: i32, y: i32, width: i32, height: i32) {
+    // SAFETY: GR-3; a negative size is a GL error, not a memory access.
+    unsafe { glScissor(x, y, width, height) };
+}
+
+/// `glEnable`.
+pub(crate) fn enable(capability: u32) {
+    // SAFETY: GR-3.
+    unsafe { glEnable(capability) };
+}
+
+/// `glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)`: premultiplied alpha.
+pub(crate) fn blend_premultiplied() {
+    // SAFETY: GR-3.
+    unsafe { glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA) };
+}
+
+/// `glClearColor`.
+pub(crate) fn clear_colour(red: f32, green: f32, blue: f32, alpha: f32) {
+    // SAFETY: GR-3.
+    unsafe { glClearColor(red, green, blue, alpha) };
+}
+
+/// `glClear` of the colour buffer.
+pub(crate) fn clear() {
+    // SAFETY: GR-3.
+    unsafe { glClear(GL_COLOR_BUFFER_BIT) };
+}
+
+/// `glCreateShader`.
+pub(crate) fn create_shader(kind: u32) -> u32 {
+    // SAFETY: GR-3.
+    unsafe { glCreateShader(kind) }
+}
+
+/// `glShaderSource` of one source, with its length (GR-6).
+pub(crate) fn shader_source(shader: u32, source: &str) {
+    let (text, length) = (
+        source.as_ptr().cast::<c_char>(),
+        signed(u32::try_from(source.len()).unwrap_or(u32::MAX)),
+    );
+    // SAFETY: GR-3; GR-6, the source goes with its length, and both arrays
+    // of one live on this frame for the call.
+    unsafe { glShaderSource(shader, 1, &raw const text, &raw const length) };
+}
+
+/// `glCompileShader`.
+pub(crate) fn compile_shader(shader: u32) {
+    // SAFETY: GR-3.
+    unsafe { glCompileShader(shader) };
+}
+
+/// `glGetShaderiv(GL_COMPILE_STATUS)`.
+pub(crate) fn shader_compiled(shader: u32) -> bool {
+    let mut value = 0;
+    // SAFETY: GR-3; one value into one integer.
+    unsafe { glGetShaderiv(shader, GL_COMPILE_STATUS, &raw mut value) };
+    value != 0
+}
+
+/// `glGetShaderInfoLog`, the whole of it (GR-5, GR-6).
+pub(crate) fn shader_log(shader: u32) -> String {
+    let mut length = 0;
+    // SAFETY: GR-3; one value into one integer.
+    unsafe { glGetShaderiv(shader, GL_INFO_LOG_LENGTH, &raw mut length) };
+    let mut log = vec![0_u8; usize::try_from(length).unwrap_or(0)];
+    let mut written = 0;
+    // SAFETY: GR-3; GR-5, the buffer is zero-filled at the size GL is told,
+    // and the length it writes is clamped to it.
+    unsafe {
+        glGetShaderInfoLog(
+            shader,
+            signed(u32::try_from(log.len()).unwrap_or(0)),
+            &raw mut written,
+            log.as_mut_ptr().cast(),
+        );
+    };
+    log.truncate(usize::try_from(written).unwrap_or(0));
+    String::from_utf8_lossy(&log).into_owned()
+}
+
+/// `glDeleteShader` (GR-8).
+pub(crate) fn delete_shader(shader: u32) {
+    // SAFETY: GR-3, GR-8.
+    unsafe { glDeleteShader(shader) };
+}
+
+/// `glCreateProgram`.
+pub(crate) fn create_program() -> u32 {
+    // SAFETY: GR-3.
+    unsafe { glCreateProgram() }
+}
+
+/// `glAttachShader`.
+pub(crate) fn attach_shader(program: u32, shader: u32) {
+    // SAFETY: GR-3.
+    unsafe { glAttachShader(program, shader) };
+}
+
+/// `glBindAttribLocation` (GR-6).
+pub(crate) fn bind_attribute(program: u32, index: u32, name: &CStr) {
+    // SAFETY: GR-3; GR-6, the name is a CStr.
+    unsafe { glBindAttribLocation(program, index, name.as_ptr()) };
+}
+
+/// `glLinkProgram`.
+pub(crate) fn link_program(program: u32) {
+    // SAFETY: GR-3.
+    unsafe { glLinkProgram(program) };
+}
+
+/// `glGetProgramiv(GL_LINK_STATUS)`.
+pub(crate) fn program_linked(program: u32) -> bool {
+    let mut value = 0;
+    // SAFETY: GR-3; one value into one integer.
+    unsafe { glGetProgramiv(program, GL_LINK_STATUS, &raw mut value) };
+    value != 0
+}
+
+/// `glGetProgramInfoLog`, the whole of it (GR-5, GR-6).
+pub(crate) fn program_log(program: u32) -> String {
+    let mut length = 0;
+    // SAFETY: GR-3; one value into one integer.
+    unsafe { glGetProgramiv(program, GL_INFO_LOG_LENGTH, &raw mut length) };
+    let mut log = vec![0_u8; usize::try_from(length).unwrap_or(0)];
+    let mut written = 0;
+    // SAFETY: GR-3; GR-5, the buffer is zero-filled at the size GL is told,
+    // and the length it writes is clamped to it.
+    unsafe {
+        glGetProgramInfoLog(
+            program,
+            signed(u32::try_from(log.len()).unwrap_or(0)),
+            &raw mut written,
+            log.as_mut_ptr().cast(),
+        );
+    };
+    log.truncate(usize::try_from(written).unwrap_or(0));
+    String::from_utf8_lossy(&log).into_owned()
+}
+
+/// `glDeleteProgram` (GR-8).
+pub(crate) fn delete_program(program: u32) {
+    // SAFETY: GR-3, GR-8.
+    unsafe { glDeleteProgram(program) };
+}
+
+/// `glUseProgram`.
+pub(crate) fn use_program(program: u32) {
+    // SAFETY: GR-3.
+    unsafe { glUseProgram(program) };
+}
+
+/// `glGetUniformLocation` (GR-6).
+pub(crate) fn uniform_location(program: u32, name: &CStr) -> i32 {
+    // SAFETY: GR-3; GR-6, the name is a CStr.
+    unsafe { glGetUniformLocation(program, name.as_ptr()) }
+}
+
+/// `glUniform1i`.
+pub(crate) fn uniform_integer(location: i32, value: i32) {
+    // SAFETY: GR-3.
+    unsafe { glUniform1i(location, value) };
+}
+
+/// `glUniform1f`.
+pub(crate) fn uniform_float(location: i32, value: f32) {
+    // SAFETY: GR-3.
+    unsafe { glUniform1f(location, value) };
+}
+
+/// `glUniform2f`.
+pub(crate) fn uniform_pair(location: i32, first: f32, second: f32) {
+    // SAFETY: GR-3.
+    unsafe { glUniform2f(location, first, second) };
+}
+
+/// `glUniform4f`.
+pub(crate) fn uniform_quadruple(location: i32, value: [f32; 4]) {
+    // SAFETY: GR-3.
+    unsafe { glUniform4f(location, value[0], value[1], value[2], value[3]) };
+}
+
+/// `glGenBuffers` of one buffer.
+pub(crate) fn create_buffer() -> u32 {
+    let mut name = 0;
+    // SAFETY: GR-3; one name into one integer.
+    unsafe { glGenBuffers(1, &raw mut name) };
+    name
+}
+
+/// `glDeleteBuffers` of one buffer (GR-8).
+pub(crate) fn delete_buffer(name: u32) {
+    // SAFETY: GR-3, GR-8.
+    unsafe { glDeleteBuffers(1, &raw const name) };
+}
+
+/// `glBindBuffer(GL_ARRAY_BUFFER)`.
+pub(crate) fn bind_array_buffer(name: u32) {
+    // SAFETY: GR-3.
+    unsafe { glBindBuffer(GL_ARRAY_BUFFER, name) };
+}
+
+/// `glBufferData` of the bound array buffer: `data`, copied by GL.
+pub(crate) fn array_buffer_data(data: &[f32]) {
+    let size = isize::try_from(std::mem::size_of_val(data)).unwrap_or(0);
+    // SAFETY: GR-3; GL copies `size` bytes, which are the slice's own.
+    unsafe { glBufferData(GL_ARRAY_BUFFER, size, data.as_ptr().cast(), GL_STATIC_DRAW) };
+}
+
+/// `glVertexAttribPointer` of `index`: pairs of floats from the start of the
+/// bound array buffer (GR-9), and `glEnableVertexAttribArray`.
+pub(crate) fn vertex_pairs(index: u32) {
+    // SAFETY: GR-3; GR-9, an array buffer is bound, so the pointer is an
+    // offset into it, nought.
+    unsafe { glVertexAttribPointer(index, 2, GL_FLOAT, GL_FALSE, 0, ptr::null()) };
+}
+
+/// `glEnableVertexAttribArray`.
+pub(crate) fn enable_vertex_array(index: u32) {
+    // SAFETY: GR-3, GR-9.
+    unsafe { glEnableVertexAttribArray(index) };
+}
+
+/// `glDrawArrays` of the four vertices of a quad, as a strip (GR-9).
+pub(crate) fn draw_quad() {
+    // SAFETY: GR-3; GR-9, the four vertices are in the bound vertex buffer.
+    unsafe { glDrawArrays(GL_TRIANGLE_STRIP, 0, 4) };
+}
+
+/// `glReadPixels` of the bound framebuffer, RGBA bytes, into a buffer of
+/// its own (GR-5); none where the size does not fit memory.
+pub(crate) fn read_pixels(x: i32, y: i32, width: u32, height: u32) -> Option<Vec<u8>> {
+    let length = bytes_read(width, height, width)?;
+    let mut pixels = vec![0_u8; length];
+    // SAFETY: GR-3; GR-5, the buffer is zero-filled at width by height RGBA
+    // pixels, rows of a multiple of four bytes, as GL_PACK_ALIGNMENT's 4
+    // packs them.
+    unsafe {
+        glReadPixels(
+            x,
+            y,
+            signed(width),
+            signed(height),
+            GL_RGBA,
+            GL_UNSIGNED_BYTE,
+            pixels.as_mut_ptr().cast(),
+        );
+    };
+    Some(pixels)
+}
+
+/// `glFinish`: every command done.
+pub(crate) fn finish() {
+    // SAFETY: GR-3.
+    unsafe { glFinish() };
+}
+
+/// `glIsProgram`: whether `name` is a program of the current context.
+#[cfg(test)]
+pub(crate) fn is_program(name: u32) -> bool {
+    // SAFETY: GR-3; any name is asked about, none is touched.
+    unsafe { glIsProgram(name) != 0 }
+}
+
+/// `glIsShader`: whether `name` is a shader of the current context.
+#[cfg(test)]
+pub(crate) fn is_shader(name: u32) -> bool {
+    // SAFETY: GR-3; any name is asked about, none is touched.
+    unsafe { glIsShader(name) != 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    use super::{
+        EGL_BAD_ATTRIBUTE, EGL_EXTENSIONS, EGL_NONE, EGL_PLATFORM_SURFACELESS_MESA,
+        EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH,
+        GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, NativeDisplay, bytes_read, choose_configs,
+        config_attribute, config_count, covers, create_context, display, dmabuf_queries,
+        pixel_store, proc_address, query_string, terminated, texture_image, texture_sub_image,
+    };
+    use crate::{Colour, Display, Error, Format, Rect, Renderer, Size};
+
+    /// The system's allocator, counting what each thread allocates (GR-12):
+    /// a test counts its own thread's allocations while others run beside it.
+    struct Counting;
+
+    thread_local! {
+        /// The allocations this thread has made.
+        static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    // SAFETY: GR-12, every call is handed on to the system's allocator
+    // unchanged.
+    unsafe impl GlobalAlloc for Counting {
+        // SAFETY: GR-12, the trait's contract, met by the system's allocator.
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            // A cell of a const initialiser and no destructor is never torn
+            // down, so this neither fails nor allocates.
+            ALLOCATIONS.with(|count| count.set(count.get() + 1));
+            // SAFETY: GR-12, the caller's layout, handed on.
+            unsafe { System.alloc(layout) }
+        }
+
+        // SAFETY: GR-12, the trait's contract, met by the system's allocator.
+        unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+            // SAFETY: GR-12, a pointer the system's allocator gave, with its
+            // layout.
+            unsafe { System.dealloc(pointer, layout) }
+        }
+    }
+
+    #[global_allocator]
+    static ALLOCATOR: Counting = Counting;
+
+    /// The allocations this thread has made so far.
+    fn allocations() -> usize {
+        ALLOCATIONS.with(Cell::get)
+    }
+
+    /// The surfaceless platform's display, initialised.
+    fn surfaceless() -> super::DisplayHandle {
+        let native = NativeDisplay {
+            platform: EGL_PLATFORM_SURFACELESS_MESA,
+            pointer: std::ptr::null_mut(),
+        };
+        display(native).expect("the surfaceless display").0
+    }
+
+    #[test]
+    fn a_platform_egl_does_not_know_gives_no_display_gr_1() {
+        // GR-1: no display is made for what is no native display of a
+        // platform EGL has; EGL says why, and no handle exists to misuse.
+        let native = NativeDisplay {
+            platform: 0x1234,
+            pointer: std::ptr::null_mut(),
+        };
+        // EGL_BAD_PARAMETER.
+        assert!(matches!(
+            display(native),
+            Err(Error::Display { code: 0x300C })
+        ));
+    }
+
+    #[test]
+    fn a_display_s_configs_and_their_attributes_are_asked_gr_5() {
+        // GR-5: the configs are read into a zero-filled array of the size
+        // EGL is told, and the count clamps it.
+        let handle = surfaceless();
+        // Of any surface type: the surfaceless platform has no window configs,
+        // and EGL asks for window ones unless told otherwise.
+        let attributes = [EGL_RENDERABLE_TYPE, 4, EGL_SURFACE_TYPE, -1, EGL_NONE];
+        let count = config_count(&handle, &attributes).expect("the count");
+        assert!(count > 0);
+        // Fewer than there are: the count EGL returns is clamped to the array.
+        let configs = choose_configs(&handle, &attributes, 1).expect("the configs");
+        assert_eq!(configs.len(), 1);
+        let renderable = config_attribute(&handle, configs[0], EGL_RENDERABLE_TYPE);
+        assert_eq!(renderable.expect("the renderable types") & 4, 4);
+        // An attribute EGL has no such name for is its failure, said.
+        assert!(matches!(
+            config_attribute(&handle, configs[0], 0x7FFF),
+            Err(Error::Config {
+                code: EGL_BAD_ATTRIBUTE
+            })
+        ));
+        assert!(matches!(
+            config_count(&handle, &[EGL_RENDERABLE_TYPE, 4]),
+            Err(Error::Config {
+                code: EGL_BAD_ATTRIBUTE
+            })
+        ));
+        assert!(matches!(
+            choose_configs(&handle, &[EGL_RENDERABLE_TYPE, 4], 1),
+            Err(Error::Config {
+                code: EGL_BAD_ATTRIBUTE
+            })
+        ));
+    }
+
+    #[test]
+    fn the_dmabuf_queries_are_looked_for_only_where_the_display_names_them_gr_7() {
+        // GR-7: a display that does not advertise the extension gets no
+        // entry point, whatever EGL would hand out for the name.
+        assert!(dmabuf_queries("EGL_KHR_surfaceless_context").is_none());
+        assert!(dmabuf_queries("EGL_EXT_image_dma_buf_import_modifiers").is_some());
+    }
+
+    #[test]
+    fn a_format_the_display_does_not_import_has_its_modifiers_refused_gr_7() {
+        // GR-7: the entry point is called only on a display that advertises
+        // it, and what it refuses comes back as EGL's failure, said: fourcc 0
+        // is no format (EGL_BAD_PARAMETER).
+        let handle = surfaceless();
+        let extensions = query_string(&handle, EGL_EXTENSIONS).expect("the extensions");
+        let queries = dmabuf_queries(&extensions).expect("the dmabuf queries");
+        assert!(matches!(
+            queries.modifier_count(&handle, 0),
+            Err(Error::Dmabuf { code: 0x300C })
+        ));
+        assert!(matches!(
+            queries.modifiers(&handle, 0, 1),
+            Err(Error::Dmabuf { code: 0x300C })
+        ));
+    }
+
+    #[test]
+    fn short_pixels_never_reach_gl_gr_4() {
+        // GR-4: refused before the call, so no context is even needed.
+        assert!(!texture_image(2, 2, 2, &[0; 15]));
+        assert!(!texture_sub_image(0, 0, 2, 2, 3, &[0; 19]));
+    }
+
+    #[test]
+    fn an_attribute_list_without_its_end_is_refused_gr_2() {
+        // GR-2: the list that does not end with EGL_NONE never reaches EGL.
+        let failed = |code| Error::Context { code };
+        for unterminated in [&[][..], &[0x3040, 4]] {
+            assert!(matches!(
+                terminated(unterminated, failed),
+                Err(Error::Context {
+                    code: EGL_BAD_ATTRIBUTE
+                })
+            ));
+            assert!(matches!(
+                create_context(&surfaceless(), None, unterminated),
+                Err(Error::Context {
+                    code: EGL_BAD_ATTRIBUTE
+                })
+            ));
+        }
+        assert!(terminated(&[0x3040, 4, EGL_NONE], failed).is_ok());
+    }
+
+    #[test]
+    fn pixels_short_of_what_gl_reads_are_refused_gr_4() {
+        // GR-4: two rows of two pixels, at a row length of three pixels: GL
+        // reads one whole row and the second's first two pixels.
+        assert_eq!(bytes_read(2, 2, 3), Some(12 + 8));
+        assert!(covers(&[0; 20], 2, 2, 3));
+        assert!(!covers(&[0; 19], 2, 2, 3));
+        // A row length shorter than the width would make rows overlap.
+        assert!(!covers(&[0; 64], 4, 1, 3));
+        // No rows, and a size that does not fit, are no reads at all.
+        assert_eq!(bytes_read(1, 0, 1), None);
+        assert_eq!(bytes_read(u32::MAX, u32::MAX, u32::MAX), None);
+    }
+
+    #[test]
+    fn an_entry_point_egl_does_not_have_is_none_gr_7() {
+        // GR-7: no address, no function.
+        assert!(proc_address("eglAtomosHasNoSuchEntryPoint").is_none());
+        // GR-6: a name with a NUL inside it never reaches EGL.
+        assert!(proc_address("eglQueryString\0").is_none());
+        assert!(proc_address("eglQueryString").is_some());
+    }
+
+    #[test]
+    fn egl_s_strings_are_read_through_the_declared_signatures_gr_11() {
+        // GR-11: a declaration that differed from egl.h would hand EGL the
+        // wrong arguments, and no extension string would come back.
+        let extensions = query_string(&surfaceless(), EGL_EXTENSIONS).expect("the extensions");
+        assert!(
+            extensions.contains("EGL_KHR_surfaceless_context"),
+            "{extensions}"
+        );
+    }
+
+    #[test]
+    fn an_upload_sets_the_unpack_state_it_is_read_by_gr_4() {
+        // GR-4: whatever unpack state the context was left in -- a row
+        // length, skipped rows and pixels, an alignment of eight -- the
+        // upload sets its own, so GL reads the slice it was handed and no
+        // byte past it. Two rows of a stride of three pixels, the third of
+        // each never read.
+        let mut renderer =
+            Renderer::new(&Display::surfaceless().expect("the display")).expect("a renderer");
+        let size = Size {
+            width: 2,
+            height: 2,
+        };
+        let mut output = renderer.offscreen(size).expect("an output");
+        let red = [255, 0, 0, 255];
+        let pixels: Vec<u8> = [red, red, [9; 4], red, red, [9; 4]].concat();
+        renderer.context.current(None).expect("current");
+        let unpacked = || {
+            pixel_store(GL_UNPACK_ROW_LENGTH, 1000);
+            pixel_store(GL_UNPACK_SKIP_ROWS, 5);
+            pixel_store(GL_UNPACK_SKIP_PIXELS, 7);
+            pixel_store(GL_UNPACK_ALIGNMENT, 8);
+        };
+        unpacked();
+        let texture = renderer
+            .upload(Format::Abgr8888, size, 12, &pixels)
+            .expect("the texture");
+        unpacked();
+        renderer
+            .update(&texture, Rect::of(size), 12, &pixels)
+            .expect("the update");
+        let mut frame = renderer.frame(&mut output).expect("a frame");
+        frame.draw(
+            &texture,
+            Rect::of(size),
+            Rect::of(size),
+            1.0,
+            &[Rect::of(size)],
+        );
+        frame.finish().expect("the frame");
+        let drawn = renderer.read(&output, Rect::of(size)).expect("the pixels");
+        assert_eq!(drawn, red.repeat(4));
+    }
+
+    #[test]
+    fn a_warm_frame_allocates_nothing_gr_12() {
+        // Desktop quality FL-11. GR-12: the counting allocator hands every
+        // call on, and counts: one box is one allocation.
+        let before = allocations();
+        drop(std::hint::black_box(Box::new(1_u8)));
+        assert_eq!(allocations() - before, 1);
+        let mut renderer =
+            Renderer::new(&Display::surfaceless().expect("the display")).expect("a renderer");
+        let size = Size {
+            width: 64,
+            height: 64,
+        };
+        let mut output = renderer.offscreen(size).expect("an output");
+        let texture = renderer
+            .upload(
+                Format::Argb8888,
+                Size {
+                    width: 16,
+                    height: 16,
+                },
+                64,
+                &[128; 1024],
+            )
+            .expect("a texture");
+        let damage = [Rect::of(size)];
+        let mut draw = |renderer: &mut Renderer| {
+            let mut frame = renderer.frame(&mut output).expect("a frame");
+            frame.clear(Colour::BLACK, &damage);
+            for corner in 0..4 {
+                let at = Rect {
+                    x: corner * 16,
+                    y: corner * 8,
+                    width: 16,
+                    height: 16,
+                };
+                frame.draw(&texture, Rect::of(texture.size()), at, 1.0, &damage);
+                frame.fill(at, Colour::TRANSPARENT, &damage);
+            }
+            frame.finish().expect("the frame");
+        };
+        for _ in 0..20 {
+            draw(&mut renderer);
+        }
+        let before = allocations();
+        for _ in 0..100 {
+            draw(&mut renderer);
+        }
+        assert_eq!(allocations() - before, 0, "allocations in 100 warm frames");
+    }
+}

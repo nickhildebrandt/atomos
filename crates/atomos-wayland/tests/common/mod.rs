@@ -1,0 +1,505 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the crate's integration tests share: a display serving the crate's
+//! protocols on one end of a socket pair and a client on the other, pumped
+//! in one thread -- the client's requests flushed, the server's dispatch and
+//! flush, the client's read and dispatch -- a few rounds at a time, so that
+//! a test is deterministic. Each topic is a file of its own (§5d rule 30).
+
+#![expect(
+    dead_code,
+    reason = "every test binary compiles all of this and none uses all of it"
+)]
+
+pub(crate) mod client;
+pub(crate) mod server;
+
+use std::fs::File;
+use std::os::fd::{AsFd, RawFd};
+use std::os::unix::net::UnixStream;
+use std::sync::Arc;
+
+use rustix::fs::MemfdFlags;
+use wayland_client::backend::ObjectId;
+use wayland_client::backend::protocol::{Argument, Message, ProtocolError};
+use wayland_client::protocol::wl_buffer::WlBuffer;
+use wayland_client::protocol::wl_compositor::WlCompositor;
+use wayland_client::protocol::wl_region::WlRegion;
+use wayland_client::protocol::wl_registry::WlRegistry;
+use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_client::protocol::wl_shm::{self, WlShm};
+use wayland_client::protocol::wl_shm_pool::WlShmPool;
+use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
+use wayland_client::protocol::wl_subsurface::WlSubsurface;
+use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
+use wayland_protocols::xdg::shell::client::xdg_popup::XdgPopup;
+use wayland_protocols::xdg::shell::client::xdg_positioner::XdgPositioner;
+use wayland_protocols::xdg::shell::client::xdg_surface::XdgSurface;
+use wayland_protocols::xdg::shell::client::xdg_toplevel::XdgToplevel;
+use wayland_protocols::xdg::shell::client::xdg_wm_base::XdgWmBase;
+use wayland_server::{Client, Display, DisplayHandle, Resource};
+
+use client::{Event, Heard};
+use server::{Kept, Served, Server};
+
+/// Rounds of the pump: enough for a request, its answer, and a request made
+/// in answer to that.
+const ROUNDS: usize = 4;
+
+/// A display and one client of it.
+pub(crate) struct World<S: Served = Server> {
+    pub(crate) display: Display<S>,
+    pub(crate) server: S,
+    /// The client, as the server holds it.
+    pub(crate) client: Client,
+    /// Why the server let the client go, once it did.
+    pub(crate) kept: Arc<Kept>,
+    pub(crate) connection: Connection,
+    pub(crate) queue: EventQueue<Heard>,
+    pub(crate) heard: Heard,
+    pub(crate) registry: WlRegistry,
+    pub(crate) compositor: WlCompositor,
+    pub(crate) subcompositor: WlSubcompositor,
+    pub(crate) shm: WlShm,
+    pub(crate) wm_base: XdgWmBase,
+    pub(crate) seat: WlSeat,
+}
+
+/// A window, as its client holds it.
+pub(crate) struct Window {
+    pub(crate) surface: WlSurface,
+    pub(crate) xdg_surface: XdgSurface,
+    pub(crate) toplevel: XdgToplevel,
+}
+
+/// A popup, as its client holds it.
+pub(crate) struct ClientPopup {
+    pub(crate) surface: WlSurface,
+    pub(crate) xdg_surface: XdgSurface,
+    pub(crate) xdg_popup: XdgPopup,
+}
+
+/// A memfd of `length` bytes, as a client makes a pool's file, unsealed.
+pub(crate) fn memory(length: u64) -> File {
+    let file = File::from(
+        rustix::fs::memfd_create(
+            "atomos-wayland-test",
+            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        )
+        .expect("a memfd"),
+    );
+    file.set_len(length).expect("the memfd sized");
+    file
+}
+
+/// A second client of a world's display, which binds nothing: what a test
+/// of one client's end asks after.
+pub(crate) struct Neighbour {
+    /// Why the server let it go, once it did.
+    pub(crate) kept: Arc<Kept>,
+    connection: Connection,
+    queue: EventQueue<Heard>,
+    heard: Heard,
+}
+
+/// One round trip and more, both sides in this thread.
+fn pumped<S: 'static>(
+    display: &mut Display<S>,
+    server: &mut S,
+    connection: &Connection,
+    queue: &mut EventQueue<Heard>,
+    heard: &mut Heard,
+) {
+    for _ in 0..ROUNDS {
+        // A client the server ended can neither write nor read: what it was
+        // told is in its connection's protocol error.
+        let _ = connection.flush();
+        display
+            .dispatch_clients(server)
+            .expect("the display dispatched its clients");
+        let _ = display.flush_clients();
+        if let Some(guard) = queue.prepare_read() {
+            // Nothing to read is no failure.
+            let _ = guard.read();
+        }
+        let _ = queue.dispatch_pending(heard);
+    }
+}
+
+impl World<Server> {
+    /// A display with the tests' compositor, and a client with every global
+    /// bound at the version the crate serves.
+    pub(crate) fn new() -> Self {
+        Self::served()
+    }
+
+    /// A window configured and its configure acknowledged: ready for its
+    /// first buffer.
+    pub(crate) fn configured_window(&mut self) -> Window {
+        let window = self.window();
+        let toplevel = self.server.toplevels.last().expect("a window").clone();
+        let serial = toplevel.send_configure().expect("a configure sent");
+        self.pump();
+        self.acknowledge(&window.xdg_surface, serial.into());
+        window
+    }
+
+    /// A popup on a window of its own, configured and its configure
+    /// acknowledged: ready for its first buffer.
+    pub(crate) fn configured_popup(&mut self) -> ClientPopup {
+        let window = self.window();
+        let popup = self.popup(Some(&window.xdg_surface));
+        let held = self.server.popups.last().expect("a popup").clone();
+        let serial = held.send_configure().expect("a configure sent");
+        self.pump();
+        self.acknowledge(&popup.xdg_surface, serial.into());
+        popup
+    }
+}
+
+impl<S: Served> World<S> {
+    /// A display with the compositor `S`, and a client with every global
+    /// bound at the version the crate serves.
+    pub(crate) fn served() -> Self {
+        let mut display = Display::<S>::new().expect("a display");
+        let mut server = S::made(&display.handle());
+        let (theirs, ours) = UnixStream::pair().expect("a socket pair");
+        let kept = Arc::new(Kept::default());
+        let client = display
+            .handle()
+            .insert_client(theirs, kept.clone())
+            .expect("the client taken by the display");
+        let connection = Connection::from_socket(ours).expect("the client connected");
+        let mut queue = connection.new_event_queue();
+        let handle = queue.handle();
+        let registry = connection.display().get_registry(&handle, ());
+        let mut heard = Heard::default();
+        pumped(
+            &mut display,
+            &mut server,
+            &connection,
+            &mut queue,
+            &mut heard,
+        );
+        let compositor = bound(&heard, &registry, &handle, 6);
+        let subcompositor = bound(&heard, &registry, &handle, 1);
+        let shm = bound(&heard, &registry, &handle, 2);
+        let wm_base = bound(&heard, &registry, &handle, 6);
+        let seat = bound(&heard, &registry, &handle, 1);
+        let mut world = Self {
+            display,
+            server,
+            client,
+            kept,
+            connection,
+            queue,
+            heard,
+            registry,
+            compositor,
+            subcompositor,
+            shm,
+            wm_base,
+            seat,
+        };
+        world.pump();
+        // What binding said -- the formats -- is no test's: a test that
+        // asks for it binds the global again.
+        world.heard.events.clear();
+        world
+    }
+
+    /// A second client of the display.
+    pub(crate) fn neighbour(&mut self) -> Neighbour {
+        let (theirs, ours) = UnixStream::pair().expect("a socket pair");
+        let kept = Arc::new(Kept::default());
+        self.display
+            .handle()
+            .insert_client(theirs, kept.clone())
+            .expect("the neighbour taken by the display");
+        let connection = Connection::from_socket(ours).expect("the neighbour connected");
+        let queue = connection.new_event_queue();
+        Neighbour {
+            kept,
+            connection,
+            queue,
+            heard: Heard::default(),
+        }
+    }
+
+    /// Asserts that `neighbour` is still served: its `wl_display.sync`
+    /// answered, no protocol error, and no reason to end it.
+    pub(crate) fn assert_neighbour_served(&mut self, neighbour: &mut Neighbour) {
+        let callback = neighbour
+            .connection
+            .display()
+            .sync(&neighbour.queue.handle(), ());
+        pumped(
+            &mut self.display,
+            &mut self.server,
+            &neighbour.connection,
+            &mut neighbour.queue,
+            &mut neighbour.heard,
+        );
+        assert!(
+            neighbour
+                .heard
+                .events
+                .iter()
+                .any(|event| matches!(event, Event::Done(id, _) if *id == callback.id())),
+            "the neighbour heard: {:?}",
+            neighbour.heard.events
+        );
+        assert!(neighbour.connection.protocol_error().is_none());
+        assert!(
+            neighbour
+                .kept
+                .reason
+                .lock()
+                .expect("the reason's lock")
+                .is_none()
+        );
+    }
+
+    /// Both sides pumped until each has handled what the other said.
+    pub(crate) fn pump(&mut self) {
+        pumped(
+            &mut self.display,
+            &mut self.server,
+            &self.connection,
+            &mut self.queue,
+            &mut self.heard,
+        );
+    }
+
+    /// The display's handle.
+    pub(crate) fn handle(&self) -> DisplayHandle {
+        self.display.handle()
+    }
+
+    /// The client's queue's handle, which new objects are made on.
+    pub(crate) fn queue(&self) -> QueueHandle<Heard> {
+        self.queue.handle()
+    }
+
+    /// The global `I` bound again, at `version`.
+    pub(crate) fn bind<I>(&mut self, version: u32) -> I
+    where
+        I: Proxy + 'static,
+        Heard: Dispatch<I, ()>,
+    {
+        let bound = bound(&self.heard, &self.registry, &self.queue(), version);
+        self.pump();
+        bound
+    }
+
+    /// The object the server holds for the client's `proxy`.
+    pub(crate) fn on_server<I: Resource + 'static>(&self, proxy: &impl Proxy) -> I {
+        self.client
+            .object_from_protocol_id::<I>(&self.handle(), proxy.id().protocol_id())
+            .expect("the server holds the client's object")
+    }
+
+    /// The events the client heard since it was last asked, taken.
+    pub(crate) fn heard(&mut self) -> Vec<Event> {
+        self.pump();
+        std::mem::take(&mut self.heard.events)
+    }
+
+    /// The protocol error the client was ended with: the pump run first.
+    pub(crate) fn refused(&mut self) -> ProtocolError {
+        self.pump();
+        self.connection
+            .protocol_error()
+            .expect("the client was told of a protocol error")
+    }
+
+    /// Asserts that the client was ended with `code` of `interface`, and
+    /// returns the message it was told.
+    pub(crate) fn assert_refused(&mut self, interface: &str, code: u32) -> String {
+        let error = self.refused();
+        assert_eq!(
+            (error.object_interface.as_str(), error.code),
+            (interface, code),
+            "the client was told: {}",
+            error.message
+        );
+        error.message
+    }
+
+    /// Asserts that the client is still served: no protocol error.
+    pub(crate) fn assert_served(&mut self) {
+        self.pump();
+        assert_eq!(
+            self.connection.protocol_error().map(|error| (
+                error.object_interface,
+                error.code,
+                error.message
+            )),
+            None
+        );
+    }
+
+    /// `opcode` sent on `proxy` with `args`, as no typed request would send
+    /// it: a value outside the protocol's enumeration.
+    pub(crate) fn send_raw(
+        &self,
+        proxy: &impl Proxy,
+        opcode: u16,
+        args: Vec<Argument<ObjectId, RawFd>>,
+    ) {
+        self.connection
+            .backend()
+            .send_request(
+                Message {
+                    sender_id: proxy.id(),
+                    opcode,
+                    args: args.into_iter().collect(),
+                },
+                None,
+                None,
+            )
+            .expect("the request sent");
+    }
+
+    /// A new surface.
+    pub(crate) fn surface(&mut self) -> WlSurface {
+        let surface = self.compositor.create_surface(&self.queue(), ());
+        self.pump();
+        surface
+    }
+
+    /// A new region.
+    pub(crate) fn region(&mut self) -> WlRegion {
+        let region = self.compositor.create_region(&self.queue(), ());
+        self.pump();
+        region
+    }
+
+    /// `surface` made a subsurface of `parent`.
+    pub(crate) fn subsurface(&mut self, surface: &WlSurface, parent: &WlSurface) -> WlSubsurface {
+        let subsurface = self
+            .subcompositor
+            .get_subsurface(surface, parent, &self.queue(), ());
+        self.pump();
+        subsurface
+    }
+
+    /// A pool of `size` bytes over a memfd of that size, and the file.
+    pub(crate) fn pool(&mut self, size: i32) -> (WlShmPool, File) {
+        let file = memory(u64::try_from(size).expect("a size"));
+        let pool = self.shm.create_pool(file.as_fd(), size, &self.queue(), ());
+        self.pump();
+        (pool, file)
+    }
+
+    /// A buffer of `width` by `height` pixels in a pool of its own.
+    pub(crate) fn buffer(&mut self, width: i32, height: i32) -> WlBuffer {
+        let (pool, _file) = self.pool(width * height * 4);
+        let buffer = pool.create_buffer(
+            0,
+            width,
+            height,
+            width * 4,
+            wl_shm::Format::Xrgb8888,
+            &self.queue(),
+            (),
+        );
+        pool.destroy();
+        self.pump();
+        buffer
+    }
+
+    /// `surface` made an `xdg_surface` of `wm_base`.
+    pub(crate) fn xdg_surface(&mut self, wm_base: &XdgWmBase, surface: &WlSurface) -> XdgSurface {
+        let xdg_surface = wm_base.get_xdg_surface(surface, &self.queue(), ());
+        self.pump();
+        xdg_surface
+    }
+
+    /// A window of `wm_base`, made and committed once without a buffer, as a
+    /// client begins one.
+    pub(crate) fn window_of(&mut self, wm_base: &XdgWmBase) -> Window {
+        let surface = self.surface();
+        let xdg_surface = self.xdg_surface(wm_base, &surface);
+        let toplevel = xdg_surface.get_toplevel(&self.queue(), ());
+        surface.commit();
+        self.pump();
+        Window {
+            surface,
+            xdg_surface,
+            toplevel,
+        }
+    }
+
+    /// A window of the world's own `xdg_wm_base`.
+    pub(crate) fn window(&mut self) -> Window {
+        let wm_base = self.wm_base.clone();
+        self.window_of(&wm_base)
+    }
+
+    /// A positioner with what a popup needs: a size of 20 by 10, anchored to
+    /// a rectangle of 10 by 10 at the origin.
+    pub(crate) fn positioner(&mut self) -> XdgPositioner {
+        let positioner = self.wm_base.create_positioner(&self.queue(), ());
+        positioner.set_size(20, 10);
+        positioner.set_anchor_rect(0, 0, 10, 10);
+        self.pump();
+        positioner
+    }
+
+    /// A popup of `wm_base` placed against `parent`, made and committed once
+    /// without a buffer.
+    pub(crate) fn popup_of(
+        &mut self,
+        wm_base: &XdgWmBase,
+        parent: Option<&XdgSurface>,
+    ) -> ClientPopup {
+        let positioner = self.positioner();
+        let surface = self.surface();
+        let xdg_surface = self.xdg_surface(wm_base, &surface);
+        let xdg_popup = xdg_surface.get_popup(parent, &positioner, &self.queue(), ());
+        surface.commit();
+        self.pump();
+        ClientPopup {
+            surface,
+            xdg_surface,
+            xdg_popup,
+        }
+    }
+
+    /// A popup of the world's own `xdg_wm_base`.
+    pub(crate) fn popup(&mut self, parent: Option<&XdgSurface>) -> ClientPopup {
+        let wm_base = self.wm_base.clone();
+        self.popup_of(&wm_base, parent)
+    }
+
+    /// The configure of `serial` acknowledged on `xdg_surface`.
+    pub(crate) fn acknowledge(&mut self, xdg_surface: &XdgSurface, serial: u32) {
+        xdg_surface.ack_configure(serial);
+        self.pump();
+    }
+
+    /// `surface` shown: a buffer attached and committed.
+    pub(crate) fn show(&mut self, surface: &WlSurface) {
+        let buffer = self.buffer(4, 4);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+        self.pump();
+    }
+}
+
+/// The global `I` the registry offered, bound at `version`.
+fn bound<I>(heard: &Heard, registry: &WlRegistry, queue: &QueueHandle<Heard>, version: u32) -> I
+where
+    I: Proxy + 'static,
+    Heard: Dispatch<I, ()>,
+{
+    let name = heard
+        .globals
+        .iter()
+        .find(|global| global.interface == I::interface().name)
+        .expect("the global offered")
+        .name;
+    registry.bind::<I, (), Heard>(name, version, queue, ())
+}

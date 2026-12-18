@@ -1,0 +1,458 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The listening socket: bound by name or at the first free one, a client
+//! handed over as it connects, and a refused `accept(2)` -- a process out of
+//! descriptors, `EMFILE` -- waited out and said, the event loop never ended.
+//!
+//! Each test runs in a process of its own, this test binary started again
+//! on that one test: the runtime directory is the process's environment and
+//! the descriptor limit the process's own, neither of which one test may
+//! change under another running beside it.
+
+use std::cell::RefCell;
+use std::fs::File;
+use std::io;
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use atomos_journal::Priority;
+use atomos_journal::accepting::FIRST_PAUSE;
+use atomos_testkit::timeout::Timeout;
+use atomos_wayland::socket::{Accepted, ListeningSocketSource};
+use calloop::timer::{TimeoutAction, Timer};
+use calloop::{EventLoop, EventSource, Poll, PostAction, Readiness, Token, TokenFactory};
+use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+use wayland_server::BindError;
+
+/// Set in the process a test starts for itself.
+const ITS_OWN: &str = "ATOMOS_WAYLAND_SOCKET_TEST";
+
+/// `EMFILE`, as Linux numbers it.
+const EMFILE: i32 = 24;
+
+/// Whether this is the process `test` runs in. Where it is not, the test
+/// binary is started again on `test` alone, in a directory of its own that
+/// is its runtime directory -- or with none, where `runtime` is false -- and
+/// must pass there.
+fn in_its_own_process(test: &str, runtime: bool) -> bool {
+    if std::env::var_os(ITS_OWN).is_some() {
+        return true;
+    }
+    let directory =
+        tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a runtime directory");
+    let mut command = Command::new(std::env::current_exe().expect("this test binary"));
+    command
+        .args(["--exact", test, "--nocapture", "--test-threads=1"])
+        .env(ITS_OWN, "1")
+        .current_dir(directory.path())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if runtime {
+        // The directory reached through the process's own working
+        // directory, never by its path: a socket's address holds 107 bytes,
+        // and a target directory deep in a checkout is longer (§5d rule 40).
+        command.env("XDG_RUNTIME_DIR", "/proc/self/cwd");
+    } else {
+        command.env_remove("XDG_RUNTIME_DIR");
+    }
+    let mut child = command
+        .spawn()
+        .expect("the test started in a process of its own");
+    let deadline = Instant::now() + Timeout::Start.duration();
+    while child
+        .try_wait()
+        .expect("the test's process asked")
+        .is_none()
+    {
+        if Instant::now() > deadline {
+            let _ = child.kill();
+            panic!("{test} did not end in its own process");
+        }
+        std::thread::sleep(FIRST_PAUSE);
+    }
+    let output = child.wait_with_output().expect("the test's output");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "{said}");
+    false
+}
+
+/// What the loop was handed, in order.
+type Seen = Vec<Accepted>;
+
+/// `event_loop` dispatched until `enough` holds of what it handed over; its
+/// every dispatch must go on.
+fn dispatched(
+    event_loop: &mut EventLoop<'static, Seen>,
+    seen: &mut Seen,
+    enough: impl Fn(&Seen) -> bool,
+) {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    while !enough(seen) {
+        assert!(
+            Instant::now() < deadline,
+            "the loop handed over only {seen:?}"
+        );
+        event_loop
+            .dispatch(Some(Timeout::Answer.duration()), seen)
+            .expect("the loop goes on");
+    }
+}
+
+fn refusals(seen: &Seen) -> usize {
+    seen.iter()
+        .filter(|accepted| matches!(accepted, Accepted::Refused { .. }))
+        .count()
+}
+
+fn clients(seen: &Seen) -> usize {
+    seen.iter()
+        .filter(|accepted| matches!(accepted, Accepted::Client(_)))
+        .count()
+}
+
+/// An event loop with `socket` in it, handing over to a list.
+fn looping(
+    socket: ListeningSocketSource,
+) -> (EventLoop<'static, Seen>, calloop::RegistrationToken) {
+    let event_loop = EventLoop::<Seen>::try_new().expect("an event loop");
+    let token = event_loop
+        .handle()
+        .insert_source(socket, |accepted, (), seen: &mut Seen| seen.push(accepted))
+        .expect("the socket in the loop");
+    (event_loop, token)
+}
+
+/// Every descriptor this process may open, taken: the limit lowered to a
+/// few above the highest open, then each below it opened.
+struct Exhausted {
+    taken: Vec<File>,
+}
+
+impl Exhausted {
+    fn new() -> Self {
+        let highest = std::fs::read_dir("/proc/self/fd")
+            .expect("the process's descriptors")
+            .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u64>().ok())
+            .max()
+            .expect("a descriptor open");
+        let limit = getrlimit(Resource::Nofile);
+        setrlimit(
+            Resource::Nofile,
+            Rlimit {
+                current: Some(highest + 16),
+                maximum: limit.maximum,
+            },
+        )
+        .expect("the descriptor limit lowered");
+        let mut taken = Vec::new();
+        loop {
+            match File::open("/dev/null") {
+                Ok(file) => taken.push(file),
+                Err(error) => {
+                    assert_eq!(
+                        error.raw_os_error(),
+                        Some(EMFILE),
+                        "{}",
+                        atomos_journal::said(&error)
+                    );
+                    break;
+                }
+            }
+        }
+        Self { taken }
+    }
+
+    /// A client connected to `name` with the one descriptor given back for
+    /// it: the process is out of descriptors again.
+    fn connect(&mut self, name: &str) -> UnixStream {
+        drop(self.taken.pop());
+        UnixStream::connect(name).expect("a client connected")
+    }
+}
+
+#[test]
+fn a_socket_is_bound_by_its_name_and_says_it() {
+    if !in_its_own_process("a_socket_is_bound_by_its_name_and_says_it", true) {
+        return;
+    }
+    let socket = ListeningSocketSource::bind("atomos-0").expect("bound");
+    assert_eq!(socket.name(), "atomos-0");
+    assert!(Path::new("atomos-0").exists());
+    // The name is locked against a second compositor.
+    assert!(matches!(
+        ListeningSocketSource::bind("atomos-0"),
+        Err(BindError::AlreadyInUse)
+    ));
+}
+
+#[test]
+fn the_first_free_name_is_bound() {
+    if !in_its_own_process("the_first_free_name_is_bound", true) {
+        return;
+    }
+    let first = ListeningSocketSource::bind_free().expect("bound");
+    let second = ListeningSocketSource::bind_free().expect("bound");
+    assert_eq!((first.name(), second.name()), ("wayland-1", "wayland-2"));
+}
+
+#[test]
+fn no_socket_is_bound_without_a_runtime_directory() {
+    if !in_its_own_process("no_socket_is_bound_without_a_runtime_directory", false) {
+        return;
+    }
+    assert!(matches!(
+        ListeningSocketSource::bind("atomos-0"),
+        Err(BindError::RuntimeDirNotSet)
+    ));
+    assert!(matches!(
+        ListeningSocketSource::bind_free(),
+        Err(BindError::RuntimeDirNotSet)
+    ));
+}
+
+#[test]
+fn a_client_is_handed_over_as_it_connects() {
+    if !in_its_own_process("a_client_is_handed_over_as_it_connects", true) {
+        return;
+    }
+    let (mut event_loop, token) = looping(ListeningSocketSource::bind("atomos-0").expect("bound"));
+    let mut seen = Seen::new();
+    let _first = UnixStream::connect("atomos-0").expect("a client connected");
+    let _second = UnixStream::connect("atomos-0").expect("a client connected");
+    dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 2);
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    // Taken out of the loop, the socket hands nothing more over; still bound,
+    // it takes the connection, to be accepted when it is put back.
+    event_loop.handle().disable(&token).expect("taken out");
+    let _third = UnixStream::connect("atomos-0").expect("a client connected");
+    event_loop
+        .dispatch(Some(Duration::ZERO), &mut seen)
+        .expect("the loop goes on");
+    assert_eq!(seen.len(), 2, "{seen:?}");
+}
+
+#[test]
+fn a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on() {
+    if !in_its_own_process(
+        "a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on",
+        true,
+    ) {
+        return;
+    }
+    let (mut event_loop, _token) = looping(ListeningSocketSource::bind("atomos-0").expect("bound"));
+    let mut seen = Seen::new();
+    let mut exhausted = Exhausted::new();
+    let _waiting = exhausted.connect("atomos-0");
+    dispatched(&mut event_loop, &mut seen, |seen| refusals(seen) >= 3);
+    // Each failure waits twice as long as the one before, and the first,
+    // second and fourth are said.
+    for (number, refused) in seen.iter().enumerate().take(3) {
+        let Accepted::Refused { pause, said } = refused else {
+            panic!("a refusal expected: {refused:?}");
+        };
+        assert_eq!(*pause, FIRST_PAUSE * (1 << number), "{refused:?}");
+        if number == 2 {
+            assert_eq!(said, &None);
+        } else {
+            {
+                let (priority, line) = said.as_ref().expect("the failure said");
+                assert_eq!(*priority, Priority::Error);
+                let times = number + 1;
+                assert!(
+                    line.starts_with(&format!(
+                        "atomos-0: a connection could not be accepted, {times} time(s) in a row: "
+                    )),
+                    "{line}"
+                );
+                assert!(
+                    line.ends_with(&format!("asked again in {} ms", pause.as_millis())),
+                    "{line}"
+                );
+            }
+        }
+    }
+    // Descriptors free again, the waiting client is taken, and the run's end
+    // said before it.
+    drop(exhausted);
+    dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 1);
+    let failed = refusals(&seen);
+    let ended = &seen[seen.len() - 2];
+    assert!(
+        matches!(ended, Accepted::Resumed((Priority::Info, line))
+            if *line == format!("atomos-0: accepting again, after {failed} failure(s) in a row")),
+        "{ended:?}"
+    );
+    // And the next client is taken as any is.
+    let _next = UnixStream::connect("atomos-0").expect("a client connected");
+    dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 2);
+    assert!(matches!(seen.last(), Some(Accepted::Client(_))));
+    assert!(matches!(seen[seen.len() - 2], Accepted::Client(_)));
+}
+
+#[test]
+fn a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back() {
+    if !in_its_own_process(
+        "a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back",
+        true,
+    ) {
+        return;
+    }
+    let (mut event_loop, token) = looping(ListeningSocketSource::bind("atomos-0").expect("bound"));
+    let mut seen = Seen::new();
+    let mut exhausted = Exhausted::new();
+    let _waiting = exhausted.connect("atomos-0");
+    dispatched(&mut event_loop, &mut seen, |seen| refusals(seen) == 1);
+    event_loop.handle().disable(&token).expect("taken out");
+    drop(exhausted);
+    event_loop.handle().enable(&token).expect("put back");
+    dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 1);
+    assert!(
+        matches!(&seen[1], Accepted::Resumed((Priority::Info, line))
+            if line == "atomos-0: accepting again, after 1 failure(s) in a row"),
+        "{seen:?}"
+    );
+}
+
+/// A source the socket is one part of, as a compositor may join it with
+/// another: each event goes to both, and each tells its own from the
+/// other's by the token. The other is a timer that fires every quarter of
+/// the socket's shortest pause, so that it fires while the socket waits;
+/// it is registered first, as calloop counts the tokens of a source from
+/// nought at each registration, so that its token stays its own however
+/// many the socket takes.
+struct Beside {
+    socket: ListeningSocketSource,
+    other: Timer,
+    /// What the socket answered each event of the other's.
+    answered: Rc<RefCell<Vec<PostAction>>>,
+}
+
+impl EventSource for Beside {
+    type Event = Accepted;
+    type Metadata = ();
+    type Ret = ();
+    type Error = io::Error;
+
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        mut callback: F,
+    ) -> io::Result<PostAction>
+    where
+        F: FnMut(Accepted, &mut ()),
+    {
+        let mut fired = false;
+        self.other.process_events(readiness, token, |_, ()| {
+            fired = true;
+            TimeoutAction::ToDuration(FIRST_PAUSE / 4)
+        })?;
+        let answered = self
+            .socket
+            .process_events(readiness, token, &mut callback)?;
+        if fired {
+            self.answered.borrow_mut().push(answered);
+            return Ok(PostAction::Continue);
+        }
+        Ok(answered)
+    }
+
+    fn register(
+        &mut self,
+        poll: &mut Poll,
+        token_factory: &mut TokenFactory,
+    ) -> calloop::Result<()> {
+        self.other.register(poll, token_factory)?;
+        self.socket.register(poll, token_factory)
+    }
+
+    fn reregister(
+        &mut self,
+        poll: &mut Poll,
+        token_factory: &mut TokenFactory,
+    ) -> calloop::Result<()> {
+        self.other.reregister(poll, token_factory)?;
+        self.socket.reregister(poll, token_factory)
+    }
+
+    fn unregister(&mut self, poll: &mut Poll) -> calloop::Result<()> {
+        self.socket.unregister(poll)?;
+        self.other.unregister(poll)
+    }
+}
+
+/// An event loop with the socket beside a timer, and what the socket
+/// answered the timer's events.
+fn beside() -> (EventLoop<'static, Seen>, Rc<RefCell<Vec<PostAction>>>) {
+    let answered = Rc::new(RefCell::new(Vec::new()));
+    let event_loop = EventLoop::<Seen>::try_new().expect("an event loop");
+    event_loop
+        .handle()
+        .insert_source(
+            Beside {
+                socket: ListeningSocketSource::bind("atomos-0").expect("bound"),
+                other: Timer::immediate(),
+                answered: answered.clone(),
+            },
+            |accepted, (), seen: &mut Seen| seen.push(accepted),
+        )
+        .expect("the sources in the loop");
+    (event_loop, answered)
+}
+
+#[test]
+fn an_event_of_another_source_is_passed_over() {
+    if !in_its_own_process("an_event_of_another_source_is_passed_over", true) {
+        return;
+    }
+    let (mut event_loop, answered) = beside();
+    let mut seen = Seen::new();
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    while answered.borrow().len() < 3 {
+        assert!(Instant::now() < deadline, "the other source never fired");
+        event_loop
+            .dispatch(Some(Timeout::Answer.duration()), &mut seen)
+            .expect("the loop goes on");
+    }
+    assert!(
+        answered
+            .borrow()
+            .iter()
+            .all(|action| *action == PostAction::Continue)
+    );
+    assert!(seen.is_empty(), "{seen:?}");
+}
+
+#[test]
+fn an_event_of_another_source_while_the_socket_waits_is_passed_over() {
+    if !in_its_own_process(
+        "an_event_of_another_source_while_the_socket_waits_is_passed_over",
+        true,
+    ) {
+        return;
+    }
+    let (mut event_loop, answered) = beside();
+    let mut seen = Seen::new();
+    let mut exhausted = Exhausted::new();
+    let _waiting = exhausted.connect("atomos-0");
+    dispatched(&mut event_loop, &mut seen, |seen| refusals(seen) >= 3);
+    drop(exhausted);
+    dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 1);
+    // The timer fired through the pauses, and the socket, waiting, took
+    // none of its events for its own.
+    assert!(answered.borrow().len() > 3, "{:?}", answered.borrow());
+    assert!(
+        answered
+            .borrow()
+            .iter()
+            .all(|action| *action == PostAction::Continue)
+    );
+}
