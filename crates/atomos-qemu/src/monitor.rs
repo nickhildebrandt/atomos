@@ -6,6 +6,11 @@
 //!
 //! Not a QMP library: the few commands this needs, each written out, and an
 //! answer read as a line that says `return` or `error`. Nothing here asserts.
+//!
+//! Each function is given the socket's address, as this process reaches it:
+//! by its machine's directory's descriptor
+//! ([`crate::directory::Directory::address`]), as its path may be longer than
+//! a socket's address holds.
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::UnixStream;

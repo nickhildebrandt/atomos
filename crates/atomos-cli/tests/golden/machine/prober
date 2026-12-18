@@ -24,11 +24,11 @@ file,id=serial,path=<run>/prober.serial.log
 -serial
 chardev:serial
 -chardev
-socket,id=monitor,path=<run>/prober.qmp.sock,server=on,wait=off
+socket,id=monitor,path=prober.qmp.sock,server=on,wait=off
 -mon
 chardev=monitor,mode=control
 -chardev
-socket,id=tpm,path=<run>/prober.tpm.sock
+socket,id=tpm,path=prober.tpm.sock
 -tpmdev
 emulator,id=tpm0,chardev=tpm
 -device
@@ -38,11 +38,11 @@ if=none,id=disk0,format=qcow2,snapshot=on,file.driver=file,file.filename=<run>/p
 -device
 virtio-blk-pci,drive=disk0,addr=0x02,bootindex=0
 -netdev
-stream,server=on,addr.type=unix,addr.path=<run>/wire0.sock,id=card0
+stream,server=on,addr.type=unix,addr.path=wire0.sock,id=card0
 -device
 virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:a1:00:00,speed=1000,duplex=full,addr=0x03
 -netdev
-dgram,local.type=unix,local.path=<run>/lan-1.card.sock,remote.type=unix,remote.path=<run>/lan-1.switch.sock,id=card1
+dgram,local.type=unix,local.path=lan-1.card.sock,remote.type=unix,remote.path=lan-1.switch.sock,id=card1
 -device
 virtio-net-pci,netdev=card1,romfile=,mac=52:54:00:a1:00:01,speed=1000,duplex=full,addr=0x04
 -fw_cfg
@@ -60,6 +60,6 @@ name=opt/org.atomos/clock,file=<run>/clock
 -device
 virtio-serial-pci,addr=0x1e
 -chardev
-socket,id=port0,path=<run>/prober.asked.sock,server=on,wait=off
+socket,id=port0,path=prober.asked.sock,server=on,wait=off
 -device
 virtserialport,chardev=port0,name=org.atomos.testd

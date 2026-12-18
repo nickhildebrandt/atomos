@@ -16,6 +16,7 @@ use secrecy::{ExposeSecret as _, SecretBox};
 use super::building::{fitted_for_a_test, over};
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
+use super::qemu::Running;
 use super::report::Answer;
 use super::telling::{
     Counting, Telling, answer_told, answered_by_the_machines, asked_once, last_said, operators_step,
@@ -358,7 +359,7 @@ impl Boot<'_> {
         keys.provided = (!besides.provided.is_empty()).then_some(besides.provided.as_str());
         keys.besides = Some(&besides);
         keys.unasked = breaking;
-        let neighbours = self.neighbours_started(&beside(at)?, &besides)?;
+        let neighbours = self.neighbours_started(at, &beside(at)?, &besides)?;
         // On a run that breaks what the image claims, each machine has a line
         // to its daemon, which takes turns on it: the image breaking a claim,
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
@@ -449,8 +450,9 @@ fn beside(at: &Path) -> Result<PathBuf> {
 impl Boot<'_> {
     /// Each of the project's other machines, started on its cards: as it was
     /// built, its vault opened by its own passphrase, where it opens one --
-    /// its files in `at`, a directory of their own ([`beside`]).
-    fn neighbours_started(&self, at: &Path, besides: &Besides) -> Result<Vec<qemu::Running>> {
+    /// in `run`, the run's directory its wires and switches are in, its files
+    /// in `at`, a directory of their own below it ([`beside`]).
+    fn neighbours_started(&self, run: &Path, at: &Path, besides: &Besides) -> Result<Vec<Running>> {
         let mut running = Vec::with_capacity(self.neighbours.len());
         for (neighbour, cards) in self.neighbours.iter().zip(&besides.cards) {
             let carried = &neighbour.carried;
@@ -513,7 +515,7 @@ impl Boot<'_> {
             };
             running.push(
                 machine
-                    .start(at)
+                    .start(run, at)
                     .with_context(|| format!("starting {} beside it", neighbour.name))?,
             );
         }
@@ -746,8 +748,8 @@ fn failed(said: &str, prefix: &str) -> bool {
 }
 
 /// The prober started, once it says it stands on its wires.
-fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu::Running> {
-    let mut running = prober.start(run)?;
+fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running> {
+    let mut running = prober.start(run, run)?;
     last_said(
         &mut running,
         "the prober",
@@ -763,7 +765,7 @@ fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu::Runni
 /// asked again between two counts of the image's table
 /// ([`super::flooding::counted`]): the prober's lines from then on.
 fn floods_counted(
-    (image, prober): (&mut qemu::Running, &mut qemu::Running),
+    (image, prober): (&mut Running, &mut Running),
     floods: &[String],
     prober_said: &str,
 ) -> Result<String> {
@@ -811,7 +813,7 @@ pub(super) fn asked_by_both(
         (Some(step), Some(prober)) => Some(route.run(step, || standing_prober(prober, run))?),
         _ => None,
     };
-    let mut running = route.run(starting, || image.start(run))?;
+    let mut running = route.run(starting, || image.start(run, run))?;
     let image_said = route.run(answering, || {
         let mut telling =
             Telling::new(output, |line: &str| answer_told(line, "TESTD ")).counted(&counting);
@@ -1095,13 +1097,15 @@ mod tests {
         image.stood_in = carried
             .stood_in(run, "image", "the image")
             .expect("its stand-in");
-        let described = |machine: &super::qemu::Machine<'_>| {
-            let tpm = atomos_qemu::tpm::Tpm::named(run, &format!("{}.tpm", machine.name))
-                .expect("a name");
-            machine.described(run, &run.join(format!("{}.vars.fd", machine.name)), &tpm)
+        // Started in the run's directory, its files in `at`: the run's own,
+        // or the directory beside it of the project's other machines.
+        let described = |machine: &super::qemu::Machine<'_>, at: &Path| {
+            let tpm =
+                atomos_qemu::tpm::Tpm::named(at, &format!("{}.tpm", machine.name)).expect("a name");
+            machine.described(run, at, &at.join(format!("{}.vars.fd", machine.name)), &tpm)
         };
-        golden("image-under-test", run, &described(&image));
-        golden("prober", run, &described(&prober.expect("a prober")));
+        golden("image-under-test", run, &described(&image, run));
+        golden("prober", run, &described(&prober.expect("a prober"), run));
         // A machine of the project's beside it is told as the image is,
         // from what it is: on the virtual clock, its passphrase typed at its
         // console, nothing of its frames kept, and no line to its daemon.
@@ -1118,7 +1122,11 @@ mod tests {
             }],
             ..image
         };
-        golden("neighbour", run, &described(&neighbour));
+        golden(
+            "neighbour",
+            run,
+            &described(&neighbour, &run.join("beside")),
+        );
     }
 
     #[test]

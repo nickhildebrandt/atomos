@@ -12,6 +12,11 @@
 //! port alone, floods broadcast, multicast and frames for an address it does
 //! not know to every other port, and never sends a frame back where it came
 //! from. A VLAN tag is part of the frame, passed as it is.
+//!
+//! Its sockets are bound and sent to through the run's directory's
+//! descriptor ([`atomos_qemu::directory`]), as a run's directory under a
+//! deep cache and a long network name together are longer than a socket's
+//! address holds.
 
 use std::collections::HashMap;
 use std::os::unix::net::UnixDatagram;
@@ -22,6 +27,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::Network;
 
 /// How long a port waits for a frame before it looks whether it is to stop.
@@ -51,10 +57,12 @@ impl std::fmt::Debug for Switch {
     }
 }
 
-/// What every port reads and writes: its own socket, and where each card is.
+/// What every port reads and writes: its own socket, and where each card is
+/// -- its address, through the directory held with it.
 struct Ports {
     sockets: Vec<UnixDatagram>,
     cards: Vec<PathBuf>,
+    _directory: Directory,
     /// Which port each source address was last seen on.
     learned: Mutex<HashMap<Address, usize>>,
 }
@@ -97,8 +105,11 @@ impl Switch {
     ///
     /// # Errors
     ///
-    /// Where a socket cannot be made.
+    /// Where `at` cannot be opened, or a socket not be made or has no
+    /// address.
     pub(crate) fn start(at: &Path, name: &str, ports: usize) -> std::io::Result<Self> {
+        let directory = Directory::open(at)?;
+        let address = |socket: &Path| directory.address(socket).map_err(std::io::Error::from);
         let mut sockets = Vec::with_capacity(ports);
         let mut cards = Vec::with_capacity(ports);
         let mut ends = Vec::with_capacity(ports);
@@ -108,14 +119,15 @@ impl Switch {
             // Neither left over from an earlier run.
             let _ = std::fs::remove_file(&ours);
             let _ = std::fs::remove_file(&card);
-            let socket = UnixDatagram::bind(&ours)?;
-            ends.push((card.clone(), ours));
+            let socket = UnixDatagram::bind(address(&ours)?)?;
+            cards.push(address(&card)?);
+            ends.push((card, ours));
             sockets.push(socket);
-            cards.push(card);
         }
         let shared = Arc::new(Ports {
             sockets,
             cards,
+            _directory: directory,
             learned: Mutex::new(HashMap::new()),
         });
         let stop = Arc::new(AtomicBool::new(false));
@@ -176,29 +188,34 @@ impl Drop for Switch {
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::UnixDatagram;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use std::time::Duration;
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::Network;
     use atomos_testkit::timeout::Timeout;
 
     use super::Switch;
 
     /// A card on a port, as QEMU's end of it is: bound where the switch
-    /// sends to it, sending to the switch's end.
+    /// sends to it, sending to the switch's end -- each by its address
+    /// through the directory, as QEMU started there names them.
     struct Card {
         socket: UnixDatagram,
         switch: PathBuf,
     }
 
     impl Card {
-        fn on(at: &Path, name: &str, port: usize) -> Self {
-            let socket = UnixDatagram::bind(at.join(format!("{name}-{port}.card.sock")))
-                .expect("a card's end");
+        fn on(directory: &Directory, name: &str, port: usize) -> Self {
+            let at = |end: &str| {
+                directory
+                    .address(&directory.path().join(format!("{name}-{port}.{end}.sock")))
+                    .expect("an address")
+            };
             Self {
-                socket,
-                switch: at.join(format!("{name}-{port}.switch.sock")),
+                socket: UnixDatagram::bind(at("card")).expect("a card's end"),
+                switch: at("switch"),
             }
         }
 
@@ -246,16 +263,24 @@ mod tests {
             .prefix("atomos-switch-")
             .tempdir()
             .expect("a directory of the test's own");
-        let at = temporary.path();
-        let switch = Switch::start(at, "lan", 3).expect("a switch");
+        // A run's directory under a deep cache, and a network of the longest
+        // name a network has, a label's 63 bytes: every socket's path longer
+        // than a socket's address holds.
+        let at = atomos_testkit::qemu::deeper_than_an_address(temporary.path());
+        let at = at.as_path();
+        let name = "l".repeat(63);
+        let switch = Switch::start(at, &name, 3).expect("a switch");
         assert_eq!(
             switch.network(2),
             Network::Datagram {
-                local: at.join("lan-2.card.sock"),
-                remote: at.join("lan-2.switch.sock"),
+                local: at.join(format!("{name}-2.card.sock")),
+                remote: at.join(format!("{name}-2.switch.sock")),
             }
         );
-        let cards: Vec<Card> = (0..3).map(|port| Card::on(at, "lan", port)).collect();
+        let directory = Directory::open(at).expect("the run's directory");
+        let cards: Vec<Card> = (0..3)
+            .map(|port| Card::on(&directory, &name, port))
+            .collect();
 
         // A broadcast from A, an ARP request's: to B and to C, not back.
         let asked = frame(BROADCAST, A, b"\x08\x06who-has");
@@ -294,8 +319,28 @@ mod tests {
         assert!(cards[1].silent());
         drop(switch);
         assert!(
-            !at.join("lan-0.switch.sock").exists(),
+            !at.join(format!("{name}-0.switch.sock")).exists(),
             "its sockets go with it"
+        );
+    }
+
+    #[test]
+    fn a_switch_whose_directory_is_none_or_whose_sockets_have_no_address_is_not_started() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let missing =
+            Switch::start(&temporary.path().join("missing"), "lan", 1).expect_err("no directory");
+        assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
+        // A name so long that even the directory's descriptor leaves its
+        // socket no address.
+        let unaddressed =
+            Switch::start(temporary.path(), &"l".repeat(90), 1).expect_err("no address");
+        assert_eq!(unaddressed.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(
+            unaddressed
+                .to_string()
+                .contains("and a socket's address holds 107"),
+            "{}",
+            atomos_journal::said(&unaddressed)
         );
     }
 }

@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_pppoe::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
+use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::Network;
 use atomos_testkit::timeout::Timeout;
 use secrecy::SecretBox;
@@ -25,16 +26,18 @@ struct Card {
 }
 
 impl Card {
-    /// The card plugged into `network`, as a hypervisor's is: bound at its
-    /// end, sending to the concentrator's.
-    fn of(network: &Network) -> Self {
+    /// The card plugged into `network`, as a hypervisor started in
+    /// `place`'s directory has it: bound at its end, sending to the
+    /// concentrator's, each by its address there.
+    fn of(place: &Place, network: &Network) -> Self {
         let Network::Datagram { local, remote } = network else {
             panic!("a concentrator's card is on a datagram network: {network:?}");
         };
-        let socket = UnixDatagram::bind(local).expect("the card's end");
+        let address = |socket: &Path| place.open.address(socket).expect("an address");
+        let socket = UnixDatagram::bind(address(local)).expect("the card's end");
         Self {
             socket,
-            remote: remote.clone(),
+            remote: address(remote),
         }
     }
 
@@ -126,14 +129,13 @@ fn terms(beyond: bool) -> Terms {
 }
 
 /// A directory of the test's own, where the concentrator and the cards bind
-/// their sockets.
-///
-/// It lies under `CARGO_TARGET_TMPDIR`, whose path may be longer than a
-/// socket's address holds (108 bytes) where the checkout lies deep, so the
-/// sockets are bound through the directory's open descriptor,
-/// `/proc/self/fd/N`, short wherever it lies.
+/// their sockets: under `CARGO_TARGET_TMPDIR`, and deeper still, so that its
+/// path alone is longer than a socket's address holds wherever the checkout
+/// lies -- a run's directory under a deep cache. The concentrator binds and
+/// sends through its descriptor, and the cards, as QEMU started there would,
+/// by their names in it: here by its descriptor too.
 struct Place {
-    open: std::fs::File,
+    open: Directory,
     _directory: tempfile::TempDir,
 }
 
@@ -143,18 +145,16 @@ impl Place {
             .prefix(&format!("atomos-pppoe-{name}-"))
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory");
+        let deep = atomos_testkit::qemu::deeper_than_an_address(directory.path());
         Self {
-            open: std::fs::File::open(directory.path()).expect("the directory opened"),
+            open: Directory::open(&deep).expect("the directory opened"),
             _directory: directory,
         }
     }
 
-    /// The directory, by its descriptor.
+    /// The directory.
     fn path(&self) -> PathBuf {
-        PathBuf::from(format!(
-            "/proc/self/fd/{}",
-            std::os::fd::AsRawFd::as_raw_fd(&self.open)
-        ))
+        self.open.path().to_owned()
     }
 }
 
@@ -187,8 +187,8 @@ fn a_session_carries_ip_to_the_world_beyond_and_back() {
     let place = Place::new("beyond");
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(true)).expect("started");
-    let machine = Card::of(concentrator.card());
-    let world = Card::of(concentrator.beyond().expect("a world beyond"));
+    let machine = Card::of(&place, concentrator.card());
+    let world = Card::of(&place, concentrator.beyond().expect("a world beyond"));
     assert_eq!(concentrator.machine_at(), None, "no session yet");
     bring_up(&machine);
     assert_eq!(concentrator.machine_at(), Some(MACHINE));
@@ -269,7 +269,7 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
             remote: at.join("provider.sock"),
         }
     );
-    let machine = Card::of(concentrator.card());
+    let machine = Card::of(&place, concentrator.card());
     bring_up(&machine);
     machine.send(&session(
         &[
@@ -287,7 +287,7 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
     let place = Place::new("ugly");
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
-    let machine = Card::of(concentrator.card());
+    let machine = Card::of(&place, concentrator.card());
     bring_up(&machine);
 
     // Hung up: LCP told, then the session ended, on the machine's wire --
@@ -338,7 +338,7 @@ fn a_provider_that_hangs_up_asking_for_another_method_asks_the_next_session_for_
     let place = Place::new("asking");
     let at = place.path();
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
-    let machine = Card::of(concentrator.card());
+    let machine = Card::of(&place, concentrator.card());
     bring_up(&machine);
     concentrator.hang_up_asking(Proof::MsChapV1);
     let ended = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
@@ -372,4 +372,24 @@ fn socket_left(at: &Path) -> bool {
     ["provider.sock", "beyond.sock"]
         .iter()
         .any(|name| at.join(name).exists())
+}
+
+#[test]
+fn a_concentrator_whose_directory_is_not_there_is_not_started() {
+    let place = Place::new("missing");
+    let refused = Concentrator::start(&place.path().join("missing"), terms(true))
+        .expect_err("no directory to bind in");
+    assert_eq!(refused.kind(), std::io::ErrorKind::NotFound);
+}
+
+#[test]
+fn a_concentrator_whose_end_toward_the_world_cannot_be_bound_is_not_started() {
+    let place = Place::new("blocked");
+    // A directory where its end toward the world would be bound, which no
+    // earlier run's socket is and which is not taken away.
+    std::fs::create_dir_all(place.path().join("beyond.sock/inside")).expect("made");
+    let refused = Concentrator::start(&place.path(), terms(true)).expect_err("its end taken");
+    assert_eq!(refused.kind(), std::io::ErrorKind::AddrInUse);
+    // Without a world beyond, the machine's end alone: started.
+    assert!(Concentrator::start(&place.path(), terms(false)).is_ok());
 }

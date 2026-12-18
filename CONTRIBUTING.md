@@ -1276,6 +1276,25 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     whole text the layer directly above it holds, so a layer of another
     crate's that says its source twice says it once, and a short cause
     that a message further up happens to contain is still said.
+40. **A Unix socket in a directory whose path the code does not fix is
+    reached by its name in that directory, never by the directory's
+    path.** A socket's address holds 107 bytes (`sun_path`, its last byte
+    the zero that ends it), and a run's directory under a user's cache, a
+    test's workspace and the names a configuration chooses in them are
+    longer than that together: `atomos test` could not bind a TPM's socket
+    under a cache 109 bytes deep, nor a machine's with a name a label's 63
+    bytes long (2026-12-17). This process binds, connects to and sends to
+    it through the directory's open descriptor, `/proc/self/fd/N/<name>`,
+    by `atomos_qemu::directory::Directory::address` -- Linux has no
+    `bindat` -- holding the `Directory` as long as the address is used; a
+    program started on it is started in the directory and told the name:
+    QEMU in `Machine::directory`, whose `arguments` tell every socket by
+    its name there and refuse one outside it or longer than an address
+    holds; `swtpm`, started in its TPM's directory with names alone, is
+    handed its socket bound there as its standard input. Two machines on
+    one wire are started in a directory both are below. A socket at a path the code fixes --
+    `/run/atomos-keyring/give`, one systemd names -- is bound by that
+    path; a socket a test binds for itself is rule 31's.
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
@@ -1360,7 +1379,14 @@ it, and review holds them. The same reading holds §6's rule on secrets: a
 in `atomos-vault`, `atomos-keyring` or `atomos-dyndns` is an error of
 `std::io`'s or of atomos's own, each of which it reads in turn; a cause
 named by a plain imported name, and a `source()` written by hand, are
-beyond it.
+beyond it. Rule 40 is held by the description itself, which tells QEMU no
+socket by its path and refuses one outside its directory
+(`Error::Socket`), and by the tests of every place that reaches a
+machine's sockets -- the TPM's, the switch's, the provider's, the serial
+line typed at, the line to the daemon, QMP -- each under a directory whose
+path alone is longer than an address holds, with a name a label's 63
+bytes long; whether a path handed to `bind` is an address or a directory's
+path is beyond a reading of the source, and review holds a new place.
 
 ### The glossary
 
@@ -4088,13 +4114,14 @@ are granted and not built yet, and the fifth narrowed to dpkg when apt left:
    hypervisor, and writing one is not this project's work. What the exception
    asks in return: the image under test is never written to -- its disk is a
    snapshot QEMU throws away -- a wire is a Unix socket in a directory only
-   the user running the command can open, and both machines are stopped when
-   the command ends, however it ends. A machine's TPM is as fresh as its
-   disk at every start, manufactured anew, its state in the run's directory,
-   and taken away with the machine. `swtpm_setup` is started with `PATH` set
-   to `/usr/bin` alone and nothing else of the environment: the certificate
-   authority it has certify a TPM's keys, Debian's `swtpm_localca`, finds
-   `certtool` and `swtpm_cert` along it.
+   the user running the command can open, which QEMU is started in and
+   told each socket by its name (§5d rule 40), and both machines are
+   stopped when the command ends, however it ends. A machine's TPM is as
+   fresh as its disk at every start, manufactured anew, its state in the
+   run's directory, and taken away with the machine. `swtpm_setup` is
+   started with `PATH` set to `/usr/bin` alone and nothing else of the
+   environment: the certificate authority it has certify a TPM's keys,
+   Debian's `swtpm_localca`, finds `certtool` and `swtpm_cert` along it.
 
    It does not widen: two commands, one hypervisor with its firmware and
    its TPM emulator with what manufactures it, one file --
