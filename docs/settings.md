@@ -207,7 +207,8 @@ Refused, before anything is built: a declared network the settings leave out, a
 bound one the image does not declare, a tagged network with no VLAN id, a
 wireless one bound tagged or to a bond, and a PPPoE network on a wireless card.
 `nmcli --offline` reads every profile back, in the `mechanism` stage, with
-every key and value kept (§7).
+every key and value kept (§7): Debian's, pinned and laid over the machine's
+in a namespace of the test's own (decision 0077).
 
 **A PPPoE network** (Q-112, Q-121) is a session over a socket: the session's
 device has the network's name, its socket `<network>_port` and, tagged, the

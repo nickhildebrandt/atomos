@@ -279,13 +279,17 @@ fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
 /// exits; pointed at this file and at empty directories, it reads nothing of
 /// the build machine's own. A line it cannot read is reported, and a value it
 /// read differently shows in what it prints.
+///
+/// The program is Debian's, as an image installs it, laid over the machine's
+/// in namespaces of the test's own (decision 0077): nothing of
+/// NetworkManager is installed where the tests run. Its run directory is a
+/// tmpfs of the namespace's, so that a NetworkManager the machine runs, and
+/// the configuration it keeps there, is not read; and its network namespace
+/// is the test's, so that nothing it did could reach the machine's.
 #[test]
-#[ignore = "an oracle: needs NetworkManager, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned NetworkManager and unshare, and the mechanism stage runs it"]
 fn networkmanager_reads_the_settings_this_build_writes_for_it() {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-nm-")
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
+    let temporary = common::oracle::scratch("atomos-nm-");
     let directory = temporary.path();
     let empty = directory.join("empty");
     std::fs::create_dir_all(&empty).expect("a directory for the files");
@@ -295,25 +299,23 @@ fn networkmanager_reads_the_settings_this_build_writes_for_it() {
         backend_settings(&common::build_on(PROJECT, MACHINE, &Recording::default())),
     )
     .expect("written");
+    let complaints = directory.join("complained");
 
-    let asked = std::process::Command::new("/usr/sbin/NetworkManager")
-        .arg("--print-config")
-        .arg(format!("--config={}", file.display()))
-        .arg(format!("--config-dir={}", empty.display()))
-        .arg(format!("--system-config-dir={}", empty.display()))
-        .arg(format!(
-            "--intern-config={}",
-            empty.join("intern").display()
-        ))
-        .output()
-        .expect("NetworkManager is installed; the mechanism stage checks for it");
-    let (said, complained) = (
-        String::from_utf8_lossy(&asked.stdout),
-        String::from_utf8_lossy(&asked.stderr),
+    let (read, said) = common::oracle::contained(
+        &[],
+        &format!(
+            "mount -t tmpfs tmpfs /run && NetworkManager --print-config --config={file} \
+             --config-dir={empty} --system-config-dir={empty} --intern-config={empty}/intern \
+             2>{complaints}",
+            file = file.display(),
+            empty = empty.display(),
+            complaints = complaints.display(),
+        ),
     );
+    let complained = std::fs::read_to_string(&complaints).unwrap_or_default();
     assert!(
-        asked.status.success() && complained.trim().is_empty(),
-        "NetworkManager could not read what this build wrote for it:\n{complained}"
+        read && complained.trim().is_empty(),
+        "NetworkManager could not read what this build wrote for it:\n{complained}{said}"
     );
     assert!(said.contains("\nplugins=keyfile\n"), "it read:\n{said}");
     // Each line the cut to atomos added, as NetworkManager reads it.

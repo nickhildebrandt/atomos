@@ -6358,13 +6358,17 @@ oracle_groups() {
         # starts it: a client shown the key the agent holds, and nothing once
         # the agent holds none or is gone.
         "atomos-modules:/usr/sbin/sshd ssh-agent ssh-add ssh-keygen ssh-keyscan kill:sshd_signs_through_the_agent"
-        "atomos-modules:/usr/sbin/NetworkManager:networkmanager_reads"
+        # NetworkManager's own reading of the settings a build writes for it,
+        # Debian's pinned program, never the machine's: on Azure the VM
+        # agent's package conflicts with network-manager (2026-12-18).
+        "atomos-modules:pinned /usr/sbin/NetworkManager unshare:networkmanager_reads"
         # Where a kiosk's page may go, asked of Chromium itself under the
         # policy a build writes, in a namespace of its own (Q-153, Q-194).
         "atomos-modules:chromium unshare:chromium_goes_where"
         # The profiles a machine's networks become, read back by NetworkManager's
-        # own tool, which needs neither root nor a daemon (Q-052).
-        "atomos-settings:nmcli:nmcli_reads_every_profile_as_written"
+        # own tool, which needs neither root nor a daemon (Q-052) -- pinned,
+        # as the program it stands for.
+        "atomos-settings:pinned /usr/bin/nmcli unshare:nmcli_reads_every_profile_as_written"
         # tzselect ships with tzdata, so its presence is how this knows the
         # tables the oracle compares against are on the machine.
         "atomos-config:tzselect:the_tzdata_tables"

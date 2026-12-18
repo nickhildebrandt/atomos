@@ -23,6 +23,9 @@ thiserror = { workspace = true }
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-journal = { workspace = true }
+# Debian's nmcli, pinned and laid over the machine's in a namespace of the
+# oracle test's own (decision 0077).
+atomos-testkit = { workspace = true }
 
 [lints]
 workspace = true

@@ -77,3 +77,8 @@ where they cannot be had.**
   reproducible.
 - Unprivileged user namespaces are required, as stage 2 already needs them
   for the sandbox.
+- NetworkManager and nmcli joined on 2026-12-18, for the first reason
+  above in a new form: on Azure, Debian's `waagent` package conflicts with
+  `network-manager`, so installing the oracle on a build machine removed
+  its VM agent and the security extensions the agent manages. A program a
+  package installs is the machine's business, never the tests'.

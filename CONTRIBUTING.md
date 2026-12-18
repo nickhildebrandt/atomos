@@ -1756,9 +1756,9 @@ asking is mandatory:
 | chrony's fragment | `chronyd -p`, from a copy of the program, which Debian's `AppArmor` profile would otherwise keep from reading it |
 | sshd's fragment | `sshd -t`, and `sshd -T` for what it would do for a declared account |
 | The file a generated `WireGuard` peer is handed | `wg-quick strip`, and `wg setconf` on a `WireGuard` interface in a namespace of its own, whose `wg show` says back the keys, the endpoint and the network |
-| NetworkManager's settings | `NetworkManager --print-config` against empty directories |
+| NetworkManager's settings | `NetworkManager --print-config` against empty directories; Debian's, pinned (decision 0077), its run directory a tmpfs of the test's namespace |
 | An SSH key pair | `ssh-keygen -y` derives the public half from ours and the two lines have to match; `ssh-keygen -l` says what it is |
-| A `NetworkManager` keyfile, when the network phase writes them (Q-052) | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong |
+| A `NetworkManager` keyfile, when the network phase writes them (Q-052) | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong; Debian's, pinned (decision 0077) |
 | A Debian package name this project can ask for | `apt-cache show` against a real package index — a name without a `Version:` record is a typo, and a typo in a package list is a build that fails after it has already fetched a base image and installed half a system |
 | The module blocklist | `modprobe --showconfig` and `--dry-run` with the file, against the kernel's own `modules.dep` — every line is read, a blocked module runs `/bin/false`, and nothing that depends on a blocked module was left out |
 | Every `modprobe.d` file atomos writes, and the one atomos-init writes of the ARC's share | `modprobe --showconfig` with the file — every line is said back as written: kmod drops a backslash, which garbled a shell's expression once |
