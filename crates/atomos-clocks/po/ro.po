@@ -1,0 +1,675 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-01-04 19:00+0100\n"
+"Last-Translator: Antonio Marin\n"
+"Language-Team: Romanian\n"
+"Language: ro\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);\n"
+
+msgid "Add A_larm…"
+msgstr "Adaugă o _sonerie…"
+
+msgid "Repeats"
+msgstr "Repetări"
+
+msgid "Enable Alarm"
+msgstr "Activează soneria"
+
+msgid "Delete"
+msgstr "Șterge"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Sonerie nouă"
+
+msgid "_Cancel"
+msgstr "_Anulează"
+
+msgid "_Add"
+msgstr "_Adaugă"
+
+msgid "You already have an alarm for this time"
+msgstr "Există deja o sonerie pentru această oră"
+
+msgid "Hours"
+msgstr "Ore"
+
+msgid "Minutes"
+msgstr "Minute"
+
+msgid "Name"
+msgstr "Nume"
+
+msgid "Alarm Sound"
+msgstr "Sonerie"
+
+msgid "Ring Duration"
+msgstr "Durata soneriei"
+
+msgid "Snooze Duration"
+msgstr "Repetă după"
+
+msgid "R_emove Alarm"
+msgstr "_Elimină soneria"
+
+msgid "Repeat"
+msgstr "Repetă"
+
+msgid "Time"
+msgstr "Ora"
+
+msgid "Difference"
+msgstr "Diferența"
+
+msgid "Add World Clock"
+msgstr "Adaugă un ceas global"
+
+msgid "Search cities"
+msgstr "Caută orașe"
+
+msgid "Perform a Search"
+msgstr "Efectuează o căutare"
+
+msgid "The search results will appear here"
+msgstr "Rezultatele căutării vor apărea aici"
+
+msgid "No Results Found"
+msgstr "Niciun rezultat"
+
+msgid "Try a different search"
+msgstr "Se poate căuta altfel"
+
+msgid "_Stop"
+msgstr "_Stop"
+
+msgid "S_nooze"
+msgstr "_Repetă"
+
+msgid "St_art"
+msgstr "St_art"
+
+msgid "Title…"
+msgstr "Titlul…"
+
+msgid "Pause"
+msgstr "Pauză"
+
+msgid "Start"
+msgstr "Start"
+
+msgid "Reset"
+msgstr "Reîncepe"
+
+msgid "Quick Start"
+msgstr "Alegere rapidă"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Un minut"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "Două minute"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Trei minute"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Cinci minute"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Treizeci de minute"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Cincisprezece minute"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Patruzeci și cinci de minute"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 m"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "O oră"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "Alege timpul"
+
+msgid "Seconds"
+msgstr "Secunde"
+
+msgid "Title"
+msgstr "Titlul"
+
+msgid "New Timer"
+msgstr "Timp nou"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Scur_tături"
+
+msgid "_Help"
+msgstr "_Ajutor"
+
+msgid "_About Clocks"
+msgstr "_Despre ceasuri globale"
+
+msgid "Clocks"
+msgstr "Ceasuri"
+
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgid "_World"
+msgstr "_Ceasuri"
+
+msgid "Ala_rms"
+msgstr "Sone_rii"
+
+msgid "_Stopwatch"
+msgstr "Cr_onometru"
+
+msgid "_Timer"
+msgstr "_Timp"
+
+msgid "Clock"
+msgstr "Ceas"
+
+msgid "Alarm Ringing"
+msgstr "Sună ceasul"
+
+msgid "_Add World Clock…"
+msgstr "_Adaugă un ceas…"
+
+msgid "Sunrise"
+msgstr "Răsare"
+
+msgid "Sunset"
+msgstr "Apune"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Fusul orar actual"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s oră în urmă"
+msgstr[1] "%s ore în urmă"
+msgstr[2] "%s de ore în urmă"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s oră înainte"
+msgstr[1] "%s ore înainte"
+msgstr[2] "%s de ore înainte"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "L"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "M"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "M"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "J"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "V"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "S"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "D"
+
+msgid "Mondays"
+msgstr "Lunea"
+
+msgid "Tuesdays"
+msgstr "Marțea"
+
+msgid "Wednesdays"
+msgstr "Miercurea"
+
+msgid "Thursdays"
+msgstr "Joia"
+
+msgid "Fridays"
+msgstr "Vinerea"
+
+msgid "Saturdays"
+msgstr "Sâmbăta"
+
+msgid "Sundays"
+msgstr "Duminica"
+
+msgid "Every Day"
+msgstr "În fiecare zi"
+
+msgid "Weekdays"
+msgstr "Zilele lucrătoare"
+
+msgid "Weekends"
+msgstr "Sfârșiturile de săptămână"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s zi"
+msgstr[1] "%s zile"
+msgstr[2] "%s de zile"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s oră"
+msgstr[1] "%s ore"
+msgstr[2] "%s de ore"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s minut"
+msgstr[1] "%s minute"
+msgstr[2] "%s de minute"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Mâine"
+
+msgid "Yesterday"
+msgstr "Ieri"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: Sună din nou la %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Sună din nou la %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Soneria %s a trecut"
+
+msgid "Alarm was missed"
+msgstr "A sunat ceasul"
+
+msgid "1 minute"
+msgstr "1 minut"
+
+msgid "5 minutes"
+msgstr "5 minute"
+
+msgid "10 minutes"
+msgstr "10 minute"
+
+msgid "15 minutes"
+msgstr "15 minute"
+
+msgid "20 minutes"
+msgstr "20 de minute"
+
+msgid "30 minutes"
+msgstr "30 de minute"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Fără sunet"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Bip-Bip"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Pasăre"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Foc de tabără"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Cameră intimă"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Salturi"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Pași precauți"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Ciripit"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Spectacol de clasă"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Clopoțel"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Visare"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Ton digital"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Fascinant"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Clopot de sticlă"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Chitară"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Vesel"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Mister"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping Ping"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Clopoțel de școală"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Sonar"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Strălucire"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Mormăit"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Jucării"
+
+msgid "Lap %i"
+msgstr "Tura %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Bogdan Mințoi\n"
+"Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\n"
+"Antonio Marin"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Ora în lume, sonerii, cronometru și temporizator"
+
+msgid "Print version information and exit"
+msgstr "Afișează informații despre versiune și închide"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Adaugă un ceas"
+
+msgid "Edit Alarm"
+msgstr "Modifică soneria"
+
+msgid "_Done"
+msgstr "_Gata"
+
+msgid "Alarm"
+msgstr "Sonerie"
+
+msgid "Stop"
+msgstr "Stop"
+
+msgid "Snooze"
+msgstr "Repetă"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Ceasul va suna peste %s"
+
+msgid "Time is up!"
+msgstr "Timpul a expirat!"
+
+msgid "Timer countdown finished"
+msgstr "Timpul alocat s-a scurs"
+
+msgid "_Pause"
+msgstr "_Pauză"
+
+msgid "_Lap"
+msgstr "_Tură"
+
+msgid "R_esume"
+msgstr "R_eia"
+
+msgid "_Clear"
+msgstr "La _zero"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Deschide opțiunile"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Închide"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Duce la secțiunea următoare"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Duce la secțiunea precedentă"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Duce la secțiunea Ceasuri"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Duce la secțiunea Sonerii"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Duce la secțiunea Cronometru"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Duce la secțiunea Timp"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Ceasuri globale"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Adaugă un ceas global"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Sonerie"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Adaugă o sonerie"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Cronometru"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Pauză"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Timp"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Toate în pauză"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Timp nou"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "timp;temporizator;fus orar;cronometru;sonerie;ceas;time;timer;alarm;world clock;stopwatch;time zone;"
+
+msgid "Keep track of time"
+msgstr "Ține evidența timpului"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "O aplicație ceas simplă și elegantă. Include fusuri orare globale, sonerii, un cronometru și temporizator."
+
+msgid "Show the time in different cities around the world"
+msgstr "Afișează ora pentru diferite orașe de pe glob"
+
+msgid "Set alarms to wake you up"
+msgstr "Pune ceasul să te trezească"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Măsoară timpul scurs cu un cronometru precis"
+
+msgid "Set timers to properly cook your food"
+msgstr "Pune temporizatoare care să ajute la gătit"
+
+msgid "Configured world clocks"
+msgstr "Fusuri orare configurate"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Sonerii stabilite"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Timpi stabiliți"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Starea panoului"
+
+msgid "Current clock panel."
+msgstr "Panoul actual al ceasului"
+
+msgid "Window width and height"
+msgstr "Înălțimea și lățimea ferestrei"
+
+msgid "Width and height of the window."
+msgstr "Înălțimea și lățimea ferestrei."
+
+msgid "Window maximized"
+msgstr "Fereastră maximizată"
+
+msgid "Whether the window is maximized."
+msgstr "Dacă fereastra este maximizată."

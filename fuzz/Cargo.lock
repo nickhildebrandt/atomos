@@ -100,6 +100,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-clocks-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-gettext",
+ "jiff",
+ "thiserror",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "atomos-config"
 version = "0.1.0"
 dependencies = [
@@ -202,6 +212,7 @@ dependencies = [
  "atomos-brake",
  "atomos-cache",
  "atomos-calculator-model",
+ "atomos-clocks-model",
  "atomos-config",
  "atomos-cryptography",
  "atomos-dyndns",

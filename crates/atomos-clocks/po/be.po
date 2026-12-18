@@ -1,0 +1,672 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-05-15 02:41+0300\n"
+"Last-Translator: Yuras Shumovich\n"
+"Language-Team: Belarusian\n"
+"Language: be\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Add A_larm…"
+msgstr "Дадаць _будзільнік…"
+
+msgid "Repeats"
+msgstr "Паўтараць"
+
+msgid "Enable Alarm"
+msgstr "Уключыць будзільнік"
+
+msgid "Delete"
+msgstr "Выдаліць"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Новы будзільнік"
+
+msgid "_Cancel"
+msgstr "_Скасаваць"
+
+msgid "_Add"
+msgstr "_Дадаць"
+
+msgid "You already have an alarm for this time"
+msgstr "Для гэтага часу ўжо створаны будзільнік"
+
+msgid "Hours"
+msgstr "Гадзіны"
+
+msgid "Minutes"
+msgstr "Хвіліны"
+
+msgid "Name"
+msgstr "Назва"
+
+msgid "Alarm Sound"
+msgstr "Гук будзільніка"
+
+msgid "Ring Duration"
+msgstr "Працягласць званка"
+
+msgid "Snooze Duration"
+msgstr "Адкладваць на"
+
+msgid "R_emove Alarm"
+msgstr "В_ыдаліць будзільнік"
+
+msgid "Repeat"
+msgstr "Паўтор"
+
+msgid "Time"
+msgstr "Час"
+
+msgid "Difference"
+msgstr "Розніца"
+
+msgid "Add World Clock"
+msgstr "Дадаць сусветны гадзіннік"
+
+msgid "Search cities"
+msgstr "Пошук горада"
+
+msgid "Perform a Search"
+msgstr "Выканаць пошук"
+
+msgid "The search results will appear here"
+msgstr "Тут з'явяцца вынікі пошуку"
+
+msgid "No Results Found"
+msgstr "Нічога не знойдзена"
+
+msgid "Try a different search"
+msgstr "Паспрабуйце змяніць пошукавы запыт"
+
+msgid "_Stop"
+msgstr "_Спыніць"
+
+msgid "S_nooze"
+msgstr "_Адкласці"
+
+msgid "St_art"
+msgstr "За_пусціць"
+
+msgid "Title…"
+msgstr "Увядзіце назву…"
+
+msgid "Pause"
+msgstr "Прыпыніць"
+
+msgid "Start"
+msgstr "Запусціць"
+
+msgid "Reset"
+msgstr "Скінуць"
+
+msgid "Quick Start"
+msgstr "Хуткі запуск"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Адна хвіліна"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 хв"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "Дзве хвіліны"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 хв"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Тры хвіліны"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 хв"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Пяць хвілін"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 хв"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Трыццаць хвілін"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 хв"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Пятнаццаць хвілін"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 хв"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Сорак пяць хвілін"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 хв"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "Адна гадзіна"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 гадз"
+
+msgid "Set Timer"
+msgstr "Наставіць таймер"
+
+msgid "Seconds"
+msgstr "Секунды"
+
+msgid "Title"
+msgstr "Увядзіце назву"
+
+msgid "New Timer"
+msgstr "Новы таймер"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Спалучэнні клавіш"
+
+msgid "_Help"
+msgstr "_Даведка"
+
+msgid "_About Clocks"
+msgstr "_Пра гадзіннік"
+
+msgid "Clocks"
+msgstr "Гадзіннік"
+
+msgid "Main Menu"
+msgstr "Галоўнае меню"
+
+msgid "_World"
+msgstr "_Сусвет"
+
+msgid "Ala_rms"
+msgstr "_Будзільнік"
+
+msgid "_Stopwatch"
+msgstr "Секунда_мер"
+
+msgid "_Timer"
+msgstr "_Таймер"
+
+msgid "Clock"
+msgstr "Гадзіннік"
+
+msgid "Alarm Ringing"
+msgstr "Сігнал будзільніка"
+
+msgid "_Add World Clock…"
+msgstr "_Дадаць сусветны гадзіннік…"
+
+msgid "Sunrise"
+msgstr "Усход сонца"
+
+msgid "Sunset"
+msgstr "Захад сонца"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Бягучы часавы пояс"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "на %s гадзіну менш"
+msgstr[1] "на %s гадзіны менш"
+msgstr[2] "на %s гадзін менш"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "на %s гадзіну больш"
+msgstr[1] "на %s гадзіны больш"
+msgstr[2] "на %s гадзін больш"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "П"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "А"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "С"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "Ч"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "П"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "С"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "Н"
+
+msgid "Mondays"
+msgstr "Па панядзелках"
+
+msgid "Tuesdays"
+msgstr "Па аўторках"
+
+msgid "Wednesdays"
+msgstr "Па серадах"
+
+msgid "Thursdays"
+msgstr "Па чацвяргах"
+
+msgid "Fridays"
+msgstr "Па пятніцах"
+
+msgid "Saturdays"
+msgstr "Па суботах"
+
+msgid "Sundays"
+msgstr "Па нядзелях"
+
+msgid "Every Day"
+msgstr "Штодзень"
+
+msgid "Weekdays"
+msgstr "Па буднях"
+
+msgid "Weekends"
+msgstr "Па выхадных"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s дзень"
+msgstr[1] "%s дні"
+msgstr[2] "%s дзён"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s гадзіна"
+msgstr[1] "%s гадзіны"
+msgstr[2] "%s гадзін"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s хвіліна"
+msgstr[1] "%s хвіліны"
+msgstr[2] "%s хвілін"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Заўтра"
+
+msgid "Yesterday"
+msgstr "Учора"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: адкладзена да %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Адкладзена да %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Будзільнік %s прапушчаны"
+
+msgid "Alarm was missed"
+msgstr "Будзільнік прапушчаны"
+
+msgid "1 minute"
+msgstr "1 хвіліна"
+
+msgid "5 minutes"
+msgstr "5 хвілін"
+
+msgid "10 minutes"
+msgstr "10 хвілін"
+
+msgid "15 minutes"
+msgstr "15 хвілін"
+
+msgid "20 minutes"
+msgstr "20 хвілін"
+
+msgid "30 minutes"
+msgstr "30 хвілін"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Бязгучны"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Біп-біп"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Птушка"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Bonfire"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Boudoir"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Bouncing"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Cautious Steps"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Chirping"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Class Act"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Crossing Bell"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Daydreaming"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Digitone"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Enchanting"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Glass Bell"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Гітара"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Jolly"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Mystery"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping Ping"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "School Bell"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Sonar"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Sparkling"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Tingling"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Toys"
+
+msgid "Lap %i"
+msgstr "%i круг"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Yuras Shumovich"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Гадзіннік з паказам часу ў розных кутках свету, будзільнікам, таймерам і секундамерам"
+
+msgid "Print version information and exit"
+msgstr "Вывесці звесткі пра версію і выйсці"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Дадаць месцазнаходжанне"
+
+msgid "Edit Alarm"
+msgstr "Рэдагаванне будзільніка"
+
+msgid "_Done"
+msgstr "_Гатова"
+
+msgid "Alarm"
+msgstr "Будзільнік"
+
+msgid "Stop"
+msgstr "Спыніць"
+
+msgid "Snooze"
+msgstr "Адкласці"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Будзільнік настаўлены на %s ад гэтага часу"
+
+msgid "Time is up!"
+msgstr "Час надышоў!"
+
+msgid "Timer countdown finished"
+msgstr "Адлік часу скончаны"
+
+msgid "_Pause"
+msgstr "_Прыпыніць"
+
+msgid "_Lap"
+msgstr "_Круг"
+
+msgid "R_esume"
+msgstr "_Узнавіць"
+
+msgid "_Clear"
+msgstr "_Скінуць"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Адкрыць меню"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Да наступнага раздзела"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Да папярэдняга раздзела"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Да раздзела Сусвет"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Да раздзела Будзільнік"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Да раздзела Секундамер"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Да раздзела Таймер"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Сусветныя гадзіннікі"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Дадаць сусветны гадзіннік"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Будзільнік"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Дадаць будзільнік"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Секундамер"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Скінуць"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Таймер"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Прыпыніць усе"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Новы таймер"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "time;timer;alarm;world clock;stopwatch;time zone;час;таймер;гадзіннік;будзільнік;сусветны гадзіннік;секундамер;часавы пояс;"
+
+msgid "Keep track of time"
+msgstr "Сачыце за часам"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Просты і элегантны гадзіннік. Праграма змяшчае сусветныя гадзіннікі, будзільнік, секундамер і таймер."
+
+msgid "Show the time in different cities around the world"
+msgstr "Паказваць час у розных гарадах свету"
+
+msgid "Set alarms to wake you up"
+msgstr "Настаўляць будзільнікі"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Вымяраць час з дапамогай дакладнага секундамера"
+
+msgid "Set timers to properly cook your food"
+msgstr "Настаўляць таймер для гатавання страў"
+
+msgid "Configured world clocks"
+msgstr "Наладжаныя сусветныя гадзіннікі"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Наладжаныя будзільнікі"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Наладжаныя таймеры"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Стан панэлі"
+
+msgid "Current clock panel."
+msgstr "Бягучая панэль гадзінніка."
+
+msgid "Window width and height"
+msgstr "Шырыня і вышыня акна"
+
+msgid "Width and height of the window."
+msgstr "Шырыня і вышыня акна."
+
+msgid "Window maximized"
+msgstr "Разгортванне акна"
+
+msgid "Whether the window is maximized."
+msgstr "Ці разгорнута акно."

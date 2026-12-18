@@ -1,0 +1,667 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-01-07 10:00+0200\n"
+"Last-Translator: Asier Saratsua Garmendia\n"
+"Language-Team: Basque <Librezale>\n"
+"Language: eu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1)\n"
+
+msgid "Add A_larm…"
+msgstr "_Gehitu alarma…"
+
+msgid "Repeats"
+msgstr "Errepikatzeak"
+
+msgid "Enable Alarm"
+msgstr "Gaitu alarma"
+
+msgid "Delete"
+msgstr "Ezabatu"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Alarma berria"
+
+msgid "_Cancel"
+msgstr "_Utzi"
+
+msgid "_Add"
+msgstr "G_ehitu"
+
+msgid "You already have an alarm for this time"
+msgstr "Jadanik alarma bat duzu ordu honetarako"
+
+msgid "Hours"
+msgstr "Orduak"
+
+msgid "Minutes"
+msgstr "Minutuak"
+
+msgid "Name"
+msgstr "Izena"
+
+msgid "Alarm Sound"
+msgstr "Alarmaren soinua"
+
+msgid "Ring Duration"
+msgstr "Txirrinaren iraupena"
+
+msgid "Snooze Duration"
+msgstr "Geroratze-iraupena"
+
+msgid "R_emove Alarm"
+msgstr "_Kendu alarma"
+
+msgid "Repeat"
+msgstr "Errepikatu"
+
+msgid "Time"
+msgstr "Ordua"
+
+msgid "Difference"
+msgstr "Diferentzia"
+
+msgid "Add World Clock"
+msgstr "Gehitu munduko ordulari bat"
+
+msgid "Search cities"
+msgstr "Bilatu hiriak"
+
+msgid "Perform a Search"
+msgstr "Bilatu"
+
+msgid "The search results will appear here"
+msgstr "Bilaketaren emaitzak hemen agertuko dira"
+
+msgid "No Results Found"
+msgstr "Ez da emaitzarik aurkitu"
+
+msgid "Try a different search"
+msgstr "Saiatu bestelako bilaketa bat"
+
+msgid "_Stop"
+msgstr "_Gelditu"
+
+msgid "S_nooze"
+msgstr "Ge_roratu"
+
+msgid "St_art"
+msgstr "_Hasiera"
+
+msgid "Title…"
+msgstr "Izenburua…"
+
+msgid "Pause"
+msgstr "Pausatu"
+
+msgid "Start"
+msgstr "Hasi"
+
+msgid "Reset"
+msgstr "Berrezarri"
+
+msgid "Quick Start"
+msgstr "Hasiera azkarra"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Minutu bat"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "Bi minutu"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Hiru minutu"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Bost minutu"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Hogeita hamar minutu"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Hamabost minutu"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Berrogeita bost minutu"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 m"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "Ordubete"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "Ezarri tenporizadorea"
+
+msgid "Seconds"
+msgstr "Segundoak"
+
+msgid "Title"
+msgstr "Titulua"
+
+msgid "New Timer"
+msgstr "Tenporizadore berria"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Las_ter-teklak"
+
+msgid "_Help"
+msgstr "_Laguntza"
+
+msgid "_About Clocks"
+msgstr "Ordulariak aplikazioari _buruz"
+
+msgid "Clocks"
+msgstr "Ordulariak"
+
+msgid "Main Menu"
+msgstr "Menu nagusia"
+
+msgid "_World"
+msgstr "_Mundua"
+
+msgid "Ala_rms"
+msgstr "Ala_rmak"
+
+msgid "_Stopwatch"
+msgstr "_Kronometroa"
+
+msgid "_Timer"
+msgstr "_Tenporizadorea"
+
+msgid "Clock"
+msgstr "Ordularia"
+
+msgid "Alarm Ringing"
+msgstr "Alarma jotzea"
+
+msgid "_Add World Clock…"
+msgstr "_Gehitu munduko ordularia…"
+
+msgid "Sunrise"
+msgstr "Egunsentia"
+
+msgid "Sunset"
+msgstr "Ilunabarra"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Uneko ordu-zona"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "Ordu %s lehenago"
+msgstr[1] "%s ordu lehenago"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "Ordu %s geroago"
+msgstr[1] "%s ordu geroago"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "A"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "A"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "A"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "O"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "O"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "L"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "I"
+
+msgid "Mondays"
+msgstr "Astelehenero"
+
+msgid "Tuesdays"
+msgstr "Asteartero"
+
+msgid "Wednesdays"
+msgstr "Asteazkenero"
+
+msgid "Thursdays"
+msgstr "Ostegunero"
+
+msgid "Fridays"
+msgstr "Ostiralero"
+
+msgid "Saturdays"
+msgstr "Larunbatero"
+
+msgid "Sundays"
+msgstr "Igandero"
+
+msgid "Every Day"
+msgstr "Egunero"
+
+msgid "Weekdays"
+msgstr "Astegunero"
+
+msgid "Weekends"
+msgstr "Asteburuak"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "egun %s"
+msgstr[1] "%s egun"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "ordu %s"
+msgstr[1] "%s ordu"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "minutu %s"
+msgstr[1] "%s minutu"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Bihar"
+
+msgid "Yesterday"
+msgstr "Atzo"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: Geroratu une honetara arte: %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Geroratu une honetara arte: %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "%s alarma galdu da"
+
+msgid "Alarm was missed"
+msgstr "Alarma galdu da"
+
+msgid "1 minute"
+msgstr "Minutu 1"
+
+msgid "5 minutes"
+msgstr "5 minutu"
+
+msgid "10 minutes"
+msgstr "10 minutu"
+
+msgid "15 minutes"
+msgstr "15 minutu"
+
+msgid "20 minutes"
+msgstr "20 minutu"
+
+msgid "30 minutes"
+msgstr "30 minutu"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Isilik"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Bip-bip"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Txoria"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Beheko sua"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Boudoir"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Balantzatzea"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Urrats isilak"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Txioak"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Klaseko onena"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Trenbide-pasagunea"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Eguneko ametsa"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Digitonua"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Xarmangarria"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Kristalezko ontzia"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Gitarra"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Pozik"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Misterioa"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping ping"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Eskolako kanpaia"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Sonarra"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Apartsua"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Inurriak"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Jostailuak"
+
+msgid "Lap %i"
+msgstr "%i itzulia"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "translator-credits"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Ordulariak munduko orduetarako, gehi alarmak, kronometroa eta tenporizadorea"
+
+msgid "Print version information and exit"
+msgstr "Erakutsi bertsioaren informazioa eta irten"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Gehitu kokalekua"
+
+msgid "Edit Alarm"
+msgstr "Editatu alarma"
+
+msgid "_Done"
+msgstr "_Eginda"
+
+msgid "Alarm"
+msgstr "Alarma"
+
+msgid "Stop"
+msgstr "Gelditu"
+
+msgid "Snooze"
+msgstr "Geroratu"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Alarma ezarri da %s(e)rako oraindik aurrera"
+
+msgid "Time is up!"
+msgstr "Denbora amaitu da!"
+
+msgid "Timer countdown finished"
+msgstr "Tenporizadorearen atzekoz aurrerako zenbatzea amaitu da"
+
+msgid "_Pause"
+msgstr "Pau_satu"
+
+msgid "_Lap"
+msgstr "_Itzulia"
+
+msgid "R_esume"
+msgstr "_Berrekin"
+
+msgid "_Clear"
+msgstr "_Garbitu"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Ireki menua"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Laster-teklak"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Joan hurrengo atalera"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Joan aurreko atalera"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Joan 'Mundua' atalera"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Joan 'Alarmak' atalera"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Joan 'Kronometroa' atalera"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Joan 'Tenporizadorea' atalera"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Munduko ordulariak"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Gehitu munduko ordulari bat"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Alarma"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Gehitu alarma"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Kronometroa"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Berrezarri"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Tenporizadorea"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Pausatu dena"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Tenporizadore berria"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "ordua;tenporizadorea;alarma;munduko ordulariak;kronometroa;ordu-zona;"
+
+msgid "Keep track of time"
+msgstr "Ezagutu denboraren igarotzea"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Ordularien aplikazio xume eta dotorea. Munduko ordulariak, alarmak, kronometroa eta tenporizadoreak ditu."
+
+msgid "Show the time in different cities around the world"
+msgstr "Erakutsi munduko hiri desberdinen ordua"
+
+msgid "Set alarms to wake you up"
+msgstr "Ezarri alarma zu esnatzeko"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Neurtu igarotako denbora kronometro zehatzarekin"
+
+msgid "Set timers to properly cook your food"
+msgstr "Ezarri tenporizadorea zure janaria egokiro prestatzeko"
+
+msgid "Configured world clocks"
+msgstr "Konfiguratutako munduko ordulariak"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Konfiguratutako alarmak"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Konfiguratutako tenporizadoreak"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Panelaren egoera"
+
+msgid "Current clock panel."
+msgstr "Uneko ordulariaren panela."
+
+msgid "Window width and height"
+msgstr "Leihoaren zabalera eta altuera"
+
+msgid "Width and height of the window."
+msgstr "Leihoaren zabalera eta altuera."
+
+msgid "Window maximized"
+msgstr "Leihoa maximizatuta"
+
+msgid "Whether the window is maximized."
+msgstr "Leihoa maximizatuta dagoen edo ez."

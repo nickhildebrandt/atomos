@@ -1,0 +1,665 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-04-30 22:48+0700\n"
+"Last-Translator: Akom Chotiphantawanon\n"
+"Language-Team: Thai\n"
+"Language: th\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Add A_larm…"
+msgstr "เพิ่มเวลา_ปลุก…"
+
+msgid "Repeats"
+msgstr "ซ้ำทุกๆ"
+
+msgid "Enable Alarm"
+msgstr "เปิดใช้การปลุกเตือน"
+
+msgid "Delete"
+msgstr "ลบ"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "สร้างการปลุกเตือน"
+
+msgid "_Cancel"
+msgstr "_ยกเลิก"
+
+msgid "_Add"
+msgstr "เ_พิ่ม"
+
+msgid "You already have an alarm for this time"
+msgstr "คุณมีการปลุกเตือน ณ เวลานี้อยู่ก่อนแล้ว"
+
+msgid "Hours"
+msgstr "ชั่วโมง"
+
+msgid "Minutes"
+msgstr "นาที"
+
+msgid "Name"
+msgstr "ชื่อ"
+
+msgid "Alarm Sound"
+msgstr "เสียงปลุกเตือน"
+
+msgid "Ring Duration"
+msgstr "ระยะเวลาการดัง"
+
+msgid "Snooze Duration"
+msgstr "ระยะเวลาการผัดผ่อน"
+
+msgid "R_emove Alarm"
+msgstr "_ลบการปลุกเตือน"
+
+msgid "Repeat"
+msgstr "ซ้ำ"
+
+msgid "Time"
+msgstr "เวลา"
+
+msgid "Difference"
+msgstr "ความต่าง"
+
+msgid "Add World Clock"
+msgstr "เพิ่มเวลาทั่วโลก"
+
+msgid "Search cities"
+msgstr "ค้นหาเมือง"
+
+msgid "Perform a Search"
+msgstr "เริ่มค้นหา"
+
+msgid "The search results will appear here"
+msgstr "ผลลัพธ์การค้นหาจะแสดงที่นี่"
+
+msgid "No Results Found"
+msgstr "ไม่พบผลลัพธ์"
+
+msgid "Try a different search"
+msgstr "ลองค้นหาด้วยคำอื่น"
+
+msgid "_Stop"
+msgstr "_หยุด"
+
+msgid "S_nooze"
+msgstr "_ผัดผ่อน"
+
+msgid "St_art"
+msgstr "เริ่_ม"
+
+msgid "Title…"
+msgstr "ชื่อเรื่อง…"
+
+msgid "Pause"
+msgstr "พัก"
+
+msgid "Start"
+msgstr "เริ่ม"
+
+msgid "Reset"
+msgstr "ตั้งค่าใหม่"
+
+msgid "Quick Start"
+msgstr "เริ่มแบบด่วน"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "หนึ่งนาที"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 นาที"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "สองนาที"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 นาที"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "สามนาที"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 นาที"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "ห้านาที"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 นาที"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "สามสิบนาที"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 นาที"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "สิบห้านาที"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 นาที"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "สี่สิบห้านาที"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 นาที"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "หนึ่งชั่วโมง"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 ชม."
+
+msgid "Set Timer"
+msgstr "ตั้งเวลานับถอยหลัง"
+
+msgid "Seconds"
+msgstr "วินาที"
+
+msgid "Title"
+msgstr "ชื่อเรื่อง"
+
+msgid "New Timer"
+msgstr "เวลานับถอยหลังใหม่"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ปุ่ม_ลัด"
+
+msgid "_Help"
+msgstr "_วิธีใช้"
+
+msgid "_About Clocks"
+msgstr "เ_กี่ยวกับ “นาฬิกา”"
+
+msgid "Clocks"
+msgstr "นาฬิกา"
+
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgid "_World"
+msgstr "โ_ลก"
+
+msgid "Ala_rms"
+msgstr "นาฬิกา_ปลุก"
+
+msgid "_Stopwatch"
+msgstr "นาฬิกา_จับเวลา"
+
+msgid "_Timer"
+msgstr "เวลา_นับถอยหลัง"
+
+msgid "Clock"
+msgstr "นาฬิกา"
+
+msgid "Alarm Ringing"
+msgstr "นาฬิกาปลุกดัง"
+
+msgid "_Add World Clock…"
+msgstr "เ_พิ่มเวลาทั่วโลก…"
+
+msgid "Sunrise"
+msgstr "ดวงอาทิตย์ขึ้น"
+
+msgid "Sunset"
+msgstr "ดวงอาทิตย์ตก"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "เขตเวลาปัจจุบัน"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "ช้ากว่า %s ชั่วโมง"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "เร็วกว่า %s ชั่วโมง"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "จ"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "อ"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "พ"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "พฤ"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "ศ"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "ส"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "อา"
+
+msgid "Mondays"
+msgstr "วันจันทร์"
+
+msgid "Tuesdays"
+msgstr "วันอังคาร"
+
+msgid "Wednesdays"
+msgstr "วันพุธ"
+
+msgid "Thursdays"
+msgstr "วันพฤหัสบดี"
+
+msgid "Fridays"
+msgstr "วันศุกร์"
+
+msgid "Saturdays"
+msgstr "วันเสาร์"
+
+msgid "Sundays"
+msgstr "วันอาทิตย์"
+
+msgid "Every Day"
+msgstr "ทุกวัน"
+
+msgid "Weekdays"
+msgstr "วันธรรมดา"
+
+msgid "Weekends"
+msgstr "สุดสัปดาห์"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s วัน"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s ชั่วโมง"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s นาที"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "พรุ่งนี้"
+
+msgid "Yesterday"
+msgstr "เมื่อวานนี้"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: ผัดผ่อนจนถึง %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "ผัดผ่อนจนถึง %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "การปลุกเตือน %s ถูกพลาดไป"
+
+msgid "Alarm was missed"
+msgstr "การปลุกเตือนถูกพลาดไป"
+
+msgid "1 minute"
+msgstr "1 นาที"
+
+msgid "5 minutes"
+msgstr "5 นาที"
+
+msgid "10 minutes"
+msgstr "10 นาที"
+
+msgid "15 minutes"
+msgstr "15 นาที"
+
+msgid "20 minutes"
+msgstr "20 นาที"
+
+msgid "30 minutes"
+msgstr "30 นาที"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "เงียบ"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr ""
+
+#. Translators: An alarm sound name
+#, fuzzy
+msgid "Mystery"
+msgstr "เมื่อวานนี้"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr ""
+
+msgid "Lap %i"
+msgstr "รอบ %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Kallaya Songklang\n"
+"Aefgh Threenine"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "นาฬิกาสำหรับเวลาทั่วโลก, พร้อมด้วยนาฬิกาปลุก, นาฬิกาจับเวลา และนาฬิกานับถอยหลัง"
+
+msgid "Print version information and exit"
+msgstr "แสดงข้อมูลรุ่นแล้วจบการทำงาน"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "เพิ่มตำแหน่ง"
+
+msgid "Edit Alarm"
+msgstr "แก้ไขการปลุกเตือน"
+
+msgid "_Done"
+msgstr "เ_สร็จสิ้น"
+
+msgid "Alarm"
+msgstr "การปลุกเตือน"
+
+msgid "Stop"
+msgstr "หยุด"
+
+msgid "Snooze"
+msgstr "ผัดผ่อน"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "ตั้งการปลุกเตือนไว้ในอีก %s จากตอนนี้"
+
+msgid "Time is up!"
+msgstr "หมดเวลา!"
+
+msgid "Timer countdown finished"
+msgstr "นับเวลาถอยหลังเสร็จสิ้น"
+
+msgid "_Pause"
+msgstr "_พัก"
+
+msgid "_Lap"
+msgstr "_รอบ"
+
+msgid "R_esume"
+msgstr "_นับต่อ"
+
+msgid "_Clear"
+msgstr "_ล้าง"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "เปิดเมนู"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "ไปยังหมวดถัดไป"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "ไปยังหมวดก่อนหน้า"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "ไปยังหมวด “โลก”"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "ไปยังหมวด “นาฬิกาปลุก”"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "ไปยังหมวด “นาฬิกาจับเวลา”"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "ไปยังหมวด “เวลานับถอยหลัง”"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "เวลาทั่วโลก"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "เพิ่มเวลาทั่วโลก"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "นาฬิกาปลุก"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "เพิ่มเวลาปลุก"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "นาฬิกาจับเวลา"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "ตั้งค่าใหม่"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "เวลานับถอยหลัง"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "พักทั้งหมด"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "เวลานับถอยหลังใหม่"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "เวลา;นาฬิกานับถอยหลัง;นาฬิกาปลุก;นาฬิกาทั่วโลก;นาฬิกาจับเวลา;เขตเวลา;"
+
+msgid "Keep track of time"
+msgstr "เฝ้าติดตามและสังเกตเวลา"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "แอปพลิเคชันนาฬิกาที่เรียบง่ายและสวยงาม ซึ่งรวมถึงนาฬิกาทั่วโลก, นาฬิกาปลุก, นาฬิกาจับเวลา และนาฬิกานับถอยหลัง"
+
+msgid "Show the time in different cities around the world"
+msgstr "แสดงเวลาของเมืองอื่นๆ ทั่วโลก"
+
+msgid "Set alarms to wake you up"
+msgstr "ตั้งนาฬิกาปลุกเพื่อปลุกคุณ"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "จับเวลาที่ผ่านไปด้วยนาฬิกาจับเวลาที่แม่นยำ"
+
+msgid "Set timers to properly cook your food"
+msgstr "ตั้งเวลานับถอยหลังเพื่อทำอาหารของคุณอย่างเหมาะสม"
+
+msgid "Configured world clocks"
+msgstr "นาฬิกาทั่วโลกที่กำหนดไว้"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "นาฬิกาปลุกที่ตั้งไว้"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "เวลานับถอยหลังที่ตั้งไว้"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "สถานะพาเนล"
+
+msgid "Current clock panel."
+msgstr "พาเนลปัจจุบันของนาฬิกา"
+
+msgid "Window width and height"
+msgstr "ความกว้างและความสูงของหน้าต่าง"
+
+msgid "Width and height of the window."
+msgstr "ความกว้างและความสูงของหน้าต่าง"
+
+msgid "Window maximized"
+msgstr "หน้าต่างขยายแผ่"
+
+msgid "Whether the window is maximized."
+msgstr "กำหนดว่าหน้าต่างขยายแผ่อยู่หรือไม่"

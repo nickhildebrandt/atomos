@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Clocks 51.0's data/ui/window.ui and the header bar of
+     data/ui/header-bar.ui. -->
+<interface domain="atomos-clocks">
+  <requires lib="gtk" version="4.18"/>
+  <menu id="primary_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
+        <attribute name="action">app.shortcuts</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Help</attribute>
+        <attribute name="action">win.help</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_About Clocks</attribute>
+        <attribute name="action">app.about</attribute>
+      </item>
+    </section>
+  </menu>
+  <template class="AtomosClocksWindow" parent="AdwApplicationWindow">
+    <property name="hide-on-close">True</property>
+    <property name="width-request">360</property>
+    <property name="height-request">294</property>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 600sp</condition>
+        <setter object="switcher_bar" property="reveal">True</setter>
+        <setter object="header_bar" property="title-widget"/>
+      </object>
+    </child>
+    <child>
+      <object class="AdwToastOverlay" id="toast_overlay">
+        <child>
+          <object class="AdwNavigationView" id="navigation_view">
+            <child>
+              <object class="AdwNavigationPage" id="main_page">
+                <property name="title" translatable="yes">Clocks</property>
+                <child>
+                  <object class="AdwToolbarView">
+                    <child type="top">
+                      <object class="AdwHeaderBar" id="header_bar">
+                        <property name="title-widget">
+                          <object class="AdwViewSwitcher">
+                            <property name="stack">stack</property>
+                            <property name="policy">wide</property>
+                          </object>
+                        </property>
+                        <child>
+                          <object class="GtkButton" id="new_button">
+                            <property name="action-name">win.new</property>
+                            <property name="icon-name">list-add-symbolic</property>
+                          </object>
+                        </child>
+                        <child type="end">
+                          <object class="GtkMenuButton" id="menu_button">
+                            <property name="menu-model">primary_menu</property>
+                            <property name="icon-name">open-menu-symbolic</property>
+                            <property name="tooltip-text" translatable="yes">Main Menu</property>
+                            <property name="primary">True</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Main Menu</property>
+                            </accessibility>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwViewStack" id="stack">
+                        <property name="hexpand">True</property>
+                        <property name="vexpand">True</property>
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">world</property>
+                            <property name="title" translatable="yes">_World</property>
+                            <property name="use-underline">True</property>
+                            <property name="icon-name">globe-symbolic</property>
+                            <property name="child">
+                              <object class="AtomosClocksWorldFace" id="world"/>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">alarm</property>
+                            <property name="title" translatable="yes">Ala_rms</property>
+                            <property name="use-underline">True</property>
+                            <property name="icon-name">alarm-symbolic</property>
+                            <property name="child">
+                              <object class="AtomosClocksAlarmFace" id="alarm"/>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">stopwatch</property>
+                            <property name="title" translatable="yes">_Stopwatch</property>
+                            <property name="use-underline">True</property>
+                            <property name="icon-name">stopwatch-symbolic</property>
+                            <property name="child">
+                              <object class="AtomosClocksStopwatchFace" id="stopwatch"/>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">timer</property>
+                            <property name="title" translatable="yes">_Timer</property>
+                            <property name="use-underline">True</property>
+                            <property name="icon-name">timer-symbolic</property>
+                            <property name="child">
+                              <object class="AtomosClocksTimerFace" id="timer"/>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child type="bottom">
+                      <object class="AdwViewSwitcherBar" id="switcher_bar">
+                        <property name="stack">stack</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwNavigationPage" id="world_subpage">
+                <property name="title" translatable="yes">Clock</property>
+                <child>
+                  <object class="AtomosClocksWorldStandalone" id="world_standalone"/>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwNavigationPage" id="alarm_subpage">
+                <property name="title" translatable="yes">Alarm Ringing</property>
+                <property name="can-pop">False</property>
+                <child>
+                  <object class="AtomosClocksRingingPanel" id="alarm_ringing_panel">
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>
+

@@ -1,0 +1,49 @@
+Window AtomosClocksWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToastOverlay
+          Group AdwNavigationView
+            Group AdwNavigationPage [named]
+              Generic AtomosClocksWorldStandalone
+                Group AdwToolbarView
+                  Generic GtkBox
+                    Generic GtkGrid
+                      Presentation GtkLabel "  "
+                      Group GtkStack
+                        TabPanel GtkStackPage
+                        TabPanel GtkStackPage
+                          Label GtkLabel "08\u{200e}\u{2236}41\u{200e}\u{2236}00" [named]
+                      Label GtkLabel ""
+                    Generic GtkGrid
+                      Label GtkLabel "Sunrise" [named]
+                      Label GtkLabel "Sunset" [named]
+                      Label GtkLabel "-" [named]
+                      Label GtkLabel "-" [named]
+                  Group GtkRevealer
+                    Generic GtkWindowHandle
+                      Generic GtkBox
+                        Group AdwHeaderBar
+                          Generic GtkWindowHandle
+                            Generic GtkCenterBox
+                              Generic AdwGizmo
+                                Generic GtkBox
+                                  Generic AdwBackButton
+                                    Button GtkButton [named]
+                                      Presentation GtkImage
+                              Generic AdwBin
+                                Generic AdwWindowTitle
+                                  Generic GtkBox
+                                    Label GtkLabel "Coordinated Universal Time (UTC)" [named]
+                              Generic AdwGizmo
+                                Generic GtkBox
+                                  Group GtkWindowControls
+                                    Button GtkButton [named] [described]
+                                      Presentation GtkImage
+                                    Button GtkButton [named] [described]
+                                      Presentation GtkImage
+                                    Button GtkButton [named] [described]
+                                      Presentation GtkImage
+                  Group GtkRevealer
+                    Generic GtkWindowHandle
+                      Generic GtkBox

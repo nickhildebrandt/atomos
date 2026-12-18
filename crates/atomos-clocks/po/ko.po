@@ -1,0 +1,662 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-02-22 21:28+0900\n"
+"Last-Translator: Seong-ho Cho\n"
+"Language-Team: 한국어\n"
+"Language: ko\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Add A_larm…"
+msgstr "알림 추가(_L)…"
+
+msgid "Repeats"
+msgstr "반복"
+
+msgid "Enable Alarm"
+msgstr "알림 울리기"
+
+msgid "Delete"
+msgstr "삭제"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "새 알림"
+
+msgid "_Cancel"
+msgstr "취소(_C)"
+
+msgid "_Add"
+msgstr "추가(_A)"
+
+msgid "You already have an alarm for this time"
+msgstr "이미 알림을 설정했습니다"
+
+msgid "Hours"
+msgstr "시간"
+
+msgid "Minutes"
+msgstr "분"
+
+msgid "Name"
+msgstr "이름"
+
+msgid "Alarm Sound"
+msgstr "알림음"
+
+msgid "Ring Duration"
+msgstr "알림 지속 시간"
+
+msgid "Snooze Duration"
+msgstr "다시 알림 지연"
+
+msgid "R_emove Alarm"
+msgstr "알림 제거(_E)"
+
+msgid "Repeat"
+msgstr "반복"
+
+msgid "Time"
+msgstr "시간"
+
+msgid "Difference"
+msgstr "차이"
+
+msgid "Add World Clock"
+msgstr "세계 시계 추가"
+
+msgid "Search cities"
+msgstr "도시 검색"
+
+msgid "Perform a Search"
+msgstr "검색 수행"
+
+msgid "The search results will appear here"
+msgstr "검색 결과가 여기에 나타납니다"
+
+msgid "No Results Found"
+msgstr "결과가 없습니다"
+
+msgid "Try a different search"
+msgstr "다른 단어로 검색하십시오"
+
+msgid "_Stop"
+msgstr "정지(_S)"
+
+msgid "S_nooze"
+msgstr "다시 알림(_N)"
+
+msgid "St_art"
+msgstr "시작(_A)"
+
+msgid "Title…"
+msgstr "제목…"
+
+msgid "Pause"
+msgstr "일시정지"
+
+msgid "Start"
+msgstr "시작"
+
+msgid "Reset"
+msgstr "초기화"
+
+msgid "Quick Start"
+msgstr "빠른 시작"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "1분"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1분"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "2분"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2분"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "3분"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3분"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "5분"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5분"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "30분"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30분"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "15분"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15분"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "45분"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45분"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "1시간"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1시간"
+
+msgid "Set Timer"
+msgstr "타이머 설정"
+
+msgid "Seconds"
+msgstr "초"
+
+msgid "Title"
+msgstr "제목"
+
+msgid "New Timer"
+msgstr "새 타이머"
+
+msgid "_Keyboard Shortcuts"
+msgstr "키보드 바로 가기 키(_K)"
+
+msgid "_Help"
+msgstr "도움말(_H)"
+
+msgid "_About Clocks"
+msgstr "시계 정보(_A)"
+
+msgid "Clocks"
+msgstr "시계"
+
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgid "_World"
+msgstr "세계시계(_W)"
+
+msgid "Ala_rms"
+msgstr "알림(_R)"
+
+msgid "_Stopwatch"
+msgstr "스톱워치(_S)"
+
+msgid "_Timer"
+msgstr "타이머(_T)"
+
+msgid "Clock"
+msgstr "시계"
+
+msgid "Alarm Ringing"
+msgstr "알림 소리 울리기"
+
+msgid "_Add World Clock…"
+msgstr "세계 시계 추가(_A)…"
+
+msgid "Sunrise"
+msgstr "일출"
+
+msgid "Sunset"
+msgstr "일몰"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "현재 시간대"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s시간 전"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s시간 후"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "월"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "화"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "수"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "목"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "금"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "토"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "일"
+
+msgid "Mondays"
+msgstr "월요일마다"
+
+msgid "Tuesdays"
+msgstr "화요일마다"
+
+msgid "Wednesdays"
+msgstr "수요일마다"
+
+msgid "Thursdays"
+msgstr "목요일마다"
+
+msgid "Fridays"
+msgstr "금요일마다"
+
+msgid "Saturdays"
+msgstr "토요일마다"
+
+msgid "Sundays"
+msgstr "일요일마다"
+
+msgid "Every Day"
+msgstr "매일"
+
+msgid "Weekdays"
+msgstr "매주"
+
+msgid "Weekends"
+msgstr "주말"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s일"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s시간"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s분"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "내일"
+
+msgid "Yesterday"
+msgstr "어제"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: %s까지 다시 알렸습니다"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "%s까지 다시 알림"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "%s 알림을 놓쳤습니다"
+
+msgid "Alarm was missed"
+msgstr "알림을 놓쳤습니다"
+
+msgid "1 minute"
+msgstr "1분"
+
+msgid "5 minutes"
+msgstr "5분"
+
+msgid "10 minutes"
+msgstr "10분"
+
+msgid "15 minutes"
+msgstr "15분"
+
+msgid "20 minutes"
+msgstr "20분"
+
+msgid "30 minutes"
+msgstr "30분"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "묵음"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "삑삑"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "새소리"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "모닥불"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "실내"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "튀어오름"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "조심스런 걸음"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "지저귐"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "일류"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "철길건널목"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "백일몽"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "디지톤"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "매혹"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "유리종"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "기타"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "행복감"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "미스테리"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "탁구"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "학교종"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "수중음파"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "반짝임"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "땡그랑"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "장난감"
+
+msgid "Lap %i"
+msgstr "랩 %i번"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "조성호."
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "세계 시계, 알림, 초시계, 타이머 기능이 있는 시계"
+
+msgid "Print version information and exit"
+msgstr "버전 정보를 출력하고 나갑니다"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "위치 추가"
+
+msgid "Edit Alarm"
+msgstr "알림 편집"
+
+msgid "_Done"
+msgstr "완료(_D)"
+
+msgid "Alarm"
+msgstr "알림"
+
+msgid "Stop"
+msgstr "정지"
+
+msgid "Snooze"
+msgstr "다시 알림"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "지금부터 %s의 알림을 설정했습니다"
+
+msgid "Time is up!"
+msgstr "시간이 되었습니다!"
+
+msgid "Timer countdown finished"
+msgstr "타이머 카운트 다운이 끝났습니다"
+
+msgid "_Pause"
+msgstr "일시정지(_P)"
+
+msgid "_Lap"
+msgstr "랩(_L)"
+
+msgid "R_esume"
+msgstr "재개(_E)"
+
+msgid "_Clear"
+msgstr "지우기(_C)"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "도움말 표시"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "메뉴 열기"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "끝내기"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "다음 섹션으로 이동"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "이전 섹션으로 이동"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "세계 섹션으로 이동"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "알림 섹션으로 이동"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "초시계 섹션으로 이동"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "타이머 섹션으로 이동"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "세계 시계"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "세계 시계 추가"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "알림"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "알림 추가"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "스톱워치"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "초기화"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "타이머"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "모두 일시정지"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "새 타이머"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "time;시간;timer;타이머;alarm;알람;알림;world clock;세계 시계;stopwatch;스톱워치;초시계;time zone;시간대;"
+
+msgid "Keep track of time"
+msgstr "현재 시간을 꾸준히 나타냅니다"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "단순하고 우아한 시계 프로그램입니다. 세계 시계, 알림, 스톱워치, 타이머 기능이 있습니다."
+
+msgid "Show the time in different cities around the world"
+msgstr "전세계 각 도시의 시계를 보여줍니다"
+
+msgid "Set alarms to wake you up"
+msgstr "여러분을 깨울 알림을 설정합니다"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "정확한 스톱워치로 경과 시간을 잽니다"
+
+msgid "Set timers to properly cook your food"
+msgstr "음식을 적당하게 요리할 타이머를 설정합니다"
+
+msgid "Configured world clocks"
+msgstr "설정한 세계 시계"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "설정한 알림"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "설정한 타이머"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "패널 상태"
+
+msgid "Current clock panel."
+msgstr "현재 시간 패널."
+
+msgid "Window width and height"
+msgstr "창 너비과 높이"
+
+msgid "Width and height of the window."
+msgstr "창의 너비과 높이."
+
+msgid "Window maximized"
+msgstr "창 최대화"
+
+msgid "Whether the window is maximized."
+msgstr "창 최대화 여부."

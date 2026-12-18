@@ -1,0 +1,672 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-04-13 23:29+0200\n"
+"Last-Translator: Peter Mráz\n"
+"Language-Team: Slovak\n"
+"Language: sk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 1 : (n>=2 && n<=4) ? 2 : 0;\n"
+
+msgid "Add A_larm…"
+msgstr "Pridať _budík…"
+
+msgid "Repeats"
+msgstr "Opakovania"
+
+msgid "Enable Alarm"
+msgstr "Povoliť budík"
+
+msgid "Delete"
+msgstr "Odstrániť"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Nový budík"
+
+msgid "_Cancel"
+msgstr "_Zrušiť"
+
+msgid "_Add"
+msgstr "Prid_ať"
+
+msgid "You already have an alarm for this time"
+msgstr "V tomto čase už máte nastavený budík"
+
+msgid "Hours"
+msgstr "Hodiny"
+
+msgid "Minutes"
+msgstr "Minúty"
+
+msgid "Name"
+msgstr "Názov"
+
+msgid "Alarm Sound"
+msgstr "Zvuk budíka"
+
+msgid "Ring Duration"
+msgstr "Trvanie zvonenia"
+
+msgid "Snooze Duration"
+msgstr "Trvanie odloženia"
+
+msgid "R_emove Alarm"
+msgstr "O_dstrániť budík"
+
+msgid "Repeat"
+msgstr "Opakovať"
+
+msgid "Time"
+msgstr "Čas"
+
+msgid "Difference"
+msgstr "Rozdiel"
+
+msgid "Add World Clock"
+msgstr "Prid_ať svetový čas"
+
+msgid "Search cities"
+msgstr "Hľadať mesto"
+
+msgid "Perform a Search"
+msgstr "Vyhľadávať"
+
+msgid "The search results will appear here"
+msgstr "Výsledky vyhľadávania sa zobrazia tu"
+
+msgid "No Results Found"
+msgstr "Nenašli sa žiadne výsledky"
+
+msgid "Try a different search"
+msgstr "Skúste iné vyhľadávanie"
+
+msgid "_Stop"
+msgstr "_Pozastaviť"
+
+msgid "S_nooze"
+msgstr "O_dložiť"
+
+msgid "St_art"
+msgstr "_Spustiť"
+
+msgid "Title…"
+msgstr "Názov…"
+
+msgid "Pause"
+msgstr "Pozastaviť"
+
+msgid "Start"
+msgstr "Spustiť"
+
+msgid "Reset"
+msgstr "Vynulovať"
+
+msgid "Quick Start"
+msgstr "Rýchly štart"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Jedna minúta"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "Dve minúty"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Tri minúty"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Päť minút"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Tridsať minút"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Pätnásť minút"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Štyridsaťpäť minút"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 m"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "Jedna hodina"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "Nový časovač"
+
+msgid "Seconds"
+msgstr "Sekundy"
+
+msgid "Title"
+msgstr "Názov"
+
+msgid "New Timer"
+msgstr "Nový časovač"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klávesové skratky"
+
+msgid "_Help"
+msgstr "_Pomocník"
+
+msgid "_About Clocks"
+msgstr "_O aplikácii Hodiny"
+
+msgid "Clocks"
+msgstr "Hodiny"
+
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgid "_World"
+msgstr "_Svetový čas"
+
+msgid "Ala_rms"
+msgstr "Bu_díky"
+
+msgid "_Stopwatch"
+msgstr "Sto_pky"
+
+msgid "_Timer"
+msgstr "Čas_ovač"
+
+msgid "Clock"
+msgstr "Hodiny"
+
+msgid "Alarm Ringing"
+msgstr "Zvonenie budíka"
+
+msgid "_Add World Clock…"
+msgstr "Pridať svetový č_as…"
+
+msgid "Sunrise"
+msgstr "Východ slnka"
+
+msgid "Sunset"
+msgstr "Západ slnka"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Aktuálna časová zóna"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s hodín pozadu"
+msgstr[1] "%s hodina pozadu"
+msgstr[2] "%s hodiny pozadu"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s hodín popredu"
+msgstr[1] "%s hodina popredu"
+msgstr[2] "%s hodiny popredu"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "P"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "U"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "S"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "Š"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "P"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "S"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "N"
+
+msgid "Mondays"
+msgstr "Každý pondelok"
+
+msgid "Tuesdays"
+msgstr "Každý utorok"
+
+msgid "Wednesdays"
+msgstr "Každú stredu"
+
+msgid "Thursdays"
+msgstr "Každý štvrtok"
+
+msgid "Fridays"
+msgstr "Každý piatok"
+
+msgid "Saturdays"
+msgstr "Každú sobotu"
+
+msgid "Sundays"
+msgstr "Každú nedeľu"
+
+msgid "Every Day"
+msgstr "Každý deň"
+
+msgid "Weekdays"
+msgstr "Pracovné dni"
+
+msgid "Weekends"
+msgstr "Víkendy"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s dní"
+msgstr[1] "%s deň"
+msgstr[2] "%s dni"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s hodín"
+msgstr[1] "%s hodina"
+msgstr[2] "%s hodiny"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s minút"
+msgstr[1] "%s minúta"
+msgstr[2] "%s minúty"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Zajtra"
+
+msgid "Yesterday"
+msgstr "Včera"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: odložené do %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Odložené do %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Zmeškali ste budík %s"
+
+msgid "Alarm was missed"
+msgstr "Zmeškali ste budík"
+
+msgid "1 minute"
+msgstr "1 minúta"
+
+msgid "5 minutes"
+msgstr "5 minút"
+
+msgid "10 minutes"
+msgstr "10 minút"
+
+msgid "15 minutes"
+msgstr "15 minút"
+
+msgid "20 minutes"
+msgstr "20 minút"
+
+msgid "30 minutes"
+msgstr "30 minút"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Tichý"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Píp-píp"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Vták"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Vatra"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Budoár"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Odrážanie"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Opatrné kroky"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Štebotanie"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Prestíž"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Zvon"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Snívanie"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Digitálny tón"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Očarujúci"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Sklenený zvon"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Gitara"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Veselý"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Záhadný"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping Ping"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Školský zvonček"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Sonar"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Trblietavý"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Brnenie"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Hračky"
+
+msgid "Lap %i"
+msgstr "Okruh č. %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Dušan Kazik"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Hodiny svetového času, budík, stopky a časovač"
+
+msgid "Print version information and exit"
+msgstr "Zobrazí informácie o verzii a skončí"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Pridá umiestnenie"
+
+msgid "Edit Alarm"
+msgstr "Upraviť budík"
+
+msgid "_Done"
+msgstr "_Dokončiť"
+
+msgid "Alarm"
+msgstr "Budík"
+
+msgid "Stop"
+msgstr "Zastaviť"
+
+msgid "Snooze"
+msgstr "Odložiť"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Budík je nastavený na %s od teraz"
+
+msgid "Time is up!"
+msgstr "Čas vypršal!"
+
+msgid "Timer countdown finished"
+msgstr "Odpočítavanie časovača je dokončené"
+
+msgid "_Pause"
+msgstr "Po_zastaviť"
+
+msgid "_Lap"
+msgstr "_Medzičas"
+
+msgid "R_esume"
+msgstr "_Pokračovať"
+
+msgid "_Clear"
+msgstr "Vy_mazať"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Otvoriť ponuku"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Prejsť na nasledujúcu kartu"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Prejsť na predchádzajúcu kartu"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Prejsť na kartu Svetový čas"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Prejsť na kartu Budíky"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Prejsť na kartu Stopky"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Prejsť na kartu Časovač"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Svetový čas"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Pridať svetový čas"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Budík"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Pridať budík"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Stopky"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Vynulovať"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Časovač"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Pozastaviť všetko"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Nový časovač"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "čas;časovač;budík;svetový čas;stopky;časová zóna;"
+
+msgid "Keep track of time"
+msgstr "Uchováva časovú stopu"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Jednoduchá a elegantná aplikácia s hodinami. Obsahuje svetový čas, budík, stopky a časovače."
+
+msgid "Show the time in different cities around the world"
+msgstr "Zobrazí čas v rôznych mestách celého sveta"
+
+msgid "Set alarms to wake you up"
+msgstr "Umožňuje nastaviť rôzne časy zobudenia"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Odmeria uplynutý čas s presnými stopkami"
+
+msgid "Set timers to properly cook your food"
+msgstr "Nastavenie odpočtu času pri varení (minútky)"
+
+msgid "Configured world clocks"
+msgstr "Nastavené svetové časy"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Nastavené budíky"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Nastavené časovače"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Stav panela"
+
+msgid "Current clock panel."
+msgstr "Aktuálny panel s hodinami."
+
+msgid "Window width and height"
+msgstr "Šírka a výška okna"
+
+msgid "Width and height of the window."
+msgstr "Šírka a výška okna."
+
+msgid "Window maximized"
+msgstr "Maximalizované okno"
+
+msgid "Whether the window is maximized."
+msgstr "Či je okno maximalizované."

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Clocks 51.0's data/ui/sound-chooser.ui. -->
+<interface domain="atomos-clocks">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosClocksSoundChooser" parent="AdwNavigationPage">
+    <property name="title" translatable="yes">Alarm Sound</property>
+    <property name="tag">sound-chooser</property>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar"/>
+        </child>
+        <property name="content">
+          <object class="AdwPreferencesPage">
+            <child>
+              <object class="AdwPreferencesGroup" id="silent_group"/>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup" id="sound_group"/>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

@@ -1,0 +1,675 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-03-15 13:41+0100\n"
+"Last-Translator: Christian Kirbach\n"
+"Language-Team: German\n"
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Add A_larm…"
+msgstr "Wecker hinzu_fügen …"
+
+msgid "Repeats"
+msgstr "Wiederholungen"
+
+msgid "Enable Alarm"
+msgstr "Wecker aktivieren"
+
+msgid "Delete"
+msgstr "Löschen"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Neuer Wecker"
+
+msgid "_Cancel"
+msgstr "A_bbrechen"
+
+msgid "_Add"
+msgstr "_Hinzufügen"
+
+msgid "You already have an alarm for this time"
+msgstr "Sie haben bereits einen Wecker zu dieser Zeit eingestellt"
+
+msgid "Hours"
+msgstr "Stunden"
+
+msgid "Minutes"
+msgstr "Minuten"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Alarm Sound"
+msgstr "Weckerton"
+
+msgid "Ring Duration"
+msgstr "Klingeldauer"
+
+msgid "Snooze Duration"
+msgstr "Schlummerdauer"
+
+msgid "R_emove Alarm"
+msgstr "Wecker _entfernen"
+
+msgid "Repeat"
+msgstr "Wiederholen"
+
+msgid "Time"
+msgstr "Zeit"
+
+msgid "Difference"
+msgstr "Unterschied"
+
+msgid "Add World Clock"
+msgstr "Eine Weltuhr hinzufügen"
+
+msgid "Search cities"
+msgstr "Nach einer Stadt suchen"
+
+msgid "Perform a Search"
+msgstr "Eine Suche durchführen"
+
+msgid "The search results will appear here"
+msgstr "Die Suchergebnisse erscheinen hier"
+
+msgid "No Results Found"
+msgstr "Keine Ergebnisse gefunden"
+
+msgid "Try a different search"
+msgstr "Versuchen Sie eine andere Suche"
+
+msgid "_Stop"
+msgstr "_Stopp"
+
+msgid "S_nooze"
+msgstr "Sch_lummern"
+
+msgid "St_art"
+msgstr "St_art"
+
+msgid "Title…"
+msgstr "Titel …"
+
+msgid "Pause"
+msgstr "Pausieren"
+
+msgid "Start"
+msgstr "Starten"
+
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+msgid "Quick Start"
+msgstr "Schnellstart"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Eine Minute"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "Zwei Minuten"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Drei Minuten"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Fünf Minuten"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Dreißig Minuten"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Fünfzehn Minuten"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Fünfundvierzig Minuten"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 min"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "Eine Stunde"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "Timer festlegen"
+
+msgid "Seconds"
+msgstr "Sekunden"
+
+msgid "Title"
+msgstr "Titel"
+
+msgid "New Timer"
+msgstr "Neuer Timer"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Tasten_kürzel"
+
+msgid "_Help"
+msgstr "_Hilfe"
+
+msgid "_About Clocks"
+msgstr "_Info zu Uhren"
+
+msgid "Clocks"
+msgstr "Uhren"
+
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgid "_World"
+msgstr "_Welt"
+
+msgid "Ala_rms"
+msgstr "Wecke_r"
+
+msgid "_Stopwatch"
+msgstr "_Stoppuhr"
+
+msgid "_Timer"
+msgstr "_Timer"
+
+msgid "Clock"
+msgstr "Uhr"
+
+msgid "Alarm Ringing"
+msgstr "Wecker klingelt"
+
+msgid "_Add World Clock…"
+msgstr "Weltuhr _hinzufügen …"
+
+msgid "Sunrise"
+msgstr "Sonnenaufgang"
+
+msgid "Sunset"
+msgstr "Sonnenuntergang"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Aktuelle Zeitzone"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s Stunde zurück"
+msgstr[1] "%s Stunden zurück"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s Stunde voraus"
+msgstr[1] "%s Stunden voraus"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "Mo"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "Di"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "Mi"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "Do"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "Fr"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "Sa"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "So"
+
+msgid "Mondays"
+msgstr "Montags"
+
+msgid "Tuesdays"
+msgstr "Dienstags"
+
+msgid "Wednesdays"
+msgstr "Mittwochs"
+
+msgid "Thursdays"
+msgstr "Donnerstags"
+
+msgid "Fridays"
+msgstr "Freitags"
+
+msgid "Saturdays"
+msgstr "Samstags"
+
+msgid "Sundays"
+msgstr "Sonntags"
+
+msgid "Every Day"
+msgstr "Täglich"
+
+msgid "Weekdays"
+msgstr "Wochentags"
+
+msgid "Weekends"
+msgstr "An Wochenenden"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s Tag"
+msgstr[1] "%s Tage"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s Stunde"
+msgstr[1] "%s Stunden"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s Minute"
+msgstr[1] "%s Minuten"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Morgen"
+
+msgid "Yesterday"
+msgstr "Gestern"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: Schlummern bis %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Schlummern bis %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Wecker »%s« wurde verpasst"
+
+msgid "Alarm was missed"
+msgstr "Wecker wurde verpasst"
+
+msgid "1 minute"
+msgstr "1 Minute"
+
+msgid "5 minutes"
+msgstr "5 Minuten"
+
+msgid "10 minutes"
+msgstr "10 Minuten"
+
+msgid "15 minutes"
+msgstr "15 Minuten"
+
+msgid "20 minutes"
+msgstr "20 Minuten"
+
+msgid "30 minutes"
+msgstr "30 Minuten"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Lautlos"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Piep piep"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Vogel"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Lagerfeuer"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Ankleideraum"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Abprallen"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Vorsichtige Schritte"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Zirpen"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Glanzleistung"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Bahnübergangssignal"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Tagtraum"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Digitone"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Bezaubernd"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Glasglocke"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Gitarre"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Lustig"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Mysterium"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping Ping"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Schulglocke"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Sonar"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Prickelnd"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Kribbeln"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Spielzeug"
+
+msgid "Lap %i"
+msgstr "Runde %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Tobias Endrigkeit\n"
+"Christian Kirbach\n"
+"Benjamin Steinwender\n"
+"Mario Blättermann\n"
+"Paul Seyfert\n"
+"Tim Sabsch\n"
+"Philipp Kiemle\n"
+"Jürgen Benvenuti"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Uhren für die Weltzeit mit Wecker, Stoppuhr und einem Timer"
+
+msgid "Print version information and exit"
+msgstr "Versionsnummer anzeigen und beenden"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Ort hinzufügen"
+
+msgid "Edit Alarm"
+msgstr "Wecker bearbeiten"
+
+msgid "_Done"
+msgstr "_Fertig"
+
+msgid "Alarm"
+msgstr "Wecker"
+
+msgid "Stop"
+msgstr "Stoppen"
+
+msgid "Snooze"
+msgstr "Schlummern"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Wecker für %s von jetzt an eingestellt"
+
+msgid "Time is up!"
+msgstr "Zeit ist abgelaufen!"
+
+msgid "Timer countdown finished"
+msgstr "Timer-Countdown ist abgelaufen"
+
+msgid "_Pause"
+msgstr "_Pausieren"
+
+msgid "_Lap"
+msgstr "_Runde"
+
+msgid "R_esume"
+msgstr "Forts_etzen"
+
+msgid "_Clear"
+msgstr "_Leeren"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Menü öffnen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Zum nächsten Abschnitt wechseln"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Zum vorherigen Abschnitt wechseln"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Zum Welt-Abschnitt wechseln"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Zum Wecker-Abschnitt wechseln"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Zum Stoppuhr-Abschnitt wechseln"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Zum Timer-Abschnitt wechseln"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Weltuhren"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Eine Weltuhr hinzufügen"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Wecker"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Einen Wecker hinzufügen"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Stoppuhr"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Timer"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Alle pausieren"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Neuer Timer"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "time;timer;alarm;world clock;stopwatch;time zone;Zeit;Uhrzeit;Timer;Alarm;Wecker;Weltuhr;Stoppuhr;Zeitzone;"
+
+msgid "Keep track of time"
+msgstr "Behalten Sie die Zeit im Auge"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Eine einfache und elegante Uhr-Anwendung. Sie beinhaltet Weltuhren, Wecker, eine Stoppuhr und Timer."
+
+msgid "Show the time in different cities around the world"
+msgstr "Zeit in verschiedenen Städten rund um die Welt anzeigen"
+
+msgid "Set alarms to wake you up"
+msgstr "Wecker einstellen, um Sie aufzuwecken"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Messen der verstrichenen Zeit mit einer genauen Stoppuhr"
+
+msgid "Set timers to properly cook your food"
+msgstr "Timer stellen, um Ihre Speisen passend zu kochen"
+
+msgid "Configured world clocks"
+msgstr "Konfigurierte Weltuhrzeiten"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Konfigurierte Wecker"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Konfigurierte Timer"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Panel-Status"
+
+msgid "Current clock panel."
+msgstr "Aktuelles Uhren-Panel."
+
+msgid "Window width and height"
+msgstr "Fensterbreite und -höhe"
+
+msgid "Width and height of the window."
+msgstr "Breite und Höhe des Fensters."
+
+msgid "Window maximized"
+msgstr "Fenster maximiert"
+
+msgid "Whether the window is maximized."
+msgstr "Legt fest, ob das Fenster maximiert ist."

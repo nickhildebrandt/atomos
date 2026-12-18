@@ -1,0 +1,667 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2025-03-31 11:31+0500\n"
+"Last-Translator: \n"
+"Language-Team: Uzbek (Latin)\n"
+"Language: uz\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Add A_larm…"
+msgstr ""
+
+msgid "Repeats"
+msgstr "Takrorlaydi"
+
+msgid "Enable Alarm"
+msgstr "Signalni yoqish"
+
+msgid "Delete"
+msgstr "Oʻchirish"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Yangi signal"
+
+msgid "_Cancel"
+msgstr "_Bekor qilish"
+
+msgid "_Add"
+msgstr "_Qo’shish"
+
+msgid "You already have an alarm for this time"
+msgstr "Sizda bu vaqt uchun signal bor"
+
+msgid "Hours"
+msgstr ""
+
+msgid "Minutes"
+msgstr ""
+
+msgid "Name"
+msgstr "Ism"
+
+msgid "Alarm Sound"
+msgstr ""
+
+msgid "Ring Duration"
+msgstr "Ring davomiyligi"
+
+msgid "Snooze Duration"
+msgstr "Kechiktirish muddati"
+
+msgid "R_emove Alarm"
+msgstr ""
+
+msgid "Repeat"
+msgstr "Takrorlang"
+
+msgid "Time"
+msgstr "Vaqt"
+
+msgid "Difference"
+msgstr "Farq"
+
+msgid "Add World Clock"
+msgstr ""
+
+msgid "Search cities"
+msgstr ""
+
+msgid "Perform a Search"
+msgstr ""
+
+msgid "The search results will appear here"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
+
+msgid "_Stop"
+msgstr ""
+
+msgid "S_nooze"
+msgstr ""
+
+msgid "St_art"
+msgstr ""
+
+msgid "Title…"
+msgstr "Sarlavha…"
+
+msgid "Pause"
+msgstr "Pauza"
+
+msgid "Start"
+msgstr "Boshlash"
+
+msgid "Reset"
+msgstr "Qayta tiklash"
+
+msgid "Quick Start"
+msgstr "Tez boshlash"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 m"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 soat"
+
+msgid "Set Timer"
+msgstr "Taymerni o’rnatish"
+
+msgid "Seconds"
+msgstr ""
+
+msgid "Title"
+msgstr "Sarlavha"
+
+msgid "New Timer"
+msgstr "Yangi taymer"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatura yorliqlari"
+
+msgid "_Help"
+msgstr "_Yordam"
+
+msgid "_About Clocks"
+msgstr "_Soatlar haqida"
+
+msgid "Clocks"
+msgstr "Soatlar"
+
+msgid "Main Menu"
+msgstr "Asosiy menyu"
+
+msgid "_World"
+msgstr "_Dunyo"
+
+msgid "Ala_rms"
+msgstr ""
+
+msgid "_Stopwatch"
+msgstr "_Sekundomer"
+
+msgid "_Timer"
+msgstr "_Taymer"
+
+msgid "Clock"
+msgstr "Soat"
+
+msgid "Alarm Ringing"
+msgstr "Signal jiringlashi"
+
+msgid "_Add World Clock…"
+msgstr "_Dunyo soatini qo‘shish…"
+
+msgid "Sunrise"
+msgstr "Quyosh chiqishi"
+
+msgid "Sunset"
+msgstr "Quyosh botishi"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Joriy vaqt mintaqasi"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s soat orqada"
+msgstr[1] "%s soat orqada"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s soat oldinda"
+msgstr[1] "%s soat oldinda"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "DU"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "SE"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "CH"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "PA"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "JU"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "SH"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "YA"
+
+msgid "Mondays"
+msgstr "Dushanba kunlari"
+
+msgid "Tuesdays"
+msgstr "Seshanba kunlari"
+
+msgid "Wednesdays"
+msgstr "Chorshanba kunlari"
+
+msgid "Thursdays"
+msgstr "Payshanba kunlari"
+
+msgid "Fridays"
+msgstr "Juma kunlari"
+
+msgid "Saturdays"
+msgstr "Shanba kunlari"
+
+msgid "Sundays"
+msgstr "Yakshanba kunlari"
+
+msgid "Every Day"
+msgstr "Har kuni"
+
+msgid "Weekdays"
+msgstr "Hafta kunlari"
+
+msgid "Weekends"
+msgstr "Dam olish kunlari"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s kun"
+msgstr[1] "%s kunlar"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s soat"
+msgstr[1] "%s soat"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s daqiqa"
+msgstr[1] "%s daqiqa"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Ertaga"
+
+msgid "Yesterday"
+msgstr "Kecha"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: %s gacha kechiktirildi"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "%s gacha kechiktirildi"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Signal %s o‘tkazib yuborildi"
+
+msgid "Alarm was missed"
+msgstr "Signal o‘tkazib yuborildi"
+
+msgid "1 minute"
+msgstr "1 daqiqa"
+
+msgid "5 minutes"
+msgstr "5 daqiqa"
+
+msgid "10 minutes"
+msgstr "10 daqiqa"
+
+msgid "15 minutes"
+msgstr "15 daqiqa"
+
+msgid "20 minutes"
+msgstr "20 daqiqa"
+
+msgid "30 minutes"
+msgstr "30 daqiqa"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr ""
+
+msgid "Lap %i"
+msgstr "Lap %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Baxrom Raxmatov"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Dunyo vaqtlari uchun soatlar, shuningdek signallar, sekundomer va taymer"
+
+msgid "Print version information and exit"
+msgstr "Versiya ma’lumotlarini chop eting va chiqing"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Joy qo’shish"
+
+msgid "Edit Alarm"
+msgstr "Signalni tahrirlash"
+
+msgid "_Done"
+msgstr "_Bajarilgan"
+
+msgid "Alarm"
+msgstr "Signal"
+
+msgid "Stop"
+msgstr "STOP"
+
+msgid "Snooze"
+msgstr "Kechiktirish"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Signal hozirdan boshlab %s uchun o‘rnatilgan"
+
+msgid "Time is up!"
+msgstr "Vaqt bo’ldi!"
+
+msgid "Timer countdown finished"
+msgstr "Taymerni ortga hisoblash tugallandi"
+
+msgid "_Pause"
+msgstr "_Pauza"
+
+msgid "_Lap"
+msgstr "_Lap"
+
+msgid "R_esume"
+msgstr ""
+
+msgid "_Clear"
+msgstr "_Ochish"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordamni koʼrsatish"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Menyuni ochish"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Chiqish"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Keyingi bo’limga o’ting"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Oldingi bo’limga o’ting"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Dunyo bo’limiga o’ting"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Signallar bo’limiga o’ting"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Sekundomer bo’limiga o’ting"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Taymer bo’limiga o’ting"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Jahon soatlari"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Jahon soatini qo’shing"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Signal"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Signal qo’shing"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Sekundomer"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Qayta tiklash"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Taymer"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Hammasini pauza qilish"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Yangi taymer"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "vaqt;taymer;signal;jahon soati;sekundomer;vaqt zonasi;"
+
+msgid "Keep track of time"
+msgstr "Vaqtni kuzatib boring"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Oddiy va oqlangan soat ilovasi. U dunyo soatlari, signallar, sekundomer va taymerlarni o’z ichiga oladi."
+
+msgid "Show the time in different cities around the world"
+msgstr "Dunyoning turli shaharlaridagi vaqtni ko’rsating"
+
+msgid "Set alarms to wake you up"
+msgstr "Sizni uyg’otish uchun signallarni o’rnating"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "O’tgan vaqtni aniq sekundomer bilan o’lchang"
+
+msgid "Set timers to properly cook your food"
+msgstr "Ovqatni to’g’ri pishirish uchun taymerlarni o’rnating"
+
+msgid "Configured world clocks"
+msgstr "Sozlangan dunyo soatlari"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Sozlangan signallar"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Sozlangan taymerlar"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Panel holati"
+
+msgid "Current clock panel."
+msgstr "Joriy soat paneli."
+
+msgid "Window width and height"
+msgstr "Deraza kengligi va balandligi"
+
+msgid "Width and height of the window."
+msgstr "Deraza kengligi va balandligi."
+
+msgid "Window maximized"
+msgstr "Kattalashgan oyna"
+
+msgid "Whether the window is maximized."
+msgstr "Deraza kattalashtirilganmi yoki yo’qmi."

@@ -1,0 +1,674 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2024-09-11 22:25+0300\n"
+"Last-Translator: Rūdolfs Mazurs\n"
+"Language-Team: Latvian\n"
+"Language: lv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+
+msgid "Add A_larm…"
+msgstr "Pievienot signā_lu…"
+
+msgid "Repeats"
+msgstr "Atkārtojas"
+
+msgid "Enable Alarm"
+msgstr ""
+
+msgid "Delete"
+msgstr "Dzēst"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Jauns signāls"
+
+msgid "_Cancel"
+msgstr "At_celt"
+
+msgid "_Add"
+msgstr "_Pievienot"
+
+msgid "You already have an alarm for this time"
+msgstr ""
+
+msgid "Hours"
+msgstr ""
+
+msgid "Minutes"
+msgstr ""
+
+msgid "Name"
+msgstr "Nosaukums"
+
+msgid "Alarm Sound"
+msgstr ""
+
+msgid "Ring Duration"
+msgstr "Zvana ilgums"
+
+msgid "Snooze Duration"
+msgstr "Snaudas ilgums"
+
+msgid "R_emove Alarm"
+msgstr "Izņ_emt signālu"
+
+msgid "Repeat"
+msgstr "Atkārtot"
+
+msgid "Time"
+msgstr "Laiks"
+
+msgid "Difference"
+msgstr "Atšķirība"
+
+msgid "Add World Clock"
+msgstr ""
+
+msgid "Search cities"
+msgstr ""
+
+msgid "Perform a Search"
+msgstr ""
+
+msgid "The search results will appear here"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
+
+msgid "_Stop"
+msgstr ""
+
+msgid "S_nooze"
+msgstr ""
+
+msgid "St_art"
+msgstr "_Sākt"
+
+msgid "Title…"
+msgstr "Nosaukums…"
+
+msgid "Pause"
+msgstr "Pauzēt"
+
+msgid "Start"
+msgstr "Sākt"
+
+msgid "Reset"
+msgstr "Atstatīt"
+
+msgid "Quick Start"
+msgstr "Ātrais starts"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 min"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 min"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "Iestatīt taimeri"
+
+msgid "Seconds"
+msgstr ""
+
+msgid "Title"
+msgstr "Nosaukums"
+
+msgid "New Timer"
+msgstr "Jauns taimeris"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tastatūras īsinājumtaustiņi"
+
+msgid "_Help"
+msgstr "_Palīdzība"
+
+msgid "_About Clocks"
+msgstr "Par pulksteņiem"
+
+msgid "Clocks"
+msgstr "Pulksteņi"
+
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgid "_World"
+msgstr "_Pasaule"
+
+msgid "Ala_rms"
+msgstr "Si_gnāli"
+
+msgid "_Stopwatch"
+msgstr "_Hronometrs"
+
+msgid "_Timer"
+msgstr "_Taimeris"
+
+msgid "Clock"
+msgstr "Pulkstenis"
+
+msgid "Alarm Ringing"
+msgstr "Signāls skan"
+
+msgid "_Add World Clock…"
+msgstr "Pievienot p_asaules pulksteni…"
+
+msgid "Sunrise"
+msgstr "Saullēkts"
+
+msgid "Sunset"
+msgstr "Saulriets"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Pašreizējā laika josla"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s stundu atpakaļ"
+msgstr[1] "%s stundas atpakaļ"
+msgstr[2] "%s stundu atpakaļ"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s stundu priekšā"
+msgstr[1] "%s stundas priekšā"
+msgstr[2] "%s stundu priekšā"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "P"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "O"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "C"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "Pk"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "S"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "Sv"
+
+msgid "Mondays"
+msgstr "Pirmdienas"
+
+msgid "Tuesdays"
+msgstr "Otrdienas"
+
+msgid "Wednesdays"
+msgstr "Trešdienas"
+
+msgid "Thursdays"
+msgstr "Ceturtdienas"
+
+msgid "Fridays"
+msgstr "Piektdienas"
+
+msgid "Saturdays"
+msgstr "Sestdienas"
+
+msgid "Sundays"
+msgstr "Svētdienas"
+
+msgid "Every Day"
+msgstr "Katru dienu"
+
+msgid "Weekdays"
+msgstr "Darba dienas"
+
+msgid "Weekends"
+msgstr "Nedēļas nogales"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s diena"
+msgstr[1] "%s dienas"
+msgstr[2] "%s dienu"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s stunda"
+msgstr[1] "%s stundas"
+msgstr[2] "%s stundu"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s minūte"
+msgstr[1] "%s minūtes"
+msgstr[2] "%s minūšu"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Rīt"
+
+msgid "Yesterday"
+msgstr "Vakar"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: snauž līdz %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Snauž līdz %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Signāls %s tika palaists garām"
+
+msgid "Alarm was missed"
+msgstr "Signāls tika palaists garām"
+
+msgid "1 minute"
+msgstr "1 minūte"
+
+msgid "5 minutes"
+msgstr "5 minūtes"
+
+msgid "10 minutes"
+msgstr "10 minūtes"
+
+msgid "15 minutes"
+msgstr "15 minūtes"
+
+msgid "20 minutes"
+msgstr "20 minūtes"
+
+msgid "30 minutes"
+msgstr "30 minūtes"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr ""
+
+msgid "Lap %i"
+msgstr "%i. aplis"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Rūdolfs Mazurs\n"
+"Vika Leimane"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Pulksteņi pasaules laikiem, kā arī modinātājs, hronometrs un taimeris"
+
+msgid "Print version information and exit"
+msgstr "Parādīt informāciju par versiju un iziet"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Pievienot atrašanās vietu"
+
+msgid "Edit Alarm"
+msgstr "Rediģēt signālu"
+
+msgid "_Done"
+msgstr "_Pabeigts"
+
+msgid "Alarm"
+msgstr "Signāls"
+
+msgid "Stop"
+msgstr "Apturēt"
+
+msgid "Snooze"
+msgstr "Iesnaudināt"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Iestatīts signāls %s no šī brīža"
+
+msgid "Time is up!"
+msgstr "Laiks beidzies!"
+
+msgid "Timer countdown finished"
+msgstr "Taimera laiks iztecējis"
+
+msgid "_Pause"
+msgstr ""
+
+msgid "_Lap"
+msgstr ""
+
+msgid "R_esume"
+msgstr ""
+
+msgid "_Clear"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārēji"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Atvērt izvēlni"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatūras īsinājumtaustiņi"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Iziet"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Iet uz nākamo sadaļu"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Iet uz iepriekšējo sadaļu"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Iet uz pasaules sadaļu"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Iet uz signālu sadaļu"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Iet uz hronometra sadaļu"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Iet uz taimera sadaļu"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Pasaules pulksteņi"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Pievienot pasaules pulksteni"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Signāls"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Pievienot signālu"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Hronometrs"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Atstatīt"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Taimeris"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Pauzēt visus"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Jauns taimeris"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "laiks;taimeris;modinātājs;pasaules pulkstenis;hronometrs;laika zona;signāls;"
+
+msgid "Keep track of time"
+msgstr "Seko līdzi laikam"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Vienkārša un eleganta pulksteņa lietotne. Tajā ir pasaules pulksteņi, modinātājs, hronometrs un taimeri."
+
+msgid "Show the time in different cities around the world"
+msgstr "Rādīt laiku dažādās pasaules pilsētās"
+
+msgid "Set alarms to wake you up"
+msgstr "Iestatiet modinātāju, lai pamostos"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Mērīt pagājušo laiku ar precīzu hronometru"
+
+msgid "Set timers to properly cook your food"
+msgstr "Iestatiet taimerus, lai pareizi pagatavotu ēdienu"
+
+msgid "Configured world clocks"
+msgstr "Konfigurētie pasaules pulksteņi"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Konfigurēt signālu."
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Konfigurēt taimerus"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Paneļa stāvoklis"
+
+msgid "Current clock panel."
+msgstr "Pašreizējais pulksteņa panelis."
+
+msgid "Window width and height"
+msgstr "Loga platums un augstums"
+
+msgid "Width and height of the window."
+msgstr "Loga platums un augstums"
+
+msgid "Window maximized"
+msgstr "Logs maksimizēts"
+
+msgid "Whether the window is maximized."
+msgstr "Vai logs ir maksimizēts."

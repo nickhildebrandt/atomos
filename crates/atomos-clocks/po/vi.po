@@ -1,0 +1,662 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2021-05-25 07:51+0700\n"
+"Last-Translator: Trần Ngọc Quân\n"
+"Language-Team: Vietnamese\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Add A_larm…"
+msgstr ""
+
+msgid "Repeats"
+msgstr "Lặp mỗi"
+
+msgid "Enable Alarm"
+msgstr ""
+
+msgid "Delete"
+msgstr "Xóa"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Thêm báo thức"
+
+msgid "_Cancel"
+msgstr "T_hôi"
+
+msgid "_Add"
+msgstr "T_hêm mới"
+
+msgid "You already have an alarm for this time"
+msgstr ""
+
+msgid "Hours"
+msgstr ""
+
+msgid "Minutes"
+msgstr ""
+
+msgid "Name"
+msgstr "Tên"
+
+msgid "Alarm Sound"
+msgstr ""
+
+msgid "Ring Duration"
+msgstr "Thời gian đổ chuông"
+
+msgid "Snooze Duration"
+msgstr "Thời gian ngủ thêm"
+
+msgid "R_emove Alarm"
+msgstr "_Xóa bỏ Báo thức"
+
+msgid "Repeat"
+msgstr ""
+
+msgid "Time"
+msgstr "Thời gian"
+
+msgid "Difference"
+msgstr "Lệch"
+
+msgid "Add World Clock"
+msgstr "Thêm đồng hồ thế giới"
+
+msgid "Search cities"
+msgstr ""
+
+msgid "Perform a Search"
+msgstr ""
+
+msgid "The search results will appear here"
+msgstr ""
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
+
+msgid "_Stop"
+msgstr ""
+
+msgid "S_nooze"
+msgstr ""
+
+msgid "St_art"
+msgstr ""
+
+msgid "Title…"
+msgstr ""
+
+msgid "Pause"
+msgstr "Tạm dừng"
+
+msgid "Start"
+msgstr "Bắt đầu"
+
+msgid "Reset"
+msgstr ""
+
+msgid "Quick Start"
+msgstr ""
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 phút"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 phút"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 phút"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 phút"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 phút"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 phút"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 phút"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr ""
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 giờ"
+
+msgid "Set Timer"
+msgstr ""
+
+msgid "Seconds"
+msgstr ""
+
+msgid "Title"
+msgstr ""
+
+msgid "New Timer"
+msgstr "Thêm đồng hồ đếm ngược"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Phím tắt"
+
+msgid "_Help"
+msgstr "Trợ g_iúp"
+
+msgid "_About Clocks"
+msgstr "_Giới thiệu Đồng hồ"
+
+msgid "Clocks"
+msgstr "Đồng hồ"
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "_World"
+msgstr ""
+
+msgid "Ala_rms"
+msgstr ""
+
+msgid "_Stopwatch"
+msgstr ""
+
+msgid "_Timer"
+msgstr ""
+
+msgid "Clock"
+msgstr ""
+
+msgid "Alarm Ringing"
+msgstr ""
+
+msgid "_Add World Clock…"
+msgstr ""
+
+msgid "Sunrise"
+msgstr "Bình minh"
+
+msgid "Sunset"
+msgstr "Hoàng hôn"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Múi giờ hiện tại"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] ""
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] ""
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "T2"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "T3"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "T4"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "T5"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "T6"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "T7"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "CN"
+
+msgid "Mondays"
+msgstr "Các thứ hai"
+
+msgid "Tuesdays"
+msgstr "Các thứ ba"
+
+msgid "Wednesdays"
+msgstr "Các thứ tư"
+
+msgid "Thursdays"
+msgstr "Các thứ năm"
+
+msgid "Fridays"
+msgstr "Các thứ sáu"
+
+msgid "Saturdays"
+msgstr "Các thứ bảy"
+
+msgid "Sundays"
+msgstr "Các chủ nhật"
+
+msgid "Every Day"
+msgstr "Hàng ngày"
+
+msgid "Weekdays"
+msgstr "Các ngày thường"
+
+msgid "Weekends"
+msgstr "Các ngày cuối tuần"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] ""
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] ""
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] ""
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Ngày mai"
+
+msgid "Yesterday"
+msgstr "Hôm qua"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr ""
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr ""
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr ""
+
+msgid "Alarm was missed"
+msgstr ""
+
+msgid "1 minute"
+msgstr "1 phút"
+
+msgid "5 minutes"
+msgstr "5 phút"
+
+msgid "10 minutes"
+msgstr "10 phút"
+
+msgid "15 minutes"
+msgstr "15 phút"
+
+msgid "20 minutes"
+msgstr "20 phút"
+
+msgid "30 minutes"
+msgstr "30 phút"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr ""
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr ""
+
+msgid "Lap %i"
+msgstr "Vòng %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Nhóm Việt hóa GNOME"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Đồng hồ thế giới, kèm báo thức, đồng hồ bấm giờ và đồng hồ đếm ngược"
+
+msgid "Print version information and exit"
+msgstr "In thông tin phiên bản và thoát"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Thêm vị trí"
+
+msgid "Edit Alarm"
+msgstr "Sửa báo thức"
+
+msgid "_Done"
+msgstr ""
+
+msgid "Alarm"
+msgstr "Báo thức"
+
+msgid "Stop"
+msgstr "Dừng"
+
+msgid "Snooze"
+msgstr "Ngủ thêm"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr ""
+
+msgid "Time is up!"
+msgstr "Hết giờ!"
+
+msgid "Timer countdown finished"
+msgstr "Hoàn tất đếm ngược"
+
+msgid "_Pause"
+msgstr ""
+
+msgid "_Lap"
+msgstr ""
+
+msgid "R_esume"
+msgstr ""
+
+msgid "_Clear"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Thoát"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Đồng hồ thế giới"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Báo thức"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Đồng hồ bấm giờ"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Đặt lại"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Đồng hồ đếm ngược"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Thêm đồng hồ đếm ngược"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "time;thời gian;thoi gian;timer;bấm ngược;bam nguoc;alarm;hẹn giờ;hen gio;world clock;đồng hồ;dong ho;stopwatch;bấm giờ;bam gio;time zone;múi giờ;mui gio;"
+
+msgid "Keep track of time"
+msgstr ""
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr ""
+
+msgid "Show the time in different cities around the world"
+msgstr "Hiển thị thời gian ở các thành phố khác nhau trên thế giới"
+
+msgid "Set alarms to wake you up"
+msgstr "Đặt giờ báo thức"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Đo thời gian đã đi qua bằng đồng hồ bấm giờ chính xác"
+
+msgid "Set timers to properly cook your food"
+msgstr "Đặt thời gian nấu nướng thức ăn phù hợp"
+
+msgid "Configured world clocks"
+msgstr "Đồng hồ thế giới đã cấu hình"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Báo thức đã cấu hình"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Đồng hồ đếm ngược đã cấu hình"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Trạng thái bảng"
+
+msgid "Current clock panel."
+msgstr "Bảng đồng hồ hiện tại."
+
+msgid "Window width and height"
+msgstr "Chiều rộng/cao cửa sổ"
+
+msgid "Width and height of the window."
+msgstr "Chiều rộng và cao của cửa sổ."
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the window is maximized."
+msgstr ""

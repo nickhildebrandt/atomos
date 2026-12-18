@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Clocks 51.0's data/ui/alarm-face.ui. -->
+<interface domain="atomos-clocks">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosClocksAlarmFace" parent="AdwBin">
+    <child>
+      <object class="GtkStack" id="stack">
+        <property name="hhomogeneous">False</property>
+        <property name="vhomogeneous">False</property>
+        <child>
+          <object class="GtkStackPage">
+            <property name="name">empty</property>
+            <property name="child">
+              <object class="AdwStatusPage" id="empty_view">
+                <property name="icon-name">alarm-centered-symbolic</property>
+                <child>
+                  <object class="GtkButton">
+                    <property name="action-name">win.new</property>
+                    <property name="label" translatable="yes">Add A_larm…</property>
+                    <property name="use-underline">True</property>
+                    <property name="can-shrink">True</property>
+                    <property name="halign">center</property>
+                    <style>
+                      <class name="suggested-action"/>
+                      <class name="pill"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkStackPage">
+            <property name="name">alarms</property>
+            <property name="child">
+              <object class="GtkScrolledWindow" id="list_view">
+                <child>
+                  <object class="AdwClamp">
+                    <child>
+                      <object class="GtkListBox" id="listbox">
+                        <property name="valign">start</property>
+                        <property name="selection-mode">none</property>
+                        <property name="margin-top">18</property>
+                        <property name="margin-bottom">18</property>
+                        <property name="margin-start">12</property>
+                        <property name="margin-end">12</property>
+                        <style>
+                          <class name="boxed-list"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

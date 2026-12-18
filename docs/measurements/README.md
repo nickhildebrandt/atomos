@@ -128,3 +128,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0101](0101-one-fetch-scheduler.md) | What does one fetch scheduler for every source -- packages asked for ahead of their steps, sixteen connections a host, fewer only on refusals and losses (at first 4 to 16 chosen from the goodput), large files in ranges -- save on the build VM and on the home line, against 0085's order? |
 | [0102](0102-arbitrary-precision-for-the-calculator.md) | Does a library in Rust alone give the Calculator MPFR's numbers at 2,048 bits, as fast, with gamma and complex numbers, or is `rug` over Debian's MPFR and MPC the better choice? |
 | [0103](0103-the-calculator-s-start-and-memory.md) | Does the Calculator's port start as fast and take as little memory as Debian's GNOME Calculator on the same machine? |
+| [0104](0104-the-clocks-start-and-memory.md) | Does the Clocks' port start as fast and take as little memory as Debian's GNOME Clocks on the same machine? |

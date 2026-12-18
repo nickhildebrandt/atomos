@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The Clocks' own in-window icons and sounds, compiled by make-resource.sh into
+     clocks.gresource (decision 0109). From GNOME Clocks 51.0's
+     data/gnome-clocks.gresource.xml; the icons under the prefix the program gives
+     IconTheme::add_resource_path, the sounds by the names the model knows. -->
+<gresources>
+  <gresource prefix="/de/ts13/atomos/Clocks">
+    <file preprocess="xml-stripblanks">icons/scalable/actions/alarm-centered-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/alarm-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/bell-outline-none-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/globe-centered-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/globe-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/stopwatch-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/timer-symbolic.svg</file>
+    <file>sounds/beep-beep.oga</file>
+    <file>sounds/bird.oga</file>
+    <file>sounds/bonfire.oga</file>
+    <file>sounds/boudoir.oga</file>
+    <file>sounds/bouncing.oga</file>
+    <file>sounds/cautious-steps.oga</file>
+    <file>sounds/chirping.oga</file>
+    <file>sounds/class-act.oga</file>
+    <file>sounds/complete.oga</file>
+    <file>sounds/crossing-bell.oga</file>
+    <file>sounds/daydreaming.oga</file>
+    <file>sounds/digitone.oga</file>
+    <file>sounds/enchanting.oga</file>
+    <file>sounds/glass-bell.oga</file>
+    <file>sounds/guitar.oga</file>
+    <file>sounds/jolly.oga</file>
+    <file>sounds/mystery.oga</file>
+    <file>sounds/ping-ping.oga</file>
+    <file>sounds/school-bell.oga</file>
+    <file>sounds/sonar.oga</file>
+    <file>sounds/sparkling.oga</file>
+    <file>sounds/tingling.oga</file>
+    <file>sounds/toys.oga</file>
+  </gresource>
+</gresources>

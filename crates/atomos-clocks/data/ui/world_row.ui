@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Clocks 51.0's data/ui/world-row.ui. -->
+<interface domain="atomos-clocks">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosClocksWorldRow" parent="AdwActionRow">
+    <property name="activatable">True</property>
+    <property name="use-markup">False</property>
+    <property name="action-name">world.show</property>
+    <binding name="title">
+      <lookup name="name" type="AtomosClocksWorldItem">
+        <lookup name="item">AtomosClocksWorldRow</lookup>
+      </lookup>
+    </binding>
+    <binding name="subtitle">
+      <lookup name="subtitle" type="AtomosClocksWorldItem">
+        <lookup name="item">AtomosClocksWorldRow</lookup>
+      </lookup>
+    </binding>
+    <child>
+      <object class="GtkLabel" id="time_label">
+        <property name="valign">center</property>
+        <property name="margin-bottom">12</property>
+        <property name="margin-top">12</property>
+        <binding name="label">
+          <lookup name="time-label" type="AtomosClocksWorldItem">
+            <lookup name="item">AtomosClocksWorldRow</lookup>
+          </lookup>
+        </binding>
+        <style>
+          <class name="clock-time"/>
+          <class name="numeric"/>
+        </style>
+      </object>
+    </child>
+    <child>
+      <object class="GtkButton" id="delete_button">
+        <property name="valign">center</property>
+        <property name="tooltip-text" translatable="yes">Delete</property>
+        <property name="icon-name">edit-delete-symbolic</property>
+        <property name="action-name">world.remove</property>
+        <accessibility>
+          <property name="label" translatable="yes">Delete</property>
+        </accessibility>
+        <style>
+          <class name="circular"/>
+          <class name="flat"/>
+        </style>
+      </object>
+    </child>
+    <style>
+      <class name="clock"/>
+    </style>
+  </template>
+</interface>

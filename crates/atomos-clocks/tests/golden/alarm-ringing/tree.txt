@@ -1,0 +1,18 @@
+Window AtomosClocksWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToastOverlay
+          Group AdwNavigationView
+            Group AdwNavigationPage [named]
+              Generic AtomosClocksRingingPanel
+                Generic GtkWindowHandle
+                  Generic GtkGrid
+                    Generic GtkGrid
+                      Button GtkButton "_Stop" [named]
+                        Label GtkLabel "_Stop" [named]
+                      Button GtkButton "S_nooze" [named]
+                        Label GtkLabel "S_nooze" [named]
+                    Generic GtkBox
+                      Label GtkLabel "09\u{200e}\u{2236}42" [named]
+                      Label GtkLabel "Morning run" [named]

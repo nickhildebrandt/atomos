@@ -1,0 +1,674 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-02-12 23:29+0200\n"
+"Last-Translator: Efstathios Iosifidis\n"
+"Language-Team: Greek, Modern (1453-)\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Add A_larm…"
+msgstr "Προσθήκη _ξυπνητιριού…"
+
+msgid "Repeats"
+msgstr "Επαναλαμβάνεται"
+
+msgid "Enable Alarm"
+msgstr "Ενεργοποίηση ξυπνητηριού"
+
+msgid "Delete"
+msgstr "Διαγραφή"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Νέα ειδοποίηση"
+
+msgid "_Cancel"
+msgstr "Ά_κυρο"
+
+msgid "_Add"
+msgstr "_Προσθήκη"
+
+msgid "You already have an alarm for this time"
+msgstr "Έχετε ήδη ένα ξυπνητήρι για την ώρα αυτή."
+
+msgid "Hours"
+msgstr "Ώρες"
+
+msgid "Minutes"
+msgstr "Λεπτά"
+
+msgid "Name"
+msgstr "Όνομα"
+
+msgid "Alarm Sound"
+msgstr "Ήχος ξυπνητιριού"
+
+msgid "Ring Duration"
+msgstr "Διάρκεια κουδουνίσματος"
+
+msgid "Snooze Duration"
+msgstr "Διάρκεια αναβολής"
+
+msgid "R_emove Alarm"
+msgstr "_Αφαίρεση ξυπνητηριού"
+
+msgid "Repeat"
+msgstr "Επανάληψη"
+
+msgid "Time"
+msgstr "Ώρα"
+
+msgid "Difference"
+msgstr "Διαφορά"
+
+msgid "Add World Clock"
+msgstr "Προσθήκη παγκόσμιου ρολογιού"
+
+msgid "Search cities"
+msgstr "Αναζήτηση πόλεων"
+
+msgid "Perform a Search"
+msgstr "Εκτέλεση αναζήτησης"
+
+msgid "The search results will appear here"
+msgstr "Τα αποτελέσματα της αναζήτησης θα εμφανιστούν εδώ"
+
+msgid "No Results Found"
+msgstr "Δε βρέθηκαν αποτελέσματα"
+
+msgid "Try a different search"
+msgstr "Δοκιμάστε μια διαφορετική αναζήτηση"
+
+msgid "_Stop"
+msgstr "_Διακοπή"
+
+msgid "S_nooze"
+msgstr "Α_ναβολή"
+
+msgid "St_art"
+msgstr "Έ_ναρξη"
+
+msgid "Title…"
+msgstr "Τίτλος…"
+
+msgid "Pause"
+msgstr "Παύση"
+
+msgid "Start"
+msgstr "Έναρξη"
+
+msgid "Reset"
+msgstr "Επαναφορά"
+
+msgid "Quick Start"
+msgstr "Γρήγορη εκκίνηση"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Ένα λεπτό"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 λ"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "Δύο λεπτά"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 λ"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Τρία λεπτά"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 λ"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Πέντε λεπτά"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 λ"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Τριάντα λεπτά"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 λ"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Πενήντα λεπτά"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 λ"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Σαρανταπέντε λεπτά"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 λ"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "Μία ώρα"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 ω"
+
+msgid "Set Timer"
+msgstr "Ορισμός χρονοδιακόπτη"
+
+msgid "Seconds"
+msgstr "Δευτερόλεπτα"
+
+msgid "Title"
+msgstr "Τίτλος"
+
+msgid "New Timer"
+msgstr "Νέα αντίστροφη μέτρηση"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Συντομεύσεις _πληκτρολογίου"
+
+msgid "_Help"
+msgstr "_Βοήθεια"
+
+msgid "_About Clocks"
+msgstr "_Περί του Ρολόγια"
+
+msgid "Clocks"
+msgstr "Ρολόγια"
+
+msgid "Main Menu"
+msgstr "Κυρίως μενού"
+
+msgid "_World"
+msgstr "_Κόσμος"
+
+msgid "Ala_rms"
+msgstr "_Ξυπνητήρια"
+
+msgid "_Stopwatch"
+msgstr "_Χρονόμετρο"
+
+msgid "_Timer"
+msgstr "_Αντίστροφη μέτρηση"
+
+msgid "Clock"
+msgstr "Ρολόι"
+
+msgid "Alarm Ringing"
+msgstr "Κουδούνισμα ξυπνητιριού"
+
+msgid "_Add World Clock…"
+msgstr "_Προσθήκη παγκόσμιου ρολογιού…"
+
+msgid "Sunrise"
+msgstr "Ανατολή"
+
+msgid "Sunset"
+msgstr "Δύση"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Τρέχουσα ζώνη ώρας"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s ώρα νωρίτερα"
+msgstr[1] "%s ώρες νωρίτερα"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s ώρα αργότερα"
+msgstr[1] "%s ώρες αργότερα"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "Δε"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "Τρ"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "Τε"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "Πε"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "Πα"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "Σα"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "Κυ"
+
+msgid "Mondays"
+msgstr "Δευτέρες"
+
+msgid "Tuesdays"
+msgstr "Τρίτες"
+
+msgid "Wednesdays"
+msgstr "Τετάρτες"
+
+msgid "Thursdays"
+msgstr "Πέμπτες"
+
+msgid "Fridays"
+msgstr "Παρασκευές"
+
+msgid "Saturdays"
+msgstr "Σάββατα"
+
+msgid "Sundays"
+msgstr "Κυριακές"
+
+msgid "Every Day"
+msgstr "Καθημερινά"
+
+msgid "Weekdays"
+msgstr "Εργάσιμες"
+
+msgid "Weekends"
+msgstr "Σαββατοκύριακα"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s ημέρα"
+msgstr[1] "%s ημέρες"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s ώρα"
+msgstr[1] "%s ώρες"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s λεπτό"
+msgstr[1] "%s λεπτά"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Αύριο"
+
+msgid "Yesterday"
+msgstr "Χθές"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: Αναβλήθηκε μέχρι τις %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Αναβλήθηκε μέχρι τις %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Το ξυπνητήρι %s παραλείφθηκε"
+
+msgid "Alarm was missed"
+msgstr "Το ξυπνητήρι παραλείφθηκε"
+
+msgid "1 minute"
+msgstr "1 λεπτό"
+
+msgid "5 minutes"
+msgstr "5 λεπτά"
+
+msgid "10 minutes"
+msgstr "10 λεπτά"
+
+msgid "15 minutes"
+msgstr "15 λεπτά"
+
+msgid "20 minutes"
+msgstr "20 λεπτά"
+
+msgid "30 minutes"
+msgstr "30 λεπτά"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Αθόρυβο"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Μπιπ-Μπιπ"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Πτηνό"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Φωτιά στην εξοχή"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Μπουδουάρ"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Αναπήδηση"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Προσεκτικά βήματα"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Τιτίβισμα"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Κλασική ποιότητα"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Καμπάνα διάβασης"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Ονειροπόληση"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Digitone"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Μαγευτικό"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Γυάλινη καμπάνα"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Κιθάρα"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Χαρούμενο"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Μυστήριο"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Πινγκ Πινγκ"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Κουδούνι σχολείου"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Σονάρ"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Σπινθήρισμα"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Κουδούνισμα"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Παιχνίδια"
+
+msgid "Lap %i"
+msgstr "Γύρος %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ελληνική μεταφραστική ομάδα GNOME\n"
+" Δημήτρης Σπίγγος\n"
+" Θάνος Τρυφωνίδης\n"
+" Ευστάθιος Ιωσηφίδης\n"
+" Εύα Φωτοπούλου\n"
+"Για περισσότερες πληροφορίες, επισκεφθείτε τη σελίδα\n"
+"http://gnome.gr/"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Ρολόγια για παγκόσμιες ώρες, για ειδοποιήσεις, με χρονόμετρο και αντίστροφη μέτρηση"
+
+msgid "Print version information and exit"
+msgstr "Προβολή πληροφοριών έκδοσης και έξοδος"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Προσθήκη τοποθεσίας"
+
+msgid "Edit Alarm"
+msgstr "Επεξεργασία ειδοποίησης"
+
+msgid "_Done"
+msgstr "Έ_τοιμο"
+
+msgid "Alarm"
+msgstr "Ειδοποίηση"
+
+msgid "Stop"
+msgstr "Διακοπή"
+
+msgid "Snooze"
+msgstr "Αναβολή"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Το ξυπνητήρι ορίστηκε για %s από τώρα"
+
+msgid "Time is up!"
+msgstr "Τέλος χρόνου!"
+
+msgid "Timer countdown finished"
+msgstr "Η αντίστροφη μέτρηση τελείωσε"
+
+msgid "_Pause"
+msgstr "_Παύση"
+
+msgid "_Lap"
+msgstr "_Κύκλος"
+
+msgid "R_esume"
+msgstr "Σ_υνέχεια"
+
+msgid "_Clear"
+msgstr "_Εκκαθάριση"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Γενικά"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Εμφάνιση βοήθειας"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Άνοιγμα μενού"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Συντομεύσεις πληκτρολογίου"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Έξοδος"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Μετάβαση στην επόμενη περιοχή"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Μετάβαση στην προηγούμενη περιοχή"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Μετάβαση στην ενότητα Παγκόσμια ρολόγια"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Μετάβαση στην ενότητα Ξυπνητήρια"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Μετάβαση στην ενότητα Χρονόμετρο"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Μετάβαση στην ενότητα Αντίστροφη μέτρηση"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Παγκόσμια ρολόγια"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Προσθήκη παγκόσμιου ρολογιού"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Ειδοποίηση"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Προσθήκη Ξυπνητιριού"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Χρονόμετρο"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Επαναφορά"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Αντίστροφη μέτρηση"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Παύση όλων"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Νέα αντίστροφη μέτρηση"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "χρόνος;χρονόμετρο;ξυπνητήρι;παγκόσμιο ρολόι;χρονόμετρο;ώρα ζώνης;time;timer;alarm;world clock;stopwatch;time zone;"
+
+msgid "Keep track of time"
+msgstr "Παρακολουθήστε τον χρόνο"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Μια απλή και κομψή εφαρμογή ρολογιού. Περιλαμβάνει παγκόσμια ρολόγια, ξυπνητήρια, ένα χρονόμετρο και χρονοδιακόπτες."
+
+msgid "Show the time in different cities around the world"
+msgstr "Δείτε τις ώρες διαφόρων πόλεων ανά τον κόσμο"
+
+msgid "Set alarms to wake you up"
+msgstr "Ρυθμίστε ειδοποιήσεις για αφύπνιση"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Μετρήστε μια περιόδο χρόνου με ένα χρονόμετρο ακριβείας"
+
+msgid "Set timers to properly cook your food"
+msgstr "Ρυθμίστε χρονοδιακόπτες για να μαγειρέψετε κατάλληλα το φαγητό σας"
+
+msgid "Configured world clocks"
+msgstr "Ρυθμισμένα παγκόσμια ρολόγια"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Ρυθμισμένες ειδοποιήσεις"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Ρυθμισμένοι χρονοδιακόπτες"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Κατάσταση πίνακα"
+
+msgid "Current clock panel."
+msgstr "Τρέχουσα κατάσταση πίνακα."
+
+msgid "Window width and height"
+msgstr "Πλάτος και μήκος παραθύρου"
+
+msgid "Width and height of the window."
+msgstr "Πλάτος και μήκος του παραθύρου."
+
+msgid "Window maximized"
+msgstr "Μεγιστοποιημένο παράθυρο"
+
+msgid "Whether the window is maximized."
+msgstr "Αν το παράθυρο είναι μεγιστοποιημένο."

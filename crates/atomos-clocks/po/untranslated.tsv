@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The messages new in the port, which no catalogue of GNOME Clocks 51.0 or 49.0 has: context, identifier, why.
+# The rows follow the template's order; the list only shrinks (the rulebook, R9.5).
+Units of a duration	%1$s, %2$s	new in the port: the list pattern of two units of the "Alarm set for %s from now" toast, which upstream had ICU write
+Units of a duration	%1$s, %2$s, %3$s	new in the port: the list pattern of three units of the "Alarm set for %s from now" toast, which upstream had ICU write
+	Keyboard Shortcuts	the kit's title of the shortcuts dialog, without a context; upstream's catalogues translate it only in the context "shortcut window"
+	The manual could not be opened	new in the port: the toast where the manual's page cannot be opened, which upstream only logged

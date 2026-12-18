@@ -140,3 +140,8 @@ crates/atomos-oci/src/fetch/controller.rs	Duration::from_millis(20)	the gap betw
 crates/atomos-oci/src/fetch/files.rs	Duration::from_hours(48)	how long ago a build left a partial file: the subject, older than the day after which a collection takes it
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(72)	how long ago a killed build left a lock and a partial file: the subject, older than the day after which a collection takes them
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(24)	the day after which a collection takes an arriving file: the subject, what a lock and a partial file a build holds stay younger than
+crates/atomos-clocks/tests/window.rs	Duration::from_mins(1)	a minute, the unit the Clocks' tests move a fixed clock by: an alarm's
+crates/atomos-clocks/tests/window.rs	Duration::from_secs(1)	a second, the unit the Clocks' tests move a fixed clock by: a timer's and the stopwatch's
+crates/atomos-clocks/tests/window.rs	Duration::from_millis(100)	a tenth of a second, the stopwatch's resolution, and how far ahead the system clock's tests set a deadline
+crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(5)	a fixed clock's time since boot, which the deadline is set after
+crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(7)	the time since boot of a fixed clock's deadline, which its description says

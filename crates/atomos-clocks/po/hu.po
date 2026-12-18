@@ -1,0 +1,670 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-02-22 11:46+0100\n"
+"Last-Translator: Balázs Úr <ur.balazs at fsf dot hu>\n"
+"Language-Team: Hungarian <openscope at fsf dot hu>\n"
+"Language: hu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Add A_larm…"
+msgstr "Riasztás _hozzáadása…"
+
+msgid "Repeats"
+msgstr "Ismétlések"
+
+msgid "Enable Alarm"
+msgstr "Riasztás engedélyezése"
+
+msgid "Delete"
+msgstr "Törlés"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Új riasztás"
+
+msgid "_Cancel"
+msgstr "_Mégse"
+
+msgid "_Add"
+msgstr "_Hozzáadás"
+
+msgid "You already have an alarm for this time"
+msgstr "Már van riasztása erre az időre"
+
+msgid "Hours"
+msgstr "Órák"
+
+msgid "Minutes"
+msgstr "Percek"
+
+msgid "Name"
+msgstr "Név"
+
+msgid "Alarm Sound"
+msgstr "Riasztási hang"
+
+msgid "Ring Duration"
+msgstr "Csengetés időtartama"
+
+msgid "Snooze Duration"
+msgstr "Szundi időtartama"
+
+msgid "R_emove Alarm"
+msgstr "Riasztás _eltávolítása"
+
+msgid "Repeat"
+msgstr "Ismétlés"
+
+msgid "Time"
+msgstr "Idő"
+
+msgid "Difference"
+msgstr "Különbség"
+
+msgid "Add World Clock"
+msgstr "Világóra hozzáadása"
+
+msgid "Search cities"
+msgstr "Városok keresése"
+
+msgid "Perform a Search"
+msgstr "Keresés végrehajtása"
+
+msgid "The search results will appear here"
+msgstr "A keresési eredmények itt jelennek meg"
+
+msgid "No Results Found"
+msgstr "Nincs találat"
+
+msgid "Try a different search"
+msgstr "Próbáljon másik keresést"
+
+msgid "_Stop"
+msgstr "_Leállítás"
+
+msgid "S_nooze"
+msgstr "Sz_undi"
+
+msgid "St_art"
+msgstr "Indí_tás"
+
+msgid "Title…"
+msgstr "Cím…"
+
+msgid "Pause"
+msgstr "Szünet"
+
+msgid "Start"
+msgstr "Indítás"
+
+msgid "Reset"
+msgstr "Visszaállítás"
+
+msgid "Quick Start"
+msgstr "Gyors indítás"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Egy perc"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 p"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "Két perc"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 p"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Három perc"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 p"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Öt perc"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 p"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Harminc perc"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 p"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Tizenöt perc"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 p"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Negyvenöt perc"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 p"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "Egy óra"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 ó"
+
+msgid "Set Timer"
+msgstr "Időzítő beállítása"
+
+msgid "Seconds"
+msgstr "Másodpercek"
+
+msgid "Title"
+msgstr "Cím"
+
+msgid "New Timer"
+msgstr "Új időzítő"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Gyorsbillentyűk"
+
+msgid "_Help"
+msgstr "_Súgó"
+
+msgid "_About Clocks"
+msgstr "Az Órák _névjegye"
+
+msgid "Clocks"
+msgstr "Órák"
+
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgid "_World"
+msgstr "_Világ"
+
+msgid "Ala_rms"
+msgstr "_Riasztások"
+
+msgid "_Stopwatch"
+msgstr "_Stopper"
+
+msgid "_Timer"
+msgstr "_Időzítő"
+
+msgid "Clock"
+msgstr "Óra"
+
+msgid "Alarm Ringing"
+msgstr "Riasztás csengése"
+
+msgid "_Add World Clock…"
+msgstr "_Világóra hozzáadása…"
+
+msgid "Sunrise"
+msgstr "Napkelte"
+
+msgid "Sunset"
+msgstr "Napnyugta"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Jelenlegi időzóna"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "%s órával korábban"
+msgstr[1] "%s órával korábban"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "%s órával később"
+msgstr[1] "%s órával később"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "H"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "K"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "Sze"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "Cs"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "P"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "Szo"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "V"
+
+msgid "Mondays"
+msgstr "Hétfőnként"
+
+msgid "Tuesdays"
+msgstr "Keddenként"
+
+msgid "Wednesdays"
+msgstr "Szerdánként"
+
+msgid "Thursdays"
+msgstr "Csütörtökönként"
+
+msgid "Fridays"
+msgstr "Péntekenként"
+
+msgid "Saturdays"
+msgstr "Szombatonként"
+
+msgid "Sundays"
+msgstr "Vasárnaponként"
+
+msgid "Every Day"
+msgstr "Naponta"
+
+msgid "Weekdays"
+msgstr "Hétköznaponként"
+
+msgid "Weekends"
+msgstr "Hétvégente"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s nap"
+msgstr[1] "%s nap"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s óra"
+msgstr[1] "%s óra"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s perc"
+msgstr[1] "%s perc"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Holnap"
+
+msgid "Yesterday"
+msgstr "Tegnap"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: szundi eddig: %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Szundi eddig: %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "A(z) %s riasztás lekésve"
+
+msgid "Alarm was missed"
+msgstr "Riasztás lekésve"
+
+msgid "1 minute"
+msgstr "1 perc"
+
+msgid "5 minutes"
+msgstr "5 perc"
+
+msgid "10 minutes"
+msgstr "10 perc"
+
+msgid "15 minutes"
+msgstr "15 perc"
+
+msgid "20 minutes"
+msgstr "20 perc"
+
+msgid "30 minutes"
+msgstr "30 perc"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Néma"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Bíp-bíp"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Madár"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Máglya"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Budoár"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Pattogás"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Óvatos lépések"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Csiripelés"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Osztályterem"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Keresztelő harang"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Álmodozás"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Digihang"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Varázslatos"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Üvegharang"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Gitár"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Vidám"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Rejtély"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping-ping"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Iskolai csengő"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Szonár"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Szikrázás"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Bizsergés"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Játékok"
+
+msgid "Lap %i"
+msgstr "%i. kör"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Kelemen Gábor <kelemeng at gnome dot hu>\n"
+"Meskó Balázs <mesko dot balazs at fsf dot hu>\n"
+"Úr Balázs <ur dot balazs at fsf dot hu>"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Órák a világidőhöz, valamint riasztások, stopper és időzítő"
+
+msgid "Print version information and exit"
+msgstr "Verzióinformációk kiírása és kilépés"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Hely hozzáadása"
+
+msgid "Edit Alarm"
+msgstr "Riasztás szerkesztése"
+
+msgid "_Done"
+msgstr "_Kész"
+
+msgid "Alarm"
+msgstr "Riasztás"
+
+msgid "Stop"
+msgstr "Leállítás"
+
+msgid "Snooze"
+msgstr "Szundi"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Riasztás beállítva mostantól ennyire: %s"
+
+msgid "Time is up!"
+msgstr "Lejárt az idő!"
+
+msgid "Timer countdown finished"
+msgstr "Az időzítő visszaszámlálása lejárt"
+
+msgid "_Pause"
+msgstr "_Szünet"
+
+msgid "_Lap"
+msgstr "_Kör"
+
+msgid "R_esume"
+msgstr "_Folytatás"
+
+msgid "_Clear"
+msgstr "_Törlés"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Menü megnyitása"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Ugrás a következő szakaszhoz"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Ugrás az előző szakaszhoz"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Ugrás a Világ szakaszhoz"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Ugrás a Riasztások szakaszhoz"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Ugrás a Stopper szakaszhoz"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Ugrás az Időzítő szakaszhoz"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Világórák"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Világóra hozzáadása"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Riasztás"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Riasztás hozzáadása"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Stopper"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Visszaállítás"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Időzítő"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Összes szüneteltetése"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Új időzítő"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "idő;időzítő;riasztás;figyelmeztetés;világóra;stopper;időzóna;"
+
+msgid "Keep track of time"
+msgstr "Az idő nyomon követése"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Egy egyszerű és elegáns óraalkalmazás. Világórát, riasztásokat, stopperórát és időzítőket tartalmaz."
+
+msgid "Show the time in different cities around the world"
+msgstr "Az idő megjelenítése a világ különböző városaiban"
+
+msgid "Set alarms to wake you up"
+msgstr "Riasztások beállítása az ébresztéshez"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Az eltelt idő mérése egy pontos stopperórával"
+
+msgid "Set timers to properly cook your food"
+msgstr "Időzítők beállítása az étel megfelelő főzéséhez"
+
+msgid "Configured world clocks"
+msgstr "Beállított világórák"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Beállított riasztások"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Beállított időzítők"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Panel állapota"
+
+msgid "Current clock panel."
+msgstr "Jelenlegi órapanel."
+
+msgid "Window width and height"
+msgstr "Ablak szélessége és magassága"
+
+msgid "Width and height of the window."
+msgstr "Az ablak szélessége és magassága."
+
+msgid "Window maximized"
+msgstr "Teljes méretű ablak"
+
+msgid "Whether the window is maximized."
+msgstr "Az ablak teljes méretű-e."

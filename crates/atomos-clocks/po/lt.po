@@ -1,0 +1,674 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-clocks\n"
+"PO-Revision-Date: 2026-01-06 19:56+0200\n"
+"Last-Translator: Aurimas Černius\n"
+"Language-Team: Lietuvių\n"
+"Language: lt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Add A_larm…"
+msgstr "Pridėti ž_adintuvą…"
+
+msgid "Repeats"
+msgstr "Kartojama"
+
+msgid "Enable Alarm"
+msgstr "Įjungti žadintuvą"
+
+msgid "Delete"
+msgstr "Ištrinti"
+
+#. Translators: Tooltip for the + button
+msgid "New Alarm"
+msgstr "Naujas žadintuvas"
+
+msgid "_Cancel"
+msgstr "_Atsisakyti"
+
+msgid "_Add"
+msgstr "_Pridėti"
+
+msgid "You already have an alarm for this time"
+msgstr "Jau turite žadintuvą šiam laikui"
+
+msgid "Hours"
+msgstr "Valandos"
+
+msgid "Minutes"
+msgstr "Minutės"
+
+msgid "Name"
+msgstr "Pavadinimas"
+
+msgid "Alarm Sound"
+msgstr "Žadintuvo garsas"
+
+msgid "Ring Duration"
+msgstr "Skambėjimo trukmė"
+
+msgid "Snooze Duration"
+msgstr "Nutildymo trukmė"
+
+msgid "R_emove Alarm"
+msgstr "_Pašalinti žadintuvą"
+
+msgid "Repeat"
+msgstr "Kartoti"
+
+msgid "Time"
+msgstr "Laikas"
+
+msgid "Difference"
+msgstr "Skirtumas"
+
+msgid "Add World Clock"
+msgstr "Pridėti pasaulio laikrodį"
+
+msgid "Search cities"
+msgstr "Ieškoti miestų"
+
+msgid "Perform a Search"
+msgstr "Vykdyti paiešką"
+
+msgid "The search results will appear here"
+msgstr "Paieškos rezultatai bus matomi čia"
+
+msgid "No Results Found"
+msgstr "Nerasta rezultatų"
+
+msgid "Try a different search"
+msgstr "Bandykite kitą paiešką"
+
+msgid "_Stop"
+msgstr "_Stabdyti"
+
+msgid "S_nooze"
+msgstr "_Atidėti"
+
+msgid "St_art"
+msgstr "P_leisti"
+
+msgid "Title…"
+msgstr "Pavadinimas…"
+
+msgid "Pause"
+msgstr "Pristabdyti"
+
+msgid "Start"
+msgstr "Paleisti"
+
+msgid "Reset"
+msgstr "Atstatyti"
+
+msgid "Quick Start"
+msgstr "Greitai paleisti"
+
+#. Translators: An accessible timer quick start value
+msgid "One minute"
+msgstr "Viena minutė"
+
+#. Translators: A timer quick start value
+msgid "1 m"
+msgstr "1 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Two minutes"
+msgstr "Dvi minutės"
+
+#. Translators: A timer quick start value
+msgid "2 m"
+msgstr "2 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Three minutes"
+msgstr "Trys minutės"
+
+#. Translators: A timer quick start value
+msgid "3 m"
+msgstr "3 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Five minutes"
+msgstr "Penkios minutės"
+
+#. Translators: A timer quick start value
+msgid "5 m"
+msgstr "5 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Thirty minutes"
+msgstr "Trisdešimt minučių"
+
+#. Translators: A timer quick start value
+msgid "30 m"
+msgstr "30 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fifteen minutes"
+msgstr "Penkiolika minučių"
+
+#. Translators: A timer quick start value
+msgid "15 m"
+msgstr "15 m"
+
+#. Translators: An accessible timer quick start value
+msgid "Fortyfive minutes"
+msgstr "Keturiasdešimt penkios minutės"
+
+#. Translators: A timer quick start value
+msgid "45 m"
+msgstr "45 m"
+
+#. Translators: An accessible timer quick start value
+msgid "One hour"
+msgstr "Viena valanda"
+
+#. Translators: A timer quick start value
+msgid "1 h"
+msgstr "1 h"
+
+msgid "Set Timer"
+msgstr "Nustatyti laikmatį"
+
+msgid "Seconds"
+msgstr "Sekundės"
+
+msgid "Title"
+msgstr "Pavadinimas"
+
+msgid "New Timer"
+msgstr "Naujas laikmatis"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatūros trumpiniai"
+
+msgid "_Help"
+msgstr "_Žinynas"
+
+msgid "_About Clocks"
+msgstr "_Apie laikrodžius"
+
+msgid "Clocks"
+msgstr "Laikrodžiai"
+
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgid "_World"
+msgstr "_Pasaulis"
+
+msgid "Ala_rms"
+msgstr "Ž_adintuvai"
+
+msgid "_Stopwatch"
+msgstr "_Chronometras"
+
+msgid "_Timer"
+msgstr "_Laikmatis"
+
+msgid "Clock"
+msgstr "Laikrodžis"
+
+msgid "Alarm Ringing"
+msgstr "Skamba žadintuvas"
+
+msgid "_Add World Clock…"
+msgstr "Pridėti p_asaulio laikrodį…"
+
+msgid "Sunrise"
+msgstr "Saulėtekis"
+
+msgid "Sunset"
+msgstr "Saulėlydis"
+
+#. Translators: The time is the same as the local time
+msgid "Current timezone"
+msgstr "Dabartinė laiko juosta"
+
+#. Translators: The (possibly fractical) number hours in the past
+#. (relative to local) the clock/location is
+msgid "%s hour behind"
+msgid_plural "%s hours behind"
+msgstr[0] "Prieš %s valandą"
+msgstr[1] "Prieš %s valandas"
+msgstr[2] "Prieš %s valandų"
+
+#. Translators: The (possibly fractical) number hours in the
+#. future (relative to local) the clock/location is
+msgid "%s hour ahead"
+msgid_plural "%s hours ahead"
+msgstr[0] "Po %s valandos"
+msgstr[1] "Po %s valandų"
+msgstr[2] "Po %s valandų"
+
+#. Translators: This is used in the repeat toggle for Monday
+msgctxt "Alarm|Repeat-On|Monday"
+msgid "M"
+msgstr "Pr"
+
+#. Translators: This is used in the repeat toggle for Tuesday
+msgctxt "Alarm|Repeat-On|Tuesday"
+msgid "T"
+msgstr "A"
+
+#. Translators: This is used in the repeat toggle for Wednesday
+msgctxt "Alarm|Repeat-On|Wednesday"
+msgid "W"
+msgstr "T"
+
+#. Translators: This is used in the repeat toggle for Thursday
+msgctxt "Alarm|Repeat-On|Thursday"
+msgid "T"
+msgstr "K"
+
+#. Translators: This is used in the repeat toggle for Friday
+msgctxt "Alarm|Repeat-On|Friday"
+msgid "F"
+msgstr "Pn"
+
+#. Translators: This is used in the repeat toggle for Saturday
+msgctxt "Alarm|Repeat-On|Saturday"
+msgid "S"
+msgstr "Š"
+
+#. Translators: This is used in the repeat toggle for Sunday
+msgctxt "Alarm|Repeat-On|Sunday"
+msgid "S"
+msgstr "S"
+
+msgid "Mondays"
+msgstr "Pirmadieniais"
+
+msgid "Tuesdays"
+msgstr "Antradieniais"
+
+msgid "Wednesdays"
+msgstr "Trečiadieniais"
+
+msgid "Thursdays"
+msgstr "Ketvirtadieniais"
+
+msgid "Fridays"
+msgstr "Penktadieniais"
+
+msgid "Saturdays"
+msgstr "Šeštadieniais"
+
+msgid "Sundays"
+msgstr "Sekmadieniais"
+
+msgid "Every Day"
+msgstr "Kasdien"
+
+msgid "Weekdays"
+msgstr "Darbo dienomis"
+
+msgid "Weekends"
+msgstr "Savaitgaliai"
+
+msgid "%s day"
+msgid_plural "%s days"
+msgstr[0] "%s diena"
+msgstr[1] "%s dienos"
+msgstr[2] "%s dienų"
+
+msgid "%s hour"
+msgid_plural "%s hours"
+msgstr[0] "%s valanda"
+msgstr[1] "%s valandos"
+msgstr[2] "%s valandų"
+
+msgid "%s minute"
+msgid_plural "%s minutes"
+msgstr[0] "%s minutė"
+msgstr[1] "%s minutės"
+msgstr[2] "%s minučių"
+
+#. Translators: Two parts of the time until an alarm rings, each a
+#. whole phrase such as "2 hours" or "5 minutes", the larger first;
+#. write them as your language lists the units of a duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s"
+msgstr ""
+
+#. Translators: Three parts of the time until an alarm rings, each a
+#. whole phrase such as "1 day", "2 hours" or "5 minutes", the
+#. largest first; write them as your language lists the units of a
+#. duration
+msgctxt "Units of a duration"
+msgid "%1$s, %2$s, %3$s"
+msgstr ""
+
+msgid "Tomorrow"
+msgstr "Rytoj"
+
+msgid "Yesterday"
+msgstr "Vakar"
+
+#. Translators: The alarm for the time %s titled %s has been "snoozed"
+msgid "%s: Snoozed until %s"
+msgstr "%s: Užmigdyta iki %s"
+
+#. Translators: %s is a time
+msgid "Snoozed until %s"
+msgstr "Užmigdyta iki %s"
+
+#. Translators: The alarm titled %s was "missed"
+msgid "Alarm %s was missed"
+msgstr "Žadintuvas %s buvo praleistas"
+
+msgid "Alarm was missed"
+msgstr "Žadintuvų buvo praleistas"
+
+msgid "1 minute"
+msgstr "1 minutė"
+
+msgid "5 minutes"
+msgstr "5 minutės"
+
+msgid "10 minutes"
+msgstr "10 minučių"
+
+msgid "15 minutes"
+msgstr "15 minučių"
+
+msgid "20 minutes"
+msgstr "20 minučių"
+
+msgid "30 minutes"
+msgstr "30 minučių"
+
+#. Translators: An alarm or timer empty sound name
+msgid "Silent"
+msgstr "Tylus"
+
+#. Translators: An alarm sound name
+msgid "Beep-Beep"
+msgstr "Pypt-pypt"
+
+#. Translators: An alarm sound name
+msgid "Bird"
+msgstr "Paukštis"
+
+#. Translators: An alarm sound name
+msgid "Bonfire"
+msgstr "Laužas"
+
+#. Translators: An alarm sound name
+msgid "Boudoir"
+msgstr "Kambarys"
+
+#. Translators: An alarm sound name
+msgid "Bouncing"
+msgstr "Šokinėjimas"
+
+#. Translators: An alarm sound name
+msgid "Cautious Steps"
+msgstr "Atsargūs žingsniai"
+
+#. Translators: An alarm sound name
+msgid "Chirping"
+msgstr "Čirpimas"
+
+#. Translators: An alarm sound name
+msgid "Class Act"
+msgstr "Klasė"
+
+#. Translators: An alarm sound name
+msgid "Crossing Bell"
+msgstr "Perėjos skambutis"
+
+#. Translators: An alarm sound name
+msgid "Daydreaming"
+msgstr "Svajonė"
+
+#. Translators: An alarm sound name
+msgid "Digitone"
+msgstr "Skaitmeninis tonas"
+
+#. Translators: An alarm sound name
+msgid "Enchanting"
+msgstr "Malonumas"
+
+#. Translators: An alarm sound name
+msgid "Glass Bell"
+msgstr "Stiklinis varpas"
+
+#. Translators: An alarm sound name
+msgid "Guitar"
+msgstr "Gitara"
+
+#. Translators: An alarm sound name
+msgid "Jolly"
+msgstr "Džiaugsmas"
+
+#. Translators: An alarm sound name
+msgid "Mystery"
+msgstr "Mistika"
+
+#. Translators: An alarm sound name
+msgid "Ping Ping"
+msgstr "Ping ping"
+
+#. Translators: An alarm sound name
+msgid "School Bell"
+msgstr "Mokyklos skambutis"
+
+#. Translators: An alarm sound name
+msgid "Sonar"
+msgstr "Sonaras"
+
+#. Translators: An alarm sound name
+msgid "Sparkling"
+msgstr "Burbuliukai"
+
+#. Translators: An alarm sound name
+msgid "Tingling"
+msgstr "Virpėjimas"
+
+#. Translators: An alarm sound name
+msgid "Toys"
+msgstr "Žaislai"
+
+msgid "Lap %i"
+msgstr "Ratas %i"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"išvertė:\n"
+"Aurimas Černius"
+
+msgid "Clocks for world times, plus alarms, stopwatch and a timer"
+msgstr "Pasaulio laikų laikrodžiai, taip pat žadintuvai, chronometras ir laikmatis"
+
+msgid "Print version information and exit"
+msgstr "Atspausdinti versijos informaciją ir išeiti"
+
+#. Translators: Tooltip for the + button
+msgid "Add Location"
+msgstr "Pridėti vietą"
+
+msgid "Edit Alarm"
+msgstr "Redaguoti žadintuvą"
+
+msgid "_Done"
+msgstr "_Atlikta"
+
+msgid "Alarm"
+msgstr "Žadintuvas"
+
+msgid "Stop"
+msgstr "Sustabdyti"
+
+msgid "Snooze"
+msgstr "Atidėti"
+
+#. Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.
+msgid "Alarm set for %s from now"
+msgstr "Žadintuvas nustatytas %s nuo dabar"
+
+msgid "Time is up!"
+msgstr "Laikas!"
+
+msgid "Timer countdown finished"
+msgstr "Laikmačio skaičiavimas baigėsi"
+
+msgid "_Pause"
+msgstr "_Pristabdyti"
+
+msgid "_Lap"
+msgstr "_Ratas"
+
+msgid "R_esume"
+msgstr "_Tęsti"
+
+msgid "_Clear"
+msgstr "Iš_valyti"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Bendra"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Open Menu"
+msgstr "Atverti meniu"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
+msgctxt "shortcut window"
+msgid "Go to the Next Section"
+msgstr "Pereiti prie kitos skilties"
+
+msgctxt "shortcut window"
+msgid "Go to the Previous Section"
+msgstr "Pereiti prie ankstesnės skilties"
+
+msgctxt "shortcut window"
+msgid "Go to the World Section"
+msgstr "Pereiti prie pasaulio skilties"
+
+msgctxt "shortcut window"
+msgid "Go to the Alarms Section"
+msgstr "Pereiti prie žadintuvų skilties"
+
+msgctxt "shortcut window"
+msgid "Go to the Stopwatch Section"
+msgstr "Pereiti prie chronometro skilties"
+
+msgctxt "shortcut window"
+msgid "Go to the Timer Section"
+msgstr "Pereiti prie laikmačio skilties"
+
+msgctxt "shortcut window"
+msgid "World Clocks"
+msgstr "Pasaulio laikrodžiai"
+
+msgctxt "shortcut window"
+msgid "Add a World Clock"
+msgstr "Pridėti pasaulio laikrodį"
+
+msgctxt "shortcut window"
+msgid "Alarm"
+msgstr "Žadintuvas"
+
+msgctxt "shortcut window"
+msgid "Add an Alarm"
+msgstr "Pridėti žadintuvą"
+
+msgctxt "shortcut window"
+msgid "Stopwatch"
+msgstr "Chronometras"
+
+msgctxt "shortcut window"
+msgid "Reset"
+msgstr "Atstatyti"
+
+msgctxt "shortcut window"
+msgid "Timer"
+msgstr "Laikmatis"
+
+msgctxt "shortcut window"
+msgid "Pause All"
+msgstr "Pristabdyti viską"
+
+msgctxt "shortcut window"
+msgid "New Timer"
+msgstr "Naujas laikmatis"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "time;timer;alarm;world clock;stopwatch;time zone;"
+msgstr "laikas;laikmatis;žadintuvas;pasaulio laikrodis;chronometras;laiko juosta;"
+
+msgid "Keep track of time"
+msgstr "Sekti laiką"
+
+msgid "A simple and elegant clock application. It includes world clocks, alarms, a stopwatch, and timers."
+msgstr "Paprasta ir elegantiškai laikrodžių programa. Ji turi pasaulio laikrodžius, žadintuvus, chronometrą ir laikmačius."
+
+msgid "Show the time in different cities around the world"
+msgstr "Rodyti įvairių pasaulio miestų laiką"
+
+msgid "Set alarms to wake you up"
+msgstr "Nustatyti žadintuvus"
+
+msgid "Measure elapsed time with an accurate stopwatch"
+msgstr "Matuoti praėjusį laiką tiksliu chronometru"
+
+msgid "Set timers to properly cook your food"
+msgstr "Tvarkingai nustatyti laikmačius maisto ruošimui"
+
+msgid "Configured world clocks"
+msgstr "Nustatyti pasaulio laikrodžiai"
+
+msgid "List of world clocks to show."
+msgstr ""
+
+msgid "Configured alarms"
+msgstr "Nustatyti žadintuvai"
+
+msgid "List of alarms set."
+msgstr ""
+
+msgid "Configured Timers"
+msgstr "Nustatyti laikmačiai"
+
+msgid "List of timers set."
+msgstr ""
+
+msgid "Panel state"
+msgstr "Skydelio būsena"
+
+msgid "Current clock panel."
+msgstr "Dabartinis laikrodžio skydelis."
+
+msgid "Window width and height"
+msgstr "Lango plotis ir aukštis"
+
+msgid "Width and height of the window."
+msgstr "Lango plotis ir aukštis."
+
+msgid "Window maximized"
+msgstr "Langas išdidintas"
+
+msgid "Whether the window is maximized."
+msgstr "Ar langas išdidintas."

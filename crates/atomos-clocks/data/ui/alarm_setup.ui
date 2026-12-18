@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Clocks 51.0's data/ui/alarm-setup-dialog.ui. -->
+<interface domain="atomos-clocks">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosClocksAlarmSetup" parent="AdwDialog">
+    <property name="content-width">520</property>
+    <property name="content-height">580</property>
+    <property name="title" translatable="yes">New Alarm</property>
+    <property name="focus-widget">h_spinbutton</property>
+    <property name="child">
+      <object class="AdwNavigationView">
+        <child>
+          <object class="AdwNavigationPage">
+            <property name="title" bind-source="AtomosClocksAlarmSetup" bind-property="title" bind-flags="sync-create"/>
+            <property name="tag">setup</property>
+            <property name="child">
+              <object class="AdwToolbarView">
+                <child type="top">
+                  <object class="AdwHeaderBar">
+                    <property name="show-start-title-buttons">False</property>
+                    <property name="show-end-title-buttons">False</property>
+                    <child>
+                      <object class="GtkButton">
+                        <property name="label" translatable="yes">_Cancel</property>
+                        <property name="use-underline">True</property>
+                        <property name="action-name">setup.cancel</property>
+                      </object>
+                    </child>
+                    <child type="end">
+                      <object class="GtkButton" id="ok_button">
+                        <property name="label" translatable="yes">_Add</property>
+                        <property name="use-underline">True</property>
+                        <property name="action-name">setup.add</property>
+                        <style>
+                          <class name="suggested-action"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <property name="content">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <child>
+                      <object class="AdwBanner" id="banner">
+                        <property name="title" translatable="yes">You already have an alarm for this time</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwPreferencesPage">
+                        <child>
+                          <object class="AdwPreferencesGroup">
+                            <child>
+                              <object class="GtkBox" id="time_box">
+                                <property name="halign">center</property>
+                                <property name="margin-bottom">12</property>
+                                <property name="spacing">6</property>
+                                <style>
+                                  <class name="clocks-alarm-setup-time"/>
+                                </style>
+                                <child>
+                                  <object class="GtkSpinButton" id="h_spinbutton">
+                                    <property name="text">0</property>
+                                    <property name="xalign">0.5</property>
+                                    <property name="orientation">vertical</property>
+                                    <property name="numeric">True</property>
+                                    <property name="tooltip-text" translatable="yes">Hours</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Hours</property>
+                                    </accessibility>
+                                    <property name="wrap">True</property>
+                                    <property name="width-request">60</property>
+                                    <property name="adjustment">
+                                      <object class="GtkAdjustment">
+                                        <property name="upper">23</property>
+                                        <property name="step-increment">1</property>
+                                        <property name="page-increment">10</property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">∶</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkSpinButton" id="m_spinbutton">
+                                    <property name="text">0</property>
+                                    <property name="xalign">0.5</property>
+                                    <property name="orientation">vertical</property>
+                                    <property name="numeric">True</property>
+                                    <property name="tooltip-text" translatable="yes">Minutes</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Minutes</property>
+                                    </accessibility>
+                                    <property name="wrap">True</property>
+                                    <property name="width-request">60</property>
+                                    <property name="adjustment">
+                                      <object class="GtkAdjustment">
+                                        <property name="upper">59</property>
+                                        <property name="step-increment">1</property>
+                                        <property name="page-increment">10</property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton" id="period_button">
+                                    <property name="visible">False</property>
+                                    <property name="margin-start">6</property>
+                                    <property name="margin-end">6</property>
+                                    <property name="halign">center</property>
+                                    <property name="valign">center</property>
+                                    <property name="action-name">setup.toggle-period</property>
+                                    <style>
+                                      <class name="clocks-ampm-toggle-button"/>
+                                    </style>
+                                    <child>
+                                      <object class="GtkStack" id="period_stack">
+                                        <child>
+                                          <object class="GtkStackPage">
+                                            <property name="name">am</property>
+                                            <property name="child">
+                                              <object class="GtkLabel" id="am_label"/>
+                                            </property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkStackPage">
+                                            <property name="name">pm</property>
+                                            <property name="child">
+                                              <object class="GtkLabel" id="pm_label"/>
+                                            </property>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwPreferencesGroup">
+                            <child>
+                              <object class="AtomosClocksDayPickerRow" id="repeats">
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwEntryRow" id="name_entry">
+                                <property name="title" translatable="yes">Name</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwActionRow" id="sound_row">
+                                <!-- This may not be the most appropriate accessible
+                                     role, but it allows reading the sound name as the
+                                     row's value. -->
+                                <property name="accessible-role">combo-box</property>
+                                <property name="activatable">True</property>
+                                <property name="title" translatable="yes">Alarm Sound</property>
+                                <property name="action-name">navigation.push</property>
+                                <property name="action-target">'sound-chooser'</property>
+                                <child>
+                                  <object class="GtkLabel" id="sound_label">
+                                    <property name="ellipsize">end</property>
+                                    <property name="xalign">0</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkImage">
+                                    <property name="accessible-role">presentation</property>
+                                    <property name="icon-name">go-next-symbolic</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwComboRow" id="ring_duration">
+                                <property name="activatable">False</property>
+                                <property name="title" translatable="yes">Ring Duration</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwComboRow" id="snooze_duration">
+                                <property name="activatable">False</property>
+                                <property name="title" translatable="yes">Snooze Duration</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwPreferencesGroup" id="delete_group">
+                            <child>
+                              <object class="AdwButtonRow">
+                                <property name="title" translatable="yes">R_emove Alarm</property>
+                                <property name="use-underline">True</property>
+                                <property name="action-name">setup.remove</property>
+                                <style>
+                                  <class name="destructive-action"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="AtomosClocksSoundChooser" id="sound_chooser"/>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

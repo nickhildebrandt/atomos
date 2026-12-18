@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The standalone page's subclass.
+
+use std::cell::RefCell;
+
+use adw::subclass::prelude::*;
+use glib::prelude::*;
+
+use crate::world_item::WorldItem;
+
+/// The standalone page's subclass.
+#[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
+#[properties(wrapper_type = super::WorldStandalone)]
+#[template(file = "../../data/ui/world_standalone.ui")]
+pub struct WorldStandalone {
+    /// The large time and the small one.
+    #[template_child]
+    pub(super) stack: TemplateChild<gtk::Stack>,
+    /// The clock shown.
+    #[property(get, set, nullable)]
+    pub(super) item: RefCell<Option<WorldItem>>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for WorldStandalone {
+    const NAME: &'static str = "AtomosClocksWorldStandalone";
+    type Type = super::WorldStandalone;
+    type ParentType = adw::BreakpointBin;
+
+    fn class_init(class: &mut Self::Class) {
+        WorldItem::ensure_type();
+        class.bind_template();
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for WorldStandalone {}
+
+impl WidgetImpl for WorldStandalone {}
+impl BreakpointBinImpl for WorldStandalone {}

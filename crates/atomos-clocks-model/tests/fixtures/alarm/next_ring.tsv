@@ -1,0 +1,18 @@
+# Alarm.Item.next_ring_time of GNOME Clocks 51.0, src/alarm-item.vala:211-237: the first moment after now at the alarm's wall-clock time, on one of its days or on any day without days.
+# now is a wall-clock time in the zone; days are ISO 8601 numbers, '-' for none; expected is the instant in UTC.
+# A wall-clock time a change to summer time skips is moved forward by the gap, one a change back repeats is its first occurrence, as GDateTime and jiff's Compatible resolve them.
+# line	zone	now	hour	minute	days	expected	what
+224	Asia/Kathmandu	2026-12-18T06:00	7	0	-	2026-12-18T01:15:00Z	today, at a quarter-hour offset
+226	Asia/Kathmandu	2026-12-18T07:00	7	0	-	2026-12-19T01:15:00Z	the very minute passed: tomorrow
+226	Europe/Berlin	2026-03-28T23:00	2	30	-	2026-03-29T01:30:00Z	in the gap: 03:30 summer time
+226	Europe/Berlin	2026-10-24T23:00	2	30	-	2026-10-25T00:30:00Z	in the fold: the first 02:30
+226	America/New_York	2026-03-07T23:00	2	30	-	2026-03-08T07:30:00Z	in the gap: 03:30 summer time
+226	America/New_York	2026-10-31T23:00	1	30	-	2026-11-01T05:30:00Z	in the fold: the first 01:30
+226	Australia/Lord_Howe	2026-10-03T23:00	2	15	-	2026-10-03T15:45:00Z	in the half-hour gap: 02:45
+226	Australia/Lord_Howe	2026-04-04T23:00	1	45	-	2026-04-04T14:45:00Z	in the half-hour fold: the first 01:45
+226	Pacific/Chatham	2026-09-26T22:00	3	0	-	2026-09-26T14:15:00Z	in the gap at +12:45: 04:00 at +13:45
+231	Europe/Berlin	2026-12-18T08:00	7	0	1,2,3,4,5	2026-12-21T06:00:00Z	Friday after the time: Monday
+231	Europe/Berlin	2026-12-18T06:59	7	0	1,2,3,4,5	2026-12-18T06:00:00Z	Friday before the time: today
+231	Europe/Berlin	2026-12-20T07:00	7	0	7	2026-12-27T06:00:00Z	Sunday at the time: a week on
+231	America/New_York	2026-03-06T08:00	7	0	1	2026-03-09T11:00:00Z	Monday after the change to summer time
+231	UTC	2026-12-31T23:30	0	15	5	2027-01-01T00:15:00Z	across the year: Friday the first
