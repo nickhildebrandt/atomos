@@ -35,19 +35,22 @@ use serde::{Deserialize, Serialize};
 
 use crate::index::Index;
 use crate::openpgp::{Keyring, verify};
-use crate::snapshot::Snapshot;
+use crate::snapshot::{Patience, Snapshot};
 use crate::store::{Cache, Remembered, Unstored};
 
-/// How a build fetches a file the archive publishes: the network for a real
-/// one, a fixture for a test. Answers the bytes, or why there are none.
-pub type Fetch<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>, Unfetched>;
+/// How a build fetches a file the archive publishes: the invocation's fetch
+/// scheduler for a real one ([`atomos_oci::fetch::Fetcher::bytes`]), a
+/// fixture for a test. Answers the bytes, or why there are none -- from
+/// several threads at once, since files that do not depend on each other
+/// are asked at once (§13).
+pub type Fetch<'a> = &'a (dyn Fn(&str) -> Result<Vec<u8>, Unfetched> + Sync);
 
 /// Why a file the archive publishes could not be had.
 #[derive(Debug, thiserror::Error)]
 pub enum Unfetched {
     /// The archive, or snapshot.debian.org, did not serve it.
     #[error(transparent)]
-    Archive(#[from] atomos_oci::archive::Error),
+    Archive(#[from] atomos_oci::fetch::Error),
     /// A file apt keeps in its lists could not be read.
     #[error("{url}: {why}")]
     Unkept {
@@ -196,11 +199,12 @@ pub enum Error {
 }
 
 /// Each of `refused`, between semicolons, as a build says why it got no
-/// answer.
+/// answer: each whole, its causes with it -- a list has no one cause to
+/// hand on as its source.
 fn said(refused: &[Error]) -> String {
     refused
         .iter()
-        .map(ToString::to_string)
+        .map(|refusal| atomos_journal::said(refusal))
         .collect::<Vec<_>>()
         .join("; ")
 }
@@ -588,7 +592,8 @@ pub fn ask(
 /// for a later build that cannot ask: this is no answer of the archive's.
 ///
 /// Answers what was heard, as [`ask`] does, and the imports, which the
-/// indexes and the packages are taken from as well.
+/// indexes and the packages are taken from as well. An import not yet made
+/// or not yet served is waited for as `patience` waits.
 ///
 /// # Errors
 ///
@@ -600,6 +605,7 @@ pub fn recall(
     registry: &Registry,
     (state, recorded): (&[u8; 32], &[ReleaseFile]),
     fetch: Fetch<'_>,
+    patience: &Patience,
 ) -> Result<(Heard, Snapshot), Error> {
     let upstreams = upstreams_of(registry);
     let asked: Vec<&str> = upstreams
@@ -623,7 +629,7 @@ pub fn recall(
             url: release.url.clone(),
         });
     }
-    let snapshot = Snapshot::locate(recorded, fetch)?;
+    let snapshot = Snapshot::locate(recorded, fetch, patience)?;
     let taken = |url: &str| {
         snapshot
             .fetch(url, fetch)
@@ -713,14 +719,34 @@ fn said_by(archive: &Archive, fetch: Fetch<'_>, at: &Moments) -> Result<Said, Er
     keyring
         .read(&archive.keyring)
         .map_err(|why| Error::Keyring { why })?;
-    // One after another, over one kept connection: measured, three at once
-    // stalled one of them for five seconds in the name lookup, where in turn
-    // they take a tenth of a second together.
-    let mut said = Said::default();
-    for release in &archive.releases {
-        said.add(one(release, &keyring, fetch, at.of(&release.url))?);
+    // At once, each on a thread of its own: they do not depend on each
+    // other, and in turn they cost a round trip each (the performance
+    // research of 2026-12-17, §9 rank 4). The three at once that once
+    // stalled for five seconds in the name lookup asked the resolver three
+    // times; the fetcher's resolver asks it once for each host.
+    let said: Vec<Result<Said, Error>> = std::thread::scope(|scope| {
+        let asked: Vec<_> = archive
+            .releases
+            .iter()
+            .map(|release| {
+                let keyring = &keyring;
+                scope.spawn(move || one(release, keyring, fetch, at.of(&release.url)))
+            })
+            .collect();
+        asked
+            .into_iter()
+            .map(|asked| {
+                asked
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    let mut all = Said::default();
+    for one in said {
+        all.add(one?);
     }
-    Ok(said)
+    Ok(all)
 }
 
 /// One release file: fetched, verified, held to its own dates, and read.

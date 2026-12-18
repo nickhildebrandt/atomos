@@ -121,3 +121,22 @@ crates/atomos-ingress/src/clients.rs	Duration::from_secs(1)	the watchdog's time 
 crates/atomos-ingress/src/clients.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
 crates/atomos-ingress/src/program.rs	Duration::from_millis(50)	how long a network on a bond waits for its cards in the test, which it must wait out
 crates/atomos-testd/src/ingress/units.rs	Duration::from_millis(50)	how long the stand-in's watch of a held network lasts, so that it looks more than once
+crates/atomos-oci/tests/fetch.rs	Duration::from_millis(10)	the pause before a transfer is asked again, the setting under test, shortened so that a test's retries take no seconds
+crates/atomos-oci/tests/fetch.rs	Duration::from_millis(100)	the least time a body is given, the setting under test: a transfer that stalls past it is asked again
+crates/atomos-oci/tests/fetch.rs	Duration::from_secs(1)	how long some transfer was in flight, a total a build's summary subtracts
+crates/atomos-oci/tests/fetch.rs	Duration::from_secs(2)	how long some transfer was in flight, a total a build's summary subtracts
+crates/atomos-oci/tests/fetch.rs	Duration::from_secs(3)	how long some transfer was in flight, a total a build's summary subtracts
+crates/atomos-engine/src/snapshot.rs	Duration::from_millis(1)	the first pause of a patience a test waits out: the subject, how the pauses double from it
+crates/atomos-engine/src/snapshot.rs	Duration::from_secs(3600)	the first pause of a patience that never waits: the subject, a pause no test reaches
+crates/atomos-engine/src/snapshot.rs	Duration::from_millis(40)	the bound of a patience: the subject, how many questions fit before it and that the refusal comes no sooner
+crates/atomos-engine/src/snapshot.rs	Duration::from_millis(20)	the bound of a patience: the subject, how many questions fit before it and that the refusal comes no sooner
+crates/atomos-engine/tests/common/mod.rs	Duration::from_millis(1)	the first pause of a patience with snapshot.debian.org a test waits out: the subject
+crates/atomos-engine/tests/lock.rs	Duration::from_millis(30)	the bound of a patience: the subject, how many questions fit before the build is refused
+crates/atomos-cache/src/arriving.rs	Duration::from_hours(48)	how long ago a writer left an arriving file: the subject, older than the day after which a collection takes it
+crates/atomos-cache/src/arriving.rs	Duration::from_hours(1)	how long ago a file was written or a lock taken: the subject, within the day a collection leaves it
+crates/atomos-engine/src/snapshot.rs	Duration::from_hours(1)	how long after its release file was signed a test's build runs: the subject, within the period snapshot.debian.org imports in
+crates/atomos-oci/src/fetch/controller.rs	Duration::from_secs(1)	a second of a host's clock: the subject, when transfers begin and end against the quiet and the epochs
+crates/atomos-oci/src/fetch/controller.rs	Duration::from_millis(20)	the gap between a burst's refusals on a host's clock: the subject, a burst of 80 ms that takes a host to one connection
+crates/atomos-oci/src/fetch/files.rs	Duration::from_hours(48)	how long ago a build left a partial file: the subject, older than the day after which a collection takes it
+crates/atomos-oci/tests/fetch.rs	Duration::from_hours(72)	how long ago a killed build left a lock and a partial file: the subject, older than the day after which a collection takes them
+crates/atomos-oci/tests/fetch.rs	Duration::from_hours(24)	the day after which a collection takes an arriving file: the subject, what a lock and a partial file a build holds stay younger than

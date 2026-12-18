@@ -197,6 +197,7 @@ dependencies = [
  "atomos-engine",
  "atomos-feeds",
  "atomos-hardware",
+ "atomos-https",
  "atomos-image",
  "atomos-ingress",
  "atomos-init",
@@ -235,6 +236,7 @@ name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "thiserror",
  "ureq",
 ]
 
@@ -300,10 +302,13 @@ dependencies = [
 name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
+ "atomos-cache",
  "atomos-cryptography",
  "atomos-https",
+ "atomos-journal",
  "flate2",
  "hex",
+ "rustix",
  "serde",
  "serde_json",
  "thiserror",

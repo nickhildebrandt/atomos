@@ -1,0 +1,869 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Files hosted over HTTP/1.1 on the loopback, as a mirror of Debian's
+//! archive or a publisher's server hosts them, and as each goes wrong: what
+//! the tests of atomos's fetcher fetch from in place of the network.
+//!
+//! Connections are kept between requests, as a CDN keeps them; a request may
+//! name one range of a file (`Range: bytes=first-last` and `bytes=first-`,
+//! RFC 9110 section 14.2), answered `206 Partial Content` with its
+//! `Content-Range`, or whole where the host gives no ranges. And a file may
+//! be served badly, which is what the host is for ([`Fault`]): slowly, cut
+//! short -- closed, or reset -- with a byte changed on the way, with a
+//! `Content-Range` that is not the range sent, moved elsewhere, or refused,
+//! with a `Retry-After` where one is to be named. Every request is
+//! heard, with the range it named and how it was answered; how many
+//! connections were open at once is counted. It stops when it is dropped.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use atomos_cryptography::tls::Uninterrupted;
+
+use crate::timeout::Timeout;
+
+/// How a file is served badly.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Fault {
+    /// Its body sent at no more than this many bytes a second.
+    pub slow: Option<usize>,
+    /// The connection closed after this many bytes of the body, for the
+    /// first [`Fault::times`] answers: a connection lost on the way.
+    pub cut_after: Option<usize>,
+    /// The byte at this offset of the file sent changed, for the first
+    /// [`Fault::times`] answers that hold it: a corruption on the way.
+    pub changed_at: Option<usize>,
+    /// Answered with this status and no body, for the first
+    /// [`Fault::times`] requests.
+    pub status: Option<u16>,
+    /// How many answers the fault above spoils; nought is every one.
+    pub times: usize,
+    /// Ranges given for the first this many requests that name one, the
+    /// whole file after: a place behind a balancer, one of whose servers
+    /// gives no ranges.
+    pub ranges_for: Option<usize>,
+    /// Answered for the first this many requests, `404 Not Found` after:
+    /// a file taken off its place halfway through a transfer.
+    pub gone_after: Option<usize>,
+    /// Where [`Fault::cut_after`] cuts, a reset (`RST`, the socket closed
+    /// with a linger of nought) rather than an orderly close (`FIN`): a
+    /// connection a middlebox or a crashed server drops.
+    pub reset: bool,
+    /// The `Content-Range` a range is answered with in place of its own,
+    /// for the answers the fault spoils: a server that says another range
+    /// than it sends, or one that cannot be.
+    pub content_range: Option<String>,
+    /// The `Retry-After` an answer of [`Fault::status`] names.
+    pub retry_after: Option<String>,
+    /// Answered `301 Moved Permanently` to this address, for every request:
+    /// a file that moved.
+    pub moved_to: Option<String>,
+    /// An answer the fault spoils held until this many such answers, of
+    /// any path the host serves, are held -- or [`Timeout::Answer`] has
+    /// passed: a burst of refusals that come back only once every request
+    /// of it was sent.
+    pub gathered: Option<usize>,
+}
+
+/// A request, as it was heard and answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Request {
+    /// The path it asked for.
+    pub path: String,
+    /// The `Range` it named, as written.
+    pub range: Option<String>,
+    /// The status it was answered with.
+    pub status: u16,
+}
+
+#[derive(Debug, Default)]
+struct Files {
+    served: BTreeMap<String, (Vec<u8>, Fault)>,
+    /// How many answers of each path a fault spoiled.
+    spoiled: BTreeMap<String, usize>,
+    /// How many requests for a range of each path were answered with one.
+    ranged: BTreeMap<String, usize>,
+    /// How many requests of each path were answered.
+    answered: BTreeMap<String, usize>,
+}
+
+/// Files hosted on the loopback, until this is dropped.
+#[derive(Debug)]
+pub struct Hosted {
+    address: SocketAddr,
+    files: Arc<Mutex<Files>>,
+    heard: Arc<Mutex<Vec<Request>>>,
+    gathering: Arc<(Mutex<usize>, Condvar)>,
+    open: Arc<AtomicUsize>,
+    most_open: Arc<AtomicUsize>,
+    accepted: Arc<AtomicUsize>,
+    ranges: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    connections: Arc<Mutex<Vec<TcpStream>>>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Hosted {
+    /// A host of no files yet, giving ranges.
+    ///
+    /// # Panics
+    ///
+    /// If no port on the loopback can be had.
+    #[must_use]
+    pub fn start() -> Self {
+        // A port of the server's own bind: proven by construction (§5d rule
+        // 37), and held until the host is dropped.
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
+        let address = listener.local_addr().expect("the port it was given");
+        let mut hosted = Self {
+            address,
+            files: Arc::default(),
+            heard: Arc::default(),
+            gathering: Arc::default(),
+            open: Arc::default(),
+            most_open: Arc::default(),
+            accepted: Arc::default(),
+            ranges: Arc::new(AtomicBool::new(true)),
+            stop: Arc::default(),
+            connections: Arc::default(),
+            thread: None,
+        };
+        let serving = Serving {
+            files: Arc::clone(&hosted.files),
+            heard: Arc::clone(&hosted.heard),
+            gathering: Arc::clone(&hosted.gathering),
+            open: Arc::clone(&hosted.open),
+            most_open: Arc::clone(&hosted.most_open),
+            ranges: Arc::clone(&hosted.ranges),
+            stop: Arc::clone(&hosted.stop),
+        };
+        let (accepted, stop, connections) = (
+            Arc::clone(&hosted.accepted),
+            Arc::clone(&hosted.stop),
+            Arc::clone(&hosted.connections),
+        );
+        let thread = std::thread::spawn(move || {
+            serving.accepting(
+                listener
+                    .incoming()
+                    .take_while(|_| !stop.load(Ordering::SeqCst)),
+                (&accepted, &connections),
+                std::thread::sleep,
+            );
+        });
+        hosted.thread = Some(thread);
+        hosted
+    }
+
+    /// Host `bytes` at `path`, served as `fault` says.
+    pub fn host(&self, path: &str, bytes: Vec<u8>, fault: Fault) {
+        let mut files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
+        files.served.insert(path.to_owned(), (bytes, fault));
+        files.spoiled.remove(path);
+        files.ranged.remove(path);
+        files.answered.remove(path);
+    }
+
+    /// Whether a request for a range is answered with it, or with the whole
+    /// file as a host that gives no ranges answers.
+    pub fn give_ranges(&self, ranges: bool) {
+        self.ranges.store(ranges, Ordering::SeqCst);
+    }
+
+    /// The address of `path` on this host.
+    #[must_use]
+    pub fn url(&self, path: &str) -> String {
+        format!("http://{}{path}", self.address)
+    }
+
+    /// Every request heard, in the order each was answered.
+    #[must_use]
+    pub fn heard(&self) -> Vec<Request> {
+        self.heard
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The most connections that were open at once.
+    #[must_use]
+    pub fn most_open(&self) -> usize {
+        self.most_open.load(Ordering::SeqCst)
+    }
+
+    /// How many connections were accepted.
+    #[must_use]
+    pub fn accepted(&self) -> usize {
+        self.accepted.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for Hosted {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        for connection in self
+            .connections
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .drain(..)
+        {
+            let _ = connection.shutdown(Shutdown::Both);
+        }
+        // The listener is waiting for a connection; this is the one it gets.
+        let _ = TcpStream::connect(self.address);
+        let _ = self.thread.take().map(JoinHandle::join);
+    }
+}
+
+/// What every connection's thread shares.
+#[derive(Debug, Clone)]
+struct Serving {
+    files: Arc<Mutex<Files>>,
+    heard: Arc<Mutex<Vec<Request>>>,
+    /// How many answers of a [`Fault::gathered`] were held, told to each.
+    gathering: Arc<(Mutex<usize>, Condvar)>,
+    open: Arc<AtomicUsize>,
+    most_open: Arc<AtomicUsize>,
+    ranges: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+}
+
+/// How a connection goes on after an answer.
+enum Ending {
+    /// Kept, for the next request.
+    Kept,
+    /// Closed in order.
+    Closed,
+    /// Reset.
+    Reset,
+}
+
+/// What a request is answered with.
+struct Answer {
+    status: u16,
+    body: Vec<u8>,
+    /// The first byte of the file the body holds, and the file's size.
+    first: usize,
+    size: usize,
+    fault: Fault,
+    /// Whether the fault spoils this answer.
+    spoiled: bool,
+}
+
+impl Serving {
+    /// Each of `connections` served on a thread of its own, counted in
+    /// `accepted` and kept in `kept` for the host to shut at its end; one
+    /// that could not be accepted waited for by `pause`.
+    fn accepting(
+        &self,
+        connections: impl IntoIterator<Item = std::io::Result<TcpStream>>,
+        (accepted, kept): (&AtomicUsize, &Arc<Mutex<Vec<TcpStream>>>),
+        pause: impl FnMut(Duration),
+    ) {
+        atomos_journal::accepting::serve(
+            connections,
+            "the hosted files",
+            |connection: TcpStream| {
+                accepted.fetch_add(1, Ordering::SeqCst);
+                // One that cannot be cloned is not kept: it ends with its
+                // requests all the same.
+                kept.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .extend(connection.try_clone());
+                let serving = self.clone();
+                let kept = Arc::clone(kept);
+                std::thread::spawn(move || serving.connection(connection, &kept));
+            },
+            pause,
+            |_, _| {},
+        );
+    }
+
+    /// Requests over one connection, answered in turn until it closes.
+    fn connection(&self, connection: TcpStream, kept: &Mutex<Vec<TcpStream>>) {
+        let now = self.open.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most_open.fetch_max(now, Ordering::SeqCst);
+        // Shut down when its requests end, whatever ended them: the host
+        // keeps a handle on every connection to shut at its end, which
+        // would keep this one open for the client to wait on.
+        let closing = connection.try_clone();
+        let peer = connection.peer_addr().ok();
+        let ending = self.requests(connection);
+        // Counted closed before it closes: a client told of its end asks
+        // again at once, and its next connection is not to be counted
+        // beside this one.
+        self.open.fetch_sub(1, Ordering::SeqCst);
+        if let Ok(Ending::Reset) = ending {
+            // Reset: the socket closes with its last descriptor, the host's
+            // handle among them, and never shut down first -- a shutdown
+            // is an orderly FIN.
+            kept.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .retain(|kept| kept.peer_addr().ok() != peer);
+            drop(closing);
+        } else {
+            let _ = closing.and_then(|closing| closing.shutdown(Shutdown::Both));
+        }
+    }
+
+    fn requests(&self, mut connection: TcpStream) -> std::io::Result<Ending> {
+        let mut reader = BufReader::new(Uninterrupted::new(
+            connection.try_clone()?,
+            Timeout::Scenario.duration(),
+        ));
+        loop {
+            let mut line = String::new();
+            if reader.read_line(&mut line)? == 0 || self.stop.load(Ordering::SeqCst) {
+                return Ok(Ending::Closed);
+            }
+            let path = line
+                .split_whitespace()
+                .nth(1)
+                .unwrap_or_default()
+                .to_owned();
+            let mut range = None;
+            loop {
+                let mut header = String::new();
+                if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = header.split_once(':')
+                    && name.eq_ignore_ascii_case("range")
+                {
+                    range = Some(value.trim().to_owned());
+                }
+            }
+            let answer = self.answer(&path, range.as_deref());
+            if let Some(least) = answer.fault.gathered.filter(|_| answer.spoiled) {
+                self.gather(least);
+            }
+            self.heard
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(Request {
+                    path,
+                    range,
+                    status: answer.status,
+                });
+            match Self::send(&mut connection, answer)? {
+                Ending::Kept => {}
+                // Shut down by its caller, once counted closed.
+                Ending::Closed => return Ok(Ending::Closed),
+                Ending::Reset => return Ok(Ending::Reset),
+            }
+        }
+    }
+
+    /// One answer more held, until `least` are, or [`Timeout::Answer`] has
+    /// passed.
+    fn gather(&self, least: usize) {
+        let (held, told) = &*self.gathering;
+        let mut count = held.lock().unwrap_or_else(PoisonError::into_inner);
+        *count += 1;
+        told.notify_all();
+        let _ = told
+            .wait_timeout_while(count, Timeout::Answer.duration(), |count| *count < least)
+            .unwrap_or_else(PoisonError::into_inner);
+    }
+
+    /// What `path` is answered with, for a request of `range`.
+    fn answer(&self, path: &str, range: Option<&str>) -> Answer {
+        let mut files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
+        let missing = Answer {
+            status: 404,
+            body: Vec::new(),
+            first: 0,
+            size: 0,
+            fault: Fault::default(),
+            spoiled: false,
+        };
+        let Some((bytes, fault)) = files.served.get(path).cloned() else {
+            return missing;
+        };
+        if fault.moved_to.is_some() {
+            return Answer {
+                status: 301,
+                fault,
+                ..missing
+            };
+        }
+        let answered = files.answered.entry(path.to_owned()).or_default();
+        *answered += 1;
+        if fault.gone_after.is_some_and(|most| *answered > most) {
+            return missing;
+        }
+        let size = bytes.len();
+        let gives = range.is_some()
+            && self.ranges.load(Ordering::SeqCst)
+            && fault.ranges_for.is_none_or(|most| {
+                let given = files.ranged.entry(path.to_owned()).or_default();
+                *given += 1;
+                *given <= most
+            });
+        let span = range.filter(|_| gives).and_then(|range| asked(range, size));
+        let (status, first, body) = match span {
+            Some((first, last)) => (206, first, bytes[first..=last].to_vec()),
+            None => (200, 0, bytes),
+        };
+        let holds = fault
+            .changed_at
+            .is_none_or(|at| at >= first && at < first + body.len());
+        let spoils = fault != Fault::default() && holds;
+        let spoiled = spoils && {
+            let count = files.spoiled.entry(path.to_owned()).or_default();
+            if fault.times == 0 || *count < fault.times {
+                *count += 1;
+                true
+            } else {
+                false
+            }
+        };
+        let status = match fault.status {
+            Some(refused) if spoiled => refused,
+            _ => status,
+        };
+        Answer {
+            status,
+            body,
+            first,
+            size,
+            fault,
+            spoiled,
+        }
+    }
+
+    /// `answer` sent: how the connection goes on.
+    fn send(connection: &mut TcpStream, answer: Answer) -> std::io::Result<Ending> {
+        let Answer {
+            status,
+            mut body,
+            first,
+            size,
+            fault,
+            spoiled,
+        } = answer;
+        if !matches!(status, 200 | 206) {
+            let mut head = format!(
+                "HTTP/1.1 {status} {}\r\nContent-Length: 0\r\n",
+                reason(status)
+            );
+            if let Some(to) = fault.moved_to.as_deref().filter(|_| status == 301) {
+                head = format!("{head}Location: {to}\r\n");
+            }
+            if let Some(after) = fault.retry_after.as_deref().filter(|_| spoiled) {
+                head = format!("{head}Retry-After: {after}\r\n");
+            }
+            head.push_str("\r\n");
+            connection.write_all(head.as_bytes())?;
+            return Ok(Ending::Kept);
+        }
+        if spoiled && let Some(at) = fault.changed_at {
+            body[at - first] ^= 0xff;
+        }
+        let mut head = format!(
+            "HTTP/1.1 {status} {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n",
+            reason(status),
+            body.len()
+        );
+        if status == 206 {
+            let last = first + body.len() - 1;
+            let range = match fault.content_range.as_deref().filter(|_| spoiled) {
+                Some(said) => said.to_owned(),
+                None => format!("bytes {first}-{last}/{size}"),
+            };
+            head = format!("{head}Content-Range: {range}\r\n");
+        }
+        head.push_str("\r\n");
+        connection.write_all(head.as_bytes())?;
+        let cut = fault.cut_after.filter(|_| spoiled);
+        let slow = fault.slow.filter(|_| spoiled);
+        let length = cut.map_or(body.len(), |cut| cut.min(body.len()));
+        let step = slow.map_or(body.len().max(1), |rate| (rate / 20).max(1));
+        for chunk in body[..length].chunks(step) {
+            connection.write_all(chunk)?;
+            if let Some(rate) = slow {
+                let (sent, rate) = (
+                    u32::try_from(chunk.len()).unwrap_or(u32::MAX),
+                    u32::try_from(rate).unwrap_or(u32::MAX).max(1),
+                );
+                std::thread::sleep(Duration::from_secs(1) * sent / rate);
+            }
+        }
+        Ok(match cut {
+            None => Ending::Kept,
+            Some(_) if fault.reset => {
+                // A linger of nought: closing sends a reset, not a FIN.
+                rustix::net::sockopt::set_socket_linger(&*connection, Some(Duration::ZERO))?;
+                Ending::Reset
+            }
+            Some(_) => Ending::Closed,
+        })
+    }
+}
+
+/// The span a `Range` names in a file of `size` bytes: `bytes=first-last`
+/// or `bytes=first-`, its last byte within the file. None for anything
+/// else, which is answered whole.
+fn asked(range: &str, size: usize) -> Option<(usize, usize)> {
+    let (first, last) = range.strip_prefix("bytes=")?.split_once('-')?;
+    let first: usize = first.parse().ok()?;
+    let last: usize = if last.is_empty() {
+        size.checked_sub(1)?
+    } else {
+        last.parse::<usize>().ok()?.min(size.checked_sub(1)?)
+    };
+    (first <= last).then_some((first, last))
+}
+
+fn reason(status: u16) -> &'static str {
+    match status {
+        200 => "OK",
+        206 => "Partial Content",
+        301 => "Moved Permanently",
+        404 => "Not Found",
+        410 => "Gone",
+        416 => "Range Not Satisfiable",
+        429 => "Too Many Requests",
+        503 => "Service Unavailable",
+        _ => "Status",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpStream;
+    use std::sync::PoisonError;
+
+    use super::{Fault, Hosted, Request, asked};
+
+    fn asked_of(hosted: &Hosted, request: &str) -> String {
+        String::from_utf8_lossy(&answered(hosted, request)).into_owned()
+    }
+
+    fn answered(hosted: &Hosted, request: &str) -> Vec<u8> {
+        let mut connection = TcpStream::connect(
+            hosted
+                .url("")
+                .trim_start_matches("http://")
+                .trim_end_matches('/'),
+        )
+        .expect("the host is there");
+        connection.write_all(request.as_bytes()).expect("asked");
+        connection
+            .shutdown(std::net::Shutdown::Write)
+            .expect("nothing more to ask");
+        let mut answer = Vec::new();
+        connection.read_to_end(&mut answer).expect("answered");
+        answer
+    }
+
+    #[test]
+    fn a_file_is_served_whole_or_by_its_ranges_and_each_fault_spoils_its_answers() {
+        let hosted = Hosted::start();
+        hosted.host("/a", b"0123456789".to_vec(), Fault::default());
+        let whole = asked_of(&hosted, "GET /a HTTP/1.1\r\nHost: x\r\n\r\n");
+        assert!(
+            whole.starts_with("HTTP/1.1 200 OK\r\n") && whole.ends_with("0123456789"),
+            "{whole}"
+        );
+        let part = asked_of(&hosted, "GET /a HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        assert!(
+            part.contains("Content-Range: bytes 2-4/10\r\n") && part.ends_with("\r\n\r\n234"),
+            "{part}"
+        );
+        let rest = asked_of(&hosted, "GET /a HTTP/1.1\r\nrange: bytes=7-\r\n\r\n");
+        assert!(rest.ends_with("789"), "{rest}");
+        hosted.give_ranges(false);
+        let ignored = asked_of(&hosted, "GET /a HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        assert!(
+            ignored.starts_with("HTTP/1.1 200") && ignored.ends_with("0123456789"),
+            "{ignored}"
+        );
+        hosted.give_ranges(true);
+        let missing = asked_of(&hosted, "GET /b HTTP/1.1\r\n\r\n");
+        assert!(missing.starts_with("HTTP/1.1 404 Not Found"), "{missing}");
+
+        // Changed once, then served as it is.
+        hosted.host(
+            "/c",
+            b"abc".to_vec(),
+            Fault {
+                changed_at: Some(1),
+                times: 1,
+                ..Fault::default()
+            },
+        );
+        assert!(answered(&hosted, "GET /c HTTP/1.1\r\n\r\n").ends_with(&[b'a', b'b' ^ 0xff, b'c']));
+        assert!(asked_of(&hosted, "GET /c HTTP/1.1\r\n\r\n").ends_with("abc"));
+        // Refused twice, then served.
+        hosted.host(
+            "/d",
+            b"d".to_vec(),
+            Fault {
+                status: Some(503),
+                times: 2,
+                ..Fault::default()
+            },
+        );
+        for _ in 0..2 {
+            assert!(asked_of(&hosted, "GET /d HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 503"));
+        }
+        assert!(asked_of(&hosted, "GET /d HTTP/1.1\r\n\r\n").ends_with("\r\n\r\nd"));
+        // Cut short, every time.
+        hosted.host(
+            "/e",
+            b"0123456789".to_vec(),
+            Fault {
+                cut_after: Some(4),
+                ..Fault::default()
+            },
+        );
+        let cut = asked_of(&hosted, "GET /e HTTP/1.1\r\n\r\n");
+        assert!(
+            cut.contains("Content-Length: 10\r\n") && cut.ends_with("\r\n\r\n0123"),
+            "{cut}"
+        );
+        // Slowly, and whole.
+        hosted.host(
+            "/f",
+            vec![b'f'; 400],
+            Fault {
+                slow: Some(4000),
+                ..Fault::default()
+            },
+        );
+        assert!(asked_of(&hosted, "GET /f HTTP/1.1\r\n\r\n").ends_with(&"f".repeat(400)));
+        let heard = hosted.heard();
+        assert_eq!(
+            heard[1],
+            Request {
+                path: "/a".to_owned(),
+                range: Some("bytes=2-4".to_owned()),
+                status: 206
+            }
+        );
+        assert!(hosted.accepted() >= heard.len());
+        assert!(hosted.most_open() >= 1);
+    }
+
+    #[test]
+    fn a_host_may_give_ranges_for_a_while_and_a_file_may_go_halfway() {
+        let hosted = Hosted::start();
+        // A range given once, then the whole file.
+        hosted.host(
+            "/g",
+            b"0123456789".to_vec(),
+            Fault {
+                ranges_for: Some(1),
+                ..Fault::default()
+            },
+        );
+        let given = asked_of(&hosted, "GET /g HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        assert!(
+            given.starts_with("HTTP/1.1 206") && given.ends_with("234"),
+            "{given}"
+        );
+        let whole = asked_of(&hosted, "GET /g HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        assert!(
+            whole.starts_with("HTTP/1.1 200") && whole.ends_with("0123456789"),
+            "{whole}"
+        );
+        // Answered once, then gone.
+        hosted.host(
+            "/h",
+            b"h".to_vec(),
+            Fault {
+                gone_after: Some(1),
+                ..Fault::default()
+            },
+        );
+        assert!(asked_of(&hosted, "GET /h HTTP/1.1\r\n\r\n").ends_with("\r\n\r\nh"));
+        assert!(asked_of(&hosted, "GET /h HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 404"));
+    }
+
+    #[test]
+    fn a_file_may_move_say_another_range_name_a_pause_or_be_reset() {
+        let hosted = Hosted::start();
+        hosted.host(
+            "/moved",
+            b"m".to_vec(),
+            Fault {
+                moved_to: Some("http://elsewhere.test/m".to_owned()),
+                ..Fault::default()
+            },
+        );
+        let moved = asked_of(&hosted, "GET /moved HTTP/1.1\r\n\r\n");
+        assert!(
+            moved.starts_with("HTTP/1.1 301 Moved Permanently\r\n")
+                && moved.contains("Location: http://elsewhere.test/m\r\n"),
+            "{moved}"
+        );
+        hosted.host(
+            "/lying",
+            b"0123456789".to_vec(),
+            Fault {
+                content_range: Some("bytes 0-18446744073709551615/*".to_owned()),
+                times: 1,
+                ..Fault::default()
+            },
+        );
+        let lying = asked_of(&hosted, "GET /lying HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        assert!(
+            lying.contains("Content-Range: bytes 0-18446744073709551615/*\r\n")
+                && lying.ends_with("234"),
+            "{lying}"
+        );
+        let honest = asked_of(&hosted, "GET /lying HTTP/1.1\r\nRange: bytes=2-4\r\n\r\n");
+        assert!(
+            honest.contains("Content-Range: bytes 2-4/10\r\n"),
+            "{honest}"
+        );
+        hosted.host(
+            "/busy",
+            b"b".to_vec(),
+            Fault {
+                status: Some(429),
+                retry_after: Some("1".to_owned()),
+                times: 1,
+                ..Fault::default()
+            },
+        );
+        let busy = asked_of(&hosted, "GET /busy HTTP/1.1\r\n\r\n");
+        assert!(
+            busy.starts_with("HTTP/1.1 429 Too Many Requests\r\n")
+                && busy.contains("Retry-After: 1\r\n"),
+            "{busy}"
+        );
+        // A burst: the first refusal held until the second request is
+        // heard, then both sent.
+        hosted.host(
+            "/burst",
+            b"b".to_vec(),
+            Fault {
+                status: Some(429),
+                gathered: Some(2),
+                ..Fault::default()
+            },
+        );
+        let before = hosted.heard().len();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| asked_of(&hosted, "GET /burst HTTP/1.1\r\n\r\n"));
+            while *hosted
+                .gathering
+                .0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                < 1
+            {
+                std::thread::yield_now();
+            }
+            assert_eq!(
+                hosted.heard().len(),
+                before,
+                "answered before the burst was asked"
+            );
+            let second = asked_of(&hosted, "GET /burst HTTP/1.1\r\n\r\n");
+            assert!(second.starts_with("HTTP/1.1 429"), "{second}");
+            let first = first.join().expect("the first asker");
+            assert!(first.starts_with("HTTP/1.1 429"), "{first}");
+        });
+        // Cut with a reset: what was read before it is all, and the read
+        // after it fails as reset rather than ending.
+        hosted.host(
+            "/reset",
+            vec![b'r'; 100_000],
+            Fault {
+                cut_after: Some(10),
+                reset: true,
+                ..Fault::default()
+            },
+        );
+        let mut connection = TcpStream::connect(
+            hosted
+                .url("")
+                .trim_start_matches("http://")
+                .trim_end_matches('/'),
+        )
+        .expect("the host is there");
+        connection
+            .write_all(b"GET /reset HTTP/1.1\r\n\r\n")
+            .expect("asked");
+        let mut answer = Vec::new();
+        let ended = connection.read_to_end(&mut answer);
+        assert!(
+            matches!(&ended, Err(error) if error.kind() == std::io::ErrorKind::ConnectionReset),
+            "{ended:?}"
+        );
+        assert_eq!(
+            hosted.heard().last().map(|request| request.status),
+            Some(200)
+        );
+    }
+
+    #[test]
+    fn a_refusal_is_answered_with_its_status_and_its_reason() {
+        let hosted = Hosted::start();
+        for (status, line) in [
+            (410, "HTTP/1.1 410 Gone\r\n"),
+            (416, "HTTP/1.1 416 Range Not Satisfiable\r\n"),
+            (403, "HTTP/1.1 403 Status\r\n"),
+        ] {
+            hosted.host(
+                "/refused",
+                b"r".to_vec(),
+                Fault {
+                    status: Some(status),
+                    ..Fault::default()
+                },
+            );
+            let answer = asked_of(&hosted, "GET /refused HTTP/1.1\r\n\r\n");
+            assert!(
+                answer.starts_with(line) && answer.ends_with("Content-Length: 0\r\n\r\n"),
+                "{answer}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_connection_that_could_not_be_accepted_is_waited_out_and_never_served() {
+        let serving = super::Serving {
+            files: std::sync::Arc::default(),
+            heard: std::sync::Arc::default(),
+            gathering: std::sync::Arc::default(),
+            open: std::sync::Arc::default(),
+            most_open: std::sync::Arc::default(),
+            ranges: std::sync::Arc::default(),
+            stop: std::sync::Arc::default(),
+        };
+        let (accepted, kept) = (
+            std::sync::atomic::AtomicUsize::new(0),
+            std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
+        );
+        let mut paused = Vec::new();
+        serving.accepting(
+            [Err(std::io::Error::other("no file descriptor left"))],
+            (&accepted, &kept),
+            |waited| paused.push(waited),
+        );
+        assert_eq!(paused.len(), 1, "waited once");
+        assert_eq!(accepted.into_inner(), 0);
+        assert!(kept.lock().expect("held by nobody").is_empty());
+    }
+
+    #[test]
+    fn a_range_is_read_as_rfc_9110_writes_one_and_anything_else_is_the_whole_file() {
+        assert_eq!(asked("bytes=0-0", 10), Some((0, 0)));
+        assert_eq!(asked("bytes=3-", 10), Some((3, 9)));
+        assert_eq!(asked("bytes=3-99", 10), Some((3, 9)));
+        assert_eq!(asked("bytes=9-3", 10), None);
+        assert_eq!(asked("bytes=-3", 10), None);
+        assert_eq!(asked("items=0-1", 10), None);
+        assert_eq!(asked("bytes=0-1", 0), None);
+    }
+}

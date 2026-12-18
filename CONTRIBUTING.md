@@ -451,7 +451,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-modulekit` | Traits and helpers that modules are written against |
 | `atomos-modules` | The module standard library |
 | `atomos-cache` | The store a build keeps its results in, and what keeps it in bounds |
-| `atomos-oci` | Fetching container images by digest from their registries (Q-377), and fetching what Debian's archive signs about itself: the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
+| `atomos-oci` | Fetching container images by digest from their registries (Q-377), what Debian's archive signs about itself, and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and an ESP read and written in place: FAT32 with its long names |
@@ -568,8 +568,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-jinja` depends on nothing at all. It is a language: a template that
   could reach anything through it would reach it through every template.
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
-  over and whose uninterrupted socket its TCP step connects with, and on
-  `ureq`, and on nothing else. Both sides ask over it --
+  over, whose uninterrupted socket its TCP step connects with and whose
+  base64 a proxy's credentials are sent in, on `ureq`, and on `thiserror`
+  for a proxy's address that does not read, and on nothing else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` on the
   machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project but
@@ -626,7 +627,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091). It is a store and its collector, and knows
-  nothing of what an entry holds.
+  nothing of what an entry holds. `atomos-oci`'s fetch scheduler reaches it
+  for one thing: the lock a file arriving in a place of the cache is written
+  under (`atomos_cache::arriving`), which the collection takes part in, so
+  that the rule of who may take a file's names away is written once.
 - `atomos-scan` depends on `atomos-cache`, the store it keeps the feeds in,
   as long as the scan's root reaches them, on `atomos-https`, the one client it
   fetches them over, on `atomos-config`, whose catalogue names the warnings
@@ -660,7 +664,7 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   (decision 0071), on `atomos-output`, on `atomos-journal`, whose one line
   it says its last word in (§5d rule 39), and on `atomos-engine`,
   `atomos-modulekit`, `atomos-modules` and `atomos-oci`, whose resolver,
-  archive and extractor pin and lay out the oracles' packages (decision
+  fetch scheduler and extractor pin and lay out the oracles' packages (decision
   0077), and on `atomos-cryptography`, whose digest names a laid-out
   environment (decision 0074); nothing depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
@@ -994,8 +998,8 @@ only shrinks: four files that read another crate's source as source), and a
     a small surface keeps its modules private behind the root: jinja, output,
     settings, template. A crate may have a module of each kind -- pppoe's
     `frame`, revision's `directive` and vault's `authority` are `pub` beside a
-    private rest, cache's `collection`, `lease`, `roots` and `usage` beside
-    its store at the root -- and https, tui and version are one file each.
+    private rest, cache's `arriving`, `collection`, `lease`, `roots` and
+    `usage` beside its store at the root -- and https, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (`pub`, `pub(crate)`,
@@ -1235,11 +1239,15 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     The one HTTPS client connects over a TCP step of its own
     (`atomos-https`'s `TcpConnector`), never `ureq`'s, and every `ureq`
     agent is made by `atomos-https` (`agent`, `agent_resolving`,
-    `agent_trusting_only`), which takes no proxy -- the environment's
-    least of all -- and holds each of `ureq`'s timeouts to the end of
-    what it bounds, a TLS handshake or read whose bytes trickle in
-    included; no other crate makes one, and no crate names a connector
-    of `ureq`'s own. One socket is read, and one written, by one user at
+    `agent_through`, `agent_trusting_only`), which finds no proxy for
+    itself -- the environment's least of all; a proxy is handed in, as
+    `atomos build` reads it from its environment, and asked on that TCP
+    step: an HTTPS address through a `CONNECT` tunnel, TLS to the origin
+    inside it, a plain-HTTP address in absolute form (RFC 9112 section
+    3.2.2), as apt and curl ask a proxy -- and holds each of `ureq`'s
+    timeouts to the end of what it bounds, a TLS handshake or read whose
+    bytes trickle in included; no other crate makes one, and no crate
+    names a connector of `ureq`'s own. One socket is read, and one written, by one user at
     a time: its timeout is the socket's, and each read or write puts back
     its bound when it is done. A socket that
     cannot go through it -- of a crate that may not depend on

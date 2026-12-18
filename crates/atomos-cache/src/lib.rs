@@ -60,6 +60,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::usage::Usage;
 
+pub mod arriving;
 pub mod collection;
 pub mod lease;
 pub mod roots;
@@ -174,6 +175,31 @@ impl Store {
     #[must_use]
     pub fn path(&self) -> &Path {
         &self.root
+    }
+
+    /// Whether an entry is kept under a key: a file of the store's own
+    /// there, not read and not marked used -- what tells a build which of
+    /// its steps will run before any does. Whether it reads whole is
+    /// [`Store::get`]'s to say.
+    #[must_use]
+    pub fn holds(&self, key: &str) -> bool {
+        self.entry(key).is_ok_and(|(directory, path)| {
+            a_folder(&directory)
+                && std::fs::symlink_metadata(&path).is_ok_and(|found| found.is_file())
+        })
+    }
+
+    /// Where a file to be kept under `key` arrives while it is fetched: a
+    /// name of its own in the staging folder, the same for every build, so
+    /// that a fetch cut short is gone on with by the next -- and taken away
+    /// with everything else there a day old, where nothing keeps it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::BadKey`] for a key that is not a name.
+    pub fn arriving(&self, key: &str) -> Result<PathBuf, Error> {
+        self.entry(key)?;
+        Ok(self.staging().join(format!("arriving-{key}")))
     }
 
     /// What is stored under a key, if anything this version can read is.
@@ -693,7 +719,23 @@ fn payload_of(file: &std::fs::File) -> Option<Vec<u8>> {
 mod tests {
     use std::path::Path;
 
-    use super::{Error, suited, suited_by};
+    use super::{Error, Store, suited, suited_by};
+
+    #[test]
+    fn a_file_arrives_under_a_name_of_its_key_in_the_staging_folder_and_nowhere_else() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let store = Store::open(directory.path()).expect("a store");
+        assert_eq!(
+            store.arriving("abcd0123").expect("a name"),
+            directory.path().join("staging/arriving-abcd0123")
+        );
+        for key in ["../x", "ab", "not hexadecimal"] {
+            assert!(
+                matches!(store.arriving(key), Err(Error::BadKey { .. })),
+                "{key}"
+            );
+        }
+    }
 
     #[test]
     fn a_cache_is_leased_on_a_local_filesystem_of_the_account_that_builds() {

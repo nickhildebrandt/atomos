@@ -68,8 +68,8 @@ use atomos_image::squashfs::{
     Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
 };
 use atomos_image::uki::{self, Payload, Section};
-use atomos_oci::archive::Archive;
 use atomos_oci::digest::{Digest, verified};
+use atomos_oci::fetch::Fetcher;
 use atomos_qemu::machine::{self, Bus};
 use atomos_testkit::qemu::{
     Firmware, Machine, beside, booted_from, described, esp, plain, workspace,
@@ -242,7 +242,7 @@ fn kernel_named(depends: &str) -> Option<&str> {
 /// ask -- the release atomos builds, under the keyring it carries -- the
 /// engine verifies the signed release files and reads the indexes they name.
 struct Debian {
-    client: Archive,
+    client: Fetcher,
     store: Cache,
     catalogue: Catalogue,
 }
@@ -251,9 +251,9 @@ impl Debian {
     /// The archive as it is now, or -- where it cannot be asked -- as it was
     /// when it last answered here, which is said.
     fn asked(root: &Path) -> Self {
-        let client = Archive::default();
+        let client = Fetcher::default();
         let store = Cache::at(root.join("store")).expect("a store for what the archive said");
-        let fetch = |url: &str| client.fetch(url, FETCHED).map_err(Unfetched::from);
+        let fetch = |url: &str| client.bytes(url, FETCHED).map_err(Unfetched::from);
         let heard = atomos_engine::upstream::ask(
             &atomos_modules::registry().expect("the modules register"),
             &store,
@@ -303,7 +303,7 @@ impl Debian {
         kept(&root.join(role), &package.sha256, wanted, || {
             let deb = self
                 .client
-                .fetch_package(&package.url, package.size)
+                .bytes(&package.url, package.size)
                 .unwrap_or_else(|error| {
                     panic!("{}: {}", package.url, atomos_journal::said(&error))
                 });
@@ -325,7 +325,7 @@ impl Debian {
     /// A static `busybox`: the newest `busybox-static`, kept in the store
     /// by its hash, as a build takes its rescue shell.
     fn busybox(&self) -> Vec<u8> {
-        let fetch = |url: &str| self.client.fetch(url, FETCHED).map_err(Unfetched::from);
+        let fetch = |url: &str| self.client.bytes(url, FETCHED).map_err(Unfetched::from);
         atomos_engine::rescue::shell(&self.catalogue, &self.store, &fetch)
             .expect("a static busybox")
             .0

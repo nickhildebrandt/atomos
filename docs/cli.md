@@ -985,6 +985,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ Cache            2.1 GiB freed: 14 entries nothing uses; 38.6 GiB kept                           │
 │ Packages         239 installed by dpkg, the root's among them; each in the record by version and │
 │                  SHA-256                                                                         │
+│ Fetched          3 files, 151.2 KiB in 0.3 s, at most 3 connections at once                      │
 │ Root filesystem  20526 paths, 254.1 MiB (266403840 bytes)                                        │
 │ Boot image       46.6 MiB (48822936 bytes)                                                       │
 │ Memory           1280 MiB to boot and run, 140 MiB of it the boot's at its peak                  │

@@ -26,6 +26,7 @@
 
 pub mod executable;
 pub mod heard;
+pub mod hosted;
 pub mod linked;
 pub mod listening;
 pub mod oracle;

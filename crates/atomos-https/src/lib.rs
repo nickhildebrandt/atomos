@@ -26,21 +26,35 @@
 //! past it. `ureq`'s own adapter gave each read of a handshake the whole
 //! timeout afresh.
 //!
-//! No proxy is taken -- not the environment's `HTTPS_PROXY`, `HTTP_PROXY`
-//! or `ALL_PROXY`, which `ureq` reads by default: atomos sets its own
-//! network path, and a variable a build or a unit happens to inherit must
-//! not send its pulls and fetches elsewhere. Every agent is made here, from
+//! No proxy is taken that the agent was not handed -- not the
+//! environment's `HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY`, which `ureq`
+//! reads by default: a variable a unit happens to inherit must not send its
+//! fetches elsewhere. The proxies the operator gives are handed in by
+//! whoever read them where the operator says them ([`agent_through`],
+//! [`Proxies`]), and each request goes through its own scheme's, a
+//! redirect's included, no name it takes looked up on the machine: an
+//! `https` address is asked through a tunnel, its TLS end to end and the
+//! origin's certificate verified; a plain-HTTP one of the proxy itself,
+//! each request in absolute form. Every agent is made here, from
 //! a configuration this crate finishes ([`agent`]); no other crate builds
 //! one (CONTRIBUTING.md §5d rule 38).
+//!
+//! A server that answers 429 or 503 may ask, in its `Retry-After`, to be
+//! left alone for a while; [`retry_after`] reads it for the clients that
+//! honour one -- the threat feeds' fetcher and the build's fetch scheduler.
+//! The agents themselves wait for nothing: a request is made when it is
+//! asked for.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+mod proxy;
+mod retry;
 mod tcp;
 
 use std::fmt;
 use std::io::{Read as _, Write as _};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls;
@@ -49,7 +63,10 @@ use ureq::unversioned::transport::{
     Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, Transport, time,
 };
 
-use tcp::{TcpConnector, deadline};
+use tcp::{TcpConnector, Through, deadline};
+
+pub use proxy::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
+pub use retry::retry_after;
 
 /// What an agent is configured with: `ureq`'s builder, which this crate
 /// finishes -- [`ureq::Agent::config_builder`] begins one.
@@ -130,11 +147,56 @@ fn temporary(error: &ureq::Error) -> bool {
 /// [`agent`], asking `resolver` for addresses.
 #[must_use]
 pub fn agent_resolving(config: Configuration, resolver: impl Resolver) -> ureq::Agent {
+    agent_through(config, resolver, Proxies::default())
+}
+
+/// [`agent_resolving`], connecting through the proxy of `proxies` for the
+/// scheme of each address asked for, where it takes the host on the port
+/// asked for ([`Proxies::taking`]) -- `resolver` never asked for that
+/// host, only for the proxy's own address: a tunnel to an `https` target
+/// opened through it first, TLS made with the target inside it; a
+/// plain-HTTP target asked of the proxy itself, each request in absolute
+/// form with the proxy's credentials (RFC 9112 section 3.2.2) -- GET and
+/// HEAD alone, any other method refused.
+#[must_use]
+pub fn agent_through(
+    config: Configuration,
+    resolver: impl Resolver,
+    proxies: Proxies,
+) -> ureq::Agent {
+    let through = Through {
+        proxies,
+        resolver: Arc::new(resolver),
+    };
     ureq::Agent::with_parts(
         finished(config),
-        TcpConnector.chain(TlsConnector::default()),
-        resolver,
+        TcpConnector {
+            through: Some(through.clone()),
+        }
+        .chain(TlsConnector::default()),
+        through,
     )
+}
+
+/// Whether `error` is a proxy's refusal that a request made again meets
+/// again, so that asking again is pointless: a tunnel it refused with a
+/// `4xx` -- a `407` among them -- or an answer that is no HTTP; a
+/// forward proxy's `407`; its address no address; a request it is not
+/// asked ([`Untunnelled::lasting`], [`Unforwarded`]). A `5xx` of the
+/// proxy's, which says it could not reach the target, and a connection it
+/// closed are no such refusal.
+#[must_use]
+pub fn refused_by_proxy(error: &ureq::Error) -> bool {
+    let ureq::Error::Io(error) = error else {
+        return false;
+    };
+    let Some(inner) = error.get_ref() else {
+        return false;
+    };
+    match inner.downcast_ref::<Untunnelled>() {
+        Some(untunnelled) => untunnelled.lasting(),
+        None => inner.is::<Unforwarded>(),
+    }
 }
 
 /// An agent that trusts the roots `pem` holds, and only them -- not the
@@ -148,7 +210,7 @@ pub fn agent_trusting_only(config: Configuration, pem: &str) -> Result<ureq::Age
     let client = tls::Client::trusting_only(pem.as_bytes())?;
     Ok(ureq::Agent::with_parts(
         finished(config),
-        TcpConnector.chain(TlsConnector {
+        TcpConnector::default().chain(TlsConnector {
             client: OnceLock::from(client),
         }),
         Patient::default(),
@@ -253,20 +315,7 @@ impl Deadlined {
 
     /// What is left of the deadline, as `ureq` names a timeout.
     fn left(&self) -> std::io::Result<NextTimeout> {
-        let after = match self.deadline {
-            None => time::Duration::NotHappening,
-            Some(deadline) => {
-                let left = deadline.saturating_duration_since(Instant::now());
-                if left.is_zero() {
-                    return Err(ureq::Error::Timeout(self.reason).into_io());
-                }
-                time::Duration::Exact(left)
-            }
-        };
-        Ok(NextTimeout {
-            after,
-            reason: self.reason,
-        })
+        tcp::left(self.deadline, self.reason).map_err(ureq::Error::into_io)
     }
 }
 
@@ -360,7 +409,7 @@ mod tests {
     use std::sync::{OnceLock, mpsc};
     use std::time::Duration;
 
-    use atomos_cryptography::tls;
+    use atomos_cryptography::tls::{self, Uninterrupted};
     use atomos_testkit::timeout::Timeout;
     use ureq::unversioned::transport::{Buffers, LazyBuffers, NextTimeout, Transport, time};
 
@@ -445,9 +494,15 @@ mod tests {
 
     impl Server {
         fn start(at: &Path) -> Self {
+            Self::started(at, &[])
+        }
+
+        /// The same, with `more` arguments.
+        fn started(at: &Path, more: &[&str]) -> Self {
             let mut child = Command::new("openssl")
                 .args(["s_server", "-accept", "127.0.0.1:0", "-cert", "server.crt"])
                 .args(["-key", "server.key", "-www"])
+                .args(more)
                 .current_dir(at)
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
@@ -511,7 +566,7 @@ mod tests {
             let _ = client.set(given);
         }
         let connector = ureq::unversioned::transport::Connector::chain(
-            super::TcpConnector,
+            super::TcpConnector::default(),
             TlsConnector { client },
         );
         let agent = ureq::Agent::with_parts(config, connector, Loopback);
@@ -636,6 +691,97 @@ mod tests {
                 "{said}"
             );
         }
+    }
+
+    /// A step that makes no connection.
+    #[derive(Debug)]
+    struct Nothing;
+
+    impl ureq::unversioned::transport::Connector for Nothing {
+        type Out = super::tcp::TcpTransport;
+
+        fn connect(
+            &self,
+            _: &ureq::unversioned::transport::ConnectionDetails,
+            _: Option<()>,
+        ) -> Result<Option<Self::Out>, ureq::Error> {
+            Ok(None)
+        }
+    }
+
+    #[test]
+    fn the_tls_step_with_no_connection_under_it_says_so() {
+        let connector =
+            ureq::unversioned::transport::Connector::chain(Nothing, TlsConnector::default());
+        let failed = ureq::Agent::with_parts(super::finished(config()), connector, Loopback)
+            .get("https://registry.test/")
+            .call()
+            .expect_err("no connection");
+        assert!(
+            matches!(
+                failed,
+                ureq::Error::Tls("TLS needs a connection to be made over")
+            ),
+            "{failed:?}"
+        );
+    }
+
+    /// A step after the TLS step that notes what it was handed -- as it
+    /// says itself, and whether it is open -- and passes it on.
+    #[derive(Debug, Default)]
+    struct Noting {
+        noted: std::sync::Arc<std::sync::Mutex<Vec<(String, bool)>>>,
+    }
+
+    impl<In: Transport> ureq::unversioned::transport::Connector<In> for Noting {
+        type Out = In;
+
+        fn connect(
+            &self,
+            _: &ureq::unversioned::transport::ConnectionDetails,
+            chained: Option<In>,
+        ) -> Result<Option<In>, ureq::Error> {
+            let mut chained = chained;
+            if let Some(transport) = &mut chained {
+                let open = transport.is_open();
+                self.noted
+                    .lock()
+                    .expect("the notes")
+                    .push((format!("{transport:?}"), open));
+            }
+            Ok(chained)
+        }
+    }
+
+    #[test]
+    fn a_connection_over_tls_says_nothing_of_itself_and_is_open_while_its_socket_is() {
+        let temporary = directory("noted");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        // No session tickets: nothing waits on the connection once its
+        // handshake is made, until the request is sent.
+        let server = Server::started(at, &["-num_tickets", "0"]);
+        let root = std::fs::read(at.join("root.crt")).expect("the root");
+        let noting = Noting::default();
+        let noted = std::sync::Arc::clone(&noting.noted);
+        let connector = ureq::unversioned::transport::Connector::chain(
+            ureq::unversioned::transport::Connector::chain(
+                super::TcpConnector::default(),
+                TlsConnector {
+                    client: OnceLock::from(tls::Client::trusting_only(&root).expect("a client")),
+                },
+            ),
+            noting,
+        );
+        let answer = ureq::Agent::with_parts(super::finished(config()), connector, Loopback)
+            .get(&format!("https://registry.test:{}/", server.port))
+            .call()
+            .expect("answered");
+        assert_eq!(answer.status().as_u16(), 200);
+        let noted = noted.lock().expect("the notes");
+        assert_eq!(noted.len(), 1, "{noted:?}");
+        assert_eq!(noted[0].0, "B(Tls { .. })");
+        assert!(noted[0].1, "a connection nothing waits on is open");
     }
 
     #[test]
@@ -868,5 +1014,751 @@ mod tests {
         // The server stopped dripping once the client had gone.
         let sent = dripping.join().expect("the server");
         assert!(sent < 16_384, "{sent} bytes dripped");
+    }
+
+    /// A server of plain HTTP that answers one request with `ok`.
+    fn answering() -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("a connection");
+            let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
+            let _ = head_of(&mut stream);
+            let _ = std::io::Write::write_all(
+                &mut stream,
+                b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+            );
+        });
+        port
+    }
+
+    /// What `stream` sends up to the empty line that ends a head.
+    fn head_of(stream: &mut impl std::io::Read) -> String {
+        let mut head = Vec::new();
+        let mut byte = [0_u8];
+        while !head.ends_with(b"\r\n\r\n")
+            && std::io::Read::read(stream, &mut byte).is_ok_and(|read| read == 1)
+        {
+            head.push(byte[0]);
+        }
+        String::from_utf8_lossy(&head).into_owned()
+    }
+
+    /// A proxy of the test's own, for one connection: the head it was sent,
+    /// answered with `answer` -- and, where that is a `200`, the client
+    /// joined to the target its `CONNECT` names, at the loopback.
+    fn tunnelling(answer: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let thread = std::thread::spawn(move || {
+            let (client, _) = listener.accept().expect("a connection");
+            let within = Timeout::Answer.duration();
+            let mut from_client = Uninterrupted::new(client.try_clone().expect("a clone"), within);
+            let head = head_of(&mut from_client);
+            let mut to_client = Uninterrupted::new(client, within);
+            std::io::Write::write_all(&mut to_client, answer.as_bytes()).expect("answered");
+            if answer.starts_with("HTTP/1.1 200") {
+                let target_port = head
+                    .split_whitespace()
+                    .nth(1)
+                    .and_then(|target| target.rsplit_once(':'))
+                    .and_then(|(_, port)| port.parse::<u16>().ok())
+                    .expect("a target");
+                let target =
+                    std::net::TcpStream::connect(("127.0.0.1", target_port)).expect("the target");
+                let mut to_target =
+                    Uninterrupted::new(target.try_clone().expect("a clone"), within);
+                let mut from_target = Uninterrupted::new(target, within);
+                // The client's end passed on as the target's: a client that
+                // hangs up is not waited on by a target that waits for it.
+                let onward = std::thread::spawn(move || {
+                    let _ = std::io::copy(&mut from_client, &mut to_target);
+                    let _ = to_target.get_ref().shutdown(std::net::Shutdown::Write);
+                });
+                let _ = std::io::copy(&mut from_target, &mut to_client);
+                let _ = to_client.get_ref().shutdown(std::net::Shutdown::Both);
+                let _ = onward.join();
+            }
+            head
+        });
+        (port, thread)
+    }
+
+    /// An answer of `ok`, its connection closed after it.
+    const OK: &str = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+
+    /// A server of the test's own, for one connection: the head it was
+    /// sent, answered with `answer`.
+    fn heard_once(answer: &'static str) -> (u16, std::thread::JoinHandle<String>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let thread = std::thread::spawn(move || {
+            let (client, _) = listener.accept().expect("a connection");
+            let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
+            let head = head_of(&mut client);
+            let _ = std::io::Write::write_all(&mut client, answer.as_bytes());
+            head
+        });
+        (port, thread)
+    }
+
+    /// A forward proxy of the test's own: the heads of the `requests` its
+    /// first connection carries, each answered `ok` and the connection
+    /// kept; then the head its next connection sends.
+    fn forwarding(requests: usize) -> (u16, std::thread::JoinHandle<(Vec<String>, String)>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let thread = std::thread::spawn(move || {
+            let within = Timeout::Answer.duration();
+            let (client, _) = listener.accept().expect("a connection");
+            let mut client = Uninterrupted::new(client, within);
+            let heads = (0..requests)
+                .map(|_| {
+                    let head = head_of(&mut client);
+                    std::io::Write::write_all(
+                        &mut client,
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+                    )
+                    .expect("answered");
+                    head
+                })
+                .collect();
+            let (next, _) = listener.accept().expect("a second connection");
+            let next = head_of(&mut Uninterrupted::new(next, within));
+            (heads, next)
+        });
+        (port, thread)
+    }
+
+    #[test]
+    fn a_plain_address_is_asked_of_a_forward_proxy_in_absolute_form_with_its_credentials() {
+        let target = answering();
+        let (port, proxy) = forwarding(2);
+        // `p@ss`, percent-encoded as a URL's credentials are; and the
+        // archive's host spared on the port the test's own server is at.
+        let through = super::Proxy::read(&format!("http://user:p%40ss@proxy.test:{port}"))
+            .expect("a proxy")
+            .sparing(&format!("archive.test:{target}"))
+            .expect("reads");
+        let agent = super::agent_through(config(), Loopback, both(through));
+        let paths = ["/pool/a.deb", "/dists/trixie/InRelease?by-hash=1"];
+        for path in paths {
+            let body = agent
+                .get(&format!("http://archive.test:8080{path}"))
+                .call()
+                .expect("answered by the proxy")
+                .body_mut()
+                .read_to_string()
+                .expect("a body");
+            assert_eq!(body, "ok");
+        }
+        // The same host on the port no_proxy names is asked directly.
+        let body = agent
+            .get(&format!("http://archive.test:{target}/"))
+            .call()
+            .expect("answered directly")
+            .body_mut()
+            .read_to_string()
+            .expect("a body");
+        assert_eq!(body, "ok");
+        let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
+        std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
+        let (heads, next) = proxy.join().expect("the proxy");
+        // Both requests over the one connection, each in absolute form
+        // with the credentials, the target's own Host kept; no `CONNECT`.
+        assert_eq!(heads.len(), paths.len());
+        for (head, path) in heads.iter().zip(paths) {
+            assert!(
+                head.starts_with(&format!(
+                    "GET http://archive.test:8080{path} HTTP/1.1\r\n\
+                     Proxy-Authorization: Basic dXNlcjpwQHNz\r\n"
+                )),
+                "{head}"
+            );
+            assert!(
+                head.to_ascii_lowercase()
+                    .contains("\r\nhost: archive.test:8080\r\n"),
+                "{head}"
+            );
+            assert!(!head.contains("CONNECT"), "{head}");
+        }
+        // The next connection the proxy took is the test's own: the agent
+        // asked the spared host without it.
+        assert_eq!(next, "PROBE\r\n\r\n");
+    }
+
+    /// `proxy` for addresses of both schemes.
+    fn both(proxy: super::Proxy) -> super::Proxies {
+        super::Proxies {
+            http: Some(proxy.clone()),
+            https: Some(proxy),
+        }
+    }
+
+    /// The proxies' names and `inside.test` at the loopback, and every
+    /// other refused: the resolver of a network whose machines know their
+    /// own names alone and reach every other through a proxy.
+    #[derive(Debug)]
+    struct Inside;
+
+    impl ureq::unversioned::resolver::Resolver for Inside {
+        fn resolve(
+            &self,
+            uri: &ureq::http::Uri,
+            config: &ureq::config::Config,
+            timeout: NextTimeout,
+        ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+            match uri.host() {
+                Some("proxy.test" | "plain-proxy.test" | "inside.test") => {
+                    Loopback.resolve(uri, config, timeout)
+                }
+                _ => Err(ureq::Error::HostNotFound),
+            }
+        }
+    }
+
+    #[test]
+    fn with_a_proxy_no_name_it_takes_is_looked_up_on_the_machine() {
+        // A plain-HTTP address, asked of the forward proxy: answered,
+        // though the machine's resolver knows no `archive.test`.
+        let (port, forward) = heard_once(OK);
+        let through = super::Proxy::read(&format!("http://proxy.test:{port}")).expect("a proxy");
+        let body = super::agent_through(config(), Inside, both(through))
+            .get("http://archive.test/pool/a.deb")
+            .call()
+            .map_err(|error| atomos_journal::said(&error))
+            .and_then(|mut answer| {
+                answer
+                    .body_mut()
+                    .read_to_string()
+                    .map_err(|error| atomos_journal::said(&error))
+            });
+        if body.is_err() {
+            // The agent never came by: the proxy's one connection is the
+            // test's own, so that it ends.
+            let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
+            std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
+        }
+        let head = forward.join().expect("the proxy");
+        assert_eq!(body.as_deref(), Ok("ok"));
+        assert!(
+            head.starts_with("GET http://archive.test/pool/a.deb HTTP/1.1\r\n"),
+            "{head}"
+        );
+        // An `https` address, tunnelled: the proxy is asked, and its
+        // refusal is what the agent says -- not a name it could not find.
+        let (port, tunnel) = tunnelling("HTTP/1.1 403 Forbidden\r\n\r\n");
+        let through = super::Proxy::read(&format!("http://proxy.test:{port}")).expect("a proxy");
+        let refused = super::agent_through(config(), Inside, both(through))
+            .get("https://registry.test/v2/")
+            .call()
+            .expect_err("refused by the proxy");
+        let said = atomos_journal::said(&refused);
+        if !said.contains("refused the tunnel") {
+            let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
+            std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
+        }
+        let head = tunnel.join().expect("the proxy");
+        assert!(said.contains("refused the tunnel"), "{said}");
+        assert!(
+            head.starts_with("CONNECT registry.test:443 HTTP/1.1\r\n"),
+            "{head}"
+        );
+    }
+
+    #[test]
+    fn a_secure_address_is_tunnelled_and_its_tls_made_with_the_origin_by_its_name() {
+        let temporary = directory("tunnel");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::start(at);
+        let root = std::fs::read(at.join("root.crt")).expect("the root");
+        // Asking `name` at the server through a tunnelling proxy of the
+        // test's own named `proxy.test`: the answer's status, and what the
+        // proxy was sent.
+        let through_to = |name: &str| {
+            let (port, proxy) = tunnelling("HTTP/1.1 200 Connection established\r\n\r\n");
+            let answer = {
+                let through = super::Proxy::read(&format!("http://user:secret@proxy.test:{port}"))
+                    .expect("a proxy");
+                let client = OnceLock::from(tls::Client::trusting_only(&root).expect("a client"));
+                let connector = ureq::unversioned::transport::Connector::chain(
+                    super::TcpConnector {
+                        through: Some(super::Through {
+                            proxies: both(through),
+                            resolver: std::sync::Arc::new(Loopback),
+                        }),
+                    },
+                    TlsConnector { client },
+                );
+                ureq::Agent::with_parts(super::finished(config()), connector, Loopback)
+                    .get(&format!("https://{name}:{}/", server.port))
+                    .call()
+                    .map(|answer| answer.status().as_u16())
+                    .map_err(|error| atomos_journal::said(&error))
+            };
+            (answer, proxy.join().expect("the proxy"))
+        };
+        let (answer, head) = through_to("registry.test");
+        assert_eq!(answer, Ok(200));
+        assert!(
+            head.starts_with(&format!(
+                "CONNECT registry.test:{0} HTTP/1.1\r\nHost: registry.test:{0}\r\n",
+                server.port
+            )),
+            "{head}"
+        );
+        // `user:secret` in base64, as RFC 7617 sends it.
+        assert!(
+            head.contains("\r\nProxy-Authorization: Basic dXNlcjpzZWNyZXQ=\r\n"),
+            "{head}"
+        );
+        // The certificate is checked for the name asked for, not the
+        // proxy's: another name than the certificate's is refused.
+        let (answer, _) = through_to("elsewhere.test");
+        let why = answer.expect_err("refused");
+        assert!(
+            why.contains("TLS with elsewhere.test: certificate verify failed"),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn a_proxy_that_refuses_the_tunnel_is_said_with_its_status_line() {
+        let (port, proxy) = tunnelling("HTTP/1.1 403 Forbidden\r\n\r\n");
+        let through = super::Proxy::read(&format!("proxy.test:{port}")).expect("a proxy");
+        let refused = super::agent_through(config(), Loopback, both(through))
+            .get("https://archive.test:443/")
+            .call()
+            .expect_err("refused");
+        let said = atomos_journal::said(&refused);
+        assert!(
+            said.contains(&format!(
+                "the proxy http://proxy.test:{port} refused the tunnel: HTTP/1.1 403 Forbidden"
+            )),
+            "{said}"
+        );
+        let head = proxy.join().expect("the proxy");
+        assert!(!head.contains("Proxy-Authorization"), "{head}");
+    }
+
+    #[test]
+    fn a_host_no_proxy_names_is_asked_directly_and_never_through_it() {
+        let target = answering();
+        let (port, proxy) = tunnelling("HTTP/1.1 403 Forbidden\r\n\r\n");
+        let through = super::Proxy::read(&format!("http://proxy.test:{port}"))
+            .expect("a proxy")
+            .sparing("elsewhere.test, .archive.test")
+            .expect("reads");
+        let body = super::agent_through(config(), Loopback, both(through))
+            .get(&format!("http://mirror.archive.test:{target}/"))
+            .call()
+            .expect("answered directly")
+            .body_mut()
+            .read_to_string()
+            .expect("a body");
+        assert_eq!(body, "ok");
+        // The first connection the proxy took is the test's own, after the
+        // agent's request: the agent never came by.
+        let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
+        std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
+        assert_eq!(proxy.join().expect("the proxy"), "PROBE\r\n\r\n");
+    }
+
+    /// What asking `url` through the proxy at `port` failed with, said whole.
+    fn untunnelled(port: u16, url: &str, config: super::Configuration) -> String {
+        let through = super::Proxy::read(&format!("proxy.test:{port}")).expect("a proxy");
+        let failed = super::agent_through(config, Loopback, both(through))
+            .get(url)
+            .call()
+            .expect_err("no tunnel");
+        atomos_journal::said(&failed)
+    }
+
+    #[test]
+    fn a_tunnel_to_a_secure_address_without_a_port_is_asked_for_port_443() {
+        let (port, proxy) = tunnelling("HTTP/1.1 403 Forbidden\r\n\r\n");
+        let said = untunnelled(port, "https://archive.test/", config());
+        assert!(said.contains("refused the tunnel"), "{said}");
+        let head = proxy.join().expect("the proxy");
+        assert!(
+            head.starts_with("CONNECT archive.test:443 HTTP/1.1\r\n"),
+            "{head}"
+        );
+    }
+
+    #[test]
+    fn a_proxy_that_refuses_the_connection_is_said_as_the_refusal() {
+        let (_held, at) = atomos_testkit::listening::refusing();
+        let through = super::Proxy::read(&format!("proxy.test:{}", at.port())).expect("a proxy");
+        let failed = super::agent_through(config(), Loopback, both(through))
+            .get("http://archive.test/")
+            .call()
+            .expect_err("refused");
+        assert!(
+            matches!(&failed, ureq::Error::Io(error)
+                if error.kind() == std::io::ErrorKind::ConnectionRefused),
+            "{}",
+            atomos_journal::said(&failed)
+        );
+    }
+
+    #[test]
+    fn a_proxy_whose_name_is_no_address_is_said_as_such_and_nothing_is_asked() {
+        let through = super::Proxy::read("http://proxy{test:3128").expect("read as written");
+        let failed = super::agent_through(config(), Loopback, both(through))
+            .get("http://archive.test:80/")
+            .call()
+            .expect_err("no address");
+        let said = atomos_journal::said(&failed);
+        assert!(
+            said.contains("the proxy http://proxy{test:3128 is no address"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_proxy_that_closes_or_never_ends_its_answer_opens_no_tunnel() {
+        let (port, proxy) = tunnelling("");
+        let said = untunnelled(port, "https://archive.test:443/", config());
+        assert!(
+            said.contains(&format!(
+                "the proxy http://proxy.test:{port} closed the connection"
+            )),
+            "{said}"
+        );
+        proxy.join().expect("the proxy");
+
+        let endless: &'static str = Box::leak("x".repeat(17 << 10).into_boxed_str());
+        let (port, proxy) = tunnelling(endless);
+        let said = untunnelled(port, "https://archive.test:443/", config());
+        assert!(
+            said.contains(&format!(
+                "the proxy http://proxy.test:{port} said more than 16384 bytes before its tunnel"
+            )),
+            "{said}"
+        );
+        proxy.join().expect("the proxy");
+    }
+
+    #[test]
+    fn a_proxy_that_does_not_answer_in_time_is_the_requests_timeout() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let silent = std::thread::spawn(move || {
+            let (client, _) = listener.accept().expect("a connection");
+            let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
+            let head = head_of(&mut client);
+            // Silent until the client gives up and hangs up.
+            let _ = std::io::Read::read(&mut client, &mut [0_u8]);
+            head
+        });
+        let said = untunnelled(
+            port,
+            "https://archive.test:443/",
+            config().timeout_global(Some(Duration::from_millis(300))),
+        );
+        assert!(said.contains("timeout: global"), "{said}");
+        assert!(
+            silent
+                .join()
+                .expect("the proxy")
+                .starts_with("CONNECT archive.test:443 ")
+        );
+    }
+
+    /// What asking `url` with `proxies` comes to, said whole where it
+    /// fails; and the head each of `servers`, ports of the test's own
+    /// that take one connection, was sent -- each given a connection of
+    /// the test's own where the agent made none, so that it ends.
+    fn asked_through(
+        proxies: super::Proxies,
+        url: &str,
+        servers: Vec<(u16, std::thread::JoinHandle<String>)>,
+    ) -> (Result<String, ureq::Error>, Vec<String>) {
+        let answer = super::agent_through(config(), Inside, proxies)
+            .get(url)
+            .call()
+            .and_then(|mut answer| answer.body_mut().read_to_string());
+        let heads = servers
+            .into_iter()
+            .map(|(port, server)| {
+                if !server.is_finished() {
+                    // Either the agent's connection is under way, and this
+                    // one waits behind it, or this one ends the server.
+                    if let Ok(mut probe) = std::net::TcpStream::connect(("127.0.0.1", port)) {
+                        let _ = std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n");
+                    }
+                }
+                server.join().expect("the server")
+            })
+            .collect();
+        (answer, heads)
+    }
+
+    #[test]
+    fn each_request_goes_through_the_proxy_of_its_own_scheme_a_redirect_s_included() {
+        const ONWARD: &str = "HTTP/1.1 301 Moved Permanently\r\n\
+                              Location: https://registry.test/v2/\r\n\
+                              Content-Length: 0\r\nConnection: close\r\n\r\n";
+        let secure = |port: u16| {
+            Some(super::Proxy::read(&format!("http://proxy.test:{port}")).expect("a proxy"))
+        };
+        // Only `https_proxy` given: a plain-HTTP address of the inside is
+        // asked directly, and its redirect to `https` goes through the
+        // proxy -- not around it.
+        let origin = heard_once(ONWARD);
+        let tunnel = heard_once("HTTP/1.1 403 Forbidden\r\n\r\n");
+        let (port, origin_port) = (tunnel.0, origin.0);
+        let (answer, heads) = asked_through(
+            super::Proxies {
+                http: None,
+                https: secure(port),
+            },
+            &format!("http://inside.test:{origin_port}/"),
+            vec![origin, tunnel],
+        );
+        let said = answer.map_err(|error| atomos_journal::said(&error));
+        assert!(
+            said.as_ref().is_err_and(|said| said.contains(&format!(
+                "the proxy http://proxy.test:{port} refused the tunnel"
+            ))),
+            "{said:?}"
+        );
+        assert!(heads[0].starts_with("GET / HTTP/1.1\r\n"), "{heads:?}");
+        assert!(
+            heads[1].starts_with("CONNECT registry.test:443 HTTP/1.1\r\n"),
+            "{heads:?}"
+        );
+        // Both given, apart: the plain-HTTP address goes to the forward
+        // proxy, its redirect to `https` through the other one.
+        let forward = heard_once(ONWARD);
+        let tunnel = heard_once("HTTP/1.1 403 Forbidden\r\n\r\n");
+        let (port, forward_port) = (tunnel.0, forward.0);
+        let plain = super::Proxy::read(&format!("http://plain-proxy.test:{forward_port}"))
+            .expect("a proxy");
+        let (answer, heads) = asked_through(
+            super::Proxies {
+                http: Some(plain),
+                https: secure(port),
+            },
+            "http://archive.test/dists/",
+            vec![forward, tunnel],
+        );
+        let said = answer.map_err(|error| atomos_journal::said(&error));
+        assert!(
+            said.as_ref().is_err_and(|said| said.contains(&format!(
+                "the proxy http://proxy.test:{port} refused the tunnel"
+            ))),
+            "{said:?}"
+        );
+        assert!(
+            heads[0].starts_with("GET http://archive.test/dists/ HTTP/1.1\r\n"),
+            "{heads:?}"
+        );
+        assert!(
+            heads[1].starts_with("CONNECT registry.test:443 HTTP/1.1\r\n"),
+            "{heads:?}"
+        );
+    }
+
+    #[test]
+    fn a_forward_proxy_s_407_ends_the_request_naming_the_proxy_and_never_its_credentials() {
+        let proxy = heard_once(
+            "HTTP/1.1 407 Proxy Authentication Required\r\n\
+             Proxy-Authenticate: Basic realm=\"inside\"\r\nContent-Length: 0\r\n\r\n",
+        );
+        let port = proxy.0;
+        let through =
+            super::Proxy::read(&format!("http://user:secret@proxy.test:{port}")).expect("a proxy");
+        let (answer, heads) =
+            asked_through(both(through), "http://archive.test/pool/a.deb", vec![proxy]);
+        let refused = answer.expect_err("refused by the proxy");
+        assert!(
+            matches!(&refused, ureq::Error::Io(error)
+                if error.kind() == std::io::ErrorKind::PermissionDenied),
+            "{refused:?}"
+        );
+        assert!(super::refused_by_proxy(&refused));
+        let said = atomos_journal::said(&refused);
+        assert!(
+            said.contains(&format!(
+                "the proxy http://proxy.test:{port} asks for credentials, or refused those it \
+                 was given: HTTP/1.1 407 Proxy Authentication Required"
+            )),
+            "{said}"
+        );
+        assert!(
+            !said.contains("secret") && !said.contains("c2VjcmV0"),
+            "{said}"
+        );
+        assert!(
+            heads[0].contains("\r\nProxy-Authorization: Basic dXNlcjpzZWNyZXQ=\r\n"),
+            "{heads:?}"
+        );
+    }
+
+    #[test]
+    fn a_proxy_s_own_refusal_is_final_and_its_failure_to_reach_the_target_is_not() {
+        for (answer, lasting) in [
+            ("HTTP/1.1 403 Forbidden\r\n\r\n", true),
+            ("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n", true),
+            ("HTTP/1.1 2000 OK\r\n\r\n", true),
+            ("HTTP/1.1 502 Bad Gateway\r\n\r\n", false),
+            ("", false),
+        ] {
+            let proxy = heard_once(answer);
+            let port = proxy.0;
+            let (failed, _) = asked_through(
+                both(super::Proxy::read(&format!("proxy.test:{port}")).expect("a proxy")),
+                "https://registry.test/v2/",
+                vec![proxy],
+            );
+            let failed = failed.expect_err("no tunnel");
+            assert_eq!(
+                super::refused_by_proxy(&failed),
+                lasting,
+                "{answer:?}: {}",
+                atomos_journal::said(&failed)
+            );
+        }
+        // No error of a proxy's at all.
+        for other in [
+            ureq::Error::Timeout(ureq::Timeout::Connect),
+            ureq::Error::Io(std::io::Error::from(std::io::ErrorKind::ConnectionRefused)),
+            ureq::Error::Io(std::io::Error::other("refused")),
+        ] {
+            assert!(!super::refused_by_proxy(&other), "{other:?}");
+        }
+        let unforwarded = ureq::Error::Io(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            super::Unforwarded::Lineless,
+        ));
+        assert!(super::refused_by_proxy(&unforwarded));
+    }
+
+    #[test]
+    fn a_proxy_that_ends_its_lines_with_a_bare_line_feed_is_read_at_once() {
+        // Where a head ended only at CRLF CRLF, the agent waited for the
+        // rest until its time was over.
+        let proxy = heard_once("HTTP/1.1 403 Forbidden\n\n");
+        let port = proxy.0;
+        let started = std::time::Instant::now();
+        let (failed, _) = asked_through(
+            both(super::Proxy::read(&format!("proxy.test:{port}")).expect("a proxy")),
+            "https://registry.test/v2/",
+            vec![proxy],
+        );
+        let said = atomos_journal::said(&failed.expect_err("refused"));
+        assert!(
+            said.contains(&format!(
+                "the proxy http://proxy.test:{port} refused the tunnel: HTTP/1.1 403 Forbidden"
+            )),
+            "{said}"
+        );
+        assert!(started.elapsed() < Timeout::Answer.duration() / 2);
+    }
+
+    /// The proxy's name at the loopback, found after `pause` -- slower than
+    /// the time to connect -- and every other refused.
+    #[derive(Debug)]
+    struct Slow {
+        pause: Duration,
+    }
+
+    impl ureq::unversioned::resolver::Resolver for Slow {
+        fn resolve(
+            &self,
+            uri: &ureq::http::Uri,
+            config: &ureq::config::Config,
+            timeout: NextTimeout,
+        ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+            std::thread::sleep(self.pause);
+            Inside.resolve(uri, config, timeout)
+        }
+    }
+
+    #[test]
+    fn the_proxy_s_lookup_connection_and_tunnel_share_one_time_to_connect() {
+        // The proxy's name takes longer to look up than the time to
+        // connect: nothing is left to connect to it in, where each of the
+        // three was given the whole time once.
+        let bound = Duration::from_millis(300);
+        let proxy = heard_once("HTTP/1.1 200 Connection established\r\n\r\n");
+        let port = proxy.0;
+        let through = super::Proxy::read(&format!("proxy.test:{port}")).expect("a proxy");
+        let failed = super::agent_through(
+            config().timeout_connect(Some(bound)),
+            Slow { pause: bound * 2 },
+            both(through),
+        )
+        .get("https://registry.test/v2/")
+        .call()
+        .expect_err("out of time");
+        assert!(
+            matches!(failed, ureq::Error::Timeout(ureq::Timeout::Connect)),
+            "{}",
+            atomos_journal::said(&failed)
+        );
+        // The proxy was never connected to: its one connection is the
+        // test's.
+        let mut probe = std::net::TcpStream::connect(("127.0.0.1", port)).expect("the proxy");
+        std::io::Write::write_all(&mut probe, b"PROBE\r\n\r\n").expect("written");
+        assert_eq!(proxy.1.join().expect("the proxy"), "PROBE\r\n\r\n");
+    }
+    /// A resolver that runs out of time.
+    #[derive(Debug)]
+    struct Late;
+
+    impl ureq::unversioned::resolver::Resolver for Late {
+        fn resolve(
+            &self,
+            _: &ureq::http::Uri,
+            _: &ureq::config::Config,
+            _: NextTimeout,
+        ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+            Err(ureq::Error::Timeout(ureq::Timeout::Resolve))
+        }
+    }
+
+    #[test]
+    fn a_proxy_that_cannot_be_reached_is_named_and_its_failure_said() {
+        fn asked(resolver: impl ureq::unversioned::resolver::Resolver, proxy: &str) -> ureq::Error {
+            let through = super::Proxy::read(proxy).expect("a proxy");
+            super::agent_through(config(), resolver, both(through))
+                .get("https://archive.test/dists/trixie/InRelease")
+                .call()
+                .expect_err("no proxy reached")
+        }
+        fn named(failed: &ureq::Error, proxy: &str, why: &str) {
+            assert!(!super::refused_by_proxy(failed), "asked again");
+            let said = atomos_journal::said(failed);
+            assert!(
+                said.contains(&format!("the proxy {proxy} cannot be reached: {why}")),
+                "{said}"
+            );
+        }
+        let proxy = "http://typo.test:3128";
+        named(&asked(Inside, proxy), proxy, "its name has no address");
+        let proxy = "http://proxy.test:3128";
+        let failing = Failing {
+            said: "Name or service not known",
+            asked: std::sync::atomic::AtomicU32::new(0),
+        };
+        named(
+            &asked(failing, proxy),
+            proxy,
+            "failed to lookup address information: Name or service not known",
+        );
+        // A port held bound and never listened on: its connection refused.
+        let (_held, closed) = atomos_testkit::listening::refusing();
+        let proxy = format!("http://proxy.test:{}", closed.port());
+        named(&asked(Loopback, &proxy), &proxy, "Connection refused");
+        // Out of time is said as out of time.
+        let failed = asked(Late, "http://proxy.test:3128");
+        assert!(
+            matches!(failed, ureq::Error::Timeout(ureq::Timeout::Resolve)),
+            "{failed:?}"
+        );
     }
 }

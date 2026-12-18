@@ -110,7 +110,7 @@ fn december() -> SystemTime {
 fn from(published: &Published) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync + '_ {
     move |url: &str, most: u64| {
         let refused = |status| {
-            Err(Unfetched::Archive(atomos_oci::archive::Error::Refused {
+            Err(Unfetched::Archive(atomos_oci::fetch::Error::Refused {
                 url: url.to_owned(),
                 status,
             }))
@@ -149,7 +149,7 @@ fn from(published: &Published) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetche
         }
         let body = answer[split + 4..].to_vec();
         if body.len() as u64 > most + 1 {
-            return Err(Unfetched::Archive(atomos_oci::archive::Error::Unfetched {
+            return Err(Unfetched::Archive(atomos_oci::fetch::Error::Unfetched {
                 url: url.to_owned(),
                 why: format!("longer than the {} bytes it may be", most + 1),
             }));
@@ -206,7 +206,7 @@ fn a_download_the_lock_list_pins_is_taken_as_it_is_and_nothing_is_asked() {
     let (_, plan) = planned(wanted, wanted.name);
     let pin = pin_of(&wanted, "2026-10", b"DE,1.0.0.0");
     let none = Cache::none();
-    let fetching = Fetching::new(&none, &unasked);
+    let fetching = Fetching::new(&none, (&unasked, &unasked));
     // Said by its store alone: a fetch is a closure, which says nothing.
     assert_eq!(
         format!("{fetching:?}"),
@@ -252,6 +252,7 @@ fn a_build_that_keeps_the_lock_list_fetches_this_month_s_file_and_pins_and_keeps
     let fetching = Fetching {
         cache: &cache,
         fetch: &fetch,
+        files: &fetch,
     };
     let taking = locking(Lock::default(), Mode::Kept);
     let pins = download::resolved(&plan, Some(&taking), &fetching, december())
@@ -304,6 +305,7 @@ fn a_month_not_yet_posted_moves_on_to_the_month_before_across_a_year() {
     let fetching = Fetching {
         cache: &Cache::none(),
         fetch: &fetch,
+        files: &fetch,
     };
     // The first of January 2027, before DB-IP posted January's.
     let january = common::moment(1_798_761_600);
@@ -335,6 +337,7 @@ fn a_download_posted_in_neither_month_or_refused_otherwise_fails_the_build_namin
     let fetching = Fetching {
         cache: &Cache::none(),
         fetch: &fetch,
+        files: &fetch,
     };
     let refused = || {
         download::resolved(&plan, None, &fetching, december())
@@ -345,8 +348,8 @@ fn a_download_posted_in_neither_month_or_refused_otherwise_fails_the_build_namin
         refused(),
         Err(format!(
             "the download dbip-country-lite of geography is published at none of {} and {}: \
-             each answered 404 Not Found -- the publisher has posted nothing there yet, or has \
-             moved it",
+             each answered that it has not got it (404 or 410) -- the publisher has posted \
+             nothing there yet, or has moved it",
             wanted.address("2026-12"),
             wanted.address("2026-11")
         ))
@@ -383,6 +386,7 @@ fn a_download_larger_than_its_module_takes_is_refused_and_not_kept() {
     let fetching = Fetching {
         cache: &cache,
         fetch: &fetch,
+        files: &fetch,
     };
     // A byte more than it takes, which the client reads to tell.
     posted(&published, "2026-12", b"hello");
@@ -419,6 +423,7 @@ fn a_build_held_to_the_lock_list_refuses_a_step_whose_download_it_does_not_pin()
     let fetching = Fetching {
         cache: &Cache::none(),
         fetch: &unasked,
+        files: &unasked,
     };
     let refused = |lock: Lock| {
         download::resolved(
@@ -501,6 +506,7 @@ fn a_pin_at_an_address_the_module_no_longer_wants_is_fetched_again_by_a_build_th
     let fetching = Fetching {
         cache: &Cache::none(),
         fetch: &fetch,
+        files: &fetch,
     };
     let elsewhere = Pin {
         url: "https://example.org/countries.csv.gz".to_owned(),
@@ -527,6 +533,7 @@ fn a_raise_fetches_every_download_afresh_and_says_it_repinned() {
     let fetching = Fetching {
         cache: &Cache::none(),
         fetch: &fetch,
+        files: &fetch,
     };
     let november = pin_of(&wanted, "2026-11", b"FR,2.0.0.0\n");
     let before = pinning(&november, &["gw"]);
@@ -575,6 +582,7 @@ fn a_download_whose_address_names_no_month_is_fetched_at_that_address_alone() {
     let fetching = Fetching {
         cache: &Cache::none(),
         fetch: &fetch,
+        files: &fetch,
     };
     let pins = download::resolved(&plan, None, &fetching, december()).expect("fetched");
     assert_eq!(pins["asn-lite"].url, wanted.template);
@@ -589,7 +597,8 @@ fn a_download_whose_address_names_no_month_is_fetched_at_that_address_alone() {
         .map(|_| ())
         .expect_err("not there");
     assert!(
-        atomos_journal::said(&refused).contains("/gone.csv: each answered 404 Not Found"),
+        atomos_journal::said(&refused)
+            .contains("/gone.csv: each answered that it has not got it (404 or 410)"),
         "{}",
         atomos_journal::said(&refused)
     );
@@ -619,6 +628,7 @@ fn a_pinned_download_keys_its_step_and_a_plan_that_fetches_nothing_keys_it_unres
     let fetching = Fetching {
         cache: &Cache::none(),
         fetch: &unasked,
+        files: &unasked,
     };
     let keyed = |pin: &Pin| {
         download::pinned(
@@ -754,6 +764,7 @@ fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_
     let fetching = Fetching {
         cache: &cache,
         fetch: &fetch,
+        files: &fetch,
     };
     // Not in the store: fetched again from the address pinned, and kept.
     assert_eq!(
@@ -776,7 +787,7 @@ fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_
     assert_eq!(
         ran(&pinned(&forged), wanted, wanted.name, Some(&fetching)),
         Err(format!(
-            "{step}: {} is 11 bytes with the SHA-256 {}, and atomos pins 11 bytes with {}",
+            "{step}: {} is not the file asked for: its SHA-256 is {}, not {}",
             pin.url, pin.sha256, forged.sha256
         ))
     );
@@ -843,6 +854,7 @@ fn a_download_that_cannot_be_kept_is_pinned_all_the_same_and_said() {
     let fetching = Fetching {
         cache: &cache,
         fetch: &fetch,
+        files: &fetch,
     };
     let pins = download::resolved(&plan, None, &fetching, december()).expect("pinned");
     assert_eq!(pins["dbip-country-lite"], pin_of(&wanted, "2026-12", b"DE"));

@@ -191,7 +191,7 @@ pub fn fetched(
         404 => Ok(Answer::Absent),
         429 | 503 => Ok(Answer::Waiting(
             now + said("retry-after")
-                .and_then(|after| retry_after(&after, now))
+                .and_then(|after| atomos_https::retry_after(&after, now))
                 .unwrap_or(PATIENCE)
                 .min(LONGEST_WAIT),
         )),
@@ -214,44 +214,6 @@ pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
         return Err(Unpacking::TooLarge);
     }
     String::from_utf8(bytes).map_err(|_| Unpacking::NoText)
-}
-
-/// The months as an HTTP date names them.
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-/// How many seconds after `now` a `Retry-After` of `text` names: its
-/// seconds, or the moment of its HTTP date (RFC 9110, 5.6.7, the IMF-fixdate
-/// alone, `Sun, 06 Nov 1994 08:49:37 GMT`), at the least none. None for
-/// anything else.
-#[must_use]
-pub fn retry_after(text: &str, now: u64) -> Option<u64> {
-    let text = text.trim();
-    if !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return text.parse().ok();
-    }
-    let (_, date) = text.split_once(", ")?;
-    let fields: Vec<&str> = date.split(' ').collect();
-    let [day, month, year, clock, "GMT"] = fields.as_slice() else {
-        return None;
-    };
-    let number = |field: &str| {
-        (!field.is_empty() && field.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| field.parse::<u64>().ok())
-            .flatten()
-    };
-    let (day, year) = (number(day)?, number(year)?);
-    let month = MONTHS.iter().position(|name| name == month)? as u64 + 1;
-    let clock: Vec<u64> = clock.split(':').map(number).collect::<Option<_>>()?;
-    let [hour, minute, second] = clock.as_slice() else {
-        return None;
-    };
-    if *hour > 23 || *minute > 59 || *second > 60 || !(1970..=9999).contains(&year) {
-        return None;
-    }
-    let days = days_since_1970(year, month, day)?;
-    Some((days * 86_400 + hour * 3600 + minute * 60 + second).saturating_sub(now))
 }
 
 /// The days from 1970-01-01 to a date, by Howard Hinnant's algorithm: none
@@ -278,7 +240,7 @@ mod tests {
     use atomos_testkit::published::{Document, Published};
 
     use super::{
-        Answer, Error, LONGEST_WAIT, PATIENCE, Unpacking, configuration, fetched, retry_after,
+        Answer, Error, LONGEST_WAIT, PATIENCE, Unpacking, configuration, days_since_1970, fetched,
         unpacked,
     };
     use crate::feed::Feed;
@@ -469,38 +431,18 @@ mod tests {
     }
 
     #[test]
-    fn a_retry_after_is_its_seconds_or_the_moment_of_its_date() {
-        assert_eq!(retry_after("120", 0), Some(120));
-        assert_eq!(retry_after(" 0 ", 0), Some(0));
-        assert_eq!(
-            retry_after("Tue, 15 Dec 2026 00:00:00 GMT", 1_797_292_800 - 60),
-            Some(60)
-        );
-        assert_eq!(retry_after("Thu, 01 Jan 1970 00:00:00 GMT", 5), Some(0));
-        assert_eq!(
-            retry_after("Sun, 29 Feb 2032 12:00:00 GMT", 0),
-            Some(1_961_668_800)
-        );
-        for text in [
-            "",
-            "-1",
-            "soon",
-            "15 Dec 2026 00:00:00 GMT",
-            "Tue, 15 Dec 2026 00:00:00 UTC",
-            "Tue, 15 Dek 2026 00:00:00 GMT",
-            "Tue, 32 Dec 2026 00:00:00 GMT",
-            "Tue, 29 Feb 2026 00:00:00 GMT",
-            "Tue, 00 Dec 2026 00:00:00 GMT",
-            "Tue, 15 Dec 2026 24:00:00 GMT",
-            "Tue, 15 Dec 2026 00:60:00 GMT",
-            "Tue, 15 Dec 2026 00:00:61 GMT",
-            "Tue, 15 Dec 2026 00:00 GMT",
-            "Tue, 15 Dec 1969 00:00:00 GMT",
-            "Tue, 15 Dec 2026 +0:00:00 GMT",
-            "Tue, x Dec 2026 00:00:00 GMT",
-        ] {
-            assert_eq!(retry_after(text, 0), None, "{text:?}");
+    fn a_date_is_its_days_since_1970_and_a_day_its_month_lacks_none() {
+        assert_eq!(days_since_1970(1970, 1, 1), Some(0));
+        assert_eq!(days_since_1970(2026, 12, 1), Some(20_788));
+        assert_eq!(days_since_1970(2032, 2, 29), Some(22_704));
+        for (year, month, day) in [(2026, 2, 29), (2026, 12, 0), (2026, 4, 31), (2026, 13, 1)] {
+            assert_eq!(
+                days_since_1970(year, month, day),
+                None,
+                "{year}-{month}-{day}"
+            );
         }
+        assert_eq!(days_since_1970(1969, 12, 31), None, "before 1970");
     }
 
     #[test]

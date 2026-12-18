@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The invocation's one fetch scheduler: every build an invocation runs
+//! fetches through a fetcher of its, so that two builds asking for one file
+//! fetch it once and the connections per host are counted across them, and
+//! the proxy the build machine's environment names is the one it goes
+//! through.
+//!
+//! atomos hosts no proxy and needs none; where the network a build machine
+//! stands in reaches the internet only through one, the standard variables
+//! name it, as they do for curl and apt: `http_proxy` for `http://`
+//! addresses, `https_proxy` (or `HTTPS_PROXY`) for `https://` ones, and
+//! `no_proxy` (or `NO_PROXY`) for the hosts reached directly. `HTTP_PROXY`
+//! in capitals is not read, as curl does not: a CGI server sets it from a
+//! request's `Proxy:` header (httpoxy). `ALL_PROXY` is not read either: a
+//! proxy for every scheme at once is curl's alone, and SOCKS, which it most
+//! often names, is one atomos does not speak. The build's summary says what
+//! was fetched and through which proxy, without the credentials it may
+//! carry.
+
+use std::ffi::OsString;
+use std::sync::OnceLock;
+
+use anyhow::{Result, anyhow};
+use atomos_https::Proxy;
+use atomos_oci::fetch::{Fetcher, Scheduler, Settings, Totals};
+
+/// The one scheduler, made when the first build asks for it.
+static SHARED: OnceLock<Scheduler> = OnceLock::new();
+
+/// A fetcher of a build's own, of the invocation's fetch scheduler: made
+/// from the environment the first time one is asked for.
+///
+/// # Errors
+///
+/// A proxy variable that names no proxy, or a `no_proxy` entry that names
+/// no host, address or network, naming the variable.
+pub(crate) fn shared() -> Result<Fetcher> {
+    if let Some(scheduler) = SHARED.get() {
+        return Ok(scheduler.fetcher());
+    }
+    let settings = settings_from(|name| std::env::var_os(name))?;
+    Ok(SHARED.get_or_init(|| Scheduler::new(settings)).fetcher())
+}
+
+/// What a build fetches with, with the proxies the variables `variable`
+/// reads name, each sparing the hosts `no_proxy` names.
+fn settings_from(variable: impl Fn(&str) -> Option<OsString>) -> Result<Settings> {
+    let exempt = first_named(&variable, &["no_proxy", "NO_PROXY"]);
+    let proxy = |names: &[&str]| -> Result<Option<Proxy>> {
+        let Some((name, text)) = first_named(&variable, names) else {
+            return Ok(None);
+        };
+        let proxy = Proxy::read(&text)
+            .map_err(|error| anyhow!("{name}: {}", atomos_journal::said(&error)))?;
+        let Some((exempting, list)) = &exempt else {
+            return Ok(Some(proxy));
+        };
+        let proxy = proxy
+            .sparing(list)
+            .map_err(|error| anyhow!("{exempting}: {}", atomos_journal::said(&error)))?;
+        Ok(Some(proxy))
+    };
+    Ok(Settings {
+        http_proxy: proxy(&["http_proxy"])?,
+        https_proxy: proxy(&["https_proxy", "HTTPS_PROXY"])?,
+        ..Settings::default()
+    })
+}
+
+/// The first of `names` set to something, and what it is set to.
+fn first_named(
+    variable: &impl Fn(&str) -> Option<OsString>,
+    names: &[&str],
+) -> Option<(String, String)> {
+    names.iter().find_map(|name| {
+        let value = variable(name)?;
+        let text = value.to_string_lossy().trim().to_owned();
+        (!text.is_empty()).then(|| ((*name).to_owned(), text))
+    })
+}
+
+/// The summary's word on what a build fetched -- `totals` -- and through
+/// which of the invocation's proxies.
+pub(crate) fn summary(totals: Totals) -> String {
+    said(totals, SHARED.get().map(Scheduler::settings))
+}
+
+/// What `totals` come to, and the proxies `settings` name.
+fn said(totals: Totals, settings: Option<&Settings>) -> String {
+    let plural = |count: usize, one: &str, many: &str| {
+        format!("{count} {}", if count == 1 { one } else { many })
+    };
+    let mut said = if totals.files == 0 {
+        "nothing, every file at hand".to_owned()
+    } else {
+        format!(
+            "{}, {} in {}, at most {} at once{}",
+            plural(totals.files, "file", "files"),
+            atomos_output::size(totals.bytes),
+            atomos_output::duration(totals.busy),
+            plural(totals.peak, "connection", "connections"),
+            match totals.resumed {
+                0 => String::new(),
+                resumed => format!(", {resumed} resumed"),
+            }
+        )
+    };
+    if let Some(settings) = settings {
+        for (scheme, proxy) in [
+            ("http", &settings.http_proxy),
+            ("https", &settings.https_proxy),
+        ] {
+            if let Some(proxy) = proxy {
+                said = format!("{said}; {scheme} through {proxy}");
+            }
+        }
+    }
+    said
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::ffi::OsString;
+
+    use super::{Settings, said, settings_from, shared, summary};
+
+    fn environment(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
+        let map: BTreeMap<String, OsString> = pairs
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), OsString::from(value)))
+            .collect();
+        move |name| map.get(name).cloned()
+    }
+
+    #[test]
+    fn no_variable_set_fetches_without_a_proxy() {
+        let settings = settings_from(environment(&[])).expect("settings");
+        assert!(settings.http_proxy.is_none());
+        assert!(settings.https_proxy.is_none());
+    }
+
+    #[test]
+    fn the_lower_case_variables_name_each_schemes_proxy() {
+        let settings = settings_from(environment(&[
+            ("http_proxy", "http://plain.example:3128"),
+            ("https_proxy", "secure.example:8080"),
+            ("no_proxy", "inside.example"),
+        ]))
+        .expect("settings");
+        let http = settings.http_proxy.expect("an http proxy");
+        assert_eq!(http.to_string(), "http://plain.example:3128");
+        assert!(!http.takes("inside.example", 80));
+        assert!(http.takes("deb.debian.org", 80));
+        let https = settings.https_proxy.expect("an https proxy");
+        assert_eq!(https.to_string(), "http://secure.example:8080");
+    }
+
+    #[test]
+    fn the_capitals_count_for_https_and_no_proxy_but_never_for_http() {
+        let settings = settings_from(environment(&[
+            ("HTTP_PROXY", "http://set-by-a-request.example:80"),
+            ("HTTPS_PROXY", "http://secure.example:8080"),
+            ("NO_PROXY", "inside.example"),
+        ]))
+        .expect("settings");
+        assert!(settings.http_proxy.is_none(), "HTTP_PROXY is never read");
+        let https = settings.https_proxy.expect("an https proxy");
+        assert!(!https.takes("inside.example", 443));
+    }
+
+    #[test]
+    fn an_empty_variable_counts_as_unset() {
+        let settings = settings_from(environment(&[("https_proxy", " "), ("HTTPS_PROXY", "")]))
+            .expect("settings");
+        assert!(settings.https_proxy.is_none());
+    }
+
+    #[test]
+    fn a_variable_naming_no_proxy_is_refused_by_its_name() {
+        let error = settings_from(environment(&[("https_proxy", "socks5://elsewhere:1080")]))
+            .expect_err("a SOCKS proxy is not taken");
+        let said = atomos_journal::said(error.as_ref());
+        assert!(said.starts_with("https_proxy: "), "{said}");
+    }
+
+    #[test]
+    fn a_no_proxy_entry_that_names_nothing_is_refused_by_the_variable_and_the_entry() {
+        for (variable, entry, form) in [
+            ("no_proxy", "10.0.0.0/33", "is no network in CIDR form"),
+            ("NO_PROXY", "http://mirror.local", "names a scheme"),
+            ("no_proxy", "[::1", "is no IPv6 address in brackets"),
+        ] {
+            let error = settings_from(environment(&[
+                ("https_proxy", "http://proxy.example:3128"),
+                (variable, &format!("inside.example, {entry}")),
+            ]))
+            .expect_err("refused");
+            let said = atomos_journal::said(error.as_ref());
+            assert!(
+                said.starts_with(&format!("{variable}: `{entry}` {form}")),
+                "{said}"
+            );
+        }
+        // Where no proxy is named, no_proxy spares nothing and is not read.
+        let settings =
+            settings_from(environment(&[("no_proxy", "10.0.0.0/33")])).expect("nothing to spare");
+        assert!(settings.https_proxy.is_none() && settings.http_proxy.is_none());
+        // A leading `*.`, as Go writes it, spares the name and those under it.
+        let settings = settings_from(environment(&[
+            ("http_proxy", "http://proxy.example:3128"),
+            ("no_proxy", "*.inside.example"),
+        ]))
+        .expect("settings");
+        let http = settings.http_proxy.expect("an http proxy");
+        assert!(!http.takes("mirror.inside.example", 80));
+        assert!(http.takes("outside.example", 80));
+    }
+
+    #[test]
+    fn every_build_of_an_invocation_shares_one_scheduler() {
+        let first = shared().expect("a fetcher");
+        let second = shared().expect("another, of the same scheduler");
+        assert_eq!(first.totals(), second.totals());
+        let scheduler = super::SHARED.get().expect("made once");
+        assert!(std::ptr::eq(
+            scheduler,
+            super::SHARED.get().expect("still the one")
+        ));
+        assert_eq!(scheduler.totals().files, 0);
+    }
+
+    #[test]
+    fn the_summary_says_what_was_fetched_and_through_which_proxy() {
+        let nothing = atomos_oci::fetch::Totals::default();
+        assert_eq!(said(nothing, None), "nothing, every file at hand");
+        let settings = settings_from(environment(&[(
+            "https_proxy",
+            "http://user:secret@proxy.example:3128",
+        )]))
+        .expect("settings");
+        let proxied = said(nothing, Some(&settings));
+        assert_eq!(
+            proxied,
+            "nothing, every file at hand; https through http://proxy.example:3128"
+        );
+        assert!(!proxied.contains("secret"));
+        let one = atomos_oci::fetch::Totals {
+            files: 1,
+            bytes: 3,
+            resumed: 0,
+            busy: std::time::Duration::ZERO,
+            peak: 1,
+        };
+        assert_eq!(
+            said(one, None),
+            "1 file, 3 B in 0.0 s, at most 1 connection at once"
+        );
+        let more = atomos_oci::fetch::Totals {
+            files: 366,
+            bytes: 464_406_528,
+            resumed: 2,
+            peak: 16,
+            ..one
+        };
+        assert_eq!(
+            said(more, Some(&Settings::default())),
+            "366 files, 442.9 MiB in 0.0 s, at most 16 connections at once, 2 resumed"
+        );
+        assert_eq!(
+            summary(nothing).split(';').next(),
+            Some("nothing, every file at hand")
+        );
+    }
+}

@@ -11,6 +11,8 @@
 
 mod common;
 
+use std::time::Duration;
+
 use atomos_engine::manifest::{Archive, Package};
 use atomos_engine::recorded::{self, Origin, Recorded, Refusal};
 use atomos_engine::store::Cache;
@@ -42,6 +44,7 @@ fn heard(recorded: &Recorded, trixie: &'static str) -> Result<(upstream::Heard, 
         true,
         &snapshot(trixie),
         common::moment(1_900_000_000),
+        &common::patience(Duration::ZERO),
     )
 }
 
@@ -144,6 +147,7 @@ fn recall(state: &[u8; 32], releases: &[ReleaseFile]) -> String {
         &with_debian(),
         (state, releases),
         &snapshot("trixie.InRelease"),
+        &common::patience(Duration::ZERO),
     )
     .expect_err("refused")
     .to_string()
@@ -196,13 +200,14 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
         (&with_debian(), &Cache::none()),
         true,
         &|url: &str| {
-            Err(atomos_oci::archive::Error::Unfetched {
+            Err(atomos_oci::fetch::Error::Unfetched {
                 url: url.to_owned(),
                 why: "offline".to_owned(),
             }
             .into())
         },
         common::then(),
+        &common::patience(Duration::ZERO),
     )
     .expect_err("not asked");
     assert!(
@@ -218,9 +223,16 @@ fn a_record_and_a_build_that_disagree_on_installing_anything_are_refused() {
     let around = (&with_debian(), &Cache::none());
     let unasked = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("{url} asked") };
     let refused = |recorded: &Recorded, installs: bool| {
-        recorded::heard(Some(recorded), around, installs, &unasked, common::then())
-            .expect_err("refused")
-            .0
+        recorded::heard(
+            Some(recorded),
+            around,
+            installs,
+            &unasked,
+            common::then(),
+            &common::patience(Duration::ZERO),
+        )
+        .expect_err("refused")
+        .0
     };
     assert_eq!(
         refused(&nothing, true),
@@ -234,12 +246,26 @@ fn a_record_and_a_build_that_disagree_on_installing_anything_are_refused() {
     );
     // Neither installs: nothing is asked of anybody, and there is no moment.
     assert_eq!(Asked::Nothing.epoch(), None);
-    let (heard, origin) =
-        recorded::heard(Some(&nothing), around, false, &unasked, common::then()).expect("nothing");
+    let (heard, origin) = recorded::heard(
+        Some(&nothing),
+        around,
+        false,
+        &unasked,
+        common::then(),
+        &common::patience(Duration::ZERO),
+    )
+    .expect("nothing");
     assert_eq!((heard.asked, origin), (Asked::Nothing, Origin::Archive));
     // A build from no record asks the archive as it is now.
-    let (heard, origin) =
-        recorded::heard(None, around, false, &unasked, common::then()).expect("asked");
+    let (heard, origin) = recorded::heard(
+        None,
+        around,
+        false,
+        &unasked,
+        common::then(),
+        &common::patience(Duration::ZERO),
+    )
+    .expect("asked");
     assert_eq!((heard.asked, origin), (Asked::Nothing, Origin::Archive));
 }
 
@@ -261,21 +287,26 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
     );
     let (_, origin) = heard(&recorded, "trixie.InRelease").expect("as recorded");
     let download = |url: &str, _: u64| snapshot("trixie.InRelease")(url);
-    let given = recorded::packages(Some(&recorded), &origin, &download);
-    let refused = given(
-        "http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb",
-        9,
-    )
-    .expect_err("in no import")
-    .to_string();
-    assert!(
-        refused.starts_with(
-            "http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb is in no import of \
-             snapshot.debian.org the record's archive state is in: "
-        ),
-        "{refused}"
+    let given = recorded::Taken::new(Some(&recorded), &origin, &download);
+    let directory = common::directory("nowhere");
+    let wanted = atomos_oci::fetch::Wanted {
+        sources: vec!["http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb".to_owned()],
+        sha256: "e".repeat(64),
+        size: 9,
+        into: directory.path().join(format!("{}.deb", "e".repeat(64))),
+        need: 0,
+    };
+    let refused = atomos_journal::said(
+        &atomos_engine::pool::Fetcher::have(&given, &wanted).expect_err("in no import"),
     );
-    assert!(refused.ends_with("20260912T093000Z/pool/main/e/emacs/emacs.deb answered 404"));
+    // The import the record's state is in, named with its answer.
+    assert_eq!(
+        refused,
+        format!(
+            "{}/pool/main/e/emacs/emacs.deb answered 404",
+            import("debian", "20260912T093000Z")
+        )
+    );
 }
 
 #[test]
@@ -294,6 +325,7 @@ fn a_release_file_no_import_answers_with_is_refused_naming_each() {
             }
         },
         common::moment(1_900_000_000),
+        &common::patience(Duration::ZERO),
     )
     .expect_err("not had")
     .0;

@@ -114,10 +114,10 @@ fn main() -> ExitCode {
     let tasks = Tasks::parse();
     let output = Output::new(tasks.verbose);
     output.listen();
-    let archive = atomos_oci::archive::Archive::default();
+    let fetcher = atomos_oci::fetch::Fetcher::default();
     let download = |url: &str, most: u64| {
-        archive
-            .fetch_package(url, most)
+        fetcher
+            .bytes(url, most)
             .map_err(atomos_engine::upstream::Unfetched::from)
     };
     match located().map_err(Error::from).and_then(|target| {

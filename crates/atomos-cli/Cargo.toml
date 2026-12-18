@@ -75,6 +75,11 @@ atomos-feeds = { workspace = true }
 # the summary's profile, the installer's check before it writes, and
 # `atomos doctor` (Q-318).
 atomos-hardware = { workspace = true }
+# The proxy the build machine's environment names, read as the agents the
+# fetch scheduler makes take it (the owner's decision: atomos uses a proxy
+# it is given and hosts none); and the agent `atomos scan`'s tests fetch the
+# feeds with from the publisher they stand up, trusting that publisher alone.
+atomos-https = { workspace = true }
 # Where `atomos test` finds QEMU and its firmware, and what it does to a
 # machine's hypervisor to disturb it (Q-187): its cables, its reset button
 # and what a reboot does, over QMP.
@@ -91,6 +96,9 @@ atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 atomos-mounts = { workspace = true }
+# The invocation's one fetch scheduler, shared by every build it runs
+# (PF-3).
+atomos-oci = { workspace = true }
 atomos-output = { workspace = true }
 # The machine's view of its disks (Q-370): what carries a disk `atomos
 # install` writes is read where the machine reads it again when it takes the
@@ -140,9 +148,6 @@ zeroize = { workspace = true }
 [dev-dependencies]
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { workspace = true, features = ["recommended"] }
-# The agent that fetches `atomos scan`'s feeds from the publisher its tests
-# stand up, trusting that publisher alone.
-atomos-https = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants: a development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }

@@ -28,7 +28,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cryptography | yes | yes | yes | yes |
 | atomos-epoch | yes | no -- three functions, held by its unit tests and by the two build scripts that use them | no -- reads files it lists, and hashes them with a published function | no -- reads only the workspace's own source |
 | atomos-hardware | yes | no -- three readers and one comparison, held by their unit tests and by the installer's, the updater's and `atomos doctor`'s tests on a machine's kernel files laid out under a root | yes | yes |
-| atomos-https | yes | yes | no -- it reads nothing of its own: an answer is ureq's to read, a server's hello atomos-cryptography's | no -- likewise |
+| atomos-https | yes | yes | yes | yes |
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |
 | atomos-ingress | yes | yes | yes | yes |

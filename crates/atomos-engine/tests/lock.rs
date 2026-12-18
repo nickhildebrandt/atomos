@@ -12,6 +12,8 @@
 mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use atomos_engine::index::Catalogue;
 use atomos_engine::lock::{self, Error, Lock, Locking, Malformed, Mode, Pinned};
@@ -21,6 +23,7 @@ use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, Named, ReleaseFile};
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
 use common::archive::{SECURITY, TRIXIE, answered, import, not_found, snapshot, with_debian};
@@ -482,23 +485,106 @@ fn mirror_and_snapshot(
 /// What a build of `locking` hears, installing packages.
 fn heard_by_lock(
     locking: &Locking,
-    fetch: &dyn Fn(&str) -> Result<Vec<u8>, upstream::Unfetched>,
-) -> Result<
-    (
-        upstream::Heard,
-        Origin,
-        Option<atomos_config::warnings::Warning>,
-    ),
-    String,
-> {
+    fetch: &(dyn Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync),
+) -> Result<Heard, String> {
+    heard_waiting(locking, fetch, Duration::ZERO)
+}
+
+/// What a build hears of the archive, where it is held to a lock list.
+type Heard = (
+    upstream::Heard,
+    Origin,
+    Option<atomos_config::warnings::Warning>,
+);
+
+/// What a build of `locking` hears, installing packages, waiting for
+/// snapshot.debian.org `most` in all.
+fn heard_waiting(
+    locking: &Locking,
+    fetch: &(dyn Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync),
+    most: Duration,
+) -> Result<Heard, String> {
     lock::heard(
         (None, Some(locking)),
         (&with_debian(), &Cache::none()),
         true,
         fetch,
         common::then(),
+        // Asked within the hour after the import of 2026-10-07 09:00 began:
+        // an import under way, not one long done.
+        &common::patience(most).telling_time_by(|| common::moment(1_791_363_600 + 3_600)),
     )
     .map_err(|error| atomos_journal::said(&error))
+}
+
+/// The archive moved on from the lock list's state, a moment after it was
+/// published -- and snapshot.debian.org, which lists the import of that
+/// state, answering 404 for its security suite's release file `unserved`
+/// times before it serves it: what a build of the office met on
+/// 2026-12-17 (measurement 0101).
+fn mid_import(
+    unserved: u32,
+    asked: &AtomicU32,
+) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync + '_ {
+    let fetch = mirror_and_snapshot("trixie-updates.InRelease", "trixie.InRelease");
+    move |url: &str| {
+        if url.starts_with("https://snapshot.debian.org/archive/debian-security/")
+            && url.ends_with("/dists/trixie-security/InRelease")
+            && asked.fetch_add(1, Ordering::Relaxed) < unserved
+        {
+            return Err(not_found(url));
+        }
+        fetch(url)
+    }
+}
+
+#[test]
+fn a_lock_list_s_state_snapshot_debian_org_serves_after_a_while_is_waited_for() {
+    let locking = locked("trixie.InRelease", Mode::Kept);
+    let asked = AtomicU32::new(0);
+    let (heard, origin, _) =
+        heard_waiting(&locking, &mid_import(3, &asked), Timeout::Start.duration())
+            .expect("served after three waits");
+    assert_eq!(
+        asked.load(Ordering::Relaxed),
+        4,
+        "three 404s, then the file"
+    );
+    assert_eq!(heard.asked.state(), locking.lock.state(), "the lock list's");
+    assert!(matches!(origin, Origin::Pinned(_)), "{origin:?}");
+}
+
+#[test]
+fn a_lock_list_s_state_snapshot_debian_org_never_serves_is_refused_after_the_wait() {
+    let locking = locked("trixie.InRelease", Mode::Kept);
+    let asked = AtomicU32::new(0);
+    let why = heard_waiting(
+        &locking,
+        &mid_import(u32::MAX, &asked),
+        Duration::from_millis(30),
+    )
+    .expect_err("never served");
+    // 1, 2, 4, 8 ms and the 15 left of the 30: six questions at most -- a
+    // busy machine sleeps longer than asked, and asks fewer.
+    assert!(
+        (2..=6).contains(&asked.load(Ordering::Relaxed)),
+        "{asked:?}"
+    );
+    assert!(
+        why.starts_with(
+            "not as locked: the archive's state the lock list names: snapshot.debian.org did \
+             not catch up with Debian's archive in "
+        ),
+        "{why}"
+    );
+    assert!(
+        why.ends_with(&format!(
+            " of waiting: {SECURITY} is in no import of snapshot.debian.org the record's archive \
+             state is in: {}/dists/trixie-security/InRelease answered 404",
+            import("debian-security", "20261007T090000Z")
+        )),
+        "{why}"
+    );
 }
 
 #[test]
@@ -635,6 +721,7 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
         false,
         &unasked,
         common::then(),
+        &common::patience(Duration::ZERO),
     )
     .expect("nothing asked");
     assert_eq!(
@@ -659,6 +746,7 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
         false,
         &unasked,
         common::then(),
+        &common::patience(Duration::ZERO),
     )
     .expect("the record's");
     assert_eq!(heard.asked, Asked::Nothing);

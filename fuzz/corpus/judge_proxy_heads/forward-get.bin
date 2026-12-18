@@ -1,0 +1,4 @@
+GET /pool/main/a.deb?x=1 HTTP/1.1
+Host: archive.test:8080
+Accept: */*
+

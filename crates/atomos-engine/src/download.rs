@@ -12,7 +12,8 @@
 //!   wants it, naming the step and the command that pins it; any other build
 //!   fetches it now -- for an address that names the month, this month's
 //!   first and the month before's after it, where the publisher has not
-//!   posted this month's yet (a 404; any other failure fails the build) --
+//!   posted this month's yet (a 404 or a 410; any other failure fails the
+//!   build) --
 //!   reads no more than its module takes, keeps it in the blob store by its
 //!   SHA-256, the store pinned sources are kept in ([`crate::facility`]), and
 //!   pins it. `atomos lock update` builds on a lock list that pins nothing,
@@ -21,8 +22,10 @@
 //!   the plan is derived again with it, and a step whose file changed runs
 //!   again while one whose file is the same is taken from the cache.
 //! - **Given** ([`Fetching::bytes`]). The blob from the store, or fetched
-//!   again from the address pinned where the store has it no more; held to
-//!   the pin's SHA-256 and size, and refused otherwise.
+//!   again from the address pinned where the store has it no more -- as
+//!   every file of a known hash is, through the fetch scheduler, streamed,
+//!   in ranges and resumed (`facility::fetched`) -- held to the
+//!   pin's SHA-256 and size, and refused otherwise.
 //!
 //! The lock list a build leaves pins what it resolved for the image
 //! ([`crate::lock::held`]), and says what it added, as it says the packages.
@@ -45,7 +48,7 @@ use crate::upstream::Unfetched;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The publisher could not be asked, or answered other than with the
-    /// file or a 404.
+    /// file or a 404 or 410.
     #[error("the download {name} of {module}, at {url}")]
     Unfetched {
         /// The download, by its name.
@@ -58,10 +61,10 @@ pub enum Error {
         #[source]
         source: Unfetched,
     },
-    /// Every address it may be published at answered 404.
+    /// Every address it may be published at answered 404 or 410.
     #[error(
-        "the download {name} of {module} is published at none of {}: each answered 404 Not \
-         Found -- the publisher has posted nothing there yet, or has moved it",
+        "the download {name} of {module} is published at none of {}: each answered that it has \
+         not got it (404 or 410) -- the publisher has posted nothing there yet, or has moved it",
         .tried.join(" and ")
     )]
     Unpublished {
@@ -90,20 +93,29 @@ pub enum Error {
 }
 
 /// What a build gives a step that takes a pinned download, and resolves the
-/// downloads with: the blob store, and a fetch over HTTPS of at most so many
-/// bytes.
+/// downloads with: the blob store, a fetch of a file no pin names yet of at
+/// most so many bytes, and what has a pinned file in its place.
 pub struct Fetching<'a> {
     /// Where a download is kept by its SHA-256.
     pub cache: &'a Cache,
-    /// Fetching a file of at most this many bytes.
+    /// Fetching a file no pin names yet, of at most this many bytes.
     pub fetch: &'a crate::run::Download<'a>,
+    /// What has a pinned file in its place.
+    pub files: &'a dyn crate::pool::Fetcher,
 }
 
 impl<'a> Fetching<'a> {
-    /// Fetching by `fetch`, keeping in `cache`.
+    /// Fetching by `fetch` and `files`, keeping in `cache`.
     #[must_use]
-    pub fn new(cache: &'a Cache, fetch: &'a crate::run::Download<'a>) -> Self {
-        Self { cache, fetch }
+    pub fn new(
+        cache: &'a Cache,
+        (fetch, files): (&'a crate::run::Download<'a>, &'a dyn crate::pool::Fetcher),
+    ) -> Self {
+        Self {
+            cache,
+            fetch,
+            files,
+        }
     }
 }
 
@@ -138,18 +150,11 @@ impl Fetching<'_> {
             tracing::debug!("{}: from the store", pin.url);
             return Ok(kept);
         }
-        let bytes = (self.fetch)(&pin.url, pin.size).map_err(|error| {
-            Refusal(format!(
-                "{}, pinned and kept no more: {}",
-                pin.url,
-                atomos_journal::said(&error)
-            ))
-        })?;
-        crate::facility::kept(
+        crate::facility::fetched(
             self.cache,
+            self.files,
             (&pin.url, &pin.sha256, pin.size),
             &digest,
-            bytes,
         )
     }
 }
@@ -315,9 +320,7 @@ fn fetched(
     for url in addresses {
         match (fetching.fetch)(&url, wanted.most) {
             Ok(bytes) => return kept((wanted, module), fetching.cache, url, &bytes),
-            Err(Unfetched::Archive(atomos_oci::archive::Error::Refused {
-                status: 404, ..
-            })) => {
+            Err(Unfetched::Archive(error)) if error.absent() => {
                 tracing::debug!("the download {}: {url} is not there", wanted.name);
                 tried.push(url);
             }

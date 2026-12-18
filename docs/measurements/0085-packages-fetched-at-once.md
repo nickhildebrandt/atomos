@@ -15,6 +15,14 @@ each alone over a connection of its own, then the small ones four at once,
 is the fastest order measured, and with the step's `autoclean` gone the
 cold build of `examples/ci` took **55.2 s instead of 57.6 s**.
 
+**Superseded 2026-12-17** by [measurement 0101](0101-one-fetch-scheduler.md):
+the order this record chose -- each large package alone over a fresh
+connection, then the rest four at once, step by step -- went with the one
+fetch scheduler (PF-3), which asks for every step's packages ahead, gives
+a host sixteen connections and fewer only where it refuses or loses
+transfers, and fetches a large file in ranges.
+What this record measured of a kept connection that shared the line stands.
+
 ---
 
 ## Input and hardware

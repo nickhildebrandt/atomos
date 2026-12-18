@@ -435,6 +435,19 @@ impl Cache {
         Ok(Some(by_module))
     }
 
+    /// Whether a step's result is kept under `key` and would be served:
+    /// what tells, before the steps run, which of them will run -- and so
+    /// whose packages a build fetches ahead ([`crate::run::first_to_run`]). A
+    /// result that is there and turns out unusable when it is restored is a
+    /// step that runs all the same, and fetches what it then needs.
+    #[must_use]
+    pub fn holds(&self, key: &Key) -> bool {
+        let (Some(store), true) = (&self.steps, self.serves) else {
+            return false;
+        };
+        store.holds(&Self::address(key))
+    }
+
     /// Keep what a step did, so the next build does not have to do it.
     ///
     /// # Errors
@@ -574,6 +587,15 @@ impl Cache {
         }
         let bytes = self.blobs.as_ref()?.get(&hex(digest)).ok()??;
         digest::verified(digest, bytes).ok()
+    }
+
+    /// Where a file of `digest` -- a pinned download, a recipe's source --
+    /// arrives while it is fetched, to be kept in the blob store once it is
+    /// whole ([`atomos_cache::Store::arriving`]): none for a build that
+    /// keeps no cache.
+    #[must_use]
+    pub fn arriving(&self, digest: &Digest) -> Option<std::path::PathBuf> {
+        self.blobs.as_ref()?.arriving(&hex(digest)).ok()
     }
 
     /// Keep what the registry served, so the next build need not ask for it.

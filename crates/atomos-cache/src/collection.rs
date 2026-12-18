@@ -59,6 +59,11 @@
 //!   link is another cache's, and is neither walked nor collected -- the
 //!   prober's cache links the downloads of the cache it is in.
 //! - **Anything outside the cache's places.**
+//! - **A file arriving that its writer holds.** A file being fetched into a
+//!   place is written beside it under names its lock guards
+//!   ([`crate::arriving`]); what its writers left a day ago is taken away
+//!   only by a collection that holds that lock itself, so a lock a build
+//!   holds, and what it writes under it, are never taken.
 //!
 //! An entry is one file, and taking it away is one `unlink(2)`, which the
 //! system does whole or not at all: a collection killed at any moment
@@ -715,30 +720,45 @@ impl Domain {
         Some(directory)
     }
 
-    /// Take away what writes left half-done long ago: a store's staging
-    /// folder's files, a place of files' files whose names start with a
-    /// dot, and a root's file being written, a day old.
+    /// Take away what writes left half-done long ago, a day old: a
+    /// store's staging folder's own files and a root's file being written
+    /// aside, by their age; and the arriving files of a place of files and
+    /// of a staging folder -- each `.<stem>.<rest>` -- only holding their
+    /// stem's lock ([`crate::arriving`]).
     fn abandoned(&self, now: SystemTime) {
-        let places = self.places.iter().filter_map(|place| {
-            let directory = self.directory(place)?;
-            Some(match place.layout {
-                Layout::Store => (directory.join(crate::STAGING), false),
-                Layout::Files { .. } => (directory, true),
-            })
-        });
-        let roots = (Roots::of(&self.root).directory().to_owned(), true);
-        for (folder, dotted) in places.chain([roots]) {
+        let old = |path: &Path, metadata: &std::fs::Metadata| {
+            if metadata.is_file() && crate::abandoned_by(metadata, now) {
+                let _ = std::fs::remove_file(path);
+            }
+        };
+        let dotted = |path: &Path| {
+            path.file_name()
+                .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."))
+        };
+        for place in &self.places {
+            let Some(directory) = self.directory(place) else {
+                continue;
+            };
+            let folder = match place.layout {
+                Layout::Store => directory.join(crate::STAGING),
+                Layout::Files { .. } => directory,
+            };
             if !crate::a_folder(&folder) {
                 continue;
             }
-            for (path, metadata) in crate::children(&folder) {
-                let named = !dotted
-                    || path
-                        .file_name()
-                        .is_some_and(|name| name.as_encoded_bytes().starts_with(b"."));
-                if named && metadata.is_file() && crate::abandoned_by(&metadata, now) {
-                    let _ = std::fs::remove_file(path);
+            crate::arriving::abandoned(&folder, now);
+            if place.layout == Layout::Store {
+                for (path, metadata) in crate::children(&folder) {
+                    if !dotted(&path) {
+                        old(&path, &metadata);
+                    }
                 }
+            }
+        }
+        let roots = Roots::of(&self.root).directory().to_owned();
+        for (path, metadata) in crate::children(&roots) {
+            if dotted(&path) {
+                old(&path, &metadata);
             }
         }
     }
