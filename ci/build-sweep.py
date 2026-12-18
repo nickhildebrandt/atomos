@@ -196,6 +196,13 @@ def lstat(path):
         return None
 
 
+def file_times(_path, status):
+    """A path's access and modification times, as its status records them.
+    Every time the rules read comes through such a function, `times`: this
+    one for a sweep, the planted times for the breakers (`Planting`)."""
+    return status.st_atime, status.st_mtime
+
+
 def is_directory(path):
     """Whether a path is a directory, and not a link to one."""
     status = lstat(path)
@@ -234,16 +241,17 @@ def write_text(path, text):
         handle.write(text)
 
 
-def newest(path):
+def newest(path, times):
     """The newest modification time in a tree, its root included; no link
     followed."""
-    times = [os.lstat(path).st_mtime]
+    modified = [times(path, os.lstat(path))[1]]
     for directory, directories, files in os.walk(path):
         for name in directories + files:
-            status = lstat(os.path.join(directory, name))
+            entry = os.path.join(directory, name)
+            status = lstat(entry)
             if status is not None:
-                times.append(status.st_mtime)
-    return max(times)
+                modified.append(times(entry, status)[1])
+    return max(modified)
 
 
 def crates_of(stem):
@@ -255,14 +263,14 @@ def crates_of(stem):
     return frozenset("_".join(parts[index:]) for index in range(1, len(parts)))
 
 
-def unit(path, package, members):
+def unit(path, package, members, times):
     """The unit at build/<package>/<hash>/, by its fingerprints."""
     fingerprint = path / "fingerprint"
     names = set(listing(fingerprint))
     stems = sorted(name[: -len(".json")] for name in names if name.endswith(".json"))
     stems = [stem for stem in stems if stem in names]
     if not stems:
-        when = newest(path)
+        when = newest(path, times)
         return Unit(path, None, when, when, complete=False)
     signals, keys, reads, compiled, crates, failed = [], [], [], [], set(), False
     certain = True
@@ -272,8 +280,9 @@ def unit(path, package, members):
             certain = False
             continue
         signals.append(fingerprint / stem)
-        reads.append(max(status.st_atime, status.st_mtime))
-        compiled.append(status.st_mtime)
+        read, modified = times(fingerprint / stem, status)
+        reads.append(max(read, modified))
+        compiled.append(modified)
         failed |= status.st_size == 0
         crates |= crates_of(stem)
         try:
@@ -288,9 +297,10 @@ def unit(path, package, members):
             certain = False
     if not signals:
         # Fingerprints that are not files: a unit kept, judged by age.
-        when = newest(path)
+        when = newest(path, times)
         return Unit(path, None, when, when, member=package in members)
-    invoked = lstat(fingerprint / "invoked.timestamp")
+    stamp = fingerprint / "invoked.timestamp"
+    invoked = lstat(stamp)
     return Unit(
         path,
         ("unit", package, tuple(sorted(keys))) if certain else None,
@@ -298,13 +308,17 @@ def unit(path, package, members):
         max(compiled),
         signals,
         member=package in members,
-        invoked=invoked.st_mtime if invoked is not None and stat.S_ISREG(invoked.st_mode) else None,
+        invoked=(
+            times(stamp, invoked)[1]
+            if invoked is not None and stat.S_ISREG(invoked.st_mode)
+            else None
+        ),
         crates=frozenset(crates),
         failed=failed,
     )
 
 
-def units(profile, members):
+def units(profile, members, times):
     """Every unit of a profile directory; no link followed."""
     found = []
     build = profile / "build"
@@ -314,11 +328,11 @@ def units(profile, members):
             continue
         for name in listing(directory):
             if HASH.fullmatch(name) and is_directory(directory / name):
-                found.append(unit(directory / name, package, members))
+                found.append(unit(directory / name, package, members, times))
     return found
 
 
-def incremental_states(profile):
+def incremental_states(profile, times):
     """Each unit's incremental state, with its newest finished session."""
     found = []
     directory = profile / "incremental"
@@ -326,23 +340,24 @@ def incremental_states(profile):
         path = directory / name
         if "-" not in name or not is_directory(path):
             continue
-        times = [os.lstat(path).st_mtime]
+        modified = [times(path, os.lstat(path))[1]]
         finished, unfinished = [], []
         for entry in os.scandir(path):
             status = entry.stat(follow_symlinks=False)
-            times.append(status.st_mtime)
+            when = times(entry.path, status)[1]
+            modified.append(when)
             match = SESSION.fullmatch(entry.name)
             if not stat.S_ISDIR(status.st_mode) or not entry.name.startswith("s-"):
                 continue
             if match is None or match.group(3) == "working":
                 unfinished.append(entry.name)
             else:
-                finished.append((int(match.group(1), 36), status.st_mtime))
+                finished.append((int(match.group(1), 36), when))
         session = None
         if finished and not unfinished:
             began, ended = max(finished)
             session = (began / 1e6, ended)
-        found.append(State(path, name.rsplit("-", 1)[0], max(times), session))
+        found.append(State(path, name.rsplit("-", 1)[0], max(modified), session))
     return found
 
 
@@ -405,7 +420,7 @@ def verdicts(found, states, sweeps, now, days):
     return result
 
 
-def former_layout(profile, horizon):
+def former_layout(profile, horizon, times):
     """What cargo 1.99 laid out in the profile directory, if nothing of it
     has been read since the horizon; else nothing."""
     parts = [profile / name for name in (".fingerprint", "deps") if is_directory(profile / name)]
@@ -415,9 +430,10 @@ def former_layout(profile, horizon):
     for part in parts:
         for directory, _, files in os.walk(part):
             for name in files:
-                status = lstat(os.path.join(directory, name))
+                entry = os.path.join(directory, name)
+                status = lstat(entry)
                 if status is not None:
-                    last = max(last, status.st_atime, status.st_mtime)
+                    last = max(last, *times(entry, status))
     if last >= horizon:
         return []
     build = profile / "build"
@@ -440,7 +456,7 @@ def remove(path):
 
 
 def plain_read(path):
-    """A byte read, as cargo reads a fingerprint."""
+    """A read of a byte at most, as cargo reads a fingerprint."""
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
         os.read(descriptor, 1)
@@ -453,9 +469,12 @@ def reads_noted(probe, read=plain_read):
     is left as arming leaves a fingerprint: read an hour ago, written two
     hours ago, its change time now. Relatime's other two rules do not apply
     -- the access is newer than the modification and not a day old -- so a
-    read is noted only by the change-time rule that arming relies on."""
+    read is noted only by the change-time rule that arming relies on. The
+    probe is made empty, never opened for writing, so that no program that
+    reads each file written once it is closed reads it in between (a read
+    of an empty file is noted as any other)."""
     if not is_file(probe):
-        write_text(probe, "0")
+        os.mknod(probe, 0o644 | stat.S_IFREG)
     now = time.time_ns()
     os.utime(probe, ns=(now - 3600 * 10**9, now - 7200 * 10**9), follow_symlinks=False)
     before = os.lstat(probe).st_atime_ns
@@ -550,9 +569,9 @@ class Budget:
         return time.monotonic() >= self.deadline
 
 
-def sweep_profile(profile, days, members, budget, noted=reads_noted, clock=wall_clock):
+def sweep_profile(profile, days, members, budget, noted, clock, times):
     """One profile directory swept under its lock: a count per reason, or
-    None when a build held it."""
+    None when a build held it. The rules read every time through `times`."""
     began = time.monotonic()
     descriptor = held(profile, budget.wait())
     budget.spent(began)
@@ -564,7 +583,7 @@ def sweep_profile(profile, days, members, budget, noted=reads_noted, clock=wall_
         records = records_of(state)
         sweeps = [record.wall for record in records]
         counts = defaultdict(int)
-        found = units(profile, members)
+        found = units(profile, members, times)
         jump = clock_jump(records, now, boot, since_boot)
         # A sweep is recorded only where reads are noted: a record says that
         # every read after it was.
@@ -573,13 +592,13 @@ def sweep_profile(profile, days, members, budget, noted=reads_noted, clock=wall_
             counts["clock: " + jump] += 1
             going = []
         elif reads:
-            for path in former_layout(profile, now - days * DAY):
+            for path in former_layout(profile, now - days * DAY, times):
                 if budget.over():
                     counts["bound"] += 1
                     break
                 remove(path)
                 counts["former"] += 1
-            going = verdicts(found, incremental_states(profile), sweeps, now, days)
+            going = verdicts(found, incremental_states(profile, times), sweeps, now, days)
         else:
             counts["unnoted"] += 1
             going = verdicts([each for each in found if not each.complete], [], sweeps, now, days)
@@ -595,6 +614,8 @@ def sweep_profile(profile, days, members, budget, noted=reads_noted, clock=wall_
                 continue
             gone.add(id(each))
             counts[reason + (" incremental" if isinstance(each, State) else "")] += 1
+        # Arming sets the times the file has, not those `times` answers: it
+        # changes nothing but the change time.
         armed = True
         for each in found:
             if id(each) in gone:
@@ -750,7 +771,7 @@ def members(repository):
     return names
 
 
-def sweep_root(repository, root, days, limit, own, budget, noted, clock):
+def sweep_root(repository, root, days, limit, own, budget, noted, clock, times):
     """One build directory swept: what it said, as lines."""
     name = os.path.relpath(root, repository)
     if not is_directory(root):
@@ -764,7 +785,7 @@ def sweep_root(repository, root, days, limit, own, budget, noted, clock):
             here = os.path.relpath(profile, repository)
             if here in busy:
                 continue
-            counts = sweep_profile(profile, passes, own, budget, noted, clock)
+            counts = sweep_profile(profile, passes, own, budget, noted, clock, times)
             if counts is None:
                 busy.append(here)
                 continue
@@ -794,7 +815,8 @@ def sweep_root(repository, root, days, limit, own, budget, noted, clock):
     return lines + sorted(set(notes))
 
 
-def sweep(repository, days, limit, roots, own, table=None, noted=reads_noted, clock=wall_clock):
+def sweep(repository, days, limit, roots, own, table=None, noted=reads_noted, clock=wall_clock,
+          times=file_times):
     """Each root swept, and what it said, as lines; `own` are the workspace
     members' package names, `table` the processes (all, when None)."""
     lock = run_lock(repository)
@@ -815,7 +837,7 @@ def sweep(repository, days, limit, roots, own, table=None, noted=reads_noted, cl
         budget = Budget.fresh()
         lines = []
         for root in roots:
-            lines += sweep_root(repository, root, days, limit, own, budget, noted, clock)
+            lines += sweep_root(repository, root, days, limit, own, budget, noted, clock, times)
         return lines
     finally:
         os.close(lock)
@@ -869,28 +891,6 @@ RECORD = {
 }
 
 
-def plant(at, package, hash_, read, compiled, stems=None, invoked=None, changed=None,
-          broken=False, failed=False):
-    """A unit of the layout cargo 1.100 writes, its fingerprints' times set;
-    `changed` replaces fields of its record, `broken` makes it unreadable,
-    `failed` empties its fingerprints as a failed build does."""
-    fingerprint = at / "build" / package / hash_ / "fingerprint"
-    fingerprint.mkdir(parents=True)
-    (fingerprint.parent / "out").mkdir()
-    (fingerprint.parent / "out" / "program").write_bytes(b"\0" * 64)
-    record = dict(RECORD, **(changed or {}))
-    for stem in stems or [f"test-lib-{package.replace('-', '_')}"]:
-        text = "{" if broken else json.dumps(record)
-        (fingerprint / f"{stem}.json").write_text(text, encoding="utf-8")
-        (fingerprint / stem).write_text("" if failed else "0123456789abcdef", encoding="utf-8")
-        os.utime(fingerprint / stem, (read, compiled))
-    if stems != [RUN]:
-        (fingerprint / "invoked.timestamp").write_bytes(b"")
-        when = compiled - 30 if invoked is None else invoked
-        os.utime(fingerprint / "invoked.timestamp", (when, when))
-    return fingerprint.parent
-
-
 def base36(number):
     """A number as rustc writes it in a session's name."""
     digits = ""
@@ -901,43 +901,112 @@ def base36(number):
             return digits
 
 
-def plant_state(profile, name, began, ended, working=False):
-    """A unit's incremental state, with one finished session (and an
-    unfinished one after it, if `working`)."""
-    state = profile / "incremental" / name
-    session = state / f"s-{base36(int(began * 1e6))}-1a2b-{'0' * 20}"
-    session.mkdir(parents=True)
-    (session / "dep-graph.bin").write_bytes(b"\0" * 64)
-    (state / f"s-{base36(int(began * 1e6))}-1a2b.lock").write_bytes(b"")
-    if working:
-        (state / f"s-{base36(int(ended * 1e6))}-3c4d-working").mkdir()
-    aged(state, ended)
-    return state
+class Planting:
+    """The trees a case plants, and every time it set in them, by path.
 
+    The sweep's rules are given these times (`times`), not the file
+    system's: they judge what was planted, whatever reads a planted file
+    afterwards. Setting a time moves the change time on, so relatime notes
+    the next read (strictatime, as systemd mounts /tmp, notes every one),
+    and a read by another program -- Microsoft Defender's sensor, while it
+    watches, reads each file written once it is closed, the later the busier
+    the host (measurement 0096) -- would turn a planted "read five hours
+    ago" into "read now". Whether the kernel notes cargo's reads is asked at
+    sweep time (`reads_noted`), not here."""
 
-def aged(path, when):
-    """Every entry of a tree given one modification time; no link followed."""
-    for directory, directories, files in os.walk(path):
-        for name in directories + files:
-            os.utime(os.path.join(directory, name), (when, when), follow_symlinks=False)
-    os.utime(path, (when, when), follow_symlinks=False)
+    def __init__(self):
+        self.recorded = {}
 
+    def set_times(self, path, read, modified):
+        """A path's access and modification times set, and recorded; no
+        link followed."""
+        os.utime(path, (read, modified), follow_symlinks=False)
+        self.recorded[os.fspath(path)] = (read, modified)
 
-def outside(at, now):
-    """A tree outside the profile directory, old enough that any rule would
-    remove it, for links to point to."""
-    target = at / "outside"
-    plant(target, "serde", "e" * 16, now - 9 * DAY, now - 9 * DAY)
-    for name in ("deps", "incremental-state"):
-        (target / name).mkdir()
-        (target / name / "file").write_bytes(b"\0")
-    aged(target, now - 9 * DAY)
-    return target
+    def times(self, path, status):
+        """A path's times as planted; as its status records them where none
+        were set."""
+        planted = self.recorded.get(os.fspath(path))
+        return file_times(path, status) if planted is None else planted
+
+    def replace_by_link(self, path, target):
+        """A planted file or tree replaced by a symbolic link to `target`,
+        its own record forgotten; what was beneath a tree is never asked
+        for, since no link is followed."""
+        if is_directory(path):
+            shutil.rmtree(path)
+        else:
+            path.unlink()
+        self.recorded.pop(os.fspath(path), None)
+        path.symlink_to(target)
+
+    def plant(self, at, package, hash_, read, compiled, stems=None, invoked=None, changed=None,
+              broken=False, failed=False):
+        """A unit of the layout cargo 1.100 writes, its fingerprints' times
+        set; `changed` replaces fields of its record, `broken` makes it
+        unreadable, `failed` empties its fingerprints as a failed build
+        does."""
+        fingerprint = at / "build" / package / hash_ / "fingerprint"
+        fingerprint.mkdir(parents=True)
+        (fingerprint.parent / "out").mkdir()
+        (fingerprint.parent / "out" / "program").write_bytes(b"\0" * 64)
+        record = dict(RECORD, **(changed or {}))
+        for stem in stems or [f"test-lib-{package.replace('-', '_')}"]:
+            text = "{" if broken else json.dumps(record)
+            (fingerprint / f"{stem}.json").write_text(text, encoding="utf-8")
+            # Made and sized, never opened for writing: a program that reads
+            # each file written once it is closed, as Defender's sensor does,
+            # never reads it, and arming's check sees the times arming left.
+            os.mknod(fingerprint / stem, 0o644 | stat.S_IFREG)
+            os.truncate(fingerprint / stem, 0 if failed else 16)
+            self.set_times(fingerprint / stem, read, compiled)
+        if stems != [RUN]:
+            (fingerprint / "invoked.timestamp").write_bytes(b"")
+            when = compiled - 30 if invoked is None else invoked
+            self.set_times(fingerprint / "invoked.timestamp", when, when)
+        return fingerprint.parent
+
+    def plant_state(self, profile, name, began, ended, working=False):
+        """A unit's incremental state, with one finished session (and an
+        unfinished one after it, if `working`)."""
+        state = profile / "incremental" / name
+        session = state / f"s-{base36(int(began * 1e6))}-1a2b-{'0' * 20}"
+        session.mkdir(parents=True)
+        (session / "dep-graph.bin").write_bytes(b"\0" * 64)
+        (state / f"s-{base36(int(began * 1e6))}-1a2b.lock").write_bytes(b"")
+        if working:
+            (state / f"s-{base36(int(ended * 1e6))}-3c4d-working").mkdir()
+        self.aged(state, ended)
+        return state
+
+    def aged(self, path, when):
+        """Every entry of a tree given one modification time; no link
+        followed."""
+        for directory, directories, files in os.walk(path):
+            for name in directories + files:
+                self.set_times(os.path.join(directory, name), when, when)
+        self.set_times(path, when, when)
+
+    def outside(self, at, now):
+        """A tree outside the profile directory, old enough that any rule
+        would remove it, for links to point to."""
+        target = at / "outside"
+        self.plant(target, "serde", "e" * 16, now - 9 * DAY, now - 9 * DAY)
+        for name in ("deps", "incremental-state"):
+            (target / name).mkdir()
+            (target / name / "file").write_bytes(b"\0")
+        self.aged(target, now - 9 * DAY)
+        return target
 
 
 def planted(at, now, former_age=5 * DAY):
-    """The planted profile directory: what must go, and what must stay; what
-    cargo 1.99 left was last read `former_age` ago."""
+    """The planted profile directory: what must go, and what must stay, and
+    the planting that set their times; what cargo 1.99 left was last read
+    `former_age` ago."""
+    planting = Planting()
+    # The planting's methods, by the names the cases below use.
+    plant, plant_state, aged = planting.plant, planting.plant_state, planting.aged
+    outside, replace_by_link = planting.outside, planting.replace_by_link
     profile = at / "debug"
     profile.mkdir(parents=True)
     (profile / ".cargo-lock").write_bytes(b"")
@@ -1053,12 +1122,14 @@ def planted(at, now, former_age=5 * DAY):
     fingerprint = plant(profile, "atomos-s", "a" * 16, now - 5 * HOUR, now - 5 * HOUR)
     case(False, fingerprint)
     case(False, plant(profile, "atomos-s", "b" * 16, now - 3 * HOUR, now - 3 * HOUR))
-    signal = fingerprint / "fingerprint" / "test-lib-atomos_s"
-    signal.unlink()
-    signal.symlink_to(target / "build" / "serde" / ("e" * 16) / "fingerprint" / "test-lib-serde")
+    replace_by_link(
+        fingerprint / "fingerprint" / "test-lib-atomos_s",
+        target / "build" / "serde" / ("e" * 16) / "fingerprint" / "test-lib-serde",
+    )
     linked = plant(profile, "atomos-t", "a" * 16, now - 5 * HOUR, now - 5 * HOUR)
-    shutil.rmtree(linked / "fingerprint")
-    (linked / "fingerprint").symlink_to(target / "build" / "serde" / ("e" * 16) / "fingerprint")
+    replace_by_link(
+        linked / "fingerprint", target / "build" / "serde" / ("e" * 16) / "fingerprint"
+    )
     aged(linked, now - 2 * HOUR)
     case(True, linked)
     for former, part in (
@@ -1070,7 +1141,7 @@ def planted(at, now, former_age=5 * DAY):
         (profile / former / "file").write_bytes(b"")
         aged(profile / former, now - former_age)
         case(former_age > 3 * DAY, profile / part)
-    return profile, going, staying, target
+    return profile, going, staying, target, planting
 
 
 def present(paths):
@@ -1113,14 +1184,13 @@ def main_case(now):
     """The planted directory swept once: what it finds broken."""
     wrong = []
     with tempfile.TemporaryDirectory(prefix="atomos-sweep-breaker-") as directory:
-        profile, going, staying, target = planted(Path(directory), now)
+        profile, going, staying, target, planting = planted(Path(directory), now)
         before = fingerprint_times(profile)
         outside_before = tree_times(target)
         # The change time's clock is coarse: a tick between planting and arming.
         time.sleep(0.05)
-        counts = sweep_profile(
-            profile, 3, MEMBERS, Budget.fresh(), noted=lambda _: True, clock=planted_clock(now)
-        )
+        counts = sweep_profile(profile, 3, MEMBERS, Budget.fresh(), noted=lambda _: True,
+                               clock=planted_clock(now), times=planting.times)
         for path in sorted(present(going)):
             wrong.append(f"FAIL\tbuild-sweep.py keeps {path.relative_to(profile)}, which must go")
         for path in sorted(staying - present(staying)):
@@ -1150,28 +1220,70 @@ def main_case(now):
     return wrong
 
 
+def disturbed(profile):
+    """Every access and modification time on disk under a profile directory
+    made now -- more than another program's read changes; no link
+    followed."""
+    for top, directories, files in os.walk(profile):
+        for name in directories + files:
+            os.utime(os.path.join(top, name), follow_symlinks=False)
+
+
+def given_times_case(now):
+    """The planted directory swept after every time on disk was made now:
+    the rules judge by the times they are given, so nothing may go or stay
+    otherwise, and arming keeps the times on disk."""
+    wrong = []
+    with tempfile.TemporaryDirectory(prefix="atomos-sweep-breaker-") as directory:
+        profile, going, staying, _, planting = planted(Path(directory), now)
+        # Its access time differs from its modification time.
+        used = profile / "build" / "atomos-k" / ("a" * 16) / "fingerprint" / "test-lib-atomos_k"
+        status = os.lstat(used)
+        if file_times(used, status) != (status.st_atime, status.st_mtime):
+            wrong.append("FAIL\tbuild-sweep.py does not read a sweep's times from the status")
+        # Planted as a file, then replaced by a link: not the file planted.
+        replaced = profile / "build" / "atomos-s" / ("a" * 16) / "fingerprint" / "test-lib-atomos_s"
+        status = os.lstat(replaced)
+        if planting.times(replaced, status) != file_times(replaced, status):
+            wrong.append("FAIL\tbuild-sweep.py's planting answers for a file it did not plant")
+        disturbed(profile)
+        before = fingerprint_times(profile)
+        sweep_profile(profile, 3, MEMBERS, Budget.fresh(), noted=lambda _: True,
+                      clock=planted_clock(now), times=planting.times)
+        if present(going) or present(staying) != staying:
+            kept = sorted(str(path.relative_to(profile)) for path in present(going))
+            removed = sorted(str(path.relative_to(profile)) for path in staying - present(staying))
+            wrong.append(
+                "FAIL\tbuild-sweep.py judged by the times on disk, not by the times it was "
+                f"given: kept {kept}, removed {removed}"
+            )
+        if any(found[:2] != before[path][:2] for path, found in fingerprint_times(profile).items()):
+            wrong.append("FAIL\tbuild-sweep.py armed with the times it was given, not the file's")
+    return wrong
+
+
 def refusals(now):
     """What must keep everything: a held lock, no read noted, a clock that
     jumped, the bound reached."""
     wrong = []
     with tempfile.TemporaryDirectory(prefix="atomos-sweep-breaker-") as directory:
-        profile, going, staying, _ = planted(Path(directory), now)
+        profile, going, staying, _, planting = planted(Path(directory), now)
         holder = os.open(profile / ".cargo-lock", os.O_RDWR)
         try:
             fcntl.flock(holder, fcntl.LOCK_EX)
             budget = Budget(time.monotonic() + BOUND, 0)
             if sweep_profile(profile, 3, MEMBERS, budget, noted=lambda _: True,
-                             clock=planted_clock(now)) is not None:
+                             clock=planted_clock(now), times=planting.times) is not None:
                 wrong.append("FAIL\tbuild-sweep.py swept a directory a build holds")
             if present(going | staying) != going | staying:
                 wrong.append("FAIL\tbuild-sweep.py removed from a directory a build holds")
         finally:
             os.close(holder)
     with tempfile.TemporaryDirectory(prefix="atomos-sweep-breaker-") as directory:
-        profile, going, staying, _ = planted(Path(directory), now)
+        profile, going, staying, _, planting = planted(Path(directory), now)
         before = records_of(profile / STATE)
         sweep_profile(profile, 3, MEMBERS, Budget.fresh(), noted=lambda _: False,
-                      clock=planted_clock(now))
+                      clock=planted_clock(now), times=planting.times)
         if records_of(profile / STATE) != before:
             wrong.append("FAIL\tbuild-sweep.py recorded a sweep where no read is noted")
         stopped = {profile / "build" / "atomos-a" / ("5" * 16),
@@ -1187,9 +1299,9 @@ def refusals(now):
         (lambda: (now, BOOT, 1e6 + 4 * HOUR), "a clock gone back against the boot"),
     ):
         with tempfile.TemporaryDirectory(prefix="atomos-sweep-breaker-") as directory:
-            profile, going, staying, _ = planted(Path(directory), now)
+            profile, going, staying, _, planting = planted(Path(directory), now)
             counts = sweep_profile(profile, 3, MEMBERS, Budget.fresh(), noted=lambda _: True,
-                                   clock=clock)
+                                   clock=clock, times=planting.times)
             if present(going | staying) != going | staying:
                 wrong.append(f"FAIL\tbuild-sweep.py removed units after {why}")
             if not any(reason.startswith("clock: ") for reason in counts):
@@ -1198,19 +1310,20 @@ def refusals(now):
             if any(record.wall > clock()[0] for record in records):
                 wrong.append(f"FAIL\tbuild-sweep.py kept a sweep recorded after now, after {why}")
     with tempfile.TemporaryDirectory(prefix="atomos-sweep-breaker-") as directory:
-        profile, going, staying, _ = planted(Path(directory), now)
+        profile, going, staying, _, planting = planted(Path(directory), now)
         before = fingerprint_times(profile)
         time.sleep(0.05)
         counts = sweep_profile(profile, 3, MEMBERS, Budget(time.monotonic() - 1, 0),
-                               noted=lambda _: True, clock=planted_clock(now))
+                               noted=lambda _: True, clock=planted_clock(now),
+                               times=planting.times)
         if present(going | staying) != going | staying or "bound" not in counts:
             wrong.append("FAIL\tbuild-sweep.py removed units past its bound")
         if any(ctime <= before[path][2] for path, (_, _, ctime) in fingerprint_times(profile).items()):
             wrong.append("FAIL\tbuild-sweep.py, stopped by its bound, did not arm what it kept")
     with tempfile.TemporaryDirectory(prefix="atomos-sweep-breaker-") as directory:
-        profile, going, staying, _ = planted(Path(directory), now, former_age=DAY)
+        profile, going, staying, _, planting = planted(Path(directory), now, former_age=DAY)
         sweep_profile(profile, 3, MEMBERS, Budget.fresh(), noted=lambda _: True,
-                      clock=planted_clock(now))
+                      clock=planted_clock(now), times=planting.times)
         if present(staying) != staying:
             wrong.append("FAIL\tbuild-sweep.py removes what cargo 1.99 left though it was read")
     return wrong
@@ -1223,7 +1336,7 @@ def roots_cases(now):
     for limit, said in ((100, "no build read for 3 days"), (0, "no build read for 2 days")):
         with tempfile.TemporaryDirectory(prefix="atomos-sweep-breaker-") as directory:
             root = Path(directory)
-            profile, going, staying, _ = planted(root / "llvm-cov-target", now)
+            profile, going, staying, _, planting = planted(root / "llvm-cov-target", now)
             if limit == 0:
                 older = profile / "build" / "serde" / ("b" * 16)
                 staying.discard(older)
@@ -1231,16 +1344,19 @@ def roots_cases(now):
             # No profile directory: no lock of cargo's beside it.
             scratch = root / "tmp" / "build" / "atomos-a" / ("a" * 16)
             scratch.mkdir(parents=True)
-            aged(scratch, now - 5 * DAY)
+            planting.aged(scratch, now - 5 * DAY)
             staying.add(scratch)
             # A profile directory deeper than a build directory's: a run's
             # own scratch, which the pipeline removes as a whole.
             deeper = root / "manual" / "run" / "target" / "debug"
             deeper.mkdir(parents=True)
             (deeper / ".cargo-lock").write_bytes(b"")
-            staying.add(plant(deeper, "serde", "f" * 16, now - 9 * DAY, now - 9 * DAY))
+            staying.add(planting.plant(deeper, "serde", "f" * 16, now - 9 * DAY, now - 9 * DAY))
+            # The times on disk unlike those planted: `sweep` must hand its
+            # `times` on.
+            disturbed(profile)
             lines = sweep(root, 3, limit, [root], MEMBERS, table=[], noted=lambda _: True,
-                          clock=planted_clock(now))
+                          clock=planted_clock(now), times=planting.times)
             if present(going) or present(staying) != staying:
                 wrong.append(
                     f"FAIL\tbuild-sweep.py, past a limit of {limit} GB, kept "
@@ -1261,7 +1377,7 @@ def roots_cases(now):
     for why, table in repository_cases:
         with tempfile.TemporaryDirectory(prefix="atomos-sweep-breaker-") as directory:
             root = Path(directory)
-            profile, going, staying, _ = planted(root / "target", now)
+            profile, going, staying, _, planting = planted(root / "target", now)
             holder = run_lock(root)
             try:
                 if not table:
@@ -1272,7 +1388,8 @@ def roots_cases(now):
                     for pid, program, cwd, arguments in table
                 ]
                 lines = sweep(root, 3, 100, [root / "target"], MEMBERS, table=rows,
-                              noted=lambda _: True, clock=planted_clock(now))
+                              noted=lambda _: True, clock=planted_clock(now),
+                              times=planting.times)
             finally:
                 os.close(holder)
             if present(going | staying) != going | staying or "not swept" not in lines[0]:
@@ -1367,7 +1484,9 @@ def breakers():
     """What of the rules the planted directories find broken."""
     # Whole seconds, so that each time planted reads back as it was set.
     now = float(int(time.time()))
-    return main_case(now) + refusals(now) + roots_cases(now) + lock_cases()
+    return (
+        main_case(now) + given_times_case(now) + refusals(now) + roots_cases(now) + lock_cases()
+    )
 
 
 def main(arguments):

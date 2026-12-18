@@ -213,6 +213,64 @@ cargo's lock, the noatime branch and its record, cargo 1.99's parts,
 relatime's day. The
 cases caught every one.
 
+### The breakers beside a reader of written files (2026-12-18)
+
+On the Azure build VMs the breakers failed now and then, under load in a
+gate and never in 20 idle runs: 14 lines at once, every unit planted as
+read hours ago kept, `counted {'incomplete': 2, 'unused incremental': 1}`.
+Microsoft Defender for Endpoint runs there by policy, passive, its
+real-time protection off and its engine not loaded; its EDR sensor
+(`sensorSdkBridge`, `fanotify_sensor` in its log) nonetheless marks every
+mount, `/tmp` and `/srv/work` among them, for `FAN_CLOSE_WRITE` (mask 8)
+about once an hour, for 20 s to 9 minutes (on atomos-build on 2026-12-17
+and 18: added 21:17, 22:23, 23:28, 00:34, 01:41, 02:49, 04:25, 05:31, 06:37,
+07:45, 08:55, 10:03, 11:09, 12:15, 13:21 and 14:26 UTC; each time removed
+again when its resource manager mutes close-write events), and reads each
+file closed after writing. A planted fingerprint was written, closed, and
+then given its old times. Setting a time moves the change time on, so
+relatime notes the next read, and `/tmp`, which systemd mounts
+`strictatime`, notes every read; the sensor's read, when it came after,
+turned "read five hours ago" into "read now". The busier the machine, the
+later the read. Outside the windows nothing reads: 800 files planted the
+same way on tmpfs and XFS, idle and beside a 64-job build, kept their
+times, and 40 runs of the breakers passed.
+
+The breakers test the sweep's rules; whether the kernel notes cargo's reads
+is `reads_noted`'s question at every sweep. So the rules read every time --
+a fingerprint's access and modification, the invocation stamp's, a state's
+and its sessions', a tree's newest, cargo 1.99's parts -- through one
+function, `times`, beside `noted` and `clock`: the sweep's answers what the
+file's status says, the breakers' (`Planting`) the times planted, recorded
+as they were set and forgotten where a planted file is replaced by a link.
+Arming writes the file's own times, never `times`' answer. A case of their
+own proves it: every time on disk made now after planting, the sweep must
+remove and keep exactly the same, and arm with the times on disk; the build
+directories of `sweep` are disturbed the same way, so that `times` must
+reach the rules through it. Arming's check reads the files themselves, so
+fingerprints are planted with `mknod` and `truncate`, never opened for
+writing, and no reader of written files reads them; `reads_noted`'s probe is
+made with `mknod` too, empty (a read of an empty file is noted on tmpfs,
+Btrfs and XFS alike). An access time set ahead of the change time would be
+no shelter: relatime leaves it, but `strictatime` sets it back to now on the
+next read.
+
+Measured: on the development host, a reader that reads each file closed
+after writing 0.3 s later (`inotifywait -e close_write`) failed the former
+breakers in 20 of 20 runs (66 lines each) and these in 0 of 20. On
+atomos-build, both alternately, beside a 64-job `cargo build` started anew
+each time it finished (load 27 to 56): in the sensor's two windows, 13:21:18
+to 13:21:49 and 14:26:48 to 14:27:17 UTC, the former failed in 7 of 64 runs
+-- three times the 14 lines above, four times a limit case keeping what must
+go -- and these in 0 of 65; outside them, the former in 0 of 1,503 and these
+in 0 of 1,499. Mutants of the change, one at a time: the seam bypassed at
+each of its seven places and at a fingerprint's access or modification time
+alone, `file_times` answering in the wrong order, the planting recording
+nothing, answering the disk's times or answering for a file a link replaced,
+arming writing now, the modification time or `times`' answer, `times`
+dropped by `sweep` or `sweep_root` -- 18, each caught. A mutant that writes
+the fingerprints rather than making them is caught only where a reader of
+written files runs, as above.
+
 ## On this worktree's target
 
 In the order a day's work takes (sweeps by `ci/build-sweep.py sweep` and by
