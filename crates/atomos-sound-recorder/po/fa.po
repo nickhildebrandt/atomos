@@ -1,0 +1,281 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2023-03-28 15:14+0330\n"
+"Last-Translator: MohammadSaleh Kamyab\n"
+"Language-Team: Persian\n"
+"Language: fa\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Resume Recording"
+msgstr "از سر گیری ضبط"
+
+msgid "Pause Recording"
+msgstr "مکث ضبط"
+
+msgid "Stop Recording"
+msgstr "توقّف ضبط"
+
+msgid "Delete Recording"
+msgstr "حذف ضبط"
+
+msgid "Rename"
+msgstr "تغییر نام"
+
+msgid "Delete"
+msgstr "حذف"
+
+msgid "Seek 10s Backward"
+msgstr "۱۰ث پس‌روی"
+
+msgid "Play"
+msgstr "پخش"
+
+msgid "Pause"
+msgstr "مکث"
+
+msgid "Seek 10s Forward"
+msgstr "۱۰ث پیش‌روی"
+
+msgid "Export"
+msgstr "برون‌ریزی"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "ذخیره"
+
+msgid "Sound Recorder"
+msgstr "ضبط صوت"
+
+msgid "Record"
+msgstr "ضبط"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "گشودن فهرست"
+
+msgid "Add Recordings"
+msgstr "افزودن ضبط"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "از دکمهٔ <b>ضبط</b> برای شروع ضبط استفاده کنید"
+
+msgid "Preferred Format"
+msgstr "قالب ترجیحی"
+
+msgid "Vorbis"
+msgstr "وربیس"
+
+msgid "Opus"
+msgstr "اپوس"
+
+msgid "FLAC"
+msgstr "فلک"
+
+msgid "MP3"
+msgstr "ام‌پی‌تری"
+
+msgid "Audio Channel"
+msgstr "کانال صدا"
+
+msgid "Stereo"
+msgstr "استریو"
+
+msgid "Mono"
+msgstr "مونو"
+
+msgid "_Keyboard Shortcuts"
+msgstr "میان‌برهای _صفحه‌کلید"
+
+msgid "About Sound Recorder"
+msgstr "دربارهٔ ضبط صوت"
+
+msgid "Yesterday"
+msgstr "دیروز"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%Id روز پیش"
+
+msgid "Last week"
+msgstr "هفته پیش"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%Id هفته پیش"
+
+msgid "Last month"
+msgstr "ماه پیش"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%Id ماه قبل"
+
+msgid "Last year"
+msgstr "پارسال"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%Id سال قبل"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "ضبط %Id"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"آرش موسوی\n"
+"دانیال بهزادی"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "ضبط صدا از طریق صدابَر و پخش آن"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "«%s» حذف شد"
+
+msgid "Undo"
+msgstr "برگردان"
+
+msgid "Delete recording?"
+msgstr "حذف ضبط؟"
+
+msgid "This recording will not be saved."
+msgstr "این ضبط، ذخیره نخواهد شد."
+
+msgid "Resume"
+msgstr "از سر گیری"
+
+msgid "Export Recording"
+msgstr "برون‌ریزی ضبط"
+
+msgid "_Export"
+msgstr "_برون‌ریزی"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "ضبط"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "توقّف ضبط"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "پخش / مکث / از سر گیری"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "حذف"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "خروج"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "ضبط کردن"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "رفتن به پس"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "رفتن به پیش"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "تغییر نام"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "برون‌ریزی"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Audio;Application;Record;صوت;برنامه;ضبط;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "ضبط صوت به صورت خودکار روند ذخیره را انجام می‌دهد تا شما نگران دورانداختن اتفاقی پرونده پیشین نباشید."
+
+msgid "Supported audio formats:"
+msgstr "قالب‌های صوتی پشتیبانی شده:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "گونهٔ رسانه را به نام‌های پیش تنظیم شدهٔ رمزنگار صوتی تطبیق می‌دهد."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "گونهٔ رسانه را به نام‌های پیش تنظیم شدهٔ رمزنگار صوتی تطبیق می‌دهد.  اگر هیچ نگاشتی تنظیم نشده باشد، رمزنگار پیش‌گزیده استفاده می‌شود."
+
+msgid "Available channels"
+msgstr "کانال‌های موجود"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "نگاشت کانال‌های موجود. اگر هیچ نگاشتی تنظیم نشده باشد، به صورت پیش‌گزیده کانال استریو استفاده می‌شود."

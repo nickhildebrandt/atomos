@@ -501,6 +501,8 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, and an app's translations compiled for a test |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
 | `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
+| `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
+| `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
 Dependency direction is a rule the pipeline enforces, not an intention:

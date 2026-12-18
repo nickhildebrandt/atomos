@@ -1,0 +1,279 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2026-01-26 19:40+0500\n"
+"Last-Translator: Baurzhan Muftakhidinov\n"
+"Language-Team: Kazakh\n"
+"Language: kk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Resume Recording"
+msgstr "Жазуды жалғастыру"
+
+msgid "Pause Recording"
+msgstr "Жазуды аялдату"
+
+msgid "Stop Recording"
+msgstr "Жазуды тоқтату"
+
+msgid "Delete Recording"
+msgstr "Жазуды өшіру"
+
+msgid "Rename"
+msgstr "Атын өзгерту"
+
+msgid "Delete"
+msgstr "Өшіру"
+
+msgid "Seek 10s Backward"
+msgstr "10 сек артқа жылжу"
+
+msgid "Play"
+msgstr "Ойнату"
+
+msgid "Pause"
+msgstr "Аялдату"
+
+msgid "Seek 10s Forward"
+msgstr "10 сек алға жылжу"
+
+msgid "Export"
+msgstr "Экспорттау"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Сақтау"
+
+msgid "Sound Recorder"
+msgstr "Дыбыстарды жазу қолданбасы"
+
+msgid "Record"
+msgstr "Жазып алу"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr ""
+
+msgid "Add Recordings"
+msgstr "Жазбаларды қосу"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Дыбыстарды жазып алу үшін <b>Жазып алу</b> батырмасын қолданыңыз"
+
+msgid "Preferred Format"
+msgstr "Таңдамалы пішімі"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Аудио арнасы"
+
+msgid "Stereo"
+msgstr "Стерео"
+
+msgid "Mono"
+msgstr "Моно"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Пернетақта жарлықтары"
+
+msgid "About Sound Recorder"
+msgstr "Дыбыстарды жазу қолданбасы туралы"
+
+msgid "Yesterday"
+msgstr "Кеше"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d күн бұрын"
+
+msgid "Last week"
+msgstr "Өткен аптада"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d апта бұрын"
+
+msgid "Last month"
+msgstr "Өткен айда"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d ай бұрын"
+
+msgid "Last year"
+msgstr "Былтыр"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d жыл бұрын"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Жазба %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Baurzhan Muftakhidinov"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Дыбыстарды микрофон көмегімен жазып алып, оларды ойнату"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "\"%s\" өшірілді"
+
+msgid "Undo"
+msgstr "Болдырмау"
+
+msgid "Delete recording?"
+msgstr ""
+
+msgid "This recording will not be saved."
+msgstr "Бұл жазба сақталмайды."
+
+msgid "Resume"
+msgstr ""
+
+msgid "Export Recording"
+msgstr "Жазуды экспорттау"
+
+msgid "_Export"
+msgstr "_Экспорттау"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Жазу"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Жазуды тоқтату"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Ойнату / Аялдату / Жалғастыру"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Өшіру"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Шығу"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Жазу"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Артқа айналдыру"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Алға айналдыру"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Атын өзгерту"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Экспорттау"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Audio;Application;Record;Аудио;Қолданба;Жазба;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Дыбыстарды жазу қолданбасы сақтауды өзі орындайды, сол себептен, жасалған дыбыстық жазбалар жоғала ма деп уайымдау керек емес."
+
+msgid "Supported audio formats:"
+msgstr "Қолдауы бар аудио пішімдері:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Медиа түрлерін кодтаушының сақталған баптауларымен сәйкестеу."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Медиа түрлерін кодтаушының сақталған баптауларымен сәйкестеу. Сәйкестеу орнатылмаса, үнсіз келісім кодтаушысы қолданылатын болады."
+
+msgid "Available channels"
+msgstr "Қолжетімді арналар"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Қолжетімді арналарды байланыстырады. Байланыстыру орнатылмаса, үнсіз келісім бойынша стерео арна қолданылатын болады."

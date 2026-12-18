@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Every message the program's own code shows, untranslated, as GNOME
+//! Sound Recorder wrote it (`src/*.ts`, `data/ui/help-overlay.ui`) or as
+//! the port adds it, and the one way a message is translated: looked up in
+//! the program's domain, then filled.
+//!
+//! A message is the model's [`Message`], so that the program's messages and
+//! the model's are looked up, listed and held to the translation template
+//! alike. The messages of the interface definitions are in `data/ui/`, and
+//! the model's in its own listing
+//! ([`atomos_sound_recorder_model::text::messages`]).
+
+use atomos_desktop_kit::translation;
+use atomos_sound_recorder_model::text::{Message, Text};
+use atomos_sound_recorder_model::{age, naming};
+
+/// The program's translation domain.
+pub const DOMAIN: &str = "atomos-sound-recorder";
+
+/// The context of the shortcuts dialog's titles, as upstream gives them.
+const SHORTCUTS: &str = "shortcut window";
+
+/// The program's name: upstream's until it was renamed Vocalis.
+pub const SOUND_RECORDER: Message = Message::new("Sound Recorder");
+/// The program's sentence, its desktop entry's comment.
+pub const SUMMARY: Message = Message::new("Record sound via the microphone and play it back");
+
+/// The toast of a deleted recording, `%s` its name.
+pub const DELETED: Message = Message::new("\"%s\" deleted");
+/// The toast's button that takes a deletion back.
+pub const UNDO: Message = Message::new("Undo");
+
+/// The question before a recording in progress is deleted.
+pub const DELETE_QUESTION: Message = Message::new("Delete recording?");
+/// What deleting it means.
+pub const DELETE_EXPLANATION: Message = Message::new("This recording will not be saved.");
+/// Going on recording instead.
+pub const RESUME: Message = Message::new("Resume");
+/// Deleting it.
+pub const DELETE: Message = Message::new("Delete");
+
+/// The export dialog's title.
+pub const EXPORT_TITLE: Message = Message::new("Export Recording");
+/// The export dialog's button.
+pub const EXPORT: Message = Message::new("_Export");
+
+/// The toast where a recording failed (new in the port: upstream only
+/// logged).
+pub const RECORDING_FAILED: Message = Message::new("The recording failed");
+/// The toast where a recording could not be exported (new in the port:
+/// upstream ignored it).
+pub const EXPORT_FAILED: Message = Message::new("The recording could not be exported");
+/// The toast where a recording could not be deleted (new in the port).
+pub const DELETE_FAILED: Message = Message::new("The recording could not be deleted");
+/// A rename the file system refused for the name being taken (new in the
+/// port: upstream marked the entry red).
+pub const NAME_TAKEN: Message = Message::new("A recording with that name already exists");
+/// A rename the file system refused otherwise (new in the port).
+pub const RENAME_FAILED: Message = Message::new("The recording could not be renamed");
+/// Why suspend is held off while a recording runs, as the session shows it
+/// (new in the port: upstream held nothing off).
+pub const RECORDING_RUNS: Message = Message::new("A recording is in progress");
+/// The player's waveform, as a screen reader names it (new in the port:
+/// upstream's waveform could not be reached by keyboard).
+pub const POSITION: Message = Message::new("Playback position");
+
+/// A recording the player could not play (new in the port: upstream
+/// said nothing).
+pub const PLAYBACK_FAILED: Message = Message::new("The recording could not be played");
+/// The option `--version` (upstream's, which it did not translate).
+pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
+
+/// The shortcuts dialog's first section.
+pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
+/// Its second.
+pub const SECTION_RECORDING: Message = Message::in_context(SHORTCUTS, "Recording");
+/// `recorder.start`.
+pub const SHORTCUT_RECORD: Message = Message::in_context(SHORTCUTS, "Record");
+/// `recorder.stop`.
+pub const SHORTCUT_STOP: Message = Message::in_context(SHORTCUTS, "Stop Recording");
+/// Space: `recorder.pause`, `recorder.resume`, `recording.play` and
+/// `recording.pause`.
+pub const SHORTCUT_PLAY_PAUSE: Message = Message::in_context(SHORTCUTS, "Play / Pause / Resume");
+/// Delete: `recorder.cancel` and `recording.delete`.
+pub const SHORTCUT_DELETE: Message = Message::in_context(SHORTCUTS, "Delete");
+/// F10, the main menu.
+pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open menu");
+/// `app.shortcuts`.
+pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard shortcuts");
+/// `app.quit`.
+pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
+/// `recording.seek-backward`.
+pub const SHORTCUT_SEEK_BACKWARD: Message = Message::in_context(SHORTCUTS, "Seek Backward");
+/// `recording.seek-forward`.
+pub const SHORTCUT_SEEK_FORWARD: Message = Message::in_context(SHORTCUTS, "Seek Forward");
+/// `recording.rename`.
+pub const SHORTCUT_RENAME: Message = Message::in_context(SHORTCUTS, "Rename");
+/// `recording.export`.
+pub const SHORTCUT_EXPORT: Message = Message::in_context(SHORTCUTS, "Export");
+
+/// Every message of the program's own code, in the order the template
+/// lists them.
+#[must_use]
+pub fn all() -> Vec<Message> {
+    vec![
+        SOUND_RECORDER,
+        SUMMARY,
+        DELETED,
+        UNDO,
+        DELETE_QUESTION,
+        DELETE_EXPLANATION,
+        RESUME,
+        DELETE,
+        EXPORT_TITLE,
+        EXPORT,
+        RECORDING_FAILED,
+        EXPORT_FAILED,
+        DELETE_FAILED,
+        NAME_TAKEN,
+        RENAME_FAILED,
+        RECORDING_RUNS,
+        POSITION,
+        PLAYBACK_FAILED,
+        OPTION_VERSION,
+        SECTION_GENERAL,
+        SHORTCUT_RECORD,
+        SHORTCUT_STOP,
+        SHORTCUT_PLAY_PAUSE,
+        SHORTCUT_DELETE,
+        SHORTCUT_MENU,
+        SHORTCUT_SHORTCUTS,
+        SHORTCUT_QUIT,
+        SECTION_RECORDING,
+        SHORTCUT_SEEK_BACKWARD,
+        SHORTCUT_SEEK_FORWARD,
+        SHORTCUT_RENAME,
+        SHORTCUT_EXPORT,
+    ]
+}
+
+/// `message`, translated.
+#[must_use]
+pub fn translated(message: Message) -> String {
+    text(&message.text())
+}
+
+/// `text`, translated and filled: its message looked up in the program's
+/// domain -- in its context, or in the form its count chooses -- and its
+/// placeholders filled by the desktop's one filler.
+#[must_use]
+pub fn text(text: &Text) -> String {
+    let message = text.message;
+    let template = match (message.context, message.plural) {
+        (Some(context), _) => translation::in_context(DOMAIN, context, message.identifier),
+        (None, Some(plural)) => {
+            translation::plural(DOMAIN, message.identifier, plural, text.count.unwrap_or(1))
+        }
+        (None, None) => translation::text(DOMAIN, message.identifier),
+    };
+    atomos_gettext::filled(&template, &text.arguments)
+}
+
+/// What a translator is told of `message`: what its placeholder stands for,
+/// or upstream's own note.
+#[must_use]
+pub fn note(message: Message) -> Option<&'static str> {
+    match message {
+        DELETED => Some("Translators: %s is the name of the recording that was deleted."),
+        naming::RECORDING => Some(
+            "Translators: \"Recording %d\" is the default name assigned to a file created by the application (for example, \"Recording 1\").",
+        ),
+        naming::CHARACTER => {
+            Some("Translators: %s is the character a file name cannot hold, such as /.")
+        }
+        age::DAYS => Some("Translators: %d is the number of days."),
+        age::WEEKS => Some("Translators: %d is the number of weeks."),
+        age::MONTHS => Some("Translators: %d is the number of months."),
+        age::YEARS => Some("Translators: %d is the number of years."),
+        _ => None,
+    }
+}

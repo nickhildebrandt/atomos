@@ -1,0 +1,290 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2015-02-28 14:08+0100\n"
+"Last-Translator: Samir Ribić\n"
+"Language-Team: Bosnian\n"
+"Language: bs\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+
+msgid "Resume Recording"
+msgstr ""
+
+msgid "Pause Recording"
+msgstr ""
+
+msgid "Stop Recording"
+msgstr ""
+
+msgid "Delete Recording"
+msgstr ""
+
+msgid "Rename"
+msgstr ""
+
+msgid "Delete"
+msgstr "Obriši"
+
+msgid "Seek 10s Backward"
+msgstr ""
+
+msgid "Play"
+msgstr "Pusti"
+
+msgid "Pause"
+msgstr "Stanka"
+
+msgid "Seek 10s Forward"
+msgstr ""
+
+msgid "Export"
+msgstr ""
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Sound Recorder"
+msgstr "Snimač zvuka"
+
+msgid "Record"
+msgstr "Snimaj"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr ""
+
+msgid "Add Recordings"
+msgstr "Dodaj snimke"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Koristi <b>Snimi</b> dugme za zvučne zapise"
+
+msgid "Preferred Format"
+msgstr ""
+
+msgid "Vorbis"
+msgstr ""
+
+msgid "Opus"
+msgstr "Opseg"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr ""
+
+msgid "Stereo"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "About Sound Recorder"
+msgstr ""
+
+msgid "Yesterday"
+msgstr "Jučer"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "Prije %d dan"
+msgstr[1] "Prije %d dana"
+msgstr[2] "Prije %d dana"
+
+msgid "Last week"
+msgstr "Prošle sedmice"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "Prije %d sedmicu"
+msgstr[1] "Prije %d sedmice"
+msgstr[2] "Prije %d sedmica"
+
+msgid "Last month"
+msgstr "Prošlog mjeseca"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "Prije %d mjesec"
+msgstr[1] "Prije %d mjeseca"
+msgstr[2] "Prije %d mjeseci"
+
+msgid "Last year"
+msgstr "Prošla godina"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "Prije %d godinu"
+msgstr[1] "Prije %d godine"
+msgstr[2] "Prije %d godina"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr ""
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Nedim Hozic\n"
+"Samir Ribić\n"
+"Selma Glavić"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Snimi zvuk preko mifrofona i pokreni u pozadini"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr ""
+
+msgid "Undo"
+msgstr ""
+
+msgid "Delete recording?"
+msgstr ""
+
+msgid "This recording will not be saved."
+msgstr ""
+
+msgid "Resume"
+msgstr ""
+
+msgid "Export Recording"
+msgstr ""
+
+msgid "_Export"
+msgstr ""
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Zvuk;Aplikacija;Snimaj;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Snimač zvuka automatski rukuje spašavanjem tako da nema potrebe da brinete o odbacivanju prethodnog snimanja."
+
+msgid "Supported audio formats:"
+msgstr ""
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Mapiranje tipova medija za zvučno kodiranje podešenih imena."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Mape tipova medija  prema imenima zvučnih enkodera. Ako mapa nije postavljena, biti će korištene uobičajene postavke enkodera."
+
+msgid "Available channels"
+msgstr ""
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr ""

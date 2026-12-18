@@ -1,0 +1,283 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2019-07-26 10:10+0200\n"
+"Last-Translator: Kjartan Maraas\n"
+"Language-Team: Norwegian bokmål\n"
+"Language: nb\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Resume Recording"
+msgstr ""
+
+msgid "Pause Recording"
+msgstr ""
+
+msgid "Stop Recording"
+msgstr ""
+
+msgid "Delete Recording"
+msgstr ""
+
+msgid "Rename"
+msgstr ""
+
+msgid "Delete"
+msgstr "Slett"
+
+msgid "Seek 10s Backward"
+msgstr ""
+
+msgid "Play"
+msgstr "Spill av"
+
+msgid "Pause"
+msgstr "Pause"
+
+msgid "Seek 10s Forward"
+msgstr ""
+
+msgid "Export"
+msgstr ""
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr ""
+
+msgid "Sound Recorder"
+msgstr "Lydopptaker"
+
+msgid "Record"
+msgstr "Ta opp"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr ""
+
+msgid "Add Recordings"
+msgstr "Legg til opptak"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Bruk <b>Ta opp</b>-knappen for å lage lydopptak"
+
+msgid "Preferred Format"
+msgstr ""
+
+msgid "Vorbis"
+msgstr ""
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr ""
+
+msgid "Stereo"
+msgstr "Stereo"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "About Sound Recorder"
+msgstr "Om Lydopptaker"
+
+msgid "Yesterday"
+msgstr "I går"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d dag siden"
+msgstr[1] "%d dager siden"
+
+msgid "Last week"
+msgstr "Forrige uke"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d uke siden"
+msgstr[1] "%d uker siden"
+
+msgid "Last month"
+msgstr "Forrige måned"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d måned siden"
+msgstr[1] "%d måneder siden"
+
+msgid "Last year"
+msgstr "I fjor"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d år siden"
+msgstr[1] "%d år siden"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr ""
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Kjartan Maraas"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Ta opp lyd via mikrofonen og spill dem av"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr ""
+
+msgid "Undo"
+msgstr ""
+
+msgid "Delete recording?"
+msgstr ""
+
+msgid "This recording will not be saved."
+msgstr ""
+
+msgid "Resume"
+msgstr ""
+
+msgid "Export Recording"
+msgstr ""
+
+msgid "_Export"
+msgstr ""
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Lyd;Program;Opptak;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Lydopptaker håndterer lagringsprosessen automatisk slik at du ikke trenger å bekymre deg om overskriving av forrige opptak ved en feiltakelse."
+
+msgid "Supported audio formats:"
+msgstr "Støttede lydformater:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Kobler medietyper til forhåndsinnstilte navn for lydkoding."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Kobler medietyper til forhåndsinstilte navn for lydkoding. Hvis ingen kobling er satt vil forvalgte innstillinger for koding bli brukt."
+
+msgid "Available channels"
+msgstr "Tilgjengelige kanaler"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Sjekker tilgjengelige kanaler. Hvis ingen ting annet er satt vil stereo brukes som forvalg."

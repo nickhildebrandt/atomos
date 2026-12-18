@@ -1,0 +1,281 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2024-10-31 07:09+0700\n"
+"Last-Translator: Kukuh Syafaat\n"
+"Language-Team: Indonesian\n"
+"Language: id\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Resume Recording"
+msgstr "Lanjutkan Merekam"
+
+msgid "Pause Recording"
+msgstr "Jeda Merekam"
+
+msgid "Stop Recording"
+msgstr "Berhenti Merekam"
+
+msgid "Delete Recording"
+msgstr "Hapus Rekaman"
+
+msgid "Rename"
+msgstr "Ganti nama"
+
+msgid "Delete"
+msgstr "Hapus"
+
+msgid "Seek 10s Backward"
+msgstr "Cari 10s Mundur"
+
+msgid "Play"
+msgstr "Putar"
+
+msgid "Pause"
+msgstr "Jeda"
+
+msgid "Seek 10s Forward"
+msgstr "Cari 10s Maju"
+
+msgid "Export"
+msgstr "Ekspor"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Simpan"
+
+msgid "Sound Recorder"
+msgstr "Perekam Suara"
+
+msgid "Record"
+msgstr "Rekam"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Buka menu"
+
+msgid "Add Recordings"
+msgstr "Tambah Rekaman"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Pakai tombol <b>Rekam</b> untuk membuat rekaman suara"
+
+msgid "Preferred Format"
+msgstr "Format yang Disukai"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Kanal Audio"
+
+msgid "Stereo"
+msgstr "Stereo"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Pintasan Papan Ti_k"
+
+msgid "About Sound Recorder"
+msgstr "Tentang Perekam Suara"
+
+msgid "Yesterday"
+msgstr "Kemarin"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d hari yang lalu"
+
+msgid "Last week"
+msgstr "Minggu lalu"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d minggu yang lalu"
+
+msgid "Last month"
+msgstr "Bulan lalu"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d bulan yang lalu"
+
+msgid "Last year"
+msgstr "Tahun lalu"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d tahun yang lalu"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Merekam %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Andika Triwidada, 2014-2016, 2024.\n"
+"Kukuh Syafaat, 2017, 2019, 2020."
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Rekam suara melalui mikrofon dan putar ulang"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "\"%s\" dihapus"
+
+msgid "Undo"
+msgstr "Tak jadi"
+
+msgid "Delete recording?"
+msgstr "Hapus Rekaman?"
+
+msgid "This recording will not be saved."
+msgstr "Rekaman ini tidak akan disimpan."
+
+msgid "Resume"
+msgstr "Lanjutkan"
+
+msgid "Export Recording"
+msgstr "Ekspor Rekaman"
+
+msgid "_Export"
+msgstr "_Ekspor"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Rekam"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Berhenti Merekam"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Putar / Jeda / Lanjutkan"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Hapus"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Pintasan papan tik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Merekam"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Cari Mundur"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Cari Maju"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Ganti nama"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Ekspor"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Audio;Aplikasi;Rekam;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Perekam Suara secara otomatis menangani proses penyimpanan sehingga Anda tak perlu khawatir secara tak sengaja membuang rekaman sebelumnya."
+
+msgid "Supported audio formats:"
+msgstr "Format audio yang didukung:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Memetakan tipe media ke nama pratata enkoder audio."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Memetakan tipe media ke nama pratata enkoder audio. Bila tidak ada pemetaan yang ditata, pengaturan enkoder baku akan dipakai."
+
+msgid "Available channels"
+msgstr "Kanal yang tersedia"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Petakan kanal yang tersedia. Bila tidak ada pemetaan yang ditata, secara baku akan dipakai kanal stereo."

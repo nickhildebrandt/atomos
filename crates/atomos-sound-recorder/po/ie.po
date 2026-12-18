@@ -1,0 +1,283 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2022-12-13 06:21+0700\n"
+"Last-Translator: OIS\n"
+"Language-Team: Interlingue\n"
+"Language: ie\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "Resume Recording"
+msgstr "Reprender li registration"
+
+msgid "Pause Recording"
+msgstr "Pausar li registration"
+
+msgid "Stop Recording"
+msgstr "Finir li registration"
+
+msgid "Delete Recording"
+msgstr "Remover li registration"
+
+msgid "Rename"
+msgstr "Renominar"
+
+msgid "Delete"
+msgstr "Remover"
+
+msgid "Seek 10s Backward"
+msgstr "Saltar 10s retro"
+
+msgid "Play"
+msgstr "Reproducter"
+
+msgid "Pause"
+msgstr "Pausar"
+
+msgid "Seek 10s Forward"
+msgstr "Saltar 10s avan"
+
+msgid "Export"
+msgstr "Exportar"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Gardar"
+
+msgid "Sound Recorder"
+msgstr "Son-registrator"
+
+msgid "Record"
+msgstr "Registrar"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Aperter li menú"
+
+msgid "Add Recordings"
+msgstr "Adjunter registrationes"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Usa li buton <b>Registrar</b> por registrar son"
+
+msgid "Preferred Format"
+msgstr "Formate preferet"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Canal de audio"
+
+msgid "Stereo"
+msgstr "Stereo"
+
+msgid "Mono"
+msgstr "Mono"
+
+msgid "_Keyboard Shortcuts"
+msgstr "R_apid-tastes"
+
+msgid "About Sound Recorder"
+msgstr "Pri li Son-registrator"
+
+msgid "Yesterday"
+msgstr "Yer"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "ante %d die"
+msgstr[1] "ante %d dies"
+
+msgid "Last week"
+msgstr "Ho-semane"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "ante %d semane"
+msgstr[1] "ante %d semanes"
+
+msgid "Last month"
+msgstr "Ho-mensu"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "ante %d mensu"
+msgstr[1] "ante %d mensus"
+
+msgid "Last year"
+msgstr "Ho-annu"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "ante %d annu"
+msgstr[1] "ante %d annus"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Registration %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "OIS, 2022"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Registrar son med vor microfon e reproducter it"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "«%s» sta removet"
+
+msgid "Undo"
+msgstr "Defar"
+
+msgid "Delete recording?"
+msgstr "Esque remover li registration?"
+
+msgid "This recording will not be saved."
+msgstr "Ti registration ne va esser gardat."
+
+msgid "Resume"
+msgstr "Reprender"
+
+msgid "Export Recording"
+msgstr "Exportar li registration"
+
+msgid "_Export"
+msgstr "_Exportar"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Registration"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Finir li registration"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Reproducter / pausar / reprender"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Remover"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Rapid-tastes"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surtir"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Registration"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Saltar retro"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Saltar avan"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Renominar"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Exportar"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Audio;Application;Registrar;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr ""
+
+msgid "Supported audio formats:"
+msgstr "Supportat formates de audio:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr ""
+
+msgid "Available channels"
+msgstr "Disponibil canales"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr ""

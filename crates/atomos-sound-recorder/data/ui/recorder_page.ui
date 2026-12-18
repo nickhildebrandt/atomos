@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Sound Recorder's data/ui/recorder.ui (Vocalis, main at 902c7ee). -->
+<interface domain="atomos-sound-recorder">
+  <template class="AtomosSoundRecorderRecorderPage" parent="GtkBox">
+    <child>
+      <object class="GtkWindowHandle">
+        <property name="hexpand">True</property>
+        <child>
+          <object class="GtkBox">
+            <property name="margin-top">24</property>
+            <property name="margin-bottom">24</property>
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkBox">
+                <property name="height-request">230</property>
+                <property name="valign">center</property>
+                <property name="orientation">vertical</property>
+                <child>
+                  <object class="AtomosSoundRecorderWaveform" id="waveform">
+                    <property name="player">False</property>
+                    <property name="accessible-role">presentation</property>
+                    <property name="vexpand">True</property>
+                    <property name="valign">fill</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwBin" id="time_bin">
+                    <style>
+                      <class name="recorder-time-bin"/>
+                    </style>
+                    <property name="child">
+                      <object class="GtkLabel" id="time">
+                        <property name="margin-top">18</property>
+                        <property name="use-markup">True</property>
+                        <style>
+                          <class name="numeric"/>
+                          <class name="recorder-time-label"/>
+                        </style>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="halign">center</property>
+                <property name="valign">center</property>
+                <property name="margin-top">8</property>
+                <property name="spacing">18</property>
+                <child>
+                  <object class="GtkStack" id="playback_stack">
+                    <child>
+                      <object class="GtkStackPage">
+                        <property name="name">recorder-start</property>
+                        <property name="child">
+                          <object class="GtkButton" id="resume_button">
+                            <property name="receives-default">True</property>
+                            <property name="tooltip-text" translatable="yes">Resume Recording</property>
+                            <property name="halign">center</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">recorder.resume</property>
+                            <property name="icon-name">media-playback-start-symbolic</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Resume Recording</property>
+                            </accessibility>
+                            <style>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkStackPage">
+                        <property name="name">recorder-pause</property>
+                        <property name="child">
+                          <object class="GtkButton" id="pause_button">
+                            <property name="receives-default">True</property>
+                            <property name="tooltip-text" translatable="yes">Pause Recording</property>
+                            <property name="halign">center</property>
+                            <property name="valign">center</property>
+                            <property name="action-name">recorder.pause</property>
+                            <property name="icon-name">media-playback-pause-symbolic</property>
+                            <accessibility>
+                              <property name="label" translatable="yes">Pause Recording</property>
+                            </accessibility>
+                            <style>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton">
+                    <property name="receives-default">True</property>
+                    <property name="tooltip-text" translatable="yes">Stop Recording</property>
+                    <property name="halign">center</property>
+                    <property name="valign">center</property>
+                    <property name="action-name">recorder.stop</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Stop Recording</property>
+                    </accessibility>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">media-playback-stop-symbolic</property>
+                        <property name="pixel-size">24</property>
+                      </object>
+                    </child>
+                    <style>
+                      <class name="destructive-action"/>
+                      <class name="circular"/>
+                      <class name="large"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton">
+                    <property name="receives-default">True</property>
+                    <property name="tooltip-text" translatable="yes">Delete Recording</property>
+                    <property name="halign">center</property>
+                    <property name="valign">center</property>
+                    <property name="action-name">recorder.cancel</property>
+                    <property name="icon-name">user-trash-symbolic</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Delete Recording</property>
+                    </accessibility>
+                    <style>
+                      <class name="circular"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

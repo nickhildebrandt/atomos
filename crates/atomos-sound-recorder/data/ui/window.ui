@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Sound Recorder's data/ui/window.ui (Vocalis, main at 902c7ee):
+     the main menu's button is GTK's primary menu, which F10 opens; the window is
+     the generic Sound Recorder; a breakpoint folds a row's options into a menu,
+     as upstream's AdwSqueezer did. -->
+<interface domain="atomos-sound-recorder">
+  <template class="AtomosSoundRecorderWindow" parent="AdwApplicationWindow">
+    <property name="width-request">360</property>
+    <property name="height-request">480</property>
+    <property name="default-width">780</property>
+    <property name="default-height">480</property>
+    <property name="title" translatable="yes">Sound Recorder</property>
+    <property name="page">empty</property>
+    <property name="header-shown">True</property>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 450sp</condition>
+        <setter object="AtomosSoundRecorderWindow" property="narrow">True</setter>
+      </object>
+    </child>
+    <property name="content">
+      <object class="AdwToolbarView" id="toolbar_view">
+        <binding name="reveal-top-bars">
+          <lookup name="header-shown">AtomosSoundRecorderWindow</lookup>
+        </binding>
+        <child type="top">
+          <object class="AdwHeaderBar">
+            <child>
+              <object class="GtkButton">
+                <property name="receives-default">False</property>
+                <property name="halign">center</property>
+                <property name="valign">center</property>
+                <property name="action-name">recorder.start</property>
+                <child>
+                  <object class="AdwButtonContent">
+                    <property name="icon-name">media-record-symbolic</property>
+                    <property name="label" translatable="yes">Record</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkMenuButton" id="menu_button">
+                <property name="icon-name">open-menu-symbolic</property>
+                <property name="receives-default">False</property>
+                <property name="menu-model">primary_menu</property>
+                <property name="primary">True</property>
+                <property name="tooltip-text" translatable="yes" context="shortcut window">Open menu</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="shortcut window">Open menu</property>
+                </accessibility>
+              </object>
+            </child>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwToastOverlay" id="toasts">
+            <property name="child">
+              <object class="GtkStack" id="main_stack">
+                <property name="hexpand">True</property>
+                <property name="vexpand">True</property>
+                <binding name="visible-child-name">
+                  <lookup name="page">AtomosSoundRecorderWindow</lookup>
+                </binding>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">empty</property>
+                    <property name="child">
+                      <object class="AdwStatusPage" id="empty_page">
+                        <property name="icon-name">de.ts13.atomos.SoundRecorder-symbolic</property>
+                        <property name="title" translatable="yes">Add Recordings</property>
+                        <property name="description" translatable="yes">Use the &lt;b&gt;Record&lt;/b&gt; button to make sound recordings</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">recordings</property>
+                    <property name="child">
+                      <object class="GtkScrolledWindow">
+                        <property name="hexpand">True</property>
+                        <property name="vexpand">True</property>
+                        <property name="hscrollbar-policy">never</property>
+                        <property name="child">
+                          <object class="GtkViewport">
+                            <property name="scroll-to-focus">True</property>
+                            <property name="child">
+                              <object class="AdwClamp">
+                                <property name="maximum-size">650</property>
+                                <property name="child">
+                                  <object class="GtkListBox" id="list">
+                                    <property name="valign">start</property>
+                                    <property name="margin-start">8</property>
+                                    <property name="margin-end">8</property>
+                                    <property name="margin-top">12</property>
+                                    <property name="margin-bottom">12</property>
+                                    <property name="activate-on-single-click">True</property>
+                                    <property name="selection-mode">none</property>
+                                    <style>
+                                      <class name="boxed-list"/>
+                                    </style>
+                                  </object>
+                                </property>
+                              </object>
+                            </property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">recorder</property>
+                    <property name="child">
+                      <object class="AtomosSoundRecorderRecorderPage" id="recorder_page"/>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+  <menu id="primary_menu">
+    <submenu>
+      <attribute translatable="yes" name="label">Preferred Format</attribute>
+      <item>
+        <attribute translatable="yes" name="label">Vorbis</attribute>
+        <attribute name="action">win.audio-profile</attribute>
+        <attribute name="target">vorbis</attribute>
+      </item>
+      <item>
+        <attribute translatable="yes" name="label">Opus</attribute>
+        <attribute name="action">win.audio-profile</attribute>
+        <attribute name="target">opus</attribute>
+      </item>
+      <item>
+        <attribute translatable="yes" name="label">FLAC</attribute>
+        <attribute name="action">win.audio-profile</attribute>
+        <attribute name="target">flac</attribute>
+      </item>
+      <item>
+        <attribute translatable="yes" name="label">MP3</attribute>
+        <attribute name="action">win.audio-profile</attribute>
+        <attribute name="target">mp3</attribute>
+      </item>
+    </submenu>
+    <submenu>
+      <attribute translatable="yes" name="label">Audio Channel</attribute>
+      <item>
+        <attribute translatable="yes" name="label">Stereo</attribute>
+        <attribute name="action">win.audio-channel</attribute>
+        <attribute name="target">stereo</attribute>
+      </item>
+      <item>
+        <attribute translatable="yes" name="label">Mono</attribute>
+        <attribute name="action">win.audio-channel</attribute>
+        <attribute name="target">mono</attribute>
+      </item>
+    </submenu>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
+        <attribute name="action">app.shortcuts</attribute>
+      </item>
+      <item>
+        <attribute name="action">app.about</attribute>
+        <attribute name="label" translatable="yes">About Sound Recorder</attribute>
+      </item>
+    </section>
+  </menu>
+</interface>

@@ -477,6 +477,7 @@ check_toolchain() {
 # One list, so that adding one is a visible diff here; the deps stage holds
 # it to the manifests and to what links them (ci/licence-boundary.py).
 GPL_CRATES=(atomos-calculator atomos-calculator-model)
+GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 
 # The crates of the atomos Desktop (§14, decision 0103): the GPL ones and
 # atomos's own Apache-2.0 kit and harness. Their programs run on
@@ -842,6 +843,8 @@ check_dependency_direction() {
         "atomos-desktop-testkit: atomos-gettext atomos-testkit"
         "atomos-calculator-model: atomos-gettext"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
+        "atomos-sound-recorder-model: atomos-gettext"
+        "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -6223,6 +6226,8 @@ oracle_groups() {
         # test of a harness = false target, which runs whole in the crate's
         # general group and takes no filter.
         "atomos-calculator:/usr/bin/glib-compile-schemas"
+        # The Sound Recorder's, likewise.
+        "atomos-sound-recorder:/usr/bin/glib-compile-schemas"
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
         "atomos-modules:/usr/sbin/nft unshare"

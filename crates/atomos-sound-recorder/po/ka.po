@@ -1,0 +1,283 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2026-04-20 05:30+0200\n"
+"Last-Translator: Ekaterine Papava\n"
+"Language-Team: Georgian\n"
+"Language: ka\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Resume Recording"
+msgstr "ჩაწერის გაგრძელება"
+
+msgid "Pause Recording"
+msgstr "ჩაწერის შეჩერება"
+
+msgid "Stop Recording"
+msgstr "ჩაწერის გაჩერება"
+
+msgid "Delete Recording"
+msgstr "ჩანაწერის წაშლა"
+
+msgid "Rename"
+msgstr "გადარქმევა"
+
+msgid "Delete"
+msgstr "წაშლა"
+
+msgid "Seek 10s Backward"
+msgstr "10 წამით უკან გადახვევა"
+
+msgid "Play"
+msgstr "დაკვრა"
+
+msgid "Pause"
+msgstr "დაპაუზება"
+
+msgid "Seek 10s Forward"
+msgstr "10 წამით წინ გადახვევა"
+
+msgid "Export"
+msgstr "გატანა"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "შენახვა"
+
+msgid "Sound Recorder"
+msgstr ""
+
+msgid "Record"
+msgstr "ჩაწერა"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr ""
+
+msgid "Add Recordings"
+msgstr "ჩანაწერების დამატება"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "გამოიყენეთ <b>ჩაწერის</b> ღილაკი, თქვენი ხმოვანი ჩანაწერების შესაქმნელად"
+
+msgid "Preferred Format"
+msgstr "სასურველი ფორნატი"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "აუდიოს ხმა"
+
+msgid "Stereo"
+msgstr "სტერეო"
+
+msgid "Mono"
+msgstr "მონო"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_კლავიატურის მალსახმობები"
+
+msgid "About Sound Recorder"
+msgstr ""
+
+msgid "Yesterday"
+msgstr "გუშინ"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Last week"
+msgstr "წინა კვირაში"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Last month"
+msgstr "წინა თვეში"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Last year"
+msgstr "შარშან"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "%d-ის ჩაწერა"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "temuri Doghonadze"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "ჩაიწერეთ ხმა მიკროფონიდან და დაუკარით ის"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "\"%s\" წაიშალა"
+
+msgid "Undo"
+msgstr "დაბრუნება"
+
+msgid "Delete recording?"
+msgstr ""
+
+msgid "This recording will not be saved."
+msgstr "ჩანაწერი არ შეინახება."
+
+msgid "Resume"
+msgstr ""
+
+msgid "Export Recording"
+msgstr "ჩანაწერის გატანა"
+
+msgid "_Export"
+msgstr "_გატანა"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ძირითადი"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "ჩაწერა"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "ჩაწერის გაჩერება"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "დაკვრა / შეჩერება / გაგრძელება"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "წაშლა"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "გასვლა"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "ჩანაწერი"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "უკან გადახვევა"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "წინ გადახვევა"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "გადარქმევა"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "გატანა"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr ""
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr ""
+
+msgid "Supported audio formats:"
+msgstr "მხარდაჭერილი აუდიო ფორმატები:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "მედიის ტიპების ასახვა აუდიო ენკოდერის პრესეტის სახელებზე."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "ასახავს მედიის ტიპებს აუდო ენკოდერის პრესეტის სახელებზე. თუ ასახვა დაყენებული არაა, გამოყენებული იქნება ნაგულისხმევი ენკოდერის პარამეტრები."
+
+msgid "Available channels"
+msgstr "ხელმისაწვდომი არხები"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "ასახავს ხელმისაწვდომ არხებს. თუ ასახვა დაყენებული არაა, ნაგულისხმევად სტერეოარხი იქნება გამოყენებული."

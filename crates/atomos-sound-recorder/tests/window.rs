@@ -1,0 +1,563 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The Sound Recorder on a headless display: its pages as a person and a
+//! screen reader meet them, a recording made from a live test tone, paused,
+//! resumed, kept, named and cancelled, the rows played, sought, renamed,
+//! exported and deleted and undeleted, the keys, the dialogs, the styles,
+//! the translations and the command line.
+//!
+//! Recordings are made for a test by `GStreamer` from a test tone, of a
+//! known length and age, in a directory of the test's own. The reference
+//! pictures and the accessibility trees are under `tests/golden/<topic>/`;
+//! `ATOMOS_BLESS=1` writes them anew.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::{accessibility, picture};
+use atomos_sound_recorder::application;
+use atomos_sound_recorder::places::Places;
+use atomos_sound_recorder::recording::Recording;
+use atomos_sound_recorder::row::Row;
+use atomos_sound_recorder::settings;
+use atomos_sound_recorder::window::Window;
+use atomos_testkit::timeout::Timeout;
+
+pub(crate) use common::elements::{TONE, missing, silence, tone};
+pub(crate) use common::files::chmod;
+
+#[path = "window/application.rs"]
+mod application_run;
+mod common;
+#[path = "window/failures.rs"]
+mod failures;
+#[path = "window/recording.rs"]
+mod recording;
+#[path = "window/rows.rs"]
+mod rows;
+
+fn main() -> ExitCode {
+    let mut tests = vec![
+        Test::new("the_empty_page_is_drawn_and_named", empty_page),
+        Test::new("the_list_is_drawn_and_named", list_page),
+        Test::new("an_opened_row_is_drawn_and_named", opened_row),
+        Test::new("a_narrow_window_folds_a_row_s_options", narrow),
+        Test::new("the_keyboard_reaches_every_control", keyboard_walk),
+        Test::new("the_list_follows_its_directory", monitored),
+        Test::new("a_waveform_is_read_once_and_kept", waveform_cache),
+    ];
+    tests.extend(recording::recording_tests());
+    tests.extend(rows::rows_tests());
+    tests.extend(application_run::application_tests());
+    tests.extend(failures::failures_tests());
+    Harness::new(tests)
+        .schemas(fixture("settings"))
+        .run()
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// A fixture directory of this target's.
+pub(crate) fn fixture(topic: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(topic)
+}
+
+/// A golden of this target's.
+pub(crate) fn golden(topic: &str, file: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(topic)
+        .join(file)
+}
+
+/// An error said whole.
+pub(crate) fn said(error: &dyn std::error::Error) -> String {
+    atomos_journal::said(error)
+}
+
+thread_local! {
+    /// The Sound Recorder: one per process, as GApplication exports one
+    /// object per identifier on the bus.
+    static APPLICATION: adw::Application = application::application();
+}
+
+/// The Sound Recorder, registered: its startup has run.
+pub(crate) fn registered() -> adw::Application {
+    // GStreamer starts with the command line, which a test does not run.
+    gstreamer::init().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let application = APPLICATION.with(Clone::clone);
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application
+}
+
+/// The settings, reset to their defaults.
+pub(crate) fn fresh_settings() -> gio::Settings {
+    let settings = gio::Settings::new(settings::SCHEMA);
+    if let Some(schema) = settings.settings_schema() {
+        for key in schema.list_keys() {
+            settings.reset(&key);
+        }
+    }
+    settings
+}
+
+/// A directory of the test's own under the target directory, removed
+/// when it ends (CONTRIBUTING.md section 5d, rule 31).
+pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// The places of a test: its recordings and its caches under `root`.
+pub(crate) fn places(root: &Path) -> Places {
+    Places::under(&root.join("data"), &root.join("cache"))
+}
+
+/// A day.
+pub(crate) const DAY: Duration = Duration::from_hours(24);
+
+/// Makes a recording of the test tone named `name` in `places`, `tenths`
+/// tenths of a second long and last modified `age` ago: Ogg Vorbis, mono,
+/// as `GStreamer` encodes it, without an extension, as the recorder names
+/// its files.
+pub(crate) fn made(places: &Places, name: &str, tenths: u32, age: Duration) -> PathBuf {
+    use gstreamer::prelude::{ElementExt, GstBinExt};
+    gstreamer::init().unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::fs::create_dir_all(places.recordings()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let path = places.recordings().join(name);
+    let pipeline = gstreamer::parse::launch(&format!(
+        "audiotestsrc num-buffers={tenths} samplesperbuffer=4410 volume=0.5 \
+         ! audio/x-raw,rate=44100,channels=1 ! audioconvert ! vorbisenc ! oggmux \
+         ! filesink name=sink"
+    ))
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .downcast::<gstreamer::Bin>()
+    .unwrap_or_else(|_| panic!("no bin"));
+    pipeline
+        .by_name("sink")
+        .unwrap_or_else(|| panic!("no sink"))
+        .set_property("location", &path);
+    ElementExt::set_state(&pipeline, gstreamer::State::Playing)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let bus = pipeline.bus().unwrap_or_else(|| panic!("no bus"));
+    let message = bus
+        .timed_pop_filtered(
+            gstreamer::ClockTime::from_seconds(Timeout::Answer.duration().as_secs()),
+            &[gstreamer::MessageType::Eos, gstreamer::MessageType::Error],
+        )
+        .unwrap_or_else(|| panic!("{name} was not made in time"));
+    assert_eq!(
+        message.type_(),
+        gstreamer::MessageType::Eos,
+        "{name}: {message:?}"
+    );
+    ElementExt::set_state(&pipeline, gstreamer::State::Null)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    aged(&path, age);
+    path
+}
+
+/// Sets `path`'s modification time to `age` ago.
+pub(crate) fn aged(path: &Path, age: Duration) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    gio::File::for_path(path)
+        .set_attribute_uint64(
+            "time::modified",
+            now.saturating_sub(age).as_secs(),
+            gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+            gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// The three recordings of the list's pictures, newest first.
+pub(crate) fn three(places: &Places) {
+    made(places, "Interview", 25, DAY * 3 + DAY / 2);
+    made(places, "Lecture", 40, DAY * 40);
+    made(places, "Recording 1", 10, DAY * 400);
+}
+
+/// A window of the Sound Recorder on `places`, presented, its list read and
+/// every duration discovered.
+pub(crate) fn window(places: &Places) -> Window {
+    let application = registered();
+    icons();
+    let window = Window::new(&application, &fresh_settings(), places, TONE);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    window.load();
+    let expected = std::fs::read_dir(places.recordings()).map_or(0, Iterator::count);
+    until("the list is read", || {
+        let recordings = window.recordings().recordings();
+        recordings.len() == expected && recordings.iter().all(|recording| recording.duration() > 0)
+    });
+    window
+}
+
+/// The app's own icons, found where an installation puts them.
+pub(crate) fn icons() {
+    if let Some(display) = gtk::gdk::Display::default() {
+        let theme = gtk::IconTheme::for_display(&display);
+        let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/icons");
+        if !theme.search_path().contains(&own) {
+            theme.add_search_path(own);
+        }
+    }
+}
+
+/// Runs the main context until nothing is pending.
+pub(crate) fn settled() {
+    let context = glib::MainContext::default();
+    while context.iteration(false) {}
+}
+
+/// Runs the main context until `done`, an answer's timeout at most.
+pub(crate) fn until(what: &str, done: impl Fn() -> bool) {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let context = glib::MainContext::default();
+    while !done() {
+        assert!(Instant::now() < deadline, "{what} did not happen in time");
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    settled();
+}
+
+/// Every widget under `root`, depth first.
+pub(crate) fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        found.extend(descendants(&widget));
+        found.push(widget);
+    }
+    found
+}
+
+/// A part of a widget's template, by its identifier.
+pub(crate) fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, identifier: &str) -> T {
+    descendants(root.upcast_ref())
+        .into_iter()
+        .find(|widget| widget.buildable_id().as_deref() == Some(identifier))
+        .and_then(|widget| widget.downcast::<T>().ok())
+        .unwrap_or_else(|| panic!("no {identifier}"))
+}
+
+/// Runs the main context until a toast of the window says `words`.
+pub(crate) fn toasted(window: &Window, words: &str) {
+    let overlay = window.toasts();
+    until(&format!("a toast saying {words:?}"), || {
+        descendants(overlay.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .any(|label| label.label().contains(words))
+    });
+}
+
+/// The row of the recording named `name`.
+pub(crate) fn row(window: &Window, name: &str) -> Row {
+    window
+        .rows()
+        .into_iter()
+        .find(|row| row.recording().name() == name)
+        .unwrap_or_else(|| panic!("no row {name}"))
+}
+
+/// The names of the listed recordings, in order.
+pub(crate) fn names(window: &Window) -> Vec<String> {
+    window
+        .recordings()
+        .recordings()
+        .iter()
+        .map(Recording::name)
+        .collect()
+}
+
+/// Activates `action` on `widget`, as its key or button does.
+pub(crate) fn act(widget: &impl IsA<gtk::Widget>, action: &str, target: Option<&glib::Variant>) {
+    WidgetExt::activate_action(widget, action, target)
+        .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
+    settled();
+}
+
+/// The window's picture and tree compared with the goldens of `topic`, and
+/// no control unnamed.
+pub(crate) fn drawn_and_named(window: &Window, topic: &str) {
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, "window.png"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    let tree = accessibility::tree(window);
+    accessibility::compare(&tree, &golden(topic, "tree.txt"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+    assert_eq!(
+        accessibility::unnamed(window),
+        Vec::<String>::new(),
+        "{topic}"
+    );
+}
+
+/// Without recordings, the empty page: its picture and tree.
+fn empty_page() {
+    let root = scratch("empty-");
+    let window = window(&places(root.path()));
+    assert_eq!(window.page(), "empty");
+    assert!(window.header_shown());
+    drawn_and_named(&window, "empty");
+    window.destroy();
+}
+
+/// Three recordings, newest first, with their ages and durations.
+fn list_page() {
+    let root = scratch("list-");
+    let places = places(root.path());
+    three(&places);
+    let window = window(&places);
+    assert_eq!(window.page(), "recordings");
+    assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
+    let durations: Vec<u64> = window
+        .recordings()
+        .recordings()
+        .iter()
+        .map(|recording| recording.duration() / 100_000_000)
+        .collect();
+    assert_eq!(durations, [25, 40, 10], "tenths of a second");
+    drawn_and_named(&window, "list");
+    window.destroy();
+}
+
+/// A row opened by activation reads its waveform and shows its controls;
+/// another opened closes it; activated again it closes.
+fn opened_row() {
+    let root = scratch("opened-");
+    let places = places(root.path());
+    three(&places);
+    let window = window(&places);
+    let interview = row(&window, "Interview");
+    interview.activate();
+    settled();
+    assert!(interview.expanded());
+    until("the waveform is read", || {
+        !interview.recording().peaks().is_empty()
+    });
+    let peaks = interview.recording().peaks().len();
+    assert!(
+        (25..=26).contains(&peaks),
+        "a peak a tenth of a second: {peaks}"
+    );
+    drawn_and_named(&window, "opened");
+    let lecture = row(&window, "Lecture");
+    lecture.activate();
+    settled();
+    assert!(lecture.expanded());
+    assert!(!interview.expanded(), "one row is open at a time");
+    lecture.activate();
+    settled();
+    assert!(!lecture.expanded());
+    window.destroy();
+}
+
+/// Below 450 pixels a row's options are a menu.
+fn narrow() {
+    let root = scratch("narrow-");
+    let places = places(root.path());
+    three(&places);
+    let window = window(&places);
+    window.set_default_size(360, 600);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the breakpoint applies", || window.narrow());
+    let interview = row(&window, "Interview");
+    assert!(interview.narrow());
+    interview.activate();
+    until("the waveform is read", || {
+        !interview.recording().peaks().is_empty()
+    });
+    drawn_and_named(&window, "narrow");
+    window.destroy();
+}
+
+/// Whether a widget is a control a person acts on, shown and enabled.
+fn is_control(widget: &gtk::Widget) -> bool {
+    (accessibility::CONTROLS.contains(&widget.accessible_role())
+        || widget.accessible_role() == gtk::AccessibleRole::Slider)
+        && widget.is_visible()
+        && widget.is_sensitive()
+        && widget.is_child_visible()
+        && widget.is_focusable()
+        && widget.can_focus()
+}
+
+/// The controls under a widget, shown and enabled.
+fn controls(root: &gtk::Widget, found: &mut Vec<gtk::Widget>) {
+    if !root.is_visible() || !root.is_child_visible() {
+        return;
+    }
+    if is_control(root) && root.is_mapped() {
+        found.push(root.clone());
+    }
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        controls(&widget, found);
+        child = widget.next_sibling();
+    }
+}
+
+/// Tab from the window around once, a row open: every control is reached,
+/// the waveform among them.
+fn keyboard_walk() {
+    let root = scratch("walk-");
+    let places = places(root.path());
+    three(&places);
+    let window = window(&places);
+    let interview = row(&window, "Interview");
+    interview.activate();
+    until("the waveform is read", || {
+        !interview.recording().peaks().is_empty()
+    });
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mut wanted = Vec::new();
+    controls(window.upcast_ref(), &mut wanted);
+    let mut reached: Vec<gtk::Widget> = Vec::new();
+    let mut rows: Vec<gtk::Widget> = Vec::new();
+    for _ in 0..500 {
+        // A row's own focus handling asks whether the row has the focus,
+        // which a window the headless compositor never activates does not
+        // say, and so takes the focus back each time: from a row, Tab goes
+        // into its child, as in an active window.
+        let into_row = GtkWindowExt::focus(&window)
+            .and_downcast::<gtk::ListBoxRow>()
+            .and_then(|row| row.child())
+            .is_some_and(|child| child.child_focus(gtk::DirectionType::TabForward));
+        if !into_row && !window.child_focus(gtk::DirectionType::TabForward) {
+            GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
+            continue;
+        }
+        settled();
+        let Some(focused) = GtkWindowExt::focus(&window) else {
+            continue;
+        };
+        // Tab out of a row goes to the next row, not out of the list, in
+        // such a window: a row met again starts the walk over at the top.
+        if focused.is::<gtk::ListBoxRow>() {
+            if rows.contains(&focused) {
+                GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
+                rows.clear();
+                continue;
+            }
+            rows.push(focused.clone());
+        }
+        let control = std::iter::successors(Some(focused), gtk::Widget::parent)
+            .find(|widget| wanted.contains(widget));
+        if let Some(control) = control.filter(|control| !reached.contains(control)) {
+            reached.push(control);
+        }
+        if reached.len() == wanted.len() {
+            break;
+        }
+    }
+    let missed: Vec<String> = wanted
+        .iter()
+        .filter(|widget| !reached.contains(widget))
+        .map(|widget| format!("{} {:?}", widget.type_().name(), widget.buildable_id()))
+        .collect();
+    assert!(missed.is_empty(), "not reached by Tab: {missed:?}");
+    assert!(
+        wanted
+            .iter()
+            .any(|widget| widget.accessible_role() == gtk::AccessibleRole::Slider),
+        "the waveform is a control"
+    );
+    window.destroy();
+}
+
+/// A recording moved into the directory is listed in its place, one moved
+/// out is not; the list's close stops it.
+fn monitored() {
+    let root = scratch("monitored-");
+    let places = places(root.path());
+    three(&places);
+    let elsewhere = scratch("elsewhere-");
+    let outside = crate::places(elsewhere.path());
+    let moved = made(&outside, "Moved In", 10, DAY * 20);
+    let window = window(&places);
+    std::fs::rename(&moved, places.recordings().join("Moved In"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the moved recording is listed", || {
+        names(&window).len() == 4
+    });
+    assert_eq!(
+        names(&window),
+        ["Interview", "Moved In", "Lecture", "Recording 1"]
+    );
+    std::fs::rename(
+        places.recordings().join("Lecture"),
+        elsewhere.path().join("Lecture"),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the moved-out recording is gone", || {
+        names(&window).len() == 3
+    });
+    assert_eq!(names(&window), ["Interview", "Moved In", "Recording 1"]);
+    std::fs::remove_file(places.recordings().join("Interview"))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the deleted recording is gone", || {
+        names(&window).len() == 2
+    });
+    assert_eq!(names(&window), ["Moved In", "Recording 1"]);
+    window.destroy();
+}
+
+/// A waveform decoded once is kept in its cache and read from it by the
+/// next window; a cache of another file is decoded again.
+fn waveform_cache() {
+    let root = scratch("cache-");
+    let places = places(root.path());
+    made(&places, "Kept", 15, DAY * 2);
+    let first = window(&places);
+    let kept = row(&first, "Kept");
+    kept.activate();
+    until("the waveform is decoded", || {
+        !kept.recording().peaks().is_empty()
+    });
+    let decoded = kept.recording().peaks();
+    first.destroy();
+    let cache = places.cache_of("Kept");
+    until("the cache is written", || cache.exists());
+    let second = window(&places);
+    let again = row(&second, "Kept");
+    again.activate();
+    until("the waveform is read", || {
+        !again.recording().peaks().is_empty()
+    });
+    let read = again.recording().peaks();
+    assert_eq!(read.len(), decoded.len());
+    for (read, decoded) in read.iter().zip(&decoded) {
+        assert!(
+            (read - decoded).abs() <= 1.0 / 255.0,
+            "{read} {decoded}: a byte a peak"
+        );
+    }
+    second.destroy();
+    // The file changes: the cache is of another one, and is decoded anew.
+    made(&places, "Kept", 5, DAY);
+    let third = window(&places);
+    let changed = row(&third, "Kept");
+    changed.activate();
+    until("the waveform is decoded again", || {
+        !changed.recording().peaks().is_empty()
+    });
+    let peaks = changed.recording().peaks().len();
+    assert!((5..=6).contains(&peaks), "{peaks}");
+    third.destroy();
+}

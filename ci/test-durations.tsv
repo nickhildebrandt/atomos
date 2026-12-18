@@ -140,3 +140,4 @@ crates/atomos-oci/src/fetch/controller.rs	Duration::from_millis(20)	the gap betw
 crates/atomos-oci/src/fetch/files.rs	Duration::from_hours(48)	how long ago a build left a partial file: the subject, older than the day after which a collection takes it
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(72)	how long ago a killed build left a lock and a partial file: the subject, older than the day after which a collection takes them
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(24)	the day after which a collection takes an arriving file: the subject, what a lock and a partial file a build holds stay younger than
+crates/atomos-sound-recorder/tests/window.rs	Duration::from_hours(24)	a day, by which a test recording is aged through its modification time

@@ -1,0 +1,390 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! One row of the list: a recording's name, age and duration, and, when
+//! the row is opened, its waveform and the buttons that play, seek, delete,
+//! rename and export it (upstream's `Row`, `src/row.ts`, and
+//! `data/ui/row.ui`).
+//!
+//! Its commands are its `recording.*` actions, installed on its class, so
+//! that their keys act on the row the focus is in. Playing, pausing and
+//! seeking are the shared [`Player`]'s; renaming, exporting and reading the
+//! waveform the [`RecordingList`]'s; deleting is the window's, which the
+//! row asks by its `deleted` signal. A failure goes to the window's one
+//! boundary ([`crate::window::Window::fail`]).
+//!
+//! What upstream did not: the seek back seeks (it did nothing), a name
+//! that cannot be a file's is refused with the reason, which the entry's
+//! tooltip and its `Invalid` state say (upstream turned the entry red), the
+//! waveform moves on the frame clock while the recording plays, and the
+//! waveform is read only when the row is first opened.
+
+mod imp;
+
+use atomos_sound_recorder_model::age::Age;
+use atomos_sound_recorder_model::naming;
+use atomos_sound_recorder_model::playback::{Direction, STEP};
+use atomos_sound_recorder_model::text::Text;
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+use crate::messages::{self, translated};
+use crate::player::Player;
+use crate::recording::{PeaksState, Recording};
+use crate::recording_list::RecordingList;
+
+/// The actions a row's edit mode leaves enabled: only confirming the name.
+const EDITING: [&str; 1] = ["recording.save"];
+
+/// Every action of a row.
+const ACTIONS: [&str; 8] = [
+    "recording.play",
+    "recording.pause",
+    "recording.seek-backward",
+    "recording.seek-forward",
+    "recording.rename",
+    "recording.save",
+    "recording.delete",
+    "recording.export",
+];
+
+glib::wrapper! {
+    /// A row of the list.
+    pub struct Row(ObjectSubclass<imp::Row>)
+        @extends gtk::ListBoxRow, gtk::Widget,
+        @implements gtk::Accessible, gtk::Actionable, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Row {
+    /// The row of `recording`, which `list` keeps and `player` plays.
+    #[must_use]
+    pub fn new(recording: &Recording, list: &RecordingList, player: &Player) -> Self {
+        let row: Self = glib::Object::builder()
+            .property("recording", recording)
+            .property("player", player)
+            .build();
+        row.imp().list.replace(list.clone());
+        row.bind(recording, player);
+        row
+    }
+
+    /// Calls `handler` when the row's recording is to be deleted.
+    pub fn connect_deleted<F: Fn(&Self) + 'static>(&self, handler: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "deleted",
+            false,
+            glib::closure_local!(move |row: &Self| handler(row)),
+        )
+    }
+
+    /// Binds the row's labels, stacks and waveform to `recording`, and
+    /// follows `player`.
+    fn bind(&self, recording: &Recording, player: &Player) {
+        let imp = self.imp();
+        recording
+            .bind_property("name", &*imp.name, "label")
+            .sync_create()
+            .build();
+        recording
+            .bind_property("name", &*imp.entry, "text")
+            .sync_create()
+            .build();
+        recording
+            .bind_property("duration", &*imp.duration, "label")
+            .transform_to(|_, duration: u64| {
+                Some(atomos_sound_recorder_model::clock::Clock::of(duration).markup())
+            })
+            .sync_create()
+            .build();
+        recording
+            .bind_property("duration", &*imp.waveform, "duration")
+            .sync_create()
+            .build();
+        recording
+            .bind_property("peaks-state", &*imp.waveform_stack, "visible-child-name")
+            .transform_to(|_, state: PeaksState| {
+                Some(if state == PeaksState::Read {
+                    "wave"
+                } else {
+                    "loading"
+                })
+            })
+            .sync_create()
+            .build();
+        self.bind_property("expanded", &*imp.revealer, "reveal-child")
+            .sync_create()
+            .build();
+        self.bind_property("editing", &*imp.main_stack, "visible-child-name")
+            .transform_to(|_, editing: bool| Some(if editing { "edit" } else { "display" }))
+            .sync_create()
+            .build();
+        self.bind_property("editing", &*imp.right_stack, "visible-child-name")
+            .transform_to(|_, editing: bool| Some(if editing { "save" } else { "options" }))
+            .sync_create()
+            .build();
+        self.bind_property("narrow", &*imp.options_stack, "visible-child-name")
+            .transform_to(|_, narrow: bool| Some(if narrow { "menu" } else { "buttons" }))
+            .sync_create()
+            .build();
+        self.bind_property("playing", &*imp.playback_stack, "visible-child-name")
+            .transform_to(|_, playing: bool| Some(if playing { "pause" } else { "play" }))
+            .sync_create()
+            .build();
+        imp.date.set_label(&age(recording.modified()));
+        recording.connect_peaks_state_notify(glib::clone!(
+            #[weak(rename_to = row)]
+            self,
+            move |recording| row.peaks_read(recording)
+        ));
+        self.peaks_read(recording);
+        player.connect_playing_notify(glib::clone!(
+            #[weak(rename_to = row)]
+            self,
+            move |player| row.follow(player)
+        ));
+        player.connect_recording_notify(glib::clone!(
+            #[weak(rename_to = row)]
+            self,
+            move |player| row.follow(player)
+        ));
+        self.connect_expanded_notify(|row| {
+            if row.expanded() {
+                row.imp().list.borrow().read_peaks(&row.recording());
+            }
+        });
+        self.connect_editing_notify(Self::edited);
+        self.follow(player);
+    }
+
+    /// Gives the waveform the recording's peaks once they are read: a
+    /// list of numbers, which no property carries (the rulebook, R4.5).
+    fn peaks_read(&self, recording: &Recording) {
+        if recording.peaks_state() == PeaksState::Read {
+            self.imp().waveform.set_peaks(recording.peaks());
+        }
+    }
+
+    /// Follows the player: whether this row's recording plays, which
+    /// actions that allows, the focus on the button that undoes the press,
+    /// and the waveform moved on the frame clock while it plays (the
+    /// rulebook, R4.5: action states, a call, and a value read per frame
+    /// from a source that notifies nobody).
+    fn follow(&self, player: &Player) {
+        let recording = self.recording();
+        let loaded = player.recording().as_ref() == Some(&recording);
+        let playing = loaded && player.playing();
+        let was = self.playing();
+        self.set_playing(playing);
+        self.enable();
+        let imp = self.imp();
+        if playing && imp.tick.borrow().is_none() {
+            let tick = imp.waveform.add_tick_callback(glib::clone!(
+                #[weak(rename_to = row)]
+                self,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move |_, _| {
+                    row.show_position();
+                    glib::ControlFlow::Continue
+                }
+            ));
+            imp.tick.replace(Some(tick));
+        }
+        if !playing && let Some(tick) = imp.tick.take() {
+            tick.remove();
+        }
+        self.show_position();
+        if playing != was && self.expanded() {
+            if playing {
+                imp.pause_button.grab_focus();
+            } else {
+                imp.play_button.grab_focus();
+            }
+        }
+    }
+
+    /// Moves the waveform to where the player is.
+    fn show_position(&self) {
+        let recording = self.recording();
+        let duration = recording.duration();
+        let position = self.player().position_of(&recording);
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a fraction of a recording, for a waveform a few hundred pixels wide"
+        )]
+        let fraction = if duration == 0 {
+            0.0
+        } else {
+            position as f64 / duration as f64
+        };
+        self.imp().waveform.set_position(fraction.clamp(0.0, 1.0));
+    }
+
+    /// Enables the actions the row's state allows: in edit mode only
+    /// confirming the name, otherwise play or pause as the recording plays
+    /// and every other one but confirming. An action's enabled state is no
+    /// property a binding reaches (the rulebook, R4.5).
+    fn enable(&self) {
+        let editing = self.editing();
+        let playing = self.playing();
+        for action in ACTIONS {
+            let enabled = if editing {
+                EDITING.contains(&action)
+            } else {
+                match action {
+                    "recording.play" => !playing,
+                    "recording.pause" => playing,
+                    "recording.save" => false,
+                    _ => true,
+                }
+            };
+            self.action_set_enabled(action, enabled);
+        }
+    }
+
+    /// Follows the edit mode: the row opens and its entry takes the focus,
+    /// or the row takes it back, and the actions follow (calls, R4.5).
+    fn edited(&self) {
+        self.enable();
+        let imp = self.imp();
+        if self.editing() {
+            if !self.expanded() {
+                self.activate();
+            }
+            imp.entry.grab_focus();
+        } else {
+            self.refuse(None);
+            self.grab_focus();
+        }
+    }
+
+    /// Says why the typed name is refused, in the entry's tooltip and its
+    /// invalid state; or, with nothing, that it is not.
+    fn refuse(&self, why: Option<&Text>) {
+        let entry = &self.imp().entry;
+        if let Some(text) = why {
+            let said = messages::text(text);
+            entry.add_css_class("error");
+            entry.set_tooltip_text(Some(&said));
+            entry.update_state(&[gtk::accessible::State::Invalid(
+                gtk::AccessibleInvalidState::True,
+            )]);
+            entry.update_property(&[gtk::accessible::Property::Description(&said)]);
+        } else {
+            entry.remove_css_class("error");
+            entry.set_tooltip_text(None);
+            entry.reset_state(gtk::AccessibleState::Invalid);
+            entry.reset_property(gtk::AccessibleProperty::Description);
+        }
+    }
+
+    /// Plays the recording.
+    fn play(&self) {
+        self.player().play(&self.recording());
+    }
+
+    /// Pauses it.
+    fn pause(&self) {
+        self.player().pause();
+    }
+
+    /// Seeks it by the seek step.
+    fn seek(&self, direction: Direction) {
+        self.player().step(&self.recording(), direction, STEP);
+    }
+
+    /// Confirms the typed name: refused with its reason where it cannot be
+    /// a file's, the recording renamed where it can, and the edit mode left
+    /// where it is the name the recording has.
+    fn save(&self) {
+        let typed = self.imp().entry.text().to_string();
+        let recording = self.recording();
+        if typed == recording.name() {
+            self.set_editing(false);
+            return;
+        }
+        if let Err(refusal) = naming::checked(&typed) {
+            self.refuse(Some(&refusal.text()));
+            return;
+        }
+        let list = self.imp().list.borrow().clone();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = row)]
+            self,
+            async move {
+                match list.rename(&recording, &typed).await {
+                    Ok(()) => row.set_editing(false),
+                    Err(error) => {
+                        let message = if error.matches(gio::IOErrorEnum::Exists) {
+                            messages::NAME_TAKEN
+                        } else {
+                            messages::RENAME_FAILED
+                        };
+                        atomos_desktop_kit::journal::failed(
+                            atomos_journal::Priority::Warning,
+                            "a recording could not be renamed",
+                            &error,
+                        );
+                        row.refuse(Some(&message.text()));
+                    }
+                }
+            }
+        ));
+    }
+
+    /// Asks where to export the recording, and copies it there.
+    fn export(&self) {
+        let recording = self.recording();
+        let extension = recording
+            .profile()
+            .map_or_default(|profile| format!(".{}", profile.extension()));
+        let dialog = gtk::FileDialog::builder()
+            .title(translated(messages::EXPORT_TITLE))
+            .accept_label(translated(messages::EXPORT))
+            .initial_name(format!("{}{extension}", recording.name()))
+            .modal(true)
+            .build();
+        let window = self.root().and_downcast::<gtk::Window>();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = row)]
+            self,
+            async move {
+                let chosen = dialog.save_future(window.as_ref()).await;
+                row.export_to(chosen).await;
+            }
+        ));
+    }
+
+    /// Copies the recording to the file `chosen` in the export dialog; a
+    /// dialog dismissed copies nothing, and a copy that fails is the
+    /// window's to say.
+    pub async fn export_to(&self, chosen: Result<gio::File, glib::Error>) {
+        let Ok(destination) = chosen else { return };
+        let list = self.imp().list.borrow().clone();
+        if let Err(error) = list.export(&self.recording(), &destination).await
+            && let Some(window) = self.root().and_downcast::<crate::window::Window>()
+        {
+            window.fail(
+                messages::EXPORT_FAILED,
+                "a recording could not be exported",
+                &error,
+            );
+        }
+    }
+}
+
+/// What a row says of a recording modified at `modified`, microseconds
+/// since 1970: its age, or the time of day where it is under a day old;
+/// nothing where GLib cannot place the time.
+fn age(modified: i64) -> String {
+    let now = glib::DateTime::now_local().ok();
+    let then = glib::DateTime::from_unix_local(modified / 1_000_000).ok();
+    let (Some(now), Some(then)) = (now, then) else {
+        return String::new();
+    };
+    Age::of(now.difference(&then).as_microseconds())
+        .text()
+        .map_or_else(
+            || then.format("%X").map_or_default(String::from),
+            |text| messages::text(&text),
+        )
+}

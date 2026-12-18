@@ -1,0 +1,728 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The list of recordings, the view model of the window's list (upstream's
+//! `RecordingList`, `src/recordingList.ts`, and the file operations of
+//! `src/recording.ts`): a `gio::ListStore` of [`Recording`]s, newest first,
+//! read from the recordings directory after the window's first frame and
+//! kept by its monitor; their durations, discovered one at a time; their
+//! waveforms, read from their caches or decoded, one at a time, when a row
+//! first asks; and renaming, deleting and exporting their files.
+//!
+//! Upstream made a `Discoverer` per recording and decoded every recording
+//! without a cache in real time, all at once, as the list was made (#96):
+//! an hour of recordings took an hour of decoding in parallel. Here a
+//! waveform is decoded only when its row is first opened, as fast as the
+//! decoder runs, and written to a cache keyed by the recording's name and
+//! held to its size and time, which moves with a rename (#128) and is
+//! deleted with the recording rather than put in the person's trash.
+
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use atomos_sound_recorder_model::listing;
+use atomos_sound_recorder_model::peaks::{self, Cache, LONGEST, Origin, amplitude};
+use gio::prelude::*;
+use gstreamer::prelude::*;
+
+use crate::places::Places;
+use crate::recording::Recording;
+
+/// What a listing asks of each file.
+const ATTRIBUTES: &str =
+    "standard::name,standard::size,standard::content-type,time::modified,time::modified-usec";
+
+/// The pipeline a waveform is decoded by, after the decoder of its file: as
+/// fast as it runs, its level measured every tenth of a second.
+const DECODER: &str =
+    "audioconvert ! audio/x-raw,channels=1 ! level ! fakesink sync=false qos=false";
+
+/// How many files a listing asks for at once.
+const BATCH: i32 = 32;
+
+/// How long the discoverer may take for one file.
+const DISCOVERING: u64 = 10;
+
+/// What a task of the list's on a worker thread could not do.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// `GStreamer` could not start.
+    #[error("GStreamer could not start")]
+    Started(#[source] glib::Error),
+    /// The thread panicked.
+    #[error("the worker thread panicked")]
+    Panicked,
+    /// `GStreamer`'s discoverer could not read the file.
+    #[error("the discoverer could not read the file")]
+    Discovery(#[source] glib::Error),
+    /// The discoverer read the file and found no duration in it.
+    #[error("the file has no duration")]
+    Unmeasured,
+    /// A waveform's cache could not be written, moved or deleted.
+    #[error("the cache file could not be changed")]
+    Cache(#[source] std::io::Error),
+}
+
+/// The list's state that its callbacks share.
+#[derive(Debug)]
+struct Shared {
+    /// The directories.
+    places: Places,
+    /// The recordings, newest first.
+    store: gio::ListStore,
+    /// Cancels the listing when the window goes.
+    cancellable: gio::Cancellable,
+    /// The directory's monitor, from the listing until the list closes.
+    monitor: RefCell<Option<gio::FileMonitor>>,
+    /// The recordings whose durations are to be discovered, in order.
+    undiscovered: RefCell<VecDeque<Recording>>,
+    /// Whether a duration is being discovered.
+    discovering: Cell<bool>,
+    /// The recordings whose waveforms are to be read, in order.
+    waiting: RefCell<VecDeque<Recording>>,
+    /// Whether a waveform is being read.
+    reading: Cell<bool>,
+    /// The task reading the waveform being read, which the list's close
+    /// aborts.
+    reading_task: RefCell<Option<glib::JoinHandle<()>>>,
+    /// The decoding of the waveform being decoded.
+    decoding: RefCell<Option<Decoding>>,
+}
+
+/// A waveform's decoding: its pipeline, and the pipeline's bus with the
+/// handler of its messages, which holds the list until it is disconnected.
+#[derive(Debug)]
+struct Decoding {
+    pipeline: gstreamer::Element,
+    bus: gstreamer::Bus,
+    handler: glib::SignalHandlerId,
+}
+
+impl Decoding {
+    /// Stops the pipeline and lets the list go.
+    fn stop(self) {
+        let _ = self.pipeline.set_state(gstreamer::State::Null);
+        self.bus.disconnect(self.handler);
+        self.bus.remove_signal_watch();
+    }
+}
+
+/// The list of recordings.
+#[derive(Debug, Clone)]
+pub struct RecordingList {
+    /// Its state.
+    shared: Rc<Shared>,
+}
+
+impl Default for RecordingList {
+    /// The list of the person's own recordings.
+    fn default() -> Self {
+        Self::new(Places::of_user())
+    }
+}
+
+impl RecordingList {
+    /// The list of the recordings in `places`, empty until it is [`load`]ed.
+    ///
+    /// [`load`]: Self::load
+    #[must_use]
+    pub fn new(places: Places) -> Self {
+        Self {
+            shared: Rc::new(Shared {
+                places,
+                store: gio::ListStore::new::<Recording>(),
+                cancellable: gio::Cancellable::new(),
+                monitor: RefCell::new(None),
+                undiscovered: RefCell::new(VecDeque::new()),
+                discovering: Cell::new(false),
+                waiting: RefCell::new(VecDeque::new()),
+                reading: Cell::new(false),
+                reading_task: RefCell::new(None),
+                decoding: RefCell::new(None),
+            }),
+        }
+    }
+
+    /// The recordings, newest first: the list box's model.
+    #[must_use]
+    pub fn store(&self) -> gio::ListStore {
+        self.shared.store.clone()
+    }
+
+    /// The directories.
+    #[must_use]
+    pub fn places(&self) -> &Places {
+        &self.shared.places
+    }
+
+    /// The recordings, newest first.
+    #[must_use]
+    pub fn recordings(&self) -> Vec<Recording> {
+        self.shared
+            .store
+            .iter::<Recording>()
+            .filter_map(Result::ok)
+            .collect()
+    }
+
+    /// Lists the recordings directory, watches it for recordings moved in
+    /// and out, and discovers each recording's duration. A directory not
+    /// made yet is an empty list.
+    pub fn load(&self) {
+        // GStreamer reads its registry as it starts: on a worker thread,
+        // after the window's first frame, so that the first recording or
+        // playback finds it started (the rulebook, R12.4).
+        glib::spawn_future_local(async {
+            let starting = || gstreamer::init().map_err(Error::Started);
+            started(gio::spawn_blocking(starting).await);
+        });
+        let directory = gio::File::for_path(self.shared.places.recordings());
+        let list = self.clone();
+        glib::spawn_future_local(async move {
+            if let Err(error) = list.watched(&directory).await
+                && !error.matches(gio::IOErrorEnum::NotFound)
+                && !error.matches(gio::IOErrorEnum::Cancelled)
+            {
+                atomos_desktop_kit::journal::failed(
+                    atomos_journal::Priority::Error,
+                    "the recordings could not be listed",
+                    &error,
+                );
+            }
+        });
+    }
+
+    /// Watches `directory` for recordings moved in and out, and lists it.
+    async fn watched(&self, directory: &gio::File) -> Result<(), glib::Error> {
+        let monitor = directory.monitor_directory(
+            gio::FileMonitorFlags::WATCH_MOVES,
+            Some(&self.shared.cancellable),
+        )?;
+        // The monitor holds the list until the list closes, which drops
+        // the monitor.
+        let list = self.clone();
+        monitor.connect_changed(move |_, file, _, event| list.changed(file, event));
+        self.shared.monitor.replace(Some(monitor));
+        self.listed(directory).await
+    }
+
+    /// Lists `directory` in batches, each recording placed as it comes.
+    async fn listed(&self, directory: &gio::File) -> Result<(), glib::Error> {
+        let enumerator = directory
+            .enumerate_children_future(
+                ATTRIBUTES,
+                gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                glib::Priority::LOW,
+            )
+            .await?;
+        loop {
+            let infos = enumerator
+                .next_files_future(BATCH, glib::Priority::LOW)
+                .await?;
+            if infos.is_empty() || self.shared.cancellable.is_cancelled() {
+                return Ok(());
+            }
+            for info in infos {
+                let path = self.shared.places.recordings().join(info.name());
+                self.add(&recording(&path, &info));
+            }
+        }
+    }
+
+    /// What the monitor saw: a recording moved in is listed, one moved out
+    /// is not.
+    fn changed(&self, file: &gio::File, event: gio::FileMonitorEvent) {
+        let Some(path) = file.path() else { return };
+        match event {
+            gio::FileMonitorEvent::MovedIn if self.find(&path).is_none() => {
+                let list = self.clone();
+                glib::spawn_future_local(async move {
+                    if let Ok(info) = gio::File::for_path(&path)
+                        .query_info_future(
+                            ATTRIBUTES,
+                            gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                            glib::Priority::LOW,
+                        )
+                        .await
+                        && list.find(&path).is_none()
+                    {
+                        list.add(&recording(&path, &info));
+                    }
+                });
+            }
+            // Gone, by a move or a deletion elsewhere -- or by a recording
+            // cancelled that a listing caught while it was being written.
+            gio::FileMonitorEvent::MovedOut | gio::FileMonitorEvent::Deleted => {
+                if let Some(index) = self.find(&path) {
+                    self.shared.store.remove(index);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The place of the recording at `path`, if it is listed.
+    fn find(&self, path: &Path) -> Option<u32> {
+        self.shared.store.find_with_equal_func(|item| {
+            item.downcast_ref::<Recording>()
+                .is_some_and(|recording| recording.path() == path)
+        })
+    }
+
+    /// Lists `recording` in its place by time -- a new one, or one an undo
+    /// puts back -- and discovers its duration where it has none yet.
+    pub fn add(&self, recording: &Recording) {
+        let at = listing::place(
+            self.recordings().iter().map(Recording::modified),
+            recording.modified(),
+        );
+        self.insert(at, recording);
+    }
+
+    /// Lists `recording` at `index`, and discovers its duration where it
+    /// has none yet.
+    fn insert(&self, index: u32, recording: &Recording) {
+        self.shared.store.insert(index, recording);
+        if recording.duration() == 0 {
+            self.discover(recording);
+        }
+    }
+
+    /// Takes `recording` off the list; whether it was listed.
+    #[must_use = "a recording that was not listed is not deleted either"]
+    pub fn remove(&self, recording: &Recording) -> bool {
+        let Some(index) = self.shared.store.find(recording) else {
+            return false;
+        };
+        self.shared.store.remove(index);
+        true
+    }
+
+    /// Asks for `recording`'s duration, which it is given once it is
+    /// discovered; one at a time, in the order asked.
+    fn discover(&self, recording: &Recording) {
+        self.shared
+            .undiscovered
+            .borrow_mut()
+            .push_back(recording.clone());
+        self.next_discovery();
+    }
+
+    /// Discovers the next duration asked for, unless one is discovered: by
+    /// `GStreamer`'s discoverer, synchronously, on a thread of its own.
+    /// (Its asynchronous form deadlocks in `gst_discoverer_stop` when the
+    /// list closes while it discovers.) A file it cannot read keeps no
+    /// duration.
+    fn next_discovery(&self) {
+        if self.shared.discovering.get() {
+            return;
+        }
+        let Some(recording) = self.shared.undiscovered.borrow_mut().pop_front() else {
+            return;
+        };
+        self.shared.discovering.set(true);
+        let list = self.clone();
+        glib::spawn_future_local(async move {
+            let uri = recording.uri();
+            match joined(gio::spawn_blocking(move || duration_of(&uri)).await) {
+                Ok(duration) => recording.set_duration(duration),
+                // A file that is no recording is listed too, as upstream
+                // lists it, with no duration.
+                Err(error) => atomos_desktop_kit::journal::failed(
+                    atomos_journal::Priority::Notice,
+                    &format!(
+                        "the duration of {} was not found",
+                        recording.path().display()
+                    ),
+                    &error,
+                ),
+            }
+            list.shared.discovering.set(false);
+            list.next_discovery();
+        });
+    }
+
+    /// Reads `recording`'s waveform, where nobody has asked yet: from its
+    /// cache where the cache is of its file, or else decoded. One waveform
+    /// is read at a time, in the order they were asked for.
+    pub fn read_peaks(&self, recording: &Recording) {
+        if !recording.begin_reading() {
+            return;
+        }
+        self.shared
+            .waiting
+            .borrow_mut()
+            .push_back(recording.clone());
+        self.next_reading();
+    }
+
+    /// Starts reading the next waveform asked for, unless one is read.
+    fn next_reading(&self) {
+        if self.shared.reading.get() {
+            return;
+        }
+        let Some(recording) = self.shared.waiting.borrow_mut().pop_front() else {
+            return;
+        };
+        self.shared.reading.set(true);
+        let list = self.clone();
+        let task = glib::spawn_future_local(async move {
+            let cache = list.shared.places.cache_of(&recording.name());
+            let cached = gio::File::for_path(&cache)
+                .load_contents_future()
+                .await
+                .ok()
+                .and_then(|(bytes, _)| peaks::read(&bytes).ok())
+                .filter(|cache| cache.origin() == recording.origin());
+            match cached {
+                Some(cache) => list.read(&recording, cache.peaks()),
+                None => list.decode(&recording),
+            }
+        });
+        self.shared.reading_task.replace(Some(task));
+    }
+
+    /// Gives `recording` its `peaks`, and goes on with the next.
+    fn read(&self, recording: &Recording, peaks: Vec<f32>) {
+        recording.set_peaks(peaks);
+        self.shared.reading.set(false);
+        self.next_reading();
+    }
+
+    /// Decodes `recording` as fast as the decoder runs, its level measured
+    /// every tenth of a second, and keeps the peaks in its cache. A file
+    /// that cannot be decoded has no peaks, and is still listed and played.
+    fn decode(&self, recording: &Recording) {
+        match self.decoder(recording) {
+            Ok(decoding) => {
+                self.shared.decoding.replace(Some(decoding));
+            }
+            Err(error) => {
+                atomos_desktop_kit::journal::failed(
+                    atomos_journal::Priority::Warning,
+                    &format!(
+                        "the waveform of {} could not be decoded",
+                        recording.path().display()
+                    ),
+                    &error,
+                );
+                self.read(recording, Vec::new());
+            }
+        }
+    }
+
+    /// The decoding of `recording`, playing, until it ends: at the end of
+    /// the stream, a failure or the list's close. Every way it cannot be
+    /// made or started is one error.
+    fn decoder(&self, recording: &Recording) -> Result<Decoding, glib::Error> {
+        gstreamer::init()?;
+        let refused = |what: &str| glib::Error::new(gstreamer::CoreError::Failed, what);
+        // A URI GIO writes escapes every quote and backslash: quoted, it is
+        // one value of the description.
+        let pipeline = gstreamer::parse::launch(&format!(
+            "uridecodebin uri=\"{}\" ! {DECODER}",
+            recording.uri()
+        ))?;
+        // A pipeline always has a bus; GStreamer's type still allows none.
+        let bus = pipeline.bus().ok_or_else(|| refused("no bus"))?;
+        let measured = RefCell::new(Vec::new());
+        let list = self.clone();
+        let decoded = recording.clone();
+        // A signal watch, unlike a bus watch, cannot be refused: one more
+        // only counts up. It is in the main context, as the list is.
+        bus.add_signal_watch();
+        let handler = bus.connect_closure(
+            "message",
+            false,
+            glib::closure_local!(move |_: gstreamer::Bus, message: &gstreamer::Message| {
+                list.decoded(&decoded, message, &measured);
+            }),
+        );
+        let decoding = Decoding {
+            pipeline,
+            bus,
+            handler,
+        };
+        if let Err(source) = decoding.pipeline.set_state(gstreamer::State::Playing) {
+            decoding.stop();
+            return Err(refused(&source.to_string()));
+        }
+        Ok(decoding)
+    }
+
+    /// What the decoder's bus says: a level is a peak, the end gives the
+    /// recording its peaks, a failure gives it none.
+    fn decoded(
+        &self,
+        recording: &Recording,
+        message: &gstreamer::Message,
+        measured: &RefCell<Vec<f32>>,
+    ) {
+        use gstreamer::MessageView;
+        match message.view() {
+            MessageView::Element(element)
+                if measured.borrow().len() < LONGEST
+                    && element
+                        .structure()
+                        .is_some_and(|structure| structure.has_name("level")) =>
+            {
+                let peak = element
+                    .structure()
+                    .and_then(|structure| structure.get::<glib::ValueArray>("peak").ok())
+                    .and_then(|peaks| peaks.first().and_then(|first| first.get::<f64>().ok()))
+                    .map_or(0.0, amplitude);
+                measured.borrow_mut().push(peak);
+            }
+            MessageView::Eos(_) => {
+                self.stop_decoding();
+                let peaks = measured.take();
+                self.keep(recording, &peaks);
+                self.read(recording, peaks);
+            }
+            MessageView::Error(failure) => {
+                atomos_desktop_kit::journal::failed(
+                    atomos_journal::Priority::Warning,
+                    &format!(
+                        "the waveform of {} could not be decoded",
+                        recording.path().display()
+                    ),
+                    &failure.error(),
+                );
+                self.stop_decoding();
+                self.read(recording, Vec::new());
+            }
+            _ => {}
+        }
+    }
+
+    /// Stops the decoder.
+    fn stop_decoding(&self) {
+        if let Some(decoding) = self.shared.decoding.take() {
+            decoding.stop();
+        }
+    }
+
+    /// Writes `recording`'s cache of `peaks`, on a thread of its own; a
+    /// cache that cannot be written is decoded again next time.
+    pub fn keep(&self, recording: &Recording, peaks: &[f32]) {
+        let Ok(cache) = Cache::new(recording.origin(), peaks) else {
+            return;
+        };
+        let path = self.shared.places.cache_of(&recording.name());
+        let directory = self.shared.places.cache().to_owned();
+        glib::spawn_future_local(async move {
+            let writing = move || written(&directory, &path, &cache.bytes()).map_err(Error::Cache);
+            if let Err(error) = joined(gio::spawn_blocking(writing).await) {
+                atomos_desktop_kit::journal::failed(
+                    atomos_journal::Priority::Warning,
+                    "a waveform's cache could not be written",
+                    &error,
+                );
+            }
+        });
+    }
+
+    /// Lists the recording the recorder kept at `path`, with its `peaks`,
+    /// and keeps them in its cache: the recording, once its file is read.
+    ///
+    /// # Errors
+    ///
+    /// What GIO says where the kept file cannot be read.
+    pub async fn kept(&self, path: &Path, peaks: Vec<f32>) -> Result<Recording, glib::Error> {
+        let info = gio::File::for_path(path)
+            .query_info_future(
+                ATTRIBUTES,
+                gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                glib::Priority::DEFAULT,
+            )
+            .await?;
+        let recording = recording(path, &info);
+        self.keep(&recording, &peaks);
+        recording.set_peaks(peaks);
+        // A listing that read the directory while the file was being
+        // written listed it already: that entry gives way to this one.
+        if let Some(index) = self.find(path) {
+            self.shared.store.remove(index);
+        }
+        self.insert(0, &recording);
+        Ok(recording)
+    }
+
+    /// Renames `recording` to `name`, and its cache with it.
+    ///
+    /// # Errors
+    ///
+    /// What GIO says where the file cannot be renamed: `EXISTS` where the
+    /// name is taken.
+    pub async fn rename(&self, recording: &Recording, name: &str) -> Result<(), glib::Error> {
+        let old = self.shared.places.cache_of(&recording.name());
+        gio::File::for_path(recording.path())
+            .set_display_name_future(name, glib::Priority::DEFAULT)
+            .await?;
+        recording.moved_to(&recording.path().with_file_name(name));
+        let new = self.shared.places.cache_of(&recording.name());
+        // A cache that cannot move is decoded again.
+        let moving = move || std::fs::rename(old, new).map_err(Error::Cache);
+        tidied(
+            "a waveform's cache could not be moved",
+            joined(gio::spawn_blocking(moving).await),
+        );
+        Ok(())
+    }
+
+    /// Deletes `recording`'s file -- into the person's trash, or for good
+    /// where its file system has none -- and its cache.
+    ///
+    /// # Errors
+    ///
+    /// What GIO says where the file can be neither trashed nor deleted.
+    pub async fn delete(&self, recording: &Recording) -> Result<(), glib::Error> {
+        let file = gio::File::for_path(recording.path());
+        match file.trash_future(glib::Priority::DEFAULT).await {
+            Err(error) if error.matches(gio::IOErrorEnum::NotSupported) => {
+                file.delete_future(glib::Priority::DEFAULT).await?;
+            }
+            other => other?,
+        }
+        let cache = self.shared.places.cache_of(&recording.name());
+        let removing = move || std::fs::remove_file(cache).map_err(Error::Cache);
+        tidied(
+            "a waveform's cache could not be deleted",
+            joined(gio::spawn_blocking(removing).await),
+        );
+        Ok(())
+    }
+
+    /// Copies `recording` to `destination`, over what is there: the person
+    /// chose to replace it in the file dialog.
+    ///
+    /// # Errors
+    ///
+    /// What GIO says where it cannot be copied.
+    pub async fn export(
+        &self,
+        recording: &Recording,
+        destination: &gio::File,
+    ) -> Result<(), glib::Error> {
+        let (copied, _progress) = gio::File::for_path(recording.path()).copy_future(
+            destination,
+            gio::FileCopyFlags::OVERWRITE,
+            glib::Priority::DEFAULT,
+        );
+        copied.await
+    }
+
+    /// Stops the list's work: the listing, the monitor, the discoveries and
+    /// the decoder.
+    pub fn close(&self) {
+        self.shared.cancellable.cancel();
+        if let Some(monitor) = self.shared.monitor.take() {
+            monitor.cancel();
+        }
+        self.shared.undiscovered.borrow_mut().clear();
+        self.shared.waiting.borrow_mut().clear();
+        if let Some(task) = self.shared.reading_task.take() {
+            task.abort();
+        }
+        self.stop_decoding();
+    }
+}
+
+/// The recording at `path`, as `info` lists it.
+fn recording(path: &Path, info: &gio::FileInfo) -> Recording {
+    // Read from the attributes, not as a date: a time past the calendar's
+    // last day still sorts, and has no age.
+    let modified = i64::try_from(
+        info.attribute_uint64("time::modified")
+            .saturating_mul(1_000_000)
+            .saturating_add(u64::from(info.attribute_uint32("time::modified-usec"))),
+    )
+    .unwrap_or(i64::MAX);
+    let origin = Origin {
+        size: u64::try_from(info.size()).unwrap_or(0),
+        modified,
+    };
+    Recording::new(path, origin, info.content_type().as_deref())
+}
+
+/// Writes `bytes` to `path` in `directory`, which it makes: through a file
+/// beside it and a rename, so that a reader never sees half a cache.
+fn written(directory: &Path, path: &PathBuf, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::create_dir_all(directory)?;
+    let mut partial = path.clone().into_os_string();
+    partial.push(".partial");
+    std::fs::write(&partial, bytes)?;
+    std::fs::rename(&partial, path)
+}
+
+/// The duration of the recording at `uri`, in nanoseconds, as `GStreamer`'s
+/// discoverer finds it within its bound.
+fn duration_of(uri: &str) -> Result<u64, Error> {
+    gstreamer::init().map_err(Error::Started)?;
+    let bound = gstreamer::ClockTime::from_seconds(DISCOVERING);
+    let discoverer = gstreamer_pbutils::Discoverer::new(bound).map_err(Error::Discovery)?;
+    let info = discoverer.discover_uri(uri).map_err(Error::Discovery)?;
+    info.duration()
+        .map(gstreamer::ClockTime::nseconds)
+        .ok_or(Error::Unmeasured)
+}
+
+/// A worker thread's result, its panic an error (the rulebook, R12.2).
+fn joined<T>(result: Result<Result<T, Error>, Box<dyn std::any::Any + Send>>) -> Result<T, Error> {
+    result.unwrap_or(Err(Error::Panicked))
+}
+
+/// Whether `GStreamer` started on its worker thread; where it did not, the
+/// journal says why, and each recording, playback or file read that needs
+/// it fails and says so.
+fn started(result: Result<Result<(), Error>, Box<dyn std::any::Any + Send>>) -> bool {
+    match joined(result) {
+        Ok(()) => true,
+        Err(error) => {
+            atomos_desktop_kit::journal::failed(
+                atomos_journal::Priority::Error,
+                "GStreamer could not start",
+                &error,
+            );
+            false
+        }
+    }
+}
+
+/// Journals what a cache's move or deletion could not do; a cache that is
+/// not there has nothing to tidy.
+fn tidied(what: &str, result: Result<(), Error>) {
+    match result {
+        Err(Error::Cache(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            atomos_desktop_kit::journal::failed(atomos_journal::Priority::Warning, what, &error);
+        }
+        Ok(()) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, joined, started};
+
+    #[test]
+    fn a_worker_s_panic_is_an_error_and_its_value_comes_through() {
+        let panicked: Result<Result<u64, Error>, Box<dyn std::any::Any + Send>> =
+            Err(Box::new("a test panics"));
+        assert!(matches!(joined(panicked), Err(Error::Panicked)));
+        assert!(matches!(joined(Ok(Ok(7_u64))), Ok(7)));
+        assert!(matches!(
+            joined::<u64>(Ok(Err(Error::Unmeasured))),
+            Err(Error::Unmeasured)
+        ));
+    }
+
+    #[test]
+    fn a_gstreamer_that_did_not_start_is_said_so() {
+        assert!(started(Ok(Ok(()))));
+        assert!(!started(Err(Box::new("a test panics"))));
+        let refused = glib::Error::new(glib::FileError::Failed, "a test refuses");
+        assert!(!started(Ok(Err(Error::Started(refused)))));
+    }
+}

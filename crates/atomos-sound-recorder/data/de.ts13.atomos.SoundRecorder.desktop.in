@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Name=Sound Recorder
+Comment=Record sound via the microphone and play it back
+# Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+Keywords=Audio;Application;Record;
+Exec=atomos-sound-recorder
+# Translators: Do NOT translate or transliterate this text (this is an icon file name)!
+Icon=de.ts13.atomos.SoundRecorder
+Terminal=false
+Type=Application
+StartupNotify=true
+Categories=GTK;Audio;AudioVideo;Recorder;
+X-Purism-FormFactor=Workstation;Mobile;

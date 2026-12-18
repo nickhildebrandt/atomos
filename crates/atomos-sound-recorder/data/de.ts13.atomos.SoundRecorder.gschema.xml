@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Ported from GNOME Sound Recorder's settings schema (data/app.drey.Vocalis.gschema.xml.in,
+     main at 902c7ee); window-size and window-position, which nothing read or wrote, are not
+     ported. -->
+<schemalist>
+  <enum id="de.ts13.atomos.SoundRecorder.AudioProfile">
+    <value nick="vorbis" value="0"/>
+    <value nick="opus" value="1"/>
+    <value nick="flac" value="2"/>
+    <value nick="mp3" value="3"/>
+  </enum>
+  <enum id="de.ts13.atomos.SoundRecorder.AudioChannel">
+    <value nick="stereo" value="0"/>
+    <value nick="mono" value="1"/>
+  </enum>
+  <schema id="de.ts13.atomos.SoundRecorder" path="/de/ts13/atomos/SoundRecorder/" gettext-domain="atomos-sound-recorder">
+    <key name="audio-profile" enum="de.ts13.atomos.SoundRecorder.AudioProfile">
+      <default>'opus'</default>
+      <summary>Maps media types to audio encoder preset names.</summary>
+      <description>Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used.</description>
+    </key>
+    <key name="audio-channel" enum="de.ts13.atomos.SoundRecorder.AudioChannel">
+      <default>'stereo'</default>
+      <summary>Available channels</summary>
+      <description>Maps available channels. If there is not no mapping set, stereo channel will be used by default.</description>
+    </key>
+  </schema>
+</schemalist>

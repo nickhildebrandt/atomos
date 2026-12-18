@@ -1,0 +1,18 @@
+Generic AtomosSoundRecorderRecorderPage
+  Generic GtkWindowHandle
+    Generic GtkBox
+      Generic GtkBox
+        Presentation AtomosSoundRecorderWaveform
+          Generic GtkBox
+        Generic AdwBin
+          Label GtkLabel "" [named]
+      Generic GtkBox
+        Group GtkStack
+          TabPanel GtkStackPage
+            Button GtkButton [named]
+              Presentation GtkImage
+          TabPanel GtkStackPage
+        Button GtkButton [named]
+          Img GtkImage
+        Button GtkButton [named]
+          Presentation GtkImage

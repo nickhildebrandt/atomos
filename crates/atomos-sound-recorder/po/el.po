@@ -1,0 +1,289 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2020-08-10 21:39+0300\n"
+"Last-Translator: Efstathios Iosifidis\n"
+"Language-Team: Greek, Modern (1453-)\n"
+"Language: el\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Resume Recording"
+msgstr "Συνέχιση εγγραφής"
+
+msgid "Pause Recording"
+msgstr "Παύση εγγραφής"
+
+msgid "Stop Recording"
+msgstr "Διακοπή εγγραφής"
+
+msgid "Delete Recording"
+msgstr ""
+
+msgid "Rename"
+msgstr "Μετονομασία"
+
+msgid "Delete"
+msgstr "Διαγραφή"
+
+msgid "Seek 10s Backward"
+msgstr "Αναζήτηση 10δ προς τα πίσω"
+
+msgid "Play"
+msgstr "Αναπαραγωγή"
+
+msgid "Pause"
+msgstr "Παύση"
+
+msgid "Seek 10s Forward"
+msgstr "Αναζήτηση 10δ προς τα εμπρός"
+
+msgid "Export"
+msgstr "Εισαγωγή"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Αποθήκευση"
+
+msgid "Sound Recorder"
+msgstr "Εγγραφή ήχου"
+
+msgid "Record"
+msgstr "Ηχογράφηση"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr ""
+
+msgid "Add Recordings"
+msgstr "Προσθήκη εγγραφών"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Χρησιμοποιήστε το πλήκτρο <b>Εγγραφή</b> για εγγραφή ήχου"
+
+msgid "Preferred Format"
+msgstr "Προτιμώμενη μορφή"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Κανάλι ήχου"
+
+msgid "Stereo"
+msgstr "Στερεοφωνικό"
+
+msgid "Mono"
+msgstr "Μονοφωνικό"
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "About Sound Recorder"
+msgstr "Περί του Εγγραφή ήχου"
+
+msgid "Yesterday"
+msgstr "Χθες"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "Πριν %d ημέρα"
+msgstr[1] "Πριν %d ημέρες"
+
+msgid "Last week"
+msgstr "Την τελευταία εβδομάδα"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "Πριν %d εβδομάδα"
+msgstr[1] "Πριν %d εβδομάδες"
+
+msgid "Last month"
+msgstr "Τον τελευταίο μήνα"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "Πριν %d μήνα"
+msgstr[1] "Πριν %d μήνες"
+
+msgid "Last year"
+msgstr "Τον τελευταίο χρόνο"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "Πριν %d χρόνο"
+msgstr[1] "Πριν %d χρόνια"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Γίνεται εγγραφή %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ελληνική μεταφραστική ομάδα GNOME\n"
+"Δημήτρης Σπίγγος\n"
+"Μαρία Θουκυδίδου\n"
+"Μαρία Μαυρίδου\n"
+"Ευστάθιος Ιωσηφίδης\n"
+"Για περισσότερες πληροφορίες, επισκεφθείτε τη σελίδα"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Εγγραφή ήχου μέσα από το μικρόφωνο και αναπαραγωγή του"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "«%s» διαγράφηκε"
+
+msgid "Undo"
+msgstr "Aναίρεση"
+
+msgid "Delete recording?"
+msgstr ""
+
+msgid "This recording will not be saved."
+msgstr ""
+
+msgid "Resume"
+msgstr ""
+
+msgid "Export Recording"
+msgstr "Εξαγωγή εγγραφής"
+
+msgid "_Export"
+msgstr "_Εξαγωγή"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Ήχος;Εφαρμογή;Εγγραφή;Audio;Application;Record;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Η Εγγραφή ήχου χειρίζεται αυτόματα τη διαδικασία αποθήκευσης, έτσι ώστε να μην χρειάζεται να ανησυχείτε για κατά λάθος απόρριψη προηγούμενης εγγραφής."
+
+msgid "Supported audio formats:"
+msgstr "Υποστηριζόμενες μορφές ήχου:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Χαρτογραφεί τύπους πολυμέσων στα προκαθορισμένα ονόματα κωδικοποιητή ήχου."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Χαρτογραφεί τύπους πολυμέσων στα προκαθορισμένα ονόματα κωδικοποιητή ήχου. Αν δεν υπάρχει ρυθμισμένη χαρτογράφηση, θα χρησιμοποιηθούν οι προεπιλεγμένες ρυθμίσεις κωδικοποιητή."
+
+msgid "Available channels"
+msgstr "Διαθέσιμα κανάλια"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Χαρτογραφεί τα διαθέσιμα κανάλια. Αν δεν υπάρχει ρυθμισμένη χαρτογράφηση, θα χρησιμοποιηθεί το προεπιλεγμένο στερεοφωνικό κανάλι."

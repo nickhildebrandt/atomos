@@ -1,0 +1,287 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-sound-recorder\n"
+"PO-Revision-Date: 2024-06-25 14:29+0300\n"
+"Last-Translator: Yuri Chornoivan\n"
+"Language-Team: Ukrainian\n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Resume Recording"
+msgstr "Відновити записування"
+
+msgid "Pause Recording"
+msgstr "Призупинити записування"
+
+msgid "Stop Recording"
+msgstr "Припинити запис"
+
+msgid "Delete Recording"
+msgstr "Вилучити запис"
+
+msgid "Rename"
+msgstr "Перейменувати"
+
+msgid "Delete"
+msgstr "Вилучити"
+
+msgid "Seek 10s Backward"
+msgstr "Перемотати на 10 с назад"
+
+msgid "Play"
+msgstr "Пуск"
+
+msgid "Pause"
+msgstr "Пауза"
+
+msgid "Seek 10s Forward"
+msgstr "Перемотати на 10 с вперед"
+
+msgid "Export"
+msgstr "Експортувати"
+
+msgid "More Options"
+msgstr ""
+
+msgid "Save"
+msgstr "Зберегти"
+
+msgid "Sound Recorder"
+msgstr "Записувач звуку"
+
+msgid "Record"
+msgstr "Записати"
+
+msgctxt "shortcut window"
+msgid "Open menu"
+msgstr "Відкрити меню"
+
+msgid "Add Recordings"
+msgstr "Додати записи"
+
+msgid "Use the <b>Record</b> button to make sound recordings"
+msgstr "Натисніть кнопку <b>Записати</b>, щоб зробити записи звуку"
+
+msgid "Preferred Format"
+msgstr "Бажаний формат"
+
+msgid "Vorbis"
+msgstr "Vorbis"
+
+msgid "Opus"
+msgstr "Opus"
+
+msgid "FLAC"
+msgstr "FLAC"
+
+msgid "MP3"
+msgstr "MP3"
+
+msgid "Audio Channel"
+msgstr "Звуковий канал"
+
+msgid "Stereo"
+msgstr "Стерео"
+
+msgid "Mono"
+msgstr "Моно"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Клавіатурні скорочення"
+
+msgid "About Sound Recorder"
+msgstr "Про «Записувач звуку»"
+
+msgid "Yesterday"
+msgstr "Вчора"
+
+#. Translators: %d is the number of days.
+msgid "%d day ago"
+msgid_plural "%d days ago"
+msgstr[0] "%d день тому"
+msgstr[1] "%d дні тому"
+msgstr[2] "%d днів тому"
+
+msgid "Last week"
+msgstr "Минулого тижня"
+
+#. Translators: %d is the number of weeks.
+msgid "%d week ago"
+msgid_plural "%d weeks ago"
+msgstr[0] "%d тиждень тому"
+msgstr[1] "%d тижні тому"
+msgstr[2] "%d тижнів тому"
+
+msgid "Last month"
+msgstr "Минулого місяця"
+
+#. Translators: %d is the number of months.
+msgid "%d month ago"
+msgid_plural "%d months ago"
+msgstr[0] "%d місяць тому"
+msgstr[1] "%d місяці тому"
+msgstr[2] "%d місяців тому"
+
+msgid "Last year"
+msgstr "Минулого року"
+
+#. Translators: %d is the number of years.
+msgid "%d year ago"
+msgid_plural "%d years ago"
+msgstr[0] "%d рік тому"
+msgstr[1] "%d роки тому"
+msgstr[2] "%d років тому"
+
+#. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
+msgid "Recording %d"
+msgstr "Запис %d"
+
+msgid "The name cannot be empty"
+msgstr ""
+
+#. Translators: %s is the character a file name cannot hold, such as /.
+msgid "The name cannot contain “%s”"
+msgstr ""
+
+msgid "The name cannot be “.” or “..”"
+msgstr ""
+
+msgid "The name is too long"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Daniel Korostil"
+
+msgid "Record sound via the microphone and play it back"
+msgstr "Записати звук через мікрофон і програти його"
+
+#. Translators: %s is the name of the recording that was deleted.
+msgid "\"%s\" deleted"
+msgstr "«%s» вилучено"
+
+msgid "Undo"
+msgstr "Скасувати"
+
+msgid "Delete recording?"
+msgstr "Вилучити запис?"
+
+msgid "This recording will not be saved."
+msgstr "Цей запис не буде збережено."
+
+msgid "Resume"
+msgstr "Продовжити"
+
+msgid "Export Recording"
+msgstr "Експортувати запис"
+
+msgid "_Export"
+msgstr "_Експортувати"
+
+msgid "The recording failed"
+msgstr ""
+
+msgid "The recording could not be exported"
+msgstr ""
+
+msgid "The recording could not be deleted"
+msgstr ""
+
+msgid "A recording with that name already exists"
+msgstr ""
+
+msgid "The recording could not be renamed"
+msgstr ""
+
+msgid "A recording is in progress"
+msgstr ""
+
+msgid "Playback position"
+msgstr ""
+
+msgid "The recording could not be played"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Загальне"
+
+msgctxt "shortcut window"
+msgid "Record"
+msgstr "Записати"
+
+msgctxt "shortcut window"
+msgid "Stop Recording"
+msgstr "Припинити запис"
+
+msgctxt "shortcut window"
+msgid "Play / Pause / Resume"
+msgstr "Відтворення / Пауза / Продовження"
+
+msgctxt "shortcut window"
+msgid "Delete"
+msgstr "Вилучити"
+
+msgctxt "shortcut window"
+msgid "Keyboard shortcuts"
+msgstr "Клавіатурні скорочення"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Вийти"
+
+msgctxt "shortcut window"
+msgid "Recording"
+msgstr "Запис"
+
+msgctxt "shortcut window"
+msgid "Seek Backward"
+msgstr "Перемотати назад"
+
+msgctxt "shortcut window"
+msgid "Seek Forward"
+msgstr "Перемотати вперед"
+
+msgctxt "shortcut window"
+msgid "Rename"
+msgstr "Перейменувати"
+
+msgctxt "shortcut window"
+msgid "Export"
+msgstr "Експортувати"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Audio;Application;Record;"
+msgstr "Звук;Програма;Запис;"
+
+msgid "Sound Recorder provides a simple and modern interface that provides a straight-forward way to record and play voice memos."
+msgstr ""
+
+msgid "Sound Recorder automatically handles the saving process so that you do not need to worry about accidentally discarding the previous recording."
+msgstr "Записувач звуку автоматично записує, тому не варто переживати за випадково відкинуті попередні записи."
+
+msgid "Supported audio formats:"
+msgstr "Підтримувані звукові формати:"
+
+msgid "Ogg Vorbis, Opus, FLAC and MP3"
+msgstr ""
+
+msgid "Maps media types to audio encoder preset names."
+msgstr "Показує типи для попередньо заданих назв кодування звуку."
+
+msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
+msgstr "Показує типи для попередньо заданих назв кодування звуку. Якщо нічого не вказано, буде використано типові параметри кодування."
+
+msgid "Available channels"
+msgstr "Доступні канали"
+
+msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgstr "Показує доступні канали. Якщо не вказано, типово використовується стереоканал."

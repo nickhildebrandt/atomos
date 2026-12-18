@@ -72,6 +72,8 @@ atomos-gettext = { path = "../crates/atomos-gettext" }
 # An expression typed into the Calculator, the store's files and the
 # display's presses (`evaluate_expression`).
 atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
+# The Sound Recorder's waveform cache (`read_waveform`).
+atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
@@ -404,3 +406,7 @@ path = "targets/read_po_catalogue.rs"
 [[bin]]
 name = "evaluate_expression"
 path = "targets/evaluate_expression.rs"
+
+[[bin]]
+name = "read_waveform"
+path = "targets/read_waveform.rs"

@@ -1,0 +1,52 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* From GNOME Sound Recorder's data/style.css (Vocalis, main at 902c7ee); the
+   waveform's cursor, drawn by upstream in Cairo, is a styled child here. */
+
+.recorder-time-label {
+  font-size: 32pt;
+  font-weight: 300;
+}
+
+@keyframes clocks-blink {
+  0% { color: color-mix(in srgb, var(--window-fg-color) var(--dim-opacity), transparent); }
+  100% { color: var(--destructive-color); }
+}
+
+.recorder-time-bin.paused {
+  color: var(--destructive-color);
+}
+
+.recorder-time-bin.paused .recorder-time-label {
+  color: inherit;
+  animation-name: clocks-blink;
+  animation-iteration-count: infinite;
+  animation-timing-function: cubic-bezier(1.0, 0, 0, 1.0);
+  animation-duration: 1s;
+}
+
+button.large {
+  padding: 12px;
+}
+
+.recording-row {
+  padding: 0;
+}
+
+/* The waveform: its bars in the foreground colour, the cursor one pixel
+   wide, the accent colour on a recording, the destructive colour while
+   recording. */
+
+waveform > .cursor {
+  min-width: 1px;
+  background-color: var(--accent-color);
+}
+
+waveform.recorder > .cursor {
+  background-color: var(--destructive-color);
+}
+
+waveform.player:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent-color) 50%, transparent);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
