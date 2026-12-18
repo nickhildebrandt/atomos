@@ -13,7 +13,9 @@
 //! `Content-Range` that is not the range sent, moved elsewhere, or refused,
 //! with a `Retry-After` where one is to be named. Every request is
 //! heard, with the range it named and how it was answered; how many
-//! connections were open at once is counted. It stops when it is dropped.
+//! connections its clients held open at once is counted, by the client's
+//! end of each as the kernel has it ([`crate::held`]), never by when the
+//! host noticed an end. It stops when it is dropped.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -25,6 +27,7 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 
+use crate::held::Diagnostics;
 use crate::timeout::Timeout;
 
 /// How a file is served badly.
@@ -99,8 +102,8 @@ pub struct Hosted {
     files: Arc<Mutex<Files>>,
     heard: Arc<Mutex<Vec<Request>>>,
     gathering: Arc<(Mutex<usize>, Condvar)>,
-    open: Arc<AtomicUsize>,
     most_open: Arc<AtomicUsize>,
+    held: Arc<Mutex<Held>>,
     accepted: Arc<AtomicUsize>,
     ranges: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
@@ -125,8 +128,8 @@ impl Hosted {
             files: Arc::default(),
             heard: Arc::default(),
             gathering: Arc::default(),
-            open: Arc::default(),
             most_open: Arc::default(),
+            held: Arc::default(),
             accepted: Arc::default(),
             ranges: Arc::new(AtomicBool::new(true)),
             stop: Arc::default(),
@@ -137,8 +140,9 @@ impl Hosted {
             files: Arc::clone(&hosted.files),
             heard: Arc::clone(&hosted.heard),
             gathering: Arc::clone(&hosted.gathering),
-            open: Arc::clone(&hosted.open),
+            address,
             most_open: Arc::clone(&hosted.most_open),
+            held: Arc::clone(&hosted.held),
             ranges: Arc::clone(&hosted.ranges),
             stop: Arc::clone(&hosted.stop),
         };
@@ -190,9 +194,19 @@ impl Hosted {
             .clone()
     }
 
-    /// The most connections that were open at once.
+    /// The most connections its clients held open at once, as the kernel
+    /// said of the client's end of each when the host accepted the next.
+    ///
+    /// # Panics
+    ///
+    /// If the kernel's socket diagnostics could not be asked: then nothing
+    /// was counted.
     #[must_use]
     pub fn most_open(&self) -> usize {
+        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(why) = &held.failed {
+            panic!("the connections held open could not be counted: {why}");
+        }
         self.most_open.load(Ordering::SeqCst)
     }
 
@@ -227,10 +241,69 @@ struct Serving {
     heard: Arc<Mutex<Vec<Request>>>,
     /// How many answers of a [`Fault::gathered`] were held, told to each.
     gathering: Arc<(Mutex<usize>, Condvar)>,
-    open: Arc<AtomicUsize>,
+    /// The host's own address: what each client's end is connected to.
+    address: SocketAddr,
     most_open: Arc<AtomicUsize>,
+    held: Arc<Mutex<Held>>,
     ranges: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
+}
+
+/// The connections a host counts as its clients hold them.
+#[derive(Debug, Default)]
+struct Held {
+    /// The clients' ends not yet found closed: each connection's peer, and
+    /// the inode of its socket when the host accepted it.
+    peers: Vec<(SocketAddr, u32)>,
+    /// The kernel's socket diagnostics, once proven.
+    diagnostics: Option<Diagnostics>,
+    /// Why the kernel could not be asked, the first time it could not.
+    failed: Option<String>,
+}
+
+impl Held {
+    /// The ends held open now, each asked of `inode`, which names the
+    /// socket of a peer's end where it is held open: [`Held::peers`] still
+    /// the socket each was when it was accepted -- a port the kernel gave a
+    /// new connection is not the old end -- and `accepted`'s, where it is
+    /// held open and not counted already: an end reset, and its port given
+    /// to the next connection before the reset one's look, finds that next
+    /// one's socket, which is one end however often it is found.
+    fn looked(
+        &self,
+        accepted: Option<SocketAddr>,
+        mut inode: impl FnMut(SocketAddr) -> std::io::Result<Option<u32>>,
+    ) -> std::io::Result<Vec<(SocketAddr, u32)>> {
+        let mut still = Vec::new();
+        for &(peer, was) in &self.peers {
+            if inode(peer)? == Some(was) {
+                still.push((peer, was));
+            }
+        }
+        if let Some(peer) = accepted
+            && let Some(now) = inode(peer)?
+            && still.iter().all(|&(_, counted)| counted != now)
+        {
+            still.push((peer, now));
+        }
+        Ok(still)
+    }
+
+    /// What a look found kept: an end found closed is not asked again.
+    /// How many were open; none where the kernel could not be asked, which
+    /// is kept for [`Hosted::most_open`] to say.
+    fn counted(&mut self, looked: std::io::Result<Vec<(SocketAddr, u32)>>) -> Option<usize> {
+        match looked {
+            Ok(still) => {
+                self.peers = still;
+                Some(self.peers.len())
+            }
+            Err(error) => {
+                self.failed.get_or_insert_with(|| error.to_string());
+                None
+            }
+        }
+    }
 }
 
 /// How a connection goes on after an answer.
@@ -275,6 +348,10 @@ impl Serving {
                 kept.lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .extend(connection.try_clone());
+                // Counted before it is served: its client has had no answer
+                // yet, so it cannot have read one and gone. None where the
+                // client has reset it already: not open.
+                self.count(connection.peer_addr().ok());
                 let serving = self.clone();
                 let kept = Arc::clone(kept);
                 std::thread::spawn(move || serving.connection(connection, &kept));
@@ -284,20 +361,38 @@ impl Serving {
         );
     }
 
+    /// The connections its clients hold open now, `peer`'s just accepted
+    /// among them, as the kernel says of the client's end of each (see
+    /// [`crate::held`]): the most counted so far raised to it. Every end
+    /// the client closed before it asked for `peer`'s connection is closed
+    /// at this look, and every one counted was open when the look began --
+    /// the very socket accepted before it, and open when asked -- so the
+    /// count is never more than were open at once.
+    fn count(&self, peer: Option<SocketAddr>) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = &mut *held;
+        let looked = match held.diagnostics.take() {
+            Some(diagnostics) => Ok(diagnostics),
+            None => Diagnostics::new(self.address),
+        }
+        .and_then(|mut diagnostics| {
+            let still = held.looked(peer, |asked| diagnostics.held(asked, self.address));
+            held.diagnostics = Some(diagnostics);
+            still
+        });
+        if let Some(open) = held.counted(looked) {
+            self.most_open.fetch_max(open, Ordering::SeqCst);
+        }
+    }
+
     /// Requests over one connection, answered in turn until it closes.
     fn connection(&self, connection: TcpStream, kept: &Mutex<Vec<TcpStream>>) {
-        let now = self.open.fetch_add(1, Ordering::SeqCst) + 1;
-        self.most_open.fetch_max(now, Ordering::SeqCst);
         // Shut down when its requests end, whatever ended them: the host
         // keeps a handle on every connection to shut at its end, which
         // would keep this one open for the client to wait on.
         let closing = connection.try_clone();
         let peer = connection.peer_addr().ok();
         let ending = self.requests(connection);
-        // Counted closed before it closes: a client told of its end asks
-        // again at once, and its next connection is not to be counted
-        // beside this one.
-        self.open.fetch_sub(1, Ordering::SeqCst);
         if let Ok(Ending::Reset) = ending {
             // Reset: the socket closes with its last descriptor, the host's
             // handle among them, and never shut down first -- a shutdown
@@ -352,7 +447,7 @@ impl Serving {
                 });
             match Self::send(&mut connection, answer)? {
                 Ending::Kept => {}
-                // Shut down by its caller, once counted closed.
+                // Shut down by its caller.
                 Ending::Closed => return Ok(Ending::Closed),
                 Ending::Reset => return Ok(Ending::Reset),
             }
@@ -536,11 +631,11 @@ fn reason(status: u16) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read as _, Write as _};
-    use std::net::TcpStream;
+    use std::io::{ErrorKind, Read as _, Write as _};
+    use std::net::{SocketAddr, TcpStream};
     use std::sync::PoisonError;
 
-    use super::{Fault, Hosted, Request, asked};
+    use super::{Fault, Held, Hosted, Request, asked};
 
     fn asked_of(hosted: &Hosted, request: &str) -> String {
         String::from_utf8_lossy(&answered(hosted, request)).into_owned()
@@ -830,14 +925,113 @@ mod tests {
         }
     }
 
+    /// A connection to `hosted` that has asked for `path` and read its
+    /// answer of `length` bytes of body, kept open as a client keeps one
+    /// for its next request.
+    fn kept(hosted: &Hosted, path: &str, length: usize) -> TcpStream {
+        let mut connection = TcpStream::connect(hosted.address).expect("the host is there");
+        connection
+            .write_all(format!("GET {path} HTTP/1.1\r\n\r\n").as_bytes())
+            .expect("asked");
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            let mut byte = [0u8; 1];
+            connection.read_exact(&mut byte).expect("its head");
+            head.push(byte[0]);
+        }
+        let mut body = vec![0u8; length];
+        connection.read_exact(&mut body).expect("its body");
+        connection
+    }
+
+    #[test]
+    fn connections_held_at_once_are_counted_and_one_the_host_closed_is_not() {
+        let hosted = Hosted::start();
+        hosted.host("/file", vec![1; 64], Fault::default());
+        hosted.host(
+            "/cut",
+            vec![2; 64],
+            Fault {
+                cut_after: Some(8),
+                ..Fault::default()
+            },
+        );
+        // Closed by the host after eight bytes, its client's end still held:
+        // the host's own end is closed, and it is not open beside the next.
+        let mut cut = TcpStream::connect(hosted.address).expect("the host is there");
+        cut.write_all(b"GET /cut HTTP/1.1\r\n\r\n").expect("asked");
+        let mut answer = Vec::new();
+        cut.read_to_end(&mut answer).expect("answered, then closed");
+        assert!(answer.ends_with(&[2; 8]), "{answer:?}");
+        let first = kept(&hosted, "/file", 64);
+        assert_eq!(hosted.most_open(), 1);
+        // Two held at once, each kept for a next request: both counted.
+        let second = kept(&hosted, "/file", 64);
+        assert_eq!(hosted.most_open(), 2);
+        drop((cut, first, second));
+        assert_eq!(hosted.accepted(), 3);
+    }
+
+    #[test]
+    fn a_look_counts_each_end_as_the_socket_accepted_and_a_kernel_unasked_is_said() {
+        let peer = |port| SocketAddr::from(([127, 0, 0, 1], port));
+        let mut held = Held {
+            peers: vec![(peer(1), 11), (peer(2), 12), (peer(3), 13)],
+            ..Held::default()
+        };
+        // The first still its socket; the second closed; the third's port
+        // given to a new connection, not yet accepted -- not the end that
+        // was; and one just accepted, held open.
+        let looked = held.looked(Some(peer(4)), |asked| {
+            Ok(match asked.port() {
+                1 => Some(11),
+                3 => Some(99),
+                4 => Some(14),
+                _ => None,
+            })
+        });
+        assert_eq!(held.counted(looked), Some(2));
+        assert_eq!(held.peers, [(peer(1), 11), (peer(4), 14)]);
+        // One accepted that its client closed already, and none at all.
+        let looked = held.looked(Some(peer(5)), |asked| Ok((asked.port() == 1).then_some(11)));
+        assert_eq!(held.counted(looked), Some(1));
+        let looked = held.looked(None, |_| Ok(Some(11)));
+        assert_eq!(held.counted(looked), Some(1));
+        // One accepted whose socket a look of an earlier peer already found
+        // -- that peer reset, its port given to this one: counted once.
+        let looked = held.looked(Some(peer(6)), |_| Ok(Some(11)));
+        assert_eq!(held.counted(looked), Some(1));
+        let refused = held.looked(None, |_| {
+            Err(std::io::Error::from(ErrorKind::PermissionDenied))
+        });
+        assert_eq!(held.counted(refused), None);
+        assert_eq!(held.counted(Err(std::io::Error::other("later"))), None);
+        assert_eq!(held.peers, [(peer(1), 11)], "asked again at the next");
+        assert_eq!(
+            held.failed.as_deref(),
+            Some("permission denied"),
+            "the first"
+        );
+        // A host that could not ask says so, rather than a count of nothing.
+        let hosted = Hosted::start();
+        *hosted.held.lock().unwrap_or_else(PoisonError::into_inner) = held;
+        let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hosted.most_open()))
+            .expect_err("no count");
+        assert_eq!(
+            said.downcast_ref::<String>().map(String::as_str),
+            Some("the connections held open could not be counted: permission denied")
+        );
+    }
+
     #[test]
     fn a_connection_that_could_not_be_accepted_is_waited_out_and_never_served() {
         let serving = super::Serving {
             files: std::sync::Arc::default(),
             heard: std::sync::Arc::default(),
             gathering: std::sync::Arc::default(),
-            open: std::sync::Arc::default(),
+            address: std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
             most_open: std::sync::Arc::default(),
+            held: std::sync::Arc::default(),
             ranges: std::sync::Arc::default(),
             stop: std::sync::Arc::default(),
         };
@@ -854,6 +1048,44 @@ mod tests {
         assert_eq!(paused.len(), 1, "waited once");
         assert_eq!(accepted.into_inner(), 0);
         assert!(kept.lock().expect("held by nobody").is_empty());
+    }
+
+    #[test]
+    fn a_host_whose_listener_the_kernel_does_not_find_counts_nothing_and_keeps_why() {
+        // As on a kernel without TCP's diagnostics, which finds no socket at
+        // all: here a port bound and never listening stands for the host's.
+        let (_bound, at) = crate::listening::refusing();
+        let serving = super::Serving {
+            files: std::sync::Arc::default(),
+            heard: std::sync::Arc::default(),
+            gathering: std::sync::Arc::default(),
+            address: SocketAddr::V4(at),
+            most_open: std::sync::Arc::default(),
+            held: std::sync::Arc::default(),
+            ranges: std::sync::Arc::default(),
+            stop: std::sync::Arc::default(),
+        };
+        let peer = SocketAddr::from(([127, 0, 0, 1], 4711));
+        serving.count(Some(peer));
+        serving.count(None);
+        assert_eq!(
+            serving.most_open.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "not raised by a look that failed"
+        );
+        let held = serving.held.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(held.diagnostics.is_none(), "asked again at the next");
+        assert_eq!(held.peers, []);
+        assert_eq!(
+            held.failed.as_deref(),
+            Some(
+                format!(
+                    "the kernel's socket diagnostics do not find {at} listening: no TCP \
+                     diagnostics (tcp_diag), or nothing listens there"
+                )
+                .as_str()
+            )
+        );
     }
 
     #[test]

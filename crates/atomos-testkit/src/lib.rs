@@ -11,9 +11,11 @@
 //! proven to be [`listening`] on a port of its own. And documents
 //! [`published`] over HTTPS, as a feed's publisher publishes them. And
 //! Debian's programs an oracle test asks, laid over the machine's own:
-//! [`oracle`]. And the log of a test's process, [`heard`]. And what a
-//! page's [`transcript`] shows, held to what the program printed. And a
-//! sealed journal file changed where only its seal notices, [`sealed`].
+//! [`oracle`]. And whether the client's end of a TCP connection is
+//! [`held`] open, as the kernel says. And the log of a test's process,
+//! [`heard`]. And what a page's [`transcript`] shows, held to what the
+//! program printed. And a sealed journal file changed where only its seal
+//! notices, [`sealed`].
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`].
@@ -26,6 +28,7 @@
 
 pub mod executable;
 pub mod heard;
+pub mod held;
 pub mod hosted;
 pub mod linked;
 pub mod listening;
