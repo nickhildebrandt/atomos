@@ -1,0 +1,549 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Calculator 51.1's src/ui/buttons-conversion.blp. -->
+<interface domain="atomos-calculator">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosCalculatorConversionPanel" parent="AdwBin">
+    <style>
+      <class name="math-buttons"/>
+    </style>
+    <child>
+      <object class="GtkGrid" id="basic">
+        <property name="hexpand">true</property>
+        <property name="row-homogeneous">true</property>
+        <property name="column-homogeneous">true</property>
+        <style>
+          <class name="buttons"/>
+        </style>
+        <child>
+          <object class="GtkButton" id="calc_clear_button">
+            <property name="label">C</property>
+            <property name="focus-on-click">false</property>
+            <property name="tooltip-text" translatable="yes">Clear Display [Escape]</property>
+            <property name="action-name">cal.clear</property>
+            <accessibility>
+              <property name="label" translatable="yes" context="shortcuts dialog">Clear Display</property>
+            </accessibility>
+            <style>
+              <class name="clear-button"/>
+            </style>
+            <layout>
+              <property name="column">0</property>
+              <property name="row">0</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="calc_swap_button">
+            <property name="label">⇅</property>
+            <property name="focus-on-click">false</property>
+            <property name="tooltip-text" translatable="yes">Switch Conversion Units</property>
+            <property name="action-name">cal.swap-units</property>
+            <accessibility>
+              <property name="label" translatable="yes">Switch Conversion Units</property>
+            </accessibility>
+            <style>
+              <class name="function-button"/>
+            </style>
+            <layout>
+              <property name="column">1</property>
+              <property name="row">0</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="calc_backspace_button">
+            <property name="icon-name">edit-clear-symbolic</property>
+            <property name="focus-on-click">false</property>
+            <property name="tooltip-text" translatable="yes">Backspace</property>
+            <property name="action-name">cal.backspace</property>
+            <accessibility>
+              <property name="label" translatable="yes">Backspace</property>
+            </accessibility>
+            <style>
+              <class name="function-button"/>
+            </style>
+            <layout>
+              <property name="column">2</property>
+              <property name="row">0</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkGrid" id="dec_buttons">
+            <property name="visible" bind-source="hex_buttons" bind-property="visible" bind-flags="sync-create|invert-boolean"/>
+            <property name="row-homogeneous">true</property>
+            <property name="column-homogeneous">true</property>
+            <child>
+              <object class="GtkButton" id="calc_7_button">
+                <property name="label">7</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">7</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_8_button">
+                <property name="label">8</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">8</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_9_button">
+                <property name="label">9</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">9</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_4_button">
+                <property name="label">4</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">4</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_5_button">
+                <property name="label">5</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">5</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_6_button">
+                <property name="label">6</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">6</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_1_button">
+                <property name="label">1</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">1</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_2_button">
+                <property name="label">2</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">2</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_3_button">
+                <property name="label">3</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">3</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <layout>
+              <property name="column">0</property>
+              <property name="row">1</property>
+              <property name="column-span">3</property>
+              <property name="row-span">3</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkGrid" id="hex_buttons">
+            <property name="row-homogeneous">true</property>
+            <property name="column-homogeneous">true</property>
+            <child>
+              <object class="GtkButton" id="calc_hex_11_button">
+                <property name="label">B</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">11</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_12_button">
+                <property name="label">C</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">12</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_13_button">
+                <property name="label">D</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">13</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_14_button">
+                <property name="label">E</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">14</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_15_button">
+                <property name="label">F</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">15</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_6_button">
+                <property name="label">6</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">6</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_7_button">
+                <property name="label">7</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">7</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_8_button">
+                <property name="label">8</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">8</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_9_button">
+                <property name="label">9</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">9</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_10_button">
+                <property name="label">A</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">10</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_1_button">
+                <property name="label">1</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">1</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_2_button">
+                <property name="label">2</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">2</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_3_button">
+                <property name="label">3</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">3</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_4_button">
+                <property name="label">4</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">4</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hex_5_button">
+                <property name="label">5</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.insert-digit</property>
+                <property name="action-target">5</property>
+                <style>
+                  <class name="number-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <layout>
+              <property name="column">0</property>
+              <property name="row">1</property>
+              <property name="column-span">3</property>
+              <property name="row-span">3</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="calc_0_button">
+            <property name="label">0</property>
+            <property name="focus-on-click">false</property>
+            <property name="action-name">cal.insert-digit</property>
+            <property name="action-target">0</property>
+            <style>
+              <class name="number-button"/>
+            </style>
+            <layout>
+              <property name="column">0</property>
+              <property name="row">4</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="calc_numeric_point_button">
+            <property name="label">.</property>
+            <property name="focus-on-click">false</property>
+            <property name="action-name">cal.insert-numeric-point</property>
+            <style>
+              <class name="numeric-point-button"/>
+            </style>
+            <layout>
+              <property name="column">1</property>
+              <property name="row">4</property>
+            </layout>
+          </object>
+        </child>
+        <child>
+          <object class="GtkStack" id="calc_mutable_button">
+            <child>
+              <object class="GtkButton" id="calc_dms_button">
+                <property name="label">&#x200E;° ′ ″</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Degrees, Minutes, Seconds</property>
+                <property name="action-name">cal.insert-dms</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Degrees, Minutes, Seconds</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_pi_button">
+                <property name="label">π</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Pi [Ctrl+P]</property>
+                <property name="action-name">cal.insert-general</property>
+                <property name="action-target">'π'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Pi</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_negative_button">
+                <property name="label">&#x200E;+/−</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Change Sign</property>
+                <property name="action-name">cal.change-sign</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Change Sign</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_blank_button">
+                <property name="sensitive">false</property>
+                <property name="accessible-role">presentation</property>
+                <style>
+                  <class name="function-button"/>
+                </style>
+              </object>
+            </child>
+            <layout>
+              <property name="column">2</property>
+              <property name="row">4</property>
+            </layout>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

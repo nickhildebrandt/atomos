@@ -6,7 +6,10 @@ name = "atomos-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
-license = "Apache-2.0"
+# Apache-2.0 for atomos's own targets; GPL-3.0-or-later for the target that
+# feeds a crate of the atomos Desktop that ports GNOME (decision 0110), which
+# says so in its header.
+license = "Apache-2.0 AND GPL-3.0-or-later"
 
 [dependencies]
 afl = "0.18.2"
@@ -52,6 +55,12 @@ atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`).
 atomos-feeds = { path = "../crates/atomos-feeds" }
+# A PO file, as the atomos Desktop's translations are read
+# (`read_po_catalogue`).
+atomos-gettext = { path = "../crates/atomos-gettext" }
+# An expression typed into the Calculator, the store's files and the
+# display's presses (`evaluate_expression`).
+atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
@@ -338,3 +347,11 @@ path = "targets/read_link_fdinfo.rs"
 [[bin]]
 name = "read_protection"
 path = "targets/read_protection.rs"
+
+[[bin]]
+name = "read_po_catalogue"
+path = "targets/read_po_catalogue.rs"
+
+[[bin]]
+name = "evaluate_expression"
+path = "targets/evaluate_expression.rs"

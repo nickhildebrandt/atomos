@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A widget's rendering, held to its reference picture.
+//!
+//! A window is [`presented`] and waited for until it has drawn a frame; a
+//! widget in it is [`rendered`] as GTK draws it -- its paintable's
+//! snapshot, rendered by GTK's Cairo renderer into a texture -- and the
+//! texture [`compare`]d with a PNG file of the target's `tests/golden/<id>/`
+//! (§5d rule 32), blessed only by `ATOMOS_BLESS=1`.
+//!
+//! Two pictures are the same when no channel of any pixel differs by more
+//! than [`TOLERANCE`]: the display's fonts are pinned and unhinted and the
+//! renderer draws in software, so a picture is the same run after run on
+//! one machine; the tolerance admits the last bit of antialiasing a
+//! processor's SIMD unit rounds differently, and nothing a person sees.
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use atomos_testkit::timeout::Timeout;
+use gtk::prelude::*;
+use gtk::{gdk, glib, graphene, gsk};
+
+/// The largest difference of a channel two pictures may have and still be
+/// the same picture.
+pub const TOLERANCE: u8 = 8;
+
+/// What went wrong drawing or comparing a picture.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The window did not settle in time.
+    #[error("the window did not settle within {0:?}")]
+    Undrawn(Duration),
+    /// The widget drew nothing: it is hidden, has no size, or is drawn as
+    /// part of another -- a dialog, by its window.
+    #[error(
+        "the widget drew nothing of its own: it is hidden, has no size, or is drawn by another (a dialog by its window)"
+    )]
+    Empty,
+    /// The renderer could not be started.
+    #[error("GTK's Cairo renderer could not be started")]
+    Renderer(#[source] glib::Error),
+    /// The reference picture could not be read.
+    #[error(
+        "the reference picture {path} could not be read: write it with ATOMOS_BLESS=1 and look at it"
+    )]
+    Unreadable {
+        /// The picture.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: glib::Error,
+    },
+    /// The picture could not be written as the reference.
+    #[error("the picture could not be written to {path}")]
+    Unwritten {
+        /// Where.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: Unwritten,
+    },
+    /// The pictures differ in size.
+    #[error("the widget is {drawn:?} and its reference {path} is {reference:?}")]
+    Size {
+        /// The reference.
+        path: PathBuf,
+        /// The rendering's width and height.
+        drawn: (i32, i32),
+        /// The reference's width and height.
+        reference: (i32, i32),
+    },
+    /// The pictures differ.
+    #[error(
+        "the widget differs from {path} in {pixels} pixel(s), by up to {largest} in a channel; \
+         if the change is meant, write it with ATOMOS_BLESS=1 and look at the difference"
+    )]
+    Differs {
+        /// The reference.
+        path: PathBuf,
+        /// How many pixels differ by more than the tolerance.
+        pixels: usize,
+        /// The largest difference of a channel.
+        largest: u8,
+    },
+}
+
+/// Why a picture could not be written.
+#[derive(Debug, thiserror::Error)]
+pub enum Unwritten {
+    /// Its directory could not be made.
+    #[error("its directory could not be made")]
+    Directory(#[source] std::io::Error),
+    /// GDK could not write it.
+    #[error("GDK could not write it as a PNG file")]
+    Png(#[source] glib::BoolError),
+}
+
+/// Presents a window and returns once it has settled: drawn, and drawn
+/// the same again. A frame lays out what the one before showed -- a
+/// dialog's content is drawn in the frame after the dialog -- so the
+/// window is drawn until two frames in a row draw the same.
+///
+/// # Errors
+///
+/// When the window does not settle within [`Timeout::Answer`].
+pub fn presented(window: &impl IsA<gtk::Window>) -> Result<(), Error> {
+    presented_within(window, Timeout::Answer.duration())
+}
+
+/// [`presented`], within `bound`.
+///
+/// # Errors
+///
+/// When the window does not settle within `bound`.
+pub fn presented_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Result<(), Error> {
+    let window = window.as_ref();
+    window.present();
+    // A window presented is realized, and has its frame clock.
+    let clock = window.frame_clock().ok_or(Error::Undrawn(bound))?;
+    let deadline = Instant::now() + bound;
+    let mut previous = None;
+    while Instant::now() < deadline && painted(window, &clock, deadline) {
+        let drawn = gtk::WidgetPaintable::new(Some(window));
+        let snapshot = gtk::Snapshot::new();
+        drawn.snapshot(
+            &snapshot,
+            f64::from(window.width()),
+            f64::from(window.height()),
+        );
+        let now = snapshot.to_node().map(|node| node.serialize());
+        if now.is_some() && now == previous {
+            return Ok(());
+        }
+        previous = now;
+    }
+    Err(Error::Undrawn(bound))
+}
+
+/// Draws `window` again and runs the main loop until its clock has
+/// painted the frame, or the deadline has passed; whether it painted.
+fn painted(window: &gtk::Window, clock: &gdk::FrameClock, deadline: Instant) -> bool {
+    let done = std::rc::Rc::new(std::cell::Cell::new(false));
+    let handler = clock.connect_after_paint({
+        let done = done.clone();
+        move |_| done.set(true)
+    });
+    window.queue_draw();
+    // A tick that wakes the loop, so that an iteration that would wait
+    // for an event waits no longer than this.
+    let tick = glib::timeout_add_local(Duration::from_millis(10), || glib::ControlFlow::Continue);
+    let context = glib::MainContext::default();
+    while !done.get() && Instant::now() < deadline {
+        context.iteration(true);
+    }
+    tick.remove();
+    clock.disconnect(handler);
+    done.get()
+}
+
+/// The widget as GTK draws it, at its allocated size.
+///
+/// # Errors
+///
+/// When the widget draws nothing, or the renderer cannot be started.
+pub fn rendered(widget: &impl IsA<gtk::Widget>) -> Result<gdk::Texture, Error> {
+    let widget = widget.as_ref();
+    let (width, height) = (widget.width(), widget.height());
+    let paintable = gtk::WidgetPaintable::new(Some(widget));
+    let snapshot = gtk::Snapshot::new();
+    paintable.snapshot(&snapshot, f64::from(width), f64::from(height));
+    let node = snapshot.to_node().ok_or(Error::Empty)?;
+    let renderer = gsk::CairoRenderer::new();
+    renderer
+        .realize_for_display(&widget.display())
+        .map_err(Error::Renderer)?;
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a widget's size is far below the 2^24 an f32 holds exactly"
+    )]
+    let viewport = graphene::Rect::new(0.0, 0.0, width as f32, height as f32);
+    let texture = renderer.render_texture(&node, Some(&viewport));
+    renderer.unrealize();
+    Ok(texture)
+}
+
+/// Holds a picture to its reference, or, with `ATOMOS_BLESS=1`, writes it as
+/// the reference.
+///
+/// # Errors
+///
+/// When the reference cannot be read or written, or the pictures differ.
+pub fn compare(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
+    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+        return blessed(drawn, reference);
+    }
+    let expected = gdk::Texture::from_filename(reference).map_err(|source| Error::Unreadable {
+        path: reference.to_owned(),
+        source,
+    })?;
+    let Some(difference) = difference(drawn, &expected) else {
+        return Err(Error::Size {
+            path: reference.to_owned(),
+            drawn: (drawn.width(), drawn.height()),
+            reference: (expected.width(), expected.height()),
+        });
+    };
+    if difference.pixels == 0 {
+        Ok(())
+    } else {
+        Err(Error::Differs {
+            path: reference.to_owned(),
+            pixels: difference.pixels,
+            largest: difference.largest,
+        })
+    }
+}
+
+/// Writes a picture as the reference.
+fn blessed(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
+    let unwritten = |source| Error::Unwritten {
+        path: reference.to_owned(),
+        source,
+    };
+    // A file's name alone has the current directory, "", as its parent,
+    // and so does the root, which no picture is written as.
+    let directory = reference.parent().unwrap_or_else(|| Path::new(""));
+    std::fs::create_dir_all(directory).map_err(|error| unwritten(Unwritten::Directory(error)))?;
+    drawn
+        .save_to_png(reference)
+        .map_err(|error| unwritten(Unwritten::Png(error)))
+}
+
+/// How two pictures of one size differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Difference {
+    /// How many pixels differ by more than the tolerance in a channel.
+    pub pixels: usize,
+    /// The largest difference of a channel.
+    pub largest: u8,
+}
+
+/// How two pictures differ, or nothing when they differ in size.
+#[must_use]
+pub fn difference(one: &gdk::Texture, other: &gdk::Texture) -> Option<Difference> {
+    if (one.width(), one.height()) != (other.width(), other.height()) {
+        return None;
+    }
+    let row = usize::try_from(one.width()).ok()? * 4;
+    let (one, one_stride) = pixels(one);
+    let (other, other_stride) = pixels(other);
+    let mut difference = Difference::default();
+    for (left, right) in one.chunks(one_stride).zip(other.chunks(other_stride)) {
+        let (left, right) = (
+            left[..row].as_chunks::<4>().0,
+            right[..row].as_chunks::<4>().0,
+        );
+        for (left, right) in left.iter().zip(right) {
+            let largest = left
+                .iter()
+                .zip(right)
+                .map(|(left, right)| left.abs_diff(*right))
+                .max()
+                .unwrap_or(0);
+            difference.largest = difference.largest.max(largest);
+            if largest > TOLERANCE {
+                difference.pixels += 1;
+            }
+        }
+    }
+    Some(difference)
+}
+
+/// A picture's pixels as straight RGBA bytes, and the length of a row.
+fn pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
+    let mut downloader = gdk::TextureDownloader::new(texture);
+    downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
+    downloader.download_bytes()
+}

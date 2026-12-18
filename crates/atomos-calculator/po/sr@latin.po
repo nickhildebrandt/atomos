@@ -1,0 +1,2355 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2025-11-09 12:31+0100\n"
+"Last-Translator: Marko M. Kostić\n"
+"Language-Team: srpski\n"
+"Language: sr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=n==1? 3 : n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "Inverzna funkcija [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Sinus"
+
+msgid "Inverse Sine"
+msgstr "Inverzni sinus"
+
+msgid "Hyperbolic Sine"
+msgstr "Hiperbolični sinus"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "Inverzni hiperbolični sinus"
+
+msgid "Cosine"
+msgstr "Kosinus"
+
+msgid "Inverse Cosine"
+msgstr "Inverzni kosinus"
+
+msgid "Hyperbolic Cosine"
+msgstr "Hiperbolični kosinus"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "Inverzni hiperbolični kosinus"
+
+msgid "Tangent"
+msgstr "Tangens"
+
+msgid "Inverse Tangent"
+msgstr "Inverzni tangens"
+
+msgid "Hyperbolic Tangent"
+msgstr "Hiperbolični tangens"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "Inverzni hiperbolični tangens"
+
+msgid "Square [Ctrl+2]"
+msgstr "Kvadrat [Ktrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "Stepen (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "Kvadratni koren [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "Kvadratni koren"
+
+msgid "Exponent [^ or **]"
+msgstr "Eksponent [^ ili **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "N-ti koren"
+
+msgid "Logarithm"
+msgstr "Logaritam"
+
+msgid "Common Logarithm"
+msgstr "Dekadni logaritam"
+
+msgid "Base-10 Exponential"
+msgstr "Stepen broja 10"
+
+msgid "Natural Logarithm"
+msgstr "Prirodni logaritam"
+
+msgid "Natural Exponential"
+msgstr "Eksponencijalna funkcija"
+
+msgid "Complex Conjugate"
+msgstr "Konjugovano kompleksna vrednost"
+
+msgid "Complex Argument"
+msgstr "Kompleksni argument"
+
+msgid "Real Component"
+msgstr "Realni deo"
+
+msgid "Imaginary Component"
+msgstr "Imaginarni deo"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Recipročnost [Ktrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "Inverzija (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "Zaokruži [[]]"
+
+msgid "Round"
+msgstr "Zaokruži"
+
+msgid "Absolute Value [||]"
+msgstr "Apsolutna vrednost [||]"
+
+msgid "Absolute Value"
+msgstr "Apsolutna vrednost"
+
+msgid "Factorial [!]"
+msgstr "Faktorijel [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Pi [Ktrl+P]"
+
+msgid "Pi"
+msgstr "Pi"
+
+msgid "Euler’s Number"
+msgstr "Ojlerov broj"
+
+msgid "Imaginary Unit"
+msgstr "Imaginarni deo"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Faktorišite [Ktrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "Faktorizacija"
+
+msgid "Clear Display [Escape]"
+msgstr "Očistite ekran [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "Očistit ekran"
+
+msgid "Switch Conversion Units"
+msgstr "Promenite jedinice pretvaranja"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "Stepeni, minuti, sekunde"
+
+msgid "Change Sign"
+msgstr "Promeni znak"
+
+msgid "_Copy"
+msgstr "_Kopiraj"
+
+msgid "_Paste"
+msgstr "_Ubaci"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "Jednačina"
+
+msgid "Calculating"
+msgstr "Izračunavam"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Čisas"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Činilac sastava"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Dvoum"
+
+msgid "Double Declining Depreciation"
+msgstr "Umanjenje dvostrukim opadanjem"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Buvre"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Buduća vrednost"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Bruma"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Bruto marža"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Perpl"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Periodično plaćanje"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Trevr"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Trenutna vrednost"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Stopa"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Periodična kamatna stopa"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Praum"
+
+msgid "Straight Line Depreciation"
+msgstr "Pravolinijsko umanjenje"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Umzcg"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Umanjenje zbirom cifara godine"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Rok"
+
+msgid "Financial Term"
+msgstr "Finansijski izraz"
+
+msgid "_Cancel"
+msgstr "_Otkaži"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "_Izračunaj"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Izračunajte broj perioda činioca potrebnih za povećanje vrednosti investicije sa trenutne na buduću vrednost po fiksnoj kamatnoj stopi po periodu činioca."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Dvostruko-opadajuće umanjenje"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Izračunajte amortizaciju proizvoda za određeni vremenski period koristeći metod dvostruko-opadajućeg umanjenja."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Cena"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Trajanje"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Period"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Izračunava buduću vrednost investicije na osnovu niza jednakih plaćanja uz periodičnu kamatnu stopu nad određenim brojem perioda plaćanja."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Broj perioda"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Izračunava cenu prodaje proizvoda na osnovu početne cene proizvoda i željene bruto marže."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Marža"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Izračunava vrednost periodičnog plaćanja zajma, gde se isplate obavljaju na kraju svakog perioda plaćanja."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Glavnica"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Izračunava trenutnu vrednost investicije zasnovanu na nizu jednakih otplata po periodičnoj kamatnoj stopi nad datim brojem perioda plaćanja."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Izračunava periodičnu stopu kamate potrebnu za povećanje vrednosti investicije na buduću vrednost nad brojem perioda činioca."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Pravolinijsko umanjenje"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Izračunava pravolinijsko umanjenje proizvoda za zadati period. Metod pravolinijskog umanjenja deli amortizacioni trošak proizvoda na ceo koristan život proizvoda. Koristan život proizvoda je broj perioda, obično godina, posle koga je proizvod amortizovan."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Preostala vrednost"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Umanjenje zbirom-cifara-godine"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Izračunava amortizaciono umanjenje za određeni period vremena koristeći metod zbira-cifara-godine. Ovaj metod amortizacije uvećava stopu amortizacije tako da su troškovi amortizacije veći u ranijim periodima vremena. Koristan život proizvoda je broj perioda, obično godina, za koje se proizvod amortizuje."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Period plaćanja"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Izračunajte neophodan broj perioda plaćanja za vreme anuiteta da bi se dobila buduća vrednost po periodičnoj kamatnoj stopi."
+
+msgid "Function name"
+msgstr "Naziv funkcije"
+
+msgid "Select no. of arguments"
+msgstr "Izaberi broj argumenata"
+
+msgid "Add function"
+msgstr "Dodaj funkciju"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Režim izložioca [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "Unos brojeva kao eksponent"
+
+msgid "Subscript Mode [Alt]"
+msgstr "Režim indeksa [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "Unos brojeva kao indeks"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "Promenljive i konstante"
+
+msgid "Additional Functions"
+msgstr "Dodatne funkcije"
+
+msgid "Divide [/]"
+msgstr "Podelite [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "Deljenje (÷)"
+
+msgid "Multiply [*]"
+msgstr "Pomnožite [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "Množenje (×)"
+
+msgid "Subtract [-]"
+msgstr "Oduzmite [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Saberite [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Deljenje po modulu"
+
+msgid "Percentage [%]"
+msgstr "Procenat [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "Grupa [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Izračunajte rezultat"
+
+msgid "General"
+msgstr "Opšte"
+
+msgid "Number of _Decimals"
+msgstr "Broj _decimala"
+
+msgid "Trailing _Zeroes"
+msgstr "Prateće _nule"
+
+msgid "_Group Digits"
+msgstr ""
+
+msgid "_Angle Units"
+msgstr "Jedinice _uglova"
+
+msgid "Radians"
+msgstr "Radijani"
+
+msgid "Degrees"
+msgstr "Stepeni"
+
+msgid "Gradians"
+msgstr "Gradijani"
+
+msgid "_Word Size"
+msgstr "D_užina reči"
+
+msgid "8-bit"
+msgstr "8-bita"
+
+msgid "16-bit"
+msgstr "16-bita"
+
+msgid "32-bit"
+msgstr "32-bita"
+
+msgid "64-bit"
+msgstr "64-bita"
+
+msgid "Bitwise AND"
+msgstr "Bitski I"
+
+msgid "Bitwise NAND"
+msgstr "Bitski NI"
+
+msgid "Bitwise OR"
+msgstr "Bitski ILI"
+
+msgid "Bitwise NOR"
+msgstr "Bitski NILI"
+
+msgid "Bitwise NOT"
+msgstr "Bitsko NE"
+
+msgid "Bitwise Exclusive OR"
+msgstr "Bitsko ekskluzivno ILI"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "Bitsko ekskluzivno NILI"
+
+msgid "Left Shift [<<]"
+msgstr "Pomak ulevo [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "Pomak udesno [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "Neznakovni pomak udesno [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "Binarni logaritam"
+
+msgid "Base-2 Exponential"
+msgstr "Stepen broja 2"
+
+msgid "Two’s Complement"
+msgstr "Komplement dvojke"
+
+msgid "Swap Endianness"
+msgstr "Redosled bajtova (endijans)"
+
+msgid "Integer Component"
+msgstr "Celobrojni deo"
+
+msgid "Fractional Component"
+msgstr "Razlomljeni deo"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "Zaokruživanje naviše [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "Zaokruži naviše"
+
+msgid "Floor [Alt+[]]"
+msgstr "Zaokruživanje naniže [Alt+[]]"
+
+msgid "Floor"
+msgstr "Zaokruži naniže"
+
+msgid "Change Base"
+msgstr "Promena osnove"
+
+msgid "Change Word Size"
+msgstr "Promena veličine reči"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Ubacite kod znaka"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Znak"
+
+msgid "Convert to"
+msgstr "Pretvori u"
+
+msgid "Unicode Code Point"
+msgstr "Unikod kodna tačka"
+
+msgid "UTF-8 Encoding"
+msgstr "UTF-8 kodiranje"
+
+msgid "UTF-16 Encoding"
+msgstr "UTF-16 kodiranje"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Umetni"
+
+msgid "Binary"
+msgstr "Binarno"
+
+msgid "Octal"
+msgstr "Oktalno"
+
+msgid "Decimal"
+msgstr "Decimalno"
+
+msgid "Hexadecimal"
+msgstr "Heksadecimalno"
+
+msgid "Constants"
+msgstr "Konstante"
+
+msgid "Variable name"
+msgstr "Naziv promenljive"
+
+msgid "Store value into existing or new variable"
+msgstr "Sačuvajte vrednost u postojeću ili u novu promenljivu"
+
+msgid "_Basic"
+msgstr "_Osnovno"
+
+msgid "_Advanced"
+msgstr "_Napredno"
+
+msgid "_Financial"
+msgstr "_Finansijski"
+
+msgid "_Programming"
+msgstr "_Programerski"
+
+msgid "_Keyboard"
+msgstr "_Tastatura"
+
+msgid "_Conversion"
+msgstr "_Konverzija"
+
+msgid "_New Window"
+msgstr "_Novi prozor"
+
+msgid "_Clear History"
+msgstr "O_čisti istorijat"
+
+msgid "Result Format"
+msgstr "Format rezultata"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "S_amostalno"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Fiksni"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Naučni"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "Inž_enjerski"
+
+msgid "_Preferences"
+msgstr "_Postavke"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Prečice na _tastaturi"
+
+msgid "_Help"
+msgstr "Po_moć"
+
+msgid "A_bout Calculator"
+msgstr "_O Kalkulatoru"
+
+msgid "Calculator"
+msgstr "Kalkulator"
+
+msgid "Mode Selection"
+msgstr "Biranje režima"
+
+msgid "Undo"
+msgstr "Vrati"
+
+msgid "Redo"
+msgstr "Ponovi"
+
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Akri"
+
+msgid "Angle"
+msgstr "Ugao"
+
+msgid "Area"
+msgstr "Površina"
+
+msgid "Argument not defined for zero"
+msgstr "Argument nije definisan za nulu"
+
+msgid "Astronomical Units"
+msgstr "Astronomske jedinice"
+
+msgid "Atomic & Nuclear"
+msgstr "Atomska i nuklearna"
+
+msgid "Atomic Mass Unit"
+msgstr "Jedinica atomske mase"
+
+msgid "Average"
+msgstr "Prosesk"
+
+msgid "Avogadro’s Number"
+msgstr "Avogadrov broj"
+
+msgid "Bars"
+msgstr "Bar"
+
+msgid "Bits"
+msgstr "Bita"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Boltzmann Constant"
+msgstr "Bolcmanova konstanta"
+
+msgid "British Gallons"
+msgstr "Britanski galoni"
+
+msgid "British Pints"
+msgstr "Britanske pinte"
+
+msgid "British Thermal Units"
+msgstr "Britanska temperaturna jedinica"
+
+msgid "Bytes"
+msgstr "Bajtova"
+
+msgid "Cables"
+msgstr "Kablovi"
+
+msgid "Calories"
+msgstr "Kalorije"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "Funkcija zaokruživanja naviše je definisana samo za cele brojeve"
+
+msgid "Celsius"
+msgstr "Celzijusi"
+
+msgid "Centimeters"
+msgstr "Centimetri"
+
+msgid "Centuries"
+msgstr "Vekovi"
+
+msgid "Combination"
+msgstr "Kombinacija"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "Kombinacija je definisana samo na pozitivne cele brojeve"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "Kombinacija nije definisana ukoliko je n manje od r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "Poređenje (Kronekerova delta)"
+
+msgid "Complex"
+msgstr "Kompleksni"
+
+msgid "Cubic Meters"
+msgstr "Kubni metri"
+
+msgid "Days"
+msgstr "Dani"
+
+msgid "Decades"
+msgstr "Dekade"
+
+msgid "Degrees (Decimal)"
+msgstr "Stepeni (decimalni)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "Stepeni (S°M′S″)"
+
+msgid "Desktop Publishing Points"
+msgstr "Tačka objavljivanja radne površi"
+
+msgid "Digital Storage"
+msgstr "Digitalno skladište"
+
+msgid "Division by zero is undefined"
+msgstr "Deljenje nulom nije definisano"
+
+msgid "Duration"
+msgstr "Vreme"
+
+msgid "Earth Acceleration"
+msgstr "Ubrzanje Zemlje"
+
+msgid "Electromagnetism"
+msgstr "Elektromagnetizam"
+
+msgid "Electron Mass"
+msgstr "Masa elektrona"
+
+msgid "Electron Volts"
+msgstr "Elektron volta"
+
+msgid "Elementary Charge"
+msgstr "Elementarno naelektrisanje"
+
+msgid "Energy"
+msgstr "Energija"
+
+msgid "Ergs"
+msgstr "Erg"
+
+msgid "Error: the number of periods must be positive"
+msgstr "Greška: broj perioda mora biti pozitivan"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Eksabita"
+
+msgid "Exabytes"
+msgstr "Eksabajta"
+
+msgid "Exbibits"
+msgstr "Eksibibita"
+
+msgid "Exbibytes"
+msgstr "Eksibibajta"
+
+msgid "Exponent is too large"
+msgstr ""
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr ""
+
+msgid "Factorial is undefined for negative integers"
+msgstr ""
+
+msgid "Factorial of complex numbers is not supported"
+msgstr ""
+
+msgid "Fahrenheit"
+msgstr "Farenhajti"
+
+msgid "Fathoms"
+msgstr "Hvati"
+
+msgid "Feet"
+msgstr "Stope"
+
+msgid "Feet per Second"
+msgstr "Stopa u sekundi"
+
+msgid "Fine-Structure Constant"
+msgstr "Konstanta fine strukture"
+
+msgid "Floor is only defined for real numbers"
+msgstr "Funkcija zaokruživanja naniže je definisana samo za cele brojeve"
+
+msgid "Foot-Pounds"
+msgstr "Stopa-funti"
+
+msgid "Frequency"
+msgstr "Učestalost"
+
+msgid "Function “%s” is missing arguments"
+msgstr "Nedostaju argumenti za funkciju „%s“"
+
+msgid "Function “%s” is not defined"
+msgstr "Funkcija „%s“ nije određena"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "Funkcija „%s“ prihvata %d argument"
+msgstr[1] "Funkcija „%s“ prihvata %d argumenta"
+msgstr[2] "Funkcija „%s“ prihvata %d argumenata"
+msgstr[3] "Funkcija „%s“ prihvata jedan argument"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "Funkcija „%s“ prihvata jedan argument"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "Funkcija „%s“ prihvata 1 ili 2 argumenta"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "Funkcija „%s“ prihvata najmanje dva argumenta"
+
+msgid "Gibibits"
+msgstr "Gibibita"
+
+msgid "Gibibytes"
+msgstr "Gibibajta"
+
+msgid "Gigabits"
+msgstr "Gigabita"
+
+msgid "Gigabytes"
+msgstr "Gigabajta"
+
+msgid "Gigahertz"
+msgstr "Gigaherc"
+
+msgid "Golden Ratio"
+msgstr "Zlatni odnos"
+
+msgid "Grams"
+msgstr "Grami"
+
+msgid "Gravitation"
+msgstr "Gravitacija"
+
+msgid "Gravitational Constant"
+msgstr "Gravitaciona konstanta"
+
+msgid "Greatest Common Divisor"
+msgstr "Najveći zajednički delilac"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "Najveći zajednički delilac je definisan samo za cele brojeve"
+
+msgid "Hectares"
+msgstr "Hektari"
+
+msgid "Hectopascals"
+msgstr "Hektopaskal"
+
+msgid "Hertz"
+msgstr "Herc"
+
+msgid "Hours"
+msgstr "Sati"
+
+msgid "Impedance of Vacuum"
+msgstr "Impedansa vakuuma"
+
+msgid "Inches"
+msgstr "Inči"
+
+msgid "Inches of Mercury"
+msgstr "Inči živinog stuba"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "Inverzni kosinus nije definisan za vrednosti izvan [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "Inverzni hiperbolički kosinus nije definisan za vrednosti manje od jedan"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "Inverzni hiperbolički tangens nije definisan za vrednosti izvan [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "Inverzni sinus nije definisan za vrednosti izvan [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "Inverzni tangens nije definisan za vrednosti i i -i"
+
+msgid "Joules"
+msgstr "Džul"
+
+msgid "Kelvin"
+msgstr "Kelvini"
+
+msgid "Kibibits"
+msgstr "Kibibita"
+
+msgid "Kibibytes"
+msgstr "Kibibajta"
+
+msgid "Kilobits"
+msgstr "Kilobita"
+
+msgid "Kilobytes"
+msgstr "Kilobajta"
+
+msgid "Kilocalories"
+msgstr "Kilokalorija"
+
+msgid "Kilograms"
+msgstr "Kilogrami"
+
+msgid "Kilohertz"
+msgstr "Kiloherc"
+
+msgid "Kilojoules"
+msgstr "Kilodžula"
+
+msgid "Kilometers"
+msgstr "Kilometri"
+
+msgid "Kilometers per Hour"
+msgstr "Kilometara na sat"
+
+msgid "Kilopascals"
+msgstr "Kilopaskal"
+
+msgid "Kilowatt-Hours"
+msgstr "Kilovat-sati"
+
+msgid "Knots"
+msgstr "Čvorova"
+
+msgid "Least Common Multiple"
+msgstr "Najmanji zajednički sadržalac"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "Najmanji zajednički sadržaladž je definisan samo za cele brojeve"
+
+msgid "Length"
+msgstr "Dužina"
+
+msgid "Light Speed"
+msgstr "Brzina svetlosti"
+
+msgid "Light Years"
+msgstr "Svetlosne godine"
+
+msgid "Liters"
+msgstr "Litri"
+
+msgid "Logarithm of zero is undefined"
+msgstr "Logaritam nule nije definisan"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "Nije definisan logaritam sa osnovom 0 ili 1"
+
+msgid "Malformed expression"
+msgstr "Neispravan izraz"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Masa"
+
+msgid "Mathematics"
+msgstr "Matematika"
+
+msgid "Maximum Value"
+msgstr "Najveća vrednost"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "Najveća vrednost je definisana samo za realne brojeve"
+
+msgid "Mebibits"
+msgstr "Mebibita"
+
+msgid "Mebibytes"
+msgstr "Mebibajta"
+
+msgid "Median"
+msgstr "Medijana"
+
+msgid "Median is only defined for real numbers"
+msgstr "Medijana je definisana samo za realne brojeve"
+
+msgid "Megabits"
+msgstr "Megabita"
+
+msgid "Megabytes"
+msgstr "Megabajta"
+
+msgid "Megahertz"
+msgstr "Megaherc"
+
+msgid "Megajoules"
+msgstr "Megadžula"
+
+msgid "Meters"
+msgstr "Metri"
+
+msgid "Meters per Second"
+msgstr "Metara u sekundi"
+
+msgid "Metric Cups"
+msgstr "Metričke šolje"
+
+msgid "Micrograms"
+msgstr "Mikrogrami"
+
+msgid "Microliters"
+msgstr "Mikrolitri"
+
+msgid "Micrometers"
+msgstr "Mikrometri"
+
+msgid "Microseconds"
+msgstr "Mikrosekunde"
+
+msgid "Miles"
+msgstr "Milje"
+
+msgid "Miles per Hour"
+msgstr "Milja na sat"
+
+msgid "Milligrams"
+msgstr "Miligrami"
+
+msgid "Milliliters"
+msgstr "Mililitri"
+
+msgid "Millimeters"
+msgstr "Milimetri"
+
+msgid "Millimeters of Mercury"
+msgstr "Milimetri živinog stuba"
+
+msgid "Milliseconds"
+msgstr "Milisekunde"
+
+msgid "Minimum Value"
+msgstr "Najmanja vrednost"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "Najmanja vrednost je definisana samo za realne brojeve"
+
+msgid "Minutes"
+msgstr "Minuti"
+
+msgid "Missing digits after decimal point"
+msgstr "Nedostaju cifre nakon decimalnog zareza"
+
+msgid "Missing digits after minus sign"
+msgstr "Nedostaju cifre nakon znaka minus"
+
+msgid "Missing minute symbol (′)"
+msgstr "Nedostaje oznaka za minut (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "Nedostaje oznaka za sekundu (″)"
+
+msgid "Modular Exponentiation"
+msgstr "Modularno stepenovanje"
+
+msgid "Modular exponent is too large"
+msgstr ""
+
+msgid "Modulus division is only defined for real numbers"
+msgstr ""
+
+msgid "Molar Gas Constant"
+msgstr "Molarna gasna konstanta"
+
+msgid "Months"
+msgstr "Meseci"
+
+msgid "Nanometers"
+msgstr "Nanometri"
+
+msgid "Nanoseconds"
+msgstr "Nanosekunde"
+
+msgid "Nautical Miles"
+msgstr "Nautičke milje"
+
+msgid "Need an integer to factorize"
+msgstr "Za faktorisanje je potreban ceo broj"
+
+msgid "Nibbles"
+msgstr "Polubajta"
+
+msgid "No redo history"
+msgstr "Nema radnji vraćanja"
+
+msgid "No sane value to store"
+msgstr "Nema razumne vrednosti za čuvanje"
+
+msgid "No undo history"
+msgstr "Nema radnji opozivanja"
+
+msgid "Number Base"
+msgstr "Osnova broja"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Unce"
+
+msgid "Overflow error"
+msgstr "Greška prekoračenja"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Prekoračenje. Pokušajte sa većom dužinom reči"
+
+msgid "Parsecs"
+msgstr "Parseci"
+
+msgid "Pascals"
+msgstr "Paskal"
+
+msgid "Pebibits"
+msgstr "Pebibita"
+
+msgid "Pebibytes"
+msgstr "Pebibajta"
+
+msgid "Permeability of Vacuum"
+msgstr "Magnetna permeabilnost vakuuma"
+
+msgid "Permittivity of Vacuum"
+msgstr "Dielektrična konstanta vakuuma"
+
+msgid "Permutation"
+msgstr "Permutacija"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "Permutacija je definisana samo za pozitivne cele brojeve"
+
+msgid "Permutation is too large"
+msgstr ""
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "Permutacija nije definisana ukoliko je n manje od r"
+
+msgid "Petabits"
+msgstr "Petabita"
+
+msgid "Petabytes"
+msgstr "Petabajta"
+
+msgid "Planck’s Constant"
+msgstr "Plankova konstanta"
+
+msgid "Population Standard Deviation"
+msgstr "Standardno odstupanje populacije"
+
+msgid "Population Variance"
+msgstr "Varijansa populacije"
+
+msgid "Pounds"
+msgstr "Funte"
+
+msgid "Pounds per Square Inch"
+msgstr "Funti po kvadratnom inču"
+
+msgid "Pressure"
+msgstr "Pritisak"
+
+msgid "Programming"
+msgstr "Programerski"
+
+msgid "Proton Mass"
+msgstr "Masa protona"
+
+msgid "Rack Units"
+msgstr "Montažne jedinice"
+
+msgid "Rankine"
+msgstr "Rankini"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr ""
+
+msgid "Round is only defined for real numbers"
+msgstr "Funkcija zaokruživanja je definisana samo za cele brojeve"
+
+msgid "Rounding"
+msgstr "Zaokruživanje"
+
+msgid "Sample Standard Deviation"
+msgstr "Standardno odstupanje uzorka"
+
+msgid "Sample Variance"
+msgstr "Varijansa uzorka"
+
+msgid "Seconds"
+msgstr "Sekunde"
+
+msgid "Shift is only possible on integers"
+msgstr "Pomeranje je moguće samo za pozitivne cele brojeve"
+
+msgid "Signum"
+msgstr "Znak"
+
+msgid "Speed"
+msgstr "Brzina"
+
+msgid "Square Centimeters"
+msgstr "Kvadratni centimetri"
+
+msgid "Square Feet"
+msgstr "Kvadratne stope"
+
+msgid "Square Kilometers"
+msgstr "Kvadratni kilometri"
+
+msgid "Square Meters"
+msgstr "Kvadratni metri"
+
+msgid "Square Miles"
+msgstr "Kvadratne milje"
+
+msgid "Square Millimeters"
+msgstr "Kvadratni milimetri"
+
+msgid "Standard Atmospheres"
+msgstr "Standardna atmosfera"
+
+msgid "Statistics"
+msgstr "Statistika"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "Štefan–Bolcmanova konstanta"
+
+msgid "Stone"
+msgstr "Kamen"
+
+msgid "Sum"
+msgstr "Zbir"
+
+msgid "Sum of Squares"
+msgstr "Zbir kvadrata"
+
+msgid "Sundry"
+msgstr "Razni"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "Zamena redosleda bajtova je moguća samo na celim brojevima"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "Tangens nije definisan za uglove koji su umnošci broja π (180°) počevši od π∕2 (90°)"
+
+msgid "Tau"
+msgstr "Tau"
+
+msgid "Tebibits"
+msgstr "Tebibita"
+
+msgid "Tebibytes"
+msgstr "Tebibajta"
+
+msgid "Temperature"
+msgstr "Temperatura"
+
+msgid "Terabits"
+msgstr "Terabita"
+
+msgid "Terabytes"
+msgstr "Terabajta"
+
+msgid "Terahertz"
+msgstr "Teraherc"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "Stepenovanje nule nije definisano za negativne izložioce"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "Rezultat je predugačak za prikaz u fiksnom formatu. Probajte drugi format rezultata"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "Nulti koren broja nije definisan"
+
+msgid "Thermodynamics"
+msgstr "Termodinamika"
+
+msgid "Tonnes"
+msgstr "Tone"
+
+msgid "Trigonometry"
+msgstr "Trigonometrija"
+
+msgid "Troy Ounces"
+msgstr "Trojske unce"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "Dvojni komplement je definisan samo za pozitivne cele brojeve"
+
+msgid "US Gallons"
+msgstr "SAD galoni"
+
+msgid "US Pints"
+msgstr "SAD pinte"
+
+msgid "US Quarts"
+msgstr "SAD kvarti"
+
+msgid "Underflow error"
+msgstr "Greška potkoračenja"
+
+msgid "Unknown conversion"
+msgstr "Nepoznato pretvaranje"
+
+msgid "Unknown unit “%s”"
+msgstr "Nepoznata jedinica „%s“"
+
+msgid "Unknown variable “%s”"
+msgstr "Nepoznata promenljiva „%s“"
+
+msgid "Volume"
+msgstr "Zapremina"
+
+msgid "Weeks"
+msgstr "Sedmice"
+
+msgid "Yards"
+msgstr "Jardi"
+
+msgid "Years"
+msgstr "Godine"
+
+msgid "Yobibits"
+msgstr "Jobibita"
+
+msgid "Yobibytes"
+msgstr "Jobibajta"
+
+msgid "Yottabits"
+msgstr "Jotabita"
+
+msgid "Yottabytes"
+msgstr "Jotabajta"
+
+msgid "Zebibits"
+msgstr "Zebibita"
+
+msgid "Zebibytes"
+msgstr "Zebibajta"
+
+msgid "Zero raised to zero is undefined"
+msgstr "Nula na nultom stepenu nije definisana"
+
+msgid "Zettabits"
+msgstr "Zetabita"
+
+msgid "Zettabytes"
+msgstr "Zetabajta"
+
+msgid "in"
+msgstr "u"
+
+msgid "to"
+msgstr "u"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar,bar,Bar,bar"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hectopascal,hectopascal,hPa,Hektopaskali,hektopaskali,hpa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Inch of Mercury,inch of mercury,inHg,Inč žive,Inč živinog stuba,inč žive"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule,joules,džul,džulovi"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojoules,kilojoule,kilodžulovi,kilodžul"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa,Kilopaskal,kilopaskal"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,megajoules,megajoule,megadžulovi,megadžul"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Millimetre of Mercury,millimetre of mercury,mmHg,Milimetri žive,milimetri žive,Milimetar živinog stuba,Milimetri živinog stuba,mmhg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa,Paskal,paskal"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Pound per Square Inch,pound per square inch,psi,Funti po kvadratnom inču,funti po kvadratnom inču,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Standard Atmoshphere,Standard atmoshphere,standard atmoshphere,Atm,atm,Standardna atmosfera,standardna atmosfera,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Trojska unca,trojske unce,trojske unci,ozt,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "akr,akra"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "aj"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,bita,bitova,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "bajt,bajta,bajtova,V"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "kabal,kabla,kablova,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "calories,calorie,cal,kalorije,kalorija,kal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "centimetar,centimetra,centimetara,cm,cm"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "vek,vekovi,vekova,vek,veka,vekovi,vekova"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "šolja,šolje,šlj,šolja,šolje,šlj"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "dan,dana"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "dekada,dekade,dekada,dekade"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "stepenCelzijusa,˚C,Celzijus,celzijus,celzijusa,C,c,c"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "stepenFarenhajta,˚F,Farenhajt,farenhajt,fatenhajta,F,f,f"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "stepenRankina,˚R,˚Ra,Rankin,rankin,rankina,R,r,Ra,R,r"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "stepen,stepena,stepeni,st"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "electronvolt,electronvolts,ev,elektron-volt,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergs,erg,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "eksabit,eksabita,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "eksabajt,eksabajta,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "eksbibit,eksbibita,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "eksbibajt,eksbibajta,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "hvat,hvata,hvatova,hv,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "stopa,stope,stopa,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "foot-pound,foot-pounds,ft-lb,ft-lbs,stopa-funta,stopa-funte,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "sus,stopa u sekundi,stopa/s,stopa/sekundi,stopa u sekundi,stopa/sek,s/sek"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "galon,galona,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibita,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibajt,gibibajta,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabita,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabajt,gigabajta,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigaherc,gigaherc,gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradijan,gradijana,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gram,grama,g,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hektar,hektara, ha,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "herc,herc,hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "sat,sata,sati"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "galon,galona,gal,gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "pinta,pinte,pinti,pt,pt"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "inč,inča,in,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "stepenKelvina,K,Kelvin,kelvin,K,k,k"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibita,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibajt,kibibajta,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobita,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobajt,kilobajta,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilokalorija,kilokalorije,kcal,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogram,kilograma,kg,kg"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kiloherc,kiloherc,kilohertz,kHZ"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilometar,kilometra,kilometara,km,km"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometara na sat,km/s,kms,k/s,kilometara na sat,km/h,kmh,k/h"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,knot,knots,čvorova,čv"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatt-hour,kilowatthour,kilovat-sat"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "svetlosnagodina,svetlosnegodine,svetlosnihgodina,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "litar,litra,litara,L,l"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,mebibita,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibajt,mebibajta,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,megabita,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabajt,megabajta,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megaherc,megaherc,megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "metar,metra,metara,m,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "meters per second,mps,metara po sekundi,mps"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "mikrogram,mikrogrami,mikrograma,mg,μg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "mikrometar,mikrometra,mikrometara,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "mikrosekunda,mikrosekunde,mikrosekundi,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "milja,milje,milja,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "milja/s,milja na sat,mi/s,milja/h,mi/h"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "miligram,miligrami,miligrama,mg,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "mililitar,mililitra,mililitara,ml,ml,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "milimetar,milimetra,milimetara,mm,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "milisekunda,milisekunde,milisendi,ms,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "minut,minuta"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μl,ul"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "month,months,mesec,meseci"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometar,nanometra,nanometara,nm,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanosecond,nanoseconds,ns,nanosekunde,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "polubajt,polubajta"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "unca,unce,unci,oz,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsek,parseka,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,pebibita,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibajt,pebibajta,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,petabita,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabajt,petabajta,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pinta,pinte,pinti,pt,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "pinta,pinte,pinti,pt,pt"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "funta,funte,funti,funta,funte,funti,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "kvart,kvarta,kvartova,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radijan,radijana,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "sekunda,sekunde,sekundi,s,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "kamen,st,stone,stones,kamena"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,tebibita,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibajt,tebibajta,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,terabita,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabajt,terabajta,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "teraherc,teraherc,terahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tona,tone,t,t"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "sedmica,sedmice,sedmica,sedmice,week,weeks"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "jard,jarda,jardi,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "godina,godine,godina"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "jobibit,jobibita,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "jobibajt,jobibajta,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "jotabit,jotabita,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "jotabajt,jotabajta,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibita,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibajt,zebibajta,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zetabit,zetabita,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zetabajt,zetabajta,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Danilo Šegan\n"
+"Igor Nestorović\n"
+"Slobodan D. Sredojević\n"
+"Branko Kokanović\n"
+"Miroslav Nikolić\n"
+"Marko M. Kostić\n"
+"\n"
+"https://gnom.srb — prevod Gnoma na srpski jezik"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Izvršavajte aritmetičke, naučne ili finansijske proračune"
+
+msgid "Basic"
+msgstr "Osnovno"
+
+msgid "Advanced"
+msgstr "Napredno"
+
+msgid "Financial"
+msgstr "Finansijski"
+
+msgid "Keyboard"
+msgstr "Tastatura"
+
+msgid "Conversion"
+msgstr "Konverzija"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "Pokreni u datom režimu (osnovni, napredni, finansijski, programerski, režim tastature ili režim konverzije)"
+
+msgid "Solve given equation"
+msgstr "Rešava datu jednačinu"
+
+msgid "Start with given equation"
+msgstr "Počinje sa datom jednačinom"
+
+msgid "Show release version"
+msgstr "Prikazuje izdanje programa"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "Jedinica ugla: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-bit"
+msgstr[1] "%d-bita"
+msgstr[2] "%d-bitova"
+msgstr[3] "%d-bit"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Zatvoriti sve?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Da li ste sigurni da želite zatvoriti sve otvorene prozore?"
+
+msgid "Close _All"
+msgstr "Z_atvori sve"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "Greška"
+
+msgid "Edit"
+msgstr "Uredi"
+
+msgid "Delete"
+msgstr "Obriši"
+
+msgid "Can not use defined variable or constant names"
+msgstr "Ne mogu da koristim definisane promenljive ili nazive konstanti"
+
+msgid "Can not use built-in function or operator names"
+msgstr "Ne mogu da koristim ugrađene funkcije ili nazive radnji"
+
+msgid "Function name can not start with a digit"
+msgstr "Naziv funkcije ne može da počinje cifrom"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "Naziv funkcije može da sadrži samo cifre, slova i donje crtice"
+
+msgid "Can not use defined function or operator names"
+msgstr "Ne mogu da koristim definisane funkcije ili nazive radnji"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "Ne mogu da koristim ugrađene nazive promenljivih ili konstanti"
+
+msgid "Variable name can not start with a digit"
+msgstr "Naziv promenljive ne može da počinje cifrom"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "Naziv promenljive može da sadrži samo cifre, slova i donje crtice"
+
+msgid "Defined Functions"
+msgstr "Definisane funkcije"
+
+msgid "Built-in Keywords"
+msgstr "Ugrađene ključne reči"
+
+msgid "Defined Variables"
+msgstr "Definisane promenljive"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Opšte"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "Otvori novi prozor"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "Zatvori ovaj prozor"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "Izađi iz programa"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Prikaži pomoć"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Otvori meni"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "Prikaži postavke"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Prečice na tastaturi"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "Očisti istorijat"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "Prebaci režim"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "Prebaci na osnovni režim"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "Prebaci na napredni režim"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "Prebaci na finansijski režim"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "Prebaci na programerski režim"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "Prebaci na režim tastature"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "Prebaci na režim konverzije"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "Programerski režim"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "Prebaci na logički"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "Prebaci na oktalni"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "Prebaci na decimalni"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "Prebaci na heksadecimalni"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "Unos tastaturom"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "Kvadratni koren (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "Pi (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Tau (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "Stepen (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "Zaokruživanje naviše (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "Zaokruživanje naviše (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "Unos brojeva u naučnom formatu"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "Unos znaka minus kao eksponent"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopiraj"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Ubaci"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Vrati"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Ponovi"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "Sledeća jednačina"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "Naredna jednačina"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "računanje;aritmetika;nauka;finansije;proračun;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "Kalkulator je program za rešavanje matematičkih jednačina. Iako na prvi pogled liči na jednostavan kalkulator samo sa osnovnim aritmetičkim operacijama, možete da se prebacite na napredan, finansijski, ili programerski način rada i da otkrijete iznenađujući skup mogućnosti."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "Napredni kalkulator podržava mnoge operacije, uključujući: logaritamske, faktorijelne, trigonometrijske i hiperboličke funkcije, deljenje modula, kompleksne brojeve, stvaranje nasumičnog broja i faktorizaciju prostog broja."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "Finansijski režim podržava nekoliko izračunavanja, uključujući periodičnu kamatnu stopu, sadašnju i buduću vrednost, dvostruko opadanje i pravolinijsko umanjenje, i mnoge druge."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr ""
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr ""
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Accuracy value"
+msgstr "Vrednost tačnosti"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "Broj cifara prikazan posle decimalnog zareza"
+
+msgid "Word size"
+msgstr "Dužina reči"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "Dužina reči koja se koristi za bitske operacije"
+
+msgid "Numeric base"
+msgstr ""
+
+msgid "The numeric base"
+msgstr "Brojna osnova"
+
+msgid "Group digits"
+msgstr ""
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr ""
+
+msgid "Show trailing zeroes"
+msgstr ""
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Da li da se u prikazanoj vrednosti prikazuju prateće nule posle decimalnog zareza."
+
+msgid "Number format"
+msgstr "Zapis broja"
+
+msgid "The format to display numbers in"
+msgstr "Zapis u kome će se prikazivati brojevi"
+
+msgid "Angle units"
+msgstr "Jedinice uglova"
+
+msgid "The angle units to use"
+msgstr "Jedinice uglova za korišćenje"
+
+msgid "Enabled completions"
+msgstr "Omogućena dopunjavanja"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "Vrsta predloga za dopunjavanje koji se prikazuju u spisku za samodopunjavanje."
+
+msgid "Button mode"
+msgstr "Režim dugmeta"
+
+msgid "The button mode"
+msgstr "Režim dugmeta"
+
+msgid "Unit category"
+msgstr "Kategorija jedinice"
+
+msgid "Currently selected unit category in the converter"
+msgstr "Trenutno izabrana kategorija jedinice prilikom konverzije"
+
+msgid "Source units"
+msgstr "Izvorna jedinica"
+
+msgid "Currently selected source units in the converter"
+msgstr "Trenutno izabrana izvorna jedinica prilikom konverzije"
+
+msgid "Target units"
+msgstr "Ciljna jedinica"
+
+msgid "Currently selected target units in the converter"
+msgstr "Trenutno izabrana ciljna jedinica prilikom konverzije"
+
+msgid "Internal precision"
+msgstr "Unutrašnja tačnost"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "Unutrašnja tačnost korišćena sa MPFR bibliotekom"
+
+msgid "Window maximized"
+msgstr "Uvećan prozor"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Da li je poslednji prozor bio uvećan."
+
+msgid "Window size"
+msgstr "Veličina prozora"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Veličina prozora (visina i širina) poslednje zatvorenog prozora."

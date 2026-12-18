@@ -1,0 +1,2349 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2025-10-17 12:45+0700\n"
+"Last-Translator: Akom Chotiphantawanon\n"
+"Language-Team: Thai\n"
+"Language: th\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "ส่วนขยายผกผัน [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "ไซน์"
+
+msgid "Inverse Sine"
+msgstr "ไซน์ผกผัน"
+
+msgid "Hyperbolic Sine"
+msgstr "ไซน์ไฮเพอร์โบลิก"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "ไซน์ไฮเพอร์โบลิกผกผัน"
+
+msgid "Cosine"
+msgstr "โคไซน์"
+
+msgid "Inverse Cosine"
+msgstr "โคไซน์ผกผัน"
+
+msgid "Hyperbolic Cosine"
+msgstr "โคไซน์ไฮเพอร์โบลิก"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "โคไซน์ไฮเพอร์โบลิกผกผัน"
+
+msgid "Tangent"
+msgstr "แทนเจนต์"
+
+msgid "Inverse Tangent"
+msgstr "แทนเจนต์ผกผัน"
+
+msgid "Hyperbolic Tangent"
+msgstr "แทนเจนต์ไฮเพอร์โบลิก"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "แทนเจนต์ไฮเพอร์โบลิกผกผัน"
+
+msgid "Square [Ctrl+2]"
+msgstr "กำลังสอง [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "กำลังสอง (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "รากที่สอง [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "รากที่สอง"
+
+msgid "Exponent [^ or **]"
+msgstr "ยกกำลัง [^ หรือ **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "รากที่ N"
+
+msgid "Logarithm"
+msgstr "ลอการิทึม"
+
+msgid "Common Logarithm"
+msgstr "ลอการิทึมทั่วไป"
+
+msgid "Base-10 Exponential"
+msgstr "เลขชี้กำลังฐานสิบ"
+
+msgid "Natural Logarithm"
+msgstr "ลอการิทึมธรรมชาติ"
+
+msgid "Natural Exponential"
+msgstr "เลขชี้กำลังธรรมชาติ"
+
+msgid "Complex Conjugate"
+msgstr "สังยุคของเลขเชิงซ้อน"
+
+msgid "Complex Argument"
+msgstr "อาร์กิวเมนต์ของเลขเชิงซ้อน"
+
+msgid "Real Component"
+msgstr "ส่วนจริง"
+
+msgid "Imaginary Component"
+msgstr "ส่วนจินตภาพ"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "ส่วนกลับ [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "ส่วนกลับ (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "ปัดเศษ [[]]"
+
+msgid "Round"
+msgstr "ปัดเศษ"
+
+msgid "Absolute Value [||]"
+msgstr "ค่าสัมบูรณ์ [||]"
+
+msgid "Absolute Value"
+msgstr "ค่าสัมบูรณ์"
+
+msgid "Factorial [!]"
+msgstr "แฟกทอเรียล [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "พาย [Ctrl+P]"
+
+msgid "Pi"
+msgstr "ไพ"
+
+msgid "Euler’s Number"
+msgstr "ค่าคงที่ของออยเลอร์"
+
+msgid "Imaginary Unit"
+msgstr "ส่วนจินตภาพ"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "แยกตัวประกอบ [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "แยกตัวประกอบ"
+
+msgid "Clear Display [Escape]"
+msgstr "ล้างช่องแสดงผล [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "ล้างช่องแสดงผล"
+
+msgid "Switch Conversion Units"
+msgstr "สลับหน่วยการแปลง"
+
+msgid "Backspace"
+msgstr "แบ็กสเปซ"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "องศา, นาที, วินาที"
+
+msgid "Change Sign"
+msgstr "สลับเครื่องหมาย"
+
+msgid "_Copy"
+msgstr "_คัดลอก"
+
+msgid "_Paste"
+msgstr "_วาง"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "สมการ"
+
+msgid "Calculating"
+msgstr "กำลังคำนวณ"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "จำนวนงวดทบต้น"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "ค่าเสื่อมราคาแบบยอดลดลงทวีคูณ"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "มูลค่าในอนาคต"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "อัตรากำไรสุทธิ"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "เงินผ่อนต่องวด"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "มูลค่าปัจจุบัน"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "อัตรา"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "อัตราดอกเบี้ยต่องวด"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "ค่าเสื่อมราคาแบบเส้นตรง"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "ค่าเสื่อมราคาแบบผลรวมจำนวนปี"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "เทอม"
+
+msgid "Financial Term"
+msgstr "เทอมการเงิน"
+
+msgid "_Cancel"
+msgstr "_ยกเลิก"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "_คำนวณ"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "คำนวณจำนวนงวดในการจ่ายดอกเบี้ยทบต้น เพื่อเพิ่มมูลค่าเงินลงทุนปัจจุบันให้เป็นค่าในอนาคตที่ต้องการ ที่อัตราดอกเบี้ยคงที่ที่กำหนด"
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "ค่าเสื่อมราคาแบบยอดลดลงทวีคูณ"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "คำนวณค่าเสื่อมราคาของทรัพย์สินในระยะเวลาที่กำหนด โดยใช้วิธียอดลดลงทวีคูณ"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "ราคาทุน"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "อายุใช้งาน"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "ระยะเวลา"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "คำนวณมูลค่าในอนาคตของการลงทุนที่ผ่อนส่งเป็นงวด งวดละเท่ากัน โดยให้ดอกเบี้ยในอัตราคงที่ เป็นจำนวนงวดที่กำหนด"
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "จำนวนงวด"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "คำนวณราคาขายของสินค้า โดยคิดจากต้นทุนและอัตรากำไรสุทธิที่ต้องการ"
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "อัตรากำไร"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "คำนวณปริมาณการผ่อนชำระหนี้แต่ละงวด โดยชำระเมื่อสิ้นสุดแต่ละรอบเวลาที่กำหนด"
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "เงินต้น"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "คำนวณมูลค่าปัจจุบันของการลงทุนที่ผ่อนชำระเป็นงวด งวดละเท่ากัน โดยหักดอกเบี้ยออกเป็นจำนวนงวดที่กำหนด"
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "คำนวณอัตราดอกเบี้ยต่องวดที่ต้องใช้ในการเพิ่มมูลค่าเงินลงทุนให้เป็นค่าในอนาคตที่ต้องการ ในจำนวนงวดการทบต้นที่กำหนด"
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "ค่าเสื่อมราคาแบบเส้นตรง"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "คำนวณค่าเสื่อมราคาแบบเส้นตรงของทรัพย์สินในระยะเวลาที่กำหนด วิธีคำนวณค่าเสื่อมราคาแบบเส้นตรง จะแบ่งราคาที่เสื่อมออกเป็นช่วงเท่าๆ กันตลอดอายุการใช้งานของทรัพย์สิน อายุการใช้งานจะนับเป็นจำนวนรอบการคำนวณการเสื่อมราคาตลอดการใช้งานของทรัพย์สิน ซึ่งโดยปกติจะมีหน่วยเป็นปี"
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "ราคาซาก"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "ค่าเสื่อมราคาแบบผลรวมจำนวนปี"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "คำนวณค่าเสื่อมราคาของทรัพย์สินในระยะเวลาที่กำหนด โดยใช้วิธีผลรวมจำนวนปี วิธีคิดค่าเสื่อมราคาแบบนี้ อัตราการเสื่อมราคาจะสูงในช่วงแรกๆ และจะลดลงในช่วงหลังๆ อายุการใช้งานจะนับเป็นจำนวนรอบการคำนวณการเสื่อมราคาตลอดการใช้งานของทรัพย์สิน ซึ่งโดยปกติจะมีหน่วยเป็นปี"
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "จำนวนงวดผ่อนส่ง"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "คำนวณจำนวนงวดที่ต้องผ่อนเป็นรายปีแบบปกติ เพื่อสะสมให้เป็นมูลค่าในอนาคตที่กำหนด ที่อัตราดอกเบี้ยคงที่"
+
+msgid "Function name"
+msgstr "ชื่อฟังก์ชัน"
+
+msgid "Select no. of arguments"
+msgstr "เลือกจำนวนอาร์กิวเมนต์"
+
+msgid "Add function"
+msgstr "เพิ่มฟังก์ชัน"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "โหมดเลขตัวยก [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "ใส่ตัวเลขตัวยก"
+
+msgid "Subscript Mode [Alt]"
+msgstr "โหมดเลขตัวห้อย [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "ใส่ตัวเลขตัวห้อย"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "ตัวแปรและค่าคงตัว"
+
+msgid "Additional Functions"
+msgstr "ฟังก์ชันเพิ่มเติม"
+
+msgid "Divide [/]"
+msgstr "หาร [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "หาร (÷)"
+
+msgid "Multiply [*]"
+msgstr "คูณ [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "คูณ (×)"
+
+msgid "Subtract [-]"
+msgstr "ลบ [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "บวก [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "หารเอาเศษ"
+
+msgid "Percentage [%]"
+msgstr "อัตราร้อยละ [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "กลุ่มคำนวณ [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "คำนวณผลลัพธ์"
+
+msgid "General"
+msgstr "ทั่วไป"
+
+msgid "Number of _Decimals"
+msgstr "จำนวน_ทศนิยม"
+
+msgid "Trailing _Zeroes"
+msgstr "เลขศู_นย์ต่อท้าย"
+
+msgid "_Group Digits"
+msgstr ""
+
+msgid "_Angle Units"
+msgstr "หน่วยมุ_ม"
+
+msgid "Radians"
+msgstr "เรเดียน"
+
+msgid "Degrees"
+msgstr "องศา"
+
+msgid "Gradians"
+msgstr "เกรเดียน"
+
+msgid "_Word Size"
+msgstr "_ขนาดเวิร์ด"
+
+msgid "8-bit"
+msgstr "8 บิต"
+
+msgid "16-bit"
+msgstr "16 บิต"
+
+msgid "32-bit"
+msgstr "32 บิต"
+
+msgid "64-bit"
+msgstr "64 บิต"
+
+msgid "Bitwise AND"
+msgstr "AND ระดับบิต"
+
+msgid "Bitwise NAND"
+msgstr "NAND ระดับบิต"
+
+msgid "Bitwise OR"
+msgstr "OR ระดับบิต"
+
+msgid "Bitwise NOR"
+msgstr "NOR ระดับบิต"
+
+msgid "Bitwise NOT"
+msgstr "NOT ระดับบิต"
+
+msgid "Bitwise Exclusive OR"
+msgstr "Exclusive OR ระดับบิต"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "Exclusive NOR ระดับบิต"
+
+msgid "Left Shift [<<]"
+msgstr "เลื่อนบิตไปทางซ้าย [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "เลื่อนบิตไปทางขวา [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "เลื่อนบิตไปทางขวาแบบไม่ระบุเครื่องหมาย [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "ลอการิทึมฐานสอง"
+
+msgid "Base-2 Exponential"
+msgstr "ยกกำลังฐานสอง"
+
+msgid "Two’s Complement"
+msgstr "ส่วนเติมเต็มสอง"
+
+msgid "Swap Endianness"
+msgstr "สลับการเรียงลำดับไบต์"
+
+msgid "Integer Component"
+msgstr "ส่วนจำนวนเต็ม"
+
+msgid "Fractional Component"
+msgstr "ส่วนเศษทศนิยม"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "ปัดเศษขึ้น [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "ปัดเศษขึ้น"
+
+msgid "Floor [Alt+[]]"
+msgstr "ปัดเศษลง [Alt+[]]"
+
+msgid "Floor"
+msgstr "ปัดเศษลง"
+
+msgid "Change Base"
+msgstr "เปลี่ยนฐาน"
+
+msgid "Change Word Size"
+msgstr "เปลี่ยนขนาดเวิร์ด"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "แทรกรหัสตัวอักษร"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "ตัวอักษร"
+
+msgid "Convert to"
+msgstr "แปลงเป็น"
+
+msgid "Unicode Code Point"
+msgstr "โค้ดพอยต์ Unicode"
+
+msgid "UTF-8 Encoding"
+msgstr "รหัสอักขระ UTF-8"
+
+msgid "UTF-16 Encoding"
+msgstr "รหัสอักขระ UTF-16"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "แ_ทรก"
+
+msgid "Binary"
+msgstr "ฐานสอง"
+
+msgid "Octal"
+msgstr "ฐานแปด"
+
+msgid "Decimal"
+msgstr "ฐานสิบ"
+
+msgid "Hexadecimal"
+msgstr "ฐานสิบหก"
+
+msgid "Constants"
+msgstr "ค่าคงตัว"
+
+msgid "Variable name"
+msgstr "ชื่อตัวแปร"
+
+msgid "Store value into existing or new variable"
+msgstr "เก็บค่าในตัวแปรที่มีอยู่แล้วหรือตัวแปรใหม่"
+
+msgid "_Basic"
+msgstr "_พื้นฐาน"
+
+msgid "_Advanced"
+msgstr "พิ_เศษ"
+
+msgid "_Financial"
+msgstr "การเ_งิน"
+
+msgid "_Programming"
+msgstr "_การเขียนโปรแกรม"
+
+msgid "_Keyboard"
+msgstr "แ_ป้นพิมพ์"
+
+msgid "_Conversion"
+msgstr "การ_แปลงหน่วย"
+
+msgid "_New Window"
+msgstr "_หน้าต่างใหม่"
+
+msgid "_Clear History"
+msgstr "_ล้างประวัติ"
+
+msgid "Result Format"
+msgstr "รูปแบบผลลัพธ์"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_อัตโนมัติ"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "ทศนิยม_ตายตัว"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_วิทยาศาสตร์"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "วิ_ศวกรรม"
+
+msgid "_Preferences"
+msgstr "ป_รับแต่ง"
+
+msgid "_Keyboard Shortcuts"
+msgstr "ปุ่_มลัดแป้นพิมพ์"
+
+msgid "_Help"
+msgstr "_วิธีใช้"
+
+msgid "A_bout Calculator"
+msgstr "เกี่_ยวกับเครื่องคิดเลข"
+
+msgid "Calculator"
+msgstr "เครื่องคิดเลข"
+
+msgid "Mode Selection"
+msgstr "การเลือกโหมด"
+
+msgid "Undo"
+msgstr "เรียกคืน"
+
+msgid "Redo"
+msgstr "ทำซ้ำ"
+
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "เอเคอร์"
+
+msgid "Angle"
+msgstr "มุม"
+
+msgid "Area"
+msgstr "พื้นที่"
+
+msgid "Argument not defined for zero"
+msgstr "อาร์กิวเมนต์นี้ไม่นิยามสำหรับค่าศูนย์"
+
+msgid "Astronomical Units"
+msgstr "หน่วยดาราศาสตร์"
+
+msgid "Atomic & Nuclear"
+msgstr "ปรมาณูและนิวเคลียร์"
+
+msgid "Atomic Mass Unit"
+msgstr "หน่วยมวลอะตอม"
+
+msgid "Average"
+msgstr "ค่าเฉลี่ย"
+
+msgid "Avogadro’s Number"
+msgstr "เลขอาโวกาโดร"
+
+msgid "Bars"
+msgstr "บาร์"
+
+msgid "Bits"
+msgstr "บิต"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Boltzmann Constant"
+msgstr "ค่าคงตัวบ็อลทซ์มัน"
+
+msgid "British Gallons"
+msgstr "แกลลอนอังกฤษ"
+
+msgid "British Pints"
+msgstr "ไพนต์อังกฤษ"
+
+msgid "British Thermal Units"
+msgstr "หน่วยความร้อนอังกฤษ"
+
+msgid "Bytes"
+msgstr "ไบต์"
+
+msgid "Cables"
+msgstr "เคเบิล"
+
+msgid "Calories"
+msgstr "แคลอรี"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "การปัดเศษขึ้นมีนิยามไว้สำหรับจำนวนจริงเท่านั้น"
+
+msgid "Celsius"
+msgstr "องศาเซลเซียส"
+
+msgid "Centimeters"
+msgstr "เซนติเมตร"
+
+msgid "Centuries"
+msgstr "ศตวรรษ"
+
+msgid "Combination"
+msgstr "การจัดหมู่"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "การจัดหมู่มีนิยามไว้สำหรับจำนวนเต็มที่ไม่เป็นลบเท่านั้น"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "การจัดหมู่ไม่มีนิยาม ถ้า n น้อยกว่า r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "การเปรียบเทียบ (เดลตาโครเนกเกอร์)"
+
+msgid "Complex"
+msgstr "เลขเชิงซ้อน"
+
+msgid "Cubic Meters"
+msgstr "ลูกบาศก์เมตร"
+
+msgid "Days"
+msgstr "วัน"
+
+msgid "Decades"
+msgstr "ทศวรรษ"
+
+msgid "Degrees (Decimal)"
+msgstr "องศา (ทศนิยม)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "องศา (D°M′S″)"
+
+msgid "Desktop Publishing Points"
+msgstr "ขนาดพอยต์ในการทำสื่อสิ่งพิมพ์ด้วยคอมพิวเตอร์"
+
+msgid "Digital Storage"
+msgstr "แหล่งเก็บข้อมูลดิจิทัล"
+
+msgid "Division by zero is undefined"
+msgstr "การหารด้วยศูนย์ไม่มีนิยาม"
+
+msgid "Duration"
+msgstr "เวลา"
+
+msgid "Earth Acceleration"
+msgstr "ความเร่งของโลก"
+
+msgid "Electromagnetism"
+msgstr "แม่เหล็กไฟฟ้า"
+
+msgid "Electron Mass"
+msgstr "มวลอิเล็กตรอน"
+
+msgid "Electron Volts"
+msgstr "อิเล็กตรอนโวลต์"
+
+msgid "Elementary Charge"
+msgstr "ค่าประจุพื้นฐาน"
+
+msgid "Energy"
+msgstr "พลังงาน"
+
+msgid "Ergs"
+msgstr "เอิร์ก"
+
+msgid "Error: the number of periods must be positive"
+msgstr "ผิดพลาด: จำนวนคาบต้องเป็นค่าบวก"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "เอกซะบิต"
+
+msgid "Exabytes"
+msgstr "เอกซะไบต์"
+
+msgid "Exbibits"
+msgstr "เอกซ์บิบิต"
+
+msgid "Exbibytes"
+msgstr "เอกซ์บิไบต์"
+
+msgid "Exponent is too large"
+msgstr ""
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr ""
+
+msgid "Factorial is undefined for negative integers"
+msgstr ""
+
+msgid "Factorial of complex numbers is not supported"
+msgstr ""
+
+msgid "Fahrenheit"
+msgstr "องศาฟาเรนไฮต์"
+
+msgid "Fathoms"
+msgstr "ฟาทอม"
+
+msgid "Feet"
+msgstr "ฟุต"
+
+msgid "Feet per Second"
+msgstr "ฟุตต่อวินาที"
+
+msgid "Fine-Structure Constant"
+msgstr "ค่าคงตัวโครงสร้างละเอียด"
+
+msgid "Floor is only defined for real numbers"
+msgstr "การปัดเศษลงมีนิยามไว้สำหรับจำนวนจริงเท่านั้น"
+
+msgid "Foot-Pounds"
+msgstr "ฟุต-ปอนด์"
+
+msgid "Frequency"
+msgstr "ความถี่"
+
+msgid "Function “%s” is missing arguments"
+msgstr "ฟังก์ชัน “%s” ขาดอาร์กิวเมนต์"
+
+msgid "Function “%s” is not defined"
+msgstr "ไม่รู้จักฟังก์ชัน “%s”"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "ฟังก์ชัน “%s” ใช้อาร์กิวเมนต์ %d ตัว"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "ฟังก์ชัน “%s” ใช้อาร์กิวเมนต์ 1 ตัว"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "ฟังก์ชัน “%s” ใช้อาร์กิวเมนต์ 1 หรือ 2 ตัว"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "ฟังก์ชัน “%s” ใช้อาร์กิวเมนต์อย่างน้อย 2 ตัว"
+
+msgid "Gibibits"
+msgstr "จิบิบิต"
+
+msgid "Gibibytes"
+msgstr "จิบิไบต์"
+
+msgid "Gigabits"
+msgstr "จิกะบิต"
+
+msgid "Gigabytes"
+msgstr "จิกะไบต์"
+
+msgid "Gigahertz"
+msgstr "กิกะเฮิรตซ์"
+
+msgid "Golden Ratio"
+msgstr "สัดส่วนทองคำ"
+
+msgid "Grams"
+msgstr "กรัม"
+
+msgid "Gravitation"
+msgstr "ความโน้มถ่วง"
+
+msgid "Gravitational Constant"
+msgstr "ค่าคงตัวความโน้มถ่วง"
+
+msgid "Greatest Common Divisor"
+msgstr "ตัวหารร่วมมาก"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "ตัวหารร่วมมากมีนิยามไว้สำหรับจำนวนเต็มเท่านั้น"
+
+msgid "Hectares"
+msgstr "เฮกแตร์"
+
+msgid "Hectopascals"
+msgstr "เฮกโตปาสกาล"
+
+msgid "Hertz"
+msgstr "เฮิรตซ์"
+
+msgid "Hours"
+msgstr "ชั่วโมง"
+
+msgid "Impedance of Vacuum"
+msgstr "อิมพีแดนซ์ของสุญญากาศ"
+
+msgid "Inches"
+msgstr "นิ้ว"
+
+msgid "Inches of Mercury"
+msgstr "นิ้วปรอท"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "โคไซน์ผกผันไม่มีนิยามสำหรับค่าที่อยู่นอกช่วง [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "โคไซน์ไฮเพอร์โบลิกผกผันไม่มีนิยามสำหรับค่าที่น้อยกว่าหนึ่ง"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "แทนเจนต์ไฮเพอร์โบลิกผกผันไม่มีนิยามสำหรับค่าที่อยู่นอกช่วง [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "ไซน์ผกผันไม่มีนิยามสำหรับค่าที่อยู่นอกช่วง [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "แทนเจนต์ผกผันไม่มีนิยามสำหรับค่า i และ -i"
+
+msgid "Joules"
+msgstr "จูล"
+
+msgid "Kelvin"
+msgstr "เคลวิน"
+
+msgid "Kibibits"
+msgstr "กิบิบิต"
+
+msgid "Kibibytes"
+msgstr "กิบิไบต์"
+
+msgid "Kilobits"
+msgstr "กิโลบิต"
+
+msgid "Kilobytes"
+msgstr "กิโลไบต์"
+
+msgid "Kilocalories"
+msgstr "กิโลแคลอรี"
+
+msgid "Kilograms"
+msgstr "กิโลกรัม"
+
+msgid "Kilohertz"
+msgstr "กิโลเฮิรตซ์"
+
+msgid "Kilojoules"
+msgstr "กิโลจูล"
+
+msgid "Kilometers"
+msgstr "กิโลเมตร"
+
+msgid "Kilometers per Hour"
+msgstr "กิโลเมตรต่อชั่วโมง"
+
+msgid "Kilopascals"
+msgstr "กิโลปาสกาล"
+
+msgid "Kilowatt-Hours"
+msgstr "กิโลวัตต์-ชั่วโมง"
+
+msgid "Knots"
+msgstr "น็อต"
+
+msgid "Least Common Multiple"
+msgstr "ตัวคูณร่วมน้อย"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "ตัวคูณร่วมน้อยมีนิยามไว้สำหรับจำนวนเต็มเท่านั้น"
+
+msgid "Length"
+msgstr "ความยาว"
+
+msgid "Light Speed"
+msgstr "ความเร็วแสง"
+
+msgid "Light Years"
+msgstr "ปีแสง"
+
+msgid "Liters"
+msgstr "ลิตร"
+
+msgid "Logarithm of zero is undefined"
+msgstr "ลอการิทึมของศูนย์ไม่มีนิยาม"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "ลอการิทึมที่มีฐานเป็น 0 หรือ 1 ไม่มีนิยาม"
+
+msgid "Malformed expression"
+msgstr "รูปแบบนิพจน์ไม่ถูกต้อง"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "มวล"
+
+msgid "Mathematics"
+msgstr "คณิตศาสตร์"
+
+msgid "Maximum Value"
+msgstr "ค่าสูงสุด"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "ค่าสูงสุดมีนิยามไว้สำหรับจำนวนจริงเท่านั้น"
+
+msgid "Mebibits"
+msgstr "เมบิบิต"
+
+msgid "Mebibytes"
+msgstr "เมบิไบต์"
+
+msgid "Median"
+msgstr "มัธยฐาน"
+
+msgid "Median is only defined for real numbers"
+msgstr "มัธยฐานมีนิยามไว้สำหรับจำนวนจริงเท่านั้น"
+
+msgid "Megabits"
+msgstr "เมกะบิต"
+
+msgid "Megabytes"
+msgstr "เมกะไบต์"
+
+msgid "Megahertz"
+msgstr "เมกะเฮิรตซ์"
+
+msgid "Megajoules"
+msgstr "เมกะจูล"
+
+msgid "Meters"
+msgstr "เมตร"
+
+msgid "Meters per Second"
+msgstr "เมตรต่อวินาที"
+
+msgid "Metric Cups"
+msgstr "ถ้วยแบบเมตริก"
+
+msgid "Micrograms"
+msgstr "ไมโครกรัม"
+
+msgid "Microliters"
+msgstr "ไมโครลิตร"
+
+msgid "Micrometers"
+msgstr "ไมโครเมตร"
+
+msgid "Microseconds"
+msgstr "ไมโครวินาที"
+
+msgid "Miles"
+msgstr "ไมล์"
+
+msgid "Miles per Hour"
+msgstr "ไมล์ต่อชั่วโมง"
+
+msgid "Milligrams"
+msgstr "มิลลิกรัม"
+
+msgid "Milliliters"
+msgstr "มิลลิลิตร"
+
+msgid "Millimeters"
+msgstr "มิลลิเมตร"
+
+msgid "Millimeters of Mercury"
+msgstr "มิลลิเมตรปรอท"
+
+msgid "Milliseconds"
+msgstr "มิลลิวินาที"
+
+msgid "Minimum Value"
+msgstr "ค่าต่ำสุด"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "ค่าต่ำสุดมีนิยามไว้สำหรับจำนวนจริงเท่านั้น"
+
+msgid "Minutes"
+msgstr "นาที"
+
+msgid "Missing digits after decimal point"
+msgstr "ตัวเลขหายไปหลังจากจุดทศนิยม"
+
+msgid "Missing digits after minus sign"
+msgstr "ตัวเลขหายไปหลังจากเครื่องหมายลบ"
+
+msgid "Missing minute symbol (′)"
+msgstr "สัญลักษณ์ลิปดา (′) หายไป"
+
+msgid "Missing second symbol (″)"
+msgstr "สัญลักษณ์พิลิปดา (″) หายไป"
+
+msgid "Modular Exponentiation"
+msgstr "การยกกำลังแบบโมดูลาร์"
+
+msgid "Modular exponent is too large"
+msgstr ""
+
+msgid "Modulus division is only defined for real numbers"
+msgstr ""
+
+msgid "Molar Gas Constant"
+msgstr "ค่าคงตัวของแก๊ส"
+
+msgid "Months"
+msgstr "เดือน"
+
+msgid "Nanometers"
+msgstr "นาโนเมตร"
+
+msgid "Nanoseconds"
+msgstr "นาโนวินาที"
+
+msgid "Nautical Miles"
+msgstr "ไมล์ทะเล"
+
+msgid "Need an integer to factorize"
+msgstr "การแยกตัวประกอบทำได้กับจำนวนเต็มเท่านั้น"
+
+msgid "Nibbles"
+msgstr "ครึ่งไบต์"
+
+msgid "No redo history"
+msgstr "ไม่มีประวัติคำสั่งที่จะทำซ้ำ"
+
+msgid "No sane value to store"
+msgstr "ไม่มีค่าที่ใช้ได้ให้เก็บ"
+
+msgid "No undo history"
+msgstr "ไม่มีประวัติคำสั่งที่จะเรียกคืน"
+
+msgid "Number Base"
+msgstr "ฐานเลข"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "ออนซ์"
+
+msgid "Overflow error"
+msgstr "ข้อผิดพลาดเนื่องจากค่ามากเกินเก็บ"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "ค่าล้น กรุณาลองใช้ขนาดเวิร์ดที่ใหญ่กว่านี้"
+
+msgid "Parsecs"
+msgstr "พาร์เซก"
+
+msgid "Pascals"
+msgstr "ปาสกาล"
+
+msgid "Pebibits"
+msgstr "เพบิบิต"
+
+msgid "Pebibytes"
+msgstr "เพบิไบต์"
+
+msgid "Permeability of Vacuum"
+msgstr "สภาพให้ซึมผ่านได้ของสุญญากาศ"
+
+msgid "Permittivity of Vacuum"
+msgstr "สภาพยอมของสุญญากาศ"
+
+msgid "Permutation"
+msgstr "การเรียงสับเปลี่ยน"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "การเรียงสับเปลี่ยนมีนิยามไว้สำหรับจำนวนเต็มที่ไม่เป็นลบเท่านั้น"
+
+msgid "Permutation is too large"
+msgstr ""
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "การเรียงสับเปลี่ยนไม่มีนิยาม ถ้า n น้อยกว่า r"
+
+msgid "Petabits"
+msgstr "เพตะบิต"
+
+msgid "Petabytes"
+msgstr "เพตะไบต์"
+
+msgid "Planck’s Constant"
+msgstr "ค่าคงตัวของพลังค์"
+
+msgid "Population Standard Deviation"
+msgstr "ส่วนเบี่ยงเบนมาตรฐานประชากร"
+
+msgid "Population Variance"
+msgstr "ความแปรปรวนประชากร"
+
+msgid "Pounds"
+msgstr "ปอนด์"
+
+msgid "Pounds per Square Inch"
+msgstr "ปอนด์ต่อตารางนิ้ว"
+
+msgid "Pressure"
+msgstr "แรงดัน"
+
+msgid "Programming"
+msgstr "การเขียนโปรแกรม"
+
+msgid "Proton Mass"
+msgstr "มวลโปรตอน"
+
+msgid "Rack Units"
+msgstr "หน่วยแร็ค"
+
+msgid "Rankine"
+msgstr "องศาแรงกิน"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr ""
+
+msgid "Round is only defined for real numbers"
+msgstr "การปัดเศษมีนิยามไว้สำหรับจำนวนจริงเท่านั้น"
+
+msgid "Rounding"
+msgstr "การปัดเศษ"
+
+msgid "Sample Standard Deviation"
+msgstr "ส่วนเบี่ยงเบนมาตรฐานตัวอย่าง"
+
+msgid "Sample Variance"
+msgstr "ความแปรปรวนตัวอย่าง"
+
+msgid "Seconds"
+msgstr "วินาที"
+
+msgid "Shift is only possible on integers"
+msgstr "การเลื่อนบิตทำได้กับจำนวนเต็มเท่านั้น"
+
+msgid "Signum"
+msgstr "เครื่องหมาย"
+
+msgid "Speed"
+msgstr "ความเร็ว"
+
+msgid "Square Centimeters"
+msgstr "ตารางเซนติเมตร"
+
+msgid "Square Feet"
+msgstr "ตารางฟุต"
+
+msgid "Square Kilometers"
+msgstr "ตารางกิโลเมตร"
+
+msgid "Square Meters"
+msgstr "ตารางเมตร"
+
+msgid "Square Miles"
+msgstr "ตารางไมล์"
+
+msgid "Square Millimeters"
+msgstr "ตารางมิลลิเมตร"
+
+msgid "Standard Atmospheres"
+msgstr "บรรยากาศมาตรฐาน"
+
+msgid "Statistics"
+msgstr "สถิติ"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "ค่าคงตัวชเต็ฟฟัน-บ็อลทซ์มัน"
+
+msgid "Stone"
+msgstr "สโตน"
+
+msgid "Sum"
+msgstr "ผลรวม"
+
+msgid "Sum of Squares"
+msgstr "ผลรวมกำลังสอง"
+
+msgid "Sundry"
+msgstr "เบ็ดเตล็ด"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "การสลับการเรียงลำดับไบต์ทำได้กับจำนวนเต็มเท่านั้น"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "แทนเจนต์ไม่มีนิยามสำหรับมุมที่ห่างจาก π∕2 (90°) เป็นจำนวนเท่าของ π (180°)"
+
+msgid "Tau"
+msgstr "เทา"
+
+msgid "Tebibits"
+msgstr "เทบิบิต"
+
+msgid "Tebibytes"
+msgstr "เทบิไบต์"
+
+msgid "Temperature"
+msgstr "อุณหภูมิ"
+
+msgid "Terabits"
+msgstr "เทระบิต"
+
+msgid "Terabytes"
+msgstr "เทระไบต์"
+
+msgid "Terahertz"
+msgstr "เทระเฮิรตซ์"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "เลขยกกำลังของศูนย์ไม่มีนิยามสำหรับเลขชี้กำลังที่เป็นลบ"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "ผลลัพธ์นี้ยาวเกินกว่าจะแสดงในรูปแบบคงที่ได้ กรุณาลองใช้รูปแบบอื่น"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "รากที่ศูนย์ของตัวเลขใดๆ ไม่นิยามไว้"
+
+msgid "Thermodynamics"
+msgstr "อุณหพลศาสตร์"
+
+msgid "Tonnes"
+msgstr "ตัน"
+
+msgid "Trigonometry"
+msgstr "ตรีโกณมิติ"
+
+msgid "Troy Ounces"
+msgstr "ทรอยออนซ์"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "ส่วนเติมเต็มสองมีนิยามไว้สำหรับจำนวนเต็มที่ไม่ใช่ค่าลบเท่านั้น"
+
+msgid "US Gallons"
+msgstr "แกลลอนสหรัฐ"
+
+msgid "US Pints"
+msgstr "ไพนต์สหรัฐ"
+
+msgid "US Quarts"
+msgstr "ควอร์ตสหรัฐ"
+
+msgid "Underflow error"
+msgstr "ข้อผิดพลาดเนื่องจากค่าน้อยเกินเก็บ"
+
+msgid "Unknown conversion"
+msgstr "ไม่มีข้อมูลสำหรับแปลงหน่วย"
+
+msgid "Unknown unit “%s”"
+msgstr "ไม่รู้จักหน่วย “%s”"
+
+msgid "Unknown variable “%s”"
+msgstr "ไม่รู้จักตัวแปร “%s”"
+
+msgid "Volume"
+msgstr "ปริมาตร"
+
+msgid "Weeks"
+msgstr "สัปดาห์"
+
+msgid "Yards"
+msgstr "หลา"
+
+msgid "Years"
+msgstr "ปี"
+
+msgid "Yobibits"
+msgstr "ยอบิบิต"
+
+msgid "Yobibytes"
+msgstr "ยอบิไบต์"
+
+msgid "Yottabits"
+msgstr "ยอตตะบิต"
+
+msgid "Yottabytes"
+msgstr "ยอตตะไบต์"
+
+msgid "Zebibits"
+msgstr "เซบิบิต"
+
+msgid "Zebibytes"
+msgstr "เซบิไบต์"
+
+msgid "Zero raised to zero is undefined"
+msgstr "ศูนย์ยกกำลังศูนย์ไม่มีนิยาม"
+
+msgid "Zettabits"
+msgstr "เซตตะบิต"
+
+msgid "Zettabytes"
+msgstr "เซตตะไบต์"
+
+msgid "in"
+msgstr "ในหน่วย"
+
+msgid "to"
+msgstr "เป็น"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "บาร์,Bar,bar"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "เฮกโตปาสกาล,Hectopascal,hectopascal,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "นิ้วปรอท,Inch of Mercury,inch of mercury,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "จูล,Joule,J,joule,joules"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "กิโลจูล,KJ,kilojoules,kilojoule"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "กิโลปาสกาล,Kilopascal,kilopascal,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "เมกะจูล,MJ,megajoules,megajoule"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "มิลลิเมตรปรอท,มม.ปรอท,Millimeter of Mercury,millimeter of mercury,mmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "ปาสกาล,Pascal,pascal,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "ปอนด์ต่อตารางนิ้ว,ปอนด์/ตร.นิ้ว,Pound per Square Inch,pound per square inch,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "บรรยากาศมาตรฐาน,บรรยากาศ,Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "ทรอยออนซ์,Troy ounce,Troy ounces,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "เอเคอร์,acre,acres"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "หน่วยดาราศาสตร์,au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "บิต,bit,bits,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "บีทียู,btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "ไบต์,byte,bytes,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "เคเบิล,cable,cables,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "แคลอรี,calories,calorie,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "เซนติเมตร,ซม.,centimeter,centimeters,cm,cms"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "ศตวรรษ,century,centuries"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "ซม²,ตร.ซม.,cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "ถ้วย,cup,cups,cp"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "วัน,day,days"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "ทศวรรษ,decade,decades"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "องศาเซลเซียส,เซลเซียส,°ซ,˚ซ,degC,°C,˚C,C,c,Celsius,celsius"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "องศาฟาเรนไฮต์,ฟาเรนไฮต์,°ฟ,˚ฟ,degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "องศาแรงกิน,แรงกิน,degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "องศา,degree,degrees,deg"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "อิเล็กตรอนโวลต์,electronvolt,electronvolts,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "เอิร์ก,ergs,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "เอกซะบิต,เอกซาบิต,เอ็กซะบิต,เอ็กซาบิต,exabit,exabits,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "เอกซะไบต์,เอกซาไบต์,เอ็กซะไบต์,เอ็กซาไบต์,exabyte,exabytes,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "เอกซ์บิบิต,เอ็กซ์บิบิต,exbibit,exbibits,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "เอกซ์บิไบต์,เอ็กซ์บิไบต์,exbibyte,exbibytes,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "ฟาทอม,fathom,fathoms,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "ฟุต,foot,feet,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "ฟุต-ปอนด์,foot-pound,foot-pounds,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "ฟุตต่อวินาที,ฟุต/วท.,fps,feet per second,feetps"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ฟุต²,ตร.ฟุต,ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "แกลลอน,gallon,gallons,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "จิบิบิต,กิบิบิต,gibibit,gibibits,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "จิบิไบต์,กิบิไบต์,gibibyte,gibibytes,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "จิกะบิต,กิกะบิต,gigabit,gigabits,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "จิกะไบต์,กิกะไบต์,gigabyte,gigabytes,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "กิกะเฮิรตซ์,gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "เกรเดียน,gradian,gradians,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "กรัม,ก.,gram,grams,gramme,grammes,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "เฮกแตร์,เฮกตาร์,hectare,hectares,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "เฮิรตซ์,hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "ชั่วโมง,ชม.,hour,hours"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "แกลลอนอิมพีเรียล,imp_gallon,imp_gallons,imp_gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "ไพนต์อิมพีเรียล,imp_pint,imp_pints,imp_pt"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "นิ้ว,inch,inches,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "เคลวิน,k,K,Kelvin,kelvin"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "กิบิบิต,kibibit,kibibits,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "กิบิไบต์,kibibyte,kibibytes,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "กิโลบิต,kilobit,kilobits,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "กิโลไบต์,kilobyte,kilobytes,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "กิโลแคลอรี,kilocalories,kilocalorie,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "กิโลกรัม,กก.,kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "กิโลเฮิรตซ์,kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "กิโลเมตร,กม.,kilometer,kilometers,km,kms"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "กิโลเมตรต่อชั่วโมง,กม./ชม.,kilometers per hour,kmph,kmh,kph"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "กม²,ตร.กม.,km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "น็อต,kt,kn,nd,knot,knots"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "กิโลวัตต์-ชั่วโมง,กิโลวัตต์-ชม.,kwh,kWh,kilowatt-hour,kilowatthour"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "ปีแสง,lightyear,lightyears,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "ลิตร,ล.,litre,litres,liter,liters,L"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "เมบิบิต,mebibit,mebibits,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "เมบิไบต์,mebibyte,mebibytes,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "เมกะบิต,megabit,megabits,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "เมกะไบต์,megabyte,megabytes,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "เมกะเฮิรตซ์,megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "เมตร,meter,meters,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "เมตรต่อวินาที,ม./วท.,meters per second,mps"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "ไมโครกรัม,มคก.,microgram,micrograms,microgramme,microgrammes,μg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "ไมโครเมตร,ไมครอน,มคม.,micrometer,micrometers,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "ไมโครวินาที,microsecond,microseconds,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "ไมล์,mile,miles,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "ไมล์ต่อชั่วโมง,ไมล์/ชม.,milesph,miles per hour,mi/h,miph,mph"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "มิลลิกรัม,มก.,milligram,milligrams,milligramme,milligrammes,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "มิลลิลิตร,มล.,ซม³,ลบ.ซม.millilitre,millilitres,milliliter,milliliters,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "มิลลิเมตร,มม.,millimeter,millimeters,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "มิลลิวินาที,millisecond,milliseconds,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "นาที,minute,minutes"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "ไมล์²,ตร.ไมล์,mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "มม²,ตร.มม.,mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "มม³,mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "เดือน,month,months"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "ม²,ตร.ม.,m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "ม³,ลบ.ม.,m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "นาโนเมตร,นม.,nanometer,nanometers,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "นาโนวินาที,nanosecond,nanoseconds,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "ครึ่งไบต์,นิบเบิล,nibble,nibbles"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "ไมล์ทะเล,nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "ออนซ์,ounce,ounces,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "พาร์เซก,parsec,parsecs,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "เพบิบิต,pebibit,pebibits,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "เพบิไบต์,pebibyte,pebibytes,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "เพตะบิต,เพตาบิต,petabit,petabits,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "เพตะไบต์,เพตาไบต์,petabyte,petabytes,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "ไพนต์,pint,pints,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "พอยต์,point,pt,points,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "ปอนด์,pound,pounds,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "ควอร์ต,quart,quarts,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "เรเดียน,radian,radians,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "วินาที,second,seconds,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "สโตน,stone,st,stones"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "เทบิบิต,tebibit,tebibits,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "เทบิไบต์,tebibyte,tebibytes,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "เทระบิต,เทราบิต,terabit,terabits,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "เทระไบต์,เทราไบต์,terabyte,terabytes,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "เทระเฮิรตซ์,เทราเฮิรตซ์,terahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "ตัน,tonne,tonnes"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "สัปดาห์,week,weeks"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "หลา,yard,yards,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "ปี,year,years"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "ยอบิบิต,yobibit,yobibits,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "ยอบิไบต์,yobibyte,yobibytes,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "ยอตตะบิต,ยอตตาบิต,yottabit,yottabits,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "ยอตตะไบต์,ยอตตาไบต์,yottabyte,yottabytes,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "เซบิบิต,zebibit,zebibits,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "เซบิไบต์,zebibyte,zebibytes,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "เซตตะบิต,เซตตาบิต,zettabit,zettabits,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "เซตตะไบต์,เซตตาไบต์,zettabyte,zettabytes,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Ithipan Methasate\n"
+"Supranee Thirawatthanasuk\n"
+"Chanchai Junlouchai\n"
+"Paisa Seeluangsawat\n"
+"Theppitak Karoonboonyanan\n"
+"Sira Nokyoongtong\n"
+"Akom Chotiphantawanon\n"
+"Aefgh Threenine"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "คำนวณเลขคณิต ฟังก์ชันวิทยาศาสตร์ หรือการเงิน"
+
+msgid "Basic"
+msgstr "พื้นฐาน"
+
+msgid "Advanced"
+msgstr "พิเศษ"
+
+msgid "Financial"
+msgstr "การเงิน"
+
+msgid "Keyboard"
+msgstr "แป้นพิมพ์"
+
+msgid "Conversion"
+msgstr "การแปลงหน่วย"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "เริ่มทำงานในโหมดที่ระบุไว้ (พื้นฐาน, ขั้นสูง, การเงิน, เขียนโปรแกรม, แป้นพิมพ์, การแปลงหน่วย)"
+
+msgid "Solve given equation"
+msgstr "แก้สมการที่กำหนด"
+
+msgid "Start with given equation"
+msgstr "เริ่มด้วยสมการที่กำหนด"
+
+msgid "Show release version"
+msgstr "แสดงรุ่นของโปรแกรม"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "หน่วยมุม: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d บิต"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "ปิดหน้าต่างทั้งหมดหรือไม่?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "แน่ใจหรือไม่ว่าจะปิดหน้าต่างที่เปิดอยู่ทั้งหมด"
+
+msgid "Close _All"
+msgstr "ปิด_ทั้งหมด"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "ผิดพลาด"
+
+msgid "Edit"
+msgstr "แก้ไข"
+
+msgid "Delete"
+msgstr "ลบ"
+
+msgid "Can not use defined variable or constant names"
+msgstr "ไม่สามารถใช้ตัวแปรที่กำหนดหรือชื่อค่าคงตัวได้"
+
+msgid "Can not use built-in function or operator names"
+msgstr "ไม่สามารถใช้ฟังก์ชันในตัวหรือชื่อตัวดำเนินการได้"
+
+msgid "Function name can not start with a digit"
+msgstr "ชื่อฟังก์ชันไม่สามารถขึ้นต้นด้วยตัวเลขได้"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "ชื่อฟังก์ชันสามารถมีได้เฉพาะตัวเลข ตัวอักษร และขีดล่างเท่านั้น"
+
+msgid "Can not use defined function or operator names"
+msgstr "ไม่สามารถใช้ฟังก์ชันที่กำหนดหรือชื่อตัวดำเนินการได้"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "ไม่สามารถใช้ตัวแปรในตัวหรือชื่อค่าคงตัวได้"
+
+msgid "Variable name can not start with a digit"
+msgstr "ชื่อตัวแปรไม่สามารถขึ้นต้นด้วยตัวเลขได้"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "ชื่อตัวแปรสามารถมีได้เฉพาะตัวเลข ตัวอักษร และขีดล่างเท่านั้น"
+
+msgid "Defined Functions"
+msgstr "ฟังก์ชันที่กำหนด"
+
+msgid "Built-in Keywords"
+msgstr "คำสำคัญในตัว"
+
+msgid "Defined Variables"
+msgstr "ตัวแปรที่กำหนด"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "เปิดหน้าต่างใหม่"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "ปิดหน้าต่างปัจจุบัน"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "ออกจากแอปพลิเคชัน"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "เปิดเมนู"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "แสดงค่าปรับแต่ง"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "ล้างประวัติ"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "การสลับโหมด"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "สลับไปเป็นโหมดพื้นฐาน"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "สลับไปเป็นโหมดพิเศษ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "สลับไปเป็นโหมดการเงิน"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "สลับไปเป็นโหมดการเขียนโปรแกรม"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "สลับไปเป็นโหมดแป้นพิมพ์"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "สลับไปเป็นโหมดแปลงหน่วย"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "โหมดการเขียนโปรแกรม"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "สลับไปเป็นฐานสอง"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "สลับไปเป็นฐานแปด"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "สลับไปเป็นฐานสิบ"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "สลับไปเป็นฐานสิบหก"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "ป้อนด้วยแป้นพิมพ์"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "รากที่สอง (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "พาย (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "เทา (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "องศา (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "ปัดเศษลง (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "ปัดเศษขึ้น (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "ใส่ตัวเลขในรูปแบบวิทยาศาสตร์"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "ใส่เครื่องหมายลบตัวยก"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "คัดลอก"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "วาง"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "เรียกคืน"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "ทำซ้ำ"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "สมการก่อนหน้า"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "สมการถัดไป"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "คำนวณ;คิดเลข;เลขคณิต;วิทยาศาสตร์;การเงิน;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "เครื่องคิดเลข เป็นโปรแกรมที่แก้ปัญหาสมการทางคณิตศาสตร์ แม้ว่าครั้งแรกที่เห็นจะเป็นเครื่องคิดเลขง่ายๆ มีเพียงการคำนวณเลขคณิตพื้นฐาน แต่คุณสามารถสลับเป็นโหมดพิเศษ การเงิน หรือการเขียนโปรแกรม เพื่อพบกับความสามารถที่น่าประหลาดใจ"
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "เครื่องคิดเลขโหมดพิเศษจะรองรับตัวกระทำหลายอย่าง รวมถึงลอการิทึม แฟกทอเรียล ฟังก์ชันตรีโกณมิติและไฮเพอร์โบลิก การหารเอาเศษ จำนวนเชิงซ้อน การสร้างเลขสุ่ม และการแยกตัวประกอบเป็นจำนวนเฉพาะ"
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "โหมดการเงินรองรับการคำนวณที่หลากหลาย รวมถึงอัตราดอกเบี้ยเป็นงวด มูลค่าปัจจุบันและในอนาคต การคำนวณค่าเสื่อมราคาทั้งแบบยอดลดลงทวีคูณและแบบเส้นตรง และอื่น ๆ อีกมากมาย"
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr ""
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr ""
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Accuracy value"
+msgstr "ความละเอียด"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "จำนวนหลักของเลขหลังจุดทศนิยม"
+
+msgid "Word size"
+msgstr "ขนาดเวิร์ด"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "ขนาดของเวิร์ดที่ใช้ในการกระทำบิต"
+
+msgid "Numeric base"
+msgstr ""
+
+msgid "The numeric base"
+msgstr "ฐานเลข"
+
+msgid "Group digits"
+msgstr ""
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr ""
+
+msgid "Show trailing zeroes"
+msgstr ""
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "กำหนดว่าจะแสดงเลขศูนย์เติมท้ายจุดทศนิยมในค่าที่แสดงหรือไม่"
+
+msgid "Number format"
+msgstr "รูปแบบตัวเลข"
+
+msgid "The format to display numbers in"
+msgstr "รูปแบบตัวเลขที่แสดง"
+
+msgid "Angle units"
+msgstr "หน่วยมุม"
+
+msgid "The angle units to use"
+msgstr "หน่วยมุมที่ใช้"
+
+msgid "Enabled completions"
+msgstr "การเติมเต็มที่เปิดใช้"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "ชนิดของคำแนะนำการเติมเต็มที่จะแสดงในรายการเติมเต็มอัตโนมัติ"
+
+msgid "Button mode"
+msgstr "โหมดปุ่ม"
+
+msgid "The button mode"
+msgstr "โหมดของปุ่มกด"
+
+msgid "Unit category"
+msgstr "หมวดหมู่หน่วย"
+
+msgid "Currently selected unit category in the converter"
+msgstr "หมวดหมู่หน่วยที่เลือกปัจจุบันในเครื่องมือแปลง"
+
+msgid "Source units"
+msgstr "หน่วยต้นทาง"
+
+msgid "Currently selected source units in the converter"
+msgstr "หน่วยต้นทางที่เลือกปัจจุบันในเครื่องมือแปลง"
+
+msgid "Target units"
+msgstr "หน่วยปลายทาง"
+
+msgid "Currently selected target units in the converter"
+msgstr "หน่วยปลายทางที่เลือกปัจจุบันในเครื่องมือแปลง"
+
+msgid "Internal precision"
+msgstr "ความละเอียดภายใน"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "ความละเอียดภายในที่ใช้กับไลบรารี MPFR"
+
+msgid "Window maximized"
+msgstr "หน้าต่างขยายแผ่"
+
+msgid "Whether the last closed window was maximized."
+msgstr "ระบุว่าหน้าต่างที่ปิดล่าสุดขยายแผ่อยู่หรือไม่"
+
+msgid "Window size"
+msgstr "ขนาดหน้าต่าง"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "ขนาดหน้าต่าง (ความกว้างและความสูง) ของหน้าต่างที่ปิดล่าสุด"

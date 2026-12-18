@@ -1,0 +1,2348 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-09-01 10:25+0200\n"
+"Last-Translator: Balázs Úr\n"
+"Language-Team: Hungarian\n"
+"Language: hu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "Inverz módosító [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Szinusz"
+
+msgid "Inverse Sine"
+msgstr "Inverz szinusz"
+
+msgid "Hyperbolic Sine"
+msgstr "Szinusz hiperbolikusz"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "Inverz szinusz hiperbolikusz"
+
+msgid "Cosine"
+msgstr "Koszinusz"
+
+msgid "Inverse Cosine"
+msgstr "Inverz koszinusz"
+
+msgid "Hyperbolic Cosine"
+msgstr "Koszinusz hiperbolikusz"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "Inverz koszinusz hiperbolikusz"
+
+msgid "Tangent"
+msgstr "Tangens"
+
+msgid "Inverse Tangent"
+msgstr "Inverz tangens"
+
+msgid "Hyperbolic Tangent"
+msgstr "Tangens hiperbolikusz"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "Inverz tangens hiperbolikusz"
+
+msgid "Square [Ctrl+2]"
+msgstr "Négyzet [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "Négyzet (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "Négyzetgyök [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "Négyzetgyök"
+
+msgid "Exponent [^ or **]"
+msgstr "Kitevő [^ vagy **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "N-edik gyök"
+
+msgid "Logarithm"
+msgstr "Logaritmus"
+
+msgid "Common Logarithm"
+msgstr "Gyakori logaritmus"
+
+msgid "Base-10 Exponential"
+msgstr "10-es alapú exponenciális"
+
+msgid "Natural Logarithm"
+msgstr "Természetes alapú logaritmus"
+
+msgid "Natural Exponential"
+msgstr "Természetes exponenciális"
+
+msgid "Complex Conjugate"
+msgstr "Komplex konjugált"
+
+msgid "Complex Argument"
+msgstr "Komplex argumentum"
+
+msgid "Real Component"
+msgstr "Valós rész"
+
+msgid "Imaginary Component"
+msgstr "Képzetes rész"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Invertálás [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "Inverz (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "Kerekítés [[]]"
+
+msgid "Round"
+msgstr "Kerekítés"
+
+msgid "Absolute Value [||]"
+msgstr "Abszolút érték [||]"
+
+msgid "Absolute Value"
+msgstr "Abszolút érték"
+
+msgid "Factorial [!]"
+msgstr "Faktoriális [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Pi [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Pi"
+
+msgid "Euler’s Number"
+msgstr "Euler-szám"
+
+msgid "Imaginary Unit"
+msgstr "Képzetes egység"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Faktorizálás [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "Faktorizálás"
+
+msgid "Clear Display [Escape]"
+msgstr "A kijelző törlése [Esc]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "Kijelző törlése"
+
+msgid "Switch Conversion Units"
+msgstr "Mértékegységek cseréje"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "Fok, perc, másodperc"
+
+msgid "Change Sign"
+msgstr "Előjel megváltoztatása"
+
+msgid "_Copy"
+msgstr "_Másolás"
+
+msgid "_Paste"
+msgstr "_Beillesztés"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "Egyenlet"
+
+msgid "Calculating"
+msgstr "Számítás"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Időszakok száma"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "Progresszív értékcsökkenési leírás"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "FV"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Jövőérték"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Bruttó haszon"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Rendszeres pénzáramlás"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "PV"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Jelenérték"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Kamat"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Időszakra vonatkozó kamatláb"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "Lineáris értékcsökkenési leírás"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Évek száma szerinti értékcsökkenési leírás"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Időszak"
+
+msgid "Financial Term"
+msgstr "Pénzügyi év"
+
+msgid "_Cancel"
+msgstr "_Mégse"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "S_zámolás"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Kiszámítja egy befektetés jelenértékének adott jövőértékre növeléséhez szükséges kamatszámítási időszakok számát, rögzített kamatszámítási időszakonkénti kamatláb mellett."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Progresszív értékcsökkenési leírás"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Kiszámítja egy eszköz értékcsökkenési leírását egy megadott időszakra a kétszeresen csökkenő egyenleg módszer használatával."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Költség"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Élettartam"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Időszak"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Egyenlő kifizetések sorozata alapján, az időszakra vonatkozó kamatláb mellett kiszámítja egy befektetés jövőértékét a periódus fizetési időszakai folyamán."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Időszakok száma"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Kiszámítja egy termék viszonteladói árát a termék költsége és a kívánt bruttó haszon alapján."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Árrés"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Egy kölcsön rendszeres törlesztőrészletét számítja ki, ahol a törlesztések az egyes fizetési időszakok végén történnek."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Tőke"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Az időszakra vonatkozó kamatláb mellett diszkontált egyenlő kifizetések sorozata alapján kiszámítja egy befektetés jelenértékét a periódus fizetési időszakai során."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Kiszámítja egy befektetés jövőértékre növeléséhez a kamatszámítási időszakok alatt szükséges időszakra vonatkozó kamatlábat."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Lineáris értékcsökkenési leírás"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Kiszámítja egy eszköz lineáris értékcsökkenését egy periódusra. A lineáris értékcsökkenési leírás egyenlően osztja el az értékcsökkenési költséget az eszköz hasznos élettartama alatt. A hasznos élettartam azon periódusok, általában évek száma, amelyek alatt az eszköz elavul."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Átmentés"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Évek száma szerinti értékcsökkenési leírás"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Kiszámítja egy eszköz értékcsökkenési leírását egy megadott időszakra az évek száma módszer használatával. Ez az értékcsökkenési mód gyorsítja az értékcsökkenés sebességét, így a korábbi időszakok során több értékcsökkenési kiadás lép fel, mint a későbbiekben. A hasznos élettartam az időszakok, jellemzően évek száma, amelyek során az eszköz értékcsökkenése bekövetkezik."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Fizetési időszak"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Kiszámítja egy szokásos annuitás periódusa alatt egy jövőérték összegyűjtéséhez szükséges fizetési időszakok számát, az időszakra vonatkozó kamatláb mellett."
+
+msgid "Function name"
+msgstr "Függvény neve"
+
+msgid "Select no. of arguments"
+msgstr "Válassza ki az argumentumok számát"
+
+msgid "Add function"
+msgstr "Függvény hozzáadása"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Felső index mód [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "Felső index számainak beírása"
+
+msgid "Subscript Mode [Alt]"
+msgstr "Alsó index mód [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "Alsó index számainak beírása"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "Változók és állandók"
+
+msgid "Additional Functions"
+msgstr "További függvények"
+
+msgid "Divide [/]"
+msgstr "Osztás [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "Osztás (÷)"
+
+msgid "Multiply [*]"
+msgstr "Szorzás [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "Szorzás (×)"
+
+msgid "Subtract [-]"
+msgstr "Kivonás [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Összeadás [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Maradékos osztás"
+
+msgid "Percentage [%]"
+msgstr "Százalék [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "Csoportosítás [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Számítás elvégzése"
+
+msgid "General"
+msgstr "Általános"
+
+msgid "Number of _Decimals"
+msgstr "_Tizedesek száma"
+
+msgid "Trailing _Zeroes"
+msgstr "_Záró nullák"
+
+msgid "_Group Digits"
+msgstr "Számjegyek _csoportosítása"
+
+msgid "_Angle Units"
+msgstr "S_zögmértékegységek"
+
+msgid "Radians"
+msgstr "Radián"
+
+msgid "Degrees"
+msgstr "Fok"
+
+msgid "Gradians"
+msgstr "Gradián"
+
+msgid "_Word Size"
+msgstr "_Szóhossz"
+
+msgid "8-bit"
+msgstr "8 bites"
+
+msgid "16-bit"
+msgstr "16 bites"
+
+msgid "32-bit"
+msgstr "32 bites"
+
+msgid "64-bit"
+msgstr "64 bites"
+
+msgid "Bitwise AND"
+msgstr "Bitszintű ÉS"
+
+msgid "Bitwise NAND"
+msgstr "Bitszintű negált ÉS"
+
+msgid "Bitwise OR"
+msgstr "Bitszintű VAGY"
+
+msgid "Bitwise NOR"
+msgstr "Bitszintű negált VAGY"
+
+msgid "Bitwise NOT"
+msgstr "Bitszintű negálás"
+
+msgid "Bitwise Exclusive OR"
+msgstr "Bitszintű kizáró VAGY"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "Bitszintű kizáró negált VAGY"
+
+msgid "Left Shift [<<]"
+msgstr "Eltolás balra [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "Eltolás jobbra [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "Előjel nélküli eltolás jobbra [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "Kettes alapú logaritmus"
+
+msgid "Base-2 Exponential"
+msgstr "2-es alapú exponenciális"
+
+msgid "Two’s Complement"
+msgstr "Kettes komplemens"
+
+msgid "Swap Endianness"
+msgstr "Bájtsorrend felcserélése"
+
+msgid "Integer Component"
+msgstr "Egész rész"
+
+msgid "Fractional Component"
+msgstr "Törtrész"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "Felfelé kerekítés [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "Felfelé kerekítés"
+
+msgid "Floor [Alt+[]]"
+msgstr "Lefelé kerekítés [Alt+[]]"
+
+msgid "Floor"
+msgstr "Lefelé kerekítés"
+
+msgid "Change Base"
+msgstr "Alap megváltoztatása"
+
+msgid "Change Word Size"
+msgstr "Szóhossz megváltoztatása"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Karakterkód beszúrása"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Karakter"
+
+msgid "Convert to"
+msgstr "Átváltás erre:"
+
+msgid "Unicode Code Point"
+msgstr "Unicode kódpont"
+
+msgid "UTF-8 Encoding"
+msgstr "UTF-8 kódolás"
+
+msgid "UTF-16 Encoding"
+msgstr "UTF-16 kódolás"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Beszúrás"
+
+msgid "Binary"
+msgstr "Bináris"
+
+msgid "Octal"
+msgstr "Oktális"
+
+msgid "Decimal"
+msgstr "Decimális"
+
+msgid "Hexadecimal"
+msgstr "Hexadecimális"
+
+msgid "Constants"
+msgstr "Állandók"
+
+msgid "Variable name"
+msgstr "Változónév"
+
+msgid "Store value into existing or new variable"
+msgstr "Érték tárolása meglévő vagy új változóban"
+
+msgid "_Basic"
+msgstr "_Alap"
+
+msgid "_Advanced"
+msgstr "_Speciális"
+
+msgid "_Financial"
+msgstr "_Pénzügyi"
+
+msgid "_Programming"
+msgstr "P_rogramozói"
+
+msgid "_Keyboard"
+msgstr "_Billentyűzet"
+
+msgid "_Conversion"
+msgstr "Át_váltás"
+
+msgid "_New Window"
+msgstr "Ú_j ablak"
+
+msgid "_Clear History"
+msgstr "_Előzmények törlése"
+
+msgid "Result Format"
+msgstr "Eredmény formátuma"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Automatikus"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Rögzített"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Tudományos"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_Műszaki"
+
+msgid "_Preferences"
+msgstr "_Beállítások"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Gyorsbillentyűk"
+
+msgid "_Help"
+msgstr "_Súgó"
+
+msgid "A_bout Calculator"
+msgstr "A Számológép _névjegye"
+
+msgid "Calculator"
+msgstr "Számológép"
+
+msgid "Mode Selection"
+msgstr "Módválasztás"
+
+msgid "Undo"
+msgstr "Visszavonás"
+
+msgid "Redo"
+msgstr "Újra"
+
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Acre"
+
+msgid "Angle"
+msgstr "Szög"
+
+msgid "Area"
+msgstr "Terület"
+
+msgid "Argument not defined for zero"
+msgstr "Az argumentum nincs definiálva nullára"
+
+msgid "Astronomical Units"
+msgstr "Csillagászati egység"
+
+msgid "Atomic & Nuclear"
+msgstr "Atomi és nukleáris"
+
+msgid "Atomic Mass Unit"
+msgstr "Atomtömegegység"
+
+msgid "Average"
+msgstr "Átlag"
+
+msgid "Avogadro’s Number"
+msgstr "Avogadro-szám"
+
+msgid "Bars"
+msgstr "Bar"
+
+msgid "Bits"
+msgstr "Bit"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "A bitszintű ÉS csak nemnegatív egészekre van meghatározva"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "A bitszintű negált ÉS csak nemnegatív egészekre van meghatározva"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "A bitszintű negált VAGY csak nemnegatív egészekre van meghatározva"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "A bitszintű negálás csak nemnegatív egészekre van meghatározva"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "A bitszintű VAGY csak nemnegatív egészekre van meghatározva"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "A bitszintű kizáró negált VAGY csak nemnegatív egészekre van meghatározva"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "A bitszintű kizáró VAGY csak nemnegatív egészekre van meghatározva"
+
+msgid "Boltzmann Constant"
+msgstr "Boltzmann-állandó"
+
+msgid "British Gallons"
+msgstr "Brit gallon"
+
+msgid "British Pints"
+msgstr "Brit pint"
+
+msgid "British Thermal Units"
+msgstr "Brit hőmértékegységek"
+
+msgid "Bytes"
+msgstr "Bájt"
+
+msgid "Cables"
+msgstr "Kötélhossz"
+
+msgid "Calories"
+msgstr "Kalória"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "A felfelé kerekítés csak valós számokra van meghatározva"
+
+msgid "Celsius"
+msgstr "Celsius"
+
+msgid "Centimeters"
+msgstr "Centiméter"
+
+msgid "Centuries"
+msgstr "Évszázad"
+
+msgid "Combination"
+msgstr "Kombináció"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "A kombináció csak nemnegatív egészekre van meghatározva"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "A kombináció nincs meghatározva, ha n kisebb mint r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "Összehasonlítás (Kronecker-delta)"
+
+msgid "Complex"
+msgstr "Komplex"
+
+msgid "Cubic Meters"
+msgstr "Köbméter"
+
+msgid "Days"
+msgstr "Nap"
+
+msgid "Decades"
+msgstr "Évtized"
+
+msgid "Degrees (Decimal)"
+msgstr "Fokok (decimális)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "Fokok (F°P′M″)"
+
+msgid "Desktop Publishing Points"
+msgstr "Kiadványtervezési pontok"
+
+msgid "Digital Storage"
+msgstr "Digitális tároló"
+
+msgid "Division by zero is undefined"
+msgstr "A nullával osztás nincs meghatározva"
+
+msgid "Duration"
+msgstr "Időtartam"
+
+msgid "Earth Acceleration"
+msgstr "Földi gyorsulás"
+
+msgid "Electromagnetism"
+msgstr "Elektromágnesség"
+
+msgid "Electron Mass"
+msgstr "Elektrontömeg"
+
+msgid "Electron Volts"
+msgstr "Elektronvolt"
+
+msgid "Elementary Charge"
+msgstr "Elemi töltés"
+
+msgid "Energy"
+msgstr "Energia"
+
+msgid "Ergs"
+msgstr "Erg"
+
+msgid "Error: the number of periods must be positive"
+msgstr "Hiba: a periódusok számának pozitívnak kell lennie"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Exabit"
+
+msgid "Exabytes"
+msgstr "Exabájt"
+
+msgid "Exbibits"
+msgstr "Exbibit"
+
+msgid "Exbibytes"
+msgstr "Exbibájt"
+
+msgid "Exponent is too large"
+msgstr "A kitevő túl nagy"
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr "A faktoriális túl nagy"
+
+msgid "Factorial is undefined for negative integers"
+msgstr "A faktoriális nincs meghatározva negatív számokra"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "Komplex számok faktoriálisa nem támogatott"
+
+msgid "Fahrenheit"
+msgstr "Fahrenheit"
+
+msgid "Fathoms"
+msgstr "Fathom"
+
+msgid "Feet"
+msgstr "Láb"
+
+msgid "Feet per Second"
+msgstr "Láb per másodperc"
+
+msgid "Fine-Structure Constant"
+msgstr "Finomszerkezeti állandó"
+
+msgid "Floor is only defined for real numbers"
+msgstr "A lefelé kerekítés csak valós számokra van meghatározva"
+
+msgid "Foot-Pounds"
+msgstr "Láb-font"
+
+msgid "Frequency"
+msgstr "Gyakoriság"
+
+msgid "Function “%s” is missing arguments"
+msgstr "A(z) „%s” függvénynek hiányoznak az argumentumai"
+
+msgid "Function “%s” is not defined"
+msgstr "A(z) „%s” függvény nincs meghatározva"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "A(z) „%s” függvény %d argumentumot fogad"
+msgstr[1] "A(z) „%s” függvény %d argumentumot fogad"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "A(z) „%s” függvény 1 argumentumot fogad"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "A(z) „%s” függvény 1 vagy 2 argumentumot fogad"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "A(z) „%s” függvény legalább 2 argumentumot fogad"
+
+msgid "Gibibits"
+msgstr "Gibibit"
+
+msgid "Gibibytes"
+msgstr "Gibibájt"
+
+msgid "Gigabits"
+msgstr "Gigabit"
+
+msgid "Gigabytes"
+msgstr "Gigabájt"
+
+msgid "Gigahertz"
+msgstr "Gigahertz"
+
+msgid "Golden Ratio"
+msgstr "Aranymetszés"
+
+msgid "Grams"
+msgstr "Gramm"
+
+msgid "Gravitation"
+msgstr "Gravitáció"
+
+msgid "Gravitational Constant"
+msgstr "Gravitációs állandó"
+
+msgid "Greatest Common Divisor"
+msgstr "Legnagyobb közös osztó"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "A legnagyobb közös osztó csak egészekre van meghatározva"
+
+msgid "Hectares"
+msgstr "Hektár"
+
+msgid "Hectopascals"
+msgstr "Hektopascal"
+
+msgid "Hertz"
+msgstr "Hertz"
+
+msgid "Hours"
+msgstr "Óra"
+
+msgid "Impedance of Vacuum"
+msgstr "Vákuum impedanciája"
+
+msgid "Inches"
+msgstr "Hüvelyk"
+
+msgid "Inches of Mercury"
+msgstr "Higanyhüvelyk"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "Az inverz koszinusz nincs meghatározva a [-1, 1] intervallumon kívüli értékekre"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "Az inverz hiperbolikus koszinusz nincs meghatározva az egynél kisebb értékekre"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "Az inverz hiperbolikus tangens nincs meghatározva a [-1, 1] intervallumon kívüli értékekre"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "Az inverz szinusz nincs meghatározva a [-1, 1] intervallumon kívüli értékekre"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "Az inverz tangens nincs meghatározva az i és -i értékekre"
+
+msgid "Joules"
+msgstr "Joule"
+
+msgid "Kelvin"
+msgstr "Kelvin"
+
+msgid "Kibibits"
+msgstr "Kibibit"
+
+msgid "Kibibytes"
+msgstr "Kibibájt"
+
+msgid "Kilobits"
+msgstr "Kilobit"
+
+msgid "Kilobytes"
+msgstr "Kilobájt"
+
+msgid "Kilocalories"
+msgstr "Kilokalória"
+
+msgid "Kilograms"
+msgstr "Kilogramm"
+
+msgid "Kilohertz"
+msgstr "Kilohertz"
+
+msgid "Kilojoules"
+msgstr "Kilojoule"
+
+msgid "Kilometers"
+msgstr "Kilométer"
+
+msgid "Kilometers per Hour"
+msgstr "Kilométer per óra"
+
+msgid "Kilopascals"
+msgstr "Kilopascal"
+
+msgid "Kilowatt-Hours"
+msgstr "Kilowattóra"
+
+msgid "Knots"
+msgstr "Csomó"
+
+msgid "Least Common Multiple"
+msgstr "Legkisebb közös többszörös"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "A legkisebb közös többszörös csak egészekre van meghatározva"
+
+msgid "Length"
+msgstr "Hossz"
+
+msgid "Light Speed"
+msgstr "Fénysebesség"
+
+msgid "Light Years"
+msgstr "Fényév"
+
+msgid "Liters"
+msgstr "Liter"
+
+msgid "Logarithm of zero is undefined"
+msgstr "A nulla logaritmusa nincs meghatározva"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "A 0 vagy 1 alapú logaritmus nincs meghatározva"
+
+msgid "Malformed expression"
+msgstr "Hibás kifejezés"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Tömeg"
+
+msgid "Mathematics"
+msgstr "Matematika"
+
+msgid "Maximum Value"
+msgstr "Legnagyobb érték"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "A legnagyobb érték csak valós számokra van meghatározva"
+
+msgid "Mebibits"
+msgstr "Mebibit"
+
+msgid "Mebibytes"
+msgstr "Mebibájt"
+
+msgid "Median"
+msgstr "Medián"
+
+msgid "Median is only defined for real numbers"
+msgstr "A medián csak valós számokra van meghatározva"
+
+msgid "Megabits"
+msgstr "Megabit"
+
+msgid "Megabytes"
+msgstr "Megabájt"
+
+msgid "Megahertz"
+msgstr "Megahertz"
+
+msgid "Megajoules"
+msgstr "Megajoule"
+
+msgid "Meters"
+msgstr "Méter"
+
+msgid "Meters per Second"
+msgstr "Méter per másodperc"
+
+msgid "Metric Cups"
+msgstr "Metrikus bögre"
+
+msgid "Micrograms"
+msgstr "Mikrogramm"
+
+msgid "Microliters"
+msgstr "Mikroliter"
+
+msgid "Micrometers"
+msgstr "Mikrométer"
+
+msgid "Microseconds"
+msgstr "Mikromásodperc"
+
+msgid "Miles"
+msgstr "Mérföld"
+
+msgid "Miles per Hour"
+msgstr "Mérföld per óra"
+
+msgid "Milligrams"
+msgstr "Milligramm"
+
+msgid "Milliliters"
+msgstr "Milliliter"
+
+msgid "Millimeters"
+msgstr "Milliméter"
+
+msgid "Millimeters of Mercury"
+msgstr "Higanymilliméter"
+
+msgid "Milliseconds"
+msgstr "Ezredmásodperc"
+
+msgid "Minimum Value"
+msgstr "Legkisebb érték"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "A legkisebb érték csak valós számokra van meghatározva"
+
+msgid "Minutes"
+msgstr "Perc"
+
+msgid "Missing digits after decimal point"
+msgstr "Hiányzó számjegyek a tizedespont után"
+
+msgid "Missing digits after minus sign"
+msgstr "Hiányzó számjegyek a mínuszjel után"
+
+msgid "Missing minute symbol (′)"
+msgstr "Hiányzó percszimbólum (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "Hiányzó másodpercszimbólum (″)"
+
+msgid "Modular Exponentiation"
+msgstr "Moduláris hatványozás"
+
+msgid "Modular exponent is too large"
+msgstr "A moduláris kitevő túl nagy"
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "A maradékos osztás csak valós számokra van meghatározva"
+
+msgid "Molar Gas Constant"
+msgstr "Egyetemes gázállandó"
+
+msgid "Months"
+msgstr "Hónap"
+
+msgid "Nanometers"
+msgstr "Nanométer"
+
+msgid "Nanoseconds"
+msgstr "Nanomásodperc"
+
+msgid "Nautical Miles"
+msgstr "Tengeri mérföld"
+
+msgid "Need an integer to factorize"
+msgstr "A faktorizáláshoz egész szám szükséges"
+
+msgid "Nibbles"
+msgstr "Nibble"
+
+msgid "No redo history"
+msgstr "A mégis műveletnek nincsenek előzményei"
+
+msgid "No sane value to store"
+msgstr "Nincs tárolható ép kifejezés"
+
+msgid "No undo history"
+msgstr "A visszavonási műveletnek nincsenek előzményei"
+
+msgid "Number Base"
+msgstr "Alapszám"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Uncia"
+
+msgid "Overflow error"
+msgstr "Túlcsordulási hiba"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Túlcsordulás. Próbálja nagyobb szóhosszal."
+
+msgid "Parsecs"
+msgstr "Parszek"
+
+msgid "Pascals"
+msgstr "Pascal"
+
+msgid "Pebibits"
+msgstr "Pebibit"
+
+msgid "Pebibytes"
+msgstr "Pebibájt"
+
+msgid "Permeability of Vacuum"
+msgstr "Vákuum áteresztőképessége"
+
+msgid "Permittivity of Vacuum"
+msgstr "Vákuum permittivitása"
+
+msgid "Permutation"
+msgstr "Permutáció"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "A permutáció csak nemnegatív egészekre van meghatározva"
+
+msgid "Permutation is too large"
+msgstr "A permutáció túl nagy"
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "A permutáció nincs meghatározva, ha n kisebb mint r"
+
+msgid "Petabits"
+msgstr "Petabit"
+
+msgid "Petabytes"
+msgstr "Petabájt"
+
+msgid "Planck’s Constant"
+msgstr "Planck-állandó"
+
+msgid "Population Standard Deviation"
+msgstr "Sokaság szórása"
+
+msgid "Population Variance"
+msgstr "Sokaság varianciája"
+
+msgid "Pounds"
+msgstr "Font"
+
+msgid "Pounds per Square Inch"
+msgstr "Font per négyzethüvelyk"
+
+msgid "Pressure"
+msgstr "Légnyomás"
+
+msgid "Programming"
+msgstr "Programozói"
+
+msgid "Proton Mass"
+msgstr "Protontömeg"
+
+msgid "Rack Units"
+msgstr "Rack egység"
+
+msgid "Rankine"
+msgstr "Rankine"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr "A gyök túl nagy"
+
+msgid "Round is only defined for real numbers"
+msgstr "A kerekítés csak valós számokra van meghatározva"
+
+msgid "Rounding"
+msgstr "Kerekítés"
+
+msgid "Sample Standard Deviation"
+msgstr "Minta szórása"
+
+msgid "Sample Variance"
+msgstr "Minta varianciája"
+
+msgid "Seconds"
+msgstr "Másodperc"
+
+msgid "Shift is only possible on integers"
+msgstr "Az eltolást csak egészekre lehet elvégezni"
+
+msgid "Signum"
+msgstr "Szignum"
+
+msgid "Speed"
+msgstr "Sebesség"
+
+msgid "Square Centimeters"
+msgstr "Négyzetcentiméter"
+
+msgid "Square Feet"
+msgstr "Négyzetláb"
+
+msgid "Square Kilometers"
+msgstr "Négyzetkilométer"
+
+msgid "Square Meters"
+msgstr "Négyzetméter"
+
+msgid "Square Miles"
+msgstr "Négyzetmérföld"
+
+msgid "Square Millimeters"
+msgstr "Négyzetmilliméter"
+
+msgid "Standard Atmospheres"
+msgstr "Szabványos atmoszféra"
+
+msgid "Statistics"
+msgstr "Statisztikák"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "Stefan–Boltzmann-állandó"
+
+msgid "Stone"
+msgstr "Kő"
+
+msgid "Sum"
+msgstr "Összeg"
+
+msgid "Sum of Squares"
+msgstr "Négyzetösszeg"
+
+msgid "Sundry"
+msgstr "Vegyes"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "A bájtsorrend felcserélését csak egészekre lehet elvégezni"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "A tangens nincs meghatározva π∕2 (90°) és π (180°) közötti szögek többszöröseire"
+
+msgid "Tau"
+msgstr "Tau"
+
+msgid "Tebibits"
+msgstr "Tebibit"
+
+msgid "Tebibytes"
+msgstr "Tebibájt"
+
+msgid "Temperature"
+msgstr "Hőmérséklet"
+
+msgid "Terabits"
+msgstr "Terabit"
+
+msgid "Terabytes"
+msgstr "Terabájt"
+
+msgid "Terahertz"
+msgstr "Terahertz"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "Nulla hatványozása nincs meghatározva negatív kitevőre"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "Az eredmény túl hosszú a rögzített formátumban való megjelenítéshez. Próbáljon más eredményformátumokat."
+
+msgid "The zeroth root of a number is undefined"
+msgstr "A számok nulladik gyöke nincs meghatározva"
+
+msgid "Thermodynamics"
+msgstr "Termodinamika"
+
+msgid "Tonnes"
+msgstr "Tonna"
+
+msgid "Trigonometry"
+msgstr "Trigonometria"
+
+msgid "Troy Ounces"
+msgstr "Troy uncia"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "A kettes komplemens csak nemnegatív egészekre van meghatározva"
+
+msgid "US Gallons"
+msgstr "US gallon"
+
+msgid "US Pints"
+msgstr "US pint"
+
+msgid "US Quarts"
+msgstr "US quart"
+
+msgid "Underflow error"
+msgstr "Alulcsordulási hiba"
+
+msgid "Unknown conversion"
+msgstr "Ismeretlen konverzió"
+
+msgid "Unknown unit “%s”"
+msgstr "Ismeretlen mértékegység: „%s”"
+
+msgid "Unknown variable “%s”"
+msgstr "Ismeretlen változó: „%s”"
+
+msgid "Volume"
+msgstr "Térfogat"
+
+msgid "Weeks"
+msgstr "Hét"
+
+msgid "Yards"
+msgstr "Yard"
+
+msgid "Years"
+msgstr "Év"
+
+msgid "Yobibits"
+msgstr "Yobibit"
+
+msgid "Yobibytes"
+msgstr "Yobibájt"
+
+msgid "Yottabits"
+msgstr "Yottabit"
+
+msgid "Yottabytes"
+msgstr "Yottabájt"
+
+msgid "Zebibits"
+msgstr "Zebibit"
+
+msgid "Zebibytes"
+msgstr "Zebibájt"
+
+msgid "Zero raised to zero is undefined"
+msgstr "A nulla nulladik hatványa nincs meghatározva"
+
+msgid "Zettabits"
+msgstr "Zettabit"
+
+msgid "Zettabytes"
+msgstr "Zettabájt"
+
+msgid "in"
+msgstr "hány"
+
+msgid "to"
+msgstr "hány"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar,bar"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hektopascal,hektopascal,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Higanyhüvelyk,higanyhüvelyk,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,Kilojoule,kilojoule"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,Megajoule,megajoule"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Higanymilliméter,higanymilliméter,mmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Font per négyzethüvelyk,font per négyzethüvelyk,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Szabványos atmoszféra,szabványos atmoszféra,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "troy uncia,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "acre"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "CsE,au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,bitek,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU,brit hőegység"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "byte,byte-ok,bájt,bájtok,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "kötélhossz,cable,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "kalória,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "centiméter,cm"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "évszázad"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "bögre"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "nap"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "évtized"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "degC,°C,˚C,C,c,Celsius,celsius"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "fok"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "elektronvolt,eV"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,exabitek,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exabyte,exabyte-ok,exabájt,exabájtok,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,exbibitek,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbibyte,exbibyte-ok,exbibájt,exbibájtok,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "fathom,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "láb,foot,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "láb-font,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,láb per másodperc,ftps"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "gallon,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibitek,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibyte,gibibyte-ok,gibibájt,gibibájtok,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabitek,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabyte,gigabyte-ok,gigabájt,gigabájtok,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradián,gradian,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gram,gramm,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hektár,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "óra"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "imp_gallon,imp_gallons,imp_gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "imp_pint,imp_pints,imp_pt"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "hüvelyk,coll,inch,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibitek,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibyte,kibibyte-ok,kibibájt,kibibájtok,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobitek,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobyte,kilobyte-ok,kilobájt,kilobájtok,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilokalória,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogram,kilogramm,kg"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilométer,km"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilométer per óra,kmph,kmh,kph"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,csomó"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowattóra"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "fényév,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "liter,L"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,mebibitek,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibyte,mebibyte-ok,mebibájt,mebibájtok,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,megabitek,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabyte,megabyte-ok,megabájt,megabájtok,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "méter,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "méter per másodperc,mps"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "mikrogram,microgramm,μg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "mikrométer,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "mikromásodperc,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "mérföld,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "mérföldph,mérföld per óra,mi/h,miph,mph"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "milligram,milligramm,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "milliliter,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "milliméter,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "ezredmásodperc,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "perc"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "hónap"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanométer,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanomásodperc,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "nybble,nybble-ök,nibble,nibble-ök"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "uncia,ounce,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parszek,parsec,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,pebibitek,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibyte,pebibyte-ok,pebibájt,pebibájtok,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,petabitek,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabyte,petabyte-ok,petabájt,petabájtok,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pint,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "pont,pt"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "font,pound,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "quart,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radián,radian,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "perc,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "kő,st,kövek"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,tebibitek,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibyte,tebibyte-ok,tebibájt,tebibájtok,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,terabitek,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabyte,terabyte-ok,terabájt,terabájtok,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tonna"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "hét"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "yard,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "év"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,yobibitek,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobibyte,yobibyte-ok,yobibájt,yobibájtok,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,yottabitek,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "yottabyte,yottabyte-ok,yottabájt,yottabájtok,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibitek,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibyte,zebibyte-ok,zebibájt,zebibájtok,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,zettabitek,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettabyte,zettabyte-ok,zettabájt,zettabájtok,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Dvornik László\n"
+"Kelemen Gábor\n"
+"Meskó Balázs\n"
+"Tímár András\n"
+"Úr Balázs"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Aritmetikai, tudományos vagy pénzügyi számítások végrehajtása"
+
+msgid "Basic"
+msgstr "Alap"
+
+msgid "Advanced"
+msgstr "Speciális"
+
+msgid "Financial"
+msgstr "Pénzügyi"
+
+msgid "Keyboard"
+msgstr "Billentyűzet"
+
+msgid "Conversion"
+msgstr "Átváltás"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "Indítás a megadott módban (basic, advanced, financial, programming, keyboard, conversion)"
+
+msgid "Solve given equation"
+msgstr "A megadott egyenlet megoldása"
+
+msgid "Start with given equation"
+msgstr "Kezdés a megadott egyenlettel"
+
+msgid "Show release version"
+msgstr "Verziószám megjelenítése"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "Szögmértékegység: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d bites"
+msgstr[1] "%d bites"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Az összeset bezárja?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Biztosan be szeretné zárni az összes nyitott ablakot?"
+
+msgid "Close _All"
+msgstr "Ö_sszes bezárása"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "Hiba"
+
+msgid "Edit"
+msgstr "Szerkesztés"
+
+msgid "Delete"
+msgstr "Törlés"
+
+msgid "Can not use defined variable or constant names"
+msgstr "Nem használhat meghatározott változó- vagy konstansneveket"
+
+msgid "Can not use built-in function or operator names"
+msgstr "Nem használhat beépített függvény- vagy operátorneveket"
+
+msgid "Function name can not start with a digit"
+msgstr "A függvénynév nem kezdődhet számjeggyel"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "A függvénynév csak számjegyeket, betűket és aláhúzás karaktereket tartalmazhat"
+
+msgid "Can not use defined function or operator names"
+msgstr "Nem használhat meghatározott függvény- vagy operátorneveket"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "Nem használhat beépített változó- vagy konstansneveket"
+
+msgid "Variable name can not start with a digit"
+msgstr "A változónév nem kezdődhet számjeggyel"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "A változónév csak számjegyeket, betűket és aláhúzás karaktereket tartalmazhat"
+
+msgid "Defined Functions"
+msgstr "Definiált függvények"
+
+msgid "Built-in Keywords"
+msgstr "Beépített kulcsszavak"
+
+msgid "Defined Variables"
+msgstr "Definiált változók"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "Új ablak megnyitása"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "Jelenlegi ablak bezárása"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "Kilépés az alkalmazásból"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Menü megnyitása"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "Beállítások megjelenítése"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "Előzmények törlése"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "Módváltás"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "Váltás az Alap módra"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "Váltás a Speciális módra"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "Váltás a Pénzügyi módra"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "Váltás a Programozói módra"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "Váltás a Billentyűzet módra"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "Váltás az Átváltás módra"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "Programozói mód"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "Váltás binárisra"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "Váltás oktálisra"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "Váltás decimálisra"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "Váltás hexadecimálisra"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "Billentyűzeten bevitel"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "Négyzetgyök (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "Pi (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Tau (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "Fok (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "Lefelé kerekítés (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "Felfelé kerekítés (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "Számok bevitele tudományos formátumban"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "Felső index mínusz jel beírása"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Másolás"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Beillesztés"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Visszavonás"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Újra"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "Előző egyenlet"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "Következő egyenlet"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "számítás;aritmetikai;tudományos;pénzügyi;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "A Számológép egy matematikai egyenleteket megoldó alkalmazás. Bár első megjelenésekor kizárólag alap számtani műveletekkel rendelkező egyszerű számológépnek tűnik, azonban a speciális, pénzügyi vagy programozói módba történő váltáskor bámulatos képességeket fedezhet fel."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "A speciális számológép számos műveletet támogat, beleértve: logaritmus, faktoriális, trigonometriai és hiperbolikus függvények, maradékos osztás, komplex számok, véletlen számok előállítása és prím faktorizálás."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "A pénzügyi mód több számítást támogat, beleértve az időszakos kamatlábat, a jelen- és jövőértéket, a progresszív és a lineáris értékcsökkenési leírást, valamint számos egyéb módszert."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "A programozói mód támogatja a gyakori alapokat (kettes, nyolcas, tízes, tizenhatos) használó számításokat, a bitszintű műveleteket, kettes komplemenseket, karakterből karakterkódra váltásokat, és még sok mást."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr "Állandó előzményszalag"
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr "Az előzménybejegyzések (egyenlet, válasz) párokként kerülnek mentésre a munkamenetek között. Az ablak bezárásakor lesznek kiírva. Akkor törlődnek, ha a felhasználó törli az előzményeket."
+
+msgid "Accuracy value"
+msgstr "Pontosság értéke"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "A tizedesvessző után megjelenő számjegyek száma"
+
+msgid "Word size"
+msgstr "Szóhossz"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "A bitszintű műveletekben használt szavak hossza"
+
+msgid "Numeric base"
+msgstr "Számrendszer alapja"
+
+msgid "The numeric base"
+msgstr "A számrendszer alapja"
+
+msgid "Group digits"
+msgstr "Számjegyek csoportosítása"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "Azt jelzi, hogy a számjegyek csoportosítva vannak-e a nagy számokban."
+
+msgid "Show trailing zeroes"
+msgstr "Záró nullák megjelenítése"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Azt jelzi, hogy a megjelenő értékben a tizedespont után megjelenjenek-e a záró nullák."
+
+msgid "Number format"
+msgstr "Számformátum"
+
+msgid "The format to display numbers in"
+msgstr "A számok megjelenítésére használandó formátum"
+
+msgid "Angle units"
+msgstr "Szög mértékegysége"
+
+msgid "The angle units to use"
+msgstr "A használandó szögmértékegység"
+
+msgid "Enabled completions"
+msgstr "Engedélyezett kiegészítések"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "Az automatikus kiegészítési listában megjelenítendő kiegészítési javaslatok típusai."
+
+msgid "Button mode"
+msgstr "Gombmód"
+
+msgid "The button mode"
+msgstr "A gombmód"
+
+msgid "Unit category"
+msgstr "Mértékegység kategóriája"
+
+msgid "Currently selected unit category in the converter"
+msgstr "A jelenleg kiválasztott mértékegység-kategória az átváltóban"
+
+msgid "Source units"
+msgstr "Forrásmértékegységek"
+
+msgid "Currently selected source units in the converter"
+msgstr "A jelenleg kiválasztott forrásmértékegységek az átváltóban"
+
+msgid "Target units"
+msgstr "Célmértékegységek"
+
+msgid "Currently selected target units in the converter"
+msgstr "A jelenleg kiválasztott célmértékegységek az átváltóban"
+
+msgid "Internal precision"
+msgstr "Belső pontosság"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "Az MPFR függvénykönyvtárral használt belső pontosság"
+
+msgid "Window maximized"
+msgstr "Maximalizált ablak"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Az utolsó bezárt ablak maximalizálva volt-e."
+
+msgid "Window size"
+msgstr "Ablakméret"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Az utolsó bezárt ablak mérete (szélesség és magasság)."

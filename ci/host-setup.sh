@@ -38,8 +38,19 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # draws the manual's diagrams (decision 0087, ci/manual-diagrams.sh). socat
 # is the dyndns oracle's TLS client as well. efibootmgr's efibootdump reads
 # back the firmware's boot entry atomos writes beside another system
-# (decision 0061).
+# (decision 0061). The atomos Desktop (decisions 0110, 0111): GTK 4,
+# libadwaita and GtkSourceView to build against, MPFR, MPC and GMP for the
+# Calculator's numbers (decision 0113); Weston's headless compositor and a
+# bus daemon its UI tests draw and register on, the one font family their
+# reference pictures are drawn in, and the Adwaita icons; msgfmt and
+# glib-compile-schemas, the oracles of atomos-gettext and of a compiled
+# schema fixture; and Debian's GNOME Calculator, the Calculator's oracle and
+# the measure its start-up is compared with.
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev \
+    libmpfr-dev libmpc-dev libgmp-dev \
+    weston dbus-daemon fonts-dejavu-core adwaita-icon-theme \
+    gettext libglib2.0-bin gnome-calculator \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
     libjemalloc-dev pkg-config uidmap \
     dosfstools fdisk mtools efibootmgr \

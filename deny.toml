@@ -51,6 +51,18 @@ exceptions = [
     { crate = "mdbook-renderer", allow = ["MPL-2.0"] },
     { crate = "mdbook-summary", allow = ["MPL-2.0"] },
     { crate = "font-awesome-as-a-crate", allow = ["CC-BY-4.0"] },
+    # The atomos Desktop (decision 0110): the crates that port GNOME's code
+    # are GPL-3.0-or-later from their first commit, and so is the fuzz
+    # package where a target of theirs is in it; the bindings of the GNU MP
+    # libraries the Calculator counts with are LGPL-3.0-or-later (decision
+    # 0113). ci/licence-boundary.py holds what this list cannot: that no
+    # crate licensed Apache-2.0 alone reaches one of them, and that every
+    # grant here is used.
+    { crate = "atomos-calculator", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-calculator-model", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-fuzz", allow = ["GPL-3.0-or-later"] },
+    { crate = "gmp-mpfr-sys", allow = ["LGPL-3.0-or-later"] },
+    { crate = "rug", allow = ["LGPL-3.0-or-later"] },
 ]
 
 [bans]
@@ -121,7 +133,12 @@ deny = [
 # templates in atomos-xtask, which is never shipped (decision 0070) -- beside
 # 0.40, which aya reads the XDP program's object with in atomos-ingress
 # (decision 0086). The build script's runs on the build machine alone.
+#
+# And `system-deps` 7, which the build scripts of libadwaita-sys and
+# sourceview5-sys ask pkg-config through, beside the 9 of the rest of
+# gtk-rs: a build dependency alone, in no binary (decision 0111).
 skip = [
+    { crate = "system-deps@7", reason = "libadwaita-sys's and sourceview5-sys's build scripts, in no binary (decision 0111)" },
     { crate = "object@0.39", reason = "ar_archive_writer in psm's build script, under atomos-xtask's manual, in no shipped binary (decisions 0070, 0086)" },
     { crate = "syn@2", reason = "openssl-macros, compiled for the compiler and in no binary (decision 0040)" },
     { crate = "hashbrown@0.14", reason = "gitoxide's tempfile registry through dashmap, in a build script alone and no binary (decision 0068)" },

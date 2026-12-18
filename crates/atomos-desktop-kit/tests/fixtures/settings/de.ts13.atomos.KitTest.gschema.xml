@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The schema the kit's tests open: one key of each kind an app keeps;
+     and a relocatable one, which has no path and is refused. -->
+<schemalist>
+  <schema id="de.ts13.atomos.KitTest" path="/de/ts13/atomos/KitTest/">
+    <key name="accuracy" type="i">
+      <default>9</default>
+      <range min="0" max="100"/>
+      <summary>Accuracy value</summary>
+    </key>
+    <key name="show-zeroes" type="b">
+      <default>false</default>
+      <summary>Show trailing zeroes</summary>
+    </key>
+  </schema>
+  <schema id="de.ts13.atomos.KitTest.Relocatable">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>Enabled</summary>
+    </key>
+  </schema>
+</schemalist>

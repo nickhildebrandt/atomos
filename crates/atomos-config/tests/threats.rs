@@ -803,13 +803,23 @@ fn the_protection_turned_off_is_a_risk_the_project_acknowledges() {
 
 /// Hosts the code base names in an address that no machine reaches: names
 /// RFC 2606 and 6761 keep for examples and tests, the loopback, the feeds'
-/// terms and DB-IP's own page, which a message names and nothing fetches
-/// -- and a feed's host, which the machines that fetch it pass, as the
-/// test above says of those its machine fetches.
+/// terms and DB-IP's own page, which a message names and nothing fetches;
+/// the pages an app of the atomos Desktop shows a person as a link -- the
+/// project's manual and website, the page of the GNOME app it ports --
+/// which the person's browser opens, judged by the protection like any
+/// other page; and a feed's host, which the machines that fetch it pass, as
+/// the test above says of those its machine fetches.
 fn reached_by_nobody(host: &str) -> bool {
     let reserved = ["example", "invalid", "test", "localhost", "local"];
     !host.contains('.')
-        || ["abuse.ch", "creativecommons.org", "db-ip.com"].contains(&host)
+        || [
+            "abuse.ch",
+            "creativecommons.org",
+            "db-ip.com",
+            "atomos.ts13.de",
+            "apps.gnome.org",
+        ]
+        .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == host)
         || ["example.com", "example.net", "example.org"]
             .iter()

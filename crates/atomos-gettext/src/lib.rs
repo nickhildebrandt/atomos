@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! GNU gettext's message catalogues: a PO file read, held complete against
+//! its template and written, and the MO file the C library looks a
+//! translation up in, written.
+//!
+//! ## Why it is a crate of its own
+//!
+//! An app of the atomos Desktop is translated the way every GNOME program
+//! is: its messages are looked up by the C library's `dgettext(3)` -- and
+//! by GtkBuilder for every translatable string of an interface definition
+//! -- in an MO file under `/usr/share/locale/<language>/LC_MESSAGES/`. The
+//! translations are written as PO files, and an MO file is made from one by
+//! a compiler. GNU's is `msgfmt`, a program, and no build of atomos's may
+//! run one (§3); a test that asked it would be an oracle, run in one stage
+//! alone (§5d rule 33). So the catalogue is read and the MO file written
+//! here, in the binary, byte for byte as `msgfmt` writes it -- which its
+//! oracle test holds -- for a test that runs an app in another language and,
+//! once the desktop module installs an app, for the build. It depends on
+//! nothing of this project: a file format both sides write.
+//!
+//! `polib`, the PO crate of crates.io, was not taken (decision 0112): it
+//! reads from a path or a line reader of its own, writes an MO file only to
+//! a path and without the hash table the C library looks a message up by,
+//! and has a mode that decodes UTF-8 unchecked.
+//!
+//! ## The formats
+//!
+//! A PO file is text (the GNU gettext manual, "The Format of PO Files"): an
+//! entry is a `msgctxt`, a `msgid`, a `msgid_plural` and one `msgstr` or
+//! several `msgstr[n]`, each followed by one or more quoted strings that are
+//! joined, with comments before it -- `#,` flags among them, `fuzzy` the one
+//! that matters here -- and an obsolete entry, `#~`, kept by the translator
+//! and used by nobody. The entry whose `msgid` is empty is the header. Only
+//! UTF-8 is read: every catalogue the desktop takes over says so, and a
+//! catalogue in another charset is refused rather than misread.
+//!
+//! An MO file ("The Format of GNU MO Files") is a header of seven 32-bit
+//! words, two tables of each string's length and offset -- the originals
+//! sorted, a context joined to its message by `EOT` and a plural form by
+//! `NUL` -- a hash table, and the strings, each closed by `NUL`.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod filling;
+mod reading;
+mod writing;
+
+pub use filling::filled;
+pub use reading::{Error, read};
+
+/// The separator GNU gettext puts between a message's context and its
+/// identifier in an MO file's key (`EOT`).
+const CONTEXT_SEPARATOR: char = '\u{4}';
+
+/// A catalogue: the messages of one PO file, in the order it lists them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Catalogue {
+    /// Every entry but the obsolete ones, the header (an empty
+    /// `identifier`) among them where the file has one.
+    pub messages: Vec<Message>,
+}
+
+/// One entry of a catalogue.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Message {
+    /// The context that tells two uses of one text apart (`msgctxt`).
+    pub context: Option<String>,
+    /// The text in the original language, the key it is looked up by
+    /// (`msgid`).
+    pub identifier: String,
+    /// The original's plural form, where the message has one
+    /// (`msgid_plural`).
+    pub plural: Option<String>,
+    /// The translations: one, or one per plural form the language has
+    /// (`msgstr`, `msgstr[n]`). An empty one is untranslated.
+    pub translations: Vec<String>,
+    /// Whether a translator marked the translation unchecked (`#, fuzzy`):
+    /// the C library is never handed it.
+    pub fuzzy: bool,
+    /// What the source says to the translator about the message, a line
+    /// each (`#.`, the comments `xgettext` extracts).
+    pub notes: Vec<String>,
+}
+
+impl Message {
+    /// Whether the message is translated completely: not fuzzy, and every
+    /// form it has said. This is what a language that ships is held to;
+    /// `msgfmt` is laxer, and so is [`Catalogue::mo`], which writes a
+    /// message whose first form is said.
+    #[must_use]
+    pub fn translated(&self) -> bool {
+        !self.fuzzy
+            && !self.translations.is_empty()
+            && self.translations.iter().all(|form| !form.is_empty())
+    }
+
+    /// The key the message is looked up by in an MO file: its context, `EOT`
+    /// and its identifier, or the identifier alone.
+    #[must_use]
+    pub fn key(&self) -> String {
+        match &self.context {
+            Some(context) => format!("{context}{CONTEXT_SEPARATOR}{}", self.identifier),
+            None => self.identifier.clone(),
+        }
+    }
+}
+
+impl Catalogue {
+    /// The header's value of `field` (`Plural-Forms`, `Language`), as the
+    /// header entry's translation says it, trimmed.
+    #[must_use]
+    pub fn header(&self, field: &str) -> Option<&str> {
+        let header = self
+            .messages
+            .iter()
+            .find(|message| message.identifier.is_empty() && message.context.is_none())?;
+        let text = header.translations.first()?;
+        text.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            (name.trim() == field).then(|| value.trim())
+        })
+    }
+
+    /// The number of plural forms the language has, as the header's
+    /// `Plural-Forms` says it (`nplurals=N`).
+    #[must_use]
+    pub fn plural_forms(&self) -> Option<usize> {
+        let forms = self.header("Plural-Forms")?;
+        forms
+            .split(';')
+            .find_map(|part| part.trim().strip_prefix("nplurals=")?.trim().parse().ok())
+    }
+
+    /// The messages of `template` -- the catalogue every translation is made
+    /// from, its `.pot` -- that this catalogue does not translate: missing,
+    /// fuzzy, empty in a form, plural where the template's is not or the
+    /// other way round, or a plural one with fewer forms than the language
+    /// has. Empty where the catalogue is complete.
+    #[must_use]
+    pub fn untranslated<'a>(&self, template: &'a Catalogue) -> Vec<&'a Message> {
+        let forms = self.plural_forms();
+        template
+            .messages
+            .iter()
+            .filter(|wanted| !wanted.identifier.is_empty())
+            .filter(|wanted| {
+                let found = self.messages.iter().find(|message| {
+                    message.identifier == wanted.identifier && message.context == wanted.context
+                });
+                match found {
+                    Some(message) if message.translated() => {
+                        message.plural.is_some() != wanted.plural.is_some()
+                            || (wanted.plural.is_some()
+                                && forms.is_some_and(|forms| message.translations.len() < forms))
+                    }
+                    _ => true,
+                }
+            })
+            .collect()
+    }
+
+    /// The PO file of the catalogue: each message with its notes, its
+    /// fuzzy flag and its fields, a blank line between two, every string
+    /// quoted and escaped as GNU gettext reads it, one quoted line per line
+    /// of a string that has several -- so that [`read`] gives the catalogue
+    /// back.
+    #[must_use]
+    pub fn po(&self) -> Vec<u8> {
+        writing::po(self)
+    }
+
+    /// The MO file of the catalogue, as `msgfmt` writes it: the header,
+    /// fuzzy or not, and every message that is not fuzzy and whose first
+    /// form is said -- a plural one with a later form empty among them --
+    /// sorted by key, with the hash table the C library looks a key up by.
+    #[must_use]
+    pub fn mo(&self) -> Vec<u8> {
+        writing::mo(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Catalogue, Message};
+
+    fn message(identifier: &str, translations: &[&str]) -> Message {
+        Message {
+            identifier: identifier.to_owned(),
+            translations: translations.iter().map(|form| (*form).to_owned()).collect(),
+            ..Message::default()
+        }
+    }
+
+    fn header(text: &str) -> Message {
+        message("", &[text])
+    }
+
+    #[test]
+    fn a_message_with_every_form_said_is_translated() {
+        assert!(message("File", &["Datei"]).translated());
+        assert!(!message("File", &[""]).translated());
+        assert!(!message("File", &[]).translated());
+        assert!(!message("%d file", &["%d Datei", ""]).translated());
+        let fuzzy = Message {
+            fuzzy: true,
+            ..message("File", &["Datei"])
+        };
+        assert!(!fuzzy.translated());
+    }
+
+    #[test]
+    fn a_context_is_joined_to_its_key_by_end_of_transmission() {
+        let plain = message("Open", &["Offen"]);
+        assert_eq!(plain.key(), "Open");
+        let with_context = Message {
+            context: Some("verb".to_owned()),
+            ..plain
+        };
+        assert_eq!(with_context.key(), "verb\u{4}Open");
+    }
+
+    #[test]
+    fn the_header_says_its_fields_and_the_plural_forms() {
+        let catalogue = Catalogue {
+            messages: vec![header(
+                "Language: de\nContent-Type: text/plain; charset=UTF-8\nPlural-Forms: nplurals=2; plural=(n != 1);\n",
+            )],
+        };
+        assert_eq!(catalogue.header("Language"), Some("de"));
+        assert_eq!(catalogue.header("Last-Translator"), None);
+        assert_eq!(catalogue.plural_forms(), Some(2));
+        assert_eq!(Catalogue::default().header("Language"), None);
+        let unreadable = Catalogue {
+            messages: vec![header("Plural-Forms: nplurals=many;\n")],
+        };
+        assert_eq!(unreadable.plural_forms(), None);
+        let headerless = Catalogue {
+            messages: vec![message("", &[])],
+        };
+        assert_eq!(headerless.header("Language"), None);
+    }
+
+    #[test]
+    fn what_a_catalogue_leaves_untranslated_is_named_against_its_template() {
+        let template = Catalogue {
+            messages: vec![
+                header(""),
+                message("File", &[""]),
+                message("Edit", &[""]),
+                Message {
+                    plural: Some("%d files".to_owned()),
+                    ..message("%d file", &["", ""])
+                },
+                Message {
+                    context: Some("verb".to_owned()),
+                    ..message("Open", &[""])
+                },
+                Message {
+                    plural: Some("%d folders".to_owned()),
+                    ..message("%d folder", &["", ""])
+                },
+            ],
+        };
+        let catalogue = Catalogue {
+            messages: vec![
+                header("Plural-Forms: nplurals=3; plural=n%10==1 ? 0 : 1;\n"),
+                message("File", &["Datei"]),
+                Message {
+                    fuzzy: true,
+                    ..message("Edit", &["Bearbeiten"])
+                },
+                Message {
+                    plural: Some("%d files".to_owned()),
+                    ..message("%d file", &["%d Datei", "%d Dateien"])
+                },
+                message("Open", &["Offen"]),
+                message("%d folder", &["%d Ordner"]),
+            ],
+        };
+        let missing: Vec<String> = catalogue
+            .untranslated(&template)
+            .iter()
+            .map(|message| message.key())
+            .collect();
+        assert_eq!(missing, ["Edit", "%d file", "verb\u{4}Open", "%d folder"]);
+        let complete = Catalogue {
+            messages: vec![
+                header("Plural-Forms: nplurals=2; plural=(n != 1);\n"),
+                message("File", &["Datei"]),
+                message("Edit", &["Bearbeiten"]),
+                Message {
+                    plural: Some("%d files".to_owned()),
+                    ..message("%d file", &["%d Datei", "%d Dateien"])
+                },
+                Message {
+                    context: Some("verb".to_owned()),
+                    ..message("Open", &["Offen"])
+                },
+                Message {
+                    plural: Some("%d folders".to_owned()),
+                    ..message("%d folder", &["%d Ordner", "%d Ordner"])
+                },
+            ],
+        };
+        assert_eq!(complete.untranslated(&template), Vec::<&Message>::new());
+    }
+}

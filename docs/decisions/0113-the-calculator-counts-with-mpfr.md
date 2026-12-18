@@ -1,0 +1,79 @@
+# 0113 -- The Calculator counts with GNU MPFR and MPC through `rug`, linked against Debian's
+
+**Date:** 2026-12-18 · **Status:** accepted (the coordinator's, within the
+owner's decision of 2026-12-18 that the GNOME Calculator is ported to Rust
+with the same behaviour, and the brief's "MPFR binding or pure Rust,
+measured and decided") · **Paragraphs:** §3, §4, §11 ·
+[measurement 0110](../measurements/0110-arbitrary-precision-for-the-calculator.md)
+
+## Context
+
+GNOME Calculator 51.1 computes with complex numbers of GNU MPC over
+floating-point numbers of GNU MPFR, 2,000 bits wide, with an exact rational
+of GNU GMP beside each where a result is one. Its 804 equation test rows and
+its number tests were written against those libraries' results. The
+port's engine, `atomos-calculator-model`, needs the same numbers: the four
+operations, roots, the elementary and hyperbolic functions, the gamma
+function (the factorial of a real number), complex numbers, and exact
+integers and rationals for factorials, binomial coefficients, modular
+powers and factorisation.
+
+The brief left the choice open: a binding of the C libraries, or a library
+written in Rust, measured and decided.
+
+## Decision
+
+**`rug` 1.28.1, with `gmp-mpfr-sys` 1.6.8 and its `use-system-libs`
+feature, linked dynamically against Debian 13's `libmpfr6`, `libmpc3` and
+`libgmp10`** -- in `atomos-calculator-model` alone, which the Calculator's
+program and its fuzz target depend on. Both are pinned with `=`: `rug`
+1.29 and later need `gmp-mpfr-sys` 1.7, which requires MPC 1.4, and Debian
+13 has 1.3.1. The pin moves when Debian's MPC does.
+
+1. **Measured, not assumed** (measurement 0110): of the Rust libraries, only
+   `malachite-float` is bit-exact to MPFR across all functions. It is slower
+   by 1.3 to 3.4 times, has no complex numbers, and is 8 times the size.
+   `dashu` rounds differently in a quarter of the sums. `astro-float` lacks
+   the gamma function and complex numbers. `fastnum` is wrong. MPC is 6 to
+   27 times faster than `dashu-cmplx` for the transcendental functions.
+2. **Linked as §3 allows**: an established C library, through a `*-sys`
+   crate, against Debian's own (decision 0039). The build script compiles
+   and runs three probes with the system's C compiler to read the
+   libraries' versions and type sizes. That is a build-time probe of the
+   kind `openssl-sys` runs, not a command a build of atomos runs.
+3. **Licence**: both crates are LGPL-3.0-or-later, as the libraries are.
+   They sit only under GPL-3.0-or-later crates (decision 0110), and
+   `deny.toml` grants them there. `ci/licence-boundary.py` holds that no
+   crate licensed Apache-2.0 alone reaches them.
+4. **The engine's own bounds stay its own.** MPFR computes what it is asked.
+   The model bounds what it asks, since one call of MPFR, MPC or GMP cannot
+   be interrupted: the program's budget (`Limits::interactive`) refuses an
+   input beyond 65,536 characters or tokens, a result beyond 1,000,000
+   digits, a factorial beyond 10^8, a power or root beyond 10^9, and an
+   integer operand -- of a modular power, a greatest common divisor, a
+   bitwise operation, a factorisation -- beyond 8,192 bits, where a prime
+   test takes 0.7 s; an exact rational is bounded by a constant of its own;
+   and every evaluation polls a cancel flag and a deadline between the
+   steps it charges. It never reads MPFR's exception flags, which upstream read as
+   global state and never cleared, so that after one overflow every result
+   was an overflow: an overflow is told from the value itself, so one
+   result cannot poison the next.
+
+## Consequences
+
+- Every machine that builds the Calculator has `libmpfr-dev`, `libmpc-dev`
+  and `libgmp-dev` (`ci/host-setup.sh`), and the desktop image carries the
+  three runtime libraries.
+- The Calculator's results are MPFR's, the numbers the upstream test rows
+  were written against, so the rows port as they are.
+
+## Alternatives
+
+- **`malachite-float`**: exact, but no complex numbers. A complex type of
+  our own over it would be a second numerical library to prove, for a speed
+  that is lower everywhere but addition.
+- **`dashu` with `dashu-cmplx`**: complete but for gamma, slower by up to
+  two orders of magnitude for logarithms, and rounds sums differently.
+- **Building MPFR and MPC from `gmp-mpfr-sys`'s bundled sources**: a second
+  copy of libraries Debian ships, compiled by the build. Decision 0039 links
+  Debian's.

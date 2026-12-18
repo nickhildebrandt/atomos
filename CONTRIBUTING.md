@@ -33,9 +33,19 @@ can grep for anything.
 Planning conversations with the owner are held in German. That is a property of
 the conversation, not of any file.
 
+A message catalogue is not an exemption from this rule but its object: the
+owner decided on 2026-12-18 that atomos Desktop is always fully translated, and
+a translation is text in another language by definition. The catalogues -- a
+desktop crate's `po/<language>.po` and a test's catalogue fixture under
+`tests/fixtures/translation/` -- are the only such files. Everything around
+them, the msgids included, is English.
+
 **Enforcement:** the `contract` stage rejects non-ASCII letters anywhere in the
 tree, with a narrow allowlist for proper names and unit symbols that must be
-spelled correctly.
+spelled correctly -- their authors' names in a desktop crate's
+`ATTRIBUTION.md` among them -- the letters pi, tau and micro, which are
+symbols in a calculator's keys and units, and two path patterns for the
+catalogues above.
 
 ## §2 Toolchain and edition
 
@@ -378,13 +388,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All thirty-six crates are created on day one, even while empty. Cutting a grown
+All forty-three crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -428,7 +438,11 @@ updater and `atomos doctor` refuse, and [decision
 0097](docs/decisions/0097-the-velocity-brake.md), which made the velocity
 brake -- one count, one ledger and one approval, executed alike by every
 party where an act takes effect and signed in the command line -- a crate
-of its own that none of them owns).
+of its own that none of them owns, and the owner's decision of 2026-12-18
+that rewrote the GNOME desktop in Rust, [decision
+0110](docs/decisions/0110-the-desktop-s-licence-boundary.md), whose apps are
+a model and a program each, built on a kit and tested by a harness of
+their own, translated through a catalogue every side writes the one way).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -482,6 +496,11 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the Debian packages the oracles ask pinned and laid out; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
+| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
+| `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its translations, its settings, its about dialog and its keyboard shortcuts, on GTK 4 and libadwaita |
+| `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, and an app's translations compiled for a test |
+| `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
+| `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
@@ -649,7 +668,7 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   0077), and on `atomos-cryptography`, whose digest names a laid-out
   environment (decision 0074); nothing depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
-- `atomos-testkit` is the exception that proves it, and the only one: **it
+- `atomos-testkit` is the exception that proves it: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
   to put inside it, on `atomos-qemu`, which it boots them on, and on
@@ -658,10 +677,31 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `atomos-image` and the journal's crate, and the table in `ci/run-all.sh`
   permits those edges alone: one to `atomos-init` is added there when it is
   made. It is never linked
-  the other way: no crate depends on it but as a development dependency
+  the other way: no crate depends on it but as a development dependency,
+  except `atomos-desktop-testkit`, a harness built on it for the timeouts
+  every test of atomos waits by, itself a development dependency alone
   (§5d rule 3). An acceptance test lives with the crate whose output it
   boots: `atomos-cli`'s builds the example configurations through the program
   and boots them with the harness.
+- **The atomos Desktop's crates** (decision 0110; [the desktop's
+  rulebook](docs/desktop/rules.md)) are a family of their own, and nothing
+  of the rest of atomos depends on any of them. An app is two crates: its
+  model, `atomos-<app>-model`, which depends on no GTK and on nothing of
+  this project but `atomos-gettext`, whose filler puts the values into a
+  message's placeholders -- what the app knows without a screen, tested to
+  every line and fuzzed -- and its program, `atomos-<app>`, which may depend
+  on its model, on `atomos-gettext` for the same filler, on
+  `atomos-desktop-kit`, on `atomos-version`, whose identity its
+  about dialog shows, and on `atomos-journal`, whose one form it says an
+  error in (§5d rule 39); no app depends on another app. The kit depends on
+  `atomos-version` and `atomos-journal` alone, and on GTK and libadwaita.
+  `atomos-gettext` depends on nothing of this project: the catalogues are a
+  file format both a test and, once the desktop module installs an app, the
+  build write. `atomos-desktop-testkit` is a harness, as `atomos-testkit`
+  is, and is only ever a development dependency (§5d rule 3); it depends on
+  `atomos-gettext`, whose MO files it hands a test, and on `atomos-testkit`,
+  whose timeouts it waits by. The GPL crates among them (§11) are depended
+  on by GPL crates alone.
 - Each on-target service reaches the vault for **its own secret and no other**.
   `atomos-dyndns` gets the credential for the service it updates; it cannot
   enumerate the vault and cannot read anything else in it. That is the first
@@ -926,12 +966,16 @@ rule.
    sentence in the §5 table, word for word.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
-   product's.
+   product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
+   on `atomos-testkit` -- a harness may depend on the harness, whose
+   timeouts it waits by (rule 35) -- and only ever a development dependency
+   too (decision 0111).
 
 **Enforcement:** the `deps` stage fails a version written in a member and a
 `description` that differs from §5's table; the `contract` stage's direction
-table names `atomos-testkit` for no crate, so that it fails the testkit
-anywhere but under `[dev-dependencies]`; the `deps` stage's manifest check
+table names `atomos-testkit` for no crate but `atomos-desktop-testkit`, and
+`atomos-desktop-testkit` for none, so that it fails either harness anywhere
+else but under `[dev-dependencies]`; the `deps` stage's manifest check
 fails a table of dependencies out of the order of their names.
 
 ### A crate
@@ -1571,7 +1615,13 @@ standard output or standard error, in every crate but `atomos-output` and
 `atomos-tui`. The daemons that run inside an image, which answer a serial line
 or a socket rather than a person, are the named exception, and so is one line
 by its exact text: the notice the inside of the build sandbox gives the build
-that started it, which that build says as a warning.
+that started it, which that build says as a warning. An app of the atomos
+Desktop is a program inside an image too, started by the session rather
+than run by a person at a terminal: it says its journal line through
+`atomos-desktop-kit`'s `journal::say` (§5d rule 27), the one file of the
+desktop's that writes to standard error, and answers on its command line
+through GApplication's own `print_literal`, which the session's terminal
+shows.
 
 ### One switch for detail
 
@@ -2510,7 +2560,10 @@ stage, the file, what was expected, and what to do about it.
 
 ## §11 Licence
 
-**Apache 2.0** for everything. Uniform, with no dual-licence construction.
+**Apache 2.0** for everything atomos writes itself. Uniform, with no
+dual-licence construction; the one part that is not -- the atomos Desktop's
+ports of GNOME, GPL-3.0-or-later because what they derive from is -- is
+fenced in below ("The atomos Desktop's licence boundary").
 
 The path there: GPLv3 was ruled out because its anti-tivoization clause
 collides with Secure Boot and sealed devices — this project signs images and
@@ -2535,10 +2588,66 @@ exception, and nothing is published under it until Q-407 is answered.
 Every source file — Rust, the scripts, the hooks — carries the licence header.
 Documents and data do not; the licence covers them as part of the repository.
 
-**Enforcement:** the `contract` stage fails on a source file without the
-header. `cargo-deny` verifies that no pulled-in dependency carries an
-incompatible licence, and the `deps` stage that every crate the exception
-lets in is fenced in where it was granted.
+### The atomos Desktop's licence boundary
+
+**One part of the repository is GPL-3.0-or-later** (the owner's decision of
+2026-12-18, by voice: the GNOME desktop rewritten in Rust as a port of
+GNOME, read from its code; the licence chosen by the coordinator within the
+owner's allowance, [decision 0110](docs/decisions/0110-the-desktop-s-licence-boundary.md)).
+A port of GNOME's code, interface definitions, assets or translations is a
+derivative work of GPL software and carries the GPL whatever this paragraph
+says; and this repository is mirrored publicly every ten minutes, so a port
+is published the moment it lands. So **every crate of the atomos Desktop that
+ports or derives from GNOME is licensed GPL-3.0-or-later from its first
+commit**, as its manifest's `license` says, and **the rest of atomos stays
+Apache-2.0**. The GPL wins over the reasoning above only where GNOME's
+licence leaves no choice: what atomos writes for the desktop without
+deriving from GNOME -- the kit every app is built on
+(`atomos-desktop-kit`), its test harness (`atomos-desktop-testkit`) and the
+message catalogues (`atomos-gettext`) -- stays Apache-2.0, so that the
+boundary is no wider than the port.
+
+- **The direction is one way.** A GPL crate may depend on atomos's Apache
+  crates -- Apache-2.0 code may be combined into a GPLv3 work -- and no
+  Apache crate depends on a GPL crate, by any kind of edge, directly or
+  through any crate between.
+- **What a GPL crate may link beyond the list above** is the desktop's grant:
+  GPL-3.0-or-later, LGPL-3.0 (`-only` and `-or-later`) and CC-BY-SA-3.0 (the
+  Adwaita icons' other licence), each crate that carries one named in
+  `deny.toml`'s exceptions with no more than its own licence.
+- **Every file says its licence.** A source file of a GPL crate carries
+  `SPDX-License-Identifier: GPL-3.0-or-later`; the texts are in `LICENSES/`,
+  one file per licence by its SPDX identifier (`LICENSE` at the root stays
+  the Apache-2.0 text the repository is known by); a file under another
+  licence than its crate's -- an AppStream file's metadata, CC0-1.0 --
+  names it in the crate's attribution.
+- **Every GPL crate says where it comes from**: an `ATTRIBUTION.md` beside
+  its manifest names the upstream project, the version ported, its authors
+  as upstream lists them, its licence, and what was taken -- code,
+  interface definitions, assets, translations -- and what was left out.
+  The program's about dialog names its origin too. GNOME is a trademark of
+  the GNOME Foundation: it is named as the origin, never in a product name
+  (the product is the **atomos Desktop**, its apps keep their generic
+  names).
+- **The anti-tivoization clause, said openly.** GPLv3's section 6 asks
+  whoever conveys a GPL program in a *User Product* to hand over what
+  installing a modified version takes. atomos does not convey images: an
+  operator builds and signs their own, with keys of their own, and the
+  build is reproducible from this repository. What section 6 would ask of
+  an operator who sells sealed devices with the desktop on them is that
+  operator's to answer, and the manual says so where the desktop module is
+  documented.
+
+**Enforcement:** the `deps` stage's `check_licence_boundary`
+(`ci/licence-boundary.py`), on what `cargo metadata --all-features` resolved
+for both workspaces: a member licensed anything but `Apache-2.0`,
+`GPL-3.0-or-later` or both (the fuzz targets, one of which feeds a GPL
+reader); a copyleft package that `deny.toml` does not grant, or grants more
+than its licence; an exception of the grant that names nothing; an
+Apache-2.0 member that reaches copyleft code by any edge; a GPL crate
+without its `ATTRIBUTION.md`, or one `ci/run-all.sh`'s `GPL_CRATES` does
+not name. It asks itself fixed cases first. The `contract` stage's header
+check holds every source file to its crate's licence.
 
 ## §11a What ranks above what
 
@@ -3781,8 +3890,21 @@ does (decisions [0034](docs/decisions/0034-apt-reaches-no-network.md) and
 On a running machine the keyring speaks D-Bus with NetworkManager — and with
 systemd, where its expiry watch restarts a unit — through Debian's libdbus,
 synchronous, each on a thread of its own
-([decision 0041](docs/decisions/0041-libdbus.md), Q-152): no executor runs
-anywhere but inside `atomos-oci`.
+([decision 0041](docs/decisions/0041-libdbus.md), Q-152): outside the
+desktop, no executor runs anywhere but inside `atomos-oci`.
+
+**The atomos Desktop is the other side of this paragraph, and says so.** A
+GTK program *is* an event loop: GLib's main loop dispatches input, drawing,
+D-Bus and timers on one thread, and a program that blocks it freezes its
+window. So the desktop's crates (`ci/run-all.sh`'s `DESKTOP_CRATES`) may
+write `async`, and only for futures that run on **GLib's own main
+context** -- `glib::spawn_future_local`, GIO's `*_future` calls, a blocking
+step moved off the loop by `gio::spawn_blocking` -- with no executor of
+their own and no runtime crate (`tokio`, `async-std`, `smol`) below
+them: the one executor desktop code runs is GLib's (`futures-executor` is linked
+below glib; no desktop crate starts one of its executors) ([the desktop's rulebook](docs/desktop/rules.md),
+decision 0110). The logic an app computes stays synchronous and GTK-free,
+in its model crate, where none of this applies.
 
 The build runs **linearly** to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
@@ -3828,9 +3950,10 @@ the namespaces' sysctls -- and never on an error code or a behaviour no
 manual promises: the kernel changes those between releases, and a sandbox
 that depended on one would break with an update nobody here made.
 
-**Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
-runtime dependency outside `atomos-oci` — `zbus` and its executor among them —
-and on a public `async fn` inside it.
+**Enforcement:** the `contract` stage fails on `async fn` or `.await` outside
+`atomos-oci` and the crates of `DESKTOP_CRATES`, on an async runtime dependency
+outside `atomos-oci` — `zbus` and its executor among them, in a desktop crate
+too — and on a public `async fn` inside `atomos-oci`.
 
 ## §14a Every target is optimised for where it runs
 
@@ -4152,9 +4275,13 @@ grants it. Until then, the rule applies.
 **An exception you grant yourself is a rule violation.**
 
 **Enforcement:** the `unsafe` and `contract` stages carry exactly these
-allowlist entries and no others — and three more that are test environment,
+allowlist entries and no others — and more that are test environment,
 never on a build path: `atomos-testkit/src/qemu.rs` starts QEMU for the
-acceptance tests, `atomos-testd/src/answer.rs` runs a command inside a test
+acceptance tests, `atomos-desktop-testkit/src/display.rs` starts, each
+under `setpriv --pdeathsig KILL` and by that one program, the headless
+compositor and the bus daemon a test of a window draws and registers on and
+the test binary again on them, its environment written whole (decision
+0111), `atomos-testd/src/answer.rs` runs a command inside a test
 image when a test asks it to, and `atomos-engine/src/deliver.rs` writes the
 test daemon's unit without the hardening baseline into a test image's own
 layer only, because a checker the baseline confines would answer a different

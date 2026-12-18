@@ -1,0 +1,922 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The display's editing: GNOME Calculator 51.1's lib/math-equation.vala,
+//! `MathEquation` without GTK. Upstream has no test of it; each test here
+//! derives its expectation from the upstream lines it cites, and the
+//! property tests at the end hold what every edit keeps.
+
+use atomos_calculator_model::budget::{Budget, Limits};
+use atomos_calculator_model::editor::{CursorGravity, Editor, NumberMode};
+use atomos_calculator_model::equation::{Effect, Settings};
+use atomos_calculator_model::number::Number;
+use atomos_calculator_model::serialiser::{Format, Serialiser};
+use proptest::prelude::*;
+
+/// An empty display in the C locale's way of writing numbers: `.` and
+/// space, no grouping, nine trailing digits, as the program starts.
+fn blank_editor() -> Editor {
+    Editor::new(
+        Settings::default(),
+        Serialiser::new(Format::Automatic, 10, 9),
+    )
+}
+
+/// An empty display that groups digits in threes with a comma.
+fn grouping_editor() -> Editor {
+    let mut serialiser = Serialiser::new(Format::Automatic, 10, 9);
+    serialiser.separator = ',';
+    serialiser.show_separators = true;
+    Editor::new(Settings::default(), serialiser)
+}
+
+/// An empty display in German: `,` the radix, `.` the separator.
+fn german_editor() -> Editor {
+    let mut serialiser = Serialiser::new(Format::Automatic, 10, 9);
+    serialiser.radix = ',';
+    serialiser.separator = '.';
+    Editor::new(Settings::default(), serialiser)
+}
+
+/// A display that `text` was inserted into a character at a time.
+fn typed_into(mut editor: Editor, text: &str) -> Editor {
+    for character in text.chars() {
+        editor.insert(&character.to_string());
+    }
+    editor
+}
+
+/// An integer at the program's precision.
+fn whole_number(value: i64) -> Number {
+    Number::integer(Settings::default().precision, value)
+}
+
+/// The status line in English, empty where it is.
+fn status_words(editor: &Editor) -> String {
+    editor
+        .status()
+        .map_or_else(String::new, ToString::to_string)
+}
+
+#[test]
+fn insert_writes_at_the_cursor() {
+    let mut editor = typed_into(blank_editor(), "13");
+    editor.place_cursor(1);
+    editor.insert("2");
+    assert_eq!(editor.display(), "123");
+    assert_eq!(editor.cursor(), 2);
+}
+
+#[test]
+fn insert_replaces_the_selection() {
+    let mut editor = typed_into(blank_editor(), "1+2");
+    editor.select(3, 1);
+    assert_eq!(editor.selection(), Some(1..3));
+    editor.insert("\u{d7}");
+    assert_eq!(editor.display(), "1\u{d7}");
+    assert_eq!(editor.selection(), None);
+}
+
+#[test]
+fn multiplication_typed_twice_becomes_a_power() {
+    // math-equation.vala:886-902.
+    let editor = typed_into(blank_editor(), "2\u{d7}\u{d7}");
+    assert_eq!(editor.display(), "2^");
+}
+
+#[test]
+fn greater_than_signs_typed_in_a_row_become_shifts() {
+    // math-equation.vala:904-921: `>>` is the shift, `>>>` the unsigned one.
+    let editor = typed_into(blank_editor(), "8>>");
+    assert_eq!(editor.display(), "8\u{226b}");
+    let editor = typed_into(editor, ">");
+    assert_eq!(editor.display(), "8\u{22d9}");
+}
+
+#[test]
+fn less_than_signs_typed_twice_become_a_shift() {
+    // math-equation.vala:923-939.
+    let editor = typed_into(blank_editor(), "1<<");
+    assert_eq!(editor.display(), "1\u{226a}");
+}
+
+#[test]
+fn rewrites_do_not_apply_over_a_selection() {
+    let mut editor = typed_into(blank_editor(), "2\u{d7}3");
+    editor.select(3, 2);
+    editor.insert("\u{d7}");
+    assert_eq!(editor.display(), "2\u{d7}\u{d7}");
+}
+
+#[test]
+fn a_superscript_minus_follows_only_the_choice_of_superscript() {
+    // math-equation.vala:811, :941-943 and :1239-1251.
+    let mut editor = blank_editor();
+    editor.set_number_mode(NumberMode::Superscript);
+    editor.insert_subtract();
+    assert_eq!(editor.display(), "\u{207b}");
+    assert_eq!(editor.number_mode(), NumberMode::Superscript);
+    editor.insert_subtract();
+    assert_eq!(editor.display(), "\u{207b}\u{2212}");
+    assert_eq!(editor.number_mode(), NumberMode::Normal);
+}
+
+#[test]
+fn a_superscript_digit_ends_the_superscript_minus() {
+    let mut editor = blank_editor();
+    editor.set_number_mode(NumberMode::Superscript);
+    editor.insert_digit(2);
+    assert_eq!(editor.number_mode(), NumberMode::Superscript);
+    editor.insert_subtract();
+    assert_eq!(editor.display(), "\u{b2}\u{2212}");
+}
+
+#[test]
+fn ordinary_text_ends_the_number_mode() {
+    // math-equation.vala:945-947.
+    let mut editor = blank_editor();
+    editor.set_number_mode(NumberMode::Subscript);
+    editor.insert_digit(3);
+    assert_eq!(editor.number_mode(), NumberMode::Subscript);
+    editor.insert("+");
+    assert_eq!(editor.number_mode(), NumberMode::Normal);
+    assert_eq!(editor.display(), "\u{2083}+");
+}
+
+#[test]
+fn digits_are_written_in_the_number_mode() {
+    // math-equation.vala:1164-1178.
+    let mut editor = blank_editor();
+    editor.insert_digit(7);
+    editor.set_number_mode(NumberMode::Superscript);
+    editor.insert_digit(7);
+    editor.insert_digit(12);
+    editor.set_number_mode(NumberMode::Subscript);
+    editor.insert_digit(7);
+    editor.insert_digit(16);
+    assert_eq!(editor.display(), "7\u{2077}C\u{2087}");
+}
+
+#[test]
+fn the_numeric_point_is_the_locale_radix() {
+    let mut editor = typed_into(german_editor(), "1");
+    editor.insert_numeric_point();
+    let editor = typed_into(editor, "5");
+    assert_eq!(editor.display(), "1,5");
+    assert_eq!(editor.equation(), "1.5");
+    assert_eq!(editor.number().map(|number| number.to_double()), Some(1.5));
+}
+
+#[test]
+fn a_radix_next_to_no_digit_stays_in_the_equation() {
+    // math-equation.vala:778-782.
+    let editor = typed_into(german_editor(), "a,b");
+    assert_eq!(editor.equation(), "a,b");
+}
+
+#[test]
+fn inserted_numbers_are_written_by_the_serialiser() {
+    let mut editor = blank_editor();
+    editor.insert_number(&Number::fraction(Settings::default().precision, 1, 3));
+    assert_eq!(editor.display(), "0.333333333");
+}
+
+#[test]
+fn insert_between_places_the_cursor_by_its_gravity() {
+    // math-equation.vala:953-999: the marks' gravities decide.
+    let expectations = [
+        (CursorGravity::Before, 0),
+        (CursorGravity::Start, 1),
+        (CursorGravity::End, 3),
+        (CursorGravity::After, 4),
+    ];
+    for (gravity, cursor) in expectations {
+        let mut editor = typed_into(blank_editor(), "ab");
+        editor.select(2, 0);
+        editor.insert_between("(", ")", gravity);
+        assert_eq!(editor.display(), "(ab)");
+        assert_eq!(editor.cursor(), cursor, "{gravity:?}");
+    }
+}
+
+#[test]
+fn insert_between_without_a_selection_moves_the_start_mark_past_both() {
+    // math-equation.vala:964 and :970: the start mark's right gravity
+    // carries it past the end text inserted at the same place.
+    let mut editor = typed_into(blank_editor(), "ab");
+    editor.insert_between("(", ")", CursorGravity::Start);
+    assert_eq!(editor.display(), "ab()");
+    assert_eq!(editor.cursor(), 4);
+}
+
+#[test]
+fn brackets_close_what_is_open_before_the_cursor() {
+    // math-equation.vala:1001-1035.
+    let mut editor = blank_editor();
+    editor.insert_brackets('(', ')');
+    assert_eq!(editor.display(), "(");
+    editor.insert_brackets('(', ')');
+    assert_eq!(editor.display(), "((");
+    let mut editor = typed_into(blank_editor(), "(1+2");
+    editor.insert_brackets('(', ')');
+    assert_eq!(editor.display(), "(1+2)");
+    editor.insert_brackets('(', ')');
+    assert_eq!(editor.display(), "(1+2)(");
+}
+
+#[test]
+fn brackets_wrap_a_selection() {
+    let mut editor = typed_into(blank_editor(), "12");
+    editor.select(0, 2);
+    editor.insert_brackets('\u{230a}', '\u{230b}');
+    assert_eq!(editor.display(), "\u{230a}12\u{230b}");
+    assert_eq!(editor.cursor(), 3);
+}
+
+#[test]
+fn functions_are_spaced_from_a_name_before_them() {
+    // math-equation.vala:1037-1061.
+    let mut editor = blank_editor();
+    editor.insert_function("sin", false);
+    assert_eq!(editor.display(), "sin ");
+    let mut editor = typed_into(blank_editor(), "x");
+    editor.insert_function("cos", false);
+    assert_eq!(editor.display(), "x cos ");
+}
+
+#[test]
+fn functions_take_a_selection_or_forced_brackets() {
+    let mut editor = typed_into(blank_editor(), "30");
+    editor.select(2, 0);
+    editor.insert_function("sin", false);
+    assert_eq!(editor.display(), "sin(30)");
+    assert_eq!(editor.cursor(), 6);
+    let mut editor = blank_editor();
+    editor.insert_function("abs", true);
+    assert_eq!(editor.display(), "abs()");
+    assert_eq!(editor.cursor(), 4);
+}
+
+#[test]
+fn symbols_apply_to_a_selection_before_or_after_it() {
+    // math-equation.vala:1063-1071.
+    let mut editor = typed_into(blank_editor(), "5");
+    editor.insert_symbol("!", true);
+    assert_eq!(editor.display(), "5!");
+    let mut editor = typed_into(blank_editor(), "5");
+    editor.select(0, 1);
+    editor.insert_symbol("!", true);
+    assert_eq!(editor.display(), "(5)!");
+    assert_eq!(editor.cursor(), 4);
+    let mut editor = typed_into(blank_editor(), "5");
+    editor.select(0, 1);
+    editor.insert_symbol("\u{221a}", false);
+    assert_eq!(editor.display(), "\u{221a}(5)");
+    assert_eq!(editor.cursor(), 3);
+}
+
+#[test]
+fn names_are_spaced_from_letters_on_both_sides() {
+    // math-equation.vala:1073-1093.
+    let mut editor = typed_into(blank_editor(), "ab");
+    editor.place_cursor(1);
+    editor.insert_alpha("x");
+    assert_eq!(editor.display(), "a x b");
+    let mut editor = typed_into(blank_editor(), "2");
+    editor.insert_alpha("_");
+    assert_eq!(editor.display(), "2_");
+}
+
+#[test]
+fn a_square_is_spaced_from_a_superscript_digit() {
+    // math-equation.vala:1100-1130.
+    let mut editor = typed_into(blank_editor(), "x");
+    editor.insert_square();
+    assert_eq!(editor.display(), "x\u{b2}");
+    editor.insert_square();
+    assert_eq!(editor.display(), "x\u{b2} \u{b2}");
+    let mut editor = typed_into(blank_editor(), "x");
+    editor.select(0, 1);
+    editor.insert_square();
+    assert_eq!(editor.display(), "(x)\u{b2}");
+    assert_eq!(editor.cursor(), 4);
+}
+
+#[test]
+fn a_root_leaves_the_cursor_before_it_for_its_degree() {
+    // math-equation.vala:1132-1152.
+    let mut editor = typed_into(blank_editor(), "2");
+    editor.insert_nth_root();
+    assert_eq!(editor.display(), "2\u{221a}");
+    assert_eq!(editor.cursor(), 1);
+    assert_eq!(editor.number_mode(), NumberMode::Subscript);
+    let mut editor = typed_into(blank_editor(), "8");
+    editor.select(0, 1);
+    editor.insert_nth_root();
+    assert_eq!(editor.display(), "\u{221a}(8)");
+    assert_eq!(editor.cursor(), 0);
+}
+
+#[test]
+fn a_logarithm_comes_before_its_argument() {
+    // math-equation.vala:1154-1162.
+    let mut editor = blank_editor();
+    editor.insert_logarithm();
+    assert_eq!(editor.display(), "log");
+    assert_eq!(editor.number_mode(), NumberMode::Subscript);
+    let mut editor = typed_into(blank_editor(), "x");
+    editor.select(1, 0);
+    editor.insert_logarithm();
+    assert_eq!(editor.display(), "log(x)");
+    editor.undo();
+    assert_eq!(
+        editor.display(),
+        "x",
+        "one command, one step of the history"
+    );
+}
+
+#[test]
+fn an_exponent_without_a_selection_begins_superscript() {
+    // math-equation.vala:1190-1202.
+    let mut editor = typed_into(blank_editor(), "2");
+    editor.insert_exponent("\u{d7}10");
+    assert_eq!(editor.display(), "2\u{d7}10");
+    assert_eq!(editor.number_mode(), NumberMode::Superscript);
+    editor.set_number_mode(NumberMode::Normal);
+    editor.insert_exponent("");
+    assert_eq!(editor.display(), "2\u{d7}10^");
+}
+
+#[test]
+fn a_selected_integer_becomes_a_superscript_exponent() {
+    // math-equation.vala:1204-1237.
+    let mut editor = typed_into(blank_editor(), "12");
+    editor.select(2, 0);
+    editor.insert_exponent("");
+    assert_eq!(editor.display(), "\u{b9}\u{b2}");
+    assert_eq!(editor.cursor(), 0);
+    let mut editor = blank_editor();
+    editor.insert_subtract();
+    let mut editor = typed_into(editor, "3");
+    editor.select(0, 2);
+    editor.insert_exponent("\u{d7}10");
+    assert_eq!(editor.display(), "\u{d7}10\u{207b}\u{b3}");
+    assert_eq!(editor.cursor(), 5);
+}
+
+#[test]
+fn any_other_selection_becomes_a_bracketed_exponent() {
+    let mut editor = typed_into(blank_editor(), "x");
+    editor.select(0, 1);
+    editor.insert_exponent("");
+    assert_eq!(editor.display(), "^(x)");
+    assert_eq!(editor.cursor(), 0);
+    let mut editor = typed_into(blank_editor(), "-");
+    editor.select(0, 1);
+    editor.insert_exponent("e");
+    assert_eq!(editor.display(), "e^(-)");
+    assert_eq!(editor.cursor(), 4);
+}
+
+#[test]
+fn backspace_deletes_before_the_cursor_or_the_selection() {
+    // math-equation.vala:1592-1610.
+    let mut editor = typed_into(blank_editor(), "123");
+    editor.backspace();
+    assert_eq!(editor.display(), "12");
+    editor.place_cursor(0);
+    editor.backspace();
+    assert_eq!(editor.display(), "12");
+    editor.select(0, 2);
+    editor.backspace();
+    assert_eq!(editor.display(), "");
+    editor.backspace();
+    assert!(editor.is_empty());
+}
+
+#[test]
+fn delete_next_deletes_after_the_cursor() {
+    // math-equation.vala:1579-1590.
+    let mut editor = typed_into(blank_editor(), "12");
+    editor.delete_next();
+    assert_eq!(editor.display(), "12");
+    editor.place_cursor(0);
+    editor.delete_next();
+    assert_eq!(editor.display(), "2");
+}
+
+#[test]
+fn clear_empties_the_display_and_the_status() {
+    // math-equation.vala:1612-1624.
+    let mut editor = typed_into(blank_editor(), "12");
+    editor.redo();
+    assert_eq!(status_words(&editor), "No redo history");
+    editor.set_number_mode(NumberMode::Superscript);
+    editor.clear();
+    assert!(editor.is_empty());
+    assert_eq!(editor.status(), None);
+    assert_eq!(editor.number_mode(), NumberMode::Normal);
+}
+
+#[test]
+fn spaces_before_the_cursor_are_removed() {
+    // math-equation.vala:287-302.
+    let mut editor = typed_into(blank_editor(), "x  ");
+    assert_eq!(editor.display(), "x  ");
+    editor.remove_trailing_spaces();
+    assert_eq!(editor.display(), "x");
+    let mut editor = typed_into(blank_editor(), "  ");
+    editor.remove_trailing_spaces();
+    assert!(editor.is_empty());
+}
+
+#[test]
+fn undo_restores_the_text_before_an_insert() {
+    let mut editor = typed_into(blank_editor(), "12");
+    assert!(editor.has_undo());
+    editor.undo();
+    assert_eq!(editor.display(), "1");
+    assert!(editor.has_redo());
+    editor.redo();
+    assert_eq!(editor.display(), "12");
+    editor.undo();
+    editor.undo();
+    assert_eq!(editor.display(), "");
+    assert!(!editor.has_undo());
+}
+
+#[test]
+fn undo_without_history_says_so() {
+    // math-equation.vala:555-560 and :576-581.
+    let mut editor = blank_editor();
+    editor.undo();
+    assert_eq!(status_words(&editor), "No undo history");
+    editor.redo();
+    assert_eq!(status_words(&editor), "No redo history");
+    editor.insert("1");
+    assert_eq!(
+        editor.status(),
+        None,
+        "an edit empties the status line (:461-462)"
+    );
+}
+
+#[test]
+fn a_new_edit_forgets_what_redo_held() {
+    let mut editor = typed_into(blank_editor(), "12");
+    editor.undo();
+    editor.insert("3");
+    assert!(!editor.has_redo());
+    assert_eq!(editor.display(), "13");
+}
+
+#[test]
+fn a_replacement_by_the_view_is_one_step() {
+    let mut editor = typed_into(blank_editor(), "12");
+    editor.replace_text(0..2, "3");
+    assert_eq!(editor.display(), "3");
+    editor.undo();
+    assert_eq!(editor.display(), "12");
+}
+
+#[test]
+fn undo_gives_back_the_answer_as_it_stood() {
+    // math-equation.vala:467 and :568-569: the snapshot the answer was set
+    // after takes it, and undo reads the snapshot beneath.
+    let mut editor = typed_into(blank_editor(), "1");
+    editor.set_number(&whole_number(5));
+    editor.insert("+");
+    editor.undo();
+    assert_eq!(editor.display(), "5");
+    assert_eq!(editor.answer_span(), Some(0..1));
+    assert_eq!(editor.answer().to_integer(), 5);
+    editor.undo();
+    assert_eq!(editor.display(), "1");
+    assert_eq!(editor.answer_span(), None);
+    assert_eq!(editor.answer().to_integer(), 0);
+    editor.redo();
+    assert_eq!(editor.display(), "5");
+    assert_eq!(editor.answer().to_integer(), 5);
+}
+
+#[test]
+fn a_shown_number_is_the_answer() {
+    // math-equation.vala:837-869, :735-738 and :792-801.
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(42));
+    assert_eq!(editor.display(), "42");
+    assert_eq!(editor.answer_span(), Some(0..2));
+    assert!(editor.is_result());
+    assert_eq!(editor.equation(), "_ ");
+    assert_eq!(editor.number().map(|number| number.to_integer()), Some(42));
+}
+
+#[test]
+fn a_digit_typed_after_an_answer_begins_a_new_equation() {
+    // math-equation.vala:1698-1707; one step, where upstream took two.
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(5));
+    editor.insert("7");
+    assert_eq!(editor.display(), "7");
+    assert_eq!(editor.answer_span(), None);
+    editor.undo();
+    assert_eq!(editor.display(), "5");
+    assert_eq!(editor.answer_span(), Some(0..1));
+}
+
+#[test]
+fn an_operator_typed_after_an_answer_keeps_it() {
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(5));
+    editor.insert("+");
+    editor.insert("2");
+    assert_eq!(editor.display(), "5+2");
+    assert_eq!(editor.answer_span(), Some(0..1));
+    assert_eq!(editor.equation(), "_ +2");
+    assert!(!editor.is_result());
+}
+
+#[test]
+fn an_edit_inside_the_answer_makes_it_plain_text() {
+    // math-equation.vala:1709-1721 and :1744-1754.
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(123));
+    editor.place_cursor(1);
+    editor.insert("+");
+    assert_eq!(editor.display(), "1+23");
+    assert_eq!(editor.answer_span(), None);
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(123));
+    editor.place_cursor(0);
+    editor.insert("4");
+    assert_eq!(editor.display(), "4123");
+    assert_eq!(editor.answer_span(), None);
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(123));
+    editor.backspace();
+    assert_eq!(editor.display(), "12");
+    assert_eq!(editor.answer_span(), None);
+}
+
+#[test]
+fn typed_digits_are_grouped_where_separators_are_shown() {
+    // math-equation.vala:304-383.
+    let mut editor = typed_into(grouping_editor(), "1234567");
+    assert_eq!(editor.display(), "1,234,567");
+    assert_eq!(editor.equation(), "1234567");
+    assert_eq!(editor.copy_text(), "1234567");
+    editor.insert(".");
+    let editor = typed_into(editor, "2345");
+    assert_eq!(editor.display(), "1,234,567.2345");
+}
+
+#[test]
+fn a_separator_outside_a_number_becomes_the_base_separator() {
+    // math-equation.vala:358-373: a separator where no number holds it is
+    // deleted and written as the representation base's separator --
+    // upstream's behaviour, kept.
+    let editor = typed_into(grouping_editor(), "a,b");
+    assert_eq!(editor.display(), "a,b");
+    let mut editor = grouping_editor();
+    editor.set_base(16);
+    let editor = typed_into(editor, "g,h");
+    assert_eq!(editor.display(), "g\u{202f}h");
+}
+
+#[test]
+fn a_space_after_a_digit_is_taken_for_a_misplaced_separator() {
+    // math-equation.vala:358-366: within a number it is deleted.
+    let editor = typed_into(blank_editor(), "1 x");
+    assert_eq!(editor.display(), "1x");
+    let mut editor = blank_editor();
+    editor.replace_text(0..0, "1  2+3");
+    assert_eq!(editor.display(), "12+3");
+}
+
+#[test]
+fn showing_separators_regroups_the_display() {
+    let mut editor = typed_into(blank_editor(), "1234567");
+    editor.set_show_separators(true);
+    assert_eq!(editor.display(), "1 234 567");
+    editor.set_show_separators(false);
+    assert_eq!(editor.display(), "1234567");
+}
+
+#[test]
+fn a_change_of_format_writes_the_answer_anew() {
+    // math-equation.vala:237-285 and :599-648.
+    let mut editor = blank_editor();
+    editor.set_number(&Number::fraction(Settings::default().precision, 1, 3));
+    assert_eq!(editor.display(), "0.333333333");
+    editor.set_accuracy(2);
+    assert_eq!(editor.display(), "0.33");
+    editor.set_show_zeroes(true);
+    editor.set_number(&Number::fraction(Settings::default().precision, 1, 2));
+    assert_eq!(editor.display(), "0.50");
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(1234));
+    editor.set_format(Format::Scientific);
+    assert_eq!(editor.display(), "1.234\u{d7}10\u{b3}");
+    assert_eq!(
+        editor.answer_span(),
+        Some(0..editor.display().chars().count())
+    );
+    assert_eq!(editor.status(), None);
+}
+
+#[test]
+fn settings_already_set_change_nothing() {
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(7));
+    editor.set_accuracy(9);
+    editor.set_show_separators(false);
+    editor.set_show_zeroes(false);
+    editor.set_format(Format::Automatic);
+    editor.set_base(10);
+    editor.set_word_size(64);
+    assert_eq!(editor.display(), "7");
+    assert!(editor.has_undo());
+    editor.undo();
+    assert!(
+        editor.is_empty(),
+        "the settings took no step of the history"
+    );
+}
+
+#[test]
+fn an_answer_too_long_for_the_fixed_format_says_so() {
+    // serializer.vala:357-360 through math-equation.vala:278-282 and
+    // :864-868: the display shows zero and the status line why.
+    let mut budget = Budget::new(Limits::interactive());
+    let huge = whole_number(10)
+        .power_integer(700, &mut budget)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let mut editor = blank_editor();
+    editor.set_number(&huge);
+    assert_eq!(editor.status(), None);
+    editor.set_format(Format::Fixed);
+    assert_eq!(editor.display(), "0");
+    let expected = "The result is too long to display in fixed format. Try other result formats";
+    assert_eq!(status_words(&editor), expected);
+    editor.set_number(&huge);
+    assert_eq!(editor.display(), "0");
+    assert_eq!(status_words(&editor), expected);
+}
+
+#[test]
+fn a_new_base_writes_a_typed_number_in_it() {
+    // math-equation.vala:650-666.
+    let mut editor = typed_into(blank_editor(), "255");
+    editor.set_base(16);
+    assert_eq!(editor.display(), "FF");
+    assert_eq!(editor.settings().base, 16);
+    assert_eq!(editor.serialiser().base, 16);
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(255));
+    editor.set_base(2);
+    assert_eq!(editor.display(), "11111111");
+    assert_eq!(editor.answer_span(), Some(0..8));
+    let mut editor = typed_into(blank_editor(), "1+");
+    editor.set_base(16);
+    assert_eq!(editor.display(), "1+");
+}
+
+#[test]
+fn hexadecimal_letters_are_digits_in_base_sixteen() {
+    let mut editor = grouping_editor();
+    editor.set_base(16);
+    let editor = typed_into(editor, "ABCDE");
+    assert_eq!(editor.display(), "A\u{202f}BCDE");
+    assert_eq!(editor.equation(), "ABCDE");
+}
+
+#[test]
+fn the_angle_unit_is_a_setting() {
+    let mut editor = blank_editor();
+    editor.set_angle(atomos_calculator_model::number::AngleUnit::Radians);
+    assert_eq!(
+        editor.settings().angle,
+        atomos_calculator_model::number::AngleUnit::Radians
+    );
+}
+
+#[test]
+fn a_typed_number_is_rewritten_as_input() {
+    // math-equation.vala:871-882: fixed, without trailing zeroes.
+    let mut editor = blank_editor();
+    editor.set_show_zeroes(true);
+    editor.set_format(Format::Scientific);
+    editor.set_number_as_input(&Number::fraction(Settings::default().precision, 1, 4));
+    assert_eq!(editor.display(), "0.25");
+    assert_eq!(editor.answer_span(), None);
+    assert_eq!(editor.serialiser().format, Format::Scientific);
+    assert!(editor.serialiser().show_zeroes);
+}
+
+#[test]
+fn storing_assigns_the_shown_number() {
+    // math-equation.vala:822-829.
+    let mut editor = typed_into(blank_editor(), "42");
+    match editor.store("x") {
+        Some(Effect::Assignment { name, value }) => {
+            assert_eq!(name, "x");
+            assert_eq!(value.to_integer(), 42);
+        }
+        other => panic!("an assignment of x, not {other:?}"),
+    }
+    let mut editor = typed_into(blank_editor(), "4+");
+    assert!(editor.store("x").is_none());
+    assert_eq!(status_words(&editor), "No sane value to store");
+}
+
+#[test]
+fn copying_takes_the_selection_without_separators() {
+    // math-equation.vala:522-532.
+    let mut editor = typed_into(grouping_editor(), "12345+6");
+    assert_eq!(editor.display(), "12,345+6");
+    editor.select(0, 6);
+    assert_eq!(editor.copy_text(), "12345");
+}
+
+#[test]
+fn pasted_line_breaks_become_spaces() {
+    // math-equation.vala:546-551.
+    let mut editor = blank_editor();
+    editor.paste("x\ny");
+    assert_eq!(editor.display(), "x y");
+}
+
+#[test]
+fn a_set_text_holds_no_answer() {
+    // math-equation.vala:831-835.
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(3));
+    editor.set("4+5");
+    assert_eq!(editor.display(), "4+5");
+    assert_eq!(editor.answer_span(), None);
+}
+
+#[test]
+fn signs_and_radixes_alone_are_no_number_yet() {
+    // math-equation.vala:740-748.
+    for text in ["+", "-", "\u{2212}", ".", "+.", "-.", "\u{2212}."] {
+        let mut editor = blank_editor();
+        editor.set(text);
+        assert!(editor.is_sign_radix(), "{text}");
+    }
+    for text in ["", "5", "-5", "..", "a."] {
+        let mut editor = blank_editor();
+        editor.set(text);
+        assert!(!editor.is_sign_radix(), "{text}");
+    }
+}
+
+#[test]
+fn a_bit_toggled_changes_the_integer() {
+    // math-equation.vala:1626-1684: bits counted from the most significant.
+    let mut editor = typed_into(blank_editor(), "5");
+    editor.toggle_bit(63);
+    assert_eq!(editor.display(), "4");
+    assert!(editor.is_result());
+    editor.toggle_bit(62);
+    assert_eq!(editor.display(), "6");
+    let mut editor = blank_editor();
+    editor.insert_subtract();
+    let mut editor = typed_into(editor, "1");
+    editor.toggle_bit(63);
+    assert_eq!(editor.display(), "\u{2212}2");
+}
+
+#[test]
+fn the_sign_bit_of_a_word_makes_a_negative_integer_positive() {
+    // math-equation.vala:1650-1655.
+    let mut editor = blank_editor();
+    editor.set_word_size(8);
+    editor.insert_subtract();
+    let mut editor = typed_into(editor, "1");
+    editor.toggle_bit(56);
+    assert_eq!(editor.display(), "127");
+}
+
+#[test]
+fn a_bit_of_a_float_toggles_its_ieee_representation() {
+    // math-equation.vala:1631-1649 and :1660-1676.
+    let mut editor = typed_into(blank_editor(), "1.5");
+    editor.toggle_bit(0);
+    assert_eq!(editor.display(), "\u{2212}1.5");
+    let mut editor = blank_editor();
+    editor.set_word_size(32);
+    let mut editor = typed_into(editor, "1.5");
+    editor.toggle_bit(32);
+    assert_eq!(editor.display(), "\u{2212}1.5");
+}
+
+#[test]
+fn bits_the_panel_never_offers_change_nothing() {
+    let mut editor = blank_editor();
+    editor.set_word_size(16);
+    let mut editor = typed_into(editor, "1.5");
+    editor.toggle_bit(0);
+    assert_eq!(editor.display(), "1.5", "a float at 16 bits");
+    let mut editor = typed_into(blank_editor(), "5");
+    editor.toggle_bit(64);
+    assert_eq!(editor.display(), "5", "no 65th bit");
+    let mut editor = typed_into(blank_editor(), "1+");
+    editor.toggle_bit(63);
+    assert_eq!(editor.display(), "1+", "no number");
+    let mut editor = blank_editor();
+    editor.set_number(&Number::gaussian(Settings::default().precision, 1, 2));
+    editor.toggle_bit(63);
+    assert_eq!(editor.display(), "1+2i", "a complex number");
+}
+
+#[test]
+fn a_smaller_word_masks_the_integer() {
+    // math-equation.vala:73-102.
+    let mut editor = typed_into(blank_editor(), "300");
+    editor.set_word_size(8);
+    assert_eq!(editor.display(), "44");
+    assert_eq!(editor.answer_span(), None);
+    let mut editor = blank_editor();
+    editor.set_number(&whole_number(300));
+    editor.set_word_size(8);
+    assert_eq!(editor.display(), "44");
+    assert!(editor.is_result());
+}
+
+#[test]
+fn a_negative_integer_keeps_its_sign_within_the_word() {
+    let mut editor = blank_editor();
+    editor.insert_subtract();
+    let mut editor = typed_into(editor, "1");
+    editor.set_word_size(8);
+    assert_eq!(editor.display(), "\u{2212}1");
+    let mut editor = blank_editor();
+    editor.insert_subtract();
+    let mut editor = typed_into(editor, "200");
+    editor.set_word_size(8);
+    assert_eq!(editor.display(), "56");
+}
+
+#[test]
+fn word_sizes_leave_what_they_cannot_mask() {
+    for text in ["1.5", "+", "1+"] {
+        let mut editor = blank_editor();
+        editor.set(text);
+        editor.set_word_size(8);
+        assert_eq!(editor.display(), text);
+    }
+    let mut editor = blank_editor();
+    editor.set_word_size(0);
+    editor.set_word_size(64);
+    let mut editor = typed_into(editor, "300");
+    editor.set_word_size(0);
+    assert_eq!(editor.display(), "300");
+    assert_eq!(editor.settings().word_size, 0);
+}
+
+proptest! {
+    /// Whatever is typed, undoing every step returns to the empty display,
+    /// and the cursor never leaves the text.
+    #[test]
+    fn every_typed_text_undoes_to_nothing(text in "[0-9+.,\u{d7}><() a-c\u{b2}\u{2212}]{0,24}") {
+        let mut editor = grouping_editor();
+        for character in text.chars() {
+            editor.insert(&character.to_string());
+            prop_assert!(editor.cursor() <= editor.display().chars().count());
+        }
+        let mut steps = 0;
+        while editor.has_undo() {
+            editor.undo();
+            steps += 1;
+            prop_assert!(steps <= text.chars().count() * 2 + 2);
+        }
+        prop_assert_eq!(editor.display(), "");
+    }
+
+    /// Grouping never changes the equation an evaluation reads.
+    #[test]
+    fn grouping_keeps_the_equation(digits in "[1-9][0-9]{0,20}") {
+        let grouped = typed_into(grouping_editor(), &digits);
+        let plain = typed_into(blank_editor(), &digits);
+        prop_assert_eq!(grouped.equation(), plain.equation());
+        prop_assert_eq!(grouped.equation(), digits);
+    }
+
+    /// Any edit of the view leaves a cursor and an answer within the text.
+    #[test]
+    fn view_edits_keep_every_position_in_the_text(
+        start in 0usize..8,
+        length in 0usize..8,
+        text in "[0-9a-z+ ]{0,6}",
+    ) {
+        let mut editor = blank_editor();
+        editor.set_number(&whole_number(1_234_567));
+        editor.replace_text(start..start + length, &text);
+        let count = editor.display().chars().count();
+        prop_assert!(editor.cursor() <= count);
+        if let Some(span) = editor.answer_span() {
+            prop_assert!(span.start < span.end && span.end <= count);
+        }
+    }
+}

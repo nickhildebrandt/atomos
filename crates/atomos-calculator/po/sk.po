@@ -1,0 +1,2350 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-04-01 14:00+0200\n"
+"Last-Translator: Jose Riha\n"
+"Language-Team: Slovak\n"
+"Language: sk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n==1) ? 1 : (n>=2 && n<=4) ? 2 : 0;\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "Modifikátor inverzie [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Sínus"
+
+msgid "Inverse Sine"
+msgstr "Inverzný sínus"
+
+msgid "Hyperbolic Sine"
+msgstr "Hyperbolický sínus"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "Inverzný hyperbolický sínus"
+
+msgid "Cosine"
+msgstr "Kosínus"
+
+msgid "Inverse Cosine"
+msgstr "Inverzný kosínus"
+
+msgid "Hyperbolic Cosine"
+msgstr "Hyperbolický kosínus"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "Inverzný hyperbolický kosínus"
+
+msgid "Tangent"
+msgstr "Tangens"
+
+msgid "Inverse Tangent"
+msgstr "Inverzný tangens"
+
+msgid "Hyperbolic Tangent"
+msgstr "Hyperbolický tangens"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "Inverzný hyperbolický tangens"
+
+msgid "Square [Ctrl+2]"
+msgstr "Druhá mocnina [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "Druhá mocnina (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "Druhá odmocnina [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "Druhá odmocnina"
+
+msgid "Exponent [^ or **]"
+msgstr "Mocnina [^ alebo **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "N-tá odmocnina"
+
+msgid "Logarithm"
+msgstr "Logaritmus"
+
+msgid "Common Logarithm"
+msgstr "Dekadický logaritmus"
+
+msgid "Base-10 Exponential"
+msgstr "Mocnina čísla 10"
+
+msgid "Natural Logarithm"
+msgstr "Prirodzený logaritmus"
+
+msgid "Natural Exponential"
+msgstr "Prirodzená mocnina"
+
+msgid "Complex Conjugate"
+msgstr "Komplexne združené číslo"
+
+msgid "Complex Argument"
+msgstr "Argument komplexného čísla"
+
+msgid "Real Component"
+msgstr "Reálna časť"
+
+msgid "Imaginary Component"
+msgstr "Imaginárna časť"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Prevrátená hodnota [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "Prevrátená hodnota (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "Zaokrúhlenie [[]]"
+
+msgid "Round"
+msgstr "Zaokrúhlenie"
+
+msgid "Absolute Value [||]"
+msgstr "Absolútna hodnota [||]"
+
+msgid "Absolute Value"
+msgstr "Absolútna hodnota"
+
+msgid "Factorial [!]"
+msgstr "Faktoriál [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Ludolfovo číslo Pí [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Pí"
+
+msgid "Euler’s Number"
+msgstr "Eulerovo číslo"
+
+msgid "Imaginary Unit"
+msgstr "Imaginárna jednotka"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Faktorizuje [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "Faktorizovať"
+
+msgid "Clear Display [Escape]"
+msgstr "Zmaže displej [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "Zmazať displej"
+
+msgid "Switch Conversion Units"
+msgstr "Prehodiť jednotky prevodu"
+
+msgid "Backspace"
+msgstr "Vymazať znak [Backspace]"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "Stupne, minúty, sekundy"
+
+msgid "Change Sign"
+msgstr "Zmeniť znamienko"
+
+msgid "_Copy"
+msgstr "_Kopírovať"
+
+msgid "_Paste"
+msgstr "_Vložiť"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "Rovnica"
+
+msgid "Calculating"
+msgstr "Počíta sa"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Doba úročenia"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "Dvojitá odpisová metóda s klesajúcim zostatkom (DDB)"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Budúca hodnota"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Hrubá marža"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Pravidelná splátka"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Súčasná hodnota"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Úroková miera"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Úroková sadzba za obdobie"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "Lineárna amortizácia"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Amortizácia po súčtoch číslic rokov"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Obdobie"
+
+msgid "Financial Term"
+msgstr "Platobné obdobie"
+
+msgid "_Cancel"
+msgstr "_Zrušiť"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "_Vypočítať"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Vypočíta počet období, ktoré sú potrebné na navýšenie investície súčasnej hodnoty na budúcu hodnotu pri pevnom úročení za obdobie."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Dvojitá odpisová metóda s klesajúcim zostatkom (DDB)"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Vypočíta amortizačnú čiastku majetku za dané časové obdobie dvojitou odpisovou metódou s klesajúcim zostatkom."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Náklady"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Životnosť"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Obdobie"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Vypočíta budúcu hodnotu investície na základe postupnosti rovnakých splátok pri pravidelnom úročení počas niekoľkých platobných období."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Počet období"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Vypočíta predajnú cenu výrobku na základe výrobných nákladov a požadovanej hrubej marže."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Marža"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Vypočíta výšku pravidelnej splátky pôžičky, kde sú platby uskutočňované na konci každého platobného obdobia."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Istina"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Vypočíta súčasnú hodnotu investície na základe rovnakých platieb odpočítavaných pravidelným úročením pri určenom počte splátok v danom období."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Vypočíta pravidelné úročenie potrebné na navýšenie investície na budúcu hodnotu počas niekoľkých období."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Lineárna amortizácia"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Vypočíta rovnomerné odpisy majetku za jedno obdobie. Rovnomerná metóda odpisovania delí odpisovateľné náklady rovnomerne počas praktickej životnosti majetku. Praktická životnosť je počet období, zvyčajne rokov, počas ktorých sa majetok odpisuje."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Zostatok"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Amortizácia po súčtoch číslic rokov"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Vypočíta amortizačnú čiastku majetku za dané časové obdobie metódou Sum-of-the-Years’-Digits (zrýchlené odpisovanie). Táto metóda odpisov zrýchľuje odpisovanie, takže v skoršom období sa odpisujú väčšie čiastky ako v neskoršom. Praktická životnosť je počet období, zvyčajne rokov, počas ktorých sa majetok odpisuje."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Platobné obdobie"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Vypočíta počet splátkových období, ktoré sú potrebné počas ročného splátkového obdobia na navýšenie budúcej hodnoty pri pravidelnom úročení"
+
+msgid "Function name"
+msgstr "Názov funkcie"
+
+msgid "Select no. of arguments"
+msgstr "Vyberte počet argumentov"
+
+msgid "Add function"
+msgstr "Pridať funkciu"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Režim horného indexu [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "Zadávanie čísiel v hornom indexe"
+
+msgid "Subscript Mode [Alt]"
+msgstr "Režim dolného indexu [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "Zadávanie čísiel v dolnom indexe"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "Premenné a konštanty"
+
+msgid "Additional Functions"
+msgstr "Ďalšie funkcie"
+
+msgid "Divide [/]"
+msgstr "Delené [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "Deliť (÷)"
+
+msgid "Multiply [*]"
+msgstr "Krát [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "Násobiť (×)"
+
+msgid "Subtract [-]"
+msgstr "Mínus [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Plus [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Zvyšok po delení"
+
+msgid "Percentage [%]"
+msgstr "Percentá [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "Skupina [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Vypočíta výsledok"
+
+msgid "General"
+msgstr "Všeobecné"
+
+msgid "Number of _Decimals"
+msgstr "Počet _desatinných miest"
+
+msgid "Trailing _Zeroes"
+msgstr "Koncové _nuly"
+
+msgid "_Group Digits"
+msgstr "_Skupinové oddeľovače"
+
+msgid "_Angle Units"
+msgstr "_Uhlové jednotky"
+
+msgid "Radians"
+msgstr "Radiány"
+
+msgid "Degrees"
+msgstr "Stupne"
+
+msgid "Gradians"
+msgstr "Gradiány"
+
+msgid "_Word Size"
+msgstr "_Veľkosť slova"
+
+msgid "8-bit"
+msgstr "8-bitov"
+
+msgid "16-bit"
+msgstr "16-bitov"
+
+msgid "32-bit"
+msgstr "32-bitov"
+
+msgid "64-bit"
+msgstr "64-bitov"
+
+msgid "Bitwise AND"
+msgstr "Bitový súčin AND"
+
+msgid "Bitwise NAND"
+msgstr "Negovaný bitový súčin NAND"
+
+msgid "Bitwise OR"
+msgstr "Bitový súčet OR"
+
+msgid "Bitwise NOR"
+msgstr "Negovaný bitový súčet NOR"
+
+msgid "Bitwise NOT"
+msgstr "Bitová negácia NOT"
+
+msgid "Bitwise Exclusive OR"
+msgstr "Bitový exkluzívny súčet XOR"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "Negovaný exkluzívny bitový súčet XNOR"
+
+msgid "Left Shift [<<]"
+msgstr "Bitový posun doľava [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "Bitový posun doprava [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "Bitový posun doprava bez znamienka [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "Dvojkový logaritmus"
+
+msgid "Base-2 Exponential"
+msgstr "Mocnina dvoch"
+
+msgid "Two’s Complement"
+msgstr "Dvojkový doplnok"
+
+msgid "Swap Endianness"
+msgstr "Prehodenie endianity"
+
+msgid "Integer Component"
+msgstr "Celočíselná časť"
+
+msgid "Fractional Component"
+msgstr "Desatinná časť"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "Horná celočíselná časť [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "Horná celočíselná časť"
+
+msgid "Floor [Alt+[]]"
+msgstr "Dolná celočíselná časť [Alt+[]]"
+
+msgid "Floor"
+msgstr "Dolná celočíselná časť"
+
+msgid "Change Base"
+msgstr "Zmeniť sústavu"
+
+msgid "Change Word Size"
+msgstr "Zmeniť veľkosť slova"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Vložiť kód znaku"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Znak"
+
+msgid "Convert to"
+msgstr "Konvertovať na"
+
+msgid "Unicode Code Point"
+msgstr "Kódový bod Unicode"
+
+msgid "UTF-8 Encoding"
+msgstr "Kódovanie UTF-8"
+
+msgid "UTF-16 Encoding"
+msgstr "Kódovanie UTF-16"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Vložiť"
+
+msgid "Binary"
+msgstr "Dvojková"
+
+msgid "Octal"
+msgstr "Osmičková"
+
+msgid "Decimal"
+msgstr "Desiatková"
+
+msgid "Hexadecimal"
+msgstr "Šestnástková"
+
+msgid "Constants"
+msgstr "Konštanty"
+
+msgid "Variable name"
+msgstr "Názov premennej"
+
+msgid "Store value into existing or new variable"
+msgstr "Uloží hodnotu do existujúcej alebo novej premennej"
+
+msgid "_Basic"
+msgstr "_Základný"
+
+msgid "_Advanced"
+msgstr "_Rozšírený"
+
+msgid "_Financial"
+msgstr "_Finančný"
+
+msgid "_Programming"
+msgstr "_Programátorský"
+
+msgid "_Keyboard"
+msgstr "_Klávesnica"
+
+msgid "_Conversion"
+msgstr "_Prevod"
+
+msgid "_New Window"
+msgstr "_Nové okno"
+
+msgid "_Clear History"
+msgstr "_Vymazať históriu"
+
+msgid "Result Format"
+msgstr "Formát výsledku"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Automatický"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Fixný"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Vedecký"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_Inžiniersky"
+
+msgid "_Preferences"
+msgstr "_Predvoľby"
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klávesové skratky"
+
+msgid "_Help"
+msgstr "_Pomocník"
+
+msgid "A_bout Calculator"
+msgstr "O programe _Kalkulačka"
+
+msgid "Calculator"
+msgstr "Kalkulačka"
+
+msgid "Mode Selection"
+msgstr "Výber režimu"
+
+msgid "Undo"
+msgstr "Vrátiť späť"
+
+msgid "Redo"
+msgstr "Zopakovať"
+
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Akre"
+
+msgid "Angle"
+msgstr "Uhol"
+
+msgid "Area"
+msgstr "Plocha"
+
+msgid "Argument not defined for zero"
+msgstr "Argument nie je definovaný pre nulu"
+
+msgid "Astronomical Units"
+msgstr "Astronomické jednotky"
+
+msgid "Atomic & Nuclear"
+msgstr "Atómové a jadrové"
+
+msgid "Atomic Mass Unit"
+msgstr "Atómová hmotnostná jednotka"
+
+msgid "Average"
+msgstr "Priemer"
+
+msgid "Avogadro’s Number"
+msgstr "Avogadrova konštanta"
+
+msgid "Bars"
+msgstr "Bary"
+
+msgid "Bits"
+msgstr "Bity"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "Logický súčin AND je definovaný len pre nezáporné celé čísla"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "Negovaný logický súčin NAND je definovaný len pre nezáporné celé čísla"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "Negovaný logický súčet NOR je definovaný len pre nezáporné celé čísla"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "Logická negácia NOT je definovaná len pre nezáporné celé čísla"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "Logický súčet OR je definovaný len pre nezáporné celé čísla"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "Negovaný exkluzívny logický súčet XNOR je definovaný len pre nezáporné celé čísla"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "Exkluzívny logický súčet XOR je definovaný len pre nezáporné celé čísla"
+
+msgid "Boltzmann Constant"
+msgstr "Boltzmannova konštanta"
+
+msgid "British Gallons"
+msgstr "Britské galóny"
+
+msgid "British Pints"
+msgstr "Britské pinty"
+
+msgid "British Thermal Units"
+msgstr "Britské tepelné jednotky"
+
+msgid "Bytes"
+msgstr "Bajty"
+
+msgid "Cables"
+msgstr "Káble"
+
+msgid "Calories"
+msgstr "Kalórie"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "Zaokrúhľovanie nahor je definované len pre reálne čísla"
+
+msgid "Celsius"
+msgstr "Stupne Celzia"
+
+msgid "Centimeters"
+msgstr "Centimetre"
+
+msgid "Centuries"
+msgstr "Storočia"
+
+msgid "Combination"
+msgstr "Kombinácia"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "Kombinácia je definovaná len pre nezáporné celé čísla"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "Kombinácia nie je definovaná, ak n je menšie ako r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "Porovnávanie (Kroneckerova delta)"
+
+msgid "Complex"
+msgstr "Komplexné"
+
+msgid "Cubic Meters"
+msgstr "Kubické metre"
+
+msgid "Days"
+msgstr "Dni"
+
+msgid "Decades"
+msgstr "Desaťročia"
+
+msgid "Degrees (Decimal)"
+msgstr "Stupne (desatinné)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "Stupne (° ′ ″)"
+
+msgid "Desktop Publishing Points"
+msgstr "Typografické body"
+
+msgid "Digital Storage"
+msgstr "Digitálne úložisko"
+
+msgid "Division by zero is undefined"
+msgstr "Delenie nulou nie je definované"
+
+msgid "Duration"
+msgstr "Čas"
+
+msgid "Earth Acceleration"
+msgstr "Zrýchlenie Zeme"
+
+msgid "Electromagnetism"
+msgstr "Elektromagnetizmus"
+
+msgid "Electron Mass"
+msgstr "Hmotnosť elektrónu"
+
+msgid "Electron Volts"
+msgstr "Elektrónvolty"
+
+msgid "Elementary Charge"
+msgstr "Elementárny náboj"
+
+msgid "Energy"
+msgstr "Energia"
+
+msgid "Ergs"
+msgstr "Eregy"
+
+msgid "Error: the number of periods must be positive"
+msgstr "Chyba: počet období musí byť kladný"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Exabity"
+
+msgid "Exabytes"
+msgstr "Exabajty"
+
+msgid "Exbibits"
+msgstr "Exbibity"
+
+msgid "Exbibytes"
+msgstr "Exbibajty"
+
+msgid "Exponent is too large"
+msgstr ""
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr ""
+
+msgid "Factorial is undefined for negative integers"
+msgstr "Faktoriál nie je definovaný pre záporné celé čísla"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "Faktoriál komplexných čísel nie je podporovaný"
+
+msgid "Fahrenheit"
+msgstr "Stupne Fahrenheita"
+
+msgid "Fathoms"
+msgstr "Siahy"
+
+msgid "Feet"
+msgstr "Stopy"
+
+msgid "Feet per Second"
+msgstr "Stopy za sekundu"
+
+msgid "Fine-Structure Constant"
+msgstr "Konštanta jemnej štruktúry"
+
+msgid "Floor is only defined for real numbers"
+msgstr "Zaokrúhľovanie nadol je definované len pre reálne čísla"
+
+msgid "Foot-Pounds"
+msgstr "Stopo-libry"
+
+msgid "Frequency"
+msgstr "Frekvencia"
+
+msgid "Function “%s” is missing arguments"
+msgstr "Funkcii „%s” chýbajú argumenty"
+
+msgid "Function “%s” is not defined"
+msgstr "Funkcia „%s“ nie je definovaná"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "Funkcia „%s” vyžaduje %d argumentov"
+msgstr[1] "Funkcia „%s” vyžaduje %d argument"
+msgstr[2] "Funkcia „%s” vyžaduje %d argumenty"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "Funkcia „%s” vyžaduje 1 argument"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "Funkcia „%s” vyžaduje 1 alebo 2 argumenty"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "Funkcia „%s” vyžaduje najmenej 2 argumenty"
+
+msgid "Gibibits"
+msgstr "Gibibity"
+
+msgid "Gibibytes"
+msgstr "Gibibajty"
+
+msgid "Gigabits"
+msgstr "Gigabity"
+
+msgid "Gigabytes"
+msgstr "Gigabajty"
+
+msgid "Gigahertz"
+msgstr "Gigahertz"
+
+msgid "Golden Ratio"
+msgstr "Zlatý rez"
+
+msgid "Grams"
+msgstr "Gramy"
+
+msgid "Gravitation"
+msgstr "Gravitácia"
+
+msgid "Gravitational Constant"
+msgstr "Gravitačná konštanta"
+
+msgid "Greatest Common Divisor"
+msgstr "Najväčší spoločný deliteľ"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "Najväčší spoločný deliteľ je definovaný len pre celé čísla"
+
+msgid "Hectares"
+msgstr "Hektáre"
+
+msgid "Hectopascals"
+msgstr "Hektopascaly"
+
+msgid "Hertz"
+msgstr "Hertz"
+
+msgid "Hours"
+msgstr "Hodiny"
+
+msgid "Impedance of Vacuum"
+msgstr "Impedancia vákua"
+
+msgid "Inches"
+msgstr "Palce"
+
+msgid "Inches of Mercury"
+msgstr "Palce ortuti"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "Inverzný kosínus nie je definovaný pre hodnoty mimo interval [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "Inverzný hyperbolický kosínus nie je definovaný pre hodnoty menšie ako jedna"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "Inverzný hyperbolický tangens nie je definovaný pre hodnoty mimo interval [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "Inverzný sínus nie je definovaný pre hodnoty mimo interval [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "Inverzný tangens nie je definovaný pre hodnoty i a -i"
+
+msgid "Joules"
+msgstr "Jouly"
+
+msgid "Kelvin"
+msgstr "Kelviny"
+
+msgid "Kibibits"
+msgstr "Kibibity"
+
+msgid "Kibibytes"
+msgstr "Kibibajty"
+
+msgid "Kilobits"
+msgstr "Kilobity"
+
+msgid "Kilobytes"
+msgstr "Kilobajty"
+
+msgid "Kilocalories"
+msgstr "Kilokalórie"
+
+msgid "Kilograms"
+msgstr "Kilogramy"
+
+msgid "Kilohertz"
+msgstr "Kilohertz"
+
+msgid "Kilojoules"
+msgstr "Kilojouly"
+
+msgid "Kilometers"
+msgstr "Kilometre"
+
+msgid "Kilometers per Hour"
+msgstr "Kilometre za hodinu"
+
+msgid "Kilopascals"
+msgstr "Kilopascaly"
+
+msgid "Kilowatt-Hours"
+msgstr "Kilowatthodiny"
+
+msgid "Knots"
+msgstr "Uzly"
+
+msgid "Least Common Multiple"
+msgstr "Najmenší spoločný násobok"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "Najmenší spoločný násobok je definovaný len pre celé čísla"
+
+msgid "Length"
+msgstr "Dĺžka"
+
+msgid "Light Speed"
+msgstr "Rýchlosť svetla"
+
+msgid "Light Years"
+msgstr "Svetelné roky"
+
+msgid "Liters"
+msgstr "Litre"
+
+msgid "Logarithm of zero is undefined"
+msgstr "Logaritmus nuly nie je definovaný"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "Logaritmus so základom 0 alebo 1 nie je definovaný"
+
+msgid "Malformed expression"
+msgstr "Nesprávny výraz"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Hmotnosť"
+
+msgid "Mathematics"
+msgstr "Matematické"
+
+msgid "Maximum Value"
+msgstr "Maximálna hodnota"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "Maximálna hodnota je definovaná len pre reálne čísla"
+
+msgid "Mebibits"
+msgstr "Mebibity"
+
+msgid "Mebibytes"
+msgstr "Mebibajty"
+
+msgid "Median"
+msgstr "Medián"
+
+msgid "Median is only defined for real numbers"
+msgstr "Medián je definovaný len pre reálne čísla"
+
+msgid "Megabits"
+msgstr "Megabity"
+
+msgid "Megabytes"
+msgstr "Megabajty"
+
+msgid "Megahertz"
+msgstr "Megahertz"
+
+msgid "Megajoules"
+msgstr "Megajouly"
+
+msgid "Meters"
+msgstr "Metre"
+
+msgid "Meters per Second"
+msgstr "Metre za sekundu"
+
+msgid "Metric Cups"
+msgstr "Metrické hrnčeky"
+
+msgid "Micrograms"
+msgstr "Mikrogramy"
+
+msgid "Microliters"
+msgstr "Mikrolitre"
+
+msgid "Micrometers"
+msgstr "Mikrometre"
+
+msgid "Microseconds"
+msgstr "Mikrosekundy"
+
+msgid "Miles"
+msgstr "Míle"
+
+msgid "Miles per Hour"
+msgstr "Míle za hodinu"
+
+msgid "Milligrams"
+msgstr "Miligramy"
+
+msgid "Milliliters"
+msgstr "Mililitre"
+
+msgid "Millimeters"
+msgstr "Milimetre"
+
+msgid "Millimeters of Mercury"
+msgstr "Milimetre ortuti"
+
+msgid "Milliseconds"
+msgstr "Milisekundy"
+
+msgid "Minimum Value"
+msgstr "Minimálna hodnota"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "Minimálna hodnota je definovaná len pre reálne čísla"
+
+msgid "Minutes"
+msgstr "Minúty"
+
+msgid "Missing digits after decimal point"
+msgstr "Chýbajú číslice za desatinnou čiarkou"
+
+msgid "Missing digits after minus sign"
+msgstr "Chýbajú číslice za znamienkom mínus"
+
+msgid "Missing minute symbol (′)"
+msgstr "Chýba symbol minút (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "Chýba symbol sekúnd (″)"
+
+msgid "Modular Exponentiation"
+msgstr "Modulárne umocňovanie"
+
+msgid "Modular exponent is too large"
+msgstr ""
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "Zvyšok po delení je definovaný len pre reálne čísla"
+
+msgid "Molar Gas Constant"
+msgstr "Molárna plynová konštanta"
+
+msgid "Months"
+msgstr "Mesiace"
+
+msgid "Nanometers"
+msgstr "Nanometre"
+
+msgid "Nanoseconds"
+msgstr "Nanosekundy"
+
+msgid "Nautical Miles"
+msgstr "Námorné míle"
+
+msgid "Need an integer to factorize"
+msgstr "Pre rozklad na súčin prvočísel je potrebné celé číslo"
+
+msgid "Nibbles"
+msgstr "Nibbly"
+
+msgid "No redo history"
+msgstr "Žiadna história dopredných zmien"
+
+msgid "No sane value to store"
+msgstr "Nie je rozumná hodnota na uloženie"
+
+msgid "No undo history"
+msgstr "Žiadna história spätných zmien"
+
+msgid "Number Base"
+msgstr "Číselná sústava"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Unce"
+
+msgid "Overflow error"
+msgstr "Chyba pretečenia"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Pretečenie. Skúste väčšiu veľkosť slova"
+
+msgid "Parsecs"
+msgstr "Parseky"
+
+msgid "Pascals"
+msgstr "Pascaly"
+
+msgid "Pebibits"
+msgstr "Pebibity"
+
+msgid "Pebibytes"
+msgstr "Pebibajty"
+
+msgid "Permeability of Vacuum"
+msgstr "Permeabilita vákua"
+
+msgid "Permittivity of Vacuum"
+msgstr "Permitivita vákua"
+
+msgid "Permutation"
+msgstr "Permutácia"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "Permutácia je definovaná len pre nezáporné celé čísla"
+
+msgid "Permutation is too large"
+msgstr ""
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "Permutácia nie je definovaná, ak n je menšie ako r"
+
+msgid "Petabits"
+msgstr "Petabity"
+
+msgid "Petabytes"
+msgstr "Petabajty"
+
+msgid "Planck’s Constant"
+msgstr "Planckova konštanta"
+
+msgid "Population Standard Deviation"
+msgstr "Smerodajná odchýlka populácie"
+
+msgid "Population Variance"
+msgstr "Rozptyl populácie"
+
+msgid "Pounds"
+msgstr "Libry"
+
+msgid "Pounds per Square Inch"
+msgstr "Libry na štvorcový palec"
+
+msgid "Pressure"
+msgstr "Tlak"
+
+msgid "Programming"
+msgstr "Programátorský"
+
+msgid "Proton Mass"
+msgstr "Hmotnosť protónu"
+
+msgid "Rack Units"
+msgstr "Rackové jednotky"
+
+msgid "Rankine"
+msgstr "Stupne Rankina"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr ""
+
+msgid "Round is only defined for real numbers"
+msgstr "Zaokrúhľovanie je definované len pre reálne čísla"
+
+msgid "Rounding"
+msgstr "Zaokrúhľovanie"
+
+msgid "Sample Standard Deviation"
+msgstr "Smerodajná odchýlka výberu"
+
+msgid "Sample Variance"
+msgstr "Rozptyl výberu"
+
+msgid "Seconds"
+msgstr "Sekundy"
+
+msgid "Shift is only possible on integers"
+msgstr "Posun je možný len pre celé čísla"
+
+msgid "Signum"
+msgstr "Signum"
+
+msgid "Speed"
+msgstr "Rýchlosť"
+
+msgid "Square Centimeters"
+msgstr "Štvorcové centimetre"
+
+msgid "Square Feet"
+msgstr "Štvorcové stopy"
+
+msgid "Square Kilometers"
+msgstr "Štvorcové kilometre"
+
+msgid "Square Meters"
+msgstr "Štvorcové metre"
+
+msgid "Square Miles"
+msgstr "Štvorcové míle"
+
+msgid "Square Millimeters"
+msgstr "Štvorcové milimetre"
+
+msgid "Standard Atmospheres"
+msgstr "Štandardné atmosféry"
+
+msgid "Statistics"
+msgstr "Štatistika"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "Stefanova-Boltzmannova konštanta"
+
+msgid "Stone"
+msgstr "Kameň"
+
+msgid "Sum"
+msgstr "Suma"
+
+msgid "Sum of Squares"
+msgstr "Suma štvorcov"
+
+msgid "Sundry"
+msgstr "Rôzne"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "Prehodenie endianity je možné len pre celé čísla"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "Tangens nie je definovaný pre uhly, ktoré sú násobkami π (180°) od π∕2 (90°)"
+
+msgid "Tau"
+msgstr "Tau"
+
+msgid "Tebibits"
+msgstr "Tebibity"
+
+msgid "Tebibytes"
+msgstr "Tebibajty"
+
+msgid "Temperature"
+msgstr "Teplota"
+
+msgid "Terabits"
+msgstr "Terabity"
+
+msgid "Terabytes"
+msgstr "Terabajty"
+
+msgid "Terahertz"
+msgstr "Terahertz"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "Mocnina nuly nie je definovaná pre záporný exponent"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "Výsledok je príliš dlhý na zobrazenie v pevnom formáte. Skúste iné formáty výsledku."
+
+msgid "The zeroth root of a number is undefined"
+msgstr "Nultá odmocnina čísla nie je definovaná"
+
+msgid "Thermodynamics"
+msgstr "Termodynamické"
+
+msgid "Tonnes"
+msgstr "Tony"
+
+msgid "Trigonometry"
+msgstr "Trigonometria"
+
+msgid "Troy Ounces"
+msgstr "Trójska unca"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "Dvojkový doplnok je definovaný len pre nezáporné celé čísla"
+
+msgid "US Gallons"
+msgstr "americké galóny"
+
+msgid "US Pints"
+msgstr "americké pinty"
+
+msgid "US Quarts"
+msgstr "americké kvarty"
+
+msgid "Underflow error"
+msgstr "Chyba podtečenia"
+
+msgid "Unknown conversion"
+msgstr "Neznámy prevod"
+
+msgid "Unknown unit “%s”"
+msgstr "Neznáma jednotka „%s”"
+
+msgid "Unknown variable “%s”"
+msgstr "Neznáma premenná „%s“"
+
+msgid "Volume"
+msgstr "Objem"
+
+msgid "Weeks"
+msgstr "Týždne"
+
+msgid "Yards"
+msgstr "Yardy"
+
+msgid "Years"
+msgstr "Roky"
+
+msgid "Yobibits"
+msgstr "Yobibity"
+
+msgid "Yobibytes"
+msgstr "Yobibajty"
+
+msgid "Yottabits"
+msgstr "Yottabity"
+
+msgid "Yottabytes"
+msgstr "Yottabajty"
+
+msgid "Zebibits"
+msgstr "Zebibity"
+
+msgid "Zebibytes"
+msgstr "Zebibajty"
+
+msgid "Zero raised to zero is undefined"
+msgstr "Nula umocnená na nultú nie je definovaná"
+
+msgid "Zettabits"
+msgstr "Zettabity"
+
+msgid "Zettabytes"
+msgstr "Zettabajty"
+
+msgid "in"
+msgstr "v"
+
+msgid "to"
+msgstr "na"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar,bar"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hektopascal,hektopascal,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Palec ortuti,palec ortuti,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joul,jouly,joulov"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojouly,kilojoula"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,megajouly,megajoul,megajoula"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Milimeter ortuti,milimeter ortuti,mmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Libra na štvorcový palec,libra na štvorcový palec,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Štandardná atmosféra,štandardná atmosféra,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Trójska unca,Trójskych uncí,unca,unce,oz"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "aker,akre"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,bity,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "bajt,bajty,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "kábel,káble,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "kalórie,kalórií,kal,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "centimeter,centimetre,cm"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "storočie,storočia"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "hrnček,hrnčeky,cp"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "deň,dni"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "desaťročie,desaťročí"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "degC,˚C,C,c,Celsius,celsius,stupeň celzia,stupňov celzia,stupeň Celzia,stupňov Celzia"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "degF,˚F,F,f,Fahrenheit,fahrenheit,fahrenheity,fahrenheitov,Fahrenheity,Fahrenheitov,stupeň Fahrenheita,stupňov Fahrenheita,stupeň fahrenheita,stupňov fahrenheita"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,˚R,˚Ra,r,R,Rankine,rankine,rankin,rankinov,Rankin,Rankinov,stupeň rankina,stupňov rankina,stupeň Rankina,stupňov Rankina"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "stupeň,stupne,deg"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "elektrónvolt,elektrónvolty,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergy,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,exabity,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exabajt,exabajty,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,exbibity,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbibajt,exbibajty,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "siaha,siahy,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "stopa,stopy"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "stopa-libra,stopy-libry,stôp-libier,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,stopy za sekundu,feetsps"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "galón,galóny,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibity,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibajt,gibibajty,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabity,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabajt,gigabajty,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradián,gradiány,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gram,gramy,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hektár,hektáre,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "hodina,hodiny"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "imp_galón,imp_galóny,imp_gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "britská pinta,britské pinty,imp_pt"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "palec,palce"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin,kelviny,kelvinov,Kelviny,Kelvinov,stupeň kelvina,stupňov kelvina,stupeň Kelvina,stupňov Kelvina"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibity,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibajt,kibibajty,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobity,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobajt,kilobajty,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilokalórie,kilokalória,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogram,kilogramy,kg"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilometer,kilometre,km"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometre za hodinu,kmph,kmh,kph"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,uzol,uzly"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatthodina"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "svetelný rok,svetelné roky,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "liter,litre,l"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,mebibity,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibajt,mebibajty,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,megabity,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabajt,megabajty,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "meter,metre,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "metre za sekundu,mps"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "mikrogram,mikrogramy,μg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "mikrometer,mikrometre,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "mikrosekunda,mikrosekundy,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "míľa,míle,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "milesph,míle za hodinu,mi/h,miph,mph"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "miligram,miligramy,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "mililiter,mililitre,ml,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "millimeter,millimetre,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "milisekunda,milisekundy,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "minúta,minúty"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μl,ul"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "mesiac,mesiace"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometer,nanometre,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanosekunda,nanosekundy,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "nibble,nibbly"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "unca,unce,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsek,parseky,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,pebibity,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibajt,pebibajty,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,petabity,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabajt,petabajty,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pinta,pinty,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "bod,body,bodov,pt,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "libra,libry,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "kvart,kvarty,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radián,radiány,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "sekunda,sekundy,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "kameň,st,kamene"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,tebibity,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibajt,tebibajty,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,terabity,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabajt,terabajty,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tona,tony"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "týždeň,týždne"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "yard,yardy,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "rok,roky"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,yobibity,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobibajt,yobibajty,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,yottabity,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "yottabajt,yottabajty,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibity,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibajt,zebibajty,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,zettabity,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettabajt,zettabajty,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Marcel Telka\n"
+"Peter Tuhársky\n"
+"Robert Hartl\n"
+"Dušan Kazik\n"
+"Jose Riha"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Vykonáva aritmetické, vedecké alebo finančné výpočty"
+
+msgid "Basic"
+msgstr "Základný"
+
+msgid "Advanced"
+msgstr "Rozšírený"
+
+msgid "Financial"
+msgstr "Finančný"
+
+msgid "Keyboard"
+msgstr "Klávesnica"
+
+msgid "Conversion"
+msgstr "Prevod"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "Spustí v zadanom režime (basic - „základný”, advanced - „rozšírený”, financial - „finančný”, programming - „programátorský”, keyboard - „režim klávesnice”, conversion - „prevod”)"
+
+msgid "Solve given equation"
+msgstr "Vyrieši zadanú rovnicu"
+
+msgid "Start with given equation"
+msgstr "Spustí sa so zadanou rovnicou"
+
+msgid "Show release version"
+msgstr "Zobrazí verziu vydania"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "Jednotka uhla: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-bitov"
+msgstr[1] "%d-bit"
+msgstr[2] "%d-bity"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Zavrieť všetko?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Naozaj chcete zavrieť všetky otvorené okná?"
+
+msgid "Close _All"
+msgstr "Za_vrieť všetko"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "Chyba"
+
+msgid "Edit"
+msgstr "Upraviť"
+
+msgid "Delete"
+msgstr "Odstrániť"
+
+msgid "Can not use defined variable or constant names"
+msgstr "Nie je možné používať názvy definovaných premenných alebo konštánt"
+
+msgid "Can not use built-in function or operator names"
+msgstr "Nie je možné používať názvy vstavaných funkcií alebo operátorov"
+
+msgid "Function name can not start with a digit"
+msgstr "Názov funkcie nemôže začínať číslicou"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "Názov funkcie môže obsahovať iba číslice, písmená a podčiarkovníky"
+
+msgid "Can not use defined function or operator names"
+msgstr "Nie je možné používať názvy definovaných funkcií alebo operátorov"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "Nie je možné používať názvy vstavaných premenných alebo konštánt"
+
+msgid "Variable name can not start with a digit"
+msgstr "Názov premennej nemôže začínať číslicou"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "Názov premennej môže obsahovať iba číslice, písmená a podčiarkovníky"
+
+msgid "Defined Functions"
+msgstr "Definované funkcie"
+
+msgid "Built-in Keywords"
+msgstr "Vstavané kľúčové slová"
+
+msgid "Defined Variables"
+msgstr "Definované premenné"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "Otvoriť nové okno"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "Zatvoriť aktuálne okno"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "Ukončiť aplikáciu"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Otvoriť ponuku"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "Zobraziť predvoľby"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "Vymazať históriu"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "Prepínanie režimov"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "Prepnúť do základného režimu"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "Prepnúť do rozšíreného režimu"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "Prepnúť do finančného režimu"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "Prepnúť do programátorského režimu"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "Prepnúť do režimu klávesnice"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "Prepnúť do režimu prevodu"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "Programátorský režim"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "Prepnúť do binárnej sústavy"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "Prepnúť do osmičkovej sústavy"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "Prepnúť do desiatkovej sústavy"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "Prepnúť do šestnástkovej sústavy"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "Vstup z klávesnice"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "Druhá odmocnina (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "Pí (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Tau (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "Stupeň (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "Zaokrúhlenie smerom nadol (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "Zaokrúhlenie smerom nahor (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "Zadávanie čísiel vo vedeckom formáte"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "Zadávanie znamienka mínus do horného indexu"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Kopírovať"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Vložiť"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Vrátiť späť"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Zopakovať"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "Predchádzajúca rovnica"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "Nasledujúca rovnica"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "výpočty;aritmetické;vedecké;finančné;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "Kalkulačka je aplikácia na riešenie matematických rovníc. Napriek tomu, že vyzerá ako jednoduchá kalkulačka na počítanie základných vecí, môžete prepnúť režim na Rozšírený, Finančný alebo Programátorský. Tieto režimy poskytujú rozsiahle možnosti."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "Rozšírený režim podporuje veľa operácií, vrátane logaritmov, faktoriálov, trigonometrických a hyperbolických funkcií, zvyšku celočíselného delenia, komplexných čísiel, generovania náhodných čísiel a faktorizácie na prvočísla."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "Finančný režim podporuje viacero výpočtov, vrátane výpočtu úroku za časové obdobie, súčasnej a budúcej hodnoty, dvojitú odpisovú metódu a mnoho ďalších."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "Programátorský režim podporuje výpočty s bežnými číselnými sústavami (dvojková, osmičková, desiatková a šestnástková), Booleovu algebru, dvojkový doplnok, prevod znaku na kód znaku a viac."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr ""
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Accuracy value"
+msgstr "Hodnota presnosti"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "Počet číslic zobrazených za desatinnou čiarkou"
+
+msgid "Word size"
+msgstr "Veľkosť slova"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "Veľkosť slov použitých pri bitových operáciách"
+
+msgid "Numeric base"
+msgstr "Číselná sústava"
+
+msgid "The numeric base"
+msgstr "Číselná sústava"
+
+msgid "Group digits"
+msgstr "Zoskupovanie číslic"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "Udáva, či majú byť číslice vo veľkých číslach zoskupené."
+
+msgid "Show trailing zeroes"
+msgstr "Zobraziť koncové nuly"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Udáva, či sa v zobrazenej hodnote majú vypisovať koncové nuly za desatinnou čiarkou"
+
+msgid "Number format"
+msgstr "Formát čísla"
+
+msgid "The format to display numbers in"
+msgstr "Formát zobrazenia čísiel"
+
+msgid "Angle units"
+msgstr "Uhlové jednotky"
+
+msgid "The angle units to use"
+msgstr "Jednotky uhla, ktoré sa použijú"
+
+msgid "Enabled completions"
+msgstr "Povolené dopĺňanie"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "Typy návrhov dopĺňania, ktoré sa zobrazia v zozname automatického dopĺňania."
+
+msgid "Button mode"
+msgstr "Režim tlačidla"
+
+msgid "The button mode"
+msgstr "Režim tlačidla"
+
+msgid "Unit category"
+msgstr "Kategória jednotiek"
+
+msgid "Currently selected unit category in the converter"
+msgstr "Aktuálne vybraná kategória jednotiek v prevodníku"
+
+msgid "Source units"
+msgstr "Zdrojové jednotky"
+
+msgid "Currently selected source units in the converter"
+msgstr "Aktuálne vybrané zdrojové jednotky v prevodníku"
+
+msgid "Target units"
+msgstr "Cieľové jednotky"
+
+msgid "Currently selected target units in the converter"
+msgstr "Aktuálne vybrané cieľové jednotky v prevodníku"
+
+msgid "Internal precision"
+msgstr "Vnútorná presnosť"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "Vnútorná presnosť použitá pre knižnicu MPFR"
+
+msgid "Window maximized"
+msgstr "Maximalizované okno"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Či bolo naposledy zatvorené okno maximalizované."
+
+msgid "Window size"
+msgstr "Veľkosť okna"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Veľkosť okna (šírka a výska) naposledy zatvoreného okna."

@@ -1,0 +1,857 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Calculator 51.1's src/ui/buttons-advanced.blp. -->
+<interface domain="atomos-calculator">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosCalculatorAdvancedPanel" parent="AdwBreakpointBin">
+    <property name="width-request">360</property>
+    <property name="height-request">260</property>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 699px</condition>
+        <setter object="multi_layout_view" property="layout-name">carousel</setter>
+      </object>
+    </child>
+    <property name="child">
+      <object class="AdwMultiLayoutView" id="multi_layout_view">
+        <child>
+          <object class="AdwLayout">
+            <property name="name">box</property>
+            <property name="content">
+              <object class="GtkBox" id="math_box">
+                <style>
+                  <class name="math-buttons"/>
+                </style>
+                <child>
+                  <object class="AdwLayoutSlot">
+                    <property name="id">advanced</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwLayoutSlot">
+                    <property name="id">basic</property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwLayout">
+            <property name="name">carousel</property>
+            <property name="content">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <child>
+                  <object class="AdwCarousel" id="carousel">
+                    <style>
+                      <class name="math-buttons"/>
+                    </style>
+                    <child>
+                      <object class="AdwLayoutSlot">
+                        <property name="id">advanced</property>
+                        <property name="hexpand">true</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwLayoutSlot">
+                        <property name="id">basic</property>
+                        <property name="hexpand">true</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwCarouselIndicatorDots" id="carousel_dots">
+                    <property name="carousel">carousel</property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child type="basic">
+          <object class="AtomosCalculatorKeypad" id="basic"/>
+        </child>
+        <child type="advanced">
+          <object class="GtkGrid" id="advanced">
+            <property name="hexpand">true</property>
+            <property name="row-homogeneous">true</property>
+            <property name="column-homogeneous">true</property>
+            <style>
+              <class name="buttons"/>
+            </style>
+            <child>
+              <object class="GtkToggleButton" id="calc_inverse_modifier_button">
+                <property name="label">&#x200E;⇧⁻¹</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Inverse Modifier [Shift]</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Inverse Modifier</property>
+                </accessibility>
+                <style>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_sine_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">sin</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Sine</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'sin'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Sine</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_inverse_sine_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">sin⁻¹</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Inverse Sine</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'sin⁻¹'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Inverse Sine</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hyperbolic_sine_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">sinh</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Hyperbolic Sine</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'sinh'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Hyperbolic Sine</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_inverse_hyperbolic_sine_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">sinh⁻¹</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Inverse Hyperbolic Sine</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'sinh⁻¹'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Inverse Hyperbolic Sine</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_cosine_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">cos</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Cosine</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'cos'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Cosine</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_inverse_cosine_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">cos⁻¹</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Inverse Cosine</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'cos⁻¹'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Inverse Cosine</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hyperbolic_cosine_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">cosh</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Hyperbolic Cosine</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'cosh'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Hyperbolic Cosine</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_inverse_hyperbolic_cosine_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">cosh⁻¹</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Inverse Hyperbolic Cosine</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'cosh⁻¹'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Inverse Hyperbolic Cosine</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_tangent_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">tan</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Tangent</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'tan'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Tangent</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_inverse_tangent_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">tan⁻¹</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Inverse Tangent</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'tan⁻¹'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Inverse Tangent</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_hyperbolic_tangent_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">tanh</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Hyperbolic Tangent</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'tanh'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Hyperbolic Tangent</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_inverse_hyperbolic_tangent_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">tanh⁻¹</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Inverse Hyperbolic Tangent</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'tanh⁻¹'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Inverse Hyperbolic Tangent</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_x_squared_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Square [Ctrl+2]</property>
+                <property name="action-name">cal.square</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="shortcuts dialog">Square (²)</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&lt;i&gt;x&lt;/i&gt;²</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_square_root_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="label">√</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Square Root [Ctrl+R]</property>
+                <property name="action-name">cal.insert-symbol-before</property>
+                <property name="action-target">'√'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Square Root</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_x_pow_y_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Exponent [^ or **]</property>
+                <property name="action-name">cal.insert-symbol-after</property>
+                <property name="action-target">'^'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Exponent</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&lt;i&gt;x&lt;/i&gt;&lt;sup&gt;&lt;i&gt;y&lt;/i&gt;&lt;/sup&gt;</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_nth_root_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Nth Root</property>
+                <property name="action-name">cal.nth-root</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Nth Root</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&#x200B;&lt;sub&gt;&lt;i&gt;y&lt;/i&gt;&lt;/sub&gt;√</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_logarithm_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Logarithm</property>
+                <property name="action-name">cal.logarithm</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Logarithm</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">log&lt;sub&gt;&lt;i&gt;y&lt;/i&gt;&lt;/sub&gt;</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_exponential_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Exponent [^ or **]</property>
+                <property name="action-name">cal.insert-exponent</property>
+                <property name="action-target">''</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Exponent</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&lt;i&gt;y&lt;/i&gt;&lt;sup&gt;&lt;i&gt;x&lt;/i&gt;&lt;/sup&gt;</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_common_logarithm_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">log</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Common Logarithm</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'log'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Common Logarithm</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_base_10_exponential_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Base-10 Exponential</property>
+                <property name="action-name">cal.insert-exponent</property>
+                <property name="action-target">'10'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Base-10 Exponential</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">10&lt;sup&gt;&lt;i&gt;x&lt;/i&gt;&lt;/sup&gt;</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_natural_logarithm_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create|invert-boolean"/>
+                <property name="label">ln</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Natural Logarithm</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'ln'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Natural Logarithm</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_natural_exponential_button">
+                <property name="visible" bind-source="calc_inverse_modifier_button" bind-property="active" bind-flags="sync-create"/>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Natural Exponential</property>
+                <property name="action-name">cal.insert-exponent</property>
+                <property name="action-target">'e'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Natural Exponential</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">e&lt;sup&gt;&lt;i&gt;x&lt;/i&gt;&lt;/sup&gt;</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                  <class name="accent"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_conjugate_button">
+                <property name="label">conj</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Complex Conjugate</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'conj'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Complex Conjugate</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_arg_button">
+                <property name="label">Arg</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Complex Argument</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'Arg'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Complex Argument</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_real_portion_button">
+                <property name="label">Re</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Real Component</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'Re'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Real Component</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_imaginary_portion_button">
+                <property name="label">Im</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Imaginary Component</property>
+                <property name="action-name">cal.insert-function</property>
+                <property name="action-target">'Im'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Imaginary Component</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_inverse_button">
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Inverse [Ctrl+I]</property>
+                <property name="action-name">cal.insert-symbol-after</property>
+                <property name="action-target">'⁻¹'</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="shortcuts dialog">Inverse (⁻¹)</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&lt;i&gt;x&lt;/i&gt;⁻¹</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">0</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_round_button">
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Round [[]]</property>
+                <property name="action-name">cal.insert-brackets</property>
+                <property name="action-target">('[',']')</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Round</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">[&lt;i&gt;x&lt;/i&gt;]</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">1</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_abs_button">
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Absolute Value [||]</property>
+                <property name="action-name">cal.insert-brackets</property>
+                <property name="action-target">('|','|')</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Absolute Value</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">|&lt;i&gt;x&lt;/i&gt;|</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">2</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_factorial_button">
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Factorial [!]</property>
+                <property name="action-name">cal.insert-symbol-after</property>
+                <property name="action-target">'!'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Factorial</property>
+                </accessibility>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">&lt;i&gt;x&lt;/i&gt;!</property>
+                    <property name="use-markup">true</property>
+                  </object>
+                </child>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">3</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_angle_units_button">
+                <property name="use-underline">true</property>
+                <property name="focus-on-click">false</property>
+                <property name="action-name">cal.set-angle-units</property>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">0</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_pi_button">
+                <property name="label">π</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Pi [Ctrl+P]</property>
+                <property name="action-name">cal.insert-alpha</property>
+                <property name="action-target">'π'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Pi</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">1</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_eulers_number_button">
+                <property name="label">e</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Euler’s Number</property>
+                <property name="action-name">cal.insert-alpha</property>
+                <property name="action-target">'e'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Euler’s Number</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">2</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_imaginary_button">
+                <property name="label">i</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Imaginary Unit</property>
+                <property name="action-name">cal.insert-alpha</property>
+                <property name="action-target">'i'</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Imaginary Unit</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">3</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="calc_factor_button">
+                <property name="label">a×b</property>
+                <property name="focus-on-click">false</property>
+                <property name="tooltip-text" translatable="yes">Factorize [Ctrl+F]</property>
+                <property name="action-name">cal.factorize</property>
+                <accessibility>
+                  <property name="label" translatable="yes" context="shortcuts dialog">Factorize</property>
+                </accessibility>
+                <style>
+                  <class name="function-button"/>
+                </style>
+                <layout>
+                  <property name="column">4</property>
+                  <property name="row">4</property>
+                </layout>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+  <object class="GtkSizeGroup">
+    <property name="mode">both</property>
+    <widgets>
+      <widget name="basic"/>
+      <widget name="advanced"/>
+    </widgets>
+  </object>
+</interface>

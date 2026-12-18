@@ -1,0 +1,21 @@
+# The gtk-rs macros atomos code may use (docs/desktop/rules.md R6.5, desktop-quality
+# US-16): their expansions carry unsafe blocks that #![forbid(unsafe_code)] lets through
+# because they come from another crate. A new macro is a decision: a line here, its name
+# as written after the crate's path, a tab, and what it is for. ci/gtk-macros.py holds
+# every Rust source to the list; the unsafe in the expansions is counted again at each
+# gtk-rs upgrade.
+wrapper	glib::wrapper!: the public type of a GObject subclass (R3.5)
+object_subclass	#[glib::object_subclass]: registers a subclass's type (R6.2)
+Properties	#[derive(glib::Properties)]: a ViewModel's properties (R4.2, R6.2)
+derived_properties	#[glib::derived_properties]: the ObjectImpl half of Properties
+CompositeTemplate	#[derive(gtk::CompositeTemplate)]: a widget built from its template (R5.2)
+template_callbacks	#[gtk::template_callbacks]: a template's signal handlers by name
+Enum	#[derive(glib::Enum)]: an enum a property or a setting carries
+flags	#[glib::flags]: a flags type a property carries
+Boxed	#[derive(glib::Boxed)]: a plain Rust value a signal or a property carries
+Variant	#[derive(glib::Variant)]: a value an action or a D-Bus call carries (R14.1)
+ErrorDomain	#[derive(glib::ErrorDomain)]: a D-Bus error's domain (R14.1)
+clone	glib::clone!: a closure that holds widgets by #[weak] (R6.4)
+closure_local	glib::closure_local!: a signal handler or an expression's closure on the main thread (R4.3)
+g_print	glib::g_print!: standard output before an ApplicationCommandLine exists (handle-local-options, R13.3)
+g_printerr	glib::g_printerr!: standard error before an ApplicationCommandLine exists (handle-local-options, R13.3)

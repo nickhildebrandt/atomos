@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The messages new in the port, which GNOME Calculator 51.1's template does not have: context, identifier, why.
+# The rows follow the template's order; the list only shrinks (the rulebook, R9.5).
+	Inverse Modifier	new in the port: the key's accessible name, upstream's tooltip without its key hint
+	Exponent	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
+	Factorial	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
+	Subtract	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
+	Add	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
+	Percentage	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
+	Group	new in the port: the key's accessible name, upstream's tooltip without its key hint
+	Left Shift	new in the port: the key's accessible name, upstream's tooltip without its key hint
+	Right Shift	new in the port: the key's accessible name, upstream's tooltip without its key hint
+	Unsigned Right Shift	new in the port: the key's accessible name, upstream's tooltip without its key hint
+	Evaluation requires too many steps	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
+	Evaluation timed out	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
+	Expression is too complex	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
+	Expression is too long	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
+	Function “%s” recursion is too deep	new in the port: the engine's bound on a user function's recursion, where upstream crashed
+	Malformed number “%s”	new in the port: the engine's error for a number the lexer cannot read, which upstream showed as the bare characters
+	Operand is too large	new in the port: the engine refuses an operand beyond its limits, which upstream did not bound
+	Result is too large	upstream's lib/evaluation-budget.vala marks it, and upstream's po/POTFILES.in omits the file, so no catalogue of upstream's has it
+	The base has no inverse modulo the modulus	new in the port: the engine's error for modular exponentiation with a negative exponent and a base without an inverse
+	“%s” is a function and cannot be assigned	new in the port: the engine's error for an assignment to a function's name
+	Keyboard Shortcuts	new in the port: the title of the kit's shortcuts dialog, looked up without upstream's context; only catalogues of upstream versions before 51.1 translate it
+	Bit %d	new in the port: a bit toggle's accessible name, where upstream named the toggles 0 and 1
+	The manual could not be opened	new in the port: the toast where the manual cannot be opened, where upstream wrote only to its standard error
+	The calculation failed	new in the port: the status where the thread of a calculation failed, which upstream ran on its own thread without such a failure
+	Saved variables could not be read and were kept as “%s”	new in the port: the toast where the variables' file could not be read and was renamed, where upstream wrote over it
+	Saved functions could not be read and were kept as “%s”	new in the port: the toast where the functions' file could not be read and was renamed, where upstream wrote over it
+	Saved variables could not be read, and changes to them will not be saved	new in the port: the toast where the variables' file could neither be read nor renamed, where upstream wrote over it
+	Saved functions could not be read, and changes to them will not be saved	new in the port: the toast where the functions' file could neither be read nor renamed, where upstream wrote over it
+	Variables could not be saved	new in the port: the toast where the variables' file could not be written, where upstream said nothing
+	Functions could not be saved	new in the port: the toast where the functions' file could not be written, where upstream said nothing
+	Conversion mode supports conversions between common units and number bases.	new in the port: the metainfo's paragraph on conversion mode without currencies, which the port does not convert

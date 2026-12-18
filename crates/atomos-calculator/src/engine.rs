@@ -1,0 +1,787 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The program's one door to the engine: its session and editor, and the
+//! person's names they solve with, said in what the equation asks of them.
+//!
+//! The engine's session holds the editor and the solve that may run; the
+//! person's names are the application's [`Names`], which this applies what
+//! a solve asks to change to (the engine's [`Finished`]). A financial
+//! calculation runs as a solve does, off the main thread and cancelled by
+//! clearing. Two things the engine does not offer are made here: a status
+//! the program sets itself -- a financial calculation's failure, which the
+//! engine's editor keeps to its own crate -- and the locale's radix and
+//! digit separator, which the engine leaves to the program.
+
+use std::ops::Range;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use atomos_calculator_model::budget::{Budget, Limits};
+use atomos_calculator_model::constants;
+use atomos_calculator_model::editor::{self, Editor as Display, NumberMode as Mode};
+use atomos_calculator_model::equation::{Effect, Settings};
+use atomos_calculator_model::error::Error;
+use atomos_calculator_model::financial::Calculation;
+use atomos_calculator_model::functions::user::Definition;
+use atomos_calculator_model::number::{AngleUnit, Number, RandomStream};
+use atomos_calculator_model::serialiser::{Format, Serialiser};
+use atomos_calculator_model::session::{Finished, Outcome, Session};
+use atomos_calculator_model::text::{self, Text};
+use atomos_desktop_kit::journal;
+use atomos_journal::Priority;
+
+use crate::equation::{Answer, NumberMode};
+use crate::messages;
+use crate::names::{Names, Panicked};
+use crate::settings::NumberFormat;
+
+pub(crate) use atomos_calculator_model::session::Job;
+
+/// How numbers are written and read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Options {
+    /// How results are written.
+    pub(crate) format: NumberFormat,
+    /// The digits after the radix.
+    pub(crate) accuracy: u32,
+    /// Whether thousands are separated.
+    pub(crate) show_thousands: bool,
+    /// Whether trailing zeroes stay.
+    pub(crate) show_zeroes: bool,
+    /// The unit of angles.
+    pub(crate) angle_units: AngleUnit,
+    /// The word size, in bits.
+    pub(crate) word_size: u32,
+    /// The base.
+    pub(crate) base: u32,
+    /// The bits of precision.
+    pub(crate) precision: u32,
+}
+
+/// The engine's session and the person's names.
+#[derive(Debug)]
+pub(crate) struct Editor {
+    /// The display and its solve.
+    session: Session,
+    /// The person's variables and functions.
+    names: Names,
+    /// A status the program set, which the next edit ends.
+    failure: Option<Text>,
+    /// A variable to store the next answer in, where the display held an
+    /// expression when it was asked for.
+    pending: Option<String>,
+    /// The running financial calculation: its number, and the flag that
+    /// cancels it.
+    financing: Option<(u64, Arc<AtomicBool>)>,
+    /// The last financial calculation's number.
+    calculations: u64,
+}
+
+/// A financial calculation to run off the main thread: what it reads,
+/// owned, and the flag that cancels it.
+#[derive(Debug)]
+pub(crate) struct Financing {
+    /// Its number.
+    number: u64,
+    /// What it calculates.
+    calculation: Calculation,
+    /// Its fields.
+    arguments: Vec<Number>,
+    /// Set where the display no longer waits for it.
+    cancelled: Arc<AtomicBool>,
+}
+
+impl Financing {
+    /// Its number, which its result is taken in by.
+    pub(crate) fn number(&self) -> u64 {
+        self.number
+    }
+
+    /// Runs the calculation, bounded by the interactive limits and
+    /// cancelled by its display.
+    pub(crate) fn run(self) -> Result<Number, Error> {
+        let mut budget = Budget::new(Limits::interactive()).cancelled_by(self.cancelled);
+        self.calculation.evaluate(&self.arguments, &mut budget)
+    }
+}
+
+impl Editor {
+    /// An empty display at the engine's default settings, solving with
+    /// `names`.
+    pub(crate) fn new(names: Names) -> Self {
+        Self {
+            session: session(Settings::default()),
+            names,
+            failure: None,
+            pending: None,
+            financing: None,
+            calculations: 0,
+        }
+    }
+
+    /// The display.
+    fn display(&self) -> &Display {
+        self.session.editor()
+    }
+
+    /// The display, to edit.
+    fn display_mut(&mut self) -> &mut Display {
+        self.session.editor_mut()
+    }
+
+    /// The text.
+    pub(crate) fn text(&self) -> String {
+        self.display().display()
+    }
+
+    /// Places the cursor and the selection, as the view has them, and ends
+    /// a status the program set.
+    pub(crate) fn place(&mut self, cursor: usize, selection: Option<Range<usize>>) {
+        self.failure = None;
+        match selection {
+            Some(range) => {
+                let bound = if cursor == range.start {
+                    range.end
+                } else {
+                    range.start
+                };
+                self.display_mut().select(cursor, bound);
+            }
+            None => self.display_mut().place_cursor(cursor),
+        }
+    }
+
+    /// Text typed into the view at an offset.
+    pub(crate) fn type_text(&mut self, offset: usize, text: &str) {
+        self.display_mut().replace_text(offset..offset, text);
+    }
+
+    /// Characters deleted in the view.
+    pub(crate) fn delete_range(&mut self, range: Range<usize>) {
+        self.display_mut().replace_text(range, "");
+    }
+
+    /// The answer's span.
+    pub(crate) fn ans(&self) -> Option<Range<usize>> {
+        self.display().answer_span()
+    }
+
+    /// The span of the characters the last failure is about.
+    pub(crate) fn error_span(&self) -> Option<Range<usize>> {
+        self.display().error_span()
+    }
+
+    /// The selection.
+    pub(crate) fn selection(&self) -> Option<Range<usize>> {
+        self.display().selection()
+    }
+
+    /// The cursor.
+    pub(crate) fn cursor(&self) -> usize {
+        self.display().cursor()
+    }
+
+    /// The status line's message.
+    pub(crate) fn status(&self) -> Option<Text> {
+        self.failure
+            .clone()
+            .or_else(|| self.display().status().cloned())
+    }
+
+    /// Whether there is something to undo.
+    pub(crate) fn can_undo(&self) -> bool {
+        self.display().has_undo()
+    }
+
+    /// Whether there is something to redo.
+    pub(crate) fn can_redo(&self) -> bool {
+        self.display().has_redo()
+    }
+
+    /// The number mode.
+    pub(crate) fn number_mode(&self) -> NumberMode {
+        match self.display().number_mode() {
+            Mode::Normal => NumberMode::Normal,
+            Mode::Superscript => NumberMode::Superscript,
+            Mode::Subscript => NumberMode::Subscript,
+        }
+    }
+
+    /// Sets the number mode.
+    pub(crate) fn set_number_mode(&mut self, mode: NumberMode) {
+        let mode = match mode {
+            NumberMode::Normal => Mode::Normal,
+            NumberMode::Superscript => Mode::Superscript,
+            NumberMode::Subscript => Mode::Subscript,
+        };
+        self.display_mut().set_number_mode(mode);
+    }
+
+    /// Writes and reads numbers by the options. The precision is the
+    /// display's from its start: a new one starts the display anew, which
+    /// happens as the window reads its settings, before anything is typed
+    /// (upstream read it once, at start).
+    pub(crate) fn set_options(&mut self, options: &Options) {
+        if self.display().settings().precision != options.precision {
+            let settings = Settings {
+                precision: options.precision,
+                ..self.display().settings()
+            };
+            self.session = session(settings);
+        }
+        let display = self.display_mut();
+        display.set_format(match options.format {
+            NumberFormat::Automatic => Format::Automatic,
+            NumberFormat::Fixed => Format::Fixed,
+            NumberFormat::Scientific => Format::Scientific,
+            NumberFormat::Engineering => Format::Engineering,
+        });
+        display.set_accuracy(usize::try_from(options.accuracy).unwrap_or(9));
+        display.set_show_separators(options.show_thousands);
+        display.set_show_zeroes(options.show_zeroes);
+        display.set_angle(options.angle_units);
+        display.set_base(options.base);
+        display.set_word_size(options.word_size);
+    }
+
+    /// The display's number, if it holds one.
+    pub(crate) fn number(&self) -> Option<Number> {
+        self.display().number()
+    }
+
+    /// Whether the display holds only a sign or a radix.
+    pub(crate) fn is_sign_radix(&self) -> bool {
+        self.display().is_sign_radix()
+    }
+
+    /// The radix.
+    pub(crate) fn radix(&self) -> char {
+        self.display().serialiser().radix
+    }
+
+    /// The separator of digit groups.
+    pub(crate) fn thousands_separator(&self) -> char {
+        self.display().serialiser().group_separator()
+    }
+
+    /// A number written as the display writes it, in a base.
+    pub(crate) fn written(&self, number: &Number, base: u32) -> String {
+        let mut serialiser = self.display().serialiser().clone();
+        serialiser.base = base;
+        serialiser.representation_base = base;
+        write(&serialiser, number)
+    }
+
+    /// A number written in the fixed format, at the accuracy, in a base.
+    pub(crate) fn written_fixed(&self, number: &Number, base: u32) -> String {
+        write(&self.fixed(base), number)
+    }
+
+    /// An angle written as degrees, minutes and seconds, in the fixed
+    /// format or the display's.
+    pub(crate) fn written_dms(&self, number: &Number, fixed: bool) -> String {
+        let serialiser = if fixed {
+            self.fixed(10)
+        } else {
+            self.display().serialiser().clone()
+        };
+        write_dms(&serialiser, number, Limits::interactive())
+    }
+
+    /// The display's serialiser in the fixed format and a base.
+    fn fixed(&self, base: u32) -> Serialiser {
+        let mut serialiser = self.display().serialiser().clone();
+        serialiser.format = Format::Fixed;
+        serialiser.base = base;
+        serialiser.representation_base = base;
+        serialiser
+    }
+
+    /// Inserts text.
+    pub(crate) fn insert(&mut self, text: &str) {
+        self.display_mut().insert(text);
+    }
+
+    /// Inserts a digit.
+    pub(crate) fn insert_digit(&mut self, digit: u32) {
+        self.display_mut().insert_digit(digit);
+    }
+
+    /// Inserts brackets.
+    pub(crate) fn insert_brackets(&mut self, opening: char, closing: char) {
+        self.display_mut().insert_brackets(opening, closing);
+    }
+
+    /// Inserts a letter or a name.
+    pub(crate) fn insert_alpha(&mut self, text: &str) {
+        self.display_mut().insert_alpha(text);
+    }
+
+    /// Inserts a function's name; `force_brackets` its brackets too, as the
+    /// popover does.
+    pub(crate) fn insert_function(&mut self, name: &str, force_brackets: bool) {
+        self.display_mut().insert_function(name, force_brackets);
+    }
+
+    /// Inserts a symbol before or after the selection.
+    pub(crate) fn insert_symbol(&mut self, symbol: &str, after: bool) {
+        self.display_mut().insert_symbol(symbol, after);
+    }
+
+    /// Inserts a power of a base.
+    pub(crate) fn insert_exponent(&mut self, base: &str) {
+        self.display_mut().insert_exponent(base);
+    }
+
+    /// Inserts the radix.
+    pub(crate) fn insert_numeric_point(&mut self) {
+        self.display_mut().insert_numeric_point();
+    }
+
+    /// Inserts a minus.
+    pub(crate) fn insert_subtract(&mut self) {
+        self.display_mut().insert_subtract();
+    }
+
+    /// Squares.
+    pub(crate) fn insert_square(&mut self) {
+        self.display_mut().insert_square();
+    }
+
+    /// Inserts a root.
+    pub(crate) fn insert_nth_root(&mut self) {
+        self.display_mut().insert_nth_root();
+    }
+
+    /// Inserts a logarithm.
+    pub(crate) fn insert_logarithm(&mut self) {
+        self.display_mut().insert_logarithm();
+    }
+
+    /// Inserts a number.
+    pub(crate) fn insert_number(&mut self, number: &Number) {
+        self.display_mut().insert_number(number);
+    }
+
+    /// Replaces the display with a text.
+    pub(crate) fn set_text(&mut self, text: &str) {
+        self.display_mut().set(text);
+    }
+
+    /// Ends a superscript or subscript after spaces.
+    pub(crate) fn remove_trailing_spaces(&mut self) {
+        self.display_mut().remove_trailing_spaces();
+    }
+
+    /// Deletes before the cursor.
+    pub(crate) fn backspace(&mut self) {
+        self.display_mut().backspace();
+    }
+
+    /// Undoes.
+    pub(crate) fn undo(&mut self) {
+        self.display_mut().undo();
+    }
+
+    /// Redoes.
+    pub(crate) fn redo(&mut self) {
+        self.display_mut().redo();
+    }
+
+    /// Flips a bit, counted from the most significant of 64.
+    pub(crate) fn toggle_bit(&mut self, bit: u32) {
+        self.display_mut().toggle_bit(bit);
+    }
+
+    /// Stores the display's number in a variable; an expression is solved
+    /// first, and its answer stored (upstream's `store_variable_cb`).
+    /// Whether a solve must run for it.
+    pub(crate) fn store(&mut self, name: &str) -> bool {
+        // An empty display is the number zero: only an expression has no
+        // number yet.
+        if let Some(value) = self.number() {
+            self.apply(Effect::Assignment {
+                name: name.to_owned(),
+                value,
+            });
+            false
+        } else {
+            self.pending = Some(name.to_owned());
+            true
+        }
+    }
+
+    /// Empties the display, ending a running solve or financial
+    /// calculation.
+    pub(crate) fn clear(&mut self) {
+        self.pending = None;
+        self.cancel_financing();
+        self.session.clear();
+    }
+
+    /// Cancels the running financial calculation.
+    fn cancel_financing(&mut self) {
+        self.financing
+            .take()
+            .iter()
+            .for_each(|(_, cancelled)| cancelled.store(true, Ordering::Relaxed));
+    }
+
+    /// The text to copy.
+    pub(crate) fn copied(&self) -> String {
+        self.display().copy_text()
+    }
+
+    /// Pastes text: one longer than an expression may be is refused, as
+    /// an evaluation would refuse it.
+    pub(crate) fn paste(&mut self, text: &str) {
+        if text.chars().count() > Limits::interactive().input_characters {
+            self.failure = Some(text::EXPRESSION_TOO_LONG.text());
+        } else {
+            self.display_mut().paste(text);
+        }
+    }
+
+    /// Whether a solve or a financial calculation runs.
+    pub(crate) fn is_solving(&self) -> bool {
+        self.session.is_solving() || self.financing.is_some()
+    }
+
+    /// Starts a solve: the job to run, where there is one.
+    pub(crate) fn solve(&mut self) -> Option<Job> {
+        let job = self.names.solve(&mut self.session);
+        if job.is_none() {
+            self.pending = None;
+        }
+        job
+    }
+
+    /// Starts a factorisation.
+    pub(crate) fn factorise(&mut self) -> Option<Job> {
+        self.session.factorise()
+    }
+
+    /// Says "Calculating", where a solve still runs.
+    pub(crate) fn calculating(&mut self) {
+        self.session.show_progress();
+    }
+
+    /// Takes in what a job's thread came to: its outcome, or its panic,
+    /// which is said in the journal and ends the solve with the display
+    /// empty and a status.
+    pub(crate) fn joined(
+        &mut self,
+        outcome: Result<Outcome, Panicked>,
+    ) -> (Option<Answer>, Option<Job>) {
+        match outcome {
+            Ok(outcome) => self.solved(outcome),
+            Err(error) => {
+                journal::failed(Priority::Error, "a solve failed", &error);
+                self.clear();
+                self.failure = Some(messages::CALCULATION_FAILED.text());
+                (None, None)
+            }
+        }
+    }
+
+    /// Takes a job's outcome in: the assignment or definition it asked for
+    /// is applied, a variable waiting for the answer gets it, and the answer
+    /// and the next job are handed back.
+    pub(crate) fn solved(&mut self, outcome: Outcome) -> (Option<Answer>, Option<Job>) {
+        let Finished {
+            effect,
+            history,
+            job,
+        } = self.session.finish(outcome);
+        if let Some(effect) = effect {
+            self.apply(effect);
+        }
+        let answer = history.map(|entry| Answer {
+            equation: entry.equation,
+            number: entry.answer,
+            base: entry.representation_base,
+        });
+        if job.is_none() {
+            let pending = self.pending.take();
+            if let (Some(name), Some(answer)) = (pending, &answer) {
+                self.apply(Effect::Assignment {
+                    name,
+                    value: answer.number.clone(),
+                });
+            }
+        }
+        (answer, job)
+    }
+
+    /// Applies what a solve or the variables popover asked to change, and
+    /// keeps it.
+    fn apply(&self, effect: Effect) {
+        match effect {
+            Effect::Assignment { name, value } => self.names.assign(&name, value),
+            Effect::Definition(function) => self.names.define(function),
+        }
+    }
+
+    /// Starts a financial calculation (`do_finc_expression`), ending one
+    /// that runs: the calculation to run.
+    pub(crate) fn financial(
+        &mut self,
+        calculation: Calculation,
+        arguments: Vec<Number>,
+    ) -> Financing {
+        self.cancel_financing();
+        self.calculations += 1;
+        let cancelled = Arc::new(AtomicBool::new(false));
+        self.financing = Some((self.calculations, cancelled.clone()));
+        Financing {
+            number: self.calculations,
+            calculation,
+            arguments,
+            cancelled,
+        }
+    }
+
+    /// Takes a financial calculation's result in: the display's number,
+    /// or its failure under it. A panicked calculation is said in the
+    /// journal and leaves a status; the result of one the display no longer
+    /// waits for changes nothing.
+    pub(crate) fn financed(
+        &mut self,
+        number: u64,
+        result: Result<Result<Number, Error>, Panicked>,
+    ) {
+        if self
+            .financing
+            .as_ref()
+            .is_none_or(|(running, _)| *running != number)
+        {
+            return;
+        }
+        self.financing = None;
+        match result {
+            Ok(Ok(value)) => self.display_mut().set_number(&value),
+            Ok(Err(error)) => self.failure = Some(error.text),
+            Err(error) => {
+                journal::failed(Priority::Error, "a financial calculation failed", &error);
+                self.failure = Some(messages::CALCULATION_FAILED.text());
+            }
+        }
+    }
+
+    /// The person's functions' definitions.
+    pub(crate) fn user_functions(&self) -> Vec<Definition> {
+        self.names.user_functions()
+    }
+
+    /// Deletes a function of the person's.
+    pub(crate) fn delete_function(&mut self, name: &str) {
+        self.names.delete_function(name);
+    }
+
+    /// Whether a name is a variable or a constant.
+    pub(crate) fn is_variable_or_constant(&self, name: &str) -> bool {
+        self.names.is_variable_or_constant(name)
+    }
+
+    /// Whether a name is a built-in function's.
+    pub(crate) fn is_built_in_function(&self, name: &str) -> bool {
+        self.names.is_built_in_function(name)
+    }
+
+    /// Whether a name calls a function.
+    pub(crate) fn is_function(&self, name: &str) -> bool {
+        self.names.is_function(name)
+    }
+
+    /// The last answer.
+    pub(crate) fn answer(&self) -> Number {
+        self.display().answer().clone()
+    }
+
+    /// The person's variables, by name.
+    pub(crate) fn variables(&self) -> Vec<(String, Number)> {
+        self.names.variables()
+    }
+
+    /// Deletes a variable.
+    pub(crate) fn delete_variable(&mut self, name: &str) {
+        self.names.delete_variable(name);
+    }
+
+    /// The functions a typed prefix begins, each with what the completion
+    /// says of it.
+    pub(crate) fn function_completions(&self, typed: &str) -> Vec<(String, String)> {
+        self.names.function_completions(typed)
+    }
+
+    /// The variables a typed prefix begins, with their values.
+    pub(crate) fn variable_completions(&self, typed: &str) -> Vec<(String, Number)> {
+        self.names.variable_completions(typed)
+    }
+
+    /// The equation as an evaluation reads it.
+    pub(crate) fn expression(&self) -> String {
+        self.display().equation()
+    }
+
+    /// Reads the person's variables and functions, the first time, which
+    /// the display's settings then parse.
+    pub(crate) fn load_names(&self) {
+        self.names.load(self.display().settings());
+    }
+}
+
+/// Whether a name is a constant's.
+pub(crate) fn is_constant(name: &str) -> bool {
+    constants::is_constant(name)
+}
+
+/// A session of an empty display at `settings`, writing numbers in the
+/// locale's radix and separator.
+fn session(settings: Settings) -> Session {
+    let mut serialiser = Serialiser::new(Format::Automatic, settings.base, 9);
+    let (radix, separator) = locale();
+    serialiser.radix = radix;
+    serialiser.separator = separator.unwrap_or(serialiser.separator);
+    Session::new(
+        editor::Editor::new(settings, serialiser),
+        RandomStream::from_system(),
+    )
+}
+
+/// A number written, or zero where it cannot be.
+fn write(serialiser: &Serialiser, number: &Number) -> String {
+    write_within(serialiser, number, Limits::interactive())
+}
+
+/// A number written within `limits`, or zero where it cannot be.
+fn write_within(serialiser: &Serialiser, number: &Number, limits: Limits) -> String {
+    serialiser
+        .write(number, &mut Budget::new(limits))
+        .unwrap_or_else(|_| serialiser.zero())
+}
+
+/// A number written in degrees, minutes and seconds within `limits`, or
+/// zero where it cannot be.
+fn write_dms(serialiser: &Serialiser, number: &Number, limits: Limits) -> String {
+    serialiser
+        .write_dms(number, &mut Budget::new(limits))
+        .unwrap_or_else(|_| serialiser.zero())
+}
+
+/// The locale's radix and digit group separator, as the C library writes
+/// numbers (upstream read them with `nl_langinfo`): read from GLib's
+/// writing of a size, `1.5 kB (1,500 bytes)` in English, which uses the
+/// locale's radix and groups digits by the locale. A locale that groups no
+/// digits has no separator.
+fn locale() -> (char, Option<char>) {
+    separators(&glib::format_size_full(
+        1500,
+        glib::FormatSizeFlags::LONG_FORMAT,
+    ))
+}
+
+/// The radix and the digit group separator of a size as GLib writes it in
+/// the long format.
+fn separators(written: &str) -> (char, Option<char>) {
+    let characters: Vec<char> = written.chars().collect();
+    let radix = characters
+        .windows(3)
+        .find(|window| window[0] == '1' && window[2] == '5' && !window[1].is_ascii_digit())
+        .map_or('.', |window| window[1]);
+    let separator = characters
+        .windows(5)
+        .find(|window| {
+            window[0] == '1' && window[2..] == ['5', '0', '0'] && !window[1].is_ascii_digit()
+        })
+        .map(|window| window[1]);
+    (radix, separator)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Calculation, Editor, Format, Limits, Names, Number, Panicked, Serialiser, messages,
+        separators, text, write_dms, write_within,
+    };
+
+    #[test]
+    fn a_size_says_the_radix_and_the_separator() {
+        assert_eq!(separators("1.5 kB (1500 bytes)"), ('.', None));
+        assert_eq!(separators("1,5 kB (1.500 Bytes)"), (',', Some('.')));
+        assert_eq!(separators("1500 bytes"), ('.', None));
+    }
+
+    #[test]
+    fn a_number_beyond_the_limits_is_written_as_zero() {
+        let serialiser = Serialiser::new(Format::Fixed, 10, 9);
+        let number = Number::integer(atomos_calculator_model::number::DEFAULT_PRECISION, 12_345);
+        let none = Limits {
+            output_digits: 1,
+            ..Limits::interactive()
+        };
+        assert_eq!(
+            write_within(&serialiser, &number, Limits::interactive()),
+            "12345"
+        );
+        assert_eq!(write_within(&serialiser, &number, none), serialiser.zero());
+        assert_eq!(write_dms(&serialiser, &number, none), serialiser.zero());
+    }
+
+    /// A panic, as a task's thread hands it back.
+    fn panicked() -> Panicked {
+        Panicked::from(Box::new("lost") as Box<dyn std::any::Any + Send>)
+    }
+
+    #[test]
+    fn a_panicked_solve_empties_the_display_and_says_so() {
+        let mut editor = Editor::new(Names::detached());
+        editor.set_text("1+1");
+        let job = editor.solve();
+        assert!(job.is_some() && editor.is_solving());
+        let (answer, next) = editor.joined(Err(panicked()));
+        assert!(answer.is_none() && next.is_none());
+        assert!(!editor.is_solving());
+        assert_eq!(editor.text(), "");
+        assert_eq!(
+            editor.status().map(|status| status.message),
+            Some(messages::CALCULATION_FAILED)
+        );
+    }
+
+    #[test]
+    fn a_financial_result_is_taken_only_while_awaited() {
+        let mut editor = Editor::new(Names::detached());
+        let precision = atomos_calculator_model::number::DEFAULT_PRECISION;
+        let arguments = vec![
+            Number::integer(precision, 100),
+            Number::integer(precision, 10),
+        ];
+        let cleared = editor.financial(Calculation::StraightLineDepreciation, arguments.clone());
+        editor.clear();
+        assert!(!editor.is_solving());
+        editor.financed(cleared.number(), Ok(Ok(Number::integer(precision, 9))));
+        assert_eq!(editor.text(), "");
+        let failed = editor.financial(Calculation::StraightLineDepreciation, arguments);
+        assert!(editor.is_solving());
+        editor.financed(failed.number(), Err(panicked()));
+        assert!(!editor.is_solving());
+        assert_eq!(
+            editor.status().map(|status| status.message),
+            Some(messages::CALCULATION_FAILED)
+        );
+    }
+
+    #[test]
+    fn a_paste_longer_than_an_expression_is_refused() {
+        let mut editor = Editor::new(Names::detached());
+        let long = "1".repeat(Limits::interactive().input_characters + 1);
+        editor.place(0, None);
+        editor.paste(&long);
+        assert_eq!(editor.text(), "");
+        assert_eq!(
+            editor.status().map(|status| status.message),
+            Some(text::EXPRESSION_TOO_LONG)
+        );
+    }
+}

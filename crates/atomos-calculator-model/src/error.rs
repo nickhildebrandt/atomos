@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Why an evaluation has no value: the kinds of lib/equation.vala's
+//! `ErrorCode`, the message a person reads and the characters of the
+//! expression it is about.
+//!
+//! Upstream kept the kind in the parser, the message of a failed number
+//! operation in a static field every thread shared, and turned both into the
+//! status line's text in lib/math-equation.vala. Here one value carries all
+//! three, the text already the status line's message: the kind is what a
+//! program and a test decide by, the text what a person reads.
+
+use std::ops::Range;
+
+use crate::text::{self, Message, Text};
+
+/// What kind of failure an evaluation ended in (upstream's `ErrorCode`,
+/// without the currencies' `UNKNOWN_RATE`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Kind {
+    /// The expression is not of the language, or an operation was asked of
+    /// what it cannot take (`INVALID`).
+    Invalid,
+    /// A variable the expression names is not defined (`UNKNOWN_VARIABLE`).
+    UnknownVariable,
+    /// A function the expression calls is not defined (`UNKNOWN_FUNCTION`).
+    UnknownFunction,
+    /// A conversion between units of two categories, or to no base
+    /// (`UNKNOWN_CONVERSION`).
+    UnknownConversion,
+    /// A unit the conversion names is not defined (`UNKNOWN_UNIT`).
+    UnknownUnit,
+    /// A mathematical operation is undefined for its operands, or the lexer
+    /// found a malformed number (`MP`).
+    Mathematical,
+    /// The deadline passed, or the program cancelled the evaluation
+    /// (`TIMED_OUT`).
+    TimedOut,
+    /// The evaluation needed more than its budget allows (`RESOURCE_LIMIT`).
+    ResourceLimit,
+}
+
+impl Kind {
+    /// The kind as upstream's `ErrorCode` names it, the word the test tables
+    /// write.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Invalid => "INVALID",
+            Self::UnknownVariable => "UNKNOWN_VARIABLE",
+            Self::UnknownFunction => "UNKNOWN_FUNCTION",
+            Self::UnknownConversion => "UNKNOWN_CONVERSION",
+            Self::UnknownUnit => "UNKNOWN_UNIT",
+            Self::Mathematical => "MP",
+            Self::TimedOut => "TIMED_OUT",
+            Self::ResourceLimit => "RESOURCE_LIMIT",
+        }
+    }
+}
+
+/// An evaluation's failure: its kind, the status line's message, and the
+/// characters of the expression it is about, where it is about some.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{text}")]
+pub struct Error {
+    /// What kind of failure it is.
+    pub kind: Kind,
+    /// What the status line says.
+    pub text: Text,
+    /// The characters of the expression the failure is about, counted in
+    /// Unicode scalar values from the start of the input.
+    pub span: Option<Range<usize>>,
+}
+
+impl Error {
+    /// A failure of a number operation: undefined for its operands.
+    #[must_use]
+    pub fn mathematical(message: Message) -> Self {
+        Self {
+            kind: Kind::Mathematical,
+            text: message.text(),
+            span: None,
+        }
+    }
+
+    /// A failure with a filled message.
+    #[must_use]
+    pub fn new(kind: Kind, text: Text) -> Self {
+        Self {
+            kind,
+            text,
+            span: None,
+        }
+    }
+
+    /// The expression is not of the language: the status line says so, as
+    /// upstream's does for every failure without a message of its own.
+    #[must_use]
+    pub fn malformed() -> Self {
+        Self {
+            kind: Kind::Invalid,
+            text: text::MALFORMED_EXPRESSION.text(),
+            span: None,
+        }
+    }
+
+    /// The same failure, about the given characters.
+    #[must_use]
+    pub fn at(mut self, span: Range<usize>) -> Self {
+        self.span = Some(span);
+        self
+    }
+}

@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Calculator 51.1's src/ui/math-window.blp. -->
+<interface domain="atomos-calculator">
+  <requires lib="gtk" version="4.18"/>
+  <menu id="window_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Basic</attribute>
+        <attribute name="action">win.mode</attribute>
+        <attribute name="target">basic</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Advanced</attribute>
+        <attribute name="action">win.mode</attribute>
+        <attribute name="target">advanced</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Financial</attribute>
+        <attribute name="action">win.mode</attribute>
+        <attribute name="target">financial</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Programming</attribute>
+        <attribute name="action">win.mode</attribute>
+        <attribute name="target">programming</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Keyboard</attribute>
+        <attribute name="action">win.mode</attribute>
+        <attribute name="target">keyboard</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Conversion</attribute>
+        <attribute name="action">win.mode</attribute>
+        <attribute name="target">conversion</attribute>
+      </item>
+    </section>
+  </menu>
+  <menu id="primary_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_New Window</attribute>
+        <attribute name="action">app.new-window</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Clear History</attribute>
+        <attribute name="action">win.clear</attribute>
+        <attribute name="hidden-when">action-disabled</attribute>
+      </item>
+    </section>
+    <section>
+      <attribute name="label" translatable="yes">Result Format</attribute>
+      <item>
+        <attribute name="label" translatable="yes" comments="Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to &quot;automatic&quot;; other possible options are &quot;_Fixed&quot;, &quot;_Scientific&quot; and &quot;_Engineering&quot;">_Automatic</attribute>
+        <attribute name="action">win.number-format</attribute>
+        <attribute name="target">automatic</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to &quot;fixed&quot;; other possible options are &quot;_Automatic&quot;, &quot;_Scientific&quot; and &quot;_Engineering&quot;">_Fixed</attribute>
+        <attribute name="action">win.number-format</attribute>
+        <attribute name="target">fixed</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to &quot;scientific&quot;; other possible options are &quot;_Fixed&quot;, &quot;_Automatic&quot; and &quot;_Engineering&quot;">_Scientific</attribute>
+        <attribute name="action">win.number-format</attribute>
+        <attribute name="target">scientific</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to &quot;engineering&quot;; other possible options are &quot;_Fixed&quot;, &quot;_Scientific&quot; and &quot;_Automatic&quot;">_Engineering</attribute>
+        <attribute name="action">win.number-format</attribute>
+        <attribute name="target">engineering</attribute>
+      </item>
+    </section>
+    <section>
+      <attribute name="id">help-section</attribute>
+      <item>
+        <attribute name="label" translatable="yes">_Preferences</attribute>
+        <attribute name="action">win.preferences</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
+        <attribute name="action">app.shortcuts</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">_Help</attribute>
+        <attribute name="action">app.help</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">A_bout Calculator</attribute>
+        <attribute name="action">app.about</attribute>
+      </item>
+    </section>
+  </menu>
+  <template class="AtomosCalculatorWindow" parent="AdwApplicationWindow">
+    <property name="title" translatable="yes">Calculator</property>
+    <property name="height-request">616</property>
+    <property name="content">
+      <object class="AdwToastOverlay" id="toasts">
+        <property name="child">
+          <object class="AdwToolbarView">
+            <property name="top-bar-style">raised</property>
+            <child type="top">
+              <object class="AdwHeaderBar" id="headerbar">
+                <child type="title">
+                  <object class="GtkMenuButton" id="menu_button">
+                    <property name="menu-model">window_menu</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="always-show-arrow">true</property>
+                    <property name="can-shrink">true</property>
+                    <property name="tooltip-text" translatable="yes">Mode Selection</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="undo_button">
+                    <property name="icon-name">edit-undo-symbolic</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">win.undo</property>
+                    <property name="tooltip-text" translatable="yes">Undo</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Undo</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="redo_button">
+                    <property name="icon-name">edit-redo-symbolic</property>
+                    <property name="focus-on-click">false</property>
+                    <property name="action-name">win.redo</property>
+                    <property name="tooltip-text" translatable="yes">Redo</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Redo</property>
+                    </accessibility>
+                  </object>
+                </child>
+                <child type="end">
+                  <object class="GtkMenuButton" id="primary_menu_button">
+                    <property name="icon-name">open-menu-symbolic</property>
+                    <property name="receives-default">false</property>
+                    <property name="menu-model">primary_menu</property>
+                    <property name="primary">true</property>
+                    <property name="tooltip-text" translatable="yes">Main Menu</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Main Menu</property>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <property name="content">
+              <object class="AdwClamp">
+                <property name="maximum-size">700</property>
+                <property name="tightening-threshold">700</property>
+                <property name="unit">px</property>
+                <child>
+                  <object class="GtkBox">
+                    <property name="vexpand">true</property>
+                    <property name="orientation">vertical</property>
+                    <child>
+                      <object class="GtkBox" id="display_box">
+                        <property name="overflow">hidden</property>
+                        <property name="orientation">vertical</property>
+                        <style>
+                          <class name="card"/>
+                          <class name="display-container"/>
+                        </style>
+                        <child>
+                          <object class="AtomosCalculatorHistoryView" id="history">
+                            <property name="overflow">hidden</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AtomosCalculatorDisplay" id="display"/>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AtomosCalculatorConverter" id="converter">
+                        <style>
+                          <class name="card"/>
+                          <class name="display-container"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkStack" id="panel_stack">
+                        <property name="hhomogeneous">false</property>
+                        <property name="vhomogeneous">false</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

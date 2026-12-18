@@ -1,0 +1,2343 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-07-31 06:16+0200\n"
+"Last-Translator: Ekaterine Papava\n"
+"Language-Team: Georgian\n"
+"Language: ka\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "მოდიფიკატორის ინვერსია [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "სინუსიოდი"
+
+msgid "Inverse Sine"
+msgstr "ინვერსიული სინუსი"
+
+msgid "Hyperbolic Sine"
+msgstr "ჰიპერბოლური სინუსი"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "ინვერსიული ჰიპერბოლური სინუსი"
+
+msgid "Cosine"
+msgstr "Cosine"
+
+msgid "Inverse Cosine"
+msgstr "ინვერსიული კოსინუსი"
+
+msgid "Hyperbolic Cosine"
+msgstr "ჰიპერბოლური კოსინუსი"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "ინვერსიული ჰიპერბოლური კოსინუსი"
+
+msgid "Tangent"
+msgstr "ტანგენსი"
+
+msgid "Inverse Tangent"
+msgstr "ინვერსიული ტანგენსი"
+
+msgid "Hyperbolic Tangent"
+msgstr "ჰიპერბოლური ტანგენსი"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "ინვერსიული ჰიპერბოლური ტანგენსი"
+
+msgid "Square [Ctrl+2]"
+msgstr "კვადრატული [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "კვადრატი (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "კვადრატული ფესვი [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "კვადრატული ფესვი"
+
+msgid "Exponent [^ or **]"
+msgstr "ექსპონენტი [^ ან **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "მე-N-ე ფესვი"
+
+msgid "Logarithm"
+msgstr "ლოგარითმი"
+
+msgid "Common Logarithm"
+msgstr "ზოგადი ალგორითმი"
+
+msgid "Base-10 Exponential"
+msgstr "Base-10 ლოგარითმი"
+
+msgid "Natural Logarithm"
+msgstr "ნატურალური ალგორითმი"
+
+msgid "Natural Exponential"
+msgstr "ნატურალური ექსპონენტი"
+
+msgid "Complex Conjugate"
+msgstr "კომპლექსური უღლება"
+
+msgid "Complex Argument"
+msgstr "რთული არგუმენტი"
+
+msgid "Real Component"
+msgstr "ნამდვილი ნაწილი"
+
+msgid "Imaginary Component"
+msgstr "წარმოსახვითი ნაწილი"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "ინვერსია [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "ინვერსია (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "მრგვალი [[]]"
+
+msgid "Round"
+msgstr "მრგვალი"
+
+msgid "Absolute Value [||]"
+msgstr "აბსოლუტური მნიშვნელობა [|]"
+
+msgid "Absolute Value"
+msgstr "აბსოლუტური მნიშვნელობა"
+
+msgid "Factorial [!]"
+msgstr "ფაქტორიალი [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "პი [Ctrl+P]"
+
+msgid "Pi"
+msgstr "პი"
+
+msgid "Euler’s Number"
+msgstr "ეილერის რიცხვი"
+
+msgid "Imaginary Unit"
+msgstr "წარმოსახვითი ერთეული"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "მამრავლებად დაშლა [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "მამრავლებად დაშლა"
+
+msgid "Clear Display [Escape]"
+msgstr "ეკრანის გასუფთავება [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "ეკრანის გასუფთავება"
+
+msgid "Switch Conversion Units"
+msgstr "გადაყვანის ერთეულების გადართვა"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "გრადუსი, მინუტი, სეკუნდა"
+
+msgid "Change Sign"
+msgstr "ნიშნის შეცვლა"
+
+msgid "_Copy"
+msgstr "_კოპირება"
+
+msgid "_Paste"
+msgstr "ჩ_ასმა"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "განტოლება"
+
+msgid "Calculating"
+msgstr "გამოთვლა"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "რთული ტერმინი"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "ორმაგი ნაშთის მოცილება"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "მომავალი მნიშვნელობა"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "მთლიანი მოგების ზღვარი"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "პერიოდული გადახდა"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "მიმდინარე მნიშვნელობა"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "სიხშირე"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "პერიოდული საპროცენტო განაკვეთი"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "სწორხაზოვანი გაუფასურება"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "ცვეთის რიცხვთა ჯამის მეთოდით"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "პირობები"
+
+msgid "Financial Term"
+msgstr "ფინანსური პირობები"
+
+msgid "_Cancel"
+msgstr "_გაუქმება"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "_გამოთვლა"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "გამოითვლის დაჯამების პერიოდების საჭირო იმ რაოდენობას რომელიც საჭიროა იმისათვის რომ ინვესტიციის ამჟამინდელი ღირებულების მის მომავლის ღირებულებამდე მივიდეს, ფიქსირებული საპროცენტო განაკვეთის შემთხვევაში თითოეული დაჯამების პერიოდისთვის."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "ორმაგი ნაშთის მოცილება"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "გამოითვლის აქტივზე ცვეტის დაშვებას განსაზღვრულ პერიოდში, ორმაგი დაკლების საბალანსო მეთოდით."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "ფასი"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "ცხოვრება"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "პერიოდი"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "გამოითვლის ინვესტიციის სამომავლო ღირებულებას, დაფუძნებულს თანაბარ გადახდებზე, პერიოდული საპროცენტო განაკვეთით ვადაში არსებული გადახდების რაოდენობაზე."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "პერიოდების რაოდენობა"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "გამოითვლის პროდუქტის გასაყიდ ფასს, პროდუქტის თვითღირებულებისა და სასურველი ჯამური მოგების მარჟის მიხედვით."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "ზღვარი"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "გამოითვლის სესხის პერიოდული გადახდების რაოდენობას, როცა გადახდები ხდება თითოეული გადახდის პერიოდის ბოლოს."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "პრინციპალი"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "გამოითვლის ინვესტიციის მიმდინარე ღირებულებას, დაფუძნებულს თანაბარი გადახდებზე დისკონტირებულ საპროცენტო განაკვეთით პერიოდული გადახდების რაოდენობის მიხედვით."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "გამოითვლის საჭირო პერიოდულ საპროცენტო განაკვეთს, ინვესტიციის სამომავლო ღირებულებამდე მიღწევისთვის, საჭირო დაჯამების პერიოდის რაოდენობების მიხედვით."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "სწორხაზოვანი გაუფასურება"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "გამოითვლის აქტივის ამორტიზაციას პირდაპირი დარიცხვის მეთოდით ერთი პერიოდისთვის. პირდაპირი მეთოდი გულისხმობს აქტივის ღირებულებას დაყოფილს თანაბარ ნაწილებად აქტივის ვარგისიანობის ვადის სრული ვადის განმავლობაში. ვარგისიანობის ვადა არის პერიოდების რაოდენობა, ძირითადად, წლები, როდესაც აქტივი ამორტიზაციას განიცდის."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "ლიკვიდური ღირებულება"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "ცვეთის რიცხვთა ჯამის მეთოდით"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "გამოითვლის აქტივზე ცვეთის დაშვებას განსაზღვრულ პერიოდში, ცვეთის რიცხვთა ჯამის მეთოდის მიხედვით. ეს მეთოდი აჩქარებს ცვეთას, რაც გულისხმობს საწყის პერიოდში მეტი ცვეთის ხარჯია ვიდრე შემდგომ. გამოყენებადი ვადა არის ძირითადად წლები, როცა აქტივი არის ცვეთადი და გამოყენებადი."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "გადახდის პერიოდი"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "გამოითვლის საჭირო გადახდების რაოდენობას ორიგინალი ვადის ანუიტეტის, რათა ჯამურად მიღებულ იქნას სამომავლო ღირებულება, პერიოდული საპროცენტო განაკვეთის პირობებში."
+
+msgid "Function name"
+msgstr "ფუნქციის სახელი"
+
+msgid "Select no. of arguments"
+msgstr "აირჩიეთ არგუმენტების რაოდენობა"
+
+msgid "Add function"
+msgstr "ახალი ფუნქცია"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "ზედა ინდექსის რეჟიმი [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "შეიყვანეთ ზედა ინდექსის რიცხვები"
+
+msgid "Subscript Mode [Alt]"
+msgstr "ქვედა ინდექსის რეჟიმი [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "შეიყვანეთ ქვესკტიპტის რიცხვები"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "ცვლადები და მუდმივები"
+
+msgid "Additional Functions"
+msgstr "დამატებითი ფუნქციები"
+
+msgid "Divide [/]"
+msgstr "გაყოფა [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "გაყოფა (÷)"
+
+msgid "Multiply [*]"
+msgstr "გამრავლება [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "გამრავლება (×)"
+
+msgid "Subtract [-]"
+msgstr "გამოლება [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "მიმატება [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "მოდულის გაყოფა"
+
+msgid "Percentage [%]"
+msgstr "პროცენტულობა [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "ჯგუფი [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "შედეგის გამოთვლა"
+
+msgid "General"
+msgstr "ზოგადი"
+
+msgid "Number of _Decimals"
+msgstr "_ათეულების რაოდენობა"
+
+msgid "Trailing _Zeroes"
+msgstr "დამაბოლოებელი _ნულები"
+
+msgid "_Group Digits"
+msgstr "ციფრების დაჯ_გუფება"
+
+msgid "_Angle Units"
+msgstr "_კუთხის ერთეული"
+
+msgid "Radians"
+msgstr "რადიანები"
+
+msgid "Degrees"
+msgstr "გრადუსი"
+
+msgid "Gradians"
+msgstr "გრადიანები"
+
+msgid "_Word Size"
+msgstr "სიტყვის _ზომა"
+
+msgid "8-bit"
+msgstr "8-ბიტიანი"
+
+msgid "16-bit"
+msgstr "16-ბიტი"
+
+msgid "32-bit"
+msgstr "32-ბიტიანი"
+
+msgid "64-bit"
+msgstr "64-ბიტიანი"
+
+msgid "Bitwise AND"
+msgstr "ბიტური და"
+
+msgid "Bitwise NAND"
+msgstr "ბიტური არა-და"
+
+msgid "Bitwise OR"
+msgstr "ბიტური ან"
+
+msgid "Bitwise NOR"
+msgstr "ბიტური არა-ან"
+
+msgid "Bitwise NOT"
+msgstr "ბიტური არა-არ"
+
+msgid "Bitwise Exclusive OR"
+msgstr "ბიტური ექსკლუზიური ან"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "ბიტური ექსკლუზიური არა-ან"
+
+msgid "Left Shift [<<]"
+msgstr "წანაცვლება მარცხნივ [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "წანაცვლება მარჯვნივ [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "უნიშნო წანაცვლება მარცხნივ [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "ბინარული ალგორითმი"
+
+msgid "Base-2 Exponential"
+msgstr "ბაზით-2 ექსპონენტი"
+
+msgid "Two’s Complement"
+msgstr "ორამდე შევსება"
+
+msgid "Swap Endianness"
+msgstr "ბოლოს ფორმატის შეცვლა"
+
+msgid "Integer Component"
+msgstr "მთელი ნაწილი"
+
+msgid "Fractional Component"
+msgstr "წილადი ნაწილი"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "უმაღლესი [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "ჭერი"
+
+msgid "Floor [Alt+[]]"
+msgstr "იატაკი [Alt+[]]"
+
+msgid "Floor"
+msgstr "იატაკი"
+
+msgid "Change Base"
+msgstr "ბაზის შეცვლა"
+
+msgid "Change Word Size"
+msgstr "სიტყვის ზომის შეცვლა"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "შეიყვანეთ სიმბოლოს კოდი"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "სიმბოლო"
+
+msgid "Convert to"
+msgstr "გარდაქმნა"
+
+msgid "Unicode Code Point"
+msgstr "უნიკოდის კოდის წერტილი"
+
+msgid "UTF-8 Encoding"
+msgstr "UTF-8 კოდირება"
+
+msgid "UTF-16 Encoding"
+msgstr "UTF-16 კოდირება"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_ჩასმა"
+
+msgid "Binary"
+msgstr "ბინარული"
+
+msgid "Octal"
+msgstr "რვაობითი"
+
+msgid "Decimal"
+msgstr "ათობითი"
+
+msgid "Hexadecimal"
+msgstr "თექვსმეტობითი"
+
+msgid "Constants"
+msgstr "კონსტანტები"
+
+msgid "Variable name"
+msgstr "ცვლადის სახელი"
+
+msgid "Store value into existing or new variable"
+msgstr "მნიშვნელობის არსებულ ან ახალ ცვლადში შენახვა"
+
+msgid "_Basic"
+msgstr "_ძირითადი"
+
+msgid "_Advanced"
+msgstr "_დამატებით"
+
+msgid "_Financial"
+msgstr "_ფინანსური"
+
+msgid "_Programming"
+msgstr "_პროგრამირება"
+
+msgid "_Keyboard"
+msgstr "_კლავიატურა"
+
+msgid "_Conversion"
+msgstr "გადა_ყვანა"
+
+msgid "_New Window"
+msgstr "_ახალი ფანჯარა"
+
+msgid "_Clear History"
+msgstr "ისტორიის _გასუფთავება"
+
+msgid "Result Format"
+msgstr "შედეგის ფორმატი"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "ავთ_ენტიკაცია"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "ფიქსირებული"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_სამეცნიერო"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_საინჟინრო"
+
+msgid "_Preferences"
+msgstr "_მორგება"
+
+msgid "_Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgid "_Help"
+msgstr "_დახმარება"
+
+msgid "A_bout Calculator"
+msgstr "კალკულატორის შესახე_ბ"
+
+msgid "Calculator"
+msgstr "კალკულატორი"
+
+msgid "Mode Selection"
+msgstr "რეჟიმის არჩევანი"
+
+msgid "Undo"
+msgstr "დაბრუნება"
+
+msgid "Redo"
+msgstr "გამეორება"
+
+msgid "Main Menu"
+msgstr "მთავარი მენიუ"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "აკრი"
+
+msgid "Angle"
+msgstr "კუთხე"
+
+msgid "Area"
+msgstr "ფართობი"
+
+msgid "Argument not defined for zero"
+msgstr "ნულისთვის არგუმენტი განსაზღვრული არაა"
+
+msgid "Astronomical Units"
+msgstr "ასტრონომიული ერთეულები"
+
+msgid "Atomic & Nuclear"
+msgstr "ატომური და ბირთვული"
+
+msgid "Atomic Mass Unit"
+msgstr "ატომური მასის ერთეული"
+
+msgid "Average"
+msgstr "საშუალო"
+
+msgid "Avogadro’s Number"
+msgstr "ავოგადროს რიცხვი"
+
+msgid "Bars"
+msgstr "ბარი"
+
+msgid "Bits"
+msgstr "ბიტი"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "ლოგიკური და მხოლოდ დადებითი მთელი რიცხვებისთვისაა აღწერილი"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "ლოგიკური არა-და მხოლოდ დადებითი მთელი რიცხვებისთვისაა აღწერილი"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "ლოგიკური არა-ან მხოლოდ დადებითი მთელი რიცხვებისთვისაა აღწერილი"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "ლოგიკური არა მხოლოდ დადებითი მთელი რიცხვებისთვისაა აღწერილი"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "ლოგიკური ან მხოლოდ დადებითი მთელი რიცხვებისთვისაა აღწერილი"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "ლოგიკური ექსკლუზიური-არა-ან მხოლოდ დადებითი მთელი რიცხვებისთვისაა აღწერილი"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "ლოგიკური ექსკლუზიური-ან მხოლოდ დადებითი მთელი რიცხვებისთვისაა აღწერილი"
+
+msgid "Boltzmann Constant"
+msgstr "ბოლცმანის მუდმივა"
+
+msgid "British Gallons"
+msgstr "ბრიტანული გალონი"
+
+msgid "British Pints"
+msgstr "ბრიტანული პინტი"
+
+msgid "British Thermal Units"
+msgstr "ბრიტანული სითბოს ერთეული"
+
+msgid "Bytes"
+msgstr "ბაიტი"
+
+msgid "Cables"
+msgstr "კაბელი"
+
+msgid "Calories"
+msgstr "კალორია"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "ჭერის გამოთვლა მხოლოდ ნამდვილი რიცხვებისთვისაა შესაძლებელი"
+
+msgid "Celsius"
+msgstr "ცელსიუსი"
+
+msgid "Centimeters"
+msgstr "სანტიმეტრი"
+
+msgid "Centuries"
+msgstr "საუკუნე"
+
+msgid "Combination"
+msgstr "კომბინაცია"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "კომბინაცია მხოლოდ არაუარყოფითი ნამდვილი რიცხვებისთვისაა შსაძლებელი"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "კომბინაცია განუსაზღვრელია, თუ n ნაკლებია r-ზე"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "შედარება (კრონეკერის დელტა)"
+
+msgid "Complex"
+msgstr "რთული"
+
+msgid "Cubic Meters"
+msgstr "კუბური მეტრი"
+
+msgid "Days"
+msgstr "დღე"
+
+msgid "Decades"
+msgstr "ათწლეული"
+
+msgid "Degrees (Decimal)"
+msgstr "გრადუსი (ათობითი)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "გრადუსი (D°M′S″)"
+
+msgid "Desktop Publishing Points"
+msgstr "სამუშაო მაგიდის გამოცემის წერტილები"
+
+msgid "Digital Storage"
+msgstr "ციფრული საცავი"
+
+msgid "Division by zero is undefined"
+msgstr "დაყოფა ნულზე განუსაზღვრელია"
+
+msgid "Duration"
+msgstr "ხანგრძლივობა"
+
+msgid "Earth Acceleration"
+msgstr "დედამიწის აჩქარება"
+
+msgid "Electromagnetism"
+msgstr "ელექტრომაგნეტიზმი"
+
+msgid "Electron Mass"
+msgstr "ელექტრონის მასა"
+
+msgid "Electron Volts"
+msgstr "ელექტრონ-ვოლტი"
+
+msgid "Elementary Charge"
+msgstr "ელექტრული მუხტი"
+
+msgid "Energy"
+msgstr "ენერგია"
+
+msgid "Ergs"
+msgstr "ერგი"
+
+msgid "Error: the number of periods must be positive"
+msgstr "შეცდომა: პერიოდების რაოდენობა დადებითი უნდა იყოს"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "ექსაბიტი"
+
+msgid "Exabytes"
+msgstr "ექსაბაიტი"
+
+msgid "Exbibits"
+msgstr "ექსიბიტი"
+
+msgid "Exbibytes"
+msgstr "ექსიბაიტი"
+
+msgid "Exponent is too large"
+msgstr "ხარისხი მეტისმეტად დიდია"
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr "ფაქტორიალი ძალიან დიდია"
+
+msgid "Factorial is undefined for negative integers"
+msgstr "ფაქტორიალის გამოთვლა უარყოფითი მთელი რიცხვებისთვის შეუძლებელია"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "კომპლექსური რიცხვების ფაქტორიალი მხარდაჭერილი არაა"
+
+msgid "Fahrenheit"
+msgstr "ფარენჰეიტი"
+
+msgid "Fathoms"
+msgstr "ფათომი"
+
+msgid "Feet"
+msgstr "ფუტი"
+
+msgid "Feet per Second"
+msgstr "ფუტი წამში"
+
+msgid "Fine-Structure Constant"
+msgstr "თხელი სტრუქტურის მუდმივა"
+
+msgid "Floor is only defined for real numbers"
+msgstr "იატაკი გამოთვლა მხოლოდ ნამდვილი რიცხვებისთვისაა შესაძლებელი"
+
+msgid "Foot-Pounds"
+msgstr "ფუტი-ფუნტი"
+
+msgid "Frequency"
+msgstr "სიხშირე"
+
+msgid "Function “%s” is missing arguments"
+msgstr "ფუნქციას '%s' არგუმენტები აკლია"
+
+msgid "Function “%s” is not defined"
+msgstr "ფუნქცია '%s' აღწერილი არაა"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "ფუნქცია '%s' %d არგუმენტს იღებს"
+msgstr[1] "ფუნქცია '%s' %d არგუმენტს იღებს"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "ფუნქცია '%s' 1 არგუმენტს იღებს"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "ფუნქცია '%s' 1 ან 2 არგუმენტს იღებს"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "ფუნქცია '%s' სულ ცოტა 2 არგუმენტს იღებს"
+
+msgid "Gibibits"
+msgstr "გიბიბიტი"
+
+msgid "Gibibytes"
+msgstr "გიბიბაიტი"
+
+msgid "Gigabits"
+msgstr "გიგაბიტი"
+
+msgid "Gigabytes"
+msgstr "გიგაბაიტი"
+
+msgid "Gigahertz"
+msgstr "გიგაჰერცი"
+
+msgid "Golden Ratio"
+msgstr "ოქროს ფარდობა"
+
+msgid "Grams"
+msgstr "გრამი"
+
+msgid "Gravitation"
+msgstr "გრავიტაცია"
+
+msgid "Gravitational Constant"
+msgstr "გრავიტაციული მუდმივა"
+
+msgid "Greatest Common Divisor"
+msgstr "უდიდესი საერთო გამყოფი"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "უდიდესი საერთო გამყოფი, მხოლოდ, მთელი რიცხვებისთვისაა აღწერილი"
+
+msgid "Hectares"
+msgstr "ჰექტარი"
+
+msgid "Hectopascals"
+msgstr "ჰექტოპასკალი"
+
+msgid "Hertz"
+msgstr "ჰერცი"
+
+msgid "Hours"
+msgstr "საათი"
+
+msgid "Impedance of Vacuum"
+msgstr "ვაკუუმის გამტარიანობა"
+
+msgid "Inches"
+msgstr "დუიმი"
+
+msgid "Inches of Mercury"
+msgstr "ვერცხლისწყლის დუიმი"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "შებრუნებული კოსინუსი განსაზღვრული არაა [-1,1] შუალედის გარეთ მყოფი მნიშვნელობებისთვის"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "შებრუნებული ჰიპერბოლური კოსინუსი განსაზღვრული არაა -1-ზე ნაკლები მნიშვნელობებისთვის"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "შებრუნებული ჰიპერბოლური ტანგენსი განსაზღვრული არაა [-1,1] შუალედის გარეთ მყოფი მნიშვნელობებისთვის"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "შებრუნებული სინუსი განსაზღვრული არაა [-1,1] შუალედის გარეთ მყოფი მნიშვნელობებისთვის"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "ინვერსიული ტანგენსის ფუნქცია განსაზღვრული არაა მნიშვნელობებისთვის i და -i"
+
+msgid "Joules"
+msgstr "ჯოული"
+
+msgid "Kelvin"
+msgstr "კელვინი"
+
+msgid "Kibibits"
+msgstr "კიბიბიტი"
+
+msgid "Kibibytes"
+msgstr "კიბიბაიტი"
+
+msgid "Kilobits"
+msgstr "კილობიტი"
+
+msgid "Kilobytes"
+msgstr "კილობაიტი"
+
+msgid "Kilocalories"
+msgstr "კილოკალორია"
+
+msgid "Kilograms"
+msgstr "კილოგრამი"
+
+msgid "Kilohertz"
+msgstr "კილოჰერცი"
+
+msgid "Kilojoules"
+msgstr "კილოჯოული"
+
+msgid "Kilometers"
+msgstr "კილომეტრი"
+
+msgid "Kilometers per Hour"
+msgstr "კილომეტრი საათში"
+
+msgid "Kilopascals"
+msgstr "კილოპასკალი"
+
+msgid "Kilowatt-Hours"
+msgstr "კილოვატსაათი"
+
+msgid "Knots"
+msgstr "კვანძები"
+
+msgid "Least Common Multiple"
+msgstr "უმცირესი საერთო მამრავლი"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "უმცირესი საერთო ნამრავლი, მხოლოდ, მთელი რიცხვებისთვისაა აღწერილი"
+
+msgid "Length"
+msgstr "ხანგრძლივობა"
+
+msgid "Light Speed"
+msgstr "სინათლის სიჩქარე"
+
+msgid "Light Years"
+msgstr "სინათლის წელი"
+
+msgid "Liters"
+msgstr "ლიტრი"
+
+msgid "Logarithm of zero is undefined"
+msgstr "ნულის ლოგარითმი განუსაზღვრელია"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "ნულის ან ერთის ფუძით ლოგარითმი განუსაზღვრელია"
+
+msgid "Malformed expression"
+msgstr "არასწორი გამოსახულება"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "მასა"
+
+msgid "Mathematics"
+msgstr "მათემატიკა"
+
+msgid "Maximum Value"
+msgstr "მაქსიმალური მნიშვნელობა"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "მაქსიმალური მნიშვნელობა მხოლოდ ნამდვილი რიცხვებისთვისაა აღწერილი"
+
+msgid "Mebibits"
+msgstr "მებიბიტი"
+
+msgid "Mebibytes"
+msgstr "მებიბაიტი"
+
+msgid "Median"
+msgstr "მედიანი"
+
+msgid "Median is only defined for real numbers"
+msgstr "მედიანი მხოლოდ ნამდვილი რიცხვებისთვისაა აღწერილი"
+
+msgid "Megabits"
+msgstr "მეგაბიტი"
+
+msgid "Megabytes"
+msgstr "მეგაბაიტი"
+
+msgid "Megahertz"
+msgstr "მეგაჰერცი"
+
+msgid "Megajoules"
+msgstr "მეგაჯოული"
+
+msgid "Meters"
+msgstr "მეტრი"
+
+msgid "Meters per Second"
+msgstr "მეტრი წამში"
+
+msgid "Metric Cups"
+msgstr "მეტრული ჭიქა"
+
+msgid "Micrograms"
+msgstr "მიკროგრამი"
+
+msgid "Microliters"
+msgstr "მიკროლიტრი"
+
+msgid "Micrometers"
+msgstr "მიკრომეტრი"
+
+msgid "Microseconds"
+msgstr "მიკროწამი"
+
+msgid "Miles"
+msgstr "მილი"
+
+msgid "Miles per Hour"
+msgstr "მილი საათში"
+
+msgid "Milligrams"
+msgstr "მილიგრამი"
+
+msgid "Milliliters"
+msgstr "მილილიტრი"
+
+msgid "Millimeters"
+msgstr "მილიმეტრი"
+
+msgid "Millimeters of Mercury"
+msgstr "ვერცხლისწყლის მილიმეტრი"
+
+msgid "Milliseconds"
+msgstr "მილიწამი"
+
+msgid "Minimum Value"
+msgstr "მინიმალური მნიშვნელობა"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "მინიმალური მნიშვნელობა მხოლოდ ნამდვილი რიცხვებისთვისაა აღწერილი"
+
+msgid "Minutes"
+msgstr "წუთი"
+
+msgid "Missing digits after decimal point"
+msgstr "აკლია ციფრები წილადის ნიშნის შემდეგ"
+
+msgid "Missing digits after minus sign"
+msgstr "აკლია ციფრები გამოკლების ნიშნის შემდეგ"
+
+msgid "Missing minute symbol (′)"
+msgstr "აკლია მინუტის სიმბოლო (′)"
+
+msgid "Missing second symbol (″)"
+msgstr "აკლია მეორე სიმბოლო (″)"
+
+msgid "Modular Exponentiation"
+msgstr "მოდულური ხარისხში აყვანა"
+
+msgid "Modular exponent is too large"
+msgstr "მოდულური ხარისხი მეტისმეტად დიდია"
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "მოდულით გაყოფა, მხოლოდ, რეალური რიცხვებისთვისაა აღწერილი"
+
+msgid "Molar Gas Constant"
+msgstr "აირის უნივერსალური მუდმივა"
+
+msgid "Months"
+msgstr "თვე"
+
+msgid "Nanometers"
+msgstr "ნანომეტრი"
+
+msgid "Nanoseconds"
+msgstr "ნანოწამი"
+
+msgid "Nautical Miles"
+msgstr "საზღვაო მილები"
+
+msgid "Need an integer to factorize"
+msgstr "ფაქტორიალის გამოსათვლელად მთელი რიცხვია საჭირო"
+
+msgid "Nibbles"
+msgstr "ნახევარბაიტი"
+
+msgid "No redo history"
+msgstr "გამეორების ისტორიის გარეშე"
+
+msgid "No sane value to store"
+msgstr "მნიშვნელობა შესანახად გონივრული არაა"
+
+msgid "No undo history"
+msgstr "დაბრუნების ისტორიის გარეშე"
+
+msgid "Number Base"
+msgstr "ათვლის სისტემა"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "უნცია"
+
+msgid "Overflow error"
+msgstr "გადავსების შეცდომა"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "გადავსება. სცადეთ სიტყვის უფრო დიდი ზომა"
+
+msgid "Parsecs"
+msgstr "პარსეკი"
+
+msgid "Pascals"
+msgstr "პასკალი"
+
+msgid "Pebibits"
+msgstr "პებიბიტი"
+
+msgid "Pebibytes"
+msgstr "პებიბაიტი"
+
+msgid "Permeability of Vacuum"
+msgstr "ვაკუუმის გამტარიანობა"
+
+msgid "Permittivity of Vacuum"
+msgstr "ვაკუუმის დიელექტრული შეღწევადობა"
+
+msgid "Permutation"
+msgstr "პერმუტაცია"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "პერმუტაციის გამოთვლა მხოლოდ არაუარყოფითი ნამდვილი რიცხვებისთვისაა შესაძლებელი"
+
+msgid "Permutation is too large"
+msgstr "პერმუტაცია მეტისმეტად დიდია"
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "დაჯგუფება განსაზღვრული არაა, თუ n r-ზე ნაკლებია"
+
+msgid "Petabits"
+msgstr "პეტაბიტი"
+
+msgid "Petabytes"
+msgstr "პეტაბაიტი"
+
+msgid "Planck’s Constant"
+msgstr "პლანკის კონსტანტა"
+
+msgid "Population Standard Deviation"
+msgstr "პოპულაციის სტანდარტული აცდენა"
+
+msgid "Population Variance"
+msgstr "პოპულაციის გაბნევა"
+
+msgid "Pounds"
+msgstr "ფუნტი"
+
+msgid "Pounds per Square Inch"
+msgstr "ფუნტი კვადრატულ დუიმზე"
+
+msgid "Pressure"
+msgstr "წნევა"
+
+msgid "Programming"
+msgstr "პროგრამირება"
+
+msgid "Proton Mass"
+msgstr "პროტონის მასა"
+
+msgid "Rack Units"
+msgstr "რეკის ერთეული"
+
+msgid "Rankine"
+msgstr "რანკინი"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr "ფესვი ძალიან დიდია"
+
+msgid "Round is only defined for real numbers"
+msgstr "დამრგვალება მხოლოდ ნამდვილი რიცხვებისთვისაა შესაძლებელი"
+
+msgid "Rounding"
+msgstr "დამრგვალება"
+
+msgid "Sample Standard Deviation"
+msgstr "ნიმუშის სტანდარტული აცდენა"
+
+msgid "Sample Variance"
+msgstr "არჩევითი განბევა"
+
+msgid "Seconds"
+msgstr "წამი"
+
+msgid "Shift is only possible on integers"
+msgstr "წანაცვლება მხოლოდ მთელ რიცხვებზეა შესაძლებელი"
+
+msgid "Signum"
+msgstr "სიგნუმი"
+
+msgid "Speed"
+msgstr "სიჩქარე"
+
+msgid "Square Centimeters"
+msgstr "კვადრატული სანტიმეტრი"
+
+msgid "Square Feet"
+msgstr "კვადრატული ფუტი"
+
+msgid "Square Kilometers"
+msgstr "კვადრატული კილომეტრი"
+
+msgid "Square Meters"
+msgstr "კვადრატული მეტრი"
+
+msgid "Square Miles"
+msgstr "კვადრატული მილი"
+
+msgid "Square Millimeters"
+msgstr "კვადრატული მილიმეტრი"
+
+msgid "Standard Atmospheres"
+msgstr "სტანდარტული ატმოსფერო"
+
+msgid "Statistics"
+msgstr "სტატისტიკა"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "შტეფან-ბოლცმანის მუდმივა"
+
+msgid "Stone"
+msgstr "სტოუნი"
+
+msgid "Sum"
+msgstr "ჯამი"
+
+msgid "Sum of Squares"
+msgstr "კვადრატების ჯამი"
+
+msgid "Sundry"
+msgstr "გამომშრალი"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "ბოლოს ფორმატის შეცვლა მხოლოდ მთელ რიცხვებზეა შესაძლებელი"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "ტანგენსი განსაზღვრული არაა კუთხეებისთვის, რომლებიც π-ის (180°) ნამრავლია, π∕2-დან (90°)"
+
+msgid "Tau"
+msgstr "ტაუ"
+
+msgid "Tebibits"
+msgstr "ტებიბიტი"
+
+msgid "Tebibytes"
+msgstr "ტებიბაიტი"
+
+msgid "Temperature"
+msgstr "ტემპერატურა"
+
+msgid "Terabits"
+msgstr "ტერაბიტი"
+
+msgid "Terabytes"
+msgstr "ტერაბაიტი"
+
+msgid "Terahertz"
+msgstr "ტერაჰერცი"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "უარყოფითი ექსპონენტისთვის ნულოვანი ხარისხი განუსაზღვრელია"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "ფიქსირებულ ფორმატში შედეგი საჩვენებლად ძალიან გრძელია. სცადეთ შედეგის სხვა ფორმატები"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "რიცხვის ნულოვანი ფესვი აღწერილი არაა"
+
+msgid "Thermodynamics"
+msgstr "თერმოდინამიკა"
+
+msgid "Tonnes"
+msgstr "ტონა"
+
+msgid "Trigonometry"
+msgstr "ტრიგონომეტრიული"
+
+msgid "Troy Ounces"
+msgstr "ტროის უნცია"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "ორის კომპლემენტი ლოგიკური ან მხოლოდ დადებითი მთელი რიცხვებისთვისაა აღწერილი"
+
+msgid "US Gallons"
+msgstr "აშშ გალონი"
+
+msgid "US Pints"
+msgstr "აშშ პინტა"
+
+msgid "US Quarts"
+msgstr "ასს კვარტი"
+
+msgid "Underflow error"
+msgstr "არშევსების შეცდომა"
+
+msgid "Unknown conversion"
+msgstr "უცნობი გადაყვანა"
+
+msgid "Unknown unit “%s”"
+msgstr "უცნობი ერთეული '%s'"
+
+msgid "Unknown variable “%s”"
+msgstr "უცნობი ცვლადი: '%s'"
+
+msgid "Volume"
+msgstr "ტომი"
+
+msgid "Weeks"
+msgstr "კვირა"
+
+msgid "Yards"
+msgstr "იარდი"
+
+msgid "Years"
+msgstr "წელი"
+
+msgid "Yobibits"
+msgstr "იობიბიტი"
+
+msgid "Yobibytes"
+msgstr "იობიბაიტი"
+
+msgid "Yottabits"
+msgstr "იოტაბიტი"
+
+msgid "Yottabytes"
+msgstr "იოტაბაიტი"
+
+msgid "Zebibits"
+msgstr "ზებიბიტი"
+
+msgid "Zebibytes"
+msgstr "ზებიბაიტი"
+
+msgid "Zero raised to zero is undefined"
+msgstr "ნული ნულოვან ხარისხში განუსაზღვრელია"
+
+msgid "Zettabits"
+msgstr "ზეტაბიტი"
+
+msgid "Zettabytes"
+msgstr "ზეტაბაიტი"
+
+msgid "in"
+msgstr "სად"
+
+msgid "to"
+msgstr "სადამდე"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "ბარი,ბარი"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "ჰექტოპასკალი,ჰექტოპასკალი,ჰპა"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "ვერცხლისწყლის დუიმი,ვერცხლისწყლის დუიმი,ვცხწყდმ"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "ჯოული,ჯ,ჯოული,ჯოული"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojoules,kilojoule;კჯ;კილოჯოული;კილოჯოული"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "კილოპასკალი,კილოპასკალი,კპა"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "მჯ;მეგაჯოული;მეგაჯოული"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "ვერცხლისწყლის მილიმეტრი,ვერცხლისწყლის მილიმეტრი,მმვცხწყ"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "პასკალო,პასკალი,პა"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "ფუნტი კვადრატულ დუიმზე,ფუნტი კვადრატულ დუიმზე,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "სტანდარტული ატმოსფერო,სტანდარტული ატმოსფერო,სტანდარტული ატმოსფერო,ატმ,ატმ"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "ტროის უნცია,ტროის უნცია,ტრ. უნც"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "აკრი,აკრი"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "აე"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "ბ,ბიტი,ბიტი"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "ბსე,ბსე"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "ბ,ბაიტი,ბაიტი"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "კაბელი,კაბელი,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "კალორია,კალორია,კალ"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "სანტიმეტრი,სანტიმეტრი,cm"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "საუკუნე,საუკუნე"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "სმ²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "ჭიქა,ჭიქა,ჭქ"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "დღე,დღე"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "ათწლეული,ათწლეული"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "გრადC,˚C,C,c,ცელსიუსი,ცელსიუსი"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "გრადF,˚F,F,f,ფარენჰეიტი,ფარენჰეიტი"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,˚R,˚Ra,r,R,რანკინი,რანკინი"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "გრადუსი,გრადუსი,გრადუსი,°"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "ელექტრონვოლტი,ელექტრონვოლტი,ევ"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ერგი,ერგი"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "ებ,ექსაბიტი,ექსაბიტი"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "ებ,ექსაბაიტი,ექსაბაიტი"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "ეიბ,ექსიბიტი,ექსიბიტი"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "ექსიბაიტი,ექსიბაიტი,ეიბ"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "ფათომი,ფათომი,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "ფუტი,ფუტი,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "ფუტი-ფუნტი,ფუტი-ფუნტი,ფტ-ფტ,ფტ-ფტ"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "ფწმ,ფუტი წამში, ფწმში"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ფტ²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "გალონი,გალონი,გალ"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "გიბ,გიბიბიტი,გიბიბიტი"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "გიბ,გიბიბაიტი,გიბიბაიტი"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "გბ,გიგაბიტი,გიგაბიტი"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "გბ,გიგაბაიტი,გიგაბაიტი"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "გიგაჰერცი,გჰც"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "გრადიანი,გრადიანი,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "გრამი,გრამი,გრამი,გრამი,გ"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "ჰექტარი,ჰექტარი,ჰა"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "ჰერცი,ჰც"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "საათ,საათი"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "გალონი,გალონი,გალ"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "პინტა,პინტა,პტ"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "დუიმი, დუიმი,in,\""
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "კ,კ,კელვინი,კელვინი"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "კიბ,კიბიბიტი,კიბიბიტი"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "კიბ,კიბიბაიტი,კიბიბაიტი"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "კილობიტი,კილობიტი,კბ,კბ"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "კილობაიტი,კილობაიტი,კბ,კბ"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "კალორია,კალორია,კალ"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "კილოგრამი,კილოგრამი,კილოგრამი,კილოგრამი,კგ,კგ"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "კილოჰერცი,კჰც"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "კილომეტრი,კილომეტრი,km"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "კილომეტრი საათში,კმ/სთ,კმსთ"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "კმ²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "კვ,კვ,კვ,კვანძი,კვანძი"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatt-hour,kilowatthour;კვტ;კვტ;კილოვატ-საათი;კილოვატსაათი"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "სინათლისწელი,სინათლისწელი,სწ"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "ლიტრი,ლიტრი,ლიტრი,ლიტრი,ლ"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "მიბ,მებიბიტი,მებიბიტი"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "მიბ,მებიბაიტი,მებიბაიტი"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "მბ,მეგაბიტი,მეგაბიტი"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "მბ, მეგაბაიტი, მეგაბაიტი"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "მეგაჰერცი,მჰც"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "მეტრი,მეტრი,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "მეტი წამში,მ/წმ"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "მიკროგრამი,მიკროგრამი,მიკროგრამი,მიკროგრამი,μგ,მკგ"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "მიკრომეტრი,მიკრომეტრი,µm,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "მიკროწამი,მიკროწამი,მკწმ,μწმ"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "მილი,მილი,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "მილისაათში,მილი საათში,მი/სთ,მილსთ"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "მილიგრამი,მილიგრამი,მილიგრამი,მილიგრამი,მგ"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "მილილიტრი,მილილიტრი,მილილიტრი,მილილიტრი,მლ,სმ³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "მილიმეტრი,მილიმეტრი,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "მილიწამი,მილიწამი,მწმ"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "წუთი,წუთი"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "მ²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "მმ²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "მმ³,μლ,uლ"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "თვე,თვე"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "მ²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "მ³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "ნანომეტრი,ნანომეტრი,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "ნანოწამი,ნანოწამი,ნწმ"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "ნახევარბაიტი,ნახევარბაიტი"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "სმ"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "უნცია,უნცია,უნც"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "პარსეკი,პარსეკი,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "პიბ,პებიბიტი,პებიბიტი"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "პიბ,პებიბაიტი,პებიბაიტი"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "პბ,პეტაბიტი,პეტაბიტი"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "პბ,პეტაბაიტი,პეტაბაიტი"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "პინტა,პინტა,პტ"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "წერტილი (წრტ)"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "ფუნტი,ფუნტი,ფტ,ფტ"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "კვარტი,კვარტი,კვარტ"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "rad,radian,radians,რადიუსი,რადიანი"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "წამი,წამი,წმ"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "სტოუნი,სტ,სტოუნი"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "ტიბ,ტებიბიტი,ტებიბიტი"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "ტიბ,ტებიბაიტი,ტებიბაიტი"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "ტბ,ტერაბიტი,ტერაბიტი"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "ტბ,ტერაბაიტი,ტერაბაიტი"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "ტერაჰერცი,ტჰც"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "ტონა,ტონა"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "კვირა,კვირა"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "იარდი,იარდი,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "წელი,წელი"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "იობიბიტი,იობიბიტი,იიბ"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "იობიბაიტი,იობიბაიტი,იიბ"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "იოტაბიტი,იოტაბიტი,იბ"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "იოტაბაიტი,იოტაბაიტი,იბ"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "ზებიბიტი,ზებიბიტი,ზიბ"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "ზებიბაიტი,ზებიბაიტი,ზიბ"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "ზეტაბიტი,ზეტაბიტი,ზბ"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "ზეტაბაიტი,ზეტაბაიტი,ზბ"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "თემური დოღონაძე"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "არითმეტიკული, სამეცნიერო და ფინანსური გამოთვლები"
+
+msgid "Basic"
+msgstr "საწყისი"
+
+msgid "Advanced"
+msgstr "დამატებით"
+
+msgid "Financial"
+msgstr "ფინანსური"
+
+msgid "Keyboard"
+msgstr "კლავიატურა"
+
+msgid "Conversion"
+msgstr "გადაყვანა"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "დაწყება მითითებულ რეჟიმში (ძირითადი, დამატებითი, ფინანსური, პროგრამისტის, კლავიატურა და გადაყვანა)"
+
+msgid "Solve given equation"
+msgstr "მითითებული განტოლების ამოხსნა"
+
+msgid "Start with given equation"
+msgstr "მითითებული განტოლებით გაშვება"
+
+msgid "Show release version"
+msgstr "ვერსიის ჩვენება"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "კუთხის ერთეული: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-ბიტიანი"
+msgstr[1] "%d-ბიტიანი"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "დავხურო ყველა?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "დარწმუნებული ბრძანდებით, რომ გსურთ, ყველა ღია ფანჯარა დახუროთ?"
+
+msgid "Close _All"
+msgstr "ყველას _დახურვა"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "შეცდომა"
+
+msgid "Edit"
+msgstr "ჩასწორება"
+
+msgid "Delete"
+msgstr "წაშლა"
+
+msgid "Can not use defined variable or constant names"
+msgstr "აღწერილი ცვლად ან მუდმივ სახელებს ვერ გამოიყენებთ"
+
+msgid "Can not use built-in function or operator names"
+msgstr "ჩაშენებულ ფუნქციის ან ოპერატორის სახელებს ვერ გამოიყენებთ"
+
+msgid "Function name can not start with a digit"
+msgstr "ფუნქციის სახელი, არ შეიძლება, ციფრით იწყებოდეს"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "ფუნქციის სახელი შეიძლება, მხოლოდ, ციფრებს, ასოებს და ქვედატირეებს შეიცავდეს"
+
+msgid "Can not use defined function or operator names"
+msgstr "აღწერილ ფუნქციის ან ოპერატორის სახელებს ვერ გამოიყენებთ"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "ჩაშენებულ ცვლადების ან მუდმივების სახელებს ვერ გამოიყენებთ"
+
+msgid "Variable name can not start with a digit"
+msgstr "ცვლადის სახელი არ შეიძლება, ციფრით იწყებოდეს"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "ცვლადის სახელი შეიძლება, მხოლოდ, ციფრებს, ასოებს და ქვედატირეებს შეიცავდეს"
+
+msgid "Defined Functions"
+msgstr "აღწერილი ფუნქციები"
+
+msgid "Built-in Keywords"
+msgstr "ჩაშენებული საკვანძო სიტყვები"
+
+msgid "Defined Variables"
+msgstr "აღწერილი ცვლადები"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "ზოგადი"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "ახალ ფანჯრის გახსნა"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "მიმდინარე ფანჯრის დახურვა"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "აპლიკაციიდან გასვლა"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "დახმარების ჩვენება"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "მენიუს გახსნა"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "პარამეტრების ჩვენება"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "ისტორიის გაწმენდა"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "რეჟიმების გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "ძირითად რეჟიმზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "დამატებით რეჟიმზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "ფინანსურ რეჟიმზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "პროგრამირების რეჟიმზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "კლავიატურის რეჟიმზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "გადაყვანის რეჟიმზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "პროგრამირების რეჟიმი"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "ორობითზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "რვაობითზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "ათობითზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "თექვსმეტობითზე გადართვა"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "კლავიატურის ჩანაწერი"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "კვადრატული ფესვი (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "პი (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "ტაუ (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "გრადუსი (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "იატაკი (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "ჭერი (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "შეიყვანეთ რიცხვები სამეცნიერო ფორმატით"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "შეიყვანეთ ზესკრიპტის გამოკლების ნიშანი"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "კოპირება"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "ჩასმა"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "დაბრუნება"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "გამეორება"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "წინა ტოლობა"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "შემდეგი ტოლობა"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "გაანგარიშება;მათემატიკა;არითმეტიკა;სამეცნიერო;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "კალკულატორი მათემატიკური განტოლებების ამოხსნის პროგრამაა. იმის მიუხედავად, რომ პირველი შეხედვით მხოლოდ მარტივი ოპერაციების მქონე კალკულატორია, ის დამატებით, ფინანსურ ან პროგრამირების რეჟიმში, შეგიძლიათ, გადართოთ და გაგიკვირდებათ, იმდენ რამეს იპოვით."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "დამატებით კალკულატორს ბევრი ოპერაციის ჩატარების ფუნქცია აქვს, რომელიც შეიცავს: ლოგარითმებს, ფაქტორიალებს, ტრიგონომეტრიულ და ჰიპერბოლურ ფუნქციებს, მოდულის გაყოფას, კომპლექსურ რიცხვებს და შემთხვევით რიცხვებს."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "ფინანსურ რეჟიმს რამდენიმე გამოთვლა აქვს, პერიოდული მოგების, მიმდინარე და მომავალი მნიშვნელობის, ორმაგი უარყოფის და ბევრი სხვა."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "პროგრამირების რეჟიმს აქვს გამოთვლების მხარდაჭერა გავრცელებული (ბინარული, რვაობითი, ათობითი და თექვსმეტობითი) ბაზის მქონე რიცხვებისთვის, ბიტური ოპერაციები, ორის დამატება, სიმბოლოების ნაკრებებს შორის გადაყვანა და სხვ."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr "მუდმივი ისტორიის ლენტა"
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr "ისტორიის ჩანაწერები, რომლებიც შენახულია სესიებს შორის (ტოლობები, პასუხი) წყვილების სახით. ჩაიწერება ფანჯრის დახურვისას. გასუფთავდება, როცა მომხმარებელი ისტორიას გაასუფთავებს."
+
+msgid "Accuracy value"
+msgstr "სიზუსტის მნიშვნელობა"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "მძიმის შემდეგ ნაჩვენები ციფრების რაოდენობა"
+
+msgid "Word size"
+msgstr "სიტყვის ზომა"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "სიტყვების ზომა ბიტურ ოპერაციებში"
+
+msgid "Numeric base"
+msgstr "რიცხვითი ბაზა"
+
+msgid "The numeric base"
+msgstr "რიცხვითი ბაზა"
+
+msgid "Group digits"
+msgstr "ციფრების დაჯგუფება"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "მიუთითებს, ხდება, თუ არა ციფრების დაყოფა დიდ რიცხვებში."
+
+msgid "Show trailing zeroes"
+msgstr "დამაბოლოებელი ნულების ჩვენება"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "მიუთითებს, როგორ უნდა იყოს ნაჩვენები რიცხვის ბოლოში მყოფი ნულები."
+
+msgid "Number format"
+msgstr "რიცხვის ფორმატი"
+
+msgid "The format to display numbers in"
+msgstr "რიცხვების საჩვენებელი ფორმატი"
+
+msgid "Angle units"
+msgstr "კუთხის ერთეული"
+
+msgid "The angle units to use"
+msgstr "კუთხის ერთეული"
+
+msgid "Enabled completions"
+msgstr "ჩართულია დასრულებები"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "დასრულების შეთავაზების ტიპები, რომლებიც ავტოდასრულების სიაში გამოჩნდება."
+
+msgid "Button mode"
+msgstr "ღილაკის რეჟიმი"
+
+msgid "The button mode"
+msgstr "ღილაკის რეჟიმი"
+
+msgid "Unit category"
+msgstr "ერთეულის კატეგორია"
+
+msgid "Currently selected unit category in the converter"
+msgstr "ამჟამად არჩეული ერთეულის კატეგორია გადამყვანში"
+
+msgid "Source units"
+msgstr "საწყისი ერთეულები"
+
+msgid "Currently selected source units in the converter"
+msgstr "ამჟამად არჩეული წყარო ერთეულები გადამყვანში"
+
+msgid "Target units"
+msgstr "სამიზნე ერთეულები"
+
+msgid "Currently selected target units in the converter"
+msgstr "ამჟამად არჩეული სამიზნე ერთეულები გადამყვანში"
+
+msgid "Internal precision"
+msgstr "შიდა სიზუსტე"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "MPFR ბიბლიოთეკაში გამოყენებული შიდა სიზუსტე"
+
+msgid "Window maximized"
+msgstr "ფანჯარა გაშლილია"
+
+msgid "Whether the last closed window was maximized."
+msgstr "იყო თუ არა ბოლოს დახურული ფანჯარა გაშლილი."
+
+msgid "Window size"
+msgstr "ფანჯრის ზომა"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "ბოლოს დახურული ფანჯრის ზომა (სიგრძე და სიმაღლე)."

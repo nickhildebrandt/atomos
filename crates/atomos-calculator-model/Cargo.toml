@@ -1,0 +1,35 @@
+[package]
+name = "atomos-calculator-model"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work"
+# cargo-machete reads a crate's code, and nothing of gmp-mpfr-sys is named
+# there: it is declared for the feature that links Debian's libraries (§4:
+# an ignore says why).
+metadata.cargo-machete.ignored = ["gmp-mpfr-sys"]
+
+[dependencies]
+# The desktop's one printf-style filler of a message's placeholders, which
+# the program fills translations with too: Apache-licensed and GTK-free, so
+# the engine stays free of GTK.
+atomos-gettext = { workspace = true }
+# Debian's GMP, MPFR and MPC linked, not built (decision 0113): the feature
+# that says so is the workspace's, and this line brings it in.
+gmp-mpfr-sys = { workspace = true }
+rug = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+proptest = { workspace = true }
+# The directories the stores of variables and functions are written into
+# (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

@@ -1,0 +1,2344 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-05-28 19:17+0700\n"
+"Last-Translator: Andika Triwidada\n"
+"Language-Team: Indonesian\n"
+"Language: id\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "Pengubah Invers [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Sinus"
+
+msgid "Inverse Sine"
+msgstr "Sinus Inverse"
+
+msgid "Hyperbolic Sine"
+msgstr "Sinus Hiperbola"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "Sinus Hiperbola Inverse"
+
+msgid "Cosine"
+msgstr "Cosinus"
+
+msgid "Inverse Cosine"
+msgstr "Kosinus Inverse"
+
+msgid "Hyperbolic Cosine"
+msgstr "Cosinus Hiperbola"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "Kosinus Hiperbola Inverse"
+
+msgid "Tangent"
+msgstr "Tangen"
+
+msgid "Inverse Tangent"
+msgstr "Tangen iInverse"
+
+msgid "Hyperbolic Tangent"
+msgstr "Tangen Hiperbola"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "Tangen Hiperbola Inverse"
+
+msgid "Square [Ctrl+2]"
+msgstr "Kuadrat [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "Kuadrat (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "Akar Kuadrat [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "Akar Kuadrat"
+
+msgid "Exponent [^ or **]"
+msgstr "Eksponen [^ atau **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "Akar ke-N"
+
+msgid "Logarithm"
+msgstr "Logaritma"
+
+msgid "Common Logarithm"
+msgstr "Logaritma Umum"
+
+msgid "Base-10 Exponential"
+msgstr "Eksponensial Basis-10"
+
+msgid "Natural Logarithm"
+msgstr "Logaritma Natural"
+
+msgid "Natural Exponential"
+msgstr "Eksponensial Natural"
+
+msgid "Complex Conjugate"
+msgstr "Konjugasi Kompleks"
+
+msgid "Complex Argument"
+msgstr "Argumen Kompleks"
+
+msgid "Real Component"
+msgstr "Komponen Real"
+
+msgid "Imaginary Component"
+msgstr "Komponen Imajiner"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Inverse [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "Inverse (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "Round [[]]"
+
+msgid "Round"
+msgstr "Round"
+
+msgid "Absolute Value [||]"
+msgstr "Nilai Mutlak [||]"
+
+msgid "Absolute Value"
+msgstr "Nilai Absolut"
+
+msgid "Factorial [!]"
+msgstr "Faktorial [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Pi [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Pi"
+
+msgid "Euler’s Number"
+msgstr "Bilangan Euler"
+
+msgid "Imaginary Unit"
+msgstr "Unit Imajiner"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Pemfaktoran [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "Faktorisasi"
+
+msgid "Clear Display [Escape]"
+msgstr "Hapus [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "Bersihkan Tampilan"
+
+msgid "Switch Conversion Units"
+msgstr "Beralih Unit Konversi"
+
+msgid "Backspace"
+msgstr "Backspace"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "Derajat, Menit, Detik"
+
+msgid "Change Sign"
+msgstr "Ubah Tanda"
+
+msgid "_Copy"
+msgstr "_Salin"
+
+msgid "_Paste"
+msgstr "Tem_pel"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "Persamaan"
+
+msgid "Calculating"
+msgstr "Sedang menghitung"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Bunga Berjangka"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "Depresiasi Penurunan Ganda"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Nilai Mendatang"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Margin Keuntungan Bruto"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Pembayaran Berkala"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Nilai Sekarang"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Suku Bunga"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Suku Bunga Berkala"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "Depresiasi Garis Lurus"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Penyusutan Jumlah Angka Tahun (Sum-of-the-Years’-Digits Depreciation)"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Masa"
+
+msgid "Financial Term"
+msgstr "Istilah Keuangan"
+
+msgid "_Cancel"
+msgstr "_Batal"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "_Hitung"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Menghitung cacah perioda kompon yang diperlukan untuk meningkatkan investasi dari nilai kini ke nilai masa depan, dengan bunga tetap per perioda kompon."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Depresiasi Penurunan Ganda"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Menghitung jatah depresiasi atas suatu aset bagi perioda waktu yang dinyatakan, memakai metoda keseimbangan menurun ganda."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Biaya"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Masa Hidup"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Periode"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Menghitung nilai masa depan dari suatu investasi yang didasarkan atas sejumlah pembayaran yang sama besar dengan bunga periodik selama cacah perioda pembayaran dalam masanya."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Cacah Periode"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Menghitung harga jual ulang suatu produk, berdasarkan pada biaya produk dan marjin keuntungan kotor yang diinginkan."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Marjin"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Menghitung banyaknya pembayaran periodik dari suatu pinjaman, di mana pembayaran dilakukan di akhir setiap periode pembayaran."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Pokok"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Menghitung nilai kini dari suatu investasi berdasar pada sejumlah pembayaran yang sama yang diberi potongan pada suatu suku bunga periodik atas sejumlah periode pembayaran dalam jangka waktu."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Menghitung suku bunga periodik yang diperlukan untuk meningkatkan suatu investasi ke suatu nilai di masa depan, sepanjang sejumlah periode kompon."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Depresiasi Garis Lurus"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Menghitung depresiasi garis lurus dari suatu aset untuk satu periode. Metode penyusutan garis lurus membagi biaya penyusutan sama besar sepanjang masa hidup dari suatu aset. Masa hidup adalah banyaknya periode, biasanya dalam tahun, di mana aset disusutkan."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Salvage"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Penyusutan Jumlah Angka Tahun (Sum-of-the-Years’-Digits Depreciation)"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Menghitung jatah depresiasi dari suatu aset untuk periode waktu yang dinyatakan, memakai metode Sum-of-the-Years-Digit. Metode penyusutan ini mempercepat laju penyusutan, sehingga lebih banyak pengeluaran penyusutan yang terjadi di periode-periode awal daripada di akhir. Masa hidup adalah banyaknya periode, biasanya dalam tahun, sepanjang masa itu aset disusutkan."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Masa Pembayaran"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Menghitung cacah perioda pembayaran yang diperlukan selama term dari suatu anuitas biasa, untuk mengakumulasi suatu nilai di masa mendatang, pada suatu tingkat bunga periodik."
+
+msgid "Function name"
+msgstr "Nama fungsi"
+
+msgid "Select no. of arguments"
+msgstr "Pilih nomor argumen"
+
+msgid "Add function"
+msgstr "Tambahkan fungsi"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Mode Superskrip [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "Masukkan Angka Superskrip"
+
+msgid "Subscript Mode [Alt]"
+msgstr "Mode Subskrip [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "Masukkan Angka Subskrip"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "Variabel dan Konstanta"
+
+msgid "Additional Functions"
+msgstr "Fungsi Tambahan"
+
+msgid "Divide [/]"
+msgstr "Bagi [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "Bagi (÷)"
+
+msgid "Multiply [*]"
+msgstr "Kali [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "Kali (*)"
+
+msgid "Subtract [-]"
+msgstr "Kurang [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Tambah [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Pembagian Modulus"
+
+msgid "Percentage [%]"
+msgstr "Persentase [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "Grup [)]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Hitung Hasil"
+
+msgid "General"
+msgstr "Umum"
+
+msgid "Number of _Decimals"
+msgstr "Cacah _Desimal"
+
+msgid "Trailing _Zeroes"
+msgstr "Nol _Di Ekor"
+
+msgid "_Group Digits"
+msgstr "Kelompokkan Di_git"
+
+msgid "_Angle Units"
+msgstr "S_atuan Sudut"
+
+msgid "Radians"
+msgstr "Radian"
+
+msgid "Degrees"
+msgstr "Derajat"
+
+msgid "Gradians"
+msgstr "Gradian"
+
+msgid "_Word Size"
+msgstr "Ukuran _Word"
+
+msgid "8-bit"
+msgstr "8-bit"
+
+msgid "16-bit"
+msgstr "16-bit"
+
+msgid "32-bit"
+msgstr "32-bit"
+
+msgid "64-bit"
+msgstr "64-bit"
+
+msgid "Bitwise AND"
+msgstr "Bitwise AND"
+
+msgid "Bitwise NAND"
+msgstr "Bitwise NAND"
+
+msgid "Bitwise OR"
+msgstr "Bitwise OR"
+
+msgid "Bitwise NOR"
+msgstr "Bitwise NOR"
+
+msgid "Bitwise NOT"
+msgstr "Bitwise NOT"
+
+msgid "Bitwise Exclusive OR"
+msgstr "Bitwise Eksklusif OR"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "Bitwise Eksklusif OR"
+
+msgid "Left Shift [<<]"
+msgstr "Shift Ke Kiri [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "Shift Ke Kanan [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "Shift Ke Kanan Tanpa Tanda [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "Logaritma Biner"
+
+msgid "Base-2 Exponential"
+msgstr "Eksponensial Basis-2"
+
+msgid "Two’s Complement"
+msgstr "Komplemen Dua"
+
+msgid "Swap Endianness"
+msgstr "Tukar Endianness"
+
+msgid "Integer Component"
+msgstr "Komponen Integer"
+
+msgid "Fractional Component"
+msgstr "Komponen Fraksional"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "Ceiling [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "Ceiling"
+
+msgid "Floor [Alt+[]]"
+msgstr "Floor [Alt+[]]"
+
+msgid "Floor"
+msgstr "Floor"
+
+msgid "Change Base"
+msgstr "Ubah Basis"
+
+msgid "Change Word Size"
+msgstr "Ubah Ukuran Word"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Sisipkan Kode Karakter"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Karakter"
+
+msgid "Convert to"
+msgstr "Konversi ke"
+
+msgid "Unicode Code Point"
+msgstr "Kode Titik Unicode"
+
+msgid "UTF-8 Encoding"
+msgstr "Pengkodean UTF-8"
+
+msgid "UTF-16 Encoding"
+msgstr "Pengkodean UTF-16"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Masukkan"
+
+msgid "Binary"
+msgstr "Biner"
+
+msgid "Octal"
+msgstr "Oktal"
+
+msgid "Decimal"
+msgstr "Desimal"
+
+msgid "Hexadecimal"
+msgstr "Heksadesimal"
+
+msgid "Constants"
+msgstr "Konstanta"
+
+msgid "Variable name"
+msgstr "Nama variabel"
+
+msgid "Store value into existing or new variable"
+msgstr "Simpan nilai ke variabel yang ada atau baru"
+
+msgid "_Basic"
+msgstr "_Dasar"
+
+msgid "_Advanced"
+msgstr "Tingk_at Lanjut"
+
+msgid "_Financial"
+msgstr "_Finansial"
+
+msgid "_Programming"
+msgstr "_Pemrograman"
+
+msgid "_Keyboard"
+msgstr "Papan _Ketik"
+
+msgid "_Conversion"
+msgstr "K_onversi"
+
+msgid "_New Window"
+msgstr "Je_ndela Baru"
+
+msgid "_Clear History"
+msgstr "_Bersihkan Riwayat"
+
+msgid "Result Format"
+msgstr "Format Hasil"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "Otom_atis"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Tetap"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Ilmiah"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "T_eknik"
+
+msgid "_Preferences"
+msgstr "_Preferensi"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Pintasan Papan Ti_k"
+
+msgid "_Help"
+msgstr "_Bantuan"
+
+msgid "A_bout Calculator"
+msgstr "_Tentang Kalkulator"
+
+msgid "Calculator"
+msgstr "Kalkulator"
+
+msgid "Mode Selection"
+msgstr "Seleksi Mode"
+
+msgid "Undo"
+msgstr "Tidak Jadi"
+
+msgid "Redo"
+msgstr "Jadi Lagi"
+
+msgid "Main Menu"
+msgstr "Menu Utama"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Acre"
+
+msgid "Angle"
+msgstr "Sudut"
+
+msgid "Area"
+msgstr "Luas"
+
+msgid "Argument not defined for zero"
+msgstr "Argumen tidak didefinisikan untuk nol"
+
+msgid "Astronomical Units"
+msgstr "Satuan Astronomi"
+
+msgid "Atomic & Nuclear"
+msgstr "Atomik & Nuklir"
+
+msgid "Atomic Mass Unit"
+msgstr "Satuan Massa Atom"
+
+msgid "Average"
+msgstr "Rata-rata"
+
+msgid "Avogadro’s Number"
+msgstr "Bilangan Avogadro"
+
+msgid "Bars"
+msgstr "Bar"
+
+msgid "Bits"
+msgstr "Bit"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "Bitwise AND hanya didefinisikan untuk bilangan bulat non-negatif"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "Bitwise NAND hanya didefinisikan untuk bilangan bulat non-negatif"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "Bitwise NOR hanya didefinisikan untuk bilangan bulat non-negatif"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "Bitwise NOT hanya didefinisikan untuk bilangan bulat non-negatif"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "Bitwise OR hanya didefinisikan untuk bilangan bulat non-negatif"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "Bitwise XNOR hanya didefinisikan untuk bilangan bulat non-negatif"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "Bitwise XOR hanya didefinisikan untuk bilangan bulat non-negatif"
+
+msgid "Boltzmann Constant"
+msgstr "Konstanta Boltzmann"
+
+msgid "British Gallons"
+msgstr "Galon Inggris"
+
+msgid "British Pints"
+msgstr "Pint Inggris"
+
+msgid "British Thermal Units"
+msgstr "British Thermal Unit"
+
+msgid "Bytes"
+msgstr "Bita"
+
+msgid "Cables"
+msgstr "Cable"
+
+msgid "Calories"
+msgstr "Kalori"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "Ceiling hanya didefinisikan untuk bilangan riil"
+
+msgid "Celsius"
+msgstr "Celsius"
+
+msgid "Centimeters"
+msgstr "Sentimeter"
+
+msgid "Centuries"
+msgstr "Abad"
+
+msgid "Combination"
+msgstr "Kombinasi"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "Kombinasi hanya didefinisikan untuk bilangan bulat tak negatif"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "Kombinasi tidak terdefinisi jika n kurang dari r"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "Perbandingan (Delta Kronecker)"
+
+msgid "Complex"
+msgstr "Kompleks"
+
+msgid "Cubic Meters"
+msgstr "Meter Kubik"
+
+msgid "Days"
+msgstr "Hari"
+
+msgid "Decades"
+msgstr "Dekade"
+
+msgid "Degrees (Decimal)"
+msgstr "Derajat (Desimal)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "Derajat (D°M′S″)"
+
+msgid "Desktop Publishing Points"
+msgstr "Poin Penerbitan Destop"
+
+msgid "Digital Storage"
+msgstr "Penyimpanan Dijital"
+
+msgid "Division by zero is undefined"
+msgstr "Pembagian oleh nol tidak didefinisikan<"
+
+msgid "Duration"
+msgstr "Waktu"
+
+msgid "Earth Acceleration"
+msgstr "Percepatan Bumi"
+
+msgid "Electromagnetism"
+msgstr "Elektromagnetisme"
+
+msgid "Electron Mass"
+msgstr "Massa Elektron"
+
+msgid "Electron Volts"
+msgstr "Elektron Volt"
+
+msgid "Elementary Charge"
+msgstr "Muatan Elementer"
+
+msgid "Energy"
+msgstr "Energi"
+
+msgid "Ergs"
+msgstr "Erg"
+
+msgid "Error: the number of periods must be positive"
+msgstr "Galat: cacah perioda mesti positif"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Exabit"
+
+msgid "Exabytes"
+msgstr "Exabita"
+
+msgid "Exbibits"
+msgstr "Exbibit"
+
+msgid "Exbibytes"
+msgstr "Exbibita"
+
+msgid "Exponent is too large"
+msgstr ""
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr ""
+
+msgid "Factorial is undefined for negative integers"
+msgstr "Faktorial tidak terdefinisi untuk bilangan bulat negatif"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "Faktorial dari bilangan kompleks tidak didukung"
+
+msgid "Fahrenheit"
+msgstr "Fahrenheit"
+
+msgid "Fathoms"
+msgstr "Depa"
+
+msgid "Feet"
+msgstr "Kaki"
+
+msgid "Feet per Second"
+msgstr "Kaki per Detik"
+
+msgid "Fine-Structure Constant"
+msgstr "Konstanta Struktur Halus"
+
+msgid "Floor is only defined for real numbers"
+msgstr "Floor hanya didefinisikan untuk bilangan riil"
+
+msgid "Foot-Pounds"
+msgstr "Kaki-Pon"
+
+msgid "Frequency"
+msgstr "Frekuensi"
+
+msgid "Function “%s” is missing arguments"
+msgstr "Fungsi \"%s\" kurang argumen"
+
+msgid "Function “%s” is not defined"
+msgstr "Fungsi \"%s\" belum didefinisikan"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "Fungsi \"%s\" menerima %d argumen"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "Fungsi \"%s\" menerima 1 argumen"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "Fungsi \"%s\" menerima 1 atau 2 argumen"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "Fungsi \"%s\" menerima setidaknya 2 argumen"
+
+msgid "Gibibits"
+msgstr "Gibibit"
+
+msgid "Gibibytes"
+msgstr "Gibibita"
+
+msgid "Gigabits"
+msgstr "Gigabit"
+
+msgid "Gigabytes"
+msgstr "Gigabita"
+
+msgid "Gigahertz"
+msgstr "Gigahertz"
+
+msgid "Golden Ratio"
+msgstr "Rasio Emas"
+
+msgid "Grams"
+msgstr "Gram"
+
+msgid "Gravitation"
+msgstr "Gravitasi"
+
+msgid "Gravitational Constant"
+msgstr "Konstanta Gravitasi"
+
+msgid "Greatest Common Divisor"
+msgstr "Faktor Persekutuan Terbesar"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "Faktor persekutuan terbesar hanya didefinisikan untuk bilangan bulat"
+
+msgid "Hectares"
+msgstr "Hektar"
+
+msgid "Hectopascals"
+msgstr "Hektopascal"
+
+msgid "Hertz"
+msgstr "Hertz"
+
+msgid "Hours"
+msgstr "Jam"
+
+msgid "Impedance of Vacuum"
+msgstr "Impedansi Ruang Hampa"
+
+msgid "Inches"
+msgstr "Inci"
+
+msgid "Inches of Mercury"
+msgstr "Inci Air Raksa"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "Inverse cosinus tidak didefinisikan untuk nilai di luar [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "Inverse cosinus hiperbola tidak didefinisikan untuk nilai kurang dari satu"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "Inverse tangen hiperbola tidak didefinisikan untuk nilai di luar [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "Inverse sinus tidak didefinisikan untuk nilai di luar [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "Invers tangen tidak didefinisikan untuk nilai i dan -i"
+
+msgid "Joules"
+msgstr "Joule"
+
+msgid "Kelvin"
+msgstr "Kelvin"
+
+msgid "Kibibits"
+msgstr "Kibibit"
+
+msgid "Kibibytes"
+msgstr "Kibibita"
+
+msgid "Kilobits"
+msgstr "Kilobit"
+
+msgid "Kilobytes"
+msgstr "Kilobita"
+
+msgid "Kilocalories"
+msgstr "Kilokalori"
+
+msgid "Kilograms"
+msgstr "Kilogram"
+
+msgid "Kilohertz"
+msgstr "Kilohertz"
+
+msgid "Kilojoules"
+msgstr "Kilojoule"
+
+msgid "Kilometers"
+msgstr "Kilometer"
+
+msgid "Kilometers per Hour"
+msgstr "Kilometer per Jam"
+
+msgid "Kilopascals"
+msgstr "Kilopascal"
+
+msgid "Kilowatt-Hours"
+msgstr "Kilowatt-Jam"
+
+msgid "Knots"
+msgstr "Knot"
+
+msgid "Least Common Multiple"
+msgstr "Kelipatan Persekutuan Terkecil"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "Kelipatan persekutuan terkecil hanya didefinisikan untuk bilangan bulat"
+
+msgid "Length"
+msgstr "Panjang"
+
+msgid "Light Speed"
+msgstr "Kecepatan Cahaya"
+
+msgid "Light Years"
+msgstr "Tahun Cahaya"
+
+msgid "Liters"
+msgstr "Liter"
+
+msgid "Logarithm of zero is undefined"
+msgstr "Logaritma nol tidak didefinisikan"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "Logaritma dengan basis 0 atau 1 tidak terdefinisi"
+
+msgid "Malformed expression"
+msgstr "Ekspresi salah"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Massa"
+
+msgid "Mathematics"
+msgstr "Matematika"
+
+msgid "Maximum Value"
+msgstr "Nilai Maksimum"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "Nilai maksimum hanya didefinisikan untuk bilangan riil"
+
+msgid "Mebibits"
+msgstr "Mebibit"
+
+msgid "Mebibytes"
+msgstr "Mebibita"
+
+msgid "Median"
+msgstr "Median"
+
+msgid "Median is only defined for real numbers"
+msgstr "Faktorial hanya didefinisikan untuk bilangan riil"
+
+msgid "Megabits"
+msgstr "Megabit"
+
+msgid "Megabytes"
+msgstr "Megabita"
+
+msgid "Megahertz"
+msgstr "Megahertz"
+
+msgid "Megajoules"
+msgstr "Megajoule"
+
+msgid "Meters"
+msgstr "Meter"
+
+msgid "Meters per Second"
+msgstr "Meter per Detik"
+
+msgid "Metric Cups"
+msgstr "Cup Metrik"
+
+msgid "Micrograms"
+msgstr "Mikrogram"
+
+msgid "Microliters"
+msgstr "Mikroliter"
+
+msgid "Micrometers"
+msgstr "Mikrometer"
+
+msgid "Microseconds"
+msgstr "Mikrodetik"
+
+msgid "Miles"
+msgstr "Mil"
+
+msgid "Miles per Hour"
+msgstr "Mil per Jam"
+
+msgid "Milligrams"
+msgstr "Miligram"
+
+msgid "Milliliters"
+msgstr "Mililiter"
+
+msgid "Millimeters"
+msgstr "Milimeter"
+
+msgid "Millimeters of Mercury"
+msgstr "Milimeter Air Raksa"
+
+msgid "Milliseconds"
+msgstr "Milidetik"
+
+msgid "Minimum Value"
+msgstr "Nilai Minimum"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "Nilai minimum hanya didefinisikan untuk bilangan riil"
+
+msgid "Minutes"
+msgstr "Menit"
+
+msgid "Missing digits after decimal point"
+msgstr "Kurang digit setelah koma desimal"
+
+msgid "Missing digits after minus sign"
+msgstr "Kurang digit setelah tanda minus"
+
+msgid "Missing minute symbol (′)"
+msgstr "Kurang simbol menit (')"
+
+msgid "Missing second symbol (″)"
+msgstr "Kurang simbol detik (″)"
+
+msgid "Modular Exponentiation"
+msgstr "Eksponensiasi Modular"
+
+msgid "Modular exponent is too large"
+msgstr ""
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "Pembagian modulus hanya didefinisikan untuk bilangan riil"
+
+msgid "Molar Gas Constant"
+msgstr "Konstanta Gas Molar"
+
+msgid "Months"
+msgstr "Bulan"
+
+msgid "Nanometers"
+msgstr "Nanometer"
+
+msgid "Nanoseconds"
+msgstr "Nanodetik"
+
+msgid "Nautical Miles"
+msgstr "Mil Laut"
+
+msgid "Need an integer to factorize"
+msgstr "Perlu nilai integer untuk difaktorkan"
+
+msgid "Nibbles"
+msgstr "Nibble"
+
+msgid "No redo history"
+msgstr "Tidak ada riwayat \"jadi lagi\""
+
+msgid "No sane value to store"
+msgstr "Belum ada nilai untuk disimpan"
+
+msgid "No undo history"
+msgstr "Tidak ada riwayat \"tak jadi\""
+
+msgid "Number Base"
+msgstr "Basis Bilangan"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Ons"
+
+msgid "Overflow error"
+msgstr "Kesalahan overflow"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Kelebihan data. Cobalah ukuran huruf yang lebih besar"
+
+msgid "Parsecs"
+msgstr "Parsecs"
+
+msgid "Pascals"
+msgstr "Pascal"
+
+msgid "Pebibits"
+msgstr "Pebibit"
+
+msgid "Pebibytes"
+msgstr "Pebibita"
+
+msgid "Permeability of Vacuum"
+msgstr "Permeabilitas Ruang Hampa"
+
+msgid "Permittivity of Vacuum"
+msgstr "Permitivitas Ruang Hampa"
+
+msgid "Permutation"
+msgstr "Permutasi"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "Permutasi hanya didefinisikan untuk bilangan bulat tak negatif"
+
+msgid "Permutation is too large"
+msgstr ""
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "Permutasi tidak terdefinisi bila n kurang dari r"
+
+msgid "Petabits"
+msgstr "Petabit"
+
+msgid "Petabytes"
+msgstr "Petabita"
+
+msgid "Planck’s Constant"
+msgstr "Konstanta Planck"
+
+msgid "Population Standard Deviation"
+msgstr "Simpangan Baku Populasi"
+
+msgid "Population Variance"
+msgstr "Variansi Populasi"
+
+msgid "Pounds"
+msgstr "Pon"
+
+msgid "Pounds per Square Inch"
+msgstr "Pon per Inci Persegi"
+
+msgid "Pressure"
+msgstr "Tekanan"
+
+msgid "Programming"
+msgstr "Pemrograman"
+
+msgid "Proton Mass"
+msgstr "Massa Proton"
+
+msgid "Rack Units"
+msgstr "Unit Rak"
+
+msgid "Rankine"
+msgstr "Rankine"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr ""
+
+msgid "Round is only defined for real numbers"
+msgstr "Round hanya didefinisikan untuk bilangan riil"
+
+msgid "Rounding"
+msgstr "Pembulatan"
+
+msgid "Sample Standard Deviation"
+msgstr "Simpangan Baku Sampel"
+
+msgid "Sample Variance"
+msgstr "Variansi Sampel"
+
+msgid "Seconds"
+msgstr "Detik"
+
+msgid "Shift is only possible on integers"
+msgstr "Shift hanya dimungkinkan pada bilangan bulat"
+
+msgid "Signum"
+msgstr "Signum"
+
+msgid "Speed"
+msgstr "Kecepatan"
+
+msgid "Square Centimeters"
+msgstr "Sentimeter Persegi"
+
+msgid "Square Feet"
+msgstr "Kaki Persegi"
+
+msgid "Square Kilometers"
+msgstr "Kilometer Persegi"
+
+msgid "Square Meters"
+msgstr "Meter Persegi"
+
+msgid "Square Miles"
+msgstr "Mil Persegi"
+
+msgid "Square Millimeters"
+msgstr "Milimeter Persegi"
+
+msgid "Standard Atmospheres"
+msgstr "Atmosfer Standar"
+
+msgid "Statistics"
+msgstr "Statistik"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "Konstanta Stefan-Boltzmann"
+
+msgid "Stone"
+msgstr "Stone"
+
+msgid "Sum"
+msgstr "Jumlah"
+
+msgid "Sum of Squares"
+msgstr "Jumlah Kuadrat"
+
+msgid "Sundry"
+msgstr "Rupa-rupa"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "Pertukaran endian hanya mungkin pada bilangan bulat"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "Tangen tidak didefinisikan untuk sudut kelipatan π (180°) dari π∕2 (90°)"
+
+msgid "Tau"
+msgstr "Tau"
+
+msgid "Tebibits"
+msgstr "Tebibit"
+
+msgid "Tebibytes"
+msgstr "Tebibita"
+
+msgid "Temperature"
+msgstr "Temperatur"
+
+msgid "Terabits"
+msgstr "Terabit"
+
+msgid "Terabytes"
+msgstr "Terabita"
+
+msgid "Terahertz"
+msgstr "Terahertz"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "Perpangkatan nol tidak didefinisikan untuk eksponen negatif"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "Hasilnya terlalu panjang untuk ditampilkan dalam format tetap. Coba format hasil lainnya"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "Akar ke-nol dari sebuah angka tidak didefinisikan"
+
+msgid "Thermodynamics"
+msgstr "Termodinamika"
+
+msgid "Tonnes"
+msgstr "Ton"
+
+msgid "Trigonometry"
+msgstr "Trigonometri"
+
+msgid "Troy Ounces"
+msgstr "Troy Ons"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "Komplemen dua hanya didefinisikan untuk bilangan bulat bukan negatif"
+
+msgid "US Gallons"
+msgstr "Galon Amerika"
+
+msgid "US Pints"
+msgstr "Pint Amerika"
+
+msgid "US Quarts"
+msgstr "Quart Amerika"
+
+msgid "Underflow error"
+msgstr "Kesalahan underflow"
+
+msgid "Unknown conversion"
+msgstr "Konversi tak dikenal"
+
+msgid "Unknown unit “%s”"
+msgstr "Satuan tak dikenal \"%s\""
+
+msgid "Unknown variable “%s”"
+msgstr "Variabel tak dikenal \"%s\""
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Weeks"
+msgstr "Minggu"
+
+msgid "Yards"
+msgstr "Yard"
+
+msgid "Years"
+msgstr "Tahun"
+
+msgid "Yobibits"
+msgstr "Yobibit"
+
+msgid "Yobibytes"
+msgstr "Yobibita"
+
+msgid "Yottabits"
+msgstr "Yottabit"
+
+msgid "Yottabytes"
+msgstr "Yottabita"
+
+msgid "Zebibits"
+msgstr "Zebibit"
+
+msgid "Zebibytes"
+msgstr "Zebibita"
+
+msgid "Zero raised to zero is undefined"
+msgstr "Nol pangkat nol tak didefinisikan"
+
+msgid "Zettabits"
+msgstr "Zettabit"
+
+msgid "Zettabytes"
+msgstr "Zettabita"
+
+msgid "in"
+msgstr "dalam"
+
+msgid "to"
+msgstr "ke"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar,bar"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hektopascal,hektopascal,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Inci Air Raksa,inci air raksa,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojoule"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,megajoule"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Milimeter Air Raksa,milimeter air raksa,mmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Pon per Inci Persegi,pon per inci persegi,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Atmosfer Standar,Atmosfer standar,atmosfer standar,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Troy ons,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "acre"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "byte,bita,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "cable,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "kalori,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "sentimeter,cm"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "abad"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "cup,cups,cp"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "hari"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "dekade"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "derajatC,˚C,C,c,Celsius,celsius"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "derajatF,˚F,F,f,Fahrenheit,fahrenheit"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "derajatR,˚R,˚Ra,r,R,Rankine,rankine"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "derajat"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "elektronvolt,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergs,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exabita,exabyte,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbibita,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "fathom,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "kaki,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "kaki-pound,kaki-pound,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,kaki per detik,feetps"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "galon,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibita,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabita,gigabyte,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradian,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gram,gr,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hektar,hektare,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "jam"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "imp_gallon,imp_gallons,imp_gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "imp_pint,imp_pints,imp_pt"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "inci,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibita,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobita,kilobyte,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilokalori,kkal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogram,kg"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilometer,km"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometer per jam,kmpj,kmj,kpj"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,knot"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatt-jam,kilowattjam"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "tahun-cahaya,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "liter,L"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibita,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabita,megabyte,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "meter,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "meter per detik,mpd"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "mikrogram,μg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "mikrometer,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "mikrodetik,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "mil,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "milph,mil per jam,mi/jam,miph,mph"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "miligram,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "mililiter,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "milimeter,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "milidetik,ms,md"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "menit"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "bulan"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometer,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanodetik,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "nibble"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "ons,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsec,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibita,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabita,petabyte,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pint,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "poin,pt,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "pon,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "quart,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radian,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "detik,s,d"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "stone,st"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibita,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabita,terabyte,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "ton"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "minggu"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "yard,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "tahun"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobibita,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "yottabita,yottabyte,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibita,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettabita,zettabyte,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Arief Mulya Utama, 2003.\n"
+"Andika Triwidada, 2012, 2013, 2021, 2023-2026.\n"
+"Kukuh Syafaat, 2022-2024."
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Lakukan perhitungan aritmetik, ilmiah, atau keuangan"
+
+msgid "Basic"
+msgstr "Dasar"
+
+msgid "Advanced"
+msgstr "Tingkat Lanjut"
+
+msgid "Financial"
+msgstr "Keuangan"
+
+msgid "Keyboard"
+msgstr "Papan Tik"
+
+msgid "Conversion"
+msgstr "Konversi"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "Memulai dalam mode yang diberikan (dasar, lanjut, finansial, pemrogragan, papan ketik, konversi)"
+
+msgid "Solve given equation"
+msgstr "Pecahkan persamaan yang diberikan"
+
+msgid "Start with given equation"
+msgstr "Mulai dengan persamaan yang diberikan"
+
+msgid "Show release version"
+msgstr "Tampilkan versi rilis"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "Satuan Sudut: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-bit"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Tutup Semua?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Apakah Anda yakin ingin menutup semua jendela yang terbuka?"
+
+msgid "Close _All"
+msgstr "Tutup Semu_a"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "Galat"
+
+msgid "Edit"
+msgstr "Sunting"
+
+msgid "Delete"
+msgstr "Hapus"
+
+msgid "Can not use defined variable or constant names"
+msgstr "Tidak dapat menggunakan nama variabel atau konstanta yang telah ditentukan"
+
+msgid "Can not use built-in function or operator names"
+msgstr "Tidak dapat menggunakan nama fungsi atau operator bawaan"
+
+msgid "Function name can not start with a digit"
+msgstr "Nama fungsi tidak boleh diawali dengan angka"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "Nama fungsi hanya boleh berisi angka, huruf, dan garis bawah"
+
+msgid "Can not use defined function or operator names"
+msgstr "Tidak dapat menggunakan nama fungsi atau operator yang telah ditentukan"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "Tidak dapat menggunakan nama variabel atau konstanta bawaan"
+
+msgid "Variable name can not start with a digit"
+msgstr "Nama variabel tidak boleh diawali dengan angka"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "Nama variabel hanya boleh berisi angka, huruf, dan garis bawah"
+
+msgid "Defined Functions"
+msgstr "Fungsi yang Ditetapkan"
+
+msgid "Built-in Keywords"
+msgstr "Kata Kunci Bawaan"
+
+msgid "Defined Variables"
+msgstr "Variabel yang Ditetapkan"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "Buka Jendela Baru"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "Tutup Jendela Kini"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "Keluar Aplikasi"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "Tampilkan Bantuan"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "Buka Menu"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "Tampilkan Preferensi"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Tik"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "Bersihkan Riwayat"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "Beralih Mode"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "Beralih ke Mode Dasar"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "Beralih ke Mode Lanjutan"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "Beralih ke Mode Keuangan"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "Beralih ke Mode Pemrograman"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "Beralih ke Mode Papan Tik"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "Beralih ke Mode Konversi"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "Mode Pemrograman"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "Beralih ke Biner"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "Beralih ke Oktal"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "Beralih ke Desimal"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "Beralih ke Heksadesimal"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "Entri Papan Tik"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "Akar Kuadrat (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "Pi (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "Tau (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "Derajat (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "Floor (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "Ceiling (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "Masukkan Angka dalam Format Ilmiah"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "Masukkan Tanda Minus Superskrip"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "Salin"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "Tempel"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "Tidak Jadi"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "Jadi Lagi"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "Persamaan Sebelumnya"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "Persamaan Berikutnya"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "kalkulasi;aritmetik;ilmiah;keuangan;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "Kalkulator adalah suatu aplikasi yang memecahkan persamaan matematis. Walaupun awalnya nampak seperti kalkulator sederhana dengan hanya operasi aritmetik dasar, Anda dapat berpindah ke mode Tingkat Lanjut, Keuangan, atau Pemrograman untuk menemukan set kapabilitas yang mengejutkan."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "Kalkulator tingkat lanjut mendukung banyak operasi, termasuk: logaritma, faktorial, fungsi trigonometrik dan hiperbolik, pembagian modulus, bilangan kompleks, penjangkitan bilangan acak, dan faktorisasi bilangan prima."
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "Mode keuangan mendukung beberapa komputasi, termasuk tingkat bunga periodik, present dan future value, depresiasi double declining dan straight line, dan banyak lagi."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "Mode pemrograman mendukung kalkulasi memakai basis yang umum (biner, oktal, desimal, dan heksadesimal), operasi bit, komplemen dua, konversi kode karakter ke karakter, dan lebih banyak lagi."
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr ""
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Accuracy value"
+msgstr "Nilai akurasi"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "Jumlah digit yang ditampilkan setelah titik numerik"
+
+msgid "Word size"
+msgstr "Ukuran huruf"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "Ukuran huruf yang dipakai dalam operasi \"bitwise\""
+
+msgid "Numeric base"
+msgstr "Basis numerik"
+
+msgid "The numeric base"
+msgstr "Basis numerik"
+
+msgid "Group digits"
+msgstr "Kelompokkan angka"
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr "Mengindikasikan apakah angka dikelompokkan dalam bilangan besar."
+
+msgid "Show trailing zeroes"
+msgstr "Tampilkan nol di akhir"
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Menentukan nol setelah koma untuk ditampilkan atau tidak pada nilai hasil perhitungan."
+
+msgid "Number format"
+msgstr "Format angka"
+
+msgid "The format to display numbers in"
+msgstr "Format bilangan untuk ditampilkan"
+
+msgid "Angle units"
+msgstr "Satuan sudut"
+
+msgid "The angle units to use"
+msgstr "Satuan sudut yang hendak dipakai"
+
+msgid "Enabled completions"
+msgstr "Pelengkapan yang diaktifkan"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "Jenis usulan penyelesaian yang akan ditampilkan dalam daftar pelengkapan otomatis."
+
+msgid "Button mode"
+msgstr "Mode tombol"
+
+msgid "The button mode"
+msgstr "Mode tombol"
+
+msgid "Unit category"
+msgstr "Kategori unit"
+
+msgid "Currently selected unit category in the converter"
+msgstr "Kategori unit yang saat ini dipilih di konverter"
+
+msgid "Source units"
+msgstr "Satuan sumber"
+
+msgid "Currently selected source units in the converter"
+msgstr "Unit sumber yang saat ini dipilih dalam konverter"
+
+msgid "Target units"
+msgstr "Satuan target"
+
+msgid "Currently selected target units in the converter"
+msgstr "Unit target yang saat ini dipilih dalam konverter"
+
+msgid "Internal precision"
+msgstr "Presisi internal"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "Presisi internal yang dipakai dengan pustaka MPFR"
+
+msgid "Window maximized"
+msgstr "Jendela dimaksimalkan"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Apakah jendela tertutup terakhir dimaksimalkan."
+
+msgid "Window size"
+msgstr "Ukuran jendela"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Ukuran jendela (lebar dan tinggi) dari jendela terakhir yang ditutup."

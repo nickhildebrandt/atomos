@@ -1,0 +1,2351 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2025-05-01 17:41+0300\n"
+"Last-Translator: Rūdolfs Mazurs\n"
+"Language-Team: Latvian\n"
+"Language: lv\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr ""
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "Sinuss"
+
+msgid "Inverse Sine"
+msgstr ""
+
+msgid "Hyperbolic Sine"
+msgstr "Hiperboliskais sinuss"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr ""
+
+msgid "Cosine"
+msgstr "Kosinuss"
+
+msgid "Inverse Cosine"
+msgstr ""
+
+msgid "Hyperbolic Cosine"
+msgstr "Hiperboliskais kosinuss"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr ""
+
+msgid "Tangent"
+msgstr "Tangenss"
+
+msgid "Inverse Tangent"
+msgstr ""
+
+msgid "Hyperbolic Tangent"
+msgstr "Hiperboliskais tangenss"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr ""
+
+msgid "Square [Ctrl+2]"
+msgstr "Sakne [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr ""
+
+msgid "Square Root [Ctrl+R]"
+msgstr ""
+
+msgid "Square Root"
+msgstr ""
+
+msgid "Exponent [^ or **]"
+msgstr "Kāpinātājs [^ vai **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr ""
+
+msgid "Logarithm"
+msgstr "Logaritms"
+
+msgid "Common Logarithm"
+msgstr ""
+
+msgid "Base-10 Exponential"
+msgstr ""
+
+msgid "Natural Logarithm"
+msgstr "Naturālais logaritms"
+
+msgid "Natural Exponential"
+msgstr ""
+
+msgid "Complex Conjugate"
+msgstr "Kompleksi saistīts"
+
+msgid "Complex Argument"
+msgstr "Komplekss arguments"
+
+msgid "Real Component"
+msgstr "Reālā daļa"
+
+msgid "Imaginary Component"
+msgstr "Imaginārā daļa"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "Pretējs [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr ""
+
+msgid "Round [[]]"
+msgstr ""
+
+msgid "Round"
+msgstr "Apaļot"
+
+msgid "Absolute Value [||]"
+msgstr ""
+
+msgid "Absolute Value"
+msgstr ""
+
+msgid "Factorial [!]"
+msgstr "Faktoriāls [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "Pī [Ctrl+P]"
+
+msgid "Pi"
+msgstr ""
+
+msgid "Euler’s Number"
+msgstr "Eilera skaitlis"
+
+msgid "Imaginary Unit"
+msgstr "Imagināra vienība"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "Sadalīt reizinātājos [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr ""
+
+msgid "Clear Display [Escape]"
+msgstr "Nodzēst vērtību [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr ""
+
+msgid "Switch Conversion Units"
+msgstr "Pārslēgt konversijas vienības"
+
+msgid "Backspace"
+msgstr "Atsoļa taustiņš"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr ""
+
+msgid "Change Sign"
+msgstr ""
+
+msgid "_Copy"
+msgstr "_Kopēt"
+
+msgid "_Paste"
+msgstr "_Ielīmēt"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr ""
+
+msgid "Calculating"
+msgstr "Rēķina"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ster"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "Saliktais periods"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Pa"
+
+msgid "Double Declining Depreciation"
+msgstr "Paātrinātā amortizācija"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Vn"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "Vērtība nākotnē"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Bpn"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "Bruto peļņas norma"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmk"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "Periodiskie maksājumi"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "Pašreizējā vērtība"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "Likme"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "Periodiskā procentu likme"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Lam"
+
+msgid "Straight Line Depreciation"
+msgstr "Lineārā amortizācija"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Gcsn"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "Gada ciparu summas nolietojums"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "Termiņš"
+
+msgid "Financial Term"
+msgstr "Finanšu termiņš"
+
+msgid "_Cancel"
+msgstr "At_celt"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "_Aprēķināt"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "Aprēķina nepieciešamo salikto periodu skaitu, lai palielinātu pašreizējās vērtībās ieguldījumu līdz nākotnes vērtībai, ar fiksēto procentu saliktajā periodā."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "Paātrinātā amortizācija"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "Aprēķina nolietojuma pabalstu aktīvam noteikta laika periodā, izmantojot paātrināto norakstīšanas metodi."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "Izmaksas"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "Dzīve"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "Periods"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "Aprēķina nākotnes vērtību ieguldījumam, pamatojoties uz vairāku vienādu maksājumu sēriju ar periodisku procentu likmi vairākos periodos termiņā."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "Periodu skaits"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "Aprēķina tālākpārdošanas produkta cenu, pamatojoties uz ražošanas izmaksām un vēlamo bruto peļņas normu."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "Peļņa"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "Izrēķina aizņēmuma periodiskās apmaksas apjomu, kur maksājumi tiek veikti katra maksājumu perioda beigās."
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "Kapitāls"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "Aprēķina tagadnes vērtību ieguldījumam, pamatojoties uz vairāku vienādu diskontēto maksājumu sēriju ar periodisku procentu likmi vairākos periodos termiņā."
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "Aprēķina periodisku procentu, kas vajadzīgs, lai palielinātu ieguldījumus nākotnes vērtībai, vairāku salikto periodu laikā."
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "Lineārā amortizācija"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Aprēķina lineāro aktīvu amortizāciju vienā periodā. Lineārā metode sadala nolietojama izmaksas vienmērīgi aktīva lietderīgās lietošanas laikā. Lietderīgās lietošanas laiks ir periodu skaits, parasti gadi, pa kuru aktīvi tiek amortizēti."
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "Utilizācija"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "Gada ciparu summas nolietojums"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "Aprēķina nolietojuma pabalstu aktīvam noteikta laika periodā, izmantojot “gada dienu skaita” metodi. Šī amortizācijas metode paātrina vērtības samazinājuma koeficientu, lai vairāk nolietojuma izmaksas notiktu agrākos periodos, nekā vēlākos. Lietderīgās lietošanas laiks ir vairāki periodi, parasti gadi, pa kuru aktīvi tiek amortizēti."
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "Maksājumu periods"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "Aprēķina maksājumu periodu skaitu, kas ir nepieciešami parastas rentes darbības laikā, lai uzkrātu nākotnes vērtību ar periodisku procentu likmi."
+
+msgid "Function name"
+msgstr ""
+
+msgid "Select no. of arguments"
+msgstr "Izvēlieties argumentu skaitu"
+
+msgid "Add function"
+msgstr ""
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "Augšraksta skaitļa režīms [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr ""
+
+msgid "Subscript Mode [Alt]"
+msgstr "Apakšraksta skaitļa režīms [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr ""
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr ""
+
+msgid "Additional Functions"
+msgstr "Papildu funkcijas"
+
+msgid "Divide [/]"
+msgstr "Dalīšana [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr ""
+
+msgid "Multiply [*]"
+msgstr "Reizināšana [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr ""
+
+msgid "Subtract [-]"
+msgstr "Atņemšana [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "Pieskaitīšana [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "Modulārā dalīšana"
+
+msgid "Percentage [%]"
+msgstr "Procenti [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr ""
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "Aprēķināt rezultātu"
+
+msgid "General"
+msgstr ""
+
+msgid "Number of _Decimals"
+msgstr "_Ciparu skaits"
+
+msgid "Trailing _Zeroes"
+msgstr "_Beigu nulles"
+
+msgid "_Group Digits"
+msgstr ""
+
+msgid "_Angle Units"
+msgstr "Leņķu mērvienīb_as"
+
+msgid "Radians"
+msgstr "Radiāni"
+
+msgid "Degrees"
+msgstr "Grādi"
+
+msgid "Gradians"
+msgstr "Gradiāni"
+
+msgid "_Word Size"
+msgstr ""
+
+msgid "8-bit"
+msgstr "8 biti"
+
+msgid "16-bit"
+msgstr "16 biti"
+
+msgid "32-bit"
+msgstr "32 biti"
+
+msgid "64-bit"
+msgstr "64 biti"
+
+msgid "Bitwise AND"
+msgstr ""
+
+msgid "Bitwise NAND"
+msgstr ""
+
+msgid "Bitwise OR"
+msgstr ""
+
+msgid "Bitwise NOR"
+msgstr ""
+
+msgid "Bitwise NOT"
+msgstr ""
+
+msgid "Bitwise Exclusive OR"
+msgstr ""
+
+msgid "Bitwise Exclusive NOR"
+msgstr ""
+
+msgid "Left Shift [<<]"
+msgstr ""
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr ""
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr ""
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "Binārais logaritms"
+
+msgid "Base-2 Exponential"
+msgstr ""
+
+msgid "Two’s Complement"
+msgstr "Divnieku papildkods"
+
+msgid "Swap Endianness"
+msgstr ""
+
+msgid "Integer Component"
+msgstr "Veselā daļa"
+
+msgid "Fractional Component"
+msgstr "Daļveida daļa"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr ""
+
+msgid "Ceiling"
+msgstr "Griesti"
+
+msgid "Floor [Alt+[]]"
+msgstr ""
+
+msgid "Floor"
+msgstr "Grīda"
+
+msgid "Change Base"
+msgstr ""
+
+msgid "Change Word Size"
+msgstr "Mainīt vārda garumu"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "Ievietot rakstzīmes kodu"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "Rakstzīme"
+
+msgid "Convert to"
+msgstr ""
+
+msgid "Unicode Code Point"
+msgstr ""
+
+msgid "UTF-8 Encoding"
+msgstr ""
+
+msgid "UTF-16 Encoding"
+msgstr ""
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "_Ievietot"
+
+msgid "Binary"
+msgstr "Binārs"
+
+msgid "Octal"
+msgstr "Oktāls"
+
+msgid "Decimal"
+msgstr "Decimāls"
+
+msgid "Hexadecimal"
+msgstr "Heksadecimāls"
+
+msgid "Constants"
+msgstr ""
+
+msgid "Variable name"
+msgstr "Mainīgā nosaukums"
+
+msgid "Store value into existing or new variable"
+msgstr "Saglabāt vērtības esošā vai jaunā mainīgajā"
+
+msgid "_Basic"
+msgstr ""
+
+msgid "_Advanced"
+msgstr ""
+
+msgid "_Financial"
+msgstr ""
+
+msgid "_Programming"
+msgstr ""
+
+msgid "_Keyboard"
+msgstr ""
+
+msgid "_Conversion"
+msgstr ""
+
+msgid "_New Window"
+msgstr "Jau_ns logs"
+
+msgid "_Clear History"
+msgstr "_Attīrīt vēsturi"
+
+msgid "Result Format"
+msgstr "Rezultāta formāts"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Automātisks"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Fiksēts"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Zinātniskais"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "_Inženierijas"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "_Palīdzība"
+
+msgid "A_bout Calculator"
+msgstr ""
+
+msgid "Calculator"
+msgstr "Kalkulators"
+
+msgid "Mode Selection"
+msgstr "Režīma izvēle"
+
+msgid "Undo"
+msgstr ""
+
+msgid "Redo"
+msgstr ""
+
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "Akrs"
+
+msgid "Angle"
+msgstr "Leņķis"
+
+msgid "Area"
+msgstr "Laukums"
+
+msgid "Argument not defined for zero"
+msgstr "Parametrs nullei nav definēts"
+
+msgid "Astronomical Units"
+msgstr "Astronomiskās mērvienības"
+
+msgid "Atomic & Nuclear"
+msgstr ""
+
+msgid "Atomic Mass Unit"
+msgstr ""
+
+msgid "Average"
+msgstr ""
+
+msgid "Avogadro’s Number"
+msgstr ""
+
+msgid "Bars"
+msgstr ""
+
+msgid "Bits"
+msgstr "Biti"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Boltzmann Constant"
+msgstr ""
+
+msgid "British Gallons"
+msgstr ""
+
+msgid "British Pints"
+msgstr ""
+
+msgid "British Thermal Units"
+msgstr ""
+
+msgid "Bytes"
+msgstr "Baiti"
+
+msgid "Cables"
+msgstr "Kabeļtauva"
+
+msgid "Calories"
+msgstr ""
+
+msgid "Ceiling is only defined for real numbers"
+msgstr ""
+
+msgid "Celsius"
+msgstr "Celsiji"
+
+msgid "Centimeters"
+msgstr "Centimetri"
+
+msgid "Centuries"
+msgstr "Gadsimti"
+
+msgid "Combination"
+msgstr ""
+
+msgid "Combination is only defined for non-negative integers"
+msgstr ""
+
+msgid "Combination is undefined if n is less than r"
+msgstr ""
+
+msgid "Comparison (Kronecker Delta)"
+msgstr ""
+
+msgid "Complex"
+msgstr ""
+
+msgid "Cubic Meters"
+msgstr "Kubikmetri"
+
+msgid "Days"
+msgstr "Dienas"
+
+msgid "Decades"
+msgstr "Dekādes"
+
+msgid "Degrees (Decimal)"
+msgstr ""
+
+msgid "Degrees (D°M′S″)"
+msgstr ""
+
+msgid "Desktop Publishing Points"
+msgstr ""
+
+msgid "Digital Storage"
+msgstr "Ciparu krātuve"
+
+msgid "Division by zero is undefined"
+msgstr "Dalīšana ar nulli nav definēta"
+
+msgid "Duration"
+msgstr "Ilgums"
+
+msgid "Earth Acceleration"
+msgstr ""
+
+msgid "Electromagnetism"
+msgstr ""
+
+msgid "Electron Mass"
+msgstr ""
+
+msgid "Electron Volts"
+msgstr ""
+
+msgid "Elementary Charge"
+msgstr ""
+
+msgid "Energy"
+msgstr "Enerģija"
+
+msgid "Ergs"
+msgstr ""
+
+msgid "Error: the number of periods must be positive"
+msgstr "Kļūda — periodu skaitam jābūt pozitīvam"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "Exabiti"
+
+msgid "Exabytes"
+msgstr "Eksabaiti"
+
+msgid "Exbibits"
+msgstr "Eksbibiti"
+
+msgid "Exbibytes"
+msgstr "Eksbibaiti"
+
+msgid "Exponent is too large"
+msgstr ""
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr ""
+
+msgid "Factorial is undefined for negative integers"
+msgstr ""
+
+msgid "Factorial of complex numbers is not supported"
+msgstr ""
+
+msgid "Fahrenheit"
+msgstr "Fārenheits"
+
+msgid "Fathoms"
+msgstr "Jūras asis"
+
+msgid "Feet"
+msgstr "Pēdas"
+
+msgid "Feet per Second"
+msgstr ""
+
+msgid "Fine-Structure Constant"
+msgstr ""
+
+msgid "Floor is only defined for real numbers"
+msgstr ""
+
+msgid "Foot-Pounds"
+msgstr ""
+
+msgid "Frequency"
+msgstr "Biežums"
+
+msgid "Function “%s” is missing arguments"
+msgstr ""
+
+msgid "Function “%s” is not defined"
+msgstr "Funkcija “%s” nav definēta"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Function “%s” takes 1 argument"
+msgstr ""
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr ""
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr ""
+
+msgid "Gibibits"
+msgstr "Gibibiti"
+
+msgid "Gibibytes"
+msgstr "Gibibaiti"
+
+msgid "Gigabits"
+msgstr "Gigabiti"
+
+msgid "Gigabytes"
+msgstr "Gigabaiti"
+
+msgid "Gigahertz"
+msgstr "Gigahercs"
+
+msgid "Golden Ratio"
+msgstr ""
+
+msgid "Grams"
+msgstr "Grami"
+
+msgid "Gravitation"
+msgstr ""
+
+msgid "Gravitational Constant"
+msgstr ""
+
+msgid "Greatest Common Divisor"
+msgstr ""
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr ""
+
+msgid "Hectares"
+msgstr "Hektāri"
+
+msgid "Hectopascals"
+msgstr ""
+
+msgid "Hertz"
+msgstr "Hercs"
+
+msgid "Hours"
+msgstr "Stundas"
+
+msgid "Impedance of Vacuum"
+msgstr ""
+
+msgid "Inches"
+msgstr "Collas"
+
+msgid "Inches of Mercury"
+msgstr ""
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "Apgrieztais kosinus nav definēts ārpus intervāla [-1, 1]"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "Apgrieztais hiperboliskais kosinus nav definēts vērtībām mazākām par viens"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "Apgrieztais hiperboliskais tangens nav definēts ārpus intervāla [-1, 1]"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "Apgrieztais sinus nav definēts ārpus intervāla [-1, 1]"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr ""
+
+msgid "Joules"
+msgstr ""
+
+msgid "Kelvin"
+msgstr "Kelvini"
+
+msgid "Kibibits"
+msgstr "Kibibiti"
+
+msgid "Kibibytes"
+msgstr "Kibibaiti"
+
+msgid "Kilobits"
+msgstr "Kilobiti"
+
+msgid "Kilobytes"
+msgstr "Kilobaiti"
+
+msgid "Kilocalories"
+msgstr ""
+
+msgid "Kilograms"
+msgstr "Kilograms"
+
+msgid "Kilohertz"
+msgstr "Kilohercs"
+
+msgid "Kilojoules"
+msgstr "Kilodžouli"
+
+msgid "Kilometers"
+msgstr "Kilometrs"
+
+msgid "Kilometers per Hour"
+msgstr ""
+
+msgid "Kilopascals"
+msgstr ""
+
+msgid "Kilowatt-Hours"
+msgstr ""
+
+msgid "Knots"
+msgstr "Mezgli"
+
+msgid "Least Common Multiple"
+msgstr ""
+
+msgid "Least common multiple is only defined for integers"
+msgstr ""
+
+msgid "Length"
+msgstr "Garums"
+
+msgid "Light Speed"
+msgstr ""
+
+msgid "Light Years"
+msgstr "Gaismas gadi"
+
+msgid "Liters"
+msgstr "Litri"
+
+msgid "Logarithm of zero is undefined"
+msgstr "Logaritms no nulles nav definēts"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr ""
+
+msgid "Malformed expression"
+msgstr "Slikti formēta izteiksme"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "Masa"
+
+msgid "Mathematics"
+msgstr ""
+
+msgid "Maximum Value"
+msgstr ""
+
+msgid "Maximum value is only defined for real numbers"
+msgstr ""
+
+msgid "Mebibits"
+msgstr "Mebibiti"
+
+msgid "Mebibytes"
+msgstr "Mebibaiti"
+
+msgid "Median"
+msgstr ""
+
+msgid "Median is only defined for real numbers"
+msgstr ""
+
+msgid "Megabits"
+msgstr "Megabiti"
+
+msgid "Megabytes"
+msgstr "Megabaiti"
+
+msgid "Megahertz"
+msgstr "Megahercs"
+
+msgid "Megajoules"
+msgstr "Megadžouli"
+
+msgid "Meters"
+msgstr "Metri"
+
+msgid "Meters per Second"
+msgstr ""
+
+msgid "Metric Cups"
+msgstr "Metriskās glāzes"
+
+msgid "Micrograms"
+msgstr ""
+
+msgid "Microliters"
+msgstr "Mikrolitri"
+
+msgid "Micrometers"
+msgstr "Mikrometri"
+
+msgid "Microseconds"
+msgstr "Mikrosekundes"
+
+msgid "Miles"
+msgstr "Jūdzes"
+
+msgid "Miles per Hour"
+msgstr ""
+
+msgid "Milligrams"
+msgstr ""
+
+msgid "Milliliters"
+msgstr "Mililitri"
+
+msgid "Millimeters"
+msgstr "Milimetri"
+
+msgid "Millimeters of Mercury"
+msgstr ""
+
+msgid "Milliseconds"
+msgstr "Milisekundes"
+
+msgid "Minimum Value"
+msgstr ""
+
+msgid "Minimum value is only defined for real numbers"
+msgstr ""
+
+msgid "Minutes"
+msgstr "Minūtes"
+
+msgid "Missing digits after decimal point"
+msgstr ""
+
+msgid "Missing digits after minus sign"
+msgstr ""
+
+msgid "Missing minute symbol (′)"
+msgstr ""
+
+msgid "Missing second symbol (″)"
+msgstr ""
+
+msgid "Modular Exponentiation"
+msgstr ""
+
+msgid "Modular exponent is too large"
+msgstr ""
+
+msgid "Modulus division is only defined for real numbers"
+msgstr ""
+
+msgid "Molar Gas Constant"
+msgstr ""
+
+msgid "Months"
+msgstr "Mēneši"
+
+msgid "Nanometers"
+msgstr "Nanometri"
+
+msgid "Nanoseconds"
+msgstr "Nanosekundes"
+
+msgid "Nautical Miles"
+msgstr "Jūras jūdzes"
+
+msgid "Need an integer to factorize"
+msgstr "Vajag veselu skaitli, lai dalītu reizinātājos"
+
+msgid "Nibbles"
+msgstr "Pusbaiti"
+
+msgid "No redo history"
+msgstr "Nav atkārtošanas vēstures"
+
+msgid "No sane value to store"
+msgstr "Nav saprātīgas vērtības, ko saglabāt"
+
+msgid "No undo history"
+msgstr "Nav darbību, ko atsaukt"
+
+msgid "Number Base"
+msgstr ""
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "Unces"
+
+msgid "Overflow error"
+msgstr "Pārpildīšanās kļūda"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "Pārpilde. Mēģiniet ar lielāku vārda garumu"
+
+msgid "Parsecs"
+msgstr "Parseki"
+
+msgid "Pascals"
+msgstr ""
+
+msgid "Pebibits"
+msgstr "Pebibiti"
+
+msgid "Pebibytes"
+msgstr "Pebibaiti"
+
+msgid "Permeability of Vacuum"
+msgstr ""
+
+msgid "Permittivity of Vacuum"
+msgstr ""
+
+msgid "Permutation"
+msgstr ""
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr ""
+
+msgid "Permutation is too large"
+msgstr ""
+
+msgid "Permutation is undefined if n is less than r"
+msgstr ""
+
+msgid "Petabits"
+msgstr "Petabiti"
+
+msgid "Petabytes"
+msgstr "Petabaiti"
+
+msgid "Planck’s Constant"
+msgstr ""
+
+msgid "Population Standard Deviation"
+msgstr ""
+
+msgid "Population Variance"
+msgstr ""
+
+msgid "Pounds"
+msgstr "Mārciņas"
+
+msgid "Pounds per Square Inch"
+msgstr ""
+
+msgid "Pressure"
+msgstr "Spiediens"
+
+msgid "Programming"
+msgstr "Programmēšanas"
+
+msgid "Proton Mass"
+msgstr ""
+
+msgid "Rack Units"
+msgstr "Statņu vienības"
+
+msgid "Rankine"
+msgstr "Rankine"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr ""
+
+msgid "Round is only defined for real numbers"
+msgstr ""
+
+msgid "Rounding"
+msgstr ""
+
+msgid "Sample Standard Deviation"
+msgstr ""
+
+msgid "Sample Variance"
+msgstr ""
+
+msgid "Seconds"
+msgstr "Sekundes"
+
+msgid "Shift is only possible on integers"
+msgstr ""
+
+msgid "Signum"
+msgstr "Zīmes funkcija"
+
+msgid "Speed"
+msgstr "Ātrums"
+
+msgid "Square Centimeters"
+msgstr "Kvadrātcentimetri"
+
+msgid "Square Feet"
+msgstr ""
+
+msgid "Square Kilometers"
+msgstr ""
+
+msgid "Square Meters"
+msgstr "Kvadrātmetri"
+
+msgid "Square Miles"
+msgstr ""
+
+msgid "Square Millimeters"
+msgstr "Kvadrātmilimetri"
+
+msgid "Standard Atmospheres"
+msgstr ""
+
+msgid "Statistics"
+msgstr ""
+
+msgid "Stefan-Boltzmann Constant"
+msgstr ""
+
+msgid "Stone"
+msgstr "Stouns"
+
+msgid "Sum"
+msgstr ""
+
+msgid "Sum of Squares"
+msgstr ""
+
+msgid "Sundry"
+msgstr ""
+
+msgid "Swap endianness is only possible on integers"
+msgstr ""
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "Tangens nav definēts leņķiem, kuri ir π∕2 (90°) vai tā summa ar π (180°) reizinājumu – π∕2 + kπ, kur k ir vesels skaitlis."
+
+msgid "Tau"
+msgstr ""
+
+msgid "Tebibits"
+msgstr "Tebibiti"
+
+msgid "Tebibytes"
+msgstr "Tebibaiti"
+
+msgid "Temperature"
+msgstr "Temperatūra"
+
+msgid "Terabits"
+msgstr "Terabiti"
+
+msgid "Terabytes"
+msgstr "Terabaiti"
+
+msgid "Terahertz"
+msgstr "Terahercs"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "Nulles pakāpe nav definēta negatīviem kāpinātājiem"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr ""
+
+msgid "The zeroth root of a number is undefined"
+msgstr "Nultā sakne no skaitļa nav definēta"
+
+msgid "Thermodynamics"
+msgstr ""
+
+msgid "Tonnes"
+msgstr "Tonnas"
+
+msgid "Trigonometry"
+msgstr ""
+
+msgid "Troy Ounces"
+msgstr "Trojas unces"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr ""
+
+msgid "US Gallons"
+msgstr "ASV galoni"
+
+msgid "US Pints"
+msgstr "ASV pintes"
+
+msgid "US Quarts"
+msgstr "ASV kvarta"
+
+msgid "Underflow error"
+msgstr "Nedefinēta kļūda"
+
+msgid "Unknown conversion"
+msgstr "Nezināms pārveidojums"
+
+msgid "Unknown unit “%s”"
+msgstr ""
+
+msgid "Unknown variable “%s”"
+msgstr "Nezināms mainīgais “%s”"
+
+msgid "Volume"
+msgstr "Tilpums"
+
+msgid "Weeks"
+msgstr "Nedēļas"
+
+msgid "Yards"
+msgstr "Jardi"
+
+msgid "Years"
+msgstr "Gadi"
+
+msgid "Yobibits"
+msgstr "Jobibiti"
+
+msgid "Yobibytes"
+msgstr "Jobibaiti"
+
+msgid "Yottabits"
+msgstr "Jottabiti"
+
+msgid "Yottabytes"
+msgstr "Jotabaiti"
+
+msgid "Zebibits"
+msgstr "Zebibiti"
+
+msgid "Zebibytes"
+msgstr "Zebibaiti"
+
+msgid "Zero raised to zero is undefined"
+msgstr "Nulle celta nulles pakāpē nav definēta"
+
+msgid "Zettabits"
+msgstr "Zetabiti"
+
+msgid "Zettabytes"
+msgstr "Zetabaiti"
+
+msgid "in"
+msgstr "izteikts"
+
+msgid "to"
+msgstr "uz"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bārs,bārs"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hektopaskāls,hektopaskāls,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Dzīvsudraba colla,dzīvsudraba colla,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Džouls,J,džouls,džouli"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "Kilodžouls,J,kilodžouls,kilodžouli"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopaskāls,kilopaskāls,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "J,megadžouli,megadžouls"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Paskāls,paskāls,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Mārciņa uz kvadrātcollu,mārciņa uz kvadrātcollu,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Standarta atmosfēra,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Trojas unce,Trojas unces,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "akrs,akri"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bits,biti,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "baits,baiti,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "kabeļtauva,kabeļtauvas,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "kalorijas,kalorija,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "centimetrs,centimetri,cm,cms"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "gadsimts,gadsimti"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "glāze,glāzes,cp"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "diena,dienas"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "dekāde,dekādes"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "grāds,grādi,deg"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "elektronvolts,elektronvolti,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergs,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabits,exabiti,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "eksabaits,eksabaiti,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "eksbibits,eksbibiti,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "eksbibaits,eksbibaiti,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "jūras ass,jūras asis, ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "pēda,pēdas,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "pēdas-mārciņa,pēdas-mārciņas,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "pēdas sekundē,ft/sek."
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "galons,galoni,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibits,gibibiti,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibaits,gibibaiti,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabits,gigabiti,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabaits,gigabaiti,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahercs,GHZ"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradiāns,gradiāni,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "grams,grami,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hektārs,hektāri,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hercs,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "stunda,stundas"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "colla,collas,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvini,kelvini"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibits,kibibiti,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibaits,kibibbaiti,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobits,kilobiti,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobaits,kilobaiti,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilograms,kilogrami,kg,kgs"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohercs,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "Kilometrs,kilometri,km,kms"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometri stundā, km/st., km/h"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,mezgls,mezgli"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilovatstunda"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "gaismas gads,gaismas gadi,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "litrs,litri,L"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibits,mebibiti,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibaits,mebibaiti,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabits,megabiti,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabaits,megabaiti,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahercs,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "metrs,metri,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "metri sekundē,m/sek."
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "mikrometrs,mikrometri,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "mikrosekunde,mikrosekundes,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "jūdze,jūdzes,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "jūdzes stundā,mi/h,mi/st."
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "mililitrs,mililitri,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "milimetrs,milimetri,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "milisekunde,milisekundes,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "minūte,minūtes"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "mēnesis,mēneši"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometrs,nanometri,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanosekunde,nanosekundes,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "pusbaits,pusbaiti"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "unce,unces,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parseks,parseki,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibits,pebibiti,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibaits,pebibaiti,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabits,petabiti,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabaits,petabaiti,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pints,pintes,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "punkts,pt,punkti,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "mārciņa,mārciņās,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "kvarta,kvarti,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radiāns,radiāni,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "sekunde,sekundes,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "stouns,st,stouni"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibits,tebibiti,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibaits,tebibaiti,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabits,terabiti,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabaits,terabaiti.TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahercs,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tonna,tonnas"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "nedēļa,nedēļas"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "jards,jardi,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "gads,gadi"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "jobibits,jobibiti,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "jobibaits,jobibaiti,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "jotabits,jotabiti,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "jotabaits,jotabaiti,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibits,zebibiti,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibaits,zebibaiti,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zetabits,zetabiti,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zetabaits,zetabaiti,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr "Tastatūras īsinājumtaustiņi"
+
+msgid "translator-credits"
+msgstr ""
+"Viesturs Zariņš\n"
+"Rūdolfs Mazurs\n"
+"Launchpad Contributions:\n"
+"  Peteris Krisjanis https://launchpad.net/~pecisk-gmail\n"
+"  Pēteris Caune https://launchpad.net/~cuu508\n"
+"  Raivis Dejus https://launchpad.net/~orvils"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "Veikt aritmētiskus, zinātniskus vai finansiālus aprēķinus"
+
+msgid "Basic"
+msgstr "Pamata"
+
+msgid "Advanced"
+msgstr "Paplašināts"
+
+msgid "Financial"
+msgstr "Finanšu"
+
+msgid "Keyboard"
+msgstr "Tastatūra"
+
+msgid "Conversion"
+msgstr "Konvertēšana"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr ""
+
+msgid "Solve given equation"
+msgstr "Atrisināt doto vienādojumu"
+
+msgid "Start with given equation"
+msgstr "Sākt ar doto vienādojumu"
+
+msgid "Show release version"
+msgstr "Rādīt laidiena versiju"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr ""
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-bits"
+msgstr[1] "%d-biti"
+msgstr[2] "%d-bitu"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "Aizvērt visus?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "Vai tiešām vēlaties aizvērt visus atvērtos logus?"
+
+msgid "Close _All"
+msgstr "_Aizvērt visus"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Can not use defined variable or constant names"
+msgstr ""
+
+msgid "Can not use built-in function or operator names"
+msgstr ""
+
+msgid "Function name can not start with a digit"
+msgstr ""
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr ""
+
+msgid "Can not use defined function or operator names"
+msgstr ""
+
+msgid "Can not use built-in variable or constant names"
+msgstr ""
+
+msgid "Variable name can not start with a digit"
+msgstr ""
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr ""
+
+msgid "Defined Functions"
+msgstr "Definētās funkcijas"
+
+msgid "Built-in Keywords"
+msgstr ""
+
+msgid "Defined Variables"
+msgstr "Definētie mainīgie"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "aprēķins;aritmētika;zinātnisks;finansiāls;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "Kalkulators ir lietotne, kas risina matemātikas vienādojumus. Lai arī sākumā tas izskatās pēc vienkārša kalkulatora ar dažām aritmētikas operācijām, jūs varat ieslēgt paplašināto, finanšu vai programmēšanas režīmu, lai atrastu papildu iespējas."
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr ""
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "Finanšu režīms atbalsta dažādus aprēķinus, piemēram, periodisko procentu likmi, pašreizējo un nākotnes vērtību, paātrināto un lineāro amortizāciju, un daudzas citas."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr ""
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr ""
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Accuracy value"
+msgstr "Precizitātes vērtība"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "Ciparu skaits, ko rāda pēc komata"
+
+msgid "Word size"
+msgstr "Vārda garums"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "Vārda garums, ko izmantot bitu darbībās"
+
+msgid "Numeric base"
+msgstr ""
+
+msgid "The numeric base"
+msgstr "Skaitļa bāze"
+
+msgid "Group digits"
+msgstr ""
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr ""
+
+msgid "Show trailing zeroes"
+msgstr ""
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "Norāda, vai attēlotajā rezultātā būtu jārāda beigu nulles pēc komata."
+
+msgid "Number format"
+msgstr "Skaitļu formāts"
+
+msgid "The format to display numbers in"
+msgstr "Formāts, kādā attēlot skaitļus"
+
+msgid "Angle units"
+msgstr "Leņķu mērvienības"
+
+msgid "The angle units to use"
+msgstr "Leņķu mērvienības, ko izmantot"
+
+msgid "Enabled completions"
+msgstr ""
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr ""
+
+msgid "Button mode"
+msgstr "Pogu režīms"
+
+msgid "The button mode"
+msgstr "Pogu režīms"
+
+msgid "Unit category"
+msgstr ""
+
+msgid "Currently selected unit category in the converter"
+msgstr ""
+
+msgid "Source units"
+msgstr "Avota vienības"
+
+msgid "Currently selected source units in the converter"
+msgstr ""
+
+msgid "Target units"
+msgstr "Mērķa mērvienības"
+
+msgid "Currently selected target units in the converter"
+msgstr ""
+
+msgid "Internal precision"
+msgstr "Iekšējā precizitāte"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "Iekšējā precizitāte, ko izmanto ar MPFR bibliotēku"
+
+msgid "Window maximized"
+msgstr "Logs maksimizēts"
+
+msgid "Whether the last closed window was maximized."
+msgstr "Vai pēdējais aizvērtais logs bija maksimizēts."
+
+msgid "Window size"
+msgstr "Loga izmērs"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "Loga izmērs (platums un augstums) pēdējam aizvērtajam logam."

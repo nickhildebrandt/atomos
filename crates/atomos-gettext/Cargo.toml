@@ -1,0 +1,22 @@
+[package]
+name = "atomos-gettext"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+proptest = { workspace = true }
+# The directory msgfmt, the oracle, writes its MO file into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

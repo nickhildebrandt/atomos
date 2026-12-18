@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# The German catalogue of the kit's tests: a message, one in a context, one
+# with plural forms, the about dialog's and the shortcuts dialog's.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Kit Test"
+msgstr "Kit-Test"
+
+msgid "Tests the kit"
+msgstr "Testet den Bausatz"
+
+msgid "translator-credits"
+msgstr "Die Übersetzer"
+
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkombinationen"
+
+msgctxt "menu"
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Open"
+msgstr "Offen"
+
+msgid "%d result"
+msgid_plural "%d results"
+msgstr[0] "%d Ergebnis"
+msgstr[1] "%d Ergebnisse"

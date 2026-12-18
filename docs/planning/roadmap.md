@@ -581,12 +581,13 @@ Answered 2026-12-14 (Q-430, Q-434, Q-435): a guest's vault opens by its vTPM and
 
 | ID | Item | Days | Done | Source |
 | --- | --- | --- | --- | --- |
-| M12.1 | Desktop: minimal GNOME, Wayland only, no Xorg; kiosk autologin | 4 | 10 | V8, Q-301 |
+| M12.1 | Desktop: minimal GNOME, Wayland only, no Xorg; kiosk autologin. **Changed 2026-12-18** (the owner, by voice): the desktop is the **atomos Desktop**, GNOME rewritten in Rust as crates of this repository -- shell, compositor, services and apps -- with GNOME's layout, look and feel, its icons, interface definitions and translations taken over and always complete, improved in security, performance and stability, the dock in place of the overview, GTK 4 and libadwaita alone; its foundation is M12.7, each app and component a row of its own as it is ported | 4 | 10 | V8, Q-301, decisions 0110-0113 |
 | M12.2 | Printing: client and server, IPPS only. **Changed 2026-12-12** (Q-366): a print service of atomos's own replaces CUPS, configured in the project, authenticated, its jobs logged to Grafana; print rights runtime data **Changed 2026-12-16** (owner, voice, Q-487): the print service stays configuration; a printer is a runtime device of the directory, named in the YAML only where the print service refers to it. | 5 | 0 | V9, Q-366 |
 | M12.3 | Chromium module, its JIT measured first | 4 | 0 | V10 |
 | M12.4 | A provider of the freedesktop Secret Service API of atomos's own in place of GNOME Keyring: assessed first (builder's estimate of the assessment) | 1 | 0 | Q-366 |
 | M12.5 | The first kinds of runtime data outside Identity, proving the mechanism general: `wireguard.profile`, `print.permission`, `backup.hold` | 3 | 0 | Q-356 |
 | M12.6 | A kiosk's command checked at build time, once its packages are installed: its path in the image's tree and executable, Weston's kiosks too, else the build refused naming the path and the packages installed; no package contents index at `validate` (builder's estimate) | 0.5 | 0 | stage-3 review, 2026-12-13 |
+| M12.7 | The atomos Desktop's foundation (block DESK-1): the rulebook and the porting playbook (`docs/desktop/`); the licence boundary (decision 0110: GPL-3.0-or-later ports, `ci/licence-boundary.py`); `atomos-gettext` (decision 0112); `atomos-desktop-kit` and the headless harness `atomos-desktop-testkit` (decision 0111); the pilot, GNOME Calculator 51.1 ported as `atomos-calculator-model` and `atomos-calculator` on MPFR (decision 0113, measurement 0110), its start-up and memory measured against GNOME Calculator 48 (measurement 0111: as fast, 1-1.5 MiB smaller); open: the product questions of the block's report (the languages that ship, the D items, the manual's page, the amendment to decision 0041) | 6 | 95 | the owner's voice 2026-12-18, measurement 0111 |
 
 ## M13 -- Modules as WebAssembly components
 

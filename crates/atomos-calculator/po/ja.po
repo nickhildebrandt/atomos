@@ -1,0 +1,2356 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2026-03-09 22:55+0900\n"
+"Last-Translator: 小山田 純\n"
+"Language-Team: Japanese <https://l10n.gnome.org/teams/ja/>\n"
+"Language: ja\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr "逆数修飾子 [Shift]"
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "正弦"
+
+msgid "Inverse Sine"
+msgstr "逆正弦"
+
+msgid "Hyperbolic Sine"
+msgstr "双曲線正弦"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr "逆双曲線正弦"
+
+msgid "Cosine"
+msgstr "余弦"
+
+msgid "Inverse Cosine"
+msgstr "逆余弦"
+
+msgid "Hyperbolic Cosine"
+msgstr "双曲線余弦"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr "逆双曲線余弦"
+
+msgid "Tangent"
+msgstr "正接"
+
+msgid "Inverse Tangent"
+msgstr "逆正接"
+
+msgid "Hyperbolic Tangent"
+msgstr "双曲線正接"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr "逆双曲線正接"
+
+msgid "Square [Ctrl+2]"
+msgstr "二乗 [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr "平方 (²)"
+
+msgid "Square Root [Ctrl+R]"
+msgstr "平方根 [Ctrl+R]"
+
+msgid "Square Root"
+msgstr "平方根"
+
+msgid "Exponent [^ or **]"
+msgstr "指数 [^ または **]"
+
+msgid "Exponent"
+msgstr ""
+
+msgid "Nth Root"
+msgstr "n乗根"
+
+msgid "Logarithm"
+msgstr "対数"
+
+msgid "Common Logarithm"
+msgstr "常用対数"
+
+msgid "Base-10 Exponential"
+msgstr "10進数の指数"
+
+msgid "Natural Logarithm"
+msgstr "自然対数"
+
+msgid "Natural Exponential"
+msgstr "自然対数"
+
+msgid "Complex Conjugate"
+msgstr "複素数の共役"
+
+msgid "Complex Argument"
+msgstr "複素数の偏角"
+
+msgid "Real Component"
+msgstr "実部"
+
+msgid "Imaginary Component"
+msgstr "虚部"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "逆数 [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr "逆数 (⁻¹)"
+
+msgid "Round [[]]"
+msgstr "四捨五入 [[]]"
+
+msgid "Round"
+msgstr "四捨五入"
+
+msgid "Absolute Value [||]"
+msgstr "絶対値 [||]"
+
+msgid "Absolute Value"
+msgstr "絶対値"
+
+msgid "Factorial [!]"
+msgstr "階乗 [!]"
+
+msgid "Factorial"
+msgstr ""
+
+msgid "Pi [Ctrl+P]"
+msgstr "π [Ctrl+P]"
+
+msgid "Pi"
+msgstr "Pi"
+
+msgid "Euler’s Number"
+msgstr "ネイピア数"
+
+msgid "Imaginary Unit"
+msgstr "虚数単位"
+
+msgid "Factorize [Ctrl+F]"
+msgstr "素因数分解 [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr "因数分解"
+
+msgid "Clear Display [Escape]"
+msgstr "表示のクリア [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr "表示をクリア"
+
+msgid "Switch Conversion Units"
+msgstr "変換単位の切り替え"
+
+msgid "Backspace"
+msgstr "バックスペース"
+
+msgid "Degrees, Minutes, Seconds"
+msgstr "度、分、秒"
+
+msgid "Change Sign"
+msgstr "符号を変更"
+
+msgid "_Copy"
+msgstr "コピー(_C)"
+
+msgid "_Paste"
+msgstr "貼り付け(_P)"
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr "式"
+
+msgid "Calculating"
+msgstr "計算中"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "複利計算期"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "倍額定率法による減価償却"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "将来価値"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "売上"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "売上総利益率 (粗利率)"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "定期支払額"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "現在価値"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "利率"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "定期利率"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "定額法による減価償却"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "級数法による減価償却"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "期間"
+
+msgid "Financial Term"
+msgstr "財務期間"
+
+msgid "_Cancel"
+msgstr "キャンセル(_C)"
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "計算(_A)"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "現在価値の投資を複利計算期間あたりの固定利率で将来価値まで増やすのに必要な複利計算期間数を計算します。"
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "倍額定率法による減価償却"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "倍額定率法を用いて、指定された期間における資産の減価償却費を計算します。"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr "原価 (取得価額)"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr "耐用年数"
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr "期間"
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "一連の均等支払額を期間内の支払期間数にわたって定期利子率で運用した投資の将来価値を計算します。"
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr "期間数"
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "製品原価と希望する売上総利益率に基づいて製品の再販価格を計算します。"
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr "率"
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr "各支払期間の末に支払いが行われるローンの定期支払額を計算します。"
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr "元本"
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr "一連の均等支払額を期間内の支払期間数にわたって定期利子率で割り引いた投資の現在価値を算出します。"
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr "投資額を複利計算期間で将来価値まで増やすのに必要な定期金利を計算します。"
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "定額法による減価償却"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "1期間における資産の定額減価償却を計算します。定額減価償却法は、償却可能原価を資産の耐用年数で均等に分割します。耐用年数とは、資産が減価償却される期間 (通常は年数) です。"
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr "残存価額"
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr "級数法による減価償却"
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr "級数法を使用して指定された期間における資産の減価償却費を計算します。この減価償却方法は償却率を加速させるため、後期より前期により多くの減価償却費が発生します。耐用年数とは、資産が減価償却される期間 (通常は年数) です。"
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "支払期間"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "通常の投資期間内に定期利率で将来価値を蓄積するために必要となる支払期間を計算します。"
+
+msgid "Function name"
+msgstr "関数名"
+
+msgid "Select no. of arguments"
+msgstr "引数の数を選択してください"
+
+msgid "Add function"
+msgstr "関数を追加"
+
+msgid "Superscript Mode [Ctrl]"
+msgstr "上付きモード [Ctrl]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr "上付き数字を入力する"
+
+msgid "Subscript Mode [Alt]"
+msgstr "下付きモード [Alt]"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr "下付き数字を入力する"
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr "変数と定数"
+
+msgid "Additional Functions"
+msgstr "追加の関数"
+
+msgid "Divide [/]"
+msgstr "除算 [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr "除算 (÷)"
+
+msgid "Multiply [*]"
+msgstr "乗算 [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr "乗算 (×)"
+
+msgid "Subtract [-]"
+msgstr "減算 [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "加算 [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr "剰余演算"
+
+msgid "Percentage [%]"
+msgstr "百分率 [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr "グループ [()]"
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "計算結果"
+
+msgid "General"
+msgstr "全般"
+
+msgid "Number of _Decimals"
+msgstr "小数点以降の桁数(_D)"
+
+msgid "Trailing _Zeroes"
+msgstr "末尾のゼロ(_Z)"
+
+msgid "_Group Digits"
+msgstr "桁の区切り(_G)"
+
+msgid "_Angle Units"
+msgstr "角度の単位(_A)"
+
+msgid "Radians"
+msgstr "ラジアン"
+
+msgid "Degrees"
+msgstr "度"
+
+msgid "Gradians"
+msgstr "グラジアン"
+
+msgid "_Word Size"
+msgstr "ワードサイズ(_W)"
+
+msgid "8-bit"
+msgstr "8-bit"
+
+msgid "16-bit"
+msgstr "16-bit"
+
+msgid "32-bit"
+msgstr "32-bit"
+
+msgid "64-bit"
+msgstr "64-bit"
+
+msgid "Bitwise AND"
+msgstr "ビット演算 論理積"
+
+msgid "Bitwise NAND"
+msgstr "ビット演算 否定論理積"
+
+msgid "Bitwise OR"
+msgstr "ビット演算 論理和"
+
+msgid "Bitwise NOR"
+msgstr "ビット演算 否定論理和"
+
+msgid "Bitwise NOT"
+msgstr "ビット演算 否定"
+
+msgid "Bitwise Exclusive OR"
+msgstr "ビット演算 排他的論理和"
+
+msgid "Bitwise Exclusive NOR"
+msgstr "ビット演算 排他的否定論理和"
+
+msgid "Left Shift [<<]"
+msgstr "左シフト [<<]"
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr "右シフト [>>]"
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr "符号なし右シフト [>>>]"
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr "2進対数"
+
+msgid "Base-2 Exponential"
+msgstr "2を底とする指数"
+
+msgid "Two’s Complement"
+msgstr "2 の補数"
+
+msgid "Swap Endianness"
+msgstr "エンディアンを切り替え"
+
+msgid "Integer Component"
+msgstr "整数部"
+
+msgid "Fractional Component"
+msgstr "小数部"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr "天井関数 [Ctrl+[]]"
+
+msgid "Ceiling"
+msgstr "切り上げ"
+
+msgid "Floor [Alt+[]]"
+msgstr "床関数 [Alt+[]]"
+
+msgid "Floor"
+msgstr "切り捨て"
+
+msgid "Change Base"
+msgstr "基数変換"
+
+msgid "Change Word Size"
+msgstr "ワードサイズの変更"
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "文字コードの挿入"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr "文字"
+
+msgid "Convert to"
+msgstr "換算"
+
+msgid "Unicode Code Point"
+msgstr "Unicode コードポイント"
+
+msgid "UTF-8 Encoding"
+msgstr "UTF-8 エンコーディング"
+
+msgid "UTF-16 Encoding"
+msgstr "UTF-16 エンコーディング"
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "挿入する(_I)"
+
+msgid "Binary"
+msgstr "2 進数"
+
+msgid "Octal"
+msgstr "8 進数"
+
+msgid "Decimal"
+msgstr "10 進数"
+
+msgid "Hexadecimal"
+msgstr "16 進数"
+
+msgid "Constants"
+msgstr "定数"
+
+msgid "Variable name"
+msgstr "変数名"
+
+msgid "Store value into existing or new variable"
+msgstr "値を既存または新しい変数に保存します"
+
+msgid "_Basic"
+msgstr "基本(_B)"
+
+msgid "_Advanced"
+msgstr "高度(_A)"
+
+msgid "_Financial"
+msgstr "財務(_F)"
+
+msgid "_Programming"
+msgstr "プログラミング(_P)"
+
+msgid "_Keyboard"
+msgstr "キーボード(_K)"
+
+msgid "_Conversion"
+msgstr "換算(_C)"
+
+msgid "_New Window"
+msgstr "新しいウィンドウ(_N)"
+
+msgid "_Clear History"
+msgstr "履歴を消去(_C)"
+
+msgid "Result Format"
+msgstr "結果形式"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "自動(_A)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "固定小数点(_F)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "科学(_S)"
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "工学(_E)"
+
+msgid "_Preferences"
+msgstr "設定(_P)"
+
+msgid "_Keyboard Shortcuts"
+msgstr "キーボードショートカット(_K)"
+
+msgid "_Help"
+msgstr "ヘルプ(_H)"
+
+msgid "A_bout Calculator"
+msgstr "電卓について(_B)"
+
+msgid "Calculator"
+msgstr "電卓"
+
+msgid "Mode Selection"
+msgstr "モードを選択"
+
+msgid "Undo"
+msgstr "元に戻す"
+
+msgid "Redo"
+msgstr "やり直す"
+
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgid "%s"
+msgstr "%s"
+
+msgid "Acres"
+msgstr "エーカー"
+
+msgid "Angle"
+msgstr "角度"
+
+msgid "Area"
+msgstr "面積"
+
+msgid "Argument not defined for zero"
+msgstr "ゼロの偏角は定義されていません"
+
+msgid "Astronomical Units"
+msgstr "天文単位"
+
+msgid "Atomic & Nuclear"
+msgstr "原子・核"
+
+msgid "Atomic Mass Unit"
+msgstr "原子質量単位"
+
+msgid "Average"
+msgstr "平均値"
+
+msgid "Avogadro’s Number"
+msgstr "アボガドロ数"
+
+msgid "Bars"
+msgstr "バール"
+
+msgid "Bits"
+msgstr "ビット"
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr "ビットごとの AND 演算は非負整数でのみ定義されています"
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr "ビットごとの NAND 演算は非負整数でのみ定義されています"
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr "ビットごとの NOR 演算は非負整数でのみ定義されています"
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr "ビットごとの NOT 演算は非負整数でのみ定義されています"
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr "ビットごとの OR 演算は非負整数でのみ定義されています"
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr "ビットごとの XNOR 演算は非負整数でのみ定義されています"
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr "ビットごとの XOR 演算は非負整数でのみ定義されています"
+
+msgid "Boltzmann Constant"
+msgstr "ボルツマン定数"
+
+msgid "British Gallons"
+msgstr "イギリス・ガロン"
+
+msgid "British Pints"
+msgstr "イギリス・パイント"
+
+msgid "British Thermal Units"
+msgstr "英熱量単位 (BTU)"
+
+msgid "Bytes"
+msgstr "バイト"
+
+msgid "Cables"
+msgstr "ケーブル"
+
+msgid "Calories"
+msgstr "カロリー"
+
+msgid "Ceiling is only defined for real numbers"
+msgstr "天井関数は実数に対してのみ定義されています"
+
+msgid "Celsius"
+msgstr "摂氏"
+
+msgid "Centimeters"
+msgstr "センチメートル"
+
+msgid "Centuries"
+msgstr "世紀"
+
+msgid "Combination"
+msgstr "組み合わせ"
+
+msgid "Combination is only defined for non-negative integers"
+msgstr "組み合わせは非負整数のみ定義されています"
+
+msgid "Combination is undefined if n is less than r"
+msgstr "組み合わせは n が r より小さい場合は未定義です"
+
+msgid "Comparison (Kronecker Delta)"
+msgstr "比較演算 (クロネッカーデルタ)"
+
+msgid "Complex"
+msgstr "複素数"
+
+msgid "Cubic Meters"
+msgstr "立方メートル"
+
+msgid "Days"
+msgstr "日"
+
+msgid "Decades"
+msgstr "十年"
+
+msgid "Degrees (Decimal)"
+msgstr "度(小数)"
+
+msgid "Degrees (D°M′S″)"
+msgstr "度(度分秒)"
+
+msgid "Desktop Publishing Points"
+msgstr "DTPポイント"
+
+msgid "Digital Storage"
+msgstr "デジタル容量"
+
+msgid "Division by zero is undefined"
+msgstr "ゼロ除算は未定義です"
+
+msgid "Duration"
+msgstr "時間"
+
+msgid "Earth Acceleration"
+msgstr "地球の重力加速度"
+
+msgid "Electromagnetism"
+msgstr "電磁気学"
+
+msgid "Electron Mass"
+msgstr "電子の質量"
+
+msgid "Electron Volts"
+msgstr "電子ボルト (eV)"
+
+msgid "Elementary Charge"
+msgstr "電気素量"
+
+msgid "Energy"
+msgstr "エネルギー"
+
+msgid "Ergs"
+msgstr "エルグ"
+
+msgid "Error: the number of periods must be positive"
+msgstr "エラー: 期間は正の値でなければなりません"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr "エクサビット"
+
+msgid "Exabytes"
+msgstr "エクサバイト"
+
+msgid "Exbibits"
+msgstr "エクスビビット"
+
+msgid "Exbibytes"
+msgstr "エクスビバイト"
+
+msgid "Exponent is too large"
+msgstr ""
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr ""
+
+msgid "Factorial is undefined for negative integers"
+msgstr "負の整数に対する階乗は未定義です"
+
+msgid "Factorial of complex numbers is not supported"
+msgstr "複素数の階乗はサポートされていません"
+
+msgid "Fahrenheit"
+msgstr "華氏"
+
+msgid "Fathoms"
+msgstr "ファゾム"
+
+msgid "Feet"
+msgstr "フィート"
+
+msgid "Feet per Second"
+msgstr "フィート毎秒"
+
+msgid "Fine-Structure Constant"
+msgstr "微細構造定数"
+
+msgid "Floor is only defined for real numbers"
+msgstr "床関数は実数に対してのみ定義されています"
+
+msgid "Foot-Pounds"
+msgstr "フィート重量ポンド (ft·lb)"
+
+msgid "Frequency"
+msgstr "周波数"
+
+msgid "Function “%s” is missing arguments"
+msgstr "関数 “%s” の引数が不足しています"
+
+msgid "Function “%s” is not defined"
+msgstr "関数 “%s” は未定義です"
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] "関数 “%s” には少なくとも %d つの引数が必要です"
+
+msgid "Function “%s” takes 1 argument"
+msgstr "関数 “%s” には 1 つの引数が必要です"
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr "関数 “%s” には 1 つまたは 2 つの引数が必要です"
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr "関数 “%s” には少なくとも 2 つの引数が必要です"
+
+msgid "Gibibits"
+msgstr "ギビビット"
+
+msgid "Gibibytes"
+msgstr "ギビバイト"
+
+msgid "Gigabits"
+msgstr "ギガビット"
+
+msgid "Gigabytes"
+msgstr "ギガバイト"
+
+msgid "Gigahertz"
+msgstr "ギガヘルツ"
+
+msgid "Golden Ratio"
+msgstr "黄金比"
+
+msgid "Grams"
+msgstr "グラム"
+
+msgid "Gravitation"
+msgstr "重力"
+
+msgid "Gravitational Constant"
+msgstr "万有引力定数"
+
+msgid "Greatest Common Divisor"
+msgstr "最大公約数"
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr "最大公約数は整数のみ定義しています"
+
+msgid "Hectares"
+msgstr "ヘクタール"
+
+msgid "Hectopascals"
+msgstr "ヘクトパスカル"
+
+msgid "Hertz"
+msgstr "ヘルツ"
+
+msgid "Hours"
+msgstr "時間"
+
+msgid "Impedance of Vacuum"
+msgstr "真空の特性インピーダンス"
+
+msgid "Inches"
+msgstr "インチ"
+
+msgid "Inches of Mercury"
+msgstr "水銀柱インチ"
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "[-1, 1] の範囲外の値の逆余弦は未定義です"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "逆双曲線余弦は 1 未満の値に対して未定義です"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "[-1, 1] の範囲外の値の逆双曲線正接は未定義です"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "[-1, 1] の範囲外の値の逆正弦は定義されていません"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr "i と -i の逆正接は未定義です"
+
+msgid "Joules"
+msgstr "ジュール"
+
+msgid "Kelvin"
+msgstr "ケルビン"
+
+msgid "Kibibits"
+msgstr "キビビット"
+
+msgid "Kibibytes"
+msgstr "キビバイト"
+
+msgid "Kilobits"
+msgstr "キロビット"
+
+msgid "Kilobytes"
+msgstr "キロバイト"
+
+msgid "Kilocalories"
+msgstr "キロカロリー"
+
+msgid "Kilograms"
+msgstr "キログラム"
+
+msgid "Kilohertz"
+msgstr "キロヘルツ"
+
+msgid "Kilojoules"
+msgstr "キロジュール"
+
+msgid "Kilometers"
+msgstr "キロメートル"
+
+msgid "Kilometers per Hour"
+msgstr "キロメートル毎時"
+
+msgid "Kilopascals"
+msgstr "キロパスカル"
+
+msgid "Kilowatt-Hours"
+msgstr "キロワット時"
+
+msgid "Knots"
+msgstr "ノット"
+
+msgid "Least Common Multiple"
+msgstr "最小公倍数"
+
+msgid "Least common multiple is only defined for integers"
+msgstr "最小公倍数は整数のみ定義しています"
+
+msgid "Length"
+msgstr "長さ"
+
+msgid "Light Speed"
+msgstr "光速"
+
+msgid "Light Years"
+msgstr "光年"
+
+msgid "Liters"
+msgstr "リットル"
+
+msgid "Logarithm of zero is undefined"
+msgstr "ゼロの対数は未定義です"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr "底が 0 または 1 の対数は未定義です"
+
+msgid "Malformed expression"
+msgstr "計算式が間違っています"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr "質量"
+
+msgid "Mathematics"
+msgstr "数学"
+
+msgid "Maximum Value"
+msgstr "最大値"
+
+msgid "Maximum value is only defined for real numbers"
+msgstr "最大値は実数のみ定義されています"
+
+msgid "Mebibits"
+msgstr "メビビット"
+
+msgid "Mebibytes"
+msgstr "メビバイト"
+
+msgid "Median"
+msgstr "中央値"
+
+msgid "Median is only defined for real numbers"
+msgstr "中央値は実数のみ定義されています"
+
+msgid "Megabits"
+msgstr "メガビット"
+
+msgid "Megabytes"
+msgstr "メガバイト"
+
+msgid "Megahertz"
+msgstr "メガヘルツ"
+
+msgid "Megajoules"
+msgstr "メガジュール"
+
+msgid "Meters"
+msgstr "メートル"
+
+msgid "Meters per Second"
+msgstr "メートル毎秒"
+
+msgid "Metric Cups"
+msgstr "メートルカップ"
+
+msgid "Micrograms"
+msgstr "マイクログラム"
+
+msgid "Microliters"
+msgstr "マイクロリットル"
+
+msgid "Micrometers"
+msgstr "マイクロメートル"
+
+msgid "Microseconds"
+msgstr "マイクロ秒"
+
+msgid "Miles"
+msgstr "マイル"
+
+msgid "Miles per Hour"
+msgstr "マイル毎時"
+
+msgid "Milligrams"
+msgstr "ミリグラム"
+
+msgid "Milliliters"
+msgstr "ミリリットル"
+
+msgid "Millimeters"
+msgstr "ミリメートル"
+
+msgid "Millimeters of Mercury"
+msgstr "水銀柱ミリメートル"
+
+msgid "Milliseconds"
+msgstr "ミリ秒"
+
+msgid "Minimum Value"
+msgstr "最小値"
+
+msgid "Minimum value is only defined for real numbers"
+msgstr "最小値は実数のみ定義されています"
+
+msgid "Minutes"
+msgstr "分"
+
+msgid "Missing digits after decimal point"
+msgstr "小数点の後に数字がありません"
+
+msgid "Missing digits after minus sign"
+msgstr "マイナス記号の後に数字がありません"
+
+msgid "Missing minute symbol (′)"
+msgstr "分記号 (′) がありません"
+
+msgid "Missing second symbol (″)"
+msgstr "秒記号 (″) がありません"
+
+msgid "Modular Exponentiation"
+msgstr "べき剰余"
+
+msgid "Modular exponent is too large"
+msgstr ""
+
+msgid "Modulus division is only defined for real numbers"
+msgstr "剰余演算は実数でのみ定義されています"
+
+msgid "Molar Gas Constant"
+msgstr "モル気体定数"
+
+msgid "Months"
+msgstr "月"
+
+msgid "Nanometers"
+msgstr "ナノメートル"
+
+msgid "Nanoseconds"
+msgstr "ナノ秒"
+
+msgid "Nautical Miles"
+msgstr "海里"
+
+msgid "Need an integer to factorize"
+msgstr "素因数分解は整数のみです"
+
+msgid "Nibbles"
+msgstr "ニブル"
+
+msgid "No redo history"
+msgstr "やり直し履歴なし"
+
+msgid "No sane value to store"
+msgstr "保存可能な値がありません"
+
+msgid "No undo history"
+msgstr "元に戻す履歴なし"
+
+msgid "Number Base"
+msgstr "数値の基数"
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "オンス"
+
+msgid "Overflow error"
+msgstr "オーバーフローエラー"
+
+msgid "Overflow. Try a bigger word size"
+msgstr "オーバーフロー。より大きなワードサイズを試してください"
+
+msgid "Parsecs"
+msgstr "パーセク"
+
+msgid "Pascals"
+msgstr "パスカル"
+
+msgid "Pebibits"
+msgstr "ペビビット"
+
+msgid "Pebibytes"
+msgstr "ペビバイト"
+
+msgid "Permeability of Vacuum"
+msgstr "真空の透磁率"
+
+msgid "Permittivity of Vacuum"
+msgstr "真空の誘電率"
+
+msgid "Permutation"
+msgstr "順列"
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr "順列は非負整数のみ定義されています"
+
+msgid "Permutation is too large"
+msgstr ""
+
+msgid "Permutation is undefined if n is less than r"
+msgstr "順列は n が r より小さい場合は未定義です"
+
+msgid "Petabits"
+msgstr "ペタビット"
+
+msgid "Petabytes"
+msgstr "ペタバイト"
+
+msgid "Planck’s Constant"
+msgstr "プランク定数"
+
+msgid "Population Standard Deviation"
+msgstr "母標準偏差"
+
+msgid "Population Variance"
+msgstr "母分散"
+
+msgid "Pounds"
+msgstr "ポンド"
+
+msgid "Pounds per Square Inch"
+msgstr "重量ポンド毎平方インチ"
+
+msgid "Pressure"
+msgstr "圧力"
+
+msgid "Programming"
+msgstr "プログラミング"
+
+msgid "Proton Mass"
+msgstr "陽子の質量"
+
+msgid "Rack Units"
+msgstr "ラックユニット"
+
+msgid "Rankine"
+msgstr "ランキン度"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr ""
+
+msgid "Round is only defined for real numbers"
+msgstr "四捨五入は実数に対してのみ定義されています"
+
+msgid "Rounding"
+msgstr "四捨五入"
+
+msgid "Sample Standard Deviation"
+msgstr "標本標準偏差"
+
+msgid "Sample Variance"
+msgstr "標本分散"
+
+msgid "Seconds"
+msgstr "秒"
+
+msgid "Shift is only possible on integers"
+msgstr "シフトは整数でのみ可能です"
+
+msgid "Signum"
+msgstr "符号"
+
+msgid "Speed"
+msgstr "速度"
+
+msgid "Square Centimeters"
+msgstr "平方センチメートル"
+
+msgid "Square Feet"
+msgstr "平方フィート"
+
+msgid "Square Kilometers"
+msgstr "平方キロメートル"
+
+msgid "Square Meters"
+msgstr "平方メートル"
+
+msgid "Square Miles"
+msgstr "平方マイル"
+
+msgid "Square Millimeters"
+msgstr "平方ミリメートル"
+
+msgid "Standard Atmospheres"
+msgstr "標準気圧"
+
+msgid "Statistics"
+msgstr "統計"
+
+msgid "Stefan-Boltzmann Constant"
+msgstr "シュテファン・ボルツマン定数"
+
+msgid "Stone"
+msgstr "ストーン"
+
+msgid "Sum"
+msgstr "合計"
+
+msgid "Sum of Squares"
+msgstr "平方和"
+
+msgid "Sundry"
+msgstr "その他"
+
+msgid "Swap endianness is only possible on integers"
+msgstr "エンディアンの切り替えは整数でのみ可能です"
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "π∕2 (90°) に π (180°) の倍数を加えた角度の正接は未定義です"
+
+msgid "Tau"
+msgstr "Tau"
+
+msgid "Tebibits"
+msgstr "テビビット"
+
+msgid "Tebibytes"
+msgstr "テビバイト"
+
+msgid "Temperature"
+msgstr "温度"
+
+msgid "Terabits"
+msgstr "テラビット"
+
+msgid "Terabytes"
+msgstr "テラバイト"
+
+msgid "Terahertz"
+msgstr "テラヘルツ"
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "負の指数関数に対するゼロの乗数は未定義です"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr "計算結果は固定形式で表示するには長すぎます。他の結果形式を試してください"
+
+msgid "The zeroth root of a number is undefined"
+msgstr "数の0乗根は未定義です"
+
+msgid "Thermodynamics"
+msgstr "熱力学"
+
+msgid "Tonnes"
+msgstr "トン"
+
+msgid "Trigonometry"
+msgstr "三角法"
+
+msgid "Troy Ounces"
+msgstr "トロイオンス"
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr "2 の補数は、非負整数のみ定義しています"
+
+msgid "US Gallons"
+msgstr "US ガロン"
+
+msgid "US Pints"
+msgstr "US パイント"
+
+msgid "US Quarts"
+msgstr "US クォート"
+
+msgid "Underflow error"
+msgstr "アンダーフローエラー"
+
+msgid "Unknown conversion"
+msgstr "変換方法が分かりません"
+
+msgid "Unknown unit “%s”"
+msgstr "“%s” は不明な単位です"
+
+msgid "Unknown variable “%s”"
+msgstr "“%s” は不明な変数です"
+
+msgid "Volume"
+msgstr "体積"
+
+msgid "Weeks"
+msgstr "週"
+
+msgid "Yards"
+msgstr "ヤード"
+
+msgid "Years"
+msgstr "年"
+
+msgid "Yobibits"
+msgstr "ヨビビット"
+
+msgid "Yobibytes"
+msgstr "ヨビバイト"
+
+msgid "Yottabits"
+msgstr "ヨタビット"
+
+msgid "Yottabytes"
+msgstr "ヨタバイト"
+
+msgid "Zebibits"
+msgstr "ゼビビット"
+
+msgid "Zebibytes"
+msgstr "ゼビバイト"
+
+msgid "Zero raised to zero is undefined"
+msgstr "ゼロに対するゼロの乗数は未定義です"
+
+msgid "Zettabits"
+msgstr "ゼタビット"
+
+msgid "Zettabytes"
+msgstr "ゼタバイト"
+
+msgid "in"
+msgstr "in"
+
+msgid "to"
+msgstr "to"
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr "Bar,bar"
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr "Hectopascal,hectopascal,hPa"
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr "Inch of Mercury,inch of mercury,inHg"
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr "Joule,J,joule,joules"
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr "KJ,kilojoules,kilojoule"
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr "Kilopascal,kilopascal,kPa"
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr "MJ,megajoules,megajoule"
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr "Millimeter of Mercury,millimeter of mercury,mmHg"
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr "Pascal,pascal,Pa"
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr "Pound per Square Inch,pound per square inch,psi"
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr "Troy ounce,Troy ounces,ozt"
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr "U"
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "acre,acres"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr "bit,bits,b"
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr "btu,BTU"
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr "byte,bytes,B"
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "cable,cables,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr "calories,calorie,cal"
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "centimeter,centimeters,cm,cms"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr "century,centuries"
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr "cup,cups,cp"
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "day,days"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr "decade,decades"
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr "degC,°C,˚C,C,c,Celsius,celsius"
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "degree,degrees,deg"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr "electronvolt,electronvolts,ev"
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr "ergs,erg"
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr "exabit,exabits,Eb"
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr "exabyte,exabytes,EB"
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr "exbibit,exbibits,Eib"
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr "exbibyte,exbibytes,EiB"
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "fathom,fathoms,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "foot,feet,ft"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr "foot-pound,foot-pounds,ft-lb,ft-lbs"
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr "fps,feet per second,feetps"
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr "ft²"
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "gallon,gallons,gal"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr "gibibit,gibibits,Gib"
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr "gibibyte,gibibytes,GiB"
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr "gigabit,gigabits,Gb"
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr "gigabyte,gigabytes,GB"
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr "gigahertz,GHz"
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "gradian,gradians,grad"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "gram,grams,gramme,grammes,g"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "hectare,hectares,ha"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr "hertz,Hz"
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "hour,hours"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr "imp_gallon,imp_gallons,imp_gal"
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr "imp_pint,imp_pints,imp_pt"
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "inch,inches,in"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr "k,K,Kelvin,kelvin"
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr "kibibit,kibibits,Kib"
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr "kibibyte,kibibytes,KiB"
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr "kilobit,kilobits,kb,Kb"
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr "kilobyte,kilobytes,kB,KB"
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr "kilocalories,kilocalorie,kcal"
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr "kilohertz,kHz"
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "kilometer,kilometers,km,kms"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr "kilometers per hour,kmph,kmh,kph"
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr "km²"
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr "kt,kn,nd,knot,knots"
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr "kwh,kWh,kilowatt-hour,kilowatthour"
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "lightyear,lightyears,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "litre,litres,liter,liters,L"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr "mebibit,mebibits,Mib"
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr "mebibyte,mebibytes,MiB"
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr "megabit,megabits,Mb"
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr "megabyte,megabytes,MB"
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr "megahertz,MHz"
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "meter,meters,m"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr "meters per second,mps"
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr "microgram,micrograms,microgramme,microgrammes,μg,ug"
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "micrometer,micrometers,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "microsecond,microseconds,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "mile,miles,mi"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr "milesph,miles per hour,mi/h,miph,mph"
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr "milligram,milligrams,milligramme,milligrammes,mg"
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "millimeter,millimeters,mm"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "millisecond,milliseconds,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "minute,minutes"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr "mi²"
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr "month,months"
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "nanometer,nanometers,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr "nanosecond,nanoseconds,ns"
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr "nibble,nibbles"
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "nmi"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "ounce,ounces,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "parsec,parsecs,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr "pebibit,pebibits,Pib"
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr "pebibyte,pebibytes,PiB"
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr "petabit,petabits,Pb"
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr "petabyte,petabytes,PB"
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "pint,pints,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr "point,pt,points,pts"
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr "pound,pounds,lb,lbs"
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "quart,quarts,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "radian,radians,rad"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "second,seconds,s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr "stone,st,stones"
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr "tebibit,tebibits,Tib"
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr "tebibyte,tebibytes,TiB"
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr "terabit,terabits,Tb"
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr "terabyte,terabytes,TB"
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr "terahertz,THz"
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "tonne,tonnes"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr "week,weeks"
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "yard,yards,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "year,years"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr "yobibit,yobibits,Yib"
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr "yobibyte,yobibytes,YiB"
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr "yottabit,yottabits,Yb"
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr "yottabyte,yottabytes,YB"
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr "zebibit,zebibits,Zib"
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr "zebibyte,zebibytes,ZiB"
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr "zettabit,zettabits,Zb"
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr "zettabyte,zettabytes,ZB"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"相花 毅\n"
+"Kusano Takayuki\n"
+"佐藤 暁\n"
+"Japanese Translation Team <https://l10n.gnome.org/teams/ja/>\n"
+"Hajime Taira\n"
+"KAMAGASAKO Masatoshi\n"
+"Nishio Futoshi\n"
+"sicklylife\n"
+"sujiniku\n"
+"Makoto Sakaguchi\n"
+"小山田 純\n"
+"Launchpad Contributions:\n"
+"  Fumihito YOSHIDA https://launchpad.net/~hito\n"
+"  Shushi Kurose https://launchpad.net/~kurokuro\n"
+"  vbk https://launchpad.net/~vbkaisetsu"
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "算術/科学/財務の計算を行います"
+
+msgid "Basic"
+msgstr "基本"
+
+msgid "Advanced"
+msgstr "高度"
+
+msgid "Financial"
+msgstr "財務"
+
+msgid "Keyboard"
+msgstr "キーボードモード"
+
+msgid "Conversion"
+msgstr "換算"
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr "指定したモードで起動する (basic, advanced, financial, programming, keyboard, conversion)"
+
+msgid "Solve given equation"
+msgstr "与えられた式を解く"
+
+msgid "Start with given equation"
+msgstr "与えられた式が入力された状態で起動する"
+
+msgid "Show release version"
+msgstr "リリースバージョンを表示する"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr "角度の単位: %s"
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] "%d-bit"
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr "すべて閉じますか?"
+
+msgid "Are you sure you want to close all open windows?"
+msgstr "本当に開いているすべてのウィンドウを閉じますか?"
+
+msgid "Close _All"
+msgstr "すべて閉じる(_A)"
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr "エラー"
+
+msgid "Edit"
+msgstr "編集"
+
+msgid "Delete"
+msgstr "削除"
+
+msgid "Can not use defined variable or constant names"
+msgstr "定義済みの変数名または定数名は使用できません"
+
+msgid "Can not use built-in function or operator names"
+msgstr "組み込みの関数名または演算子名は使用できません"
+
+msgid "Function name can not start with a digit"
+msgstr "関数名は数字で始めることはできません"
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr "関数名には数字、文字、アンダースコアのみ使用できます"
+
+msgid "Can not use defined function or operator names"
+msgstr "定義済みの関数や演算子の名前は使用できません"
+
+msgid "Can not use built-in variable or constant names"
+msgstr "組み込みの変数や定数の名前は使用できません"
+
+msgid "Variable name can not start with a digit"
+msgstr "変数名は数字で始めることはできません"
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr "変数名には数字、文字、アンダースコアのみ使用できます"
+
+msgid "Defined Functions"
+msgstr "定義済み関数"
+
+msgid "Built-in Keywords"
+msgstr "組み込みのキーワード"
+
+msgid "Defined Variables"
+msgstr "定義済み変数"
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr "新しいウィンドウを開く"
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr "現在のウィンドウを閉じる"
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr "アプリケーションを終了する"
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr "メニューを開く"
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr "設定を表示する"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカット"
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr "履歴を消去"
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr "モードの切り替え"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr "基本モードに切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr "高度モードに切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr "財務モードに切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr "プログラミングモードに切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr "キーボードモードに切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr "換算モードに切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr "プログラミングモード"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr "2 進数に切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr "8 進数に切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr "10 進数に切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr "16 進数に切り替える"
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr "キーボードエントリー"
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr "平方根 (√)"
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr "PI (π)"
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr "タウ (τ)"
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr "度 (°)"
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr "床関数 (⌊⌋)"
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr "天井関数 (⌈⌉)"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr "科学的記数法で数値を入力する"
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr "上付きマイナスを入力する"
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr "コピー"
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr "貼り付ける"
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr "元に戻す"
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr "やり直す"
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr "前の計算"
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr "次の計算"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "calculation;arithmetic;scientific;financial;算術;科学;財務;calculator;計算機;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr "“電卓”は数学の方程式を解くアプリケーションです。最初は基本的な四則演算のみの単純な電卓に見えますが、高度モード、財務モード、プログラミングモードに切り替えることで、驚くほど豊富な機能を見つけることができます。"
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr "高度モードは、対数、階乗、三角関数と双曲線関数、剰余演算、複素数、乱数生成、素因数分解を含む多くの演算をサポートしています。"
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "財務モードは、定期金利、現在価値と将来価値、定率法と定額法による減価償却など、いくつかの計算をサポートしています。"
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr "プログラミングモードは、一般的な基数 (2進数、8進数、10進数、16進数) を使用した計算、ビット演算、2の補数、文字から文字コードへの変換などをサポートします。"
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr ""
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Accuracy value"
+msgstr "精度"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "小数点以下の表示桁数"
+
+msgid "Word size"
+msgstr "ワードサイズ"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "ビット演算で使用されるワードサイズ"
+
+msgid "Numeric base"
+msgstr ""
+
+msgid "The numeric base"
+msgstr "数値の基数"
+
+msgid "Group digits"
+msgstr ""
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr ""
+
+msgid "Show trailing zeroes"
+msgstr ""
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "小数点以下の末尾のゼロを表示するかどうかを指定します。"
+
+msgid "Number format"
+msgstr "数値形式"
+
+msgid "The format to display numbers in"
+msgstr "数値を表示する形式"
+
+msgid "Angle units"
+msgstr "角度の単位"
+
+msgid "The angle units to use"
+msgstr "使用する角度の単位"
+
+msgid "Enabled completions"
+msgstr "有効な補完"
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr "自動補完リストに表示する補完候補の種類。"
+
+msgid "Button mode"
+msgstr "ボタンモード"
+
+msgid "The button mode"
+msgstr "ボタンモード"
+
+msgid "Unit category"
+msgstr "単位のカテゴリ"
+
+msgid "Currently selected unit category in the converter"
+msgstr "換算器で現在選択されている単位のカテゴリ"
+
+msgid "Source units"
+msgstr "元の単位"
+
+msgid "Currently selected source units in the converter"
+msgstr "換算器で現在選択されている換算元の単位"
+
+msgid "Target units"
+msgstr "変換後の単位"
+
+msgid "Currently selected target units in the converter"
+msgstr "換算器で現在選択されている換算先の単位"
+
+msgid "Internal precision"
+msgstr "内部精度"
+
+msgid "The internal precision used with the MPFR library"
+msgstr "MPFR ライブラリに使用される内部精度"
+
+msgid "Window maximized"
+msgstr "ウィンドウを最大化しました"
+
+msgid "Whether the last closed window was maximized."
+msgstr "最後に閉じたウィンドウが最大化されていたかどうか。"
+
+msgid "Window size"
+msgstr "ウィンドウサイズ"
+
+msgid "Window size (width and height) of the last closed window."
+msgstr "最後に閉じたウィンドウのサイズ (幅と高さ)。"

@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The conversion panel's subclass.
+
+use std::cell::RefCell;
+
+use adw::subclass::prelude::*;
+
+/// The conversion panel's subclass.
+#[derive(Debug, Default, gtk::CompositeTemplate)]
+#[template(file = "../../data/ui/conversion_panel.ui")]
+pub struct ConversionPanel {
+    /// The keys.
+    #[template_child]
+    pub(super) basic: TemplateChild<gtk::Grid>,
+    /// The digits up to nine.
+    #[template_child]
+    pub(super) dec_buttons: TemplateChild<gtk::Grid>,
+    /// The digits up to F, shown in the number bases.
+    #[template_child]
+    pub(super) hex_buttons: TemplateChild<gtk::Grid>,
+    /// The radix key.
+    #[template_child]
+    pub(super) calc_numeric_point_button: TemplateChild<gtk::Button>,
+    /// The key that changes with the unit: degrees, pi, a minus, nothing.
+    #[template_child]
+    pub(super) calc_mutable_button: TemplateChild<gtk::Stack>,
+    /// The digit keys of the number bases, by digit.
+    pub(super) digits: RefCell<Vec<gtk::Button>>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for ConversionPanel {
+    const NAME: &'static str = "AtomosCalculatorConversionPanel";
+    type Type = super::ConversionPanel;
+    type ParentType = adw::Bin;
+
+    fn class_init(class: &mut Self::Class) {
+        class.bind_template();
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+impl ObjectImpl for ConversionPanel {}
+
+impl WidgetImpl for ConversionPanel {}
+
+impl BinImpl for ConversionPanel {}

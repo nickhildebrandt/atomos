@@ -1,0 +1,2345 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-calculator\n"
+"PO-Revision-Date: 2014-09-23 16:54+0530\n"
+"Last-Translator: Krishnababu Krothapalli\n"
+"Language-Team: Telugu\n"
+"Language: te\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Inverse Modifier [Shift]"
+msgstr ""
+
+msgid "Inverse Modifier"
+msgstr ""
+
+msgid "Sine"
+msgstr "సైన్"
+
+msgid "Inverse Sine"
+msgstr ""
+
+msgid "Hyperbolic Sine"
+msgstr "హైపర్‌బోలిక్ సైన్"
+
+msgid "Inverse Hyperbolic Sine"
+msgstr ""
+
+msgid "Cosine"
+msgstr "కొసైన్"
+
+msgid "Inverse Cosine"
+msgstr ""
+
+msgid "Hyperbolic Cosine"
+msgstr "హైపర్‌బోలిక్ కొసైన్"
+
+msgid "Inverse Hyperbolic Cosine"
+msgstr ""
+
+msgid "Tangent"
+msgstr "టాంజెంట్"
+
+msgid "Inverse Tangent"
+msgstr ""
+
+msgid "Hyperbolic Tangent"
+msgstr "హైపర్‌బోలిక్ టాంజెంట్"
+
+msgid "Inverse Hyperbolic Tangent"
+msgstr ""
+
+msgid "Square [Ctrl+2]"
+msgstr "వర్గము [Ctrl+2]"
+
+msgctxt "shortcuts dialog"
+msgid "Square (²)"
+msgstr ""
+
+msgid "Square Root [Ctrl+R]"
+msgstr ""
+
+msgid "Square Root"
+msgstr ""
+
+msgid "Exponent [^ or **]"
+msgstr "ఘాతం [^ or **]"
+
+msgid "Exponent"
+msgstr "ఘాతం"
+
+msgid "Nth Root"
+msgstr ""
+
+msgid "Logarithm"
+msgstr "సంవర్గమానం"
+
+msgid "Common Logarithm"
+msgstr ""
+
+msgid "Base-10 Exponential"
+msgstr ""
+
+msgid "Natural Logarithm"
+msgstr "సహజ సంవర్గమానం"
+
+msgid "Natural Exponential"
+msgstr ""
+
+msgid "Complex Conjugate"
+msgstr ""
+
+msgid "Complex Argument"
+msgstr ""
+
+msgid "Real Component"
+msgstr "వాస్తవ అంశం"
+
+msgid "Imaginary Component"
+msgstr "కల్పిత అంశం"
+
+msgid "Inverse [Ctrl+I]"
+msgstr "విలోమం [Ctrl+I]"
+
+msgctxt "shortcuts dialog"
+msgid "Inverse (⁻¹)"
+msgstr ""
+
+msgid "Round [[]]"
+msgstr ""
+
+msgid "Round"
+msgstr ""
+
+msgid "Absolute Value [||]"
+msgstr ""
+
+msgid "Absolute Value"
+msgstr "ఖచ్చితమైన విలువ"
+
+msgid "Factorial [!]"
+msgstr "క్రమ గుణితం [!]"
+
+msgid "Factorial"
+msgstr "క్రమగుణితం"
+
+msgid "Pi [Ctrl+P]"
+msgstr "పై [Ctrl+P]"
+
+msgid "Pi"
+msgstr ""
+
+msgid "Euler’s Number"
+msgstr "యూలర్స్ సంఖ్య"
+
+msgid "Imaginary Unit"
+msgstr ""
+
+msgid "Factorize [Ctrl+F]"
+msgstr "కారణాంకాలుకట్టు [Ctrl+F]"
+
+msgctxt "shortcuts dialog"
+msgid "Factorize"
+msgstr ""
+
+msgid "Clear Display [Escape]"
+msgstr "ప్రదర్శకాన్ని శుభ్రపరుచు [Escape]"
+
+msgctxt "shortcuts dialog"
+msgid "Clear Display"
+msgstr ""
+
+msgid "Switch Conversion Units"
+msgstr ""
+
+msgid "Backspace"
+msgstr ""
+
+msgid "Degrees, Minutes, Seconds"
+msgstr ""
+
+msgid "Change Sign"
+msgstr ""
+
+msgid "_Copy"
+msgstr ""
+
+msgid "_Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Equation"
+msgstr ""
+
+msgid "Calculating"
+msgstr "లెక్కిస్తున్నది"
+
+#. Translators: Calculates the number of compounding periods necessary to increase an investment of present value pv to a future value of fv, at a fixed interest rate of int per compounding period. See also: http://en.wikipedia.org/wiki/Compound_interest
+msgid "Ctrm"
+msgstr "Ctrm"
+
+#. Translators: Title of Compounding Term dialog
+msgid "Compounding Term"
+msgstr "కాంపౌండింగ్ గడువు"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Ddb"
+msgstr "Ddb"
+
+msgid "Double Declining Depreciation"
+msgstr "రెట్టింపు-క్షీణతా తరుగుదల"
+
+#. Translators: Calculates the future value of an investment based on a series of equal payments, each of amount pmt, at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Future_value
+msgid "Fv"
+msgstr "Fv"
+
+#. Translators: Compounding Term Dialog: Label before future value input Translators: Title of Future Value dialog Translators: Periodic Interest Rate Dialog: Label before future value input Translators: Payment Period Dialog: Label before future value input
+msgid "Future Value"
+msgstr "భవిష్య విలువ"
+
+#. Translators: Calculates the resale price of a product, based on the product cost and the wanted gross profit margin. See also: http://en.wikipedia.org/wiki/Gross_profit_margin
+msgid "Gpm"
+msgstr "Gpm"
+
+#. Translators: Title of Gross Profit Margin dialog
+msgid "Gross Profit Margin"
+msgstr "స్థూల లాభం ఉపాంతం"
+
+#. Translators: Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period. See also: http://en.wikipedia.org/wiki/Amortization_schedule
+msgid "Pmt"
+msgstr "Pmt"
+
+#. Translators: Future Value Dialog: Label before periodic payment input Translators: Title of Periodic Payment dialog Translators: Present Value Dialog: Label before periodic payment input Translators: Payment Period Dialog: Label before periodic payment input
+msgid "Periodic Payment"
+msgstr "ఆవర్తనా చెల్లింపు"
+
+#. Translators: Calculates the present value of an investment based on a series of equal payments, each of amount pmt, discounted at a periodic interest rate of int, over the number of payment periods in the term. See also: http://en.wikipedia.org/wiki/Present_value
+msgid "Pv"
+msgstr "Pv"
+
+#. Translators: Compounding Term Dialog: Label before present value input Translators: Title of Present Value dialog Translators: Periodic Interest Rate Dialog: Label before present value input
+msgid "Present Value"
+msgstr "ప్రస్తుత విలువ"
+
+#. Translators: Calculates the periodic interest necessary to increase an investment of present value pv to a future value of fv, over the number of compounding periods in term. See also: http://en.wikipedia.org/wiki/Interest
+msgid "Rate"
+msgstr "రేటు"
+
+#. Translators: Compounding Term Dialog: Label before periodic interest rate input Translators: Future Value Dialog: Label before periodic interest rate input Translators: Periodic Payment Dialog: Label before periodic interest rate input Translators: Present Value Dialog: Label before periodic interest rate input Translators: Title of Periodic Interest Rate dialog Translators: Payment Period Dialog: Label before periodic interest rate input
+msgid "Periodic Interest Rate"
+msgstr "ఆవర్తనా వడ్డీ రేటు"
+
+#. Translators: Calculates the straight-line depreciation of an asset for one period. The depreciable cost is cost - salvage. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Sln"
+msgstr "Sln"
+
+msgid "Straight Line Depreciation"
+msgstr "సరళ రేఖ తరుగుదల"
+
+#. Translators: Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-Of-The-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The depreciable cost is cost - salvage. The useful life is the number of periods, typically years, over which an asset is depreciated. See also: http://en.wikipedia.org/wiki/Depreciation
+msgid "Syd"
+msgstr "Syd"
+
+msgid "Sum of the Years Digits Depreciation"
+msgstr "సంవత్సరాల సంఖ్యల యొక్క మొత్తం తరుగుదల"
+
+#. Translators: Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value of fv, at a periodic interest rate of int. Each payment is equal to amount pmt. See also: http://en.wikipedia.org/wiki/Annuity_(finance_theory) Translators: Periodic Payment Dialog: Label before term input Translators: Periodic Interest Rate Dialog: Label before term input
+msgid "Term"
+msgstr "కాలం"
+
+msgid "Financial Term"
+msgstr "ఆర్థిక వనరుల సంబంధిత పదం"
+
+msgid "_Cancel"
+msgstr ""
+
+#. Translators: Compounding Term Dialog: Calculate button Translators: Double-Declining Depreciation Dialog: Calculate button Translators: Future Value Dialog: Calculate button Translators: Gross Profit Margin Dialog: Calculate button Translators: Periodic Payment Dialog: Calculate button Translators: Present Value Dialog: Calculate button Translators: Periodic Interest Rate Dialog: Calculate button Translators: Straight-Line Depreciation Dialog: Calculate button Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Calculate button Translators: Payment Period Dialog: Calculate button
+msgid "C_alculate"
+msgstr "గణించు (_a)"
+
+#. Translators: Compounding Term Dialog: Description of calculation
+msgid "Calculates the number of compounding periods necessary to increase an investment of present value to a future value, at a fixed interest rate per compounding period."
+msgstr "ప్రస్తుత విలువనుండి భవిష్యవిలువకు యెంత పెట్టుబడిని పెంచుటకు యెన్ని కాంపౌండ్ ఆవృతాలు తప్పనిసరౌతాయో లెక్కిస్తుంది, వొక్క కాంపౌండ్ అవృతానికి నిర్ధిష్ట వడ్డీ చొప్పున."
+
+#. Translators: Title of Double-Declining Depreciation dialog
+msgid "Double-Declining Depreciation"
+msgstr "రెట్టింపు-క్షీణతా తరుగుదల"
+
+#. Translators: Double-Declining Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the double-declining balance method."
+msgstr "double-declining మిగులు పద్దతిని వుపయోగించి, తెలుపబడిన కాలపరిమితికి ఆస్తిపైన తరుగుదల భరణమును గణిస్తుంది."
+
+#. Translators: Double-Declining Depreciation Dialog: Label before cost input Translators: Gross Profit Margin Dialog: Label before cost input Translators: Straight-Line Depreciation Dialog: Label before cost input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before cost input
+msgid "Cost"
+msgstr ""
+
+#. Translators: Double-Declining Depreciation Dialog: Label before life input Translators: Straight-Line Depreciation Dialog: Label before life input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before life input
+msgid "Life"
+msgstr ""
+
+#. Translators: Double-Declining Depreciation Dialog: Label before period input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before period input
+msgid "Period"
+msgstr ""
+
+#. Translators: Future Value Dialog: Description of calculation
+msgid "Calculates the future value of an investment based on a series of equal payments at a periodic interest rate over the number of payment periods in the term."
+msgstr "గడువు లోపల ఆవృత వడ్డీపై జరిపిన సమవిభజిత చెల్లింపులు పోను మిగిలిన దానిపై ఆధారపడి, పెట్టుబడియొక్క భవిష్య విలువను లెక్కిస్తుంది."
+
+#. Translators: Future Value Dialog: Label before number of periods input Translators: Present Value Dialog: Label before number of periods input
+msgid "Number of Periods"
+msgstr ""
+
+#. Translators: Gross Profit Margin Dialog: Description of calculation
+msgid "Calculates the resale price of a product, based on the product cost and the wanted gross profit margin."
+msgstr "ఉత్పత్తి ధర మరియు రావలిసిన స్థూల లాభం దృష్టిలో వుంచుకొని, ఉత్పత్తి యొక్క పునఃఅమ్మకం ధరను లెక్కిస్తుంది."
+
+#. Translators: Gross Profit Margin Dialog: Label before margin input
+msgid "Margin"
+msgstr ""
+
+#. Translators: Periodic Payment Dialog: Description of calculation
+msgid "Calculates the amount of the periodic payment of a loan, where payments are made at the end of each payment period."
+msgstr ""
+
+#. Translators: Periodic Payment Dialog: Label before principal input
+msgid "Principal"
+msgstr ""
+
+#. Translators: Present Value Dialog: Description of calculation
+msgid "Calculates the present value of an investment based on a series of equal payments discounted at a periodic interest rate over the number of payment periods in the term."
+msgstr ""
+
+#. Translators: Periodic Interest Rate Dialog: Description of calculation
+msgid "Calculates the periodic interest necessary to increase an investment to a future value, over the number of compounding periods."
+msgstr ""
+
+#. Translators: Title of Straight-Line Depreciation dialog
+msgid "Straight-Line Depreciation"
+msgstr "సరళ-రేఖ తరుగుదల"
+
+#. Translators: Straight-Line Depreciation Dialog: Description of calculation
+msgid "Calculates the straight-line depreciation of an asset for one period. The straight-line method of depreciation divides the depreciable cost evenly over the useful life of an asset. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr ""
+
+#. Translators: Straight-Line Depreciation Dialog: Label before salvage input Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Label before salvage input
+msgid "Salvage"
+msgstr ""
+
+#. Translators: Title of Sum-of-the-Years’-Digits Depreciation dialog
+msgid "Sum-of-the-Years’-Digits Depreciation"
+msgstr ""
+
+#. Translators: Sum-of-the-Years’-Digits Depreciation Dialog: Description of calculation
+msgid "Calculates the depreciation allowance on an asset for a specified period of time, using the Sum-of-the-Years’-Digits method. This method of depreciation accelerates the rate of depreciation, so that more depreciation expense occurs in earlier periods than in later ones. The useful life is the number of periods, typically years, over which an asset is depreciated."
+msgstr ""
+
+#. Translators: Title of Payment Period dialog
+msgid "Payment Period"
+msgstr "చెల్లింపు వ్యవధి"
+
+#. Translators: Payment Period Dialog: Description of calculation
+msgid "Calculates the number of payment periods that are necessary during the term of an ordinary annuity, to accumulate a future value, at a periodic interest rate."
+msgstr "ఆవర్తన వడ్డీ రేటువద్ద, భవిష్య విలువను కూడగట్టుటకు, వొక సాధారణ వార్షిక మొత్తము సమయంలో యెన్ని చెల్లింపు సమయాలు వుండాలో లెక్కగడుతుంది."
+
+msgid "Function name"
+msgstr ""
+
+msgid "Select no. of arguments"
+msgstr ""
+
+msgid "Add function"
+msgstr ""
+
+msgid "Superscript Mode [Ctrl]"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Numbers"
+msgstr ""
+
+msgid "Subscript Mode [Alt]"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Subscript Numbers"
+msgstr ""
+
+#. Translators: The label on the memory button
+msgid "x"
+msgstr "x"
+
+msgid "Variables and Constants"
+msgstr ""
+
+msgid "Additional Functions"
+msgstr "అదనపు ప్రమేయాలు"
+
+msgid "Divide [/]"
+msgstr "భాగించు [/]"
+
+msgctxt "shortcuts dialog"
+msgid "Divide (÷)"
+msgstr ""
+
+msgid "Multiply [*]"
+msgstr "గుణించు [*]"
+
+msgctxt "shortcuts dialog"
+msgid "Multiply (×)"
+msgstr ""
+
+msgid "Subtract [-]"
+msgstr "తీసివేత [-]"
+
+msgid "Subtract"
+msgstr ""
+
+msgid "Add [+]"
+msgstr "కూడు [+]"
+
+msgid "Add"
+msgstr ""
+
+msgid "Modulus Divide"
+msgstr ""
+
+msgid "Percentage [%]"
+msgstr "శాతం [%]"
+
+msgid "Percentage"
+msgstr ""
+
+msgid "Group [()]"
+msgstr ""
+
+msgid "Group"
+msgstr ""
+
+#. Translators: Label on the solve button (clicking this solves the displayed calculation)
+msgid "="
+msgstr "="
+
+msgid "Calculate Result"
+msgstr "ఫలితాన్ని గణించు"
+
+msgid "General"
+msgstr ""
+
+msgid "Number of _Decimals"
+msgstr ""
+
+msgid "Trailing _Zeroes"
+msgstr ""
+
+msgid "_Group Digits"
+msgstr ""
+
+msgid "_Angle Units"
+msgstr ""
+
+msgid "Radians"
+msgstr "రేడియన్లు"
+
+msgid "Degrees"
+msgstr "డిగ్రీలు"
+
+msgid "Gradians"
+msgstr "గ్రేడియన్లు"
+
+msgid "_Word Size"
+msgstr ""
+
+msgid "8-bit"
+msgstr ""
+
+msgid "16-bit"
+msgstr ""
+
+msgid "32-bit"
+msgstr ""
+
+msgid "64-bit"
+msgstr ""
+
+msgid "Bitwise AND"
+msgstr ""
+
+msgid "Bitwise NAND"
+msgstr ""
+
+msgid "Bitwise OR"
+msgstr ""
+
+msgid "Bitwise NOR"
+msgstr ""
+
+msgid "Bitwise NOT"
+msgstr ""
+
+msgid "Bitwise Exclusive OR"
+msgstr ""
+
+msgid "Bitwise Exclusive NOR"
+msgstr ""
+
+msgid "Left Shift [<<]"
+msgstr ""
+
+msgid "Left Shift"
+msgstr ""
+
+msgid "Right Shift [>>]"
+msgstr ""
+
+msgid "Right Shift"
+msgstr ""
+
+msgid "Unsigned Right Shift [>>>]"
+msgstr ""
+
+msgid "Unsigned Right Shift"
+msgstr ""
+
+msgid "Binary Logarithm"
+msgstr ""
+
+msgid "Base-2 Exponential"
+msgstr ""
+
+msgid "Two’s Complement"
+msgstr ""
+
+msgid "Swap Endianness"
+msgstr ""
+
+msgid "Integer Component"
+msgstr "పూర్ణాంక అంశం"
+
+msgid "Fractional Component"
+msgstr "భిన్నాంక అంశం"
+
+msgid "Ceiling [Ctrl+[]]"
+msgstr ""
+
+msgid "Ceiling"
+msgstr ""
+
+msgid "Floor [Alt+[]]"
+msgstr ""
+
+msgid "Floor"
+msgstr ""
+
+msgid "Change Base"
+msgstr ""
+
+msgid "Change Word Size"
+msgstr ""
+
+#. Translators: Title of insert character code dialog
+msgid "Insert Character Code"
+msgstr "అక్షరము కోడును ప్రవేశపెట్టు"
+
+#. Translators: Insert character code dialog: Label before character entry
+msgid "Character"
+msgstr ""
+
+msgid "Convert to"
+msgstr ""
+
+msgid "Unicode Code Point"
+msgstr ""
+
+msgid "UTF-8 Encoding"
+msgstr ""
+
+msgid "UTF-16 Encoding"
+msgstr ""
+
+#. Translators: Insert character code dialog: Button to insert selected character
+msgid "_Insert"
+msgstr "చొప్పించు (_I)"
+
+msgid "Binary"
+msgstr "బైనరీ"
+
+msgid "Octal"
+msgstr "అష్టము"
+
+msgid "Decimal"
+msgstr "దశాంశం"
+
+msgid "Hexadecimal"
+msgstr "షట్కోణదశాంశం"
+
+msgid "Constants"
+msgstr ""
+
+msgid "Variable name"
+msgstr ""
+
+msgid "Store value into existing or new variable"
+msgstr ""
+
+msgid "_Basic"
+msgstr ""
+
+msgid "_Advanced"
+msgstr ""
+
+msgid "_Financial"
+msgstr ""
+
+msgid "_Programming"
+msgstr ""
+
+msgid "_Keyboard"
+msgstr ""
+
+msgid "_Conversion"
+msgstr ""
+
+msgid "_New Window"
+msgstr ""
+
+msgid "_Clear History"
+msgstr ""
+
+msgid "Result Format"
+msgstr ""
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr ""
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr ""
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr ""
+
+#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr ""
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr ""
+
+msgid "A_bout Calculator"
+msgstr ""
+
+msgid "Calculator"
+msgstr "గణన పరికరం"
+
+msgid "Mode Selection"
+msgstr ""
+
+msgid "Undo"
+msgstr ""
+
+msgid "Redo"
+msgstr ""
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "%s"
+msgstr ""
+
+msgid "Acres"
+msgstr "ఎకరాలు"
+
+msgid "Angle"
+msgstr "కోణం"
+
+msgid "Area"
+msgstr "వైశాల్యం"
+
+msgid "Argument not defined for zero"
+msgstr "సున్నా కొరకు వాదన నిర్వచించబడలేదు"
+
+msgid "Astronomical Units"
+msgstr "ఖగోళ ప్రమాణాలు"
+
+msgid "Atomic & Nuclear"
+msgstr ""
+
+msgid "Atomic Mass Unit"
+msgstr ""
+
+msgid "Average"
+msgstr ""
+
+msgid "Avogadro’s Number"
+msgstr ""
+
+msgid "Bars"
+msgstr ""
+
+msgid "Bits"
+msgstr ""
+
+msgid "Bitwise AND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NAND is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise NOT is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise OR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XNOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Bitwise XOR is only defined for non-negative integers"
+msgstr ""
+
+msgid "Boltzmann Constant"
+msgstr ""
+
+msgid "British Gallons"
+msgstr ""
+
+msgid "British Pints"
+msgstr ""
+
+msgid "British Thermal Units"
+msgstr ""
+
+msgid "Bytes"
+msgstr ""
+
+msgid "Cables"
+msgstr "కేబుళ్ళు"
+
+msgid "Calories"
+msgstr ""
+
+msgid "Ceiling is only defined for real numbers"
+msgstr ""
+
+msgid "Celsius"
+msgstr "సెల్సియస్"
+
+msgid "Centimeters"
+msgstr "సెంటీమీటర్లు"
+
+msgid "Centuries"
+msgstr ""
+
+msgid "Combination"
+msgstr ""
+
+msgid "Combination is only defined for non-negative integers"
+msgstr ""
+
+msgid "Combination is undefined if n is less than r"
+msgstr ""
+
+msgid "Comparison (Kronecker Delta)"
+msgstr ""
+
+msgid "Complex"
+msgstr ""
+
+msgid "Cubic Meters"
+msgstr "క్యూబిక్ మీటర్లు"
+
+msgid "Days"
+msgstr "రోజులు"
+
+msgid "Decades"
+msgstr ""
+
+msgid "Degrees (Decimal)"
+msgstr ""
+
+msgid "Degrees (D°M′S″)"
+msgstr ""
+
+msgid "Desktop Publishing Points"
+msgstr ""
+
+msgid "Digital Storage"
+msgstr ""
+
+msgid "Division by zero is undefined"
+msgstr "సున్నాచే భాగించుట అనిరుక్తం"
+
+msgid "Duration"
+msgstr "నిడివి"
+
+msgid "Earth Acceleration"
+msgstr ""
+
+msgid "Electromagnetism"
+msgstr ""
+
+msgid "Electron Mass"
+msgstr ""
+
+msgid "Electron Volts"
+msgstr ""
+
+msgid "Elementary Charge"
+msgstr ""
+
+msgid "Energy"
+msgstr ""
+
+msgid "Ergs"
+msgstr ""
+
+msgid "Error: the number of periods must be positive"
+msgstr "దోషం: ఆవర్తనాల సంఖ్య ధనాత్మకం అయివుండాలి"
+
+msgid "Evaluation requires too many steps"
+msgstr ""
+
+msgid "Evaluation timed out"
+msgstr ""
+
+msgid "Exabits"
+msgstr ""
+
+msgid "Exabytes"
+msgstr ""
+
+msgid "Exbibits"
+msgstr ""
+
+msgid "Exbibytes"
+msgstr ""
+
+msgid "Exponent is too large"
+msgstr ""
+
+msgid "Expression is too complex"
+msgstr ""
+
+msgid "Expression is too long"
+msgstr ""
+
+msgid "Factorial is too large"
+msgstr ""
+
+msgid "Factorial is undefined for negative integers"
+msgstr ""
+
+msgid "Factorial of complex numbers is not supported"
+msgstr ""
+
+msgid "Fahrenheit"
+msgstr "ఫారెన్‌హీట్"
+
+msgid "Fathoms"
+msgstr "ఫాథోములు"
+
+msgid "Feet"
+msgstr "అడుగు"
+
+msgid "Feet per Second"
+msgstr ""
+
+msgid "Fine-Structure Constant"
+msgstr ""
+
+msgid "Floor is only defined for real numbers"
+msgstr ""
+
+msgid "Foot-Pounds"
+msgstr ""
+
+msgid "Frequency"
+msgstr ""
+
+msgid "Function “%s” is missing arguments"
+msgstr ""
+
+msgid "Function “%s” is not defined"
+msgstr ""
+
+msgid "Function “%s” recursion is too deep"
+msgstr ""
+
+msgid "Function “%s” takes %d argument"
+msgid_plural "Function “%s” takes %d arguments"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Function “%s” takes 1 argument"
+msgstr ""
+
+msgid "Function “%s” takes 1 or 2 arguments"
+msgstr ""
+
+msgid "Function “%s” takes at least 2 arguments"
+msgstr ""
+
+msgid "Gibibits"
+msgstr ""
+
+msgid "Gibibytes"
+msgstr ""
+
+msgid "Gigabits"
+msgstr ""
+
+msgid "Gigabytes"
+msgstr ""
+
+msgid "Gigahertz"
+msgstr ""
+
+msgid "Golden Ratio"
+msgstr ""
+
+msgid "Grams"
+msgstr "గ్రాములు"
+
+msgid "Gravitation"
+msgstr ""
+
+msgid "Gravitational Constant"
+msgstr ""
+
+msgid "Greatest Common Divisor"
+msgstr ""
+
+msgid "Greatest common divisor is only defined for integers"
+msgstr ""
+
+msgid "Hectares"
+msgstr "హెక్టార్లు"
+
+msgid "Hectopascals"
+msgstr ""
+
+msgid "Hertz"
+msgstr ""
+
+msgid "Hours"
+msgstr "గంటలు"
+
+msgid "Impedance of Vacuum"
+msgstr ""
+
+msgid "Inches"
+msgstr "ఇంచులు"
+
+msgid "Inches of Mercury"
+msgstr ""
+
+msgid "Inverse cosine is undefined for values outside [-1, 1]"
+msgstr "[-1, 1] బయటవున్న విలువలకు విలోమ కొసైన్ నిర్వచించబడలేదు"
+
+msgid "Inverse hyperbolic cosine is undefined for values less than one"
+msgstr "ఒకటి కంటే తక్కువవున్న విలువలకు విలోమ అతిపరావలయ కొసైన్ నిర్వచించబడలేదు"
+
+msgid "Inverse hyperbolic tangent is undefined for values outside [-1, 1]"
+msgstr "[-1, 1] బయటవున్న విలువలకు విలోమ అతిపరావలయ టాంజెంటు నిర్వచించబడలేదు"
+
+msgid "Inverse sine is undefined for values outside [-1, 1]"
+msgstr "[-1, 1] బయటవున్న విలువలకు విలోమ సైన్ నిర్వచించబడలేదు"
+
+msgid "Inverse tangent is undefined for values i and -i"
+msgstr ""
+
+msgid "Joules"
+msgstr ""
+
+msgid "Kelvin"
+msgstr "కెల్విన్"
+
+msgid "Kibibits"
+msgstr ""
+
+msgid "Kibibytes"
+msgstr ""
+
+msgid "Kilobits"
+msgstr ""
+
+msgid "Kilobytes"
+msgstr ""
+
+msgid "Kilocalories"
+msgstr ""
+
+msgid "Kilograms"
+msgstr "కిలోగ్రాములు"
+
+msgid "Kilohertz"
+msgstr ""
+
+msgid "Kilojoules"
+msgstr ""
+
+msgid "Kilometers"
+msgstr "కిలోమీటర్లు"
+
+msgid "Kilometers per Hour"
+msgstr ""
+
+msgid "Kilopascals"
+msgstr ""
+
+msgid "Kilowatt-Hours"
+msgstr ""
+
+msgid "Knots"
+msgstr ""
+
+msgid "Least Common Multiple"
+msgstr ""
+
+msgid "Least common multiple is only defined for integers"
+msgstr ""
+
+msgid "Length"
+msgstr "పొడవు"
+
+msgid "Light Speed"
+msgstr ""
+
+msgid "Light Years"
+msgstr "కాంతి సంవత్సరాలు"
+
+msgid "Liters"
+msgstr "లీటర్లు"
+
+msgid "Logarithm of zero is undefined"
+msgstr "సున్నా యొక్క సంవర్గమానం అనిరుక్తం"
+
+msgid "Logarithm with base 0 or 1 is undefined"
+msgstr ""
+
+msgid "Malformed expression"
+msgstr "తప్పైన సమీకరణం"
+
+msgid "Malformed number “%s”"
+msgstr ""
+
+msgid "Mass"
+msgstr ""
+
+msgid "Mathematics"
+msgstr ""
+
+msgid "Maximum Value"
+msgstr ""
+
+msgid "Maximum value is only defined for real numbers"
+msgstr ""
+
+msgid "Mebibits"
+msgstr ""
+
+msgid "Mebibytes"
+msgstr ""
+
+msgid "Median"
+msgstr ""
+
+msgid "Median is only defined for real numbers"
+msgstr ""
+
+msgid "Megabits"
+msgstr ""
+
+msgid "Megabytes"
+msgstr ""
+
+msgid "Megahertz"
+msgstr ""
+
+msgid "Megajoules"
+msgstr ""
+
+msgid "Meters"
+msgstr "మీటర్లు"
+
+msgid "Meters per Second"
+msgstr ""
+
+msgid "Metric Cups"
+msgstr ""
+
+msgid "Micrograms"
+msgstr ""
+
+msgid "Microliters"
+msgstr "మైక్రోలీటర్లు"
+
+msgid "Micrometers"
+msgstr "మైక్రోమీటర్లు"
+
+msgid "Microseconds"
+msgstr "మైక్రోసెకన్లు"
+
+msgid "Miles"
+msgstr "మైళ్ళు"
+
+msgid "Miles per Hour"
+msgstr ""
+
+msgid "Milligrams"
+msgstr ""
+
+msgid "Milliliters"
+msgstr "మిల్లీలీటర్లు"
+
+msgid "Millimeters"
+msgstr "మిల్లీమీటర్లు"
+
+msgid "Millimeters of Mercury"
+msgstr ""
+
+msgid "Milliseconds"
+msgstr "మిల్లీసెకన్లు"
+
+msgid "Minimum Value"
+msgstr ""
+
+msgid "Minimum value is only defined for real numbers"
+msgstr ""
+
+msgid "Minutes"
+msgstr "నిమిషాలు"
+
+msgid "Missing digits after decimal point"
+msgstr ""
+
+msgid "Missing digits after minus sign"
+msgstr ""
+
+msgid "Missing minute symbol (′)"
+msgstr ""
+
+msgid "Missing second symbol (″)"
+msgstr ""
+
+msgid "Modular Exponentiation"
+msgstr ""
+
+msgid "Modular exponent is too large"
+msgstr ""
+
+msgid "Modulus division is only defined for real numbers"
+msgstr ""
+
+msgid "Molar Gas Constant"
+msgstr ""
+
+msgid "Months"
+msgstr ""
+
+msgid "Nanometers"
+msgstr "నానోమీటర్లు"
+
+msgid "Nanoseconds"
+msgstr ""
+
+msgid "Nautical Miles"
+msgstr "నాటికల్ మైళ్ళు"
+
+msgid "Need an integer to factorize"
+msgstr "కారణాంకాలు కట్టుటకు ఒక పూర్ణాంకం అవసరం"
+
+msgid "Nibbles"
+msgstr ""
+
+msgid "No redo history"
+msgstr "మళ్ళీచేసిన ఏ చరిత్రలేదు"
+
+msgid "No sane value to store"
+msgstr "నిల్వచేయుటకు ఏ సైన్ విలువలేదు"
+
+msgid "No undo history"
+msgstr "రద్దుచేసిన ఏమీ చరిత్రలేదు"
+
+msgid "Number Base"
+msgstr ""
+
+msgid "Operand is too large"
+msgstr ""
+
+msgid "Ounces"
+msgstr "ఔన్సులు"
+
+msgid "Overflow error"
+msgstr ""
+
+msgid "Overflow. Try a bigger word size"
+msgstr "మించినది. పెద్ద పద పరిమాణమును ప్రయత్నంచు"
+
+msgid "Parsecs"
+msgstr "పార్సెక్లు"
+
+msgid "Pascals"
+msgstr ""
+
+msgid "Pebibits"
+msgstr ""
+
+msgid "Pebibytes"
+msgstr ""
+
+msgid "Permeability of Vacuum"
+msgstr ""
+
+msgid "Permittivity of Vacuum"
+msgstr ""
+
+msgid "Permutation"
+msgstr ""
+
+msgid "Permutation is only defined for non-negative integers"
+msgstr ""
+
+msgid "Permutation is too large"
+msgstr ""
+
+msgid "Permutation is undefined if n is less than r"
+msgstr ""
+
+msgid "Petabits"
+msgstr ""
+
+msgid "Petabytes"
+msgstr ""
+
+msgid "Planck’s Constant"
+msgstr ""
+
+msgid "Population Standard Deviation"
+msgstr ""
+
+msgid "Population Variance"
+msgstr ""
+
+msgid "Pounds"
+msgstr "పౌండ్లు"
+
+msgid "Pounds per Square Inch"
+msgstr ""
+
+msgid "Pressure"
+msgstr ""
+
+msgid "Programming"
+msgstr ""
+
+msgid "Proton Mass"
+msgstr ""
+
+msgid "Rack Units"
+msgstr ""
+
+msgid "Rankine"
+msgstr "ర్యాంకిన్"
+
+msgid "Result is too large"
+msgstr ""
+
+msgid "Root is too large"
+msgstr ""
+
+msgid "Round is only defined for real numbers"
+msgstr ""
+
+msgid "Rounding"
+msgstr ""
+
+msgid "Sample Standard Deviation"
+msgstr ""
+
+msgid "Sample Variance"
+msgstr ""
+
+msgid "Seconds"
+msgstr "సెకన్లు"
+
+msgid "Shift is only possible on integers"
+msgstr ""
+
+msgid "Signum"
+msgstr ""
+
+msgid "Speed"
+msgstr ""
+
+msgid "Square Centimeters"
+msgstr "చదరపు సెంటీమీటర్లు"
+
+msgid "Square Feet"
+msgstr ""
+
+msgid "Square Kilometers"
+msgstr ""
+
+msgid "Square Meters"
+msgstr "చదరపు మీటర్లు"
+
+msgid "Square Miles"
+msgstr ""
+
+msgid "Square Millimeters"
+msgstr "చదరపు మిల్లీమీటర్లు"
+
+msgid "Standard Atmospheres"
+msgstr ""
+
+msgid "Statistics"
+msgstr ""
+
+msgid "Stefan-Boltzmann Constant"
+msgstr ""
+
+msgid "Stone"
+msgstr ""
+
+msgid "Sum"
+msgstr ""
+
+msgid "Sum of Squares"
+msgstr ""
+
+msgid "Sundry"
+msgstr ""
+
+msgid "Swap endianness is only possible on integers"
+msgstr ""
+
+msgid "Tangent is undefined for angles that are multiples of π (180°) from π∕2 (90°)"
+msgstr "π∕2 (90°) నుండి π (180°) యొక్క గుణిజాలయిన కోణాలకు టాంజెంటు నిర్వచించబడలేదు"
+
+msgid "Tau"
+msgstr ""
+
+msgid "Tebibits"
+msgstr ""
+
+msgid "Tebibytes"
+msgstr ""
+
+msgid "Temperature"
+msgstr "ఉష్ణోగ్రత"
+
+msgid "Terabits"
+msgstr ""
+
+msgid "Terabytes"
+msgstr ""
+
+msgid "Terahertz"
+msgstr ""
+
+msgid "The base has no inverse modulo the modulus"
+msgstr ""
+
+msgid "The power of zero is undefined for a negative exponent"
+msgstr "ఒక ఋణాత్మక ఘాతానికి సున్నా యొక్క ఘాతం నిర్వచించబడలేదు"
+
+msgid "The result is too long to display in fixed format. Try other result formats"
+msgstr ""
+
+msgid "The zeroth root of a number is undefined"
+msgstr ""
+
+msgid "Thermodynamics"
+msgstr ""
+
+msgid "Tonnes"
+msgstr "టన్నులు"
+
+msgid "Trigonometry"
+msgstr ""
+
+msgid "Troy Ounces"
+msgstr ""
+
+msgid "Two’s complement is only defined for non-negative integers"
+msgstr ""
+
+msgid "US Gallons"
+msgstr ""
+
+msgid "US Pints"
+msgstr ""
+
+msgid "US Quarts"
+msgstr ""
+
+msgid "Underflow error"
+msgstr ""
+
+msgid "Unknown conversion"
+msgstr "తెలియని పరివర్తనం"
+
+msgid "Unknown unit “%s”"
+msgstr ""
+
+msgid "Unknown variable “%s”"
+msgstr ""
+
+msgid "Volume"
+msgstr "సంపుటం"
+
+msgid "Weeks"
+msgstr ""
+
+msgid "Yards"
+msgstr "యార్డులు"
+
+msgid "Years"
+msgstr "సంవత్సరాలు"
+
+msgid "Yobibits"
+msgstr ""
+
+msgid "Yobibytes"
+msgstr ""
+
+msgid "Yottabits"
+msgstr ""
+
+msgid "Yottabytes"
+msgstr ""
+
+msgid "Zebibits"
+msgstr ""
+
+msgid "Zebibytes"
+msgstr ""
+
+msgid "Zero raised to zero is undefined"
+msgstr "సున్నాని సున్నాతో రైజ్ చేయడం నిర్వచించిలేదు"
+
+msgid "Zettabits"
+msgstr ""
+
+msgid "Zettabytes"
+msgstr ""
+
+msgid "in"
+msgstr ""
+
+msgid "to"
+msgstr ""
+
+msgid "“%s” is a function and cannot be assigned"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Bar,bar"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Hectopascal,hectopascal,hPa"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Inch of Mercury,inch of mercury,inHg"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Joule,J,joule,joules"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "KJ,kilojoules,kilojoule"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Kilopascal,kilopascal,kPa"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "MJ,megajoules,megajoule"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Millimeter of Mercury,millimeter of mercury,mmHg"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Pascal,pascal,Pa"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Pound per Square Inch,pound per square inch,psi"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Standard Atmosphere,Standard atmosphere,standard atmosphere,Atm,atm"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "Troy ounce,Troy ounces,ozt"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "U"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "acre,acres"
+msgstr "ఎకరం,ఎకరాలు"
+
+msgctxt "unit-symbols"
+msgid "au"
+msgstr "au"
+
+msgctxt "unit-symbols"
+msgid "bit,bits,b"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "btu,BTU"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "byte,bytes,B"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "cable,cables,cb"
+msgstr "కేబుల్,కేబుళ్ళు,cb"
+
+msgctxt "unit-symbols"
+msgid "calories,calorie,cal"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "centimeter,centimeters,cm,cms"
+msgstr "సెంటీమీటరు,సెంటీమీటర్లు,సెం,సెం.మీ"
+
+msgctxt "unit-symbols"
+msgid "century,centuries"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "cm²"
+msgstr "cm²"
+
+msgctxt "unit-symbols"
+msgid "cup,cups,cp"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "day,days"
+msgstr "రోజు,రోజులు"
+
+msgctxt "unit-symbols"
+msgid "decade,decades"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "degC,°C,˚C,C,c,Celsius,celsius"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "degF,°F,˚F,F,f,Fahrenheit,fahrenheit"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "degree,degrees,deg"
+msgstr "డిగ్రీ,డిగ్రీలు,డిగ్"
+
+msgctxt "unit-symbols"
+msgid "electronvolt,electronvolts,ev"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "ergs,erg"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "exabit,exabits,Eb"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "exabyte,exabytes,EB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "exbibit,exbibits,Eib"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "exbibyte,exbibytes,EiB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "fathom,fathoms,ftm"
+msgstr "ఫేథోమ్,ఫేథోమ్లు,ftm"
+
+msgctxt "unit-symbols"
+msgid "foot,feet,ft"
+msgstr "అడుగు,ఫీట్,ఎఫ్టి"
+
+msgctxt "unit-symbols"
+msgid "foot-pound,foot-pounds,ft-lb,ft-lbs"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "fps,feet per second,feetps"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "ft²"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "gallon,gallons,gal"
+msgstr "గాలోన్,గాలోన్లు,గాల్"
+
+msgctxt "unit-symbols"
+msgid "gibibit,gibibits,Gib"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "gibibyte,gibibytes,GiB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "gigabit,gigabits,Gb"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "gigabyte,gigabytes,GB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "gigahertz,GHz"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "gradian,gradians,grad"
+msgstr "గ్రేడియన్,గ్రేడియన్లు,గ్రేడ్"
+
+msgctxt "unit-symbols"
+msgid "gram,grams,gramme,grammes,g"
+msgstr "గ్రాము,గ్రాములు,గ్రామీ,గ్రామీలు,గ్రా"
+
+msgctxt "unit-symbols"
+msgid "hectare,hectares,ha"
+msgstr "హెక్టారు,హెక్టార్లు,హెక్టా"
+
+msgctxt "unit-symbols"
+msgid "hertz,Hz"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "hour,hours"
+msgstr "గంట,గంటలు"
+
+msgctxt "unit-symbols"
+msgid "imp_gallon,imp_gallons,imp_gal"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "imp_pint,imp_pints,imp_pt"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "inch,inches,in"
+msgstr "ఇంచు,ఇంచులు,ఇం"
+
+msgctxt "unit-symbols"
+msgid "k,K,Kelvin,kelvin"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kibibit,kibibits,Kib"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kibibyte,kibibytes,KiB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kilobit,kilobits,kb,Kb"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kilobyte,kilobytes,kB,KB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kilocalories,kilocalorie,kcal"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kilogram,kilograms,kilogramme,kilogrammes,kg,kgs"
+msgstr "కిలోగ్రామ్,కిలోగ్రాములు,కిలోగ్రామ్మ్,కిలోగ్రామ్మ్స్,కేజీ,కేజీలు"
+
+msgctxt "unit-symbols"
+msgid "kilohertz,kHz"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kilometer,kilometers,km,kms"
+msgstr "కిలోమీటర్,కిలోమీటర్లు,కిమీ,కిమీలు"
+
+msgctxt "unit-symbols"
+msgid "kilometers per hour,kmph,kmh,kph"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "km²"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kt,kn,nd,knot,knots"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "kwh,kWh,kilowatt-hour,kilowatthour"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "lightyear,lightyears,ly"
+msgstr "కాంతిసంవత్సరం,కాంతిసంవత్సరాలు,ly"
+
+msgctxt "unit-symbols"
+msgid "litre,litres,liter,liters,L"
+msgstr "లీటరు,లీటర్లు,లీటెర్,లీటెర్లు,లీ"
+
+msgctxt "unit-symbols"
+msgid "mebibit,mebibits,Mib"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "mebibyte,mebibytes,MiB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "megabit,megabits,Mb"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "megabyte,megabytes,MB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "megahertz,MHz"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "meter,meters,m"
+msgstr "మీటర్,మీటర్లు,మీ"
+
+msgctxt "unit-symbols"
+msgid "meters per second,mps"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "microgram,micrograms,microgramme,microgrammes,μg,ug"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "micrometer,micrometers,um"
+msgstr "మైక్రోమీటర్,మైక్రోమీటర్లు,um"
+
+msgctxt "unit-symbols"
+msgid "microsecond,microseconds,us,μs"
+msgstr "మైక్రోసెకను,మైక్రోసెకన్లు,us,μs"
+
+msgctxt "unit-symbols"
+msgid "mile,miles,mi"
+msgstr "మైలు,మైళ్ళు,మై"
+
+msgctxt "unit-symbols"
+msgid "milesph,miles per hour,mi/h,miph,mph"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "milligram,milligrams,milligramme,milligrammes,mg"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "millilitre,millilitres,milliliter,milliliters,mL,cm³"
+msgstr "మిల్లీలీటర్,మిల్లీలీటర్లు,మిల్లీలీటెర్,మిల్లీలీటెర్లు,mL,cm³"
+
+msgctxt "unit-symbols"
+msgid "millimeter,millimeters,mm"
+msgstr "మిల్లీమీటర్,మిల్లీమీటర్లు,మిమి"
+
+msgctxt "unit-symbols"
+msgid "millisecond,milliseconds,ms"
+msgstr "మిల్లీసెకను,మిల్లీసెకన్లు,ms"
+
+msgctxt "unit-symbols"
+msgid "minute,minutes"
+msgstr "నిమిషం,నిమిషాలు"
+
+msgctxt "unit-symbols"
+msgid "mi²"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "mm²"
+msgstr "mm²"
+
+msgctxt "unit-symbols"
+msgid "mm³,μL,uL"
+msgstr "mm³,μL,uL"
+
+msgctxt "unit-symbols"
+msgid "month,months"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "m²"
+msgstr "m²"
+
+msgctxt "unit-symbols"
+msgid "m³"
+msgstr "m³"
+
+msgctxt "unit-symbols"
+msgid "nanometer,nanometers,nm"
+msgstr "నానో మీటర్, నానో మీటర్లు,nm"
+
+msgctxt "unit-symbols"
+msgid "nanosecond,nanoseconds,ns"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "nibble,nibbles"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "nmi"
+msgstr "మైళ్ళు"
+
+msgctxt "unit-symbols"
+msgid "ounce,ounces,oz"
+msgstr "ఔన్సు,ఔన్సులు,oz"
+
+msgctxt "unit-symbols"
+msgid "parsec,parsecs,pc"
+msgstr "పార్సెక్,పార్సెక్లు,pc"
+
+msgctxt "unit-symbols"
+msgid "pebibit,pebibits,Pib"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "pebibyte,pebibytes,PiB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "petabit,petabits,Pb"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "petabyte,petabytes,PB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "pint,pints,pt"
+msgstr "పింట్,పింట్లు,pt"
+
+msgctxt "unit-symbols"
+msgid "point,pt,points,pts"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "pound,pounds,lb,lbs"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "quart,quarts,qt"
+msgstr "క్వార్ట్,క్వార్టులు,qt"
+
+msgctxt "unit-symbols"
+msgid "radian,radians,rad"
+msgstr "రేడియన్,రేడియన్లు,రేడ్"
+
+msgctxt "unit-symbols"
+msgid "second,seconds,s"
+msgstr "సెకను,సెకన్లు, s"
+
+msgctxt "unit-symbols"
+msgid "stone,st,stones"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "tebibit,tebibits,Tib"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "tebibyte,tebibytes,TiB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "terabit,terabits,Tb"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "terabyte,terabytes,TB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "terahertz,THz"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "tonne,tonnes"
+msgstr "టన్ను,టన్నులు"
+
+msgctxt "unit-symbols"
+msgid "week,weeks"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "yard,yards,yd"
+msgstr "యార్డ్,యార్డులు,yd"
+
+msgctxt "unit-symbols"
+msgid "year,years"
+msgstr "సంవత్సరం,సంవత్సరాలు"
+
+msgctxt "unit-symbols"
+msgid "yobibit,yobibits,Yib"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "yobibyte,yobibytes,YiB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "yottabit,yottabits,Yb"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "yottabyte,yottabytes,YB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "zebibit,zebibits,Zib"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "zebibyte,zebibytes,ZiB"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "zettabit,zettabits,Zb"
+msgstr ""
+
+msgctxt "unit-symbols"
+msgid "zettabyte,zettabytes,ZB"
+msgstr ""
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Krishna Babu K 2008, 2009.\n"
+"Praveen Illa, 2011."
+
+msgid "Perform arithmetic, scientific or financial calculations"
+msgstr "బీజీయ, శాస్త్రీయ లేదా ఆర్ధిక గణనలను ప్రదర్శించు"
+
+msgid "Basic"
+msgstr ""
+
+msgid "Advanced"
+msgstr ""
+
+msgid "Financial"
+msgstr ""
+
+msgid "Keyboard"
+msgstr ""
+
+msgid "Conversion"
+msgstr ""
+
+msgid "Start in given mode (basic, advanced, financial, programming, keyboard, conversion)"
+msgstr ""
+
+msgid "Solve given equation"
+msgstr "ఇచ్చిన సమీకరణ పరిష్కరించు"
+
+msgid "Start with given equation"
+msgstr "ఇచ్చిన సమీకరణంతో ప్రారంభించు"
+
+msgid "Show release version"
+msgstr "విడుదల వర్షన్ చూపు"
+
+#. Translators: %s is the name of the angle unit, such as Degrees.
+msgid "Angle Unit: %s"
+msgstr ""
+
+#. Translators: %d is the number of bits in a word, such as 64.
+msgid "%d-bit"
+msgid_plural "%d-bit"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is the place of the bit in the word, from 0 to 63.
+msgid "Bit %d"
+msgstr ""
+
+msgid "Close All?"
+msgstr ""
+
+msgid "Are you sure you want to close all open windows?"
+msgstr ""
+
+msgid "Close _All"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "The calculation failed"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved variables could not be read and were kept as “%s”"
+msgstr ""
+
+#. Translators: %s is the name of the file the unreadable names are kept in, such as variables.unreadable.
+msgid "Saved functions could not be read and were kept as “%s”"
+msgstr ""
+
+msgid "Saved variables could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Saved functions could not be read, and changes to them will not be saved"
+msgstr ""
+
+msgid "Variables could not be saved"
+msgstr ""
+
+msgid "Functions could not be saved"
+msgstr ""
+
+msgid "Error"
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Can not use defined variable or constant names"
+msgstr ""
+
+msgid "Can not use built-in function or operator names"
+msgstr ""
+
+msgid "Function name can not start with a digit"
+msgstr ""
+
+msgid "Function name can only contain digits, letters and underscores"
+msgstr ""
+
+msgid "Can not use defined function or operator names"
+msgstr ""
+
+msgid "Can not use built-in variable or constant names"
+msgstr ""
+
+msgid "Variable name can not start with a digit"
+msgstr ""
+
+msgid "Variable name can only contain digits, letters and underscores"
+msgstr ""
+
+msgid "Defined Functions"
+msgstr ""
+
+msgid "Built-in Keywords"
+msgstr ""
+
+msgid "Defined Variables"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open a New Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Close Current Window"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Quit the Application"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Open Menu"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Clear History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switching Modes"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Basic Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Advanced Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Financial Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Programming Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Keyboard Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Conversion Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Programming Mode"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Binary"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Octal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Decimal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Switch to Hexadecimal"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Keyboard Entry"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Square Root (√)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Pi (π)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Tau (τ)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Degree (°)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Floor (⌊⌋)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Ceiling (⌈⌉)"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Numbers in Scientific Format"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Enter Superscript Minus Sign"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Copy"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Paste"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Undo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Redo"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Previous Equation"
+msgstr ""
+
+msgctxt "shortcuts dialog"
+msgid "Next Equation"
+msgstr ""
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "calculation;arithmetic;scientific;financial;"
+msgstr "calculation;arithmetic;scientific;financial;"
+
+msgid "Calculator is an application that solves mathematical equations. Though it at first appears to be a simple calculator with only basic arithmetic operations, you can switch into Advanced, Financial, or Programming mode to find a surprising set of capabilities."
+msgstr ""
+
+msgid "The Advanced calculator supports many operations, including: logarithms, factorials, trigonometric and hyperbolic functions, modulus division, complex numbers, random number generation and prime factorization."
+msgstr ""
+
+msgid "Financial mode supports several computations, including periodic interest rate, present and future value, double declining and straight line depreciation, and many others."
+msgstr "ఆర్ధిక రీతి చాలా గణలకు తోడ్పాటునిచ్చును, సాధారణ వడ్డీ, ప్రస్తుత మరియు భవిష్య విలువ, డబుల్ డిక్లైనింగ్ మరియు స్ట్రైట్ లైన్ డిప్రిసియేషన్, మరియు ఇంకా చాలా."
+
+msgid "Programming mode supports calculations using common bases (binary, octal, decimal, and hexadecimal), bitwise operations, two’s complement, character to character code conversion, and more."
+msgstr ""
+
+msgid "Conversion mode supports conversions between common units and number bases."
+msgstr ""
+
+msgid "Persistent history tape"
+msgstr ""
+
+msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Accuracy value"
+msgstr "ఖచ్చితత్వపు విలువ"
+
+msgid "The number of digits displayed after the numeric point"
+msgstr "సంఖ్యా బిందువు తర్వాత ప్రదర్శించబడే అంకెల సంఖ్య"
+
+msgid "Word size"
+msgstr "పద పరిమాణం"
+
+msgid "The size of the words used in bitwise operations"
+msgstr "బిట్‌వైజ్ పరిక్రియలలో ఉపయోగించు పదముల పరిమాణము"
+
+msgid "Numeric base"
+msgstr ""
+
+msgid "The numeric base"
+msgstr "సంఖ్యామానం"
+
+msgid "Group digits"
+msgstr ""
+
+msgid "Indicates whether digits are grouped in large numbers."
+msgstr ""
+
+msgid "Show trailing zeroes"
+msgstr ""
+
+msgid "Indicates whether any trailing zeroes after the numeric point should be shown in the display value."
+msgstr "ప్రదర్శిత విలువనందు సంఖ్యా బిందువు తర్వాత ఏమైనా సున్నాలను చూపాలేమో సూచిస్తుంది."
+
+msgid "Number format"
+msgstr "సంఖ్యా రూపం"
+
+msgid "The format to display numbers in"
+msgstr "సంఖ్యలలో ప్రదర్శించవలసిన ఫార్మేటు"
+
+msgid "Angle units"
+msgstr "కోణ ప్రమాణాలు"
+
+msgid "The angle units to use"
+msgstr "వాడాల్సిన కోణ ప్రమాణాలు"
+
+msgid "Enabled completions"
+msgstr ""
+
+msgid "The types of completion proposals to be shown in the auto-completion list."
+msgstr ""
+
+msgid "Button mode"
+msgstr "బటన్ విధం"
+
+msgid "The button mode"
+msgstr "బటన్ విధం"
+
+msgid "Unit category"
+msgstr ""
+
+msgid "Currently selected unit category in the converter"
+msgstr ""
+
+msgid "Source units"
+msgstr "మూల ప్రమాణాలు"
+
+msgid "Currently selected source units in the converter"
+msgstr ""
+
+msgid "Target units"
+msgstr "లక్ష్య ప్రమాణాలు"
+
+msgid "Currently selected target units in the converter"
+msgstr ""
+
+msgid "Internal precision"
+msgstr ""
+
+msgid "The internal precision used with the MPFR library"
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the last closed window was maximized."
+msgstr ""
+
+msgid "Window size"
+msgstr ""
+
+msgid "Window size (width and height) of the last closed window."
+msgstr ""

@@ -124,3 +124,5 @@ committed because of its size, say precisely how to regenerate it.
 | [0097](0097-floods-forgeries-and-the-connection-table.md) | What does the SYN proxy keep out of the connection table under a flood of forged SYNs, what does an entry cost, forwarded and translated, and do the filters before the tracker cost a forwarded flow anything? |
 | [0098](0098-what-a-journal-s-verification-costs.md) | What does atomos's own journal verifier take for an epoch, a file and its master key, and does the one-minute epoch still hold? |
 | [0099](0099-an-empty-sys-in-the-build-sandbox.md) | Does an image built with an empty, read-only `/sys` in the sandbox differ from one built with a sysfs of its own or with the build machine's `/sys`? |
+| [0110](0110-arbitrary-precision-for-the-calculator.md) | Does a library in Rust alone give the Calculator MPFR's numbers at 2,048 bits, as fast, with gamma and complex numbers, or is `rug` over Debian's MPFR and MPC the better choice? |
+| [0111](0111-the-calculator-s-start-and-memory.md) | Does the Calculator's port start as fast and take as little memory as Debian's GNOME Calculator on the same machine? |

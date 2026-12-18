@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The Calculator's engine, without a screen: GNOME Calculator 51.1's
+//! language, numbers, units, functions and editing ported to Rust, every
+//! evaluation bounded in work.
+//!
+//! Upstream's `libcalculator` (lib/ of GNOME Calculator) mixed the engine
+//! with GTK -- its equation was a `GtkSource.Buffer` -- and kept its state in
+//! statics: the precision, the last error, the constants, the managers of
+//! functions and units. Here nothing is static and nothing draws: the
+//! precision, the budget, the variables and the functions are values handed
+//! in, and the program (`atomos-calculator`) shows what comes back. The
+//! crate translates nothing either: every message is GNOME Calculator's
+//! untranslated `msgid` ([`text`]), which the program looks up in the
+//! translations it inherits.
+//!
+//! The modules, in the order an expression meets them:
+//!
+//! - [`lexer`] makes tokens of the text, [`parser`] a tree of the tokens,
+//!   and the evaluator a [`number::Number`] of the tree, bounded by a
+//!   [`budget::Budget`]; [`equation`] is the one call that does all three;
+//! - [`number`] is the arithmetic, [`serialiser`] writes a number out,
+//!   [`units`] and [`financial`] are the conversions and the financial
+//!   formulas, [`constants`], [`functions`] and [`variables`] the names an
+//!   expression may use;
+//! - [`editor`] is the display's text and its editing, [`session`] what a
+//!   solve does with it.
+//!
+//! The upstream files each module ports are named in its documentation and
+//! in `ATTRIBUTION.md` beside the manifest.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod budget;
+pub mod constants;
+pub mod editor;
+pub mod equation;
+pub mod error;
+mod evaluation;
+pub mod financial;
+pub mod functions;
+pub mod lexer;
+pub mod number;
+pub mod parser;
+pub mod serialiser;
+pub mod session;
+pub mod store;
+pub mod text;
+pub mod units;
+pub mod variables;
