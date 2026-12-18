@@ -45,7 +45,8 @@ pub(crate) fn written(
     let tree = |error| Error::Updater(Box::new(error));
     rootfs.write(PROGRAM, program, 0o755).map_err(tree)?;
     let pushed = config.receives_pushes();
-    let units = crate::build::updater_units(pushed)
+    let settable = atomos_config::schema::time::settable(config);
+    let units = crate::build::updater_units(pushed, settable)
         .into_iter()
         .map(|(name, text)| (format!("{UNITS}/{name}"), text));
     for (path, text) in units.chain([(SLOT_RULES.to_owned(), slot_rules())]) {
@@ -157,8 +158,8 @@ mod tests {
     //! signs versions for (decisions 0067 and 0098).
 
     use atomos_config::schema::update::{
-        BRAKE_CLOCK, CHECK_FALLS_BACK, CLOCK_WAIT, FLOOR, ON_TRIAL, PROGRAM, Published, RAISE,
-        RESCUED_ON_TRIAL,
+        BRAKE_CLOCK, CHECK_FALLS_BACK, CLOCK, FLOOR, ON_TRIAL, PROGRAM, Published, RAISE,
+        RESCUED_ON_TRIAL, clock_wait,
     };
     use atomos_modulekit::rootfs::Rootfs;
 
@@ -180,9 +181,18 @@ mod tests {
         out
     }
 
+    /// The updater written for `gw`, a virtual machine -- whose hypervisor's
+    /// clock may set its clock, so that its units wait for chrony as long as
+    /// they may ([`atomos_config::schema::time::settable`]) -- signed for
+    /// where `published`.
     fn written(published: bool, update: Option<&[u8]>) -> Result<Rootfs, Error> {
-        let mut config =
-            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let mut config = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "target: vm\noutputs: [qcow2]\n",
+        )
+        .expect("it reads");
+        assert!(atomos_config::schema::time::settable(&config));
         if published {
             pushed_to(&mut config);
         }
@@ -555,11 +565,12 @@ mod tests {
             writer.contains("\nBindReadOnlyPaths=-/run/atomos-update-clock\n"),
             "{writer}"
         );
+        let waited = clock_wait(true);
         assert!(
-            CLOCK_WAIT.starts_with("+/bin/sh -c '/usr/bin/chronyc -n waitsync 30 1 0 10 ")
-                && CLOCK_WAIT.contains("<5>atomos-update: the clock is not set")
-                && CLOCK_WAIT.ends_with("exit 1; }'"),
-            "{CLOCK_WAIT}"
+            waited.starts_with("+/bin/sh -c '/usr/bin/chronyc -n waitsync 30 1 0 10 ")
+                && waited.contains("<5>atomos-update: the clock is not set")
+                && waited.ends_with("exit 1; }'"),
+            "{waited}"
         );
         // The writer alone in a PID namespace, and /dev read-only to it:
         // root, it signals no process of the machine's and replaces no
@@ -644,6 +655,73 @@ mod tests {
             timer.contains("\nUnit=atomos-update-fallback.service\n"),
             "{timer}"
         );
+    }
+
+    /// What `systemd-analyze verify` says of `units`, each written by its
+    /// name into a directory of the test's own -- the lines that say a
+    /// setting it could not read, or a unit it would not start for one.
+    fn unread_settings(units: &[(String, String)]) -> Vec<String> {
+        let temporary = tempfile::tempdir().expect("a directory");
+        let paths: Vec<std::path::PathBuf> = units
+            .iter()
+            .map(|(name, text)| {
+                let path = temporary.path().join(name);
+                std::fs::write(&path, text).expect("written");
+                path
+            })
+            .collect();
+        let argv = atomos_testkit::systemd::verify(&paths);
+        let out = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .output()
+            .expect("systemd-analyze runs");
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        )
+        .lines()
+        .filter(|line| {
+            ["ignoring", "bad unit file setting", "fatal error"]
+                .iter()
+                .any(|said| line.contains(said))
+        })
+        .map(str::to_owned)
+        .collect()
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+    fn systemd_verifies_every_line_of_the_units_that_ask_the_clock() {
+        // The minimum's read, its raise and the push's clock unit, whether
+        // something can set the clock or not: every line read -- a quote in
+        // a single-quoted `sh -c` once left the raise a unit systemd would
+        // not load, and so no raise at all.
+        for settable in [true, false] {
+            let units: Vec<(String, String)> = crate::build::updater_units(true, settable)
+                .into_iter()
+                .filter(|(name, _)| [FLOOR, RAISE, CLOCK].contains(&name.as_str()))
+                .collect();
+            assert_eq!(units.len(), 3);
+            assert_eq!(unread_settings(&units), Vec::<String>::new(), "{settable}");
+        }
+        // And such a quote is said: the check reads what it is to read.
+        let broken: Vec<(String, String)> = crate::build::updater_units(true, false)
+            .into_iter()
+            .filter(|(name, _)| name == RAISE)
+            .map(|(name, text)| {
+                (
+                    name,
+                    text.replace("no clock of a hypervisor", "no hypervisor's clock"),
+                )
+            })
+            .collect();
+        assert!(
+            broken[0].1.contains("hypervisor's"),
+            "the raise says the words it is broken by"
+        );
+        let said = unread_settings(&broken);
+        assert!(said.iter().any(|line| line.contains(RAISE)), "{said:?}");
     }
 
     #[test]
@@ -1010,7 +1088,7 @@ mod tests {
             "{raise}"
         );
         assert!(
-            raise.contains(&format!("\nExecCondition={CLOCK_WAIT}\n")),
+            raise.contains(&format!("\nExecCondition={}\n", clock_wait(true))),
             "{raise}"
         );
     }
@@ -1143,6 +1221,38 @@ mod tests {
             atomos_config::schema::update::FLOOR_EPOCH_DAY,
             atomos_image::floor::EPOCH_DAY
         );
+        // And where the unit that reads the minimum leaves what it read at
+        // boot, which the claims of a machine whose clock nothing can set
+        // hold the TPM to.
+        let directory = atomos_image::floor::DIRECTORY;
+        for (claimed, kept) in [
+            (
+                atomos_config::schema::update::FLOOR_READ_COUNT,
+                atomos_image::floor::COUNT,
+            ),
+            (
+                atomos_config::schema::update::FLOOR_READ_RECORD,
+                atomos_image::floor::proven::VALUE,
+            ),
+            (
+                atomos_config::schema::update::FLOOR_READ_NO_RECORD,
+                atomos_image::floor::proven::ABSENT,
+            ),
+            (
+                atomos_config::schema::update::FLOOR_READ_RECORD_PUBLIC,
+                atomos_image::floor::proven::PUBLIC,
+            ),
+            (
+                atomos_config::schema::update::FLOOR_READ_COUNT_REFUSED,
+                atomos_image::floor::FAILED,
+            ),
+            (
+                atomos_config::schema::update::FLOOR_READ_RECORD_REFUSED,
+                atomos_image::floor::proven::FAILED,
+            ),
+        ] {
+            assert_eq!(claimed, format!("{directory}/{kept}"));
+        }
     }
 
     #[test]
@@ -1154,7 +1264,7 @@ mod tests {
         // 2026-12-17, H4) -- records them, on every machine, pushed to or
         // not, and every writer wants it and reads its record read-only.
         for pushed in [false, true] {
-            let units = crate::build::updater_units(pushed);
+            let units = crate::build::updater_units(pushed, true);
             let unit = |name: &str| {
                 units
                     .iter()
@@ -1206,12 +1316,72 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_nothing_can_set_the_clock_of_asks_chrony_once_and_waits_for_nothing() {
+        // Nothing the machine reaches can set its clock -- no time server it
+        // has a way to, and no hypervisor's clock: the minimum's read, the
+        // raise and each push's clock unit ask chrony once, where a machine
+        // whose clock something can set waits two minutes, five and five.
+        // Every unit is the same otherwise: one way, its patience the
+        // difference.
+        let waiting = crate::build::updater_units(true, true);
+        let asking = crate::build::updater_units(true, false);
+        assert_eq!(waiting.len(), asking.len());
+        for ((name, waits), (named, asks)) in waiting.iter().zip(&asking) {
+            assert_eq!(name, named);
+            let expected = match name.as_str() {
+                FLOOR => waits.replace("waitsync 24 1 0 5 ", "waitsync 1 1 0 5 "),
+                RAISE => waits.replace(&clock_wait(true), &clock_wait(false)),
+                CLOCK => waits.replace("waitsync 60 1 0 5 ", "waitsync 1 1 0 5 "),
+                _ => waits.clone(),
+            };
+            let asks_the_clock = [FLOOR, RAISE, CLOCK].contains(&name.as_str());
+            assert_eq!(waits != asks, asks_the_clock, "{name}");
+            assert_eq!(asks, &expected, "{name}");
+        }
+        // Each a single-quoted `sh -c`, which a quote inside would end: a
+        // unit systemd cannot load, and no raise at all.
+        for settable in [true, false] {
+            assert_eq!(clock_wait(settable).matches('\'').count(), 2, "{settable}");
+        }
+        let once = clock_wait(false);
+        assert!(
+            once.starts_with("+/bin/sh -c '/usr/bin/chronyc -n waitsync 1 1 0 10 ")
+                && once.contains(&format!(
+                    "<5>atomos-update: {}, so no version is judged by its day and its minimum \
+                     is not raised",
+                    atomos_config::schema::update::CLOCK_NEVER_SET
+                ))
+                && once.ends_with("exit 1; }'"),
+            "{once}"
+        );
+        // And so for an installation that reaches no time server: its one
+        // network its own, no way out, and no clock of a hypervisor's.
+        let mut config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        pushed_to(&mut config);
+        assert!(!atomos_config::schema::time::settable(&config));
+        let mut rootfs = Rootfs::new();
+        updater_written(&config, &mut rootfs, Some(&program())).expect("written");
+        let raise = String::from_utf8(
+            rootfs
+                .read(&format!("/etc/systemd/system/{RAISE}"))
+                .expect("the raise")
+                .to_vec(),
+        )
+        .expect("text");
+        assert!(
+            raise.contains(&format!("\nExecCondition={once}\n")),
+            "{raise}"
+        );
+    }
+
+    #[test]
     fn every_unit_the_updater_s_units_require_or_want_is_one_it_writes_or_systemd_s() {
         // A unit required that the image does not carry fails every start
         // of the unit that requires it -- as systemd-time-wait-sync did,
         // which ships in the timesyncd that chrony's package conflicts
         // with. Ordering alone (After=, Before=) needs none.
-        let units = crate::build::updater_units(true);
+        let units = crate::build::updater_units(true, true);
         let written: Vec<&str> = units.iter().map(|(name, _)| name.as_str()).collect();
         // systemd's own: its package's targets, and the TPM's device, which
         // the kernel names and udev tags for systemd.

@@ -30,9 +30,9 @@ use super::{
     Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, TlsFrom,
     dropped_in_sections,
 };
+use crate::schema::Config;
 use crate::schema::networks::{Role, parse_cidr};
 use crate::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_REFID, HYPERVISOR_CLOCK_UNIT};
-use crate::schema::{Config, Target};
 
 /// What chrony says it may select from, a source a line, comma-separated:
 /// its state (`*` for the one the clock follows), its address, whether it is
@@ -245,41 +245,6 @@ fn asked_first(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// The time servers this machine keeps time from, where it has a way to
-/// them: for atomos's own, on the internet, a network the internet is behind
-/// (Q-330); for those its configuration names, an address on any network it
-/// has, and a name through that way out too -- a name is asked of the
-/// world's resolvers, which only it reaches. None on a machine with a way to
-/// none: a network it joins whose `internet` is none carries no default
-/// route.
-pub(crate) fn reached(config: &Config) -> Option<Vec<&str>> {
-    let way_out = config
-        .networks
-        .iter()
-        .any(|network| network.reaches_internet().is_some());
-    // The clock of the machine that runs a network it is on, on that
-    // network, whatever else it reaches (Q-243).
-    let routers = crate::schema::time::routers(config);
-    let others: Vec<&str> = match &config.time {
-        None => Vec::new(),
-        Some(time) => time
-            .value
-            .servers
-            .iter()
-            .map(|server| server.value.as_str())
-            .filter(|server| {
-                if crate::schema::networks::parse_octets(server).is_some() {
-                    !config.networks.is_empty()
-                } else {
-                    way_out
-                }
-            })
-            .collect(),
-    };
-    let reached: Vec<&str> = routers.into_iter().chain(others).collect();
-    (!reached.is_empty()).then_some(reached)
-}
-
 /// Where the clock comes from: the servers the project's block names, or atomos's own.
 fn source(config: &Config) -> Origin {
     let Some(time) = config.time.as_ref() else {
@@ -360,7 +325,7 @@ fn dated(config: &Config) -> Expectation {
 /// where they speak NTS. Broken by taking every source offline, which leaves
 /// chrony nothing to follow.
 fn synchronised(config: &Config) -> Option<Expectation> {
-    reached(config)?;
+    crate::schema::time::reached(config)?;
     // On a virtual machine where the unit handed chrony the hypervisor's
     // clock, that clock may be the one followed: preferred, it is, once the
     // servers' votes agree with it. It alone, by the name chrony gives it;
@@ -430,7 +395,8 @@ fn synchronised(config: &Config) -> Option<Expectation> {
 /// `target` that says so.
 fn guest(config: &Config) -> Option<Origin> {
     let target = &config.target;
-    (target.value == Target::Vm).then(|| Origin::declared("target", target.defined.line()))
+    crate::schema::time::reads_the_hypervisor_clock(config)
+        .then(|| Origin::declared("target", target.defined.line()))
 }
 
 /// chrony reads the hypervisor's clock, on a virtual machine whose

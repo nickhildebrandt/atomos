@@ -131,7 +131,9 @@ pub(crate) fn handed_to_the_prober(
     // its clock, certified for the gateway's time servers -- and each DNS
     // threat feed's host, named and certified as they are, its list served
     // as a page of the world's (decision 0089), so that the feed is fetched,
-    // checked, kept and refused by as on a machine on the internet.
+    // checked, kept and refused by as on a machine on the internet; and the
+    // names its resolvers prove over TLS (RFC 7858), certified as
+    // `atomos test` certifies them, so that the gateway's upstream answers.
     let read = wire::world_read(&wire::world(&config)).expect("the gateway's world");
     let served: Vec<String> = read
         .clocks
@@ -139,8 +141,19 @@ pub(crate) fn handed_to_the_prober(
         .cloned()
         .chain(read.feeds.iter().map(|fed| fed.feed.host().to_owned()))
         .collect();
-    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &served)
-        .expect("the world, signed");
+    let proven: Vec<String> = read
+        .resolvers
+        .iter()
+        .filter_map(|resolver| resolver.proven.clone())
+        .collect();
+    assert_ne!(
+        proven,
+        Vec::<String>::new(),
+        "the gateway asks no resolver over TLS, and this round asks it to"
+    );
+    let world =
+        atomos_engine::world::signed_naming(std::time::SystemTime::now(), &served, &[], &proven)
+            .expect("the world, signed");
     let feeds: String = read
         .feeds
         .iter()

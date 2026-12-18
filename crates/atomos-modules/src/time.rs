@@ -61,9 +61,9 @@
 use std::fmt::Write as _;
 
 use atomos_config::choices::TIME_SERVERS;
+use atomos_config::schema::Config;
 use atomos_config::schema::networks::{Role, subnet};
 use atomos_config::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_UNIT};
-use atomos_config::schema::{Config, Target};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
@@ -256,11 +256,13 @@ impl Module for Time {
         .with("routers", routers.join(" "))
         .with("nts", nts.join(","));
         // A virtual machine reads its hypervisor's clock, where that is KVM.
-        Ok(vec![if config.target.value == Target::Vm {
-            step.with(HYPERVISOR, KVM)
-        } else {
-            step
-        }])
+        Ok(vec![
+            if atomos_config::schema::time::reads_the_hypervisor_clock(config) {
+                step.with(HYPERVISOR, KVM)
+            } else {
+                step
+            },
+        ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {

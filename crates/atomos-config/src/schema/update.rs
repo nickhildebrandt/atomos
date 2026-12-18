@@ -112,9 +112,10 @@ pub const TAKE_REFUSED: u8 = 3;
 pub const REBOOT: &str = "atomos-update-reboot@.service";
 
 /// The unit each push's writer wants and starts after (decision 0098):
-/// chrony asked, five minutes at most, whether it set the clock from a
-/// source that proved who it is, and the answer left where the writer reads
-/// it (`atomos_image::floor::PUSH_CLOCK`). Its own, as the writer's empty
+/// chrony asked, five minutes at most -- once, where nothing the machine
+/// reaches can set the clock ([`crate::schema::time::settable`]) -- whether
+/// it set the clock from a source that proved who it is, and the answer left
+/// where the writer reads it (`atomos_image::floor::PUSH_CLOCK`). Its own, as the writer's empty
 /// `/run` holds no socket of chrony's; asked again for every push, as it
 /// keeps nothing after it ends.
 pub const CLOCK: &str = "atomos-update-clock.service";
@@ -234,23 +235,83 @@ pub const PROVEN_INDEX: u32 = 0x01A7_0002;
 /// `atomos_image::floor::EPOCH_DAY`, held to it the same way.
 pub const FLOOR_EPOCH_DAY: i64 = 20_454;
 
-/// How [`RAISE`] waits for the clock before it raises the minimum: chrony asked whether
-/// it set the clock from a source it selected -- which `authselectmode
-/// require` makes one that proved who it is (the `time` module) -- with a
-/// second at most left to correct, as the minimum's unit asks it
-/// (`atomos_image::floor::clock_commands`), up to thirty times, ten
-/// seconds apart. Where it did not within those five
-/// minutes, that is said and the pass skipped, tried again at the timer's
-/// next or the next start: a manifest's day, an administrator's key's and
-/// the day of the version the minimum is raised to are judged against the
-/// clock. Outside the sandbox (+), whose `ProtectClock=` refuses even
-/// reading the kernel's state of the clock; never in the writer's unit,
-/// whose empty `/run` -- which systemd mounts for a `+` command as well --
-/// holds no socket of chrony's, the one way chronyc reaches it (`cmdport 0`).
-pub const CLOCK_WAIT: &str = "+/bin/sh -c '/usr/bin/chronyc -n waitsync 30 1 0 10 >/dev/null || \
-                              { echo \"<5>atomos-update: the clock is not set by a source that \
-                              proved who it is after five minutes, so no version is judged by \
-                              its day before the next pass\" >&2; exit 1; }'";
+/// Where the unit that reads the minimum leaves the counter's eight bytes
+/// as it read them at boot, `atomos_image::floor::DIRECTORY` and its
+/// `COUNT`, held to them the same way: what a machine whose clock nothing
+/// can set still holds, as nothing raised it since.
+pub const FLOOR_READ_COUNT: &str = "/run/atomos-update-floor/count";
+
+/// And the record's beside it, `atomos_image::floor::proven::VALUE`, held
+/// to it the same way.
+pub const FLOOR_READ_RECORD: &str = "/run/atomos-update-floor/proven";
+
+/// And the mark it leaves where the TPM holds no record,
+/// `atomos_image::floor::proven::ABSENT`, held to it the same way.
+pub const FLOOR_READ_NO_RECORD: &str = "/run/atomos-update-floor/proven-absent";
+
+/// And the record's public area, `atomos_image::floor::proven::PUBLIC`,
+/// held to it the same way: there with no value beside it where the TPM
+/// holds a record never written.
+pub const FLOOR_READ_RECORD_PUBLIC: &str = "/run/atomos-update-floor/proven-public";
+
+/// And the marks it leaves where the TPM refused it the counter,
+/// `atomos_image::floor::FAILED`, or the record,
+/// `atomos_image::floor::proven::FAILED`, held to them the same way: a half
+/// read as none for a refusal is no half read at all.
+pub const FLOOR_READ_COUNT_REFUSED: &str = "/run/atomos-update-floor/failed";
+
+/// See [`FLOOR_READ_COUNT_REFUSED`].
+pub const FLOOR_READ_RECORD_REFUSED: &str = "/run/atomos-update-floor/proven-failed";
+
+/// How [`RAISE`] waits for the clock before it raises the minimum, on a
+/// machine where something can set it (`settable`,
+/// [`crate::schema::time::settable`]): chrony asked whether it set the
+/// clock from a source it selected -- which `authselectmode require` makes
+/// one that proved who it is (the `time` module) -- with a second at most
+/// left to correct, as the minimum's unit asks it
+/// (`atomos_image::floor::clock_commands`), up to thirty times, ten seconds
+/// apart. Where it did not within those five minutes, that is said and the
+/// pass skipped, tried again at the timer's next or the next start: a
+/// manifest's day, an administrator's key's and the day of the version the
+/// minimum is raised to are judged against the clock. Where nothing the
+/// machine reaches can set it, chrony is asked once, and where it did not
+/// set the clock, [`CLOCK_NEVER_SET`] is said and the pass skipped: five
+/// minutes would delay that verdict and never change it. Outside the
+/// sandbox (+), whose `ProtectClock=` refuses even reading the kernel's
+/// state of the clock; never in the writer's unit, whose empty `/run` --
+/// which systemd mounts for a `+` command as well -- holds no socket of
+/// chrony's, the one way chronyc reaches it (`cmdport 0`).
+#[must_use]
+pub fn clock_wait(settable: bool) -> String {
+    let (tries, why) = if settable {
+        (
+            30,
+            "the clock is not set by a source that proved who it is after five minutes, so no \
+             version is judged by its day before the next pass"
+                .to_owned(),
+        )
+    } else {
+        (
+            1,
+            format!(
+                "{CLOCK_NEVER_SET}, so no version is judged by its day and its minimum is not \
+                 raised"
+            ),
+        )
+    };
+    format!(
+        "+/bin/sh -c '/usr/bin/chronyc -n waitsync {tries} 1 0 10 >/dev/null || \
+         {{ echo \"<5>atomos-update: {why}\" >&2; exit 1; }}'"
+    )
+}
+
+/// What [`RAISE`] says where nothing the machine reaches can set its clock
+/// -- no time server it has a way to, and no hypervisor's clock
+/// ([`crate::schema::time::settable`]) -- and chrony, asked once, did not:
+/// the words the claims of the minimum hold such a machine to. No
+/// apostrophe: the unit carries them inside a single-quoted `sh -c`.
+pub const CLOCK_NEVER_SET: &str = "nothing this machine reaches can set its clock -- no time \
+                                   server it has a way to, and no clock of a hypervisor";
 
 /// The condition [`RAISE`] runs on: the version that runs marked good, as
 /// `systemd-bless-boot` says -- on this boot, `good`, or before it, `clean`

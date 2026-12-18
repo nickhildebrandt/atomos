@@ -6278,6 +6278,7 @@ oracle_groups() {
         # And what PID 1 lays over emergency and rescue mode on trial, read
         # by systemd over Debian's own units.
         "atomos-engine:systemd-analyze:systemd_verifies_what_is_laid_over_"
+        "atomos-engine:systemd-analyze:systemd_verifies_every_line_of_the_units_that_ask_the_clock"
         # The programs that read the other files a build writes, each asked
         # about its own (§7). sshd also wants a host key to start from, which
         # ssh-keygen makes for the occasion.
@@ -6392,6 +6393,9 @@ oracle_groups() {
         # The claim that the TPM's counter is the day of the version that runs
         # (decision 0078), as the claim asks it, of a stand-in counter.
         "atomos-config:timeout bash date od tr cat systemctl journalctl:the_floor_claim_"
+        # And where nothing can set the machine's clock: the half as it was
+        # read at boot, stood in for, whatever the raise said.
+        "atomos-config:timeout bash date od tr cat grep tail systemctl journalctl:a_minimum_nothing_could_raise_"
         # And the record's breaker, the TPM's tools stood in for.
         "atomos-config:sh od tr cp touch rm:the_record_s_breaker_"
         # The claim that boot-complete.target is ordered after every check it
@@ -6527,6 +6531,9 @@ oracle_groups() {
         # it -- under a directory of the test's own, systemctl and chronyc
         # stood in for.
         "atomos-config:bash timeout sleep mkdir printf rm:a_writer_s_start_is_waited_for"
+        # And what the writer's sandbox is asked where nothing can set the
+        # clock: the clock's unit's answer there, and no clock set in it.
+        "atomos-config:bash:the_writer_sees_no_clock_set_where_the_clock_s_unit_answered_none"
         "atomos-config:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
         "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"
