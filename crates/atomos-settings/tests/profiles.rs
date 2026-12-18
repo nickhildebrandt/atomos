@@ -1032,10 +1032,26 @@ fn uuid_of(profile: &File) -> &str {
 /// What NetworkManager makes of a keyfile: its own, as `nmcli --offline`
 /// writes it back -- every key and value of ours has to be in it, so that a
 /// value it dropped or changed is one this test does not let through.
+///
+/// nmcli is Debian's, as an image installs it, laid over the machine's in
+/// namespaces of the test's own (decision 0077): nothing of NetworkManager
+/// is installed where the tests run. `--offline` asks no daemon and no bus;
+/// the namespaces' run directory and network are the test's all the same.
 #[test]
-#[ignore = "an oracle: needs nmcli, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nmcli and unshare, and the mechanism stage runs it"]
 fn nmcli_reads_every_profile_as_written() {
     use std::io::Write as _;
+    let script = format!(
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; mount -t tmpfs tmpfs /run || exit 1; exec nmcli \
+         --offline connection modify connection.zone ''",
+        atomos_testkit::oracle::laid_over()
+    );
+    // A program the test starts runs through within its category's bound,
+    // the namespaces' first process ended with it.
+    let bound = atomos_testkit::timeout::Timeout::Start
+        .duration()
+        .as_secs()
+        .to_string();
     let mut files = profiles(&declared(), &settings("gw01")).expect("bound");
     files.extend(profiles(&declared(), &bonded("gw01")).expect("bound"));
     files.extend(profiles(&declared(), &slotted("gw01")).expect("bound"));
@@ -1056,19 +1072,42 @@ fn nmcli_reads_every_profile_as_written() {
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))
     {
-        let mut nmcli = std::process::Command::new("nmcli")
-            .args(["--offline", "connection", "modify", "connection.zone", ""])
+        let mut nmcli = std::process::Command::new("unshare")
+            .args([
+                "--user",
+                "--map-root-user",
+                "--mount",
+                "--net",
+                "--pid",
+                "--fork",
+                "--kill-child",
+                "--mount-proc",
+                "timeout",
+                &bound,
+                "sh",
+                "-c",
+                &script,
+            ])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
-            .expect("nmcli runs");
-        nmcli
+            .expect("unshare runs: util-linux's, which every Debian machine has");
+        // A script that ended before nmcli read its input -- an overlay
+        // refused -- closed the pipe: what it said is the failure, below.
+        if let Err(error) = nmcli
             .stdin
             .take()
             .expect("its input")
             .write_all(profile.contents.as_bytes())
-            .expect("written");
+        {
+            assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::BrokenPipe,
+                "{}",
+                atomos_journal::said(&error)
+            );
+        }
         let read = nmcli.wait_with_output().expect("it answers");
         let theirs = String::from_utf8_lossy(&read.stdout);
         assert!(

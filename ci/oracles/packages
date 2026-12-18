@@ -18,6 +18,13 @@ busybox
 iproute2
 nftables
 openssl
+# The network's manager of every machine (Q-052): its daemon's reading of
+# the settings a build writes for it (`NetworkManager --print-config`) and
+# its keyfiles read back by its own writer (`nmcli --offline`), neither
+# started as a service nor asking the bus. Never on the machine the tests
+# run on: there it is a daemon that takes over the host's network, and on
+# Azure the VM agent's package conflicts with it (2026-12-18).
+network-manager
 # And the sandbox a daemon's unit puts it in, where the oracle starts it:
 # the address families it may open, as a seccomp filter bwrap loads.
 bubblewrap

@@ -724,6 +724,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-journal",
+ "atomos-testkit",
  "hex",
  "serde",
  "serde-saphyr",

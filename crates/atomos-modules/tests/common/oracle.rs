@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What an oracle test of the resolver and the DHCP server needs: the files
-//! a build wrote laid out where the oracle reads them, a script run in
-//! namespaces of its own with Debian's programs laid over the machine's
-//! (decision 0077), and a test's own directory -- and what one of the
-//! firewall needs: a ruleset loaded where a router is, between network
+//! What an oracle test of the resolver, the DHCP server and NetworkManager
+//! needs: the files a build wrote laid out where the oracle reads them, a
+//! script run in namespaces of its own with Debian's programs laid over the
+//! machine's (decision 0077), and a test's own directory -- and what one of
+//! the firewall needs: a ruleset loaded where a router is, between network
 //! namespaces of the test's own ([`behaviour`]).
 
 use atomos_modulekit::rootfs::Rootfs;

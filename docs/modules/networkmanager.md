@@ -197,7 +197,12 @@ NetworkManager itself is asked about `90-atomos.conf`, by
 reads it without complaint and says `plugins=keyfile`, and the section of the
 networks with written addresses as it is written. The keyfiles
 themselves are read by the oracle §7 names for them, `nmcli --offline`, where
-they are made, in `atomos-settings`. The `mechanism` stage runs both.
+they are made, in `atomos-settings`. The `mechanism` stage runs both, with
+Debian's `network-manager` as an image installs it, pinned and laid over the
+machine's in namespaces of the test's own
+([decision 0077](../decisions/0077-oracles-from-pinned-debian-packages.md)):
+nothing of NetworkManager is installed where the tests run, no daemon of it
+is started, and the machine's network is not the test's.
 
 ## Pitfalls
 
