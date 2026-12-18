@@ -190,7 +190,6 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
     let script = format!(
         "{laid}\n\
          export PATH=/usr/sbin:/usr/bin:/sbin:/bin\n\
-         trap 'kill $(jobs -p) 2> /dev/null' EXIT\n\
          ip link set lo up && ip address add 9.9.9.9/32 dev lo && ip address add \
          149.112.112.112/32 dev lo || exit 1\n\
          mount -t tmpfs tmpfs /run && mkdir /run/unbound || exit 1\n\
@@ -227,8 +226,23 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
         breaks = quoted(&reaches.breaks),
         mends = quoted(&reaches.mends),
     );
+    // A PID namespace of the script's own, the script its first process:
+    // when it ends, by `exit` or by a signal, the kernel ends the world's
+    // daemons with it, and `--kill-child` ends it with `unshare`. A trap
+    // cannot do this -- dash's `$(jobs -p)` is a subshell's, which has no
+    // jobs -- and orphaned daemons kept a gate's lock (2026-12-18).
     let out = std::process::Command::new("unshare")
-        .args(["--user", "--map-root-user", "--net", "--mount", "sh", "-c"])
+        .args([
+            "--user",
+            "--map-root-user",
+            "--net",
+            "--mount",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "sh",
+            "-c",
+        ])
         .arg(&script)
         .output()
         .expect("unshare runs; the mechanism stage checks that it is installed");
