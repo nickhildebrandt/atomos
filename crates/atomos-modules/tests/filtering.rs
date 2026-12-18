@@ -591,8 +591,13 @@ fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_u
     let said = behaviour(&image, &written, "ways", &[]);
     assert!(said.contains("first from 5.1.0.1: connected"), "{said}");
     assert!(said.contains("second from 5.3.0.9: connected"), "{said}");
+    assert!(
+        said.contains("first afar from 5.1.255.66: connected"),
+        "{said}"
+    );
     // Unmarked as it arrives, the reverse-path check asks the first way
-    // out's table, which leads elsewhere: dropped.
+    // out's table, which leads elsewhere for the second: dropped -- and
+    // the first's own, which leads back by it: answered.
     let unmarked = behaviour(
         &image,
         &without(&written, "meta mark set iifname"),
@@ -603,10 +608,42 @@ fn a_connection_from_afar_by_the_second_way_out_is_answered_while_the_first_is_u
         unmarked.contains("second from 5.3.0.9: refused"),
         "{unmarked}"
     );
+    assert!(
+        unmarked.contains("first afar from 5.1.255.66: connected"),
+        "{unmarked}"
+    );
     // Unmarked as it leaves, the answer goes out by the first, where the
     // sender never sees it.
     let astray = behaviour(&image, &without(&written, "ip saddr @own."), "ways", &[]);
     assert!(astray.contains("second from 5.3.0.9: refused"), "{astray}");
+    // What arrives by the first marked as the second's -- the breaker of
+    // `networks:way_back/<the first>`, a rule after the marking -- is
+    // asked of the second's table, which leads elsewhere: dropped. The mark
+    // taken off instead leaves the first's check to the tables asked of
+    // what bears none, which lead back by the first, and breaks only the
+    // second (above).
+    let marking = written
+        .lines()
+        .find(|line| line.contains("meta mark set iifname"))
+        .expect("the rule that marks what arrives by each way out");
+    let second = atomos_config::schema::networks::ROUTE_TABLES + 2;
+    let misled = behaviour(
+        &image,
+        &written.replace(
+            marking,
+            &format!("{marking}\n\t\tiifname \"uplink\" meta mark set {second}"),
+        ),
+        "ways",
+        &[],
+    );
+    assert!(
+        misled.contains("first afar from 5.1.255.66: refused"),
+        "{misled}"
+    );
+    assert!(
+        misled.contains("second from 5.3.0.9: connected"),
+        "{misled}"
+    );
 }
 
 #[test]

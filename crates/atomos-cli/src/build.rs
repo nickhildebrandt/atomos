@@ -912,6 +912,12 @@ fn placed_with_record(
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
     let beside = beside_the_images(named, manifest, system);
+    // No manifest of an earlier build's left beside a UKI no manifest
+    // proves: an installation, or a test's disk, would lay it beside the
+    // version it does not prove.
+    if system.proof.is_none() {
+        placing.absent(named.proof());
+    }
     route.run(recording, || {
         cache.registered(&named.record(), manifest.json().as_bytes())?;
         beside
@@ -926,8 +932,9 @@ fn placed_with_record(
 /// and its verity partition, the files an update and an installer write into
 /// a slot, and the boot loader that starts it (decision 0061); for a machine
 /// that takes updates, the manifest that proves its version, which an
-/// installation copies beside the UKI (decision 0078); the record; and the
-/// bill of materials made from it.
+/// installation and a test's disk lay beside the UKI (decision 0078) -- and
+/// for one that takes none, no manifest at all, an earlier build's taken
+/// away; the record; and the bill of materials made from it.
 fn beside_the_images<'a>(
     named: &placing::Named,
     manifest: &atomos_engine::manifest::Manifest,
@@ -2001,6 +2008,53 @@ mod tests {
             atomos_cache::roots::Anchor::File(named.record())
         );
         assert!(root.live(), "its record's bytes, in place");
+    }
+
+    #[test]
+    fn a_manifest_is_placed_where_the_version_is_proven_and_an_earlier_one_taken_away_where_not() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-proven-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
+        let output = directory.path().join("gw.efi");
+        let named = placing::Named::new(Some(&output), &config);
+        let caching = crate::cache::Caching::opened(
+            &directory.path().join("cache"),
+            false,
+            &named.record(),
+            crate::cache::Caps::default(),
+        )
+        .expect("opened");
+        let built = built();
+        let placed = |system: &atomos_engine::build::System| {
+            let route = atomos_output::Output::new(false).route("Build gw");
+            let steps = (
+                route.add("Write build record and SBOM"),
+                route.add("Move outputs into place"),
+            );
+            super::placed_with_record(
+                &route,
+                steps,
+                (placing::Placing::default(), &caching),
+                (&named, &built.manifest, system),
+            )
+            .expect("placed");
+        };
+        // A version a manifest proves: the manifest beside its UKI.
+        let mut proven = built.system.clone();
+        proven.proof = Some("atomos-update 1\n".to_owned());
+        placed(&proven);
+        assert_eq!(
+            std::fs::read(named.proof()).expect("placed"),
+            b"atomos-update 1\n"
+        );
+        // Built again taking no updates: that manifest taken away, as it
+        // proves a version this build is not.
+        placed(&built.system);
+        assert!(!named.proof().exists());
+        assert!(named.record().exists());
     }
 
     #[test]

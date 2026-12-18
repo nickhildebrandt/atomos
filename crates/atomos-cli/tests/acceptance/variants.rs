@@ -36,10 +36,11 @@ fn unbootable(config: &atomos_config::schema::Config) -> Option<&'static str> {
 }
 
 /// The variants this run boots (round 14, A1), of those `atomos test` can:
-/// every one in the release tier (Q-189); otherwise the one `ATOMOS_VARIANT`
-/// names, to boot again one that failed, or one a day -- the day since the
-/// epoch, of the variants there are -- so that a week of merges boots a
-/// week's worth and a night boots them all.
+/// the one `ATOMOS_VARIANT` names, to boot again one that failed -- in the
+/// tier it failed in, broken and disturbed where that is the release tier;
+/// otherwise every one in the release tier (Q-189), and one a day in
+/// another -- the day since the epoch, of the variants there are -- so that
+/// a week of merges boots a week's worth and a night boots them all.
 pub(crate) fn to_boot(
     variants: Vec<(atomos_testkit::variants::Variant, String)>,
 ) -> Vec<(atomos_testkit::variants::Variant, String)> {
@@ -60,9 +61,6 @@ pub(crate) fn to_boot(
             false
         })
         .collect();
-    if release_tier() {
-        return bootable;
-    }
     if let Some(named) = std::env::var_os("ATOMOS_VARIANT") {
         let named = named.to_string_lossy().into_owned();
         let found: Vec<_> = bootable
@@ -74,6 +72,9 @@ pub(crate) fn to_boot(
             "ATOMOS_VARIANT={named}: no such variant to boot"
         );
         return found;
+    }
+    if release_tier() {
+        return bootable;
     }
     let day = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -117,8 +118,13 @@ pub(crate) fn booted(
         .lines()
         .filter(|line| line.trim_start().starts_with('\u{2717}'))
         .collect();
+    let tier = if release_tier() {
+        "ATOMOS_TIER=release "
+    } else {
+        ""
+    };
     Err(format!(
-        "{name} ({}) did not hold every claim -- ATOMOS_VARIANT={name} boots it again:\n{}\n\
+        "{name} ({}) did not hold every claim -- {tier}ATOMOS_VARIANT={name} boots it again:\n{}\n\
          ...\n{}",
         variant.levels,
         failed.join("\n"),

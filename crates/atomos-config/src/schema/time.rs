@@ -253,6 +253,7 @@ mod tests {
             resolver: "10.0.0.1".to_owned(),
             entered: crate::error::Location { line: 1, column: 1 },
             also: Vec::new(),
+            domain: None,
             clock: clock.map(str::to_owned),
         };
         config.networks[0].named_by = Some(named(Some("gw.example.com")));

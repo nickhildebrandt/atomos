@@ -350,8 +350,8 @@ pub(super) fn finished(
     } = prepared;
     let (uki, slot) = crate::slot::read(built)?;
     super::hardware_held(&config, built, (&hardware, super::this_machine()), output)?;
-    let proof = super::proof_beside(&config, built, &uki, slot.in_its_slot().version)?;
     let system = slot.in_its_slot();
+    let proof = super::proof_beside(&config, built, &uki, &system)?;
     let disk = Direct::over(&file);
     let esp_disk = esp.as_ref().map(Direct::over);
     let esp_at = esp_medium(&disk, esp_disk.as_ref(), &plan);
@@ -362,9 +362,7 @@ pub(super) fn finished(
     };
     let files = Files {
         uki: (&disk::boot_image(system.version), &uki),
-        proof: proof
-            .as_deref()
-            .map(|proof| (disk::boot_manifest(system.version), proof)),
+        proof: proof.map(|proof| (disk::boot_manifest(system.version), proof)),
         loader: system.loader,
         settings: &settings,
         id: id.as_deref(),
@@ -1245,8 +1243,9 @@ pub(crate) mod tests {
             .expect_err("no manifest beside the build");
         assert!(
             atomos_journal::said(refused.as_ref()).starts_with(&format!(
-                "reading {}, the manifest that proves the version",
-                at.join("laptop.update-manifest").display()
+                "no {} lies beside {}: the manifest that proves its version",
+                at.join("laptop.update-manifest").display(),
+                uki_at.display()
             )),
             "{}",
             atomos_journal::said(refused.as_ref())

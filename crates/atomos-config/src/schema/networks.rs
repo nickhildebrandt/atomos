@@ -259,6 +259,16 @@ impl Network {
             .or_else(|| self.dhcp.as_ref().map(|_| &self.name))
     }
 
+    /// The domain the names on it live under (decision 0076): its own
+    /// subdomain ([`Network::own_subdomain`]) under the instance's domain,
+    /// `instance` -- what its clients are told, and what a lease's name is
+    /// qualified with. None where it has no subdomain of its own.
+    #[must_use]
+    pub fn names_domain(&self, instance: &str) -> Option<String> {
+        self.own_subdomain()
+            .map(|own| format!("{}.{instance}", own.value))
+    }
+
     /// Whether this network is a `PPPoE` session, whose own device is the
     /// session's and runs over a port of a derived name (Q-112).
     #[must_use]

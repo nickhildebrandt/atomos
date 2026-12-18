@@ -1,0 +1,1386 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The claims of what takes a pushed version (decision 0098), of a
+//! machine of a project with an administrator: the writer and the receiver,
+//! each confined as its unit says and as its sandbox finds, the units they
+//! need, and where no receiver runs, that nothing listens for a push.
+//!
+//! - `updates:writer`, for a machine of a project with an administrator,
+//!   who can sign a version and push it (decisions 0067 and 0098): the
+//!   writer, which alone writes the disk, reaches no network -- a namespace
+//!   of its own with nothing in it, and Unix sockets alone, the push's
+//!   connection -- and no device but its slot's two partitions, and the
+//!   clock's to read, which systemd allows every unit it gives
+//!   `ProtectClock=` (`char-rtc r`). Claimed of slot A's template, as every
+//!   instance is the template's.
+//! - `updates:writer_unreached`: what runs in the writer's sandbox, as
+//!   root, cannot ask systemd anything -- `/run` holds no socket, none of
+//!   systemd's or of the bus, and `systemctl` reaches no manager. Asked of what reaches, not of what is
+//!   configured: an instance of the writer started with its commands
+//!   replaced by the asking, its confinement the template's
+//!   (decision 0067).
+//! - `updates:writer_alone`: nor can it signal any process of the
+//!   machine's -- PID 1, which stops, starts and reboots on signals, or
+//!   another root process: it is PID 1 of a PID namespace of its own, and
+//!   a signal to every process it may signal reaches none. Asked the same
+//!   way.
+//! - `updates:writer_dev_read_only`: nor write `/dev`, where udev's links
+//!   are -- the slots' among them, which every instance of the writer is
+//!   allowed its partitions by. Asked the same way, and broken by a drop-in
+//!   that takes back the read-only bind over `/dev`.
+//! - `updates:writer_clock` (decision 0098): and it sees, in its sandbox,
+//!   that chrony set the clock it judges a manifest's days and its
+//!   signer's by, as the clock's unit it starts after asked just before.
+//!   Asked the same way, and broken the same way: without the bind, it sees
+//!   no clock set, and refuses every push.
+//!
+//!   Each of these four starts an instance of the writer, which starts
+//!   after the clock's unit: answered at once where chrony set the clock,
+//!   after its five minutes where it did not. So they are claimed after
+//!   `updates:units`, which waits for chrony to set the clock and says where
+//!   it did not, and after the claims of the minimum, which wait for its
+//!   raise. Each asks chrony first, as the clock's unit does, and fails at
+//!   once where it did not set the clock -- a push there waits five minutes
+//!   and is refused -- and waits for its start as long as the clock's unit
+//!   may take, `CLOCK_TIMEOUT`: the instance stopped, should it not have
+//!   started by then, and its drop-in taken away all the same.
+//! - `updates:by_stick_alone`, for a machine of a project with an
+//!   administrator that runs no receiver -- `updates.reachable_from: []`,
+//!   no network derived, a class, a vault that does not open at boot
+//!   (decision 0098): nothing listens for a push -- neither the receiver's
+//!   socket, nor either slot's, nor the report's is a unit of the
+//!   machine's -- and the account the receiver runs as is none of its
+//!   accounts. Broken by a push socket of the moment under `/run`.
+//! - `updates:units`: every unit of the updater's is loaded, and so is
+//!   every unit each requires or wants -- one the image does not carry
+//!   fails each start of the unit that requires it -- and chrony says it
+//!   set the clock, as the raise asks it before it judges a version's day.
+//!   The names `systemctl show` says are read as the shell reads them: it
+//!   quotes one with a character the shell would read otherwise, as the
+//!   slice of a template's instances, `system-atomos\x2dupdate\x2dpush\x2da.slice`,
+//!   is. Broken by a drop-in requiring a unit there is none of.
+//! - `updates:receiver` (decision 0098): the receiver an administrator's
+//!   `atomos publish` reaches runs as its account, with no capability and
+//!   none to gain, in a network namespace of its own -- the connection it
+//!   serves is the one systemd accepted and handed it -- and opens Unix
+//!   sockets alone, the push's and the report's. Claimed of an instance of
+//!   its template, as every instance is the template's. Broken by a drop-in
+//!   that gives it the machine's network.
+//! - `updates:receiver_powerless`, `updates:receiver_unnetworked`,
+//!   `updates:receiver_unix_alone` and `updates:receiver_sees_its_sockets`
+//!   (the review of 2026-12-16, M3): the same measured, not read -- a shell
+//!   in an instance of the receiver's own, started by hand as a oneshot,
+//!   finds no capability in effect, its loopback alone, an IPv4 and an
+//!   IPv6 socket refused as of a family not supported, and of `/run` the
+//!   push sockets and the report's alone. Each broken by a drop-in that
+//!   takes back the one setting it holds to.
+//! - `updates:receive_reached`: the free slot's writer and the report are
+//!   the receiver's alone to reach -- each push socket and the report's are
+//!   its account's, read and written by it and nobody else. Broken by a
+//!   drop-in that gives the report's socket to root.
+
+use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::schema::update::{
+    BRAKE_CLOCK, CLOCK_TIMEOUT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE, REBOOT,
+    RECEIVE_ACCOUNT, RECEIVER, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, SLOT_LINKS, SLOTS,
+    TAKE_REFUSED, push_socket, pushed_at, writer,
+};
+
+/// And the writer's, beside its slot's devices: the real-time clock's, to
+/// read, among them, which systemd allows every unit whose device policy is
+/// closed and which it gives `ProtectClock=` -- the clock is its to read
+/// and no other's to set.
+const WRITER_CONFINED: &[&str] = &[
+    "PrivateNetwork=yes",
+    "RestrictAddressFamilies=AF_UNIX",
+    "DevicePolicy=closed",
+    // What `ProtectClock=yes` allows by itself: reading the real-time
+    // clock, never setting it.
+    "DeviceAllow=char-rtc r",
+];
+
+/// What the writer's sandbox is asked, in it: that `/run` holds no socket,
+/// and that `systemctl` reaches no manager.
+const UNREACHED: &str = "[ -z \"$(find /run -type s)\" ] && \
+     ! /usr/bin/systemctl list-units --no-legend >/dev/null 2>&1";
+
+/// What the writer's sandbox is asked, in it: that it is PID 1 of a PID
+/// namespace of its own, and that a signal to every process it may signal
+/// -- `kill(-1)`, which spares PID 1, itself there -- reaches none.
+const ALONE: &str = "[ $$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null";
+
+/// And that `/dev` is read-only to it, the first that is not said on the
+/// unit's error output -- the journal, which a test machine's console shows.
+const DEV_READ_ONLY: &str = "for at in /dev /dev/disk; do [ ! -w $at ] || \
+     { echo \"$at is writable to the writer\" >&2; exit 1; }; done";
+
+/// And that it sees, in it, that chrony set the clock it judges a
+/// manifest's days and its signer's by, as the clock's unit it starts after
+/// asked (decision 0098) -- on a machine whose claims chrony set the clock
+/// for, as `updates:units` asks.
+const CLOCK_SEEN: &str = "[ -e /run/atomos-update-clock/synchronised ] || \
+     { echo \"the writer sees no clock chrony set\" >&2; exit 1; }";
+
+/// What the drop-in a claim asked in the writer's sandbox starts its
+/// instance with is named: not as a breaker's, which systemd would read the
+/// instance's in place of.
+const ASKED_DROP_IN: &str = "atomos-asked";
+
+/// Where a machine has chrony's client.
+const CHRONYC: &str = "/usr/bin/chronyc";
+
+/// What `updates:units` asks: each of the updater's units, and each unit
+/// one of them requires or wants, loaded -- the first that is not said --
+/// and the question the writer's clock is asked answered, `chronyc` asked a
+/// while at most. The names `systemctl show` says are read back by the shell
+/// (`eval`), as systemd quotes them for it: a name with a backslash in
+/// it, as a template's slice has, is said in double quotes.
+fn resolved(chronyc: &str) -> String {
+    let units: Vec<String> = [
+        RECEIVER_SOCKET,
+        REPORT_SOCKET,
+        FALLBACK_TIMER,
+        FALLBACK,
+        FLOOR,
+        RAISE,
+        HARDWARE,
+        BRAKE_CLOCK,
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .chain([RECEIVER.replace("@.", "@claim.")])
+    .chain(SLOTS.map(push_socket))
+    .chain(SLOTS.map(|slot| writer(slot).replace("@.", "@claim.")))
+    .chain(SLOTS.map(|slot| REBOOT.replace("@.", &format!("@atomos-update-push-{slot}-claim."))))
+    .collect();
+    format!(
+        "for unit in {}; do \
+         eval \"set -- \\\"\\$unit\\\" $(systemctl show -P Requires \"$unit\") \
+         $(systemctl show -P Wants \"$unit\")\"; \
+         for needed; do \
+         state=$(systemctl show -P LoadState \"$needed\"); \
+         [ \"$state\" = loaded ] || {{ echo \"$unit needs $needed, which is $state\"; exit 1; }}; \
+         done; done; \
+         {chronyc} -n waitsync 12 1 0 10 >/dev/null || \
+         {{ echo 'chrony did not set the clock within two minutes'; exit 1; }}",
+        units.join(" ")
+    )
+}
+
+/// The claim `updates:units` ([`resolved`]), under a timeout the daemon
+/// waits out: broken by a drop-in on the report's socket requiring a unit
+/// there is none of.
+pub(super) fn units(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: crate::expectations::dropped_in(
+            REPORT_SOCKET,
+            crate::expectations::Section::Unit,
+            "Requires=atomos-update-nothing.service\n",
+        ),
+        id: "updates:units".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "timeout".to_owned(),
+                "150".to_owned(),
+                "bash".to_owned(),
+                "-c".to_owned(),
+                resolved(CHRONYC),
+            ],
+        },
+    }
+}
+
+/// The claims of the writer a pushed version is taken by, slot A's standing
+/// for both: its unit's confinement, and what a shell in its sandbox finds.
+pub(super) fn writer_claims(origin: &Origin) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    let template = writer("a");
+    let instance = template.replace("@.", "@claim.");
+    let devices = [
+        format!("DeviceAllow={SLOT_LINKS}/a rw"),
+        format!("DeviceAllow={SLOT_LINKS}/a-verity rw"),
+    ];
+    let lines: Vec<&str> = WRITER_CONFINED
+        .iter()
+        .copied()
+        .chain(devices.iter().map(String::as_str))
+        .collect();
+    out.push(super::confined(
+        "updates:writer",
+        (&instance, &template),
+        &lines,
+        "PrivateNetwork=no\n",
+        origin.clone(),
+    ));
+    for (id, instance, script, undone) in [
+        (
+            "updates:writer_unreached",
+            "claim",
+            UNREACHED,
+            "TemporaryFileSystem=\n",
+        ),
+        ("updates:writer_alone", "alone", ALONE, "PrivatePIDs=no\n"),
+        (
+            "updates:writer_dev_read_only",
+            "dev",
+            DEV_READ_ONLY,
+            "BindReadOnlyPaths=\n",
+        ),
+        (
+            "updates:writer_clock",
+            "clock",
+            CLOCK_SEEN,
+            "BindReadOnlyPaths=\n",
+        ),
+    ] {
+        out.push(in_the_sandbox(
+            id,
+            (&the_writer(&template), instance, script),
+            undone,
+            origin.clone(),
+        ));
+    }
+    out
+}
+
+/// What the receiver is confined by, as `systemctl show` says it: its
+/// account, no capability and none to gain, the network systemd handed it
+/// alone, and Unix sockets alone to open.
+const RECEIVER_CONFINED: &[&str] = &[
+    "User=atomos-receive",
+    "CapabilityBoundingSet=",
+    "AmbientCapabilities=",
+    "NoNewPrivileges=yes",
+    "PrivateNetwork=yes",
+    "RestrictAddressFamilies=AF_UNIX",
+    "DevicePolicy=closed",
+];
+
+/// What the receiver's sandbox is asked, in it: that no capability is in
+/// effect for it -- its account's, and none it was given.
+const POWERLESS: &str = "effective=$(grep \"^CapEff:\" /proc/self/status) || exit 1; \
+     [ \"${effective##*[[:space:]]}\" = 0000000000000000 ] || \
+     { echo \"the receiver runs with capabilities $effective\" >&2; exit 1; }";
+
+/// And that it reaches no network: the namespace it is in holds its
+/// loopback alone, as the kernel lists the interfaces of the process's own.
+const UNNETWORKED: &str = "names=; { read -r; read -r; while read -r name _; do \
+     names=\"$names ${name%%:*}\"; done; } < /proc/self/net/dev; [ \"$names\" = \" lo\" ] || \
+     { echo \"the receiver sees the interfaces$names\" >&2; exit 1; }";
+
+/// And that it opens no socket but a Unix one: an IPv4 and an IPv6 socket
+/// refused as of a family not supported -- not made, and then refused
+/// something else. A datagram's, whose connecting sends nothing: a
+/// stream's, allowed, would wait out the handshake its `IPAddressDeny=`
+/// drops (measured under QEMU, 2026-12-16), and the instance would still
+/// be asking when the claim is asked again, mended.
+const UNIX_ALONE: &str = "for at in 127.0.0.1 ::1; do \
+     said=$({ exec 3<>/dev/udp/$at/9; } 2>&1); case $said in *\"not supported\"*) ;; \
+     *) echo \"the receiver opened a socket to $at: $said\" >&2; exit 1;; esac; done";
+
+/// What the receiver's sandbox is asked, in it, of `/run`: that it holds
+/// the sockets it hands a connection to, `sockets`, and no other.
+fn sees_its_sockets(sockets: &[String]) -> String {
+    let mut wanted = sockets.to_vec();
+    wanted.sort();
+    format!(
+        "found=$(find /run -type s 2>/dev/null | sort | tr \"\\n\" \" \"); [ \"$found\" = \"{} \" ] || \
+         {{ echo \"the receiver sees the sockets $found\" >&2; exit 1; }}",
+        wanted.join(" ")
+    )
+}
+
+/// The claims of the receiver ([`RECEIVER`]): its confinement as its unit
+/// says it; what a shell in its sandbox finds -- no capability in effect,
+/// no network, no socket but a Unix one, and of `/run` the sockets it hands
+/// a connection to alone -- each broken by a drop-in that takes back the
+/// one setting it holds to; and that those sockets are its alone.
+pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
+    let instance = RECEIVER.replace("@.", "@claim.");
+    // A socket's owner is set as it is bound: the socket is bound again,
+    // over the drop-in and without it.
+    let restarted = format!("systemctl restart {REPORT_SOCKET}");
+    let sockets: Vec<String> = SLOTS
+        .into_iter()
+        .map(pushed_at)
+        .chain([REPORTED_AT.to_owned()])
+        .collect();
+    let seen = sees_its_sockets(&sockets);
+    let mut out = vec![
+        super::confined(
+            "updates:receiver",
+            (&instance, RECEIVER),
+            RECEIVER_CONFINED,
+            "PrivateNetwork=no\n",
+            origin.clone(),
+        ),
+        Expectation {
+            breaker: crate::expectations::dropped_in_sections(
+                REPORT_SOCKET,
+                &[(crate::expectations::Section::Socket, "SocketUser=root\n")],
+                Some((&restarted, &restarted)),
+            ),
+            id: "updates:receive_reached".to_owned(),
+            level: Level::Two,
+            origin: origin.clone(),
+            check: super::bash(&format!(
+                "for at in {}; do said=$(stat -c '%U:%G %a' \"$at\") || exit 1; \
+                 [ \"$said\" = '{RECEIVE_ACCOUNT}:{RECEIVE_ACCOUNT} 600' ] || \
+                 {{ echo \"$at is $said\"; exit 1; }}; done",
+                sockets.join(" ")
+            )),
+        },
+    ];
+    for (id, instance, script, undone) in [
+        (
+            "updates:receiver_powerless",
+            "powerless",
+            POWERLESS,
+            "CapabilityBoundingSet=CAP_NET_RAW\nAmbientCapabilities=CAP_NET_RAW\n",
+        ),
+        (
+            "updates:receiver_unnetworked",
+            "unnetworked",
+            UNNETWORKED,
+            "PrivateNetwork=no\n",
+        ),
+        (
+            "updates:receiver_unix_alone",
+            "unix",
+            UNIX_ALONE,
+            "RestrictAddressFamilies=\n",
+        ),
+        (
+            "updates:receiver_sees_its_sockets",
+            "sockets",
+            &seen,
+            "TemporaryFileSystem=\n",
+        ),
+    ] {
+        out.push(in_the_sandbox(
+            id,
+            (&THE_RECEIVER, instance, script),
+            undone,
+            origin.clone(),
+        ));
+    }
+    out
+}
+
+/// What `updates:by_stick_alone` asks: no receiver's socket, no push
+/// socket, no report's, and no account the receiver runs as -- the first
+/// that is there, said.
+fn listening_for_nothing() -> String {
+    let sockets: Vec<String> = SLOTS
+        .into_iter()
+        .map(push_socket)
+        .chain([RECEIVER_SOCKET.to_owned(), REPORT_SOCKET.to_owned()])
+        .collect();
+    format!(
+        "for unit in {}; do \
+         [ \"$(systemctl show -P LoadState \"$unit\")\" = not-found ] || \
+         {{ echo \"$unit is a unit of this machine\"; exit 1; }}; done; \
+         ! getent passwd {RECEIVE_ACCOUNT} >/dev/null || \
+         {{ echo \"{RECEIVE_ACCOUNT} is an account of this machine\"; exit 1; }}",
+        sockets.join(" ")
+    )
+}
+
+/// The claim `updates:by_stick_alone` ([`listening_for_nothing`]): broken by
+/// slot A's push socket of the moment, under `/run`, gone with the boot.
+pub(super) fn by_stick_alone(origin: Origin) -> Expectation {
+    let socket = push_socket("a");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf '[Socket]\\nListenStream=/run/atomos-broken-push\\n' > \
+                 /run/systemd/system/{socket} && systemctl daemon-reload"
+            ),
+            mends: format!("rm /run/systemd/system/{socket} && systemctl daemon-reload"),
+        },
+        id: "updates:by_stick_alone".to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec!["bash".to_owned(), "-c".to_owned(), listening_for_nothing()],
+        },
+    }
+}
+
+/// A template a claim asks in the sandbox of: what its instance is started
+/// as, and how it ends where what it was asked held.
+struct Sandboxed<'a> {
+    /// The template's file.
+    template: &'a str,
+    /// What the drop-in that asks says besides its command: how the
+    /// instance is started by hand, without the connection systemd hands it.
+    started: &'a str,
+    /// What what held ends with, as the unit counts a success.
+    held: u8,
+    /// What its start waits for, where it may wait longer than a claim is
+    /// waited for: none for the receiver, which starts after nothing that
+    /// waits.
+    waits: Option<Waits<'a>>,
+}
+
+/// What a start waits for: asked first, the claim failing at once and
+/// saying so where the start would wait; and how long the start is waited
+/// for all the same, in seconds.
+struct Waits<'a> {
+    /// What is asked first, ending the script where it does not hold.
+    ready: &'a str,
+    /// How long the start may wait at most.
+    seconds: u32,
+}
+
+/// What a writer's start waits for: the clock's unit, which answers at once
+/// where chrony set the clock -- as the unit asks it, a second at most left
+/// to correct -- and after five minutes where it did not. Where it did not,
+/// a writer's claim fails at once and says so: every push waits those five
+/// minutes and is refused (decision 0098), and `updates:units` says why.
+const CLOCK_SET: &str = "/usr/bin/chronyc -n waitsync 1 1 0 1 >/dev/null || { echo \
+     \"chrony has not set the clock, which every start of the writer waits five minutes for \
+     (updates:units)\" >&2; exit 1; }";
+
+/// Slot A's writer, standing for both: a oneshot, what held ending as a
+/// refusal does -- a success, which the reboot the writer's success starts
+/// reads and starts nothing for.
+fn the_writer(template: &str) -> Sandboxed<'_> {
+    Sandboxed {
+        template,
+        started: "StandardInput=null\nStandardOutput=journal\n",
+        held: TAKE_REFUSED,
+        waits: Some(Waits {
+            ready: CLOCK_SET,
+            seconds: CLOCK_TIMEOUT,
+        }),
+    }
+}
+
+/// The receiver: started by hand as a oneshot, so that its start ends
+/// when what it was asked did, and says how.
+const THE_RECEIVER: Sandboxed<'static> = Sandboxed {
+    template: RECEIVER,
+    started: "Type=oneshot\nStandardInput=null\nStandardOutput=journal\n",
+    held: 0,
+    waits: None,
+};
+
+/// The claim `id` that `script` holds in the sandbox of `sandboxed`'s
+/// template: an instance of it, `instance` -- each claim's its own --
+/// started with its commands replaced by `script`, run by `bash` in the C
+/// locale, a drop-in of the claim's own taken away again, passes where its
+/// start succeeds -- where it waits for something, that asked first, and the
+/// start waited for as long as it may wait.
+/// Broken by a drop-in that takes back what the template is confined by,
+/// `undone`.
+fn in_the_sandbox(
+    id: &str,
+    (sandboxed, instance, script): (&Sandboxed<'_>, &str, &str),
+    undone: &str,
+    origin: Origin,
+) -> Expectation {
+    let Sandboxed {
+        template,
+        started,
+        held,
+        waits,
+    } = sandboxed;
+    let instance = template.replace("@.", &format!("@{instance}."));
+    // The drop-in written as a breaker's is, on the claim's own instance,
+    // under a name of its own -- named as the breaker's on the template, it
+    // would be read in its place, and the breaker never: started by hand
+    // rather than for a connection, it has none to read.
+    // What did not hold ends a failure.
+    let asked = format!(
+        "{started}ExecStart=\nExecStart=/bin/bash -c {}\n",
+        // A dollar and a percent sign doubled, as systemd reads one it is
+        // not to expand.
+        crate::expectations::quoted(
+            &format!("export LC_ALL=C; {{ {script}; }} && exit {held}; exit 1")
+                .replace('$', "$$")
+                .replace('%', "%%")
+        )
+    );
+    let (dropped, taken) = crate::expectations::drop_in(
+        &instance,
+        ASKED_DROP_IN,
+        &[(crate::expectations::Section::Service, &asked)],
+    );
+    Expectation {
+        breaker: crate::expectations::dropped_in(
+            template,
+            crate::expectations::Section::Service,
+            undone,
+        ),
+        id: id.to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: match waits {
+                None => vec![
+                    "bash".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "{dropped} && systemctl start {instance}; reached=$?; {taken}; \
+                         exit $reached"
+                    ),
+                ],
+                // What it waits for asked first; the start bounded by how
+                // long it may wait, and the claim by that and half a minute
+                // to take the drop-in away after: a start cut short leaves
+                // its job queued, stopped before the drop-in goes.
+                Some(Waits {
+                    ready,
+                    seconds: waited,
+                }) => vec![
+                    "timeout".to_owned(),
+                    (waited + 30).to_string(),
+                    "bash".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "{ready}; {dropped} && timeout {waited} systemctl start {instance}; \
+                         reached=$?; [ $reached -ne 124 ] || {{ echo '{instance} did not \
+                         start within {waited} seconds' >&2; systemctl stop {instance}; }}; \
+                         {taken}; exit $reached"
+                    ),
+                ],
+            },
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::process::Command;
+
+    use atomos_brake::class::Class;
+
+    use super::super::tests::{claimed, receiving};
+    use super::{Breaker, Check};
+
+    /// What `updates:by_stick_alone` decides where `systemctl` says each
+    /// unit's load state as `loaded` names it and `getent` finds the account
+    /// where `account`: whether it holds, and what it said.
+    fn stick_asked(loaded: &str, account: bool) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!("#!/bin/sh\ncase \"$4\" in {loaded}) echo loaded;; *) echo not-found;; esac\n"),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            at.join("getent"),
+            format!("#!/bin/sh\nexit {}\n", if account { 0 } else { 2 }),
+            0o755,
+        );
+        let out = Command::new("bash")
+            .args(["-c", &super::listening_for_nothing()])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    at.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    }
+
+    #[test]
+    fn a_machine_by_stick_alone_is_claimed_to_listen_for_no_push() {
+        let source = "users:\n  - name: nick\n    service: false\nupdates:\n  reachable_from: []\nacknowledge:\n  \
+                      - warning: updates-by-stick-alone\n    because: a machine nobody reaches\n";
+        let mut config = receiving();
+        let pushed: Vec<String> = super::super::derive(&config)
+            .into_iter()
+            .map(|claim| claim.id)
+            .collect();
+        assert!(!pushed.contains(&"updates:by_stick_alone".to_owned()));
+        assert!(pushed.contains(&"updates:writer".to_owned()));
+        let read = crate::project::machine("gw.atomos.yaml", source).expect("parses");
+        config.updates = read.updates;
+        let claims = super::super::derive(&config);
+        let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "updates:slot",
+                "updates:blessed",
+                "updates:unpinned",
+                "updates:by_stick_alone",
+                "updates:floor",
+                "updates:checks_ordered",
+                "updates:checks_fall_back",
+                "updates:recorded",
+                "updates:hardware",
+                "updates:hardware_secure_boot",
+                "updates:hardware_disks",
+                "updates:hardware_memory",
+                "updates:hardware_confined"
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(Class::ALL.map(|class| format!("updates:brake_{}", class.word())))
+            .collect::<Vec<_>>()
+        );
+        let stick = &claims[3];
+        assert_eq!(
+            (stick.origin.field.as_str(), stick.origin.line),
+            ("updates.reachable_from", Some(5))
+        );
+        let Breaker::Commands { breaks, mends } = &stick.breaker else {
+            panic!("{:?}", stick.breaker);
+        };
+        assert_eq!(
+            breaks,
+            "printf '[Socket]\\nListenStream=/run/atomos-broken-push\\n' > \
+             /run/systemd/system/atomos-update-push-a.socket && systemctl daemon-reload"
+        );
+        assert_eq!(
+            mends,
+            "rm /run/systemd/system/atomos-update-push-a.socket && systemctl daemon-reload"
+        );
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    fn the_stick_claim_holds_where_nothing_listens_for_a_push() {
+        assert_eq!(stick_asked("none", false), (true, String::new()));
+        assert_eq!(
+            stick_asked("atomos-update-report.socket", false),
+            (
+                false,
+                "atomos-update-report.socket is a unit of this machine\n".to_owned()
+            )
+        );
+        assert_eq!(
+            stick_asked("none", true),
+            (
+                false,
+                "atomos-receive is an account of this machine\n".to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn a_machine_pushed_to_claims_its_writer_after_what_a_writer_starts_after() {
+        let claims = super::super::derive(&receiving());
+        // Pushed to and receiving: the writer's claims, which each start a
+        // writer, after what a writer starts after -- the minimum's claims,
+        // which wait for its raise, and `updates:units`, which waits for
+        // chrony to set the clock the clock's unit asks of.
+        assert_eq!(
+            claims
+                .iter()
+                .map(|claim| claim.id.as_str())
+                .take(19)
+                .collect::<Vec<_>>(),
+            [
+                "updates:slot",
+                "updates:blessed",
+                "updates:unpinned",
+                "updates:floor",
+                "updates:checks_ordered",
+                "updates:checks_fall_back",
+                "updates:recorded",
+                "updates:receiver",
+                "updates:receive_reached",
+                "updates:receiver_powerless",
+                "updates:receiver_unnetworked",
+                "updates:receiver_unix_alone",
+                "updates:receiver_sees_its_sockets",
+                "updates:units",
+                "updates:writer",
+                "updates:writer_unreached",
+                "updates:writer_alone",
+                "updates:writer_dev_read_only",
+                "updates:writer_clock",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_writer_is_claimed_unreached_in_its_own_sandbox() {
+        let config = receiving();
+        let claims = super::super::derive(&config);
+        // What reaches, asked in the writer's own sandbox: started with its
+        // commands replaced, and the drop-in taken away whatever came of it.
+        let unreached = claimed(&claims, "updates:writer_unreached");
+        assert_eq!(unreached.id, "updates:writer_unreached");
+        let Check::CommandSucceeds { argv } = &unreached.check else {
+            panic!("{:?}", unreached.check);
+        };
+        // Waited for as long as its start waits for the clock's unit at
+        // most, and half a minute to take the drop-in away after.
+        assert_eq!(argv[..4], ["timeout", "390", "bash", "-c"]);
+        assert_eq!(super::CLOCK_TIMEOUT + 30, 390);
+        let script = &argv[4];
+        // Chrony asked first, whether it set the clock the writer's start
+        // waits for.
+        assert!(
+            script.starts_with(&format!(
+                "{}; mkdir -p '/run/systemd/system/atomos-update-push-a@claim.service.d' && \
+                 printf %s ",
+                super::CLOCK_SET
+            )),
+            "{script}"
+        );
+        // Started by hand, with no connection to read or answer on.
+        assert!(
+            script.contains("StandardInput=null\nStandardOutput=journal\nExecStart=\n"),
+            "{script}"
+        );
+        // Each dollar doubled, as systemd reads one it is not to expand;
+        // what held ends as a refusal does, which reboots nothing.
+        assert!(script.contains("\"$$(find /run -type s)\""), "{script}");
+        assert!(script.contains("; } && exit 3; exit 1"), "{script}");
+        assert!(
+            script.ends_with(
+                "timeout 360 systemctl start atomos-update-push-a@claim.service; reached=$?; \
+                 [ $reached -ne 124 ] || { echo 'atomos-update-push-a@claim.service did not \
+                 start within 360 seconds' >&2; systemctl stop \
+                 atomos-update-push-a@claim.service; }; rm \
+                 '/run/systemd/system/atomos-update-push-a@claim.service.d'/atomos-asked.conf \
+                 && systemctl daemon-reload; exit $reached"
+            ),
+            "{script}"
+        );
+        // Not named as the breaker's drop-in on the template: systemd reads
+        // the instance's alone of two named alike, and the breaker, unread,
+        // broke nothing (the QEMU boot of 2026-12-16).
+        assert!(!script.contains("atomos-broken.conf"), "{script}");
+        let Breaker::Commands { breaks, .. } = &unreached.breaker else {
+            panic!("{:?}", unreached.breaker);
+        };
+        assert!(breaks.contains("TemporaryFileSystem=\n"), "{breaks}");
+        assert!(
+            breaks.starts_with("mkdir -p '/run/systemd/system/atomos-update-push-a@.service.d'"),
+            "{breaks}"
+        );
+    }
+
+    /// What `updates:units` says on a machine whose `systemctl` says what
+    /// systemd 257 says -- each writer's instance requiring its template's
+    /// slice, a name with backslashes, which it quotes for the shell -- and
+    /// knows the units `loaded` alone: whether it held, and what it said.
+    fn units_asked(loaded: &[&str]) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let known = at.join("loaded");
+        std::fs::write(&known, loaded.join("\n") + "\n").expect("written");
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!(
+                "#!/bin/sh\n\
+                 [ \"$1 $2\" = 'show -P' ] || exit 2\n\
+                 case $3 in\n\
+                 Requires) case $4 in\n\
+                 atomos-update-push-a@*) echo '\"system-atomos\\\\x2dupdate\\\\x2dpush\\\\x2da.slice\" \
+                 sysinit.target';;\n\
+                 *) echo sysinit.target;;\n\
+                 esac;;\n\
+                 Wants) echo;;\n\
+                 LoadState) if grep -qxF -- \"$4\" {known}; then echo loaded; \
+                 else echo not-found; fi;;\n\
+                 *) exit 2;;\n\
+                 esac\n",
+                known = known.display()
+            ),
+            0o755,
+        );
+        let chronyc = at.join("chronyc");
+        atomos_testkit::executable::write(&chronyc, "#!/bin/sh\nexit 0\n", 0o755);
+        let path = format!(
+            "{}:{}",
+            at.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        let out = Command::new("bash")
+            .args(["-c", &super::resolved(&chronyc.display().to_string())])
+            .env("PATH", path)
+            .output()
+            .expect("bash runs");
+        let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
+        said.push_str(&String::from_utf8_lossy(&out.stderr));
+        (out.status.success(), said)
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, sh and grep, and the mechanism stage runs it"]
+    fn the_units_claim_reads_a_quoted_name_as_the_unit_it_names() {
+        // Every unit there, the slice among them, which systemd quotes:
+        // holds -- read word by word, its quotes and doubled backslashes
+        // were taken for the name, which no unit has (stage 3 at 0ee0371e).
+        let mut loaded = vec![
+            "atomos-update-receive.socket",
+            "atomos-update-receive@claim.service",
+            "atomos-update-report.socket",
+            "atomos-update-fallback.timer",
+            "atomos-update-fallback.service",
+            "atomos-update-floor.service",
+            "atomos-update-raise.service",
+            "atomos-update-hardware.service",
+            "atomos-update-brake-clock.service",
+            "atomos-update-push-a.socket",
+            "atomos-update-push-b.socket",
+            "atomos-update-push-a@claim.service",
+            "atomos-update-push-b@claim.service",
+            "atomos-update-reboot@atomos-update-push-a-claim.service",
+            "atomos-update-reboot@atomos-update-push-b-claim.service",
+            "sysinit.target",
+            "system-atomos\\x2dupdate\\x2dpush\\x2da.slice",
+        ];
+        assert_eq!(units_asked(&loaded), (true, String::new()));
+        // The slice gone: fails, and says which unit needs which.
+        loaded.pop();
+        let (held, said) = units_asked(&loaded);
+        assert!(!held, "{said}");
+        assert_eq!(
+            said,
+            "atomos-update-push-a@claim.service needs \
+             system-atomos\\x2dupdate\\x2dpush\\x2da.slice, which is not-found\n"
+        );
+    }
+
+    #[test]
+    fn the_writer_is_claimed_alone_and_dev_read_only_in_its_own_sandbox() {
+        let config = receiving();
+        let claims = super::super::derive(&config);
+        // Alone in its PID namespace, /dev read-only, and the clock chrony
+        // set seen: each asked in an instance of its own, each broken by
+        // taking back what holds it.
+        for (claim, id, instance, asked, undone) in [
+            (
+                claimed(&claims, "updates:writer_alone"),
+                "updates:writer_alone",
+                "alone",
+                "[ $$$$ = 1 ] && ! kill -s 0 -- -1 2>/dev/null",
+                "PrivatePIDs=no\n",
+            ),
+            (
+                claimed(&claims, "updates:writer_dev_read_only"),
+                "updates:writer_dev_read_only",
+                "dev",
+                "for at in /dev /dev/disk; do [ ! -w $$at ] || { echo \"$$at is writable to the \
+                 writer\" >&2; exit 1; }; done",
+                "BindReadOnlyPaths=\n",
+            ),
+            (
+                claimed(&claims, "updates:writer_clock"),
+                "updates:writer_clock",
+                "clock",
+                "[ -e /run/atomos-update-clock/synchronised ] || { echo \"the writer sees no \
+                 clock chrony set\" >&2; exit 1; }",
+                "BindReadOnlyPaths=\n",
+            ),
+        ] {
+            assert_eq!(claim.id, id);
+            let Check::CommandSucceeds { argv } = &claim.check else {
+                panic!("{:?}", claim.check);
+            };
+            assert_eq!(argv[..2], ["timeout", "390"]);
+            assert!(
+                argv[4].contains(&format!("atomos-update-push-a@{instance}.service.d")),
+                "{}",
+                argv[4]
+            );
+            assert!(argv[4].contains(asked), "{}", argv[4]);
+            assert!(
+                argv[4].contains(&format!(
+                    "timeout 360 systemctl start atomos-update-push-a@{instance}.service;"
+                )),
+                "{}",
+                argv[4]
+            );
+            let Breaker::Commands { breaks, .. } = &claim.breaker else {
+                panic!("{:?}", claim.breaker);
+            };
+            assert!(breaks.contains(undone), "{breaks}");
+        }
+        // Every unit of the updater's, and what each needs, loaded; and
+        // the writer's question of the clock answered, under a timeout the
+        // daemon waits out.
+        // The minimum the TPM holds, the day of the version that runs,
+        // broken by a version of the epoch's day bound over os-release.
+        let floor = claimed(&claims, "updates:floor");
+        assert_eq!(floor.id, "updates:floor");
+        let Breaker::Commands { breaks, mends } = &floor.breaker else {
+            panic!("{:?}", floor.breaker);
+        };
+        assert!(
+            breaks.contains("IMAGE_VERSION=20260101T0000Z")
+                && breaks.contains("mount --bind /run/atomos-broken-os-release /etc/os-release"),
+            "{breaks}"
+        );
+        assert!(mends.starts_with("umount /etc/os-release"), "{mends}");
+        // Every check of the boot's assessment ordered before the target,
+        // broken by a requirement of a unit that orders nothing by itself.
+        let ordered = claimed(&claims, "updates:checks_ordered");
+        assert_eq!(ordered.id, "updates:checks_ordered");
+        let Check::CommandSucceeds { argv } = &ordered.check else {
+            panic!("{:?}", ordered.check);
+        };
+        assert_eq!(argv[..4], ["timeout", "30", "bash", "-c"]);
+        let Breaker::Commands { breaks, .. } = &ordered.breaker else {
+            panic!("{:?}", ordered.breaker);
+        };
+        assert!(
+            breaks.contains("boot-complete.target.d")
+                && breaks.contains("Requires=systemd-journald.service"),
+            "{breaks}"
+        );
+    }
+
+    #[test]
+    fn every_unit_of_the_updater_s_and_what_it_needs_is_claimed_loaded() {
+        let config = receiving();
+        let claims = super::super::derive(&config);
+        let units = claimed(&claims, "updates:units");
+        assert_eq!(units.id, "updates:units");
+        let Check::CommandSucceeds { argv } = &units.check else {
+            panic!("{:?}", units.check);
+        };
+        assert_eq!(argv[..4], ["timeout", "150", "bash", "-c"]);
+        assert!(
+            argv[4].starts_with(
+                "for unit in atomos-update-receive.socket atomos-update-report.socket \
+                 atomos-update-fallback.timer atomos-update-fallback.service \
+                 atomos-update-floor.service atomos-update-raise.service \
+                 atomos-update-hardware.service atomos-update-brake-clock.service \
+                 atomos-update-receive@claim.service atomos-update-push-a.socket \
+                 atomos-update-push-b.socket atomos-update-push-a@claim.service \
+                 atomos-update-push-b@claim.service \
+                 atomos-update-reboot@atomos-update-push-a-claim.service \
+                 atomos-update-reboot@atomos-update-push-b-claim.service; do "
+            ),
+            "{}",
+            argv[4]
+        );
+        // A name systemd quotes for the shell read back by the shell, as it
+        // is (the oracle above).
+        assert!(
+            argv[4].contains("do eval \"set -- \\\"\\$unit\\\" $(systemctl show -P Requires "),
+            "{}",
+            argv[4]
+        );
+        assert!(
+            argv[4].contains("chronyc -n waitsync 12 1 0 10"),
+            "{}",
+            argv[4]
+        );
+        let Breaker::Commands { breaks, .. } = &units.breaker else {
+            panic!("{:?}", units.breaker);
+        };
+        assert!(
+            breaks.contains("atomos-update-report.socket.d")
+                && breaks.contains("Requires=atomos-update-nothing.service"),
+            "{breaks}"
+        );
+    }
+
+    #[test]
+    fn the_receiver_is_claimed_confined_and_the_sockets_it_hands_on_to_its_alone() {
+        let claims = super::super::derive(&receiving());
+        let receiver = claimed(&claims, "updates:receiver");
+        assert_eq!(receiver.id, "updates:receiver");
+        assert_eq!(receiver.origin.field, "administrators");
+        let Check::CommandSucceeds { argv } = &receiver.check else {
+            panic!("{:?}", receiver.check);
+        };
+        assert!(
+            argv[2].contains(" atomos-update-receive@claim.service | sort"),
+            "{}",
+            argv[2]
+        );
+        for line in super::RECEIVER_CONFINED {
+            assert!(argv[2].contains(line), "{line}: {}", argv[2]);
+        }
+        let Breaker::Commands { breaks, .. } = &receiver.breaker else {
+            panic!("{:?}", receiver.breaker);
+        };
+        assert!(
+            breaks.starts_with("mkdir -p '/run/systemd/system/atomos-update-receive@.service.d'")
+                && breaks.contains("PrivateNetwork=no\n"),
+            "{breaks}"
+        );
+        let reached = claimed(&claims, "updates:receive_reached");
+        assert_eq!(reached.id, "updates:receive_reached");
+        let Check::CommandSucceeds { argv } = &reached.check else {
+            panic!("{:?}", reached.check);
+        };
+        assert!(
+            argv[2].contains(
+                "for at in /run/atomos-update/push-a /run/atomos-update/push-b \
+                 /run/atomos-update/report; do "
+            ),
+            "{}",
+            argv[2]
+        );
+        let Breaker::Commands { breaks, mends } = &reached.breaker else {
+            panic!("{:?}", reached.breaker);
+        };
+        assert!(
+            breaks.contains("atomos-update-report.socket.d")
+                && breaks.contains("SocketUser=root\n")
+                && breaks.ends_with("systemctl restart atomos-update-report.socket"),
+            "{breaks}"
+        );
+        assert!(
+            mends.ends_with("systemctl restart atomos-update-report.socket"),
+            "{mends}"
+        );
+    }
+
+    /// What `updates:receive_reached` says where `stat` says `said` of
+    /// each socket: whether it held, and what it said.
+    fn reached_asked(said: &str) -> (bool, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        atomos_testkit::executable::write(
+            at.join("stat"),
+            format!(
+                "#!/bin/sh
+echo '{said}'
+"
+            ),
+            0o755,
+        );
+        let claims = super::super::derive(&receiving());
+        let Check::CommandSucceeds { argv } = &claimed(&claims, "updates:receive_reached").check
+        else {
+            panic!("{:?}", claimed(&claims, "updates:receive_reached").check);
+        };
+        let out = Command::new(&argv[0])
+            .args(&argv[1..])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    at.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+        )
+    }
+
+    /// What `updates:writer_unreached` asks on a machine whose chrony set
+    /// the clock where `set`, and whose `systemctl` starts an instance in
+    /// `start` seconds, ending `ended`:
+    /// its drop-ins under a directory of the test's own in place of
+    /// systemd's, and the start waited for a second in place of the clock's
+    /// timeout. How the claim ended, what it said, what it asked
+    /// `systemctl`, and whether its drop-in is still there.
+    fn writer_started(set: bool, start: u32, ended: u8) -> (Option<i32>, String, String, bool) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let at = directory.path();
+        let asked = at.join("asked");
+        atomos_testkit::executable::write(
+            at.join("chronyc"),
+            format!("#!/bin/sh\nexit {}\n", u8::from(!set)),
+            0o755,
+        );
+        atomos_testkit::executable::write(
+            at.join("systemctl"),
+            format!(
+                "#!/bin/sh\necho \"$*\" >> {}\n\
+                 [ \"$1\" = start ] || exit 0\nsleep {start}\nexit {ended}\n",
+                asked.display()
+            ),
+            0o755,
+        );
+        let claims = super::super::derive(&receiving());
+        let Check::CommandSucceeds { argv } = &claimed(&claims, "updates:writer_unreached").check
+        else {
+            panic!("a command");
+        };
+        let script = argv[4]
+            .replace(
+                "/run/systemd/system",
+                &at.join("units").display().to_string(),
+            )
+            .replace(
+                "/usr/bin/chronyc",
+                &at.join("chronyc").display().to_string(),
+            )
+            .replace(&super::CLOCK_TIMEOUT.to_string(), "1");
+        let out = Command::new("bash")
+            .args(["-c", &script])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    at.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        (
+            out.status.code(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+            std::fs::read_to_string(&asked).unwrap_or_default(),
+            at.join("units/atomos-update-push-a@claim.service.d/atomos-asked.conf")
+                .exists(),
+        )
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, timeout, sleep, mkdir, printf and rm, and the mechanism stage runs it"]
+    fn a_writer_s_start_is_waited_for_as_long_as_the_clock_s_unit_and_its_drop_in_goes_whatever_came_of_it()
+     {
+        let instance = "atomos-update-push-a@claim.service";
+        // Started at once: what the start ended with, the drop-in gone.
+        assert_eq!(
+            writer_started(true, 0, 0),
+            (
+                Some(0),
+                String::new(),
+                format!("daemon-reload\nstart {instance}\ndaemon-reload\n"),
+                false
+            )
+        );
+        assert_eq!(
+            writer_started(true, 0, 1),
+            (
+                Some(1),
+                String::new(),
+                format!("daemon-reload\nstart {instance}\ndaemon-reload\n"),
+                false
+            )
+        );
+        // Not started within the clock's timeout: said, its job stopped,
+        // and the drop-in gone all the same.
+        assert_eq!(
+            writer_started(true, 5, 0),
+            (
+                Some(124),
+                format!("{instance} did not start within 1 seconds\n"),
+                format!("daemon-reload\nstart {instance}\nstop {instance}\ndaemon-reload\n"),
+                false
+            )
+        );
+        // No clock chrony set: said at once, and nothing started.
+        assert_eq!(
+            writer_started(false, 0, 0),
+            (
+                Some(1),
+                "chrony has not set the clock, which every start of the writer waits five \
+                 minutes for (updates:units)\n"
+                    .to_owned(),
+                String::new(),
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn the_receiver_is_claimed_powerless_unnetworked_and_unix_alone_in_its_own_sandbox() {
+        let claims = super::super::derive(&receiving());
+        for (claim, id, instance, undone) in [
+            (
+                claimed(&claims, "updates:receiver_powerless"),
+                "updates:receiver_powerless",
+                "powerless",
+                "CapabilityBoundingSet=CAP_NET_RAW\nAmbientCapabilities=CAP_NET_RAW\n",
+            ),
+            (
+                claimed(&claims, "updates:receiver_unnetworked"),
+                "updates:receiver_unnetworked",
+                "unnetworked",
+                "PrivateNetwork=no\n",
+            ),
+            (
+                claimed(&claims, "updates:receiver_unix_alone"),
+                "updates:receiver_unix_alone",
+                "unix",
+                "RestrictAddressFamilies=\n",
+            ),
+            (
+                claimed(&claims, "updates:receiver_sees_its_sockets"),
+                "updates:receiver_sees_its_sockets",
+                "sockets",
+                "TemporaryFileSystem=\n",
+            ),
+        ] {
+            assert_eq!(claim.id, id);
+            assert_eq!(claim.origin.field, "administrators");
+            let Check::CommandSucceeds { argv } = &claim.check else {
+                panic!("{:?}", claim.check);
+            };
+            // Waited for as a claim is: its start waits for nothing.
+            assert_eq!(argv[..2], ["bash", "-c"]);
+            // Its own instance, started by hand as a oneshot whose start
+            // ends with what it was asked, held ending 0; its percent signs
+            // and dollars doubled for systemd; its drop-in named apart from
+            // the breaker's, and taken away whatever came of it.
+            let drop_in = format!("/run/systemd/system/atomos-update-receive@{instance}.service.d");
+            for asked in [
+                format!("mkdir -p '{drop_in}'"),
+                "Type=oneshot\nStandardInput=null\nStandardOutput=journal\nExecStart=\n\
+                 ExecStart=/bin/bash -c "
+                    .to_owned(),
+                "export LC_ALL=C; { ".to_owned(),
+                "&& exit 0; exit 1".to_owned(),
+                format!("systemctl start atomos-update-receive@{instance}.service; reached=$?"),
+                format!("rm '{drop_in}'/atomos-asked.conf"),
+            ] {
+                assert!(argv[2].contains(&asked), "{asked}: {}", argv[2]);
+            }
+            let Breaker::Commands { breaks, .. } = &claim.breaker else {
+                panic!("{:?}", claim.breaker);
+            };
+            assert!(
+                breaks
+                    .starts_with("mkdir -p '/run/systemd/system/atomos-update-receive@.service.d'")
+                    && breaks.contains(undone)
+                    && breaks.contains("atomos-broken.conf"),
+                "{breaks}"
+            );
+        }
+        let Check::CommandSucceeds { argv } =
+            &claimed(&claims, "updates:receiver_unnetworked").check
+        else {
+            panic!(
+                "{:?}",
+                claimed(&claims, "updates:receiver_unnetworked").check
+            );
+        };
+        assert!(argv[2].contains("${name%%%%:*}"), "{}", argv[2]);
+        let Check::CommandSucceeds { argv } =
+            &claimed(&claims, "updates:receiver_sees_its_sockets").check
+        else {
+            panic!(
+                "{:?}",
+                claimed(&claims, "updates:receiver_sees_its_sockets").check
+            );
+        };
+        assert!(
+            argv[2].contains(
+                "= \"/run/atomos-update/push-a /run/atomos-update/push-b \
+                 /run/atomos-update/report \" ]"
+            ),
+            "{}",
+            argv[2]
+        );
+    }
+
+    /// What `script` -- one a claim asks in the receiver's sandbox -- says
+    /// run by `bash` here, under `wrapper` where there is one: whether it
+    /// held, and what it said.
+    fn asked_here(script: &str, wrapper: &[&str]) -> (bool, String) {
+        let mut argv: Vec<&str> = wrapper.to_vec();
+        argv.extend(["bash", "-c", script]);
+        let out = Command::new(argv[0])
+            .args(&argv[1..])
+            .env("LC_ALL", "C")
+            .output()
+            .expect("bash runs");
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+        )
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, grep, find, sort, tr, unshare and mount, and the mechanism stage runs it"]
+    fn the_receiver_s_sandbox_claims_hold_in_such_a_sandbox_and_bite_outside_it() {
+        // A process of an account's with no capability: powerless.
+        assert_eq!(asked_here(super::POWERLESS, &[]), (true, String::new()));
+        // In a network namespace of its own, its loopback alone; on this
+        // machine's network, its interfaces said.
+        assert_eq!(
+            asked_here(
+                super::UNNETWORKED,
+                &["unshare", "--user", "--map-root-user", "--net"]
+            ),
+            (true, String::new())
+        );
+        let (held, said) = asked_here(super::UNNETWORKED, &[]);
+        assert!(
+            !held && said.starts_with("the receiver sees the interfaces lo "),
+            "{said}"
+        );
+        // Where an IPv4 socket is made, and refused a connection: said.
+        let (held, said) = asked_here(super::UNIX_ALONE, &[]);
+        assert!(
+            !held && said.starts_with("the receiver opened a socket to 127.0.0.1: "),
+            "{said}"
+        );
+        // Of a /run of the test's own: its socket alone holds; one more
+        // beside it is said by its path.
+        assert_eq!(sockets_asked(&[]), (true, String::new()));
+        assert_eq!(
+            sockets_asked(&["another.sock"]),
+            (
+                false,
+                "the receiver sees the sockets /run/another.sock /run/atomos-update/report \n"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// What `updates:receiver_sees_its_sockets` says of a `/run` of the
+    /// test's own holding the receiver's socket and a socket named each of
+    /// `others`: whether it held, and what it said. That `/run` is a
+    /// directory of the test's bound over the machine's in a user and mount
+    /// namespace of its own, so the claim's `find` walks nothing of the
+    /// machine's -- a FUSE mount of a person's session under `/run/user`
+    /// held a walk of the machine's `/run` for hours (2026-12-18).
+    fn sockets_asked(others: &[&str]) -> (bool, String) {
+        // Under the system's temporary directory, which namespaces see
+        // whole, and each socket bound through its descriptor: a socket's
+        // address holds 107 bytes.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::create_dir(directory.path().join("atomos-update")).expect("made");
+        let run = std::fs::File::open(directory.path()).expect("the directory");
+        let at = |name: &str| {
+            format!(
+                "/proc/self/fd/{}/{name}",
+                std::os::fd::AsRawFd::as_raw_fd(&run)
+            )
+        };
+        let _sockets: Vec<std::os::unix::net::UnixListener> = others
+            .iter()
+            .chain(&["atomos-update/report"])
+            .map(|name| std::os::unix::net::UnixListener::bind(at(name)).expect("a socket"))
+            .collect();
+        let script = format!(
+            "mount --bind '{}' /run || exit 2; {}",
+            directory.path().display(),
+            super::sees_its_sockets(&["/run/atomos-update/report".to_owned()])
+        );
+        asked_here(
+            &script,
+            &["unshare", "--user", "--map-root-user", "--mount"],
+        )
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    fn the_sockets_the_receiver_hands_on_to_are_its_account_s_alone() {
+        assert_eq!(
+            reached_asked("atomos-receive:atomos-receive 600"),
+            (true, String::new())
+        );
+        for other in ["root:root 600", "atomos-receive:atomos-receive 666"] {
+            assert_eq!(
+                reached_asked(other),
+                (false, format!("/run/atomos-update/push-a is {other}\n"))
+            );
+        }
+    }
+}

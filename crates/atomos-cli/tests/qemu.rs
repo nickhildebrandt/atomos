@@ -103,9 +103,9 @@ use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
-    VAULTED_CLAIMS, admitted, atomos_typed, its_provider, named, the_sensor_is_handed_its_file,
-    the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
-    vaulted_office,
+    VAULTED_CLAIMS, admitted, atomos_installed, atomos_typed, its_provider, named,
+    the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it, vaulted,
+    vaulted_built, vaulted_card, vaulted_office,
 };
 use acceptance::vm::{
     ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, alone_in_a_project, assembled,
@@ -2565,7 +2565,7 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
         cache.as_os_str(),
     ];
     arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
-    let said = atomos_typed(&arguments, &[]);
+    let said = atomos_installed(&arguments);
     assert!(said.contains("Installed"), "{said}");
     assert!(said.contains("Read every disk back"), "{said}");
     // What was installed is what the firmware starts: the UKI on the disk's

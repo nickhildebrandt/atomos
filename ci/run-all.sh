@@ -6500,6 +6500,11 @@ oracle_groups() {
         # held in a namespace of the test's own and failed outside it; /run
         # a directory of the test's own, bound over the machine's.
         "atomos-config:bash grep find sort tr unshare mount:the_receiver_s_sandbox_claims_hold_in_such_a_sandbox"
+        # And a writer's start, as a claim makes it: chrony asked first, the
+        # start bounded, and the claim's drop-in taken away whatever came of
+        # it -- under a directory of the test's own, systemctl and chronyc
+        # stood in for.
+        "atomos-config:bash timeout sleep mkdir printf rm:a_writer_s_start_is_waited_for"
         "atomos-config:sh:the_minimum_is_raised_marked_good"
         "atomos-config:bash sed:the_root_s_claims_are_bash"
         "atomos-init:unshare mount hostid:the_c_library_reads_back_the_host_id"

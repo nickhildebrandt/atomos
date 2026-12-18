@@ -119,6 +119,14 @@ pub const REBOOT: &str = "atomos-update-reboot@.service";
 /// keeps nothing after it ends.
 pub const CLOCK: &str = "atomos-update-clock.service";
 
+/// How long [`CLOCK`] may take, in seconds, as its `TimeoutStartSec=`
+/// says: its five minutes asking chrony, and what is left of a minute. What
+/// a writer's start waits for at most, once the minimum is raised: on a
+/// machine whose chrony set the clock it is answered at once, and on one
+/// whose chrony did not, after those five minutes -- so what a claim that
+/// starts a writer waits for its start at the most.
+pub const CLOCK_TIMEOUT: u32 = 360;
+
 /// The socket an administrator's `atomos publish` reaches the machine on
 /// (decision 0098): systemd accepts each connection on [`RECEIVE_PORT`],
 /// so many at a time and from one address at a time, and starts an

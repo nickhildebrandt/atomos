@@ -542,20 +542,27 @@ fn proxied_to_the_prober(config: &Config) -> Vec<crate::filtering::Proxied> {
 
 /// That a handshake from afar to the first port the SYN proxy answers on
 /// each of several ways out is answered by that way out, whichever is first
-/// (Q-272): broken by the mark taken off what arrives, so that the
-/// reverse-path check asks the first's table and drops it.
+/// (Q-272): broken by what arrives by it marked as arriving by the next
+/// ([`marked_as_another`]).
 fn answered_afar(config: &Config) -> Vec<Expectation> {
     let proxied = proxied_to_the_prober(config);
-    config
+    let tables: Vec<(&Network, u32)> = config
         .ways_out()
         .into_iter()
-        .filter(|network| network.route_table().is_some())
-        .filter_map(|network| {
+        .filter_map(|network| Some((network, network.route_table()?)))
+        .collect();
+    tables
+        .iter()
+        .enumerate()
+        .filter_map(|(at, (network, _))| {
             let name = &network.name.value;
             let opening = proxied.iter().find(|opening| opening.network == *name)?;
             let priority = network.priority.as_ref()?;
+            // The next way out, the first after the last: a priority is
+            // written on each of several, never on one alone.
+            let (_, next) = tables.get((at + 1) % tables.len())?;
             Some(Expectation {
-                breaker: without_rules("early", "meta mark set iifname"),
+                breaker: marked_as_another(name, *next),
                 id: format!("networks:way_back/{name}"),
                 level: Level::Four,
                 origin: Origin::declared("networks.priority", priority.defined.line()),
@@ -567,6 +574,32 @@ fn answered_afar(config: &Config) -> Vec<Expectation> {
         })
         .collect()
 }
+
+/// The breaker of `networks:way_back/<way>`: what arrives by `way` marked
+/// with `table`, another way out's -- a rule of the early chain's after the
+/// one that marks what arrives by each with its own -- so that the
+/// reverse-path check asks that way's table, which leads out by it, and
+/// drops what came by `way`. The first way out's as much as any: with the
+/// mark taken off instead, the check would ask the tables asked of what
+/// bears no mark, whose default route is the first's, and bite every way
+/// but the first. Mended by the ruleset put back.
+fn marked_as_another(way: &str, table: u32) -> Breaker {
+    Breaker::Commands {
+        breaks: format!(
+            "nft list ruleset > {SAVED} && marking=$(nft -a list chain inet atomos early | grep \
+             -F -- {} | sed -n 's/.* # handle \\([0-9]*\\)$/\\1/p') && [ -n \"$marking\" ] && \
+             nft add rule inet atomos early position \"$marking\" iifname {} meta mark set \
+             {table}",
+            quoted(MARKING),
+            quoted(&format!("\"{way}\"")),
+        ),
+        mends: format!("nft flush ruleset && nft -f {SAVED}"),
+    }
+}
+
+/// What the rule that marks what arrives by each of several ways out with
+/// its own table holds, as the firewall module writes it.
+const MARKING: &str = "meta mark set iifname";
 
 /// The ruleset saved and the rules of `chain` that hold `needle` taken out,
 /// by their handles -- mended by the ruleset put back.

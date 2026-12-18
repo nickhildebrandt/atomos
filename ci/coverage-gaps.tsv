@@ -2,7 +2,7 @@
 # lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8). A third
 # column, `varies: <why>`, for a file a test reaches by its timing.
 # Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.
-crates/atomos-cli/src/build.rs	113
+crates/atomos-cli/src/build.rs	112
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install/mod.rs	91
 crates/atomos-cli/src/machine.rs	15
@@ -99,7 +99,7 @@ crates/atomos-pppoe/src/lib.rs	3
 crates/atomos-qemu/src/monitor.rs	5
 crates/atomos-testd/src/answer.rs	67
 crates/atomos-testd/src/asked.rs	27
-crates/atomos-testd/src/breaking.rs	40
+crates/atomos-testd/src/breaking.rs	34
 crates/atomos-testd/src/dhcp.rs	8
 crates/atomos-testd/src/dns.rs	7
 crates/atomos-testd/src/full.rs	35

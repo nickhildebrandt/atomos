@@ -350,8 +350,9 @@ pub struct System<'a> {
     /// The manifest an administrator signed for the version, for a machine
     /// that takes updates: laid at [`boot_manifest`] beside the UKI, as no
     /// byte of the UKI says the version it is (decision 0078). Nothing for
-    /// a machine that takes none, and for a test's disk, whose UKI is
-    /// another than the one it was signed for.
+    /// a machine that takes none. A test's disk carries the build's: the
+    /// machine holds it to the root hash the UKI's command line names, which
+    /// a test's UKI, the daemon fitted into it, names as the build's does.
     pub proof: Option<&'a [u8]>,
 }
 

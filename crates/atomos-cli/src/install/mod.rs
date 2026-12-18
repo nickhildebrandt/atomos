@@ -231,10 +231,10 @@ pub(crate) fn install(
     hardware_held(&config, &built, (&whose, this_machine()), output)?;
     // With the manifest that proves its version, for a machine that takes
     // updates: copied onto every disk, never signed here (decision 0078).
-    let proof = proof_beside(&config, &built, &uki, slot.in_its_slot().version)?;
+    let system = slot.in_its_slot();
     let system = atomos_image::disk::System {
-        proof: proof.as_deref(),
-        ..slot.in_its_slot()
+        proof: proof_beside(&config, &built, &uki, &system)?,
+        ..system
     };
     let id = fresh_machine_id()?;
     let settings_text =
@@ -529,8 +529,9 @@ fn external(
     atomos_hardware::transport::external(&disk, &disk)
 }
 
-/// The manifest the build at `built` wrote beside its UKI, `uki` of
-/// `version`, that proves the version, for a machine of `config` that takes
+/// The manifest the build at `built` wrote beside its UKI, `uki` -- as
+/// `system`, the system for its slot A, carries it ([`crate::slot::Slot`])
+/// -- that proves the version, for a machine of `config` that takes
 /// updates (decision 0078); nothing for one that takes none. An
 /// installation copies it onto every disk beside the UKI and never signs:
 /// the machine holds no administrator's key, and root never builds. Held
@@ -541,27 +542,27 @@ fn external(
 /// # Errors
 ///
 /// None beside the UKI, or one that does not prove it, nothing written.
-pub(super) fn proof_beside(
+pub(super) fn proof_beside<'a>(
     config: &atomos_config::schema::Config,
     built: &Path,
     uki: &[u8],
-    version: &str,
-) -> Result<Option<Vec<u8>>> {
+    system: &atomos_image::disk::System<'a>,
+) -> Result<Option<&'a [u8]>> {
     let Some(published) = &config.published else {
         return Ok(None);
     };
-    let path = built.with_extension(crate::placing::PROOF);
-    let bytes = std::fs::read(&path).with_context(|| {
-        format!(
-            "reading {}, the manifest that proves the version of {} -- a machine that takes \
-             updates is installed with it beside its UKI (decision 0078), and a build of this \
-             atomos writes it there: build the machine again, and nothing has been written",
+    let (version, path) = (system.version, built.with_extension(crate::placing::PROOF));
+    let bytes = system.proof.ok_or_else(|| {
+        anyhow::anyhow!(
+            "no {} lies beside {}: the manifest that proves its version -- a machine that \
+             takes updates is installed with it beside its UKI (decision 0078), and a build of \
+             this atomos writes it there: build the machine again, and nothing has been written",
             path.display(),
             built.display()
         )
     })?;
     atomos_update::proof::proves(
-        &bytes,
+        bytes,
         (version, &path),
         (built, uki),
         &atomos_update::verifier::Ed25519 {
@@ -1600,8 +1601,22 @@ mod tests {
         let mut config =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         let version = "20261214T0517Z";
+        // The system for its slot A as `crate::slot::Slot` reads it from
+        // beside the UKI, with the manifest there or without it.
+        let slot = |proof: Option<&'static [u8]>| atomos_image::disk::System {
+            image: b"system",
+            verity: b"verity",
+            held: atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
+                .expect("held")
+                .verity,
+            version,
+            loader: b"MZ, systemd-boot",
+            proof,
+        };
+        // A machine that takes none is installed with none, whatever lies
+        // beside its UKI.
         assert_eq!(
-            super::proof_beside(&config, &built, &uki, version).expect("none asked"),
+            super::proof_beside(&config, &built, &uki, &slot(Some(b"stale"))).expect("none asked"),
             None
         );
         config.published = Some(atomos_config::schema::update::Published {
@@ -1612,10 +1627,10 @@ mod tests {
             brake: atomos_brake::limits::Limits::default(),
         });
         // None beside it: refused, naming where it was looked for.
-        let missing = super::proof_beside(&config, &built, &uki, version).expect_err("none");
+        let missing = super::proof_beside(&config, &built, &uki, &slot(None)).expect_err("none");
         assert!(
             atomos_journal::said(missing.as_ref()).starts_with(&format!(
-                "reading {}, the manifest that proves the version of {}",
+                "no {} lies beside {}: the manifest that proves its version",
                 directory.path().join("gw.update-manifest").display(),
                 built.display()
             )),
@@ -1639,14 +1654,18 @@ mod tests {
         )
         .signed(&key)
         .expect("signed");
-        std::fs::write(directory.path().join("gw.update-manifest"), &signed).expect("written");
+        let signed = signed.into_bytes();
+        let proven = atomos_image::disk::System {
+            proof: Some(&signed),
+            ..slot(None)
+        };
         assert_eq!(
-            super::proof_beside(&config, &built, &uki, version).expect("proven"),
-            Some(signed.into_bytes())
+            super::proof_beside(&config, &built, &uki, &proven).expect("proven"),
+            Some(signed.as_slice())
         );
         // Beside another UKI: refused, nothing written.
         let other =
-            super::proof_beside(&config, &built, b"MZ, another", version).expect_err("another UKI");
+            super::proof_beside(&config, &built, b"MZ, another", &proven).expect_err("another UKI");
         assert!(
             atomos_journal::said(other.as_ref()).starts_with(&format!(
                 "{} does not prove the version of {}, and nothing has been written: the UKI",

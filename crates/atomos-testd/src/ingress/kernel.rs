@@ -27,7 +27,7 @@ use atomos_ingress::xdp::layout::{OBJECT, PINS};
 use atomos_ingress::xdp::loader::{Loaded, Pinned, source};
 use atomos_journal::said;
 
-use super::units::{Kea, Process, Units};
+use super::units::{Kea, Process, Units, machine_s_unit};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
 use crate::answer::output_within;
 
@@ -377,15 +377,7 @@ impl Units for Machine {
             .into_iter()
             .filter_map(|pid| {
                 let cgroup = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
-                let unit = cgroup
-                    .lines()
-                    .find_map(|line| line.strip_prefix("0::"))?
-                    .rsplit('/')
-                    .next()?
-                    .to_owned();
-                if !unit.starts_with("atomos") || !unit.ends_with(".service") {
-                    return None;
-                }
+                let unit = machine_s_unit(&cgroup)?.to_owned();
                 let status = std::fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
                 let holds = |key: &str| {
                     status

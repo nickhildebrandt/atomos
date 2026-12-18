@@ -10,10 +10,10 @@
 //! with.
 
 use atomos_config::schema::update::{
-    BRAKE_CLOCK, CLOCK, CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, MARKED_GOOD,
-    PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY,
-    RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, REPORTER, SLOT_LINKS, SLOTS, SOCKETS,
-    STILL_ON_TRIAL, TAKE_REFUSED, push_socket, pushed_at, writer,
+    BRAKE_CLOCK, CLOCK, CLOCK_TIMEOUT, CLOCK_WAIT, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE,
+    MARKED_GOOD, PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER,
+    RECEIVER_KEY, RECEIVER_SOCKET, REPORT_SOCKET, REPORTED_AT, REPORTER, SLOT_LINKS, SLOTS,
+    SOCKETS, STILL_ON_TRIAL, TAKE_REFUSED, push_socket, pushed_at, writer,
 };
 use atomos_config::schema::vault::GIVE;
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -142,7 +142,7 @@ fn clock_unit() -> (String, String) {
              [Service]\n\
              Type=oneshot\n\
              # Five minutes for the clock, and what is left of a minute.\n\
-             TimeoutStartSec=6min\n\
+             TimeoutStartSec={CLOCK_TIMEOUT}s\n\
              RuntimeDirectory={runtime}\n\
              RuntimeDirectoryPreserve=yes\n\
              ExecStart=+/bin/sh -c '{clock}'\n\

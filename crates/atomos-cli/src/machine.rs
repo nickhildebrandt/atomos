@@ -1309,6 +1309,7 @@ mod tests {
             resolver: "192.168.1.1".to_owned(),
             entered: atomos_config::error::Location { line: 1, column: 1 },
             also: Vec::new(),
+            domain: None,
             clock: None,
         });
         assert_eq!(super::declared(&provided)[0].resolvers, ["192.168.1.1"]);
