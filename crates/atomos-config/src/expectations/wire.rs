@@ -280,6 +280,10 @@ pub fn breakers(expectations: &[Expectation]) -> String {
 /// hands both what the world would.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct World {
+    /// The resolvers it forwards to, which the prober stands for beyond its
+    /// way out: over TLS, too, where each proves a name, which the world's
+    /// certificate is for.
+    pub resolvers: Vec<Resolver>,
     /// The providers it dials.
     pub providers: Vec<Provider>,
     /// How its vault opens at boot, where it opens one there.
@@ -481,6 +485,17 @@ pub struct Page {
     pub contains: Option<String>,
 }
 
+/// A resolver a machine forwards to, as the prober stands for it: its
+/// address, and the name it proves over TLS (RFC 7858) where the machine
+/// asks it so -- `dns.tls_name`, or following from resolvers atomos knows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolver {
+    /// Its address.
+    pub address: String,
+    /// The name it proves on port 853; none where it is asked in the clear.
+    pub proven: Option<String>,
+}
+
 /// A provider a network dials: the account it lets in, and the vault entry
 /// the password is in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -494,7 +509,9 @@ pub struct Provider {
 }
 
 /// The world file, as [`world`] writes it, read back for what a test stands
-/// in for; the resolvers are the prober's to read.
+/// in for -- among it the names the resolvers prove, which the world's
+/// certificate is for and a test image trusts its authority for; where each
+/// resolver stands is the prober's to read.
 ///
 /// # Errors
 ///
@@ -506,7 +523,10 @@ pub fn world_read(text: &str) -> Result<World, Error> {
     let mut read = World::default();
     for (index, line) in atomos_world::read(text)?.into_iter().enumerate() {
         match (line.kind, &line.fields[..]) {
-            (Kind::Resolver, [_]) => {}
+            (Kind::Resolver, [address, proven]) => read.resolvers.push(Resolver {
+                address: address.clone(),
+                proven: (proven != "-").then(|| proven.clone()),
+            }),
             (Kind::Clock, [server]) => read.clocks.push(server.clone()),
             (Kind::Name, [name, address]) => read
                 .names
@@ -666,8 +686,9 @@ fn page_read(
 }
 
 /// What a configuration expects of the world beyond it: a line for each
-/// resolver it forwards to, `resolver` and the address, which the prober
-/// stands for beyond its way out; a line for each provider it dials,
+/// resolver it forwards to, `resolver`, the address and the name it proves
+/// over TLS or `-` where it is asked in the clear, which the prober stands
+/// for beyond its way out; a line for each provider it dials,
 /// `provider`, the network, the account and the vault entry its password is
 /// in -- never the password -- which a test stands in front of the network
 /// (Q-157); a line for each time server it keeps its clock from, where it has
@@ -703,8 +724,12 @@ fn page_read(
 #[must_use]
 pub fn world(config: &Config) -> String {
     let mut out = String::new();
-    for upstream in config.dns.iter().flat_map(|dns| &dns.value.upstream) {
-        world_line(&mut out, Kind::Resolver, &[&upstream.value]);
+    if let Some(dns) = &config.dns {
+        let proven = dns.value.proven_name();
+        let proven = proven.as_ref().map_or("-", |name| name.value.as_str());
+        for upstream in &dns.value.upstream {
+            world_line(&mut out, Kind::Resolver, &[&upstream.value, proven]);
+        }
     }
     for network in &config.networks {
         in_front(&mut out, network);
@@ -1719,6 +1744,38 @@ mod tests {
     }
 
     #[test]
+    fn a_resolver_is_written_with_the_name_it_proves_or_a_dash_in_the_clear() {
+        // A name written, which the world's certificate is for; and in the
+        // clear, a dash, which the prober serves on port 53 alone.
+        for (written, proven) in [("dns.example.net", Some("dns.example.net")), ("none", None)] {
+            let config = on(
+                "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  \
+                 - name: private\n    range: 192.168.10.0/24\n    vlan: 10\n",
+                &format!(
+                    "target: vm\noutputs: [qcow2]\nnetworks:\n  - network: uplink\n  - \
+                     network: private\n    role: provider\ndns:\n  upstream: [192.0.2.53, \
+                     192.0.2.54]\n  tls_name: {written}\nvault:\n  unlock: hypervisor\n"
+                ),
+            )
+            .unwrap_or_else(|error| panic!("{written}: {}", atomos_journal::said(&error)));
+            let world = super::world(&config);
+            let field = proven.unwrap_or("-");
+            let lines = format!("resolver\t192.0.2.53\t{field}\nresolver\t192.0.2.54\t{field}\n");
+            assert!(world.starts_with(&lines), "{world}");
+            assert_eq!(
+                super::world_read(&lines).map(|read| read.resolvers),
+                Ok(["192.0.2.53", "192.0.2.54"]
+                    .map(|address| super::Resolver {
+                        address: address.to_owned(),
+                        proven: proven.map(str::to_owned),
+                    })
+                    .to_vec())
+            );
+        }
+        assert!(super::world_read("resolver\t192.0.2.53\n").is_err());
+    }
+
+    #[test]
     fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
         let vaulted =
             |target: &str, unlock: &str| {
@@ -1755,6 +1812,12 @@ mod tests {
         assert_eq!(
             super::world_read(&documented.join("\n")),
             Ok(super::World {
+                resolvers: ["9.9.9.9", "149.112.112.112"]
+                    .map(|address| super::Resolver {
+                        address: address.to_owned(),
+                        proven: Some("dns.quad9.net".to_owned()),
+                    })
+                    .to_vec(),
                 providers: vec![super::Provider {
                     network: "uplink".to_owned(),
                     account: "office@isp.example".to_owned(),

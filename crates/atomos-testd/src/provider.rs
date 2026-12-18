@@ -367,13 +367,7 @@ fn conversation(
     kept: &Mutex<()>,
 ) -> std::io::Result<()> {
     let mut stream = Uninterrupted::new(stream, PATIENCE);
-    loop {
-        let mut length = [0u8; 2];
-        if stream.read_exact(&mut length).is_err() {
-            return Ok(());
-        }
-        let mut message = vec![0u8; usize::from(u16::from_be_bytes(length))];
-        stream.read_exact(&mut message)?;
+    while let Some(message) = atomos_testd::framed::read(&mut stream)? {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
@@ -386,9 +380,9 @@ fn conversation(
         let Some(answer) = answer else {
             return Ok(());
         };
-        let length = u16::try_from(answer.len()).unwrap_or(u16::MAX);
-        stream.write_all(&[&length.to_be_bytes()[..], &answer].concat())?;
+        atomos_testd::framed::write(&mut stream, &answer)?;
     }
+    Ok(())
 }
 
 /// One record of a message: its owner, lower case and without its final

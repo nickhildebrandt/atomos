@@ -43,7 +43,8 @@
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
-    /// A resolver the machine forwards to: its address.
+    /// A resolver the machine forwards to: its address, and the name it
+    /// proves over TLS (RFC 7858), or `-` where it is asked in the clear.
     Resolver,
     /// A time server the machine keeps its clock from: its name or address.
     Clock,
@@ -131,8 +132,8 @@ impl Kind {
     #[must_use]
     pub const fn fields(self) -> usize {
         match self {
-            Self::Resolver | Self::Clock | Self::Vault => 1,
-            Self::Gateway | Self::Name | Self::Feed => 2,
+            Self::Clock | Self::Vault => 1,
+            Self::Resolver | Self::Gateway | Self::Name | Self::Feed => 2,
             Self::Provider | Self::Pool | Self::Radio => 3,
             Self::Tunnel | Self::Mount => 4,
             Self::Page | Self::Hub => 5,
@@ -335,7 +336,7 @@ mod tests {
             }])
         );
         assert_eq!(
-            read("resolver\t9.9.9.9\npool\tdata\t2\n"),
+            read("resolver\t9.9.9.9\tdns.quad9.net\npool\tdata\t2\n"),
             Err(Error::Fields {
                 line: 2,
                 kind: Kind::Pool,
@@ -356,7 +357,7 @@ mod tests {
             })
         );
         assert_eq!(
-            read("\nresolver\t192.0.2.53\n").map(|lines| lines.len()),
+            read("\nresolver\t192.0.2.53\t-\n").map(|lines| lines.len()),
             Ok(1)
         );
         let refused = read("vault\tpassphrase\nweather\tsunny\n").expect_err("refused");

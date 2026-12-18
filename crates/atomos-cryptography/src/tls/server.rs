@@ -73,6 +73,34 @@ impl Server {
         made.map_err(unmade)
     }
 
+    /// A server showing `certificate` -- PEM, the server's own first and
+    /// any of the chain above it after -- under `key`, PEM: one for a world
+    /// a test made the certificate of, by an authority the client is told
+    /// to trust. Whatever the key -- the test world's is Ed25519 -- what
+    /// the server agrees is [`policy::TLS_SERVER`]'s, as every server's here.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL read no certificate or key, or the key
+    /// is not the certificate's.
+    pub fn presenting(certificate: &[u8], key: &[u8]) -> Result<Self, Error> {
+        let made = (|| {
+            // The first certificate, read alone, so that text without one
+            // is refused in OpenSSL's words; and every one after it.
+            let own = X509::from_pem(certificate)?;
+            let key = PKey::private_key_from_pem(key)?;
+            let mut acceptor = acceptor(&own, &key)?;
+            for above in X509::stack_from_pem(certificate)?.into_iter().skip(1) {
+                acceptor.add_extra_chain_cert(above)?;
+            }
+            Ok(Self {
+                acceptor: acceptor.build(),
+                certificate: String::from_utf8_lossy(&own.to_pem()?).into_owned(),
+            })
+        })();
+        made.map_err(unmade)
+    }
+
     /// Its certificate, as PEM: the one root a client of it is to trust.
     #[must_use]
     pub fn certificate(&self) -> &str {
@@ -355,6 +383,112 @@ mod tests {
                 "{name}: {refused}"
             );
             assert!(serving.join().expect("the server's thread").is_err());
+        }
+    }
+
+    /// An Ed25519 certificate for `name` -- an authority's, where `issuer`
+    /// is none -- signed by `issuer`'s key, or its own: the certificate and
+    /// its key, PEM.
+    fn ed25519_certified(
+        name: &str,
+        issuer: Option<(
+            &openssl::x509::X509,
+            &openssl::pkey::PKey<openssl::pkey::Private>,
+        )>,
+    ) -> (
+        openssl::x509::X509,
+        openssl::pkey::PKey<openssl::pkey::Private>,
+    ) {
+        use openssl::x509::extension::{BasicConstraints, SubjectAlternativeName};
+        let key = openssl::pkey::PKey::generate_ed25519().expect("a key");
+        let mut subject = openssl::x509::X509NameBuilder::new().expect("a name");
+        subject
+            .append_entry_by_nid(openssl::nid::Nid::COMMONNAME, name)
+            .expect("its name");
+        let subject = subject.build();
+        let mut builder = openssl::x509::X509::builder().expect("a certificate");
+        builder.set_version(2).expect("version 3");
+        builder.set_subject_name(&subject).expect("subject");
+        builder
+            .set_issuer_name(issuer.map_or(&subject, |(above, _)| above.subject_name()))
+            .expect("issuer");
+        builder.set_pubkey(&key).expect("its key");
+        builder
+            .set_not_before(&openssl::asn1::Asn1Time::days_from_now(0).expect("now"))
+            .expect("from");
+        builder
+            .set_not_after(&openssl::asn1::Asn1Time::days_from_now(1).expect("a day"))
+            .expect("to");
+        if issuer.is_none() {
+            builder
+                .append_extension(BasicConstraints::new().critical().ca().build().expect("CA"))
+                .expect("an authority");
+        } else {
+            let names = SubjectAlternativeName::new()
+                .dns(name)
+                .build(&builder.x509v3_context(issuer.map(|(above, _)| above.as_ref()), None))
+                .expect("its name");
+            builder.append_extension(names).expect("named");
+        }
+        let signer = issuer.map_or(&key, |(_, signer)| signer);
+        builder
+            .sign(signer, openssl::hash::MessageDigest::null())
+            .expect("signed");
+        (builder.build(), key)
+    }
+
+    #[test]
+    fn a_server_presenting_a_certificate_it_was_handed_is_trusted_by_its_authority_alone() {
+        // As the test world's resolvers serve: a certificate an authority
+        // the client is told to trust signs, Ed25519 both, the authority
+        // after it in the chain the server shows.
+        let (authority, signer) = ed25519_certified("the world's authority", None);
+        let (own, key) = ed25519_certified("dns.test.example", Some((&authority, &signer)));
+        let chain = [own.to_pem().expect("PEM"), authority.to_pem().expect("PEM")].concat();
+        let key_pem = key.private_key_to_pem_pkcs8().expect("PEM");
+        let server = Server::presenting(&chain, &key_pem).expect("a server");
+        assert_eq!(
+            server.certificate().as_bytes(),
+            own.to_pem().expect("PEM"),
+            "its own certificate, not the authority's"
+        );
+        let (port, serving) = serving_once(server, b"answered");
+        let authority_pem = authority.to_pem().expect("PEM");
+        let client = Client::trusting_only(&authority_pem).expect("a client");
+        let mut stream = client
+            .connect("dns.test.example", connected(port))
+            .expect("a connection");
+        stream.write_all(b"asked\n").expect("asked");
+        let mut answer = Vec::new();
+        stream
+            .read_to_end(&mut answer)
+            .expect("closed as TLS closes");
+        assert_eq!(answer, b"answered");
+        serving
+            .join()
+            .expect("the server's thread")
+            .expect("serving");
+        // Asked for another name, by the same client: refused.
+        let (port, serving) =
+            serving_once(Server::presenting(&chain, &key_pem).expect("a server"), b"");
+        let refused = client
+            .connect("dns.other.example", connected(port))
+            .expect_err("refused")
+            .to_string();
+        assert!(refused.contains("certificate verify failed"), "{refused}");
+        assert!(serving.join().expect("the server's thread").is_err());
+        // No certificate, or a key that is not the certificate's: no server.
+        let (_, stranger) = ed25519_certified("a stranger", None);
+        let stranger = stranger.private_key_to_pem_pkcs8().expect("PEM");
+        for (certificate, key) in [(&b""[..], &key_pem[..]), (&chain[..], &stranger[..])] {
+            let refused = Server::presenting(certificate, key)
+                .map(|_| ())
+                .expect_err("refused");
+            assert!(
+                matches!(refused, Error::Unmade { .. }),
+                "{}",
+                atomos_journal::said(&refused)
+            );
         }
     }
 

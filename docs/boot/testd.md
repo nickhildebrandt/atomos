@@ -238,8 +238,10 @@ know which networks there are and what this machine is on each before it can
 ask anything a claim says.
 
 And a third, `/usr/lib/atomos/world`: what the configuration expects of the
-world beyond it — the resolvers it forwards to, a line each, which the prober
-stands for beyond its way out; each provider it dials, the network, the
+world beyond it — the resolvers it forwards to, a line each, the address and
+the name each proves over TLS or `-` where the machine asks in the clear
+(`tls_name: none`), which the prober stands for beyond its way out
+([the world's resolvers](#the-worlds-resolvers)); each provider it dials, the network, the
 account and the vault entry its password is in — never the password — which
 [`atomos test`](../cli.md#a-provider) stands in front of the network (Q-157);
 each time server it keeps its clock from, by name or address, where it has a
@@ -289,8 +291,8 @@ hypervisor or a person at its console hands it, which
 [`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
 
 ```
-resolver	9.9.9.9
-resolver	149.112.112.112
+resolver	9.9.9.9	dns.quad9.net
+resolver	149.112.112.112	dns.quad9.net
 provider	uplink	office@isp.example	isp
 clock	ptbtime1.ptb.de
 clock	ptbtime4.ptb.de
@@ -850,6 +852,46 @@ for a machine's server says where to ask, and its certificates live hours or
 days; SSL 3 and 2, which Debian's OpenSSL cannot offer; and the keys of the
 CA's own chain, which are the CA's choice. Every connection is given ten seconds a step; against a
 server that answers, the audit takes well under a second.
+
+### The world's resolvers
+
+Wherever the prober is the machine's way out, the resolvers the world file's
+`resolver` lines name answer at their own addresses: the prober adds each to
+the loopback of the namespace once and runs itself there, `serve-dns
+<address> <zone> [<certificate> <key>]`, answering from [the world's
+zone](#as-the-prober) as a resolver of the world answers -- over UDP on port
+53; over TCP there too (RFC 7766), where an answer too long for a datagram
+sends a client; and, where any line has the resolver prove a name, over TLS
+on port 853 (RFC 7858) -- what a machine asks Quad9 with since its resolvers
+prove their names by default (`dns.tls_name`, or following from resolvers
+atomos knows). One answer serves every transport; on a stream each message
+is after its two octets of length (RFC 1035, 4.2.2), a client's messages are
+answered in the order they came and whole up to the 65535 octets a length
+says, and a connection that says nothing for ten seconds is closed. Over
+UDP an answer is as long as the client takes, at most the 1232 octets that
+fit without fragments. The TLS is atomos's own server's
+(`atomos_cryptography::tls::Server`, decision 0074): TLS 1.3 alone, in a
+hybrid group, under a 256-bit suite -- which the machine's Unbound, held to
+the cryptography standard's client, agrees. `gone dns` takes all three away,
+and `back dns` gives them back.
+
+It serves with the certificate [the world's clock](#the-worlds-clock) is
+served with, which `atomos test` makes for the names the resolvers prove as
+well -- `dns.quad9.net` beside the time servers -- and places none of them in
+the zone: a resolver is asked at its address, and never looked up by its
+name. A test image whose machine asks over TLS trusts the world's authority
+twice, beside every authority the machine trusts: its Unbound, told
+`tls-system-cert: yes` in the file of the test's own it reads last, beside
+the world's key, so that it asks OpenSSL's default places as well as the
+bundle the image names, and `SSL_CERT_DIR` in a drop-in of the test's over
+its unit, which puts the authority's directory among them; and the daemon,
+whose `dns:reaches` asks the resolver with `dig +tls +tls-ca`, in the same
+drop-in over its own unit as for [the world's pages](#the-worlds-pages). An
+image that ships trusts none of it. An oracle stands the whole of it up in a
+namespace -- the daemon at both of Quad9's addresses, Unbound on the
+module's configuration with the test's layer, the claim and its breaker --
+and finds every answer authenticated, the forgery refused, and, not told the
+authority, no answer believed (`crates/atomos-testd/tests/resolvers.rs`).
 
 ### The world's clock
 

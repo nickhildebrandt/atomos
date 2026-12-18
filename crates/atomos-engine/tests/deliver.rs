@@ -430,6 +430,78 @@ fn the_threat_feeds_are_trusted_from_the_world_in_a_test_alone() {
 }
 
 #[test]
+fn a_resolver_asked_over_tls_is_trusted_from_the_world_in_a_test_alone() {
+    // RFC 7858: where the machine asks the world's resolvers over TLS, its
+    // Unbound is told the authority they are certified by, beside the
+    // bundle the image names, and so is the daemon, whose claim asks one
+    // with dig; in the clear, the world's key alone.
+    let image = bootable(CAPABLE);
+    let layer = |world: &str| {
+        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
+        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+            .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+            .into_owned()
+    };
+    let over_tls = layer("resolver\t9.9.9.9\tdns.quad9.net\n");
+    for said in [
+        "etc/unbound/atomos.d/90-atomos-test-world.conf",
+        "trust-anchor: \". DS 24709 15 2 ",
+        "    tls-system-cert: yes\n",
+        "etc/systemd/system/unbound.service.d/95-atomos-test-world.conf",
+        "the authority each resolver of the world's it asks over TLS is certified by",
+        "etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf",
+        "the authority each resolver of the world's a claim asks over TLS is certified by",
+        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
+        "usr/lib/atomos/test-world/authority.pem",
+    ] {
+        assert!(over_tls.contains(said), "{said}");
+    }
+    // The image that ships carries none of it, whatever its world.
+    let shipped = uki_of(
+        &image,
+        b"the root",
+        true,
+        "resolver\t9.9.9.9\tdns.quad9.net\n",
+    )
+    .expect("an image");
+    let own = String::from_utf8_lossy(carried(&shipped, Section::Initrd).expect("an initrd"))
+        .into_owned();
+    for unsaid in ["tls-system-cert", "unbound.service.d/95-atomos-test-world"] {
+        assert!(!own.contains(unsaid), "shipped: {unsaid}");
+    }
+    let clear = layer("resolver\t192.0.2.53\t-\n");
+    assert!(
+        clear.contains("trust-anchor: "),
+        "the world's key all the same"
+    );
+    for unsaid in [
+        "tls-system-cert",
+        "unbound.service.d",
+        "atomos-testd.service.d",
+        "test-world/authority.pem",
+    ] {
+        assert!(!clear.contains(unsaid), "{unsaid}");
+    }
+    // And the files themselves, a path and what it holds, as the layer
+    // lays them.
+    let files = deliver::trusting_the_world("resolver\t9.9.9.9\tdns.quad9.net\n")
+        .expect("the world's authority");
+    let resolver = files
+        .iter()
+        .find(|(path, _)| path == "/etc/unbound/atomos.d/90-atomos-test-world.conf")
+        .map(|(_, content)| content.as_str())
+        .expect("the resolver's fragment");
+    assert!(
+        resolver.starts_with("# Written by atomos for a test: the key of the world")
+            && resolver.contains("server:\n    trust-anchor: ")
+            && resolver.ends_with("    tls-system-cert: yes\n"),
+        "{resolver}"
+    );
+}
+
+#[test]
 fn a_network_of_its_own_gets_the_test_s_own_device_in_a_test_alone() {
     // Q-251: where the build set an address aside on a network of the
     // machine's own WireGuard makes, the test's layer lists the test's own

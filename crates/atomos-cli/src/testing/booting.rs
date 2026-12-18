@@ -1147,8 +1147,8 @@ mod tests {
         // The desk behind the router: its clocks and its page, beside the
         // router's own world; the vault and the keeper are the desk's own
         // test's to stand for, and a line the router's world has is its.
-        let own = "resolver\t9.9.9.9\nclock\tptbtime1.ptb.de\n";
-        let desk = "resolver\t9.9.9.9\nclock\tptbtime1.ptb.de\nclock\tsth1.nts.netnod.se\n\
+        let own = "resolver\t9.9.9.9\tdns.quad9.net\nclock\tptbtime1.ptb.de\n";
+        let desk = "resolver\t9.9.9.9\tdns.quad9.net\nclock\tptbtime1.ptb.de\nclock\tsth1.nts.netnod.se\n\
                     page\tstatus.example.net\t443\t/health\t200\tall well\n\
                     gateway\tuplink\t198.51.100.1\nvault\thypervisor\n";
         let other = "clock\tsth1.nts.netnod.se\npage\tstatus.example.net\t8443\t/\t204\t\n";
@@ -1170,12 +1170,12 @@ mod tests {
         // Decision 0089: Feodo Tracker needs no key, and the world serves it
         // for the router behind the image; URLhaus's key is in the
         // neighbour's vault, which is not the test's to open.
-        let router = "resolver\t9.9.9.9\nfeed\tfeodo\t-\nfeed\turlhaus\tabuse-ch\n";
+        let router = "resolver\t9.9.9.9\tdns.quad9.net\nfeed\tfeodo\t-\nfeed\turlhaus\tabuse-ch\n";
         let (world, certified) = super::beside_worlds("", [router].into_iter());
         assert_eq!(
             world,
             "page\tfeodotracker.abuse.ch\t443\t/downloads/ipblocklist_recommended.txt\t200\t\
-             # The test world's list.\\n192.88.99.66\\n\nresolver\t9.9.9.9\n"
+             # The test world's list.\\n192.88.99.66\\n\nresolver\t9.9.9.9\tdns.quad9.net\n"
         );
         assert_eq!(certified, ["feodotracker.abuse.ch"]);
     }
