@@ -914,13 +914,13 @@ mod tests {
         );
     }
 
-    /// Ports of the loopback found free: DNS's, over UDP and TCP both,
+    /// Ports of the loopback drawn: DNS's, over UDP and TCP both,
     /// and DNS over TLS's (`listening::candidate`, the one place a test
     /// finds one).
     fn candidates() -> super::Ports {
         super::Ports {
-            plain: listening::candidate(Transport::Udp),
-            tls: listening::candidate(Transport::Tcp),
+            plain: listening::candidate(),
+            tls: listening::candidate(),
         }
     }
 
@@ -991,7 +991,7 @@ mod tests {
         let refused = loop {
             let ports = super::Ports {
                 plain: taken,
-                tls: listening::candidate(Transport::Tcp),
+                tls: listening::candidate(),
             };
             match super::bound(std::net::Ipv4Addr::LOCALHOST, ports, None) {
                 Err(why) if why.contains("/udp: ") && std::time::Instant::now() < until => {}
@@ -1006,7 +1006,7 @@ mod tests {
         // DNS over TLS's port held by another: said so, as the TLS port.
         let refused = loop {
             let ports = super::Ports {
-                plain: listening::candidate(Transport::Udp),
+                plain: listening::candidate(),
                 tls: taken,
             };
             let (_, server, _) = certified_for("dns.quad9.net");
@@ -1293,7 +1293,7 @@ mod tests {
     fn started(at: &std::path::Path, upstream: u16, told: &str) -> (std::process::Child, u16) {
         listening::started(
             Transport::Udp,
-            |port| validating(at, port, upstream, told),
+            |port| Ok(validating(at, port, upstream, told)),
             std::process::Child::id,
         )
         .expect("Unbound listens on a port of its own")

@@ -68,9 +68,8 @@ impl Published {
                     .current_dir(directory)
                     .stdin(Stdio::null())
                     .stdout(Stdio::null())
-                    .stderr(std::fs::File::create(&said).expect("its log"))
+                    .stderr(std::fs::File::create(&said)?)
                     .spawn()
-                    .expect("openssl runs")
             },
             Child::id,
         )

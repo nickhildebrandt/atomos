@@ -63,15 +63,11 @@ fn serving(argv: impl Fn(u16) -> Vec<String>) -> (u16, Running) {
         Transport::Tcp,
         |port| {
             let argv = argv(port);
-            Running(
-                Command::new(&argv[0])
-                    .args(&argv[1..])
-                    .stdin(Stdio::null())
-                    .spawn()
-                    .unwrap_or_else(|error| {
-                        panic!("{} starts: {}", argv[0], atomos_journal::said(&error))
-                    }),
-            )
+            Command::new(&argv[0])
+                .args(&argv[1..])
+                .stdin(Stdio::null())
+                .spawn()
+                .map(Running)
         },
         |running| running.0.id(),
     )

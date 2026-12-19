@@ -196,7 +196,7 @@ fn replied(printed: &str) -> Option<String> {
 mod tests {
     use std::net::Ipv4Addr;
 
-    use atomos_testkit::listening::{self, Transport};
+    use atomos_testkit::listening;
     use atomos_testkit::timeout::Timeout;
 
     use super::{listen, replied, taken};
@@ -220,9 +220,9 @@ mod tests {
     #[test]
     fn a_listener_takes_a_connection_and_sends_a_datagram_back() {
         use std::time::Instant;
-        // Ports the loopback has free, given back for the listener to take --
-        // and taken by another test meanwhile, now and then, the tests of
-        // this binary running side by side. A listener that could not take
+        // Ports drawn for the listener to take (`listening::candidate`) --
+        // and held by a program of the machine, now and then, or by another
+        // test that drew the same. A listener that could not take
         // its ports says so at once, and is started again on others; one
         // that could is proven by its echo before its connection is asked
         // (`asked`).
@@ -232,8 +232,8 @@ mod tests {
                 started.elapsed() < Timeout::Start.duration(),
                 "no listener answered"
             );
-            let tcp = listening::candidate(Transport::Tcp);
-            let udp = listening::candidate(Transport::Udp);
+            let tcp = listening::candidate();
+            let udp = listening::candidate();
             let ports = vec![format!("tcp/{tcp}"), format!("udp/{udp}")];
             let (told, heard) = std::sync::mpsc::channel();
             std::thread::spawn(move || {

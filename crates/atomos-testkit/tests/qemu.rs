@@ -2450,7 +2450,7 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
     let (machine, port) = atomos_testkit::listening::started(
         atomos_testkit::listening::Transport::Tcp,
         |port| {
-            Machine::start(
+            Ok(Machine::start(
                 &firmware,
                 &at,
                 &machine::Machine {
@@ -2467,7 +2467,7 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
                     )],
                     ..described(&at)
                 },
-            )
+            ))
         },
         Machine::pid,
     )

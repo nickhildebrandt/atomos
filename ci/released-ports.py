@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""No port found free and given up outside atomos_testkit::listening
-(CONTRIBUTING §5d rule 37, QA 2026-12-14).
+"""No port found free and given up (CONTRIBUTING §5d rule 37, QA 2026-12-14):
+a server's port is drawn by atomos_testkit::listening::candidate, which binds
+nothing, and proven the server's own by listening::started.
 
 Read: the repository root and the Rust sources to inspect, as arguments.
 Written on standard output: one finding a line, `<path>:<line>: <form>`, and
@@ -50,8 +51,6 @@ the ones a review named; a form it does not know is a case for FIXED.
 import os
 import re
 import sys
-
-HELPER = "crates/atomos-testkit/src/listening.rs"
 
 TOKEN = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\"|b?'(?:[^'\\]|\\.)')", re.S)
 BIND = re.compile(r"(?:\b(?:TcpListener|UdpSocket)\s*::\s*|\.\s*)bind\s*\(")
@@ -352,8 +351,6 @@ def main():
     inspected = 0
     for path in paths:
         where = os.path.relpath(path, root)
-        if where == HELPER:
-            continue
         inspected += 1
         with open(path, encoding="utf-8") as handle:
             for line, form in released(handle.read()):

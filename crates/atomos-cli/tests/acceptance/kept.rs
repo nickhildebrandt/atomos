@@ -81,12 +81,12 @@ pub(crate) fn with_ssh_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine,
     listening::started(
         Transport::Tcp,
         |port| {
-            boot(Network::User {
+            Ok(boot(Network::User {
                 forwards: vec![Forward {
                     host: port,
                     guest: 22,
                 }],
-            })
+            }))
         },
         Machine::pid,
     )

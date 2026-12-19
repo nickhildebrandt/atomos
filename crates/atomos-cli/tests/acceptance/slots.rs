@@ -86,12 +86,12 @@ fn with_the_receiver_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u
     listening::started(
         Transport::Tcp,
         |port| {
-            boot(Network::User {
+            Ok(boot(Network::User {
                 forwards: vec![Forward {
                     host: port,
                     guest: RECEIVE_PORT,
                 }],
-            })
+            }))
         },
         Machine::pid,
     )

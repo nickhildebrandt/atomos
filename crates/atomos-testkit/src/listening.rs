@@ -38,7 +38,7 @@
 //!   the Kea and Unbound oracles of atomos-modules' `tests/networks.rs` do,
 //!   on a network of dummy and paired cards. It needs nothing of this
 //!   module.
-//! - *Proof of ownership by the kernel's own tables*, which holds for every
+//! - *Proof of ownership by the kernel's own word*, which holds for every
 //!   server: [`started`] hands the server a candidate port, then waits until
 //!   the kernel says the port is the server's (below). A server that could
 //!   not bind ends; its process is then a zombie (`/proc/<pid>/stat`, state
@@ -52,30 +52,54 @@
 //! `--fork`, and a shell that `exec`s the server, leave the server in the
 //! process the test started (atomos-testd's Unbound); behind `--fork` the
 //! server is a child of that process (`/proc/<pid>/task/<tid>/children`),
-//! and that child is the process to name. The candidates are still numbers
-//! found free -- in this module alone, where the contract stage permits a port
-//! bound and given back (§5d rule 37) -- because a number is all they are:
-//! nothing trusts one until the kernel says whose it is.
+//! and that child is the process to name.
+//!
+//! **What a candidate is.** A number, and no more: nothing trusts one until
+//! the kernel says whose it is. It is drawn at random from the ports the
+//! kernel never hands out by itself -- the unprivileged ones outside its
+//! range for a socket bound to port 0 and for an outgoing connection
+//! (`ip_local_port_range`) -- and never bound by this process to find it:
+//!
+//! - no socket bound to port 0 and no connection made meanwhile, by any
+//!   test or program, is given it between the draw and the server's bind,
+//!   however long the server takes to start: the kernel gives those only
+//!   ports of its range;
+//! - no socket of this process's holds it. A port found free by a socket
+//!   bound to port 0 and closed was not free at once where another thread
+//!   of the test process started a program meanwhile: the fork carries a
+//!   copy of every descriptor until the program executes (CONTRIBUTING.md
+//!   §5d rule 36), the copy kept the socket bound, and the server's bind
+//!   failed -- for one candidate in a hundred beside one thread starting
+//!   programs, one in twenty beside four, and five in a row on a busy build
+//!   machine (2026-12-18).
+//!
+//! What it may meet is a port a program bound by its number: a service of
+//! the machine, or another test's server on a candidate of its own. That
+//! server ends, or the proof finds another's socket there, and it is
+//! started again on another; the chance of it is the number of such ports
+//! held at once in some thirty thousand.
 //!
 //! **What the proof is.** Three things the kernel says, all at one look:
 //!
 //! - the server's network namespace (`/proc/<pid>/ns/net`) is the test's
 //!   own, so that the port the server holds is the one the test reaches;
-//! - every socket listening on the port in that namespace -- a TCP socket
-//!   in `LISTEN`, a datagram socket bound and not connected, in the tables
-//!   `/proc/<pid>/net/{tcp,tcp6}` or `{udp,udp6}`, at any address -- is one
-//!   of the server's own descriptors (`/proc/<pid>/fd`, `socket:[inode]`);
-//!   one that is not is somebody else's, and the server is stopped and
-//!   started again on another candidate;
-//! - one of the server's takes a connection to `127.0.0.1`: bound there,
-//!   to `0.0.0.0`, or to `::ffff:127.0.0.1`. An IPv6 wildcard alone does not
-//!   count: whether it takes IPv4 too is its own option (`IPV6_V6ONLY`),
-//!   which the tables do not show -- a server is told `127.0.0.1`.
+//! - every socket bound to the port in that namespace that takes what a
+//!   client sends to `127.0.0.1` -- a TCP socket in `LISTEN`, a datagram
+//!   socket bound and not connected, bound to `127.0.0.1` or `0.0.0.0`, to
+//!   either mapped into IPv6, or to `::` and not `IPV6_V6ONLY`, as the
+//!   kernel's socket diagnostics list them ([`crate::sockets`]) -- is one of
+//!   the server's own descriptors (`/proc/<pid>/fd`, `socket:[inode]`); one
+//!   that is not is somebody else's, and the server is stopped and started
+//!   again on another candidate. A socket at an address no such client
+//!   reaches -- another of the loopback's, the machine's own, `::1`, `::`
+//!   that is IPv6's alone -- is nobody's concern: the kernel gives one port
+//!   number to sockets at addresses that cannot meet;
+//! - there is one.
 //!
 //! A look that finds no socket of the server's there yet is taken again
-//! until the attempt's time is up: the kernel writes a table a page at a
-//! time, and a reading beside sockets that come and go may skip a row, the
-//! server's among them -- never make one up (the reading of `holding`, below).
+//! until the attempt's time is up: the server has not bound it yet. The
+//! diagnostics list every socket bound there for the whole of the look, so
+//! that is all it means.
 //!
 //! **What it proves, and no more.** At that look, the port is the server's
 //! and a client of `127.0.0.1` reaches it. A TCP listener keeps it so for as
@@ -84,39 +108,51 @@
 //! shared by a later one of the same user that sets the same option: a TCP
 //! listener with `SO_REUSEPORT`, and a datagram socket with `SO_REUSEADDR`.
 //! For those the proof is of the moment. A sharer would have to
-//! bind this very port, which no candidate drawn while the server holds it
-//! is -- the kernel hands out no port in use -- so it is a server started on
-//! a candidate drawn before, and so through [`started`] too, whose own
-//! proof finds this server's socket and stops it. None of the servers the
-//! tests start sets `SO_REUSEPORT`: Unbound, which does by default, is told
-//! `so-reuseport: no`.
+//! bind this very port, which is a candidate only of a test drawn the same
+//! number -- one in some thirty thousand -- and so through [`started`] too,
+//! whose own proof finds this server's socket and stops it. None of the
+//! servers the tests start sets `SO_REUSEPORT`: Unbound, which does by
+//! default, is told `so-reuseport: no`.
 //!
 //! Nothing here starts a process. The caller starts the server and names
-//! its process; this module reads the kernel's tables and, for a server that
-//! did not come to listen, signals it and what it started to end, which the
-//! caller's handle then reaps.
+//! its process; this module reads what the kernel says and, for a server
+//! that did not come to listen, signals it and what it started to end,
+//! which the caller's handle then reaps.
 
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, TcpListener, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::os::fd::OwnedFd;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
+use std::process::ExitStatus;
 use std::time::{Duration, Instant};
 
 use rustix::net::{AddressFamily, SocketFlags, SocketType};
 use rustix::process::{Pid, Signal};
 
+use crate::sockets::Socket;
 use crate::timeout::Timeout;
 
 /// How many candidates a server is started on before the failure is taken
 /// for its own rather than a port taken in between: a server that ends on
-/// five ports found free one after another ends for a reason of its own.
+/// five ports drawn one after another ends for a reason of its own.
 const ATTEMPTS: usize = 5;
 
-/// How long a look at the kernel's tables waits before the next.
+/// How long a look at the kernel's word waits before the next.
 const BETWEEN_LOOKS: Duration = Duration::from_millis(10);
 
-/// The transport a server listens on, as the kernel tables its sockets.
+/// Where the kernel says the range of ports it hands out by itself, and the
+/// first port a process without privileges may bind, in this process's
+/// network namespace.
+const KERNEL_RANGE: &str = "/proc/sys/net/ipv4/ip_local_port_range";
+const UNPRIVILEGED: &str = "/proc/sys/net/ipv4/ip_unprivileged_port_start";
+
+/// The first unprivileged port where the kernel does not say it: its own
+/// default, and the only value before Linux 4.11.
+const FIRST_UNPRIVILEGED: u16 = 1024;
+
+/// The transport a server listens on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Transport {
     /// A stream socket in the `LISTEN` state.
@@ -125,39 +161,19 @@ pub enum Transport {
     Udp,
 }
 
-impl Transport {
-    /// The kernel's tables of the transport, IPv4's and IPv6's, under a
-    /// process's own `net/`: the tables of its network namespace.
-    const fn tables(self) -> [&'static str; 2] {
-        match self {
-            Self::Tcp => ["net/tcp", "net/tcp6"],
-            Self::Udp => ["net/udp", "net/udp6"],
-        }
-    }
-
-    /// The state, as the tables write it, of a socket that takes what comes:
-    /// `TCP_LISTEN`, and for a datagram socket not connected `TCP_CLOSE`,
-    /// which the kernel tables UDP with too.
-    const fn listening_state(self) -> &'static str {
-        match self {
-            Self::Tcp => "0A",
-            Self::Udp => "07",
-        }
-    }
-}
-
 /// A server that did not come to listen on a port of its own.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NotListening {
-    /// It ended on every candidate, found another's socket there, or did not
-    /// listen in time: each attempt, its port and how it went.
+    /// It could not be started, ended on every candidate, found another's
+    /// socket there, or did not listen in time: each attempt, its port and
+    /// how it went, with its cause.
     #[error("the server listened on no port of its own: {}", .attempts.join("; "))]
     Attempts {
         /// Each attempt, its port and how it went.
         attempts: Vec<String>,
     },
-    /// The kernel's tables of its process could not be read, so whose the
-    /// port is cannot be proven.
+    /// What the kernel says of its process or of the port could not be
+    /// read, so whose the port is cannot be proven.
     #[error("the sockets of process {pid} cannot be read: {why}")]
     Unreadable {
         /// The process.
@@ -174,60 +190,63 @@ pub enum NotListening {
     },
 }
 
-/// What the kernel's tables say of a server and a port.
+/// What the kernel says of a server and a port.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Holding {
     /// The port is its own, and takes a connection to `127.0.0.1`.
     Listens,
     /// It runs, and no socket of its own takes `127.0.0.1` there yet.
     NotYet,
-    /// A socket that is none of its own listens on the port.
+    /// A socket that is none of its own takes `127.0.0.1` on the port.
     Taken,
     /// It is in a network namespace other than the test's.
     Elsewhere,
-    /// It has ended: a zombie, or gone.
-    Ended,
-}
-
-/// A socket a kernel table has listening on a port.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Row {
-    /// Its inode: what a descriptor of it links to, `socket:[inode]`.
-    inode: u64,
-    /// Whether it takes a connection to `127.0.0.1`.
-    loopback: bool,
+    /// It has ended: a zombie, with how it ended as `waitpid` would say
+    /// it, or gone, its status collected already.
+    Ended(Option<ExitStatus>),
 }
 
 /// Start a server with `start` on a port of the loopback, and return it and
 /// the port once the kernel says the port is its own (the module's proof).
 ///
-/// `start` is handed a candidate port -- found free a moment ago, and maybe
-/// taken since -- and starts the server on it, told `127.0.0.1`; `pid` names
-/// the process that is to hold the socket (`std::process::Child::id`). The
-/// server is started again on another candidate where it ends before it
-/// listens, or another's socket listens there, up to five times; each
-/// attempt has [`Timeout::Start`] from when `start` returns. A server stopped
-/// -- one that found another's socket, or still not listening when its time
-/// is up -- is sent `SIGKILL`, and so is every process it started, as the
-/// kernel lists them then. Its handle is dropped here: one that waits in its
+/// `start` is handed a candidate port -- a number drawn, which another may
+/// hold -- and starts the server on it, told `127.0.0.1`, or says why it
+/// could not (a program not to be started, a socket of the test's own not
+/// to be bound); `pid` names the process that is to hold the socket
+/// (`std::process::Child::id`). The server is started again on another
+/// candidate where it could not be started, ends before it listens, or
+/// finds another's socket there, up to five times; each attempt has
+/// [`Timeout::Start`] from when `start` returns. A server stopped -- one
+/// that found another's socket, or still not listening when its time is up
+/// -- is sent `SIGKILL`, and so is every process it started, as the kernel
+/// lists them then. Its handle is dropped here: one that waits in its
 /// `Drop` reaps it; a bare `Child` stays a zombie until the test process
 /// ends, which holds no port. The process must hold the socket itself: one
 /// that a child of its own holds is another's.
 ///
 /// # Errors
 ///
-/// [`NotListening`], with every attempt, where none listened; where the
-/// kernel's tables of the process cannot be read, as in a process of another
-/// user's; or where it is in another network namespace.
+/// [`NotListening`], with every attempt and its cause -- the error a start
+/// returned, the status a server ended with -- where none listened; where
+/// what the kernel says of the process or the port cannot be read, as of a
+/// process of another user's; or where it is in another network namespace.
+///
+/// # Panics
+///
+/// Where no candidate can be drawn ([`candidate`]).
 pub fn started<T>(
     transport: Transport,
-    start: impl FnMut(u16) -> T,
+    start: impl FnMut(u16) -> std::io::Result<T>,
     pid: impl Fn(&T) -> u32,
 ) -> Result<(T, u16), NotListening> {
     started_by(
-        std::iter::repeat_with(|| candidate(transport)),
+        std::iter::repeat_with(candidate),
         (start, pid),
-        |process, port| holding(Path::new("/proc"), process, transport, port),
+        |process, port| {
+            holding(Path::new("/proc"), process, port, || {
+                crate::sockets::bound(transport, port)
+            })
+        },
         Timeout::Start.duration(),
     )
 }
@@ -292,24 +311,39 @@ const DISCARD: u16 = 9;
 /// it waits handed in: `candidates` to start on, `server` the starting and
 /// naming of it, `observe` what the kernel says of a process and a port, and
 /// `patience` how long each attempt waits from when its server is started.
+/// Every attempt that fails is said with its cause.
 fn started_by<T>(
     candidates: impl Iterator<Item = u16>,
-    (mut start, pid): (impl FnMut(u16) -> T, impl Fn(&T) -> u32),
+    (mut start, pid): (impl FnMut(u16) -> std::io::Result<T>, impl Fn(&T) -> u32),
     observe: impl Fn(u32, u16) -> std::io::Result<Holding>,
     patience: Duration,
 ) -> Result<(T, u16), NotListening> {
     let mut attempts = Vec::new();
     for port in candidates.take(ATTEMPTS) {
-        let server = start(port);
+        let server = match start(port) {
+            Ok(server) => server,
+            Err(error) => {
+                attempts.push(format!(
+                    "port {port}: not started: {}",
+                    atomos_journal::said(&error)
+                ));
+                continue;
+            }
+        };
         let process = pid(&server);
         let deadline = Instant::now() + patience;
         let failed = loop {
             match observe(process, port) {
                 Ok(Holding::Listens) => return Ok((server, port)),
-                Ok(Holding::Ended) => break "it ended before it listened",
+                Ok(Holding::Ended(Some(status))) => {
+                    break format!("it ended before it listened, {status}");
+                }
+                Ok(Holding::Ended(None)) => {
+                    break "it ended before it listened, its status collected already".to_owned();
+                }
                 Ok(Holding::Taken) => {
                     stop(process);
-                    break "a socket not its own listens there";
+                    break "a socket not its own takes 127.0.0.1 there".to_owned();
                 }
                 Ok(Holding::Elsewhere) => {
                     stop(process);
@@ -328,7 +362,7 @@ fn started_by<T>(
                     stop(process);
                     return Err(NotListening::Unreadable {
                         pid: process,
-                        why: error.to_string(),
+                        why: atomos_journal::said(&error),
                     });
                 }
             }
@@ -339,25 +373,67 @@ fn started_by<T>(
     Err(NotListening::Attempts { attempts })
 }
 
-/// A port of the loopback found free: bound to port 0, read, and given back
-/// at once -- a candidate, never a reservation (the module's own words), and
-/// the one place this is done (§5d rule 37). For code under test in this
-/// process that binds a port by its number and says itself when it could
-/// not, and is asked again on another; a port another process is to bind
-/// goes through [`started`].
+/// A port of the loopback to start a server on, or to hand code under test
+/// in this process that binds a port by its number and says itself when it
+/// could not, and is asked again on another: a number drawn at random from
+/// the unprivileged ports outside the kernel's own range (the module's
+/// words), never a reservation. A port another process is to bind goes
+/// through [`started`].
 ///
 /// # Panics
 ///
-/// If the loopback has no port to bind: the machine is out of them.
+/// Where the kernel's range cannot be read, or the machine gives no
+/// randomness.
 #[must_use]
-pub fn candidate(transport: Transport) -> u16 {
-    let loopback = (Ipv4Addr::LOCALHOST, 0);
-    match transport {
-        Transport::Tcp => TcpListener::bind(loopback).and_then(|bound| bound.local_addr()),
-        Transport::Udp => UdpSocket::bind(loopback).and_then(|bound| bound.local_addr()),
+pub fn candidate() -> u16 {
+    let random =
+        atomos_cryptography::random::public_array::<4>().expect("randomness to draw a port by");
+    drawn_by(
+        Path::new(KERNEL_RANGE),
+        Path::new(UNPRIVILEGED),
+        u32::from_ne_bytes(random),
+    )
+}
+
+/// The port `random` picks ([`drawn`]) by the kernel's range and first
+/// unprivileged port as the files `range` and `unprivileged` say them; the
+/// latter, there since Linux 4.11, 1024 where it is not.
+///
+/// # Panics
+///
+/// Where `range` cannot be read, or is no range.
+fn drawn_by(range: &Path, unprivileged: &Path, random: u32) -> u16 {
+    let range = std::fs::read_to_string(range).expect("the kernel's range of ports");
+    let unprivileged = std::fs::read_to_string(unprivileged).ok();
+    drawn(&range, unprivileged.as_deref(), random)
+        .unwrap_or_else(|| panic!("no range of ports in {range:?}"))
+}
+
+/// The port `random` picks among the unprivileged ports -- from the first
+/// `unprivileged` says, and never port 0 -- outside the kernel's own range,
+/// `range` as `ip_local_port_range` writes it; among all unprivileged ports
+/// where its range leaves none outside it. None where `range` is no range.
+fn drawn(range: &str, unprivileged: Option<&str>, random: u32) -> Option<u16> {
+    let mut bounds = range.split_whitespace().map(str::parse::<u16>);
+    let (low, high) = (bounds.next()?.ok()?, bounds.next()?.ok()?);
+    if bounds.next().is_some() || low > high {
+        return None;
     }
-    .expect("a port of the loopback")
-    .port()
+    let first = unprivileged
+        .map_or(Some(FIRST_UNPRIVILEGED), |text| text.trim().parse().ok())?
+        .max(1);
+    let below = u32::from(low.saturating_sub(first));
+    let above = u32::from(u16::MAX - high.max(first - 1));
+    let outside = below + above;
+    let port = if outside == 0 {
+        u32::from(first) + random % (u32::from(u16::MAX - first) + 1)
+    } else {
+        match random % outside {
+            index if index < below => u32::from(first) + index,
+            index => u32::from(high.max(first - 1)) + 1 + index - below,
+        }
+    };
+    u16::try_from(port).ok()
 }
 
 /// `process`, and every process it started as the kernel lists them now,
@@ -412,54 +488,44 @@ fn descendants(proc: &Path, process: u32) -> Vec<u32> {
     found
 }
 
-/// What the kernel's tables under `proc` say of `process` and `port` (the
-/// module's proof), at one look. A process that is ending shows its
-/// descriptors and its namespace to nobody for a moment, its state not yet a
-/// zombie's: that refusal is an error here, and the next look finds it
-/// ended.
-///
-/// A look is sound in what it finds and not in what it misses. The kernel
-/// writes a table a page at a time, each `read` starting again where the
-/// last one stopped by counting the sockets before it; a socket opened or
-/// closed in between moves that count, and the reading skips a row or
-/// repeats one -- on a host where other tests open and close sockets all
-/// the time, now and then the server's own. A row is never made up: every
-/// one read was a socket on the port, so [`Holding::Listens`] and
-/// [`Holding::Taken`] stand at once. [`Holding::NotYet`] is the one answer a
-/// skipped row gives, and it is no verdict: the caller looks again within
-/// the attempt's time, as [`started_by`] does.
-fn holding(proc: &Path, process: u32, transport: Transport, port: u16) -> std::io::Result<Holding> {
+/// What the kernel says of `process` and `port` (the module's proof), at
+/// one look: its state, namespace and descriptors as `proc` has them, and
+/// the sockets bound to the port as `bound` lists them ([`crate::sockets`]);
+/// of a process that has ended, how, as its zombie's `stat` says
+/// (`exit_status`). A process that is ending shows its descriptors and its
+/// namespace to nobody for a moment, its state not yet a zombie's: that
+/// refusal is an error here, and the next look finds it ended.
+fn holding(
+    proc: &Path,
+    process: u32,
+    port: u16,
+    bound: impl FnOnce() -> std::io::Result<Vec<Socket>>,
+) -> std::io::Result<Holding> {
     let own = proc.join(process.to_string());
     match std::fs::read_to_string(own.join("stat")) {
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Holding::Ended),
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Holding::Ended(None)),
         Err(error) => return Err(error),
-        Ok(stat) if zombie_or_dead(&stat) => return Ok(Holding::Ended),
+        Ok(stat) if zombie_or_dead(&stat) => return Ok(Holding::Ended(exit_status(&stat))),
         Ok(_) => {}
     }
     if std::fs::read_link(own.join("ns/net"))? != std::fs::read_link(proc.join("self/ns/net"))? {
         return Ok(Holding::Elsewhere);
     }
-    let mut rows = Vec::new();
-    for table in transport.tables() {
-        match std::fs::read_to_string(own.join(table)) {
-            // A kernel without IPv6 has no table of it.
-            Err(error) if error.kind() == ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
-            Ok(text) => rows.extend(listening_on(&text, transport, port)),
-        }
-    }
-    if rows.is_empty() {
+    let taking: Vec<Socket> = bound()?
+        .into_iter()
+        .filter(|socket| socket.port == port && socket.takes_loopback())
+        .collect();
+    if taking.is_empty() {
         return Ok(Holding::NotYet);
     }
     let sockets = sockets(&own)?;
-    if rows.iter().any(|row| !sockets.contains(&row.inode)) {
-        return Ok(Holding::Taken);
-    }
-    Ok(if rows.iter().any(|row| row.loopback) {
-        Holding::Listens
-    } else {
-        Holding::NotYet
-    })
+    Ok(
+        if taking.iter().all(|socket| sockets.contains(&socket.inode)) {
+            Holding::Listens
+        } else {
+            Holding::Taken
+        },
+    )
 }
 
 /// The inodes of the sockets among a process's descriptors (`fd/`, each a
@@ -501,63 +567,37 @@ fn zombie_or_dead(stat: &str) -> bool {
         .is_some_and(|state| matches!(state, 'Z' | 'X'))
 }
 
-/// The sockets a kernel table (`/proc/net/tcp` and its kind) has listening
-/// on `port`: a row's local address is `ADDRESS:PORT` in hexadecimal, its
-/// state the fourth field and its inode the tenth. A row that is not one --
-/// the heading -- is passed over.
-fn listening_on(table: &str, transport: Transport, port: u16) -> Vec<Row> {
-    table
-        .lines()
-        .filter_map(|row| {
-            let fields: Vec<&str> = row.split_whitespace().collect();
-            let (address, local) = fields.get(1)?.rsplit_once(':')?;
-            let listening = u16::from_str_radix(local, 16).ok() == Some(port)
-                && *fields.get(3)? == transport.listening_state();
-            let inode = fields.get(9)?.parse().ok()?;
-            listening.then(|| Row {
-                inode,
-                loopback: takes_loopback(address),
-            })
-        })
-        .collect()
-}
-
-/// Whether a socket bound to `address`, as a kernel table writes it, takes
-/// a connection to `127.0.0.1`. The table writes each 32-bit word of the
-/// address as the processor holds it, in hexadecimal: eight digits for
-/// IPv4, thirty-two for IPv6.
-fn takes_loopback(address: &str) -> bool {
-    let bytes = (0..address.len() / 8)
-        .map(|word| {
-            let digits = address.get(word * 8..word * 8 + 8)?;
-            Some(u32::from_str_radix(digits, 16).ok()?.to_ne_bytes())
-        })
-        .collect::<Option<Vec<[u8; 4]>>>()
-        .filter(|_| address.len().is_multiple_of(8))
-        .map(|words| words.concat());
-    match bytes.as_deref() {
-        Some(&[a, b, c, d]) => {
-            let address = Ipv4Addr::new(a, b, c, d);
-            address == Ipv4Addr::LOCALHOST || address.is_unspecified()
-        }
-        Some(bytes) => <[u8; 16]>::try_from(bytes)
-            .is_ok_and(|v6| Ipv6Addr::from(v6).to_ipv4_mapped() == Some(Ipv4Addr::LOCALHOST)),
-        None => false,
-    }
+/// How a process ended, as its zombie's `stat` says: its 52nd field,
+/// `exit_code`, the status `waitpid` returns (`proc_pid_stat(5)`, Linux 3.5
+/// and later), counted from the state, the third, after the parenthesised
+/// name. A `stat` without it says nothing of how.
+fn exit_status(stat: &str) -> Option<ExitStatus> {
+    let (_, rest) = stat.rsplit_once(')')?;
+    let code = rest.split_whitespace().nth(52 - 3)?.parse().ok()?;
+    Some(ExitStatus::from_raw(code))
 }
 
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
-    use std::net::{Ipv4Addr, TcpListener, TcpStream, UdpSocket};
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+    use std::os::fd::{AsRawFd as _, OwnedFd};
+    use std::os::unix::process::ExitStatusExt as _;
     use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, ExitStatus, Stdio};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
+    use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
+    use rustix::net::{AddressFamily, SocketFlags, SocketType, sockopt};
+
     use super::{
-        DISCARD, Holding, NotListening, Row, Transport, candidate, descendants, ended, holding,
-        listening_on, refusing, refusing_datagrams, started, started_by, stop, takes_loopback,
-        zombie_or_dead,
+        DISCARD, Holding, KERNEL_RANGE, NotListening, Transport, UNPRIVILEGED, candidate,
+        descendants, drawn, drawn_by, ended, exit_status, holding, refusing, refusing_datagrams,
+        started, started_by, stop, zombie_or_dead,
     };
+    use crate::sockets::{Socket, bound};
     use crate::timeout::Timeout;
 
     /// No process has it: above the kernel's `pid_max`, whose limit is 2^22.
@@ -566,21 +606,10 @@ mod tests {
     /// The network namespace a stand-in `/proc` says the test is in.
     const OURS: &str = "net:[4026531840]";
 
-    /// What the kernel's table of TCP sockets says of a listener on
-    /// 127.0.0.1:8080, inode 4711, and of a connection from that port,
-    /// inode 4712 -- as `/proc/net/tcp` writes them, heading and all.
-    const TCP: &str = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 4711 1 0000000000000000 100 0 0 10 0\n   1: 0100007F:1F90 0100007F:D431 01 00000000:00000000 00:00000000 00000000  1000        0 4712 1 0000000000000000 20 4 30 10 -1\n";
-
-    /// A row of a table: a socket listening at `address`, port 8080, inode
-    /// `inode`.
-    fn row(address: &str, inode: u64) -> String {
-        format!("   0: {address}:1F90 00000000:0000 0A 0 0 0 1000 0 {inode}\n")
-    }
-
     /// A stand-in `/proc` under `proc`: the test in [`OURS`], and a server
-    /// `pid` in `namespace`, running, its TCP table `tcp`, a descriptor of
-    /// each of `sockets`, and one that is no socket.
-    fn stand_in(proc: &Path, pid: u32, namespace: &str, tcp: &str, sockets: &[u64]) -> PathBuf {
+    /// `pid` in `namespace`, running, with a descriptor of each of
+    /// `sockets`, and one that is no socket.
+    fn stand_in(proc: &Path, pid: u32, namespace: &str, sockets: &[u64]) -> PathBuf {
         let ours = proc.join("self/ns");
         std::fs::create_dir_all(&ours).expect("the test's namespaces");
         // A link to nothing: asked of itself, not of where it points.
@@ -588,12 +617,11 @@ mod tests {
             std::os::unix::fs::symlink(OURS, ours.join("net")).expect("its network namespace");
         }
         let server = proc.join(pid.to_string());
-        for directory in ["fd", "net", "ns"] {
+        for directory in ["fd", "ns"] {
             std::fs::create_dir_all(server.join(directory)).expect("the server's directories");
         }
         std::fs::write(server.join("stat"), format!("{pid} (server) S 1")).expect("its state");
         std::os::unix::fs::symlink(namespace, server.join("ns/net")).expect("its namespace");
-        std::fs::write(server.join("net/tcp"), tcp).expect("its table");
         std::os::unix::fs::symlink("/dev/null", server.join("fd/0")).expect("a descriptor");
         for (index, inode) in sockets.iter().enumerate() {
             std::os::unix::fs::symlink(
@@ -605,69 +633,128 @@ mod tests {
         server
     }
 
-    #[test]
-    fn a_listening_row_on_the_port_is_found_and_a_connection_from_it_is_not() {
-        let listener = Row {
-            inode: 4711,
-            loopback: true,
+    /// A socket as the diagnostics list one: at `address`, port 8080, the
+    /// inode `inode`.
+    fn listed(address: IpAddr, v6only: bool, inode: u64) -> Socket {
+        Socket {
+            address,
+            port: 8080,
+            v6only,
+            inode,
+        }
+    }
+
+    /// What the kernel says of this process and `port`, at one look.
+    fn looked(transport: Transport, port: u16) -> Holding {
+        holding(Path::new("/proc"), std::process::id(), port, || {
+            bound(transport, port)
+        })
+        .expect("readable")
+    }
+
+    /// A socket of `transport` bound to `at` -- `IPV6_V6ONLY` set as
+    /// `v6only` says where it is IPv6's, `SO_REUSEADDR` and `SO_REUSEPORT`
+    /// as `shared` says -- listening where it is TCP's, closed on `exec`.
+    fn socket_at(
+        transport: Transport,
+        at: SocketAddr,
+        v6only: bool,
+        shared: bool,
+    ) -> std::io::Result<OwnedFd> {
+        let family = if at.is_ipv4() {
+            AddressFamily::INET
+        } else {
+            AddressFamily::INET6
         };
-        assert_eq!(listening_on(TCP, Transport::Tcp, 8080), [listener]);
-        assert_eq!(listening_on(TCP, Transport::Tcp, 8081), []);
-        // A datagram socket is tabled in another state.
-        assert_eq!(listening_on(TCP, Transport::Udp, 8080), []);
-        let udp = "   sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode ref pointer drops\n  512: 0100007F:0035 00000000:0000 07 00000000:00000000 00:00000000 00000000     0        0 9 2 0000000000000000 0\n";
-        assert_eq!(
-            listening_on(udp, Transport::Udp, 53),
-            [Row {
-                inode: 9,
-                loopback: true
-            }]
-        );
+        let kind = match transport {
+            Transport::Tcp => SocketType::STREAM,
+            Transport::Udp => SocketType::DGRAM,
+        };
+        let socket = rustix::net::socket_with(family, kind, SocketFlags::CLOEXEC, None)?;
+        if at.is_ipv6() {
+            sockopt::set_ipv6_v6only(&socket, v6only)?;
+        }
+        sockopt::set_socket_reuseaddr(&socket, shared)?;
+        sockopt::set_socket_reuseport(&socket, shared)?;
+        rustix::net::bind(&socket, &at)?;
+        if transport == Transport::Tcp {
+            rustix::net::listen(&socket, 8)?;
+        }
+        Ok(socket)
     }
 
-    #[test]
-    fn a_row_cut_short_is_passed_over_and_one_without_an_inode_is_nobody_s() {
-        for row in [
-            "",
-            "   0: 0100007F",
-            "   0: 0100007F:1F90 00000000:0000",
-            "   0: 0100007F:1F90 00000000:0000 0A 0 0 0 1000 0",
-            "   0: 0100007F:1F90 00000000:0000 0A 0 0 0 1000 0 none",
-        ] {
-            assert_eq!(listening_on(row, Transport::Tcp, 8080), [], "{row:?}");
+    /// A server's socket of `transport` at 127.0.0.1 -- `SO_REUSEADDR` and
+    /// `SO_REUSEPORT` as `shared` says -- and on its port a socket at each
+    /// of `beside`, its address, `IPV6_V6ONLY` and sharing: the server's
+    /// port bound to port 0 again where a program holds the port at one of
+    /// those addresses already, which the kernel's port for 127.0.0.1 may
+    /// be (the module's words).
+    fn on_one_port(
+        transport: Transport,
+        shared: bool,
+        beside: &[(IpAddr, bool, bool)],
+    ) -> (OwnedFd, u16, Vec<OwnedFd>) {
+        let until = std::time::Instant::now() + Timeout::Answer.duration();
+        loop {
+            let server = socket_at(
+                transport,
+                SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+                false,
+                shared,
+            )
+            .expect("a port of the loopback");
+            let port = port_of(&server);
+            let others: std::io::Result<Vec<OwnedFd>> = beside
+                .iter()
+                .map(|&(address, v6only, shared)| {
+                    socket_at(transport, SocketAddr::new(address, port), v6only, shared)
+                })
+                .collect();
+            match others {
+                Ok(others) => return (server, port, others),
+                Err(error)
+                    if error.kind() == std::io::ErrorKind::AddrInUse
+                        && std::time::Instant::now() < until => {}
+                Err(error) => panic!("{port}: {}", atomos_journal::said(&error)),
+            }
         }
-        // A listener has a file, and so an inode: one tabled with none is
-        // nobody's descriptor, so another's (`holding`).
-        assert_eq!(
-            listening_on(&row("0100007F", 0), Transport::Tcp, 8080),
-            [Row {
-                inode: 0,
-                loopback: true
-            }]
-        );
     }
 
-    #[test]
-    fn an_address_takes_the_loopback_where_it_is_it_its_wildcard_or_its_mapping() {
-        // As an x86 kernel writes them: each 32-bit word as it holds it.
-        for (address, takes) in [
-            ("0100007F", true),
-            ("00000000", true),
-            ("0200007F", false),
-            ("0101A8C0", false),
-            ("0000000000000000FFFF00000100007F", true),
-            ("0000000000000000FFFF00000200007F", false),
-            // ::1, and the wildcard, which may be IPv6's alone.
-            ("00000000000000000000000001000000", false),
-            ("00000000000000000000000000000000", false),
-            ("", false),
-            ("0100007", false),
-            ("0100007F0", false),
-            ("0100007G", false),
-            ("0000000000000000FFFF0000", false),
-        ] {
-            assert_eq!(takes_loopback(address), takes, "{address:?}");
-        }
+    /// The port a socket is bound to.
+    fn port_of(socket: &OwnedFd) -> u16 {
+        rustix::net::getsockname(socket)
+            .ok()
+            .and_then(|address| SocketAddr::try_from(address).ok())
+            .expect("its address")
+            .port()
+    }
+
+    /// The inode of a socket of this process's, as its descriptor links it.
+    fn inode_of(socket: &OwnedFd) -> u64 {
+        std::fs::read_link(format!("/proc/self/fd/{}", socket.as_raw_fd()))
+            .expect("its link")
+            .to_str()
+            .and_then(|target| target.strip_prefix("socket:[")?.strip_suffix(']'))
+            .and_then(|inode| inode.parse().ok())
+            .expect("a socket's inode")
+    }
+
+    /// `socket` held by another process, and no longer by this one: a
+    /// `sleep` it is the standard input of -- handed over at its start, as
+    /// it executes, never left open in this process for another test's
+    /// program to inherit.
+    fn held_elsewhere(socket: OwnedFd) -> Child {
+        Command::new("sleep")
+            .arg("60")
+            .stdin(Stdio::from(socket))
+            .spawn()
+            .expect("sleep runs")
+    }
+
+    /// A process held to be stopped and reaped.
+    fn ended_and_reaped(mut child: Child) {
+        let _ = child.kill();
+        let _ = child.wait();
     }
 
     #[test]
@@ -681,68 +768,59 @@ mod tests {
     }
 
     #[test]
+    fn a_zombie_s_exit_status_is_its_fifty_second_field_whatever_its_name_says() {
+        // The fields after the name, the state the third: the 52nd is 49
+        // after it -- an exit with 1, and a kill by signal 9.
+        let stat = |code: &str| {
+            let middle = vec!["0"; 48].join(" ");
+            format!("4711 (a) b) Z {middle} {code}")
+        };
+        assert_eq!(exit_status(&stat("256")), Some(ExitStatus::from_raw(256)));
+        assert_eq!(
+            exit_status(&stat("9")).map(|status| status.to_string()),
+            Some("signal: 9 (SIGKILL)".to_owned())
+        );
+        // A kernel that writes fewer fields, a field that is no number, and
+        // a state without a name: nothing said of how.
+        assert_eq!(exit_status("4711 (openssl) Z 1"), None);
+        assert_eq!(exit_status(&stat("x")), None);
+        assert_eq!(exit_status("no parenthesis"), None);
+    }
+
+    #[test]
     fn this_process_runs_and_one_that_is_gone_has_ended() {
         assert!(!ended(std::process::id()));
         assert!(ended(NO_PROCESS));
-    }
-
-    /// What the kernel's tables say of this process and `port`, looked at
-    /// again while a look finds no row of the port, until
-    /// [`Timeout::Answer`] is over: what [`started_by`] does within each
-    /// attempt, as a look may miss a row a reading skipped (the module's
-    /// proof). The first answer that is not [`Holding::NotYet`], or that.
-    fn seen(transport: Transport, port: u16) -> Holding {
-        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-        loop {
-            let looked =
-                holding(Path::new("/proc"), std::process::id(), transport, port).expect("readable");
-            if looked != Holding::NotYet || std::time::Instant::now() >= deadline {
-                return looked;
-            }
-            std::thread::sleep(super::BETWEEN_LOOKS);
-        }
     }
 
     #[test]
     fn this_process_is_found_listening_on_a_port_of_its_own_and_not_on_another() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
-        assert_eq!(seen(Transport::Tcp, port), Holding::Listens);
+        assert_eq!(looked(Transport::Tcp, port), Holding::Listens);
         let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let datagrams = socket.local_addr().expect("its address").port();
-        assert_eq!(seen(Transport::Udp, datagrams), Holding::Listens);
-        // A port nobody listens on, held: no socket of the table is there,
-        // at any look -- a reading that skips a row never makes one.
+        assert_eq!(looked(Transport::Udp, datagrams), Holding::Listens);
+        // A port nobody listens on, held.
         let (_held, refused) = refusing();
-        assert_eq!(
-            holding(
-                Path::new("/proc"),
-                std::process::id(),
-                Transport::Tcp,
-                refused.port()
-            )
-            .expect("readable"),
-            Holding::NotYet
-        );
+        assert_eq!(looked(Transport::Tcp, refused.port()), Holding::NotYet);
     }
 
     #[test]
-    fn a_server_is_found_listening_while_sockets_come_and_go_beside_it() {
-        // The flake of stage 2 on fix/stage3-vm-2, made to happen: the
-        // tables are read a page at a time, and sockets opened and closed
-        // meanwhile -- the other tests' -- may make a reading skip a row,
-        // the server's among them. A look then finds the server not yet
-        // listening, never another's socket nor one that is not there, and
-        // the look after finds it: within the time every attempt has, the
-        // answer is the server's port, at every round. Enough sockets are
-        // held beside it that each table spans many pages, and as many again
-        // are opened and closed for as long as the rounds last.
-        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    fn a_server_is_found_listening_at_one_look_while_sockets_come_and_go_beside_it() {
+        // The tables under /proc/net, read a page at a time, skipped a row
+        // now and then while other tests' sockets came and went -- the
+        // server's among them. The diagnostics list every socket bound
+        // there for the whole of a look: one look finds the server, at
+        // every round. Enough sockets are held beside it that each table
+        // spans many pages, and as many again are opened and closed for as
+        // long as the rounds last.
+        let stop = Arc::new(AtomicBool::new(false));
         let churning = {
-            let stop = std::sync::Arc::clone(&stop);
+            let stop = Arc::clone(&stop);
             std::thread::spawn(move || {
                 let mut opened = 0_u64;
-                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                while !stop.load(Ordering::Relaxed) {
                     let held: Vec<(TcpListener, UdpSocket)> = (0..64)
                         .map(|_| {
                             (
@@ -779,24 +857,87 @@ mod tests {
                     socket.local_addr().expect("its address").port(),
                 ),
             ] {
-                assert_eq!(seen(transport, port), Holding::Listens, "round {round}");
+                assert_eq!(looked(transport, port), Holding::Listens, "round {round}");
             }
             assert_eq!(
-                holding(
-                    Path::new("/proc"),
-                    std::process::id(),
-                    Transport::Tcp,
-                    refused.port()
-                )
-                .expect("readable"),
+                looked(Transport::Tcp, refused.port()),
                 Holding::NotYet,
                 "round {round}"
             );
         }
-        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        stop.store(true, Ordering::Relaxed);
         let opened = churning.join().expect("the churning thread");
         drop(beside);
         assert!(opened > 0, "sockets came and went beside the rounds");
+    }
+
+    #[test]
+    fn a_socket_at_an_address_no_client_of_the_loopback_reaches_takes_nothing_from_the_server() {
+        // The flake of 2026-12-18, made to happen: the kernel gave a test's
+        // datagram socket at 127.0.0.1 a port a system service's IPv6-only
+        // socket at `::` held, and a browser's at the machine's own address
+        // -- sockets of other processes that no client of 127.0.0.1
+        // reaches, which the proof took for another's. Here a `sleep` holds
+        // such sockets on the server's port: at `::` IPv6's alone and at
+        // another address of the loopback's; then at `::1`, which `::`
+        // would not let be bound beside it.
+        let wildcard = (IpAddr::V6(Ipv6Addr::UNSPECIFIED), true, false);
+        let other = (IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2)), false, false);
+        let six = (IpAddr::V6(Ipv6Addr::LOCALHOST), true, false);
+        for transport in [Transport::Tcp, Transport::Udp] {
+            for beside in [vec![wildcard, other], vec![six]] {
+                let (_server, port, others) = on_one_port(transport, false, &beside);
+                let holders: Vec<Child> = others.into_iter().map(held_elsewhere).collect();
+                let found = bound(transport, port).expect("the diagnostics");
+                for &(address, v6only, _) in &beside {
+                    assert!(
+                        found
+                            .iter()
+                            .any(|socket| socket.address == address && socket.v6only == v6only),
+                        "{transport:?}: {address}, IPV6_V6ONLY {v6only}: {found:?}"
+                    );
+                }
+                assert_eq!(
+                    looked(transport, port),
+                    Holding::Listens,
+                    "{transport:?}: {found:?}"
+                );
+                holders.into_iter().for_each(ended_and_reaped);
+            }
+        }
+    }
+
+    #[test]
+    fn a_sharer_of_the_port_that_takes_the_loopback_takes_it_from_the_server() {
+        // What the proof is for: a socket of another process that shares
+        // the server's port and takes what is sent to 127.0.0.1 -- a TCP
+        // listener with SO_REUSEPORT at 127.0.0.1, a datagram socket with
+        // SO_REUSEADDR at `::` that takes IPv4 too.
+        for (transport, sharer) in [
+            (Transport::Tcp, (IpAddr::V4(Ipv4Addr::LOCALHOST), false)),
+            (Transport::Udp, (IpAddr::V6(Ipv6Addr::UNSPECIFIED), false)),
+        ] {
+            let (server, port, mut others) =
+                on_one_port(transport, true, &[(sharer.0, sharer.1, true)]);
+            let shared = others.pop().expect("the sharer");
+            let shared_inode = inode_of(&shared);
+            let elsewhere = held_elsewhere(shared);
+            assert_eq!(looked(transport, port), Holding::Taken, "{transport:?}");
+            // Its own, and it is the server's.
+            let temporary = tempfile::tempdir().expect("a directory of the test's own");
+            stand_in(
+                temporary.path(),
+                4711,
+                OURS,
+                &[inode_of(&server), shared_inode],
+            );
+            assert_eq!(
+                holding(temporary.path(), 4711, port, || bound(transport, port)).expect("readable"),
+                Holding::Listens,
+                "{transport:?}"
+            );
+            ended_and_reaped(elsewhere);
+        }
     }
 
     #[test]
@@ -807,59 +948,92 @@ mod tests {
         // descriptors hold no socket of it.
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let port = listener.local_addr().expect("its address").port();
-        let table = std::fs::read_to_string(
-            Path::new("/proc")
-                .join(std::process::id().to_string())
-                .join("net/tcp"),
-        )
-        .expect("the table");
-        let inode = listening_on(&table, Transport::Tcp, port)[0].inode;
+        let found = bound(Transport::Tcp, port).expect("the diagnostics");
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        stand_in(temporary.path(), 4711, OURS, &table, &[]);
+        stand_in(temporary.path(), 4711, OURS, &[]);
         assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok());
         assert_eq!(
-            holding(temporary.path(), 4711, Transport::Tcp, port).expect("readable"),
+            holding(temporary.path(), 4711, port, || Ok(found.clone())).expect("readable"),
             Holding::Taken,
             "a connection answered is no proof of whose the port is"
         );
         // Its descriptor of the socket, and it is its own.
-        stand_in(temporary.path(), 4712, OURS, &table, &[inode]);
+        let own = found
+            .iter()
+            .find(|socket| socket.address == IpAddr::V4(Ipv4Addr::LOCALHOST))
+            .expect("the listener, listed");
+        stand_in(temporary.path(), 4712, OURS, &[own.inode]);
         assert_eq!(
-            holding(temporary.path(), 4712, Transport::Tcp, port).expect("readable"),
+            holding(temporary.path(), 4712, port, || Ok(found.clone())).expect("readable"),
             Holding::Listens
         );
         drop(listener);
     }
 
     #[test]
-    fn a_port_is_the_server_s_only_where_every_listener_on_it_is_and_one_takes_the_loopback() {
+    fn a_port_is_the_server_s_only_where_every_socket_taking_the_loopback_is_and_one_is_there() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let proc = temporary.path();
-        let looked = |pid: u32, table: &str, sockets: &[u64]| {
-            stand_in(proc, pid, OURS, table, sockets);
-            holding(proc, pid, Transport::Tcp, 8080).expect("readable")
+        let looked = |pid: u32, found: Vec<Socket>, sockets: &[u64]| {
+            stand_in(proc, pid, OURS, sockets);
+            holding(proc, pid, 8080, || Ok(found)).expect("readable")
         };
-        // Its own on the loopback, and another's on the IPv6 wildcard -- a
-        // sharer with SO_REUSEPORT, or one IPv6's alone: not proven.
-        let shared = row("0100007F", 1) + &row("00000000000000000000000000000000", 2);
-        assert_eq!(looked(4711, &shared, &[1]), Holding::Taken);
-        assert_eq!(looked(4712, &shared, &[1, 2]), Holding::Listens);
+        let loopback = IpAddr::V4(Ipv4Addr::LOCALHOST);
+        let wildcard = IpAddr::V6(Ipv6Addr::UNSPECIFIED);
+        // Its own on the loopback, and another's on the IPv6 wildcard that
+        // takes IPv4 too -- a sharer: not proven; IPv6's alone, and at `::1`
+        // or another address of the loopback's: nobody's concern.
+        let shared = vec![listed(loopback, false, 1), listed(wildcard, false, 2)];
+        assert_eq!(looked(4711, shared.clone(), &[1]), Holding::Taken);
+        assert_eq!(looked(4712, shared, &[1, 2]), Holding::Listens);
+        for beside in [
+            listed(wildcard, true, 2),
+            listed(IpAddr::V6(Ipv6Addr::LOCALHOST), false, 2),
+            listed(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2)), false, 2),
+        ] {
+            assert_eq!(
+                looked(4713, vec![listed(loopback, false, 1), beside], &[1]),
+                Holding::Listens,
+                "{beside:?}"
+            );
+            std::fs::remove_dir_all(proc.join("4713")).expect("removed");
+        }
         // Its own, at addresses the test's client does not reach: not yet.
         assert_eq!(
-            looked(4713, &row("00000000000000000000000001000000", 1), &[1]),
+            looked(4714, vec![listed(wildcard, true, 1)], &[1]),
             Holding::NotYet
         );
-        assert_eq!(looked(4714, &row("0200007F", 1), &[1]), Holding::NotYet);
-        // At the wildcard, and at the loopback mapped into IPv6: proven.
-        assert_eq!(looked(4715, &row("00000000", 1), &[1]), Holding::Listens);
+        // At the wildcard of either, and at the loopback mapped into IPv6:
+        // proven.
+        for address in [
+            IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+            wildcard,
+            IpAddr::V6(Ipv4Addr::LOCALHOST.to_ipv6_mapped()),
+        ] {
+            assert_eq!(
+                looked(4715, vec![listed(address, false, 1)], &[1]),
+                Holding::Listens,
+                "{address}"
+            );
+            std::fs::remove_dir_all(proc.join("4715")).expect("removed");
+        }
+        // A listener listed without an inode is no descriptor of its; one
+        // on another port is not on this one.
         assert_eq!(
-            looked(4716, &row("0000000000000000FFFF00000100007F", 1), &[1]),
-            Holding::Listens
-        );
-        // A listener tabled without an inode is no descriptor of its.
-        assert_eq!(
-            looked(4717, &(row("0100007F", 1) + &row("0100007F", 0)), &[1]),
+            looked(
+                4716,
+                vec![listed(loopback, false, 1), listed(loopback, false, 0)],
+                &[1]
+            ),
             Holding::Taken
+        );
+        let elsewhere = Socket {
+            port: 8081,
+            ..listed(loopback, false, 2)
+        };
+        assert_eq!(
+            looked(4717, vec![listed(loopback, false, 1), elsewhere], &[1]),
+            Holding::Listens
         );
     }
 
@@ -867,57 +1041,60 @@ mod tests {
     fn a_server_in_another_network_namespace_is_elsewhere_and_one_unreadable_says_so() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let proc = temporary.path();
-        stand_in(proc, 4711, "net:[4026532000]", &row("0100007F", 1), &[1]);
+        stand_in(proc, 4711, "net:[4026532000]", &[1]);
         assert_eq!(
-            holding(proc, 4711, Transport::Tcp, 8080).expect("readable"),
+            holding(proc, 4711, 8080, || Ok(Vec::new())).expect("readable"),
             Holding::Elsewhere
         );
-        // The real tables: this process is in its own namespace.
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        assert_eq!(
-            holding(Path::new("/proc"), std::process::id(), Transport::Tcp, port)
-                .expect("readable"),
-            Holding::Listens
-        );
         // A namespace that cannot be read is not taken for the test's.
-        let server = stand_in(proc, 4712, OURS, &row("0100007F", 1), &[1]);
+        let server = stand_in(proc, 4712, OURS, &[1]);
         std::fs::remove_file(server.join("ns/net")).expect("removed");
-        assert!(holding(proc, 4712, Transport::Tcp, 8080).is_err());
+        assert!(holding(proc, 4712, 8080, || Ok(Vec::new())).is_err());
+        // Nor are sockets the kernel would not list.
+        stand_in(proc, 4713, OURS, &[1]);
+        let refused = holding(proc, 4713, 8080, || {
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        });
+        assert_eq!(
+            refused.map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::PermissionDenied)
+        );
     }
 
     #[test]
     fn a_process_that_is_gone_or_a_zombie_has_ended_and_one_unreadable_says_so() {
-        let proc = Path::new("/proc");
+        let unasked = || -> std::io::Result<Vec<Socket>> { panic!("no socket asked of") };
         assert_eq!(
-            holding(proc, NO_PROCESS, Transport::Tcp, 1).expect("readable"),
-            Holding::Ended
+            holding(Path::new("/proc"), NO_PROCESS, 1, unasked).expect("readable"),
+            Holding::Ended(None)
         );
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let zombie = stand_in(temporary.path(), 4711, OURS, "", &[]);
+        let zombie = stand_in(temporary.path(), 4711, OURS, &[]);
         std::fs::write(zombie.join("stat"), "4711 (openssl) Z 1").expect("its state");
         assert_eq!(
-            holding(temporary.path(), 4711, Transport::Tcp, 1).expect("readable"),
-            Holding::Ended
+            holding(temporary.path(), 4711, 1, unasked).expect("readable"),
+            Holding::Ended(None)
         );
-        // A state that is a directory, a table that is one, and descriptors
-        // that are no directory: not read.
+        let middle = vec!["0"; 48].join(" ");
+        std::fs::write(
+            zombie.join("stat"),
+            format!("4711 (openssl) Z {middle} 256"),
+        )
+        .expect("its state");
+        assert_eq!(
+            holding(temporary.path(), 4711, 1, unasked).expect("readable"),
+            Holding::Ended(Some(ExitStatus::from_raw(256)))
+        );
+        // A state that is a directory, and descriptors that are no
+        // directory: not read.
         let odd = temporary.path().join("4712");
         std::fs::create_dir_all(odd.join("stat")).expect("a directory");
-        assert!(holding(temporary.path(), 4712, Transport::Tcp, 1).is_err());
-        let odd = stand_in(temporary.path(), 4713, OURS, "", &[]);
-        std::fs::remove_file(odd.join("net/tcp")).expect("removed");
-        std::fs::create_dir_all(odd.join("net/tcp")).expect("a directory");
-        assert!(holding(temporary.path(), 4713, Transport::Tcp, 1).is_err());
-        // No table of either IP for the transport asked: not yet.
-        assert_eq!(
-            holding(temporary.path(), 4713, Transport::Udp, 1).expect("readable"),
-            Holding::NotYet
-        );
-        let odd = stand_in(temporary.path(), 4714, OURS, &row("0100007F", 1), &[]);
+        assert!(holding(temporary.path(), 4712, 1, unasked).is_err());
+        let odd = stand_in(temporary.path(), 4714, OURS, &[]);
         std::fs::remove_dir_all(odd.join("fd")).expect("removed");
         std::fs::write(odd.join("fd"), "").expect("no directory");
-        assert!(holding(temporary.path(), 4714, Transport::Tcp, 8080).is_err());
+        let found = vec![listed(IpAddr::V4(Ipv4Addr::LOCALHOST), false, 1)];
+        assert!(holding(temporary.path(), 4714, 8080, || Ok(found)).is_err());
     }
 
     #[test]
@@ -925,14 +1102,15 @@ mod tests {
         // A descriptor closed while it is read: its entry is there, and no
         // link is read from it. And links that are no socket's.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let server = stand_in(temporary.path(), 4711, OURS, &row("0100007F", 1), &[]);
+        let server = stand_in(temporary.path(), 4711, OURS, &[]);
         std::fs::write(server.join("fd/3"), "").expect("no link");
         for (descriptor, target) in [("4", "socket:[one]"), ("5", "pipe:[1]"), ("6", "socket:[1")] {
             std::os::unix::fs::symlink(target, server.join("fd").join(descriptor))
                 .expect("a descriptor");
         }
+        let found = vec![listed(IpAddr::V4(Ipv4Addr::LOCALHOST), false, 1)];
         assert_eq!(
-            holding(temporary.path(), 4711, Transport::Tcp, 8080).expect("readable"),
+            holding(temporary.path(), 4711, 8080, || Ok(found)).expect("readable"),
             Holding::Taken
         );
     }
@@ -940,37 +1118,116 @@ mod tests {
     #[test]
     fn a_server_is_started_on_a_candidate_and_returned_once_it_listens_there() {
         // The test's own process as the server: its socket, bound to the
-        // candidate, found among its own descriptors. A candidate taken
-        // before it is bound is a server that ended -- a number no process
-        // has -- and the next is tried.
+        // candidate, found among its own descriptors. A candidate another
+        // holds is a start that failed, said with why, and the next is
+        // tried.
         let (listener, port) = started(
             Transport::Tcp,
             |port| TcpListener::bind((Ipv4Addr::LOCALHOST, port)),
-            |bound| bound.as_ref().map_or(NO_PROCESS, |_| std::process::id()),
+            |_| std::process::id(),
         )
         .expect("listening");
-        assert_eq!(
-            listener
-                .expect("bound")
-                .local_addr()
-                .expect("its address")
-                .port(),
-            port
-        );
+        assert_eq!(listener.local_addr().expect("its address").port(), port);
         let (socket, port) = started(
             Transport::Udp,
             |port| UdpSocket::bind((Ipv4Addr::LOCALHOST, port)),
-            |bound| bound.as_ref().map_or(NO_PROCESS, |_| std::process::id()),
+            |_| std::process::id(),
         )
         .expect("listening");
-        assert_eq!(
-            socket
-                .expect("bound")
-                .local_addr()
-                .expect("its address")
-                .port(),
-            port
+        assert_eq!(socket.local_addr().expect("its address").port(), port);
+    }
+
+    #[test]
+    fn a_candidate_is_an_unprivileged_port_outside_the_kernel_s_own_range() {
+        let range = std::fs::read_to_string(KERNEL_RANGE).expect("the kernel's range");
+        let mut bounds = range
+            .split_whitespace()
+            .map(|bound| bound.parse::<u16>().expect("a port"));
+        let (low, high) = (
+            bounds.next().expect("its low"),
+            bounds.next().expect("its high"),
         );
+        let first: u16 = std::fs::read_to_string(UNPRIVILEGED)
+            .map_or(1024, |text| text.trim().parse().expect("a port"));
+        for _ in 0..256 {
+            let port = candidate();
+            assert!(port >= first.max(1), "{port}");
+            assert!(!(low..=high).contains(&port), "{port} in {low}..={high}");
+        }
+    }
+
+    #[test]
+    fn a_port_is_drawn_below_or_above_the_kernel_s_range_and_all_where_it_leaves_none() {
+        let draw = |range: &str, unprivileged: Option<&str>, random: u32| {
+            drawn(range, unprivileged, random)
+        };
+        // Debian's ranges: 1024 to 32767, and 61000 to 65535.
+        let debian = "32768\t60999\n";
+        assert_eq!(draw(debian, Some("1024\n"), 0), Some(1024));
+        assert_eq!(draw(debian, Some("1024"), 31_743), Some(32_767));
+        assert_eq!(draw(debian, Some("1024"), 31_744), Some(61_000));
+        assert_eq!(draw(debian, Some("1024"), 31_744 + 4_535), Some(65_535));
+        assert_eq!(draw(debian, Some("1024"), 31_744 + 4_536), Some(1024));
+        // Before Linux 4.11, 1024; never port 0.
+        assert_eq!(draw(debian, None, 0), Some(1024));
+        assert_eq!(draw(debian, Some("0"), 0), Some(1));
+        // A range below the first unprivileged port, and one that takes them
+        // all.
+        assert_eq!(draw("100 200", Some("1024"), 0), Some(1024));
+        assert_eq!(draw("1024 65535", Some("1024"), 0), Some(1024));
+        assert_eq!(draw("1024 65535", Some("1024"), 64_512), Some(1024));
+        assert_eq!(draw("1 65535", Some("0"), 65_534), Some(65_535));
+        // No range, or no port.
+        for range in [
+            "",
+            "32768",
+            "32768 60999 1",
+            "60999 32768",
+            "a b",
+            "70000 80000",
+        ] {
+            assert_eq!(draw(range, Some("1024"), 0), None, "{range:?}");
+        }
+        assert_eq!(draw(debian, Some("x"), 0), None);
+    }
+
+    #[test]
+    fn a_port_is_drawn_by_the_files_the_kernel_says_its_range_in() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let (range, unprivileged) = (
+            temporary.path().join("ip_local_port_range"),
+            temporary.path().join("ip_unprivileged_port_start"),
+        );
+        std::fs::write(&range, "32768\t60999\n").expect("written");
+        // Without the first unprivileged port's file, as before Linux 4.11.
+        assert_eq!(drawn_by(&range, &unprivileged, 0), 1024);
+        std::fs::write(&unprivileged, "2000\n").expect("written");
+        assert_eq!(drawn_by(&range, &unprivileged, 0), 2000);
+    }
+
+    #[test]
+    #[should_panic(expected = "no range of ports in \"60999 32768\"")]
+    fn a_range_that_is_none_is_said() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let range = temporary.path().join("ip_local_port_range");
+        std::fs::write(&range, "60999 32768").expect("written");
+        drawn_by(&range, &temporary.path().join("absent"), 0);
+    }
+
+    proptest! {
+        #[test]
+        fn every_port_drawn_is_unprivileged_and_outside_the_range_where_one_is(
+            low in 0u16.., span in 0u16.., first in 0u16.., random in 0u32..
+        ) {
+            let high = low.saturating_add(span);
+            let range = format!("{low} {high}");
+            let port = drawn(&range, Some(&first.to_string()), random).expect("a port");
+            prop_assert!(port >= first.max(1));
+            // A port outside it is there where the range begins above the
+            // first unprivileged port or ends below the last.
+            let outside = first.max(1) < low || high < u16::MAX;
+            prop_assert_eq!(!(low..=high).contains(&port), outside);
+        }
     }
 
     #[test]
@@ -984,7 +1241,7 @@ mod tests {
             (
                 |port| {
                     started_on.borrow_mut().push(port);
-                    port
+                    Ok(port)
                 },
                 |_: &u16| NO_PROCESS,
             ),
@@ -994,7 +1251,7 @@ mod tests {
                     // Ending: its descriptors refused for a moment, then a
                     // zombie.
                     (4711, 1) => Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
-                    (4711, _) => Ok(Holding::Ended),
+                    (4711, _) => Ok(Holding::Ended(None)),
                     (4712, _) => Ok(Holding::Taken),
                     (_, 4) => Ok(Holding::NotYet),
                     _ => Ok(Holding::Listens),
@@ -1006,15 +1263,83 @@ mod tests {
         assert_eq!(*started_on.borrow(), [4711, 4712, 4713]);
         let taken = started_by(
             [4711].into_iter(),
-            (|port| port, |_: &u16| NO_PROCESS),
+            (Ok, |_: &u16| NO_PROCESS),
             |_, _| Ok(Holding::Taken),
             Timeout::Answer.duration(),
         );
         assert_eq!(
             taken.map_err(|error| error.to_string()),
             Err("the server listened on no port of its own: \
-                 port 4711: a socket not its own listens there"
+                 port 4711: a socket not its own takes 127.0.0.1 there"
                 .to_owned())
+        );
+    }
+
+    #[test]
+    fn a_server_not_started_is_said_with_why_and_started_on_the_next_candidate() {
+        // The cause of a start that failed is in the error: the bind of a
+        // server of the test's own, a program not to be found.
+        let found = started_by(
+            [4711, 4712].into_iter(),
+            (
+                |port| {
+                    if port == 4711 {
+                        Err(std::io::Error::from(std::io::ErrorKind::AddrInUse))
+                    } else {
+                        Ok(port)
+                    }
+                },
+                |_: &u16| NO_PROCESS,
+            ),
+            |_, _| Ok(Holding::Listens),
+            Timeout::Answer.duration(),
+        );
+        assert_eq!(found, Ok((4712, 4712)));
+        let never = started_by(
+            [4711].into_iter(),
+            (
+                |_| -> std::io::Result<u16> { Err(std::io::Error::from_raw_os_error(2)) },
+                |_: &u16| NO_PROCESS,
+            ),
+            |_, _| Ok(Holding::Listens),
+            Timeout::Answer.duration(),
+        );
+        assert_eq!(
+            never.map_err(|error| error.to_string()),
+            Err("the server listened on no port of its own: \
+                 port 4711: not started: No such file or directory (os error 2)"
+                .to_owned())
+        );
+    }
+
+    #[test]
+    fn a_server_that_ended_is_said_with_how_it_ended() {
+        // A real server that cannot listen: its exit status, as its zombie
+        // says it, in each attempt -- on ports held where nothing listens,
+        // so that no listener of the machine's is found there first.
+        let held: Vec<_> = (0..5).map(|_| refusing()).collect();
+        let ended = started_by(
+            held.iter().map(|(_, at)| at.port()),
+            (
+                |_| Command::new("sh").args(["-c", "exit 7"]).spawn(),
+                Child::id,
+            ),
+            |process, port| {
+                holding(Path::new("/proc"), process, port, || {
+                    bound(Transport::Tcp, port)
+                })
+            },
+            Timeout::Start.duration(),
+        );
+        let Err(NotListening::Attempts { attempts }) = &ended else {
+            panic!("{ended:?}");
+        };
+        assert_eq!(attempts.len(), 5, "{attempts:?}");
+        assert!(
+            attempts
+                .iter()
+                .all(|attempt| attempt.ends_with(": it ended before it listened, exit status: 7")),
+            "{attempts:?}"
         );
     }
 
@@ -1030,7 +1355,7 @@ mod tests {
             (
                 |port| {
                     std::thread::sleep(patience * 2);
-                    port
+                    Ok(port)
                 },
                 |_: &u16| NO_PROCESS,
             ),
@@ -1051,7 +1376,7 @@ mod tests {
     fn a_server_that_never_listens_is_stopped_and_every_attempt_is_said() {
         let never = started_by(
             [4711].into_iter(),
-            (|port| port, |_: &u16| NO_PROCESS),
+            (Ok, |_: &u16| NO_PROCESS),
             |_, _| Ok(Holding::NotYet),
             Duration::ZERO,
         );
@@ -1063,8 +1388,12 @@ mod tests {
         );
         let ending = started_by(
             [1, 2, 3, 4, 5, 6].into_iter(),
-            (|port| port, |_: &u16| NO_PROCESS),
-            |_, _| Ok(Holding::Ended),
+            (Ok, |_: &u16| NO_PROCESS),
+            |_, port| {
+                Ok(Holding::Ended(
+                    (port % 2 == 0).then(|| ExitStatus::from_raw(256)),
+                ))
+            },
             Timeout::Answer.duration(),
         );
         let Err(NotListening::Attempts { attempts }) = &ending else {
@@ -1074,9 +1403,11 @@ mod tests {
         assert_eq!(
             ending.map(|_| ()).map_err(|error| error.to_string()),
             Err("the server listened on no port of its own: \
-                 port 1: it ended before it listened; port 2: it ended before it listened; \
-                 port 3: it ended before it listened; port 4: it ended before it listened; \
-                 port 5: it ended before it listened"
+                 port 1: it ended before it listened, its status collected already; \
+                 port 2: it ended before it listened, exit status: 1; \
+                 port 3: it ended before it listened, its status collected already; \
+                 port 4: it ended before it listened, exit status: 1; \
+                 port 5: it ended before it listened, its status collected already"
                 .to_owned())
         );
     }
@@ -1085,7 +1416,7 @@ mod tests {
     fn a_server_whose_sockets_cannot_be_read_or_that_is_elsewhere_is_stopped_and_named() {
         let unreadable = started_by(
             [4711].into_iter(),
-            (|port| port, |_: &u16| NO_PROCESS),
+            (Ok, |_: &u16| NO_PROCESS),
             |_, _| Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
             Duration::ZERO,
         );
@@ -1097,7 +1428,7 @@ mod tests {
         );
         let elsewhere = started_by(
             [4711, 4712].into_iter(),
-            (|port| port, |_: &u16| NO_PROCESS),
+            (Ok, |_: &u16| NO_PROCESS),
             |_, _| Ok(Holding::Elsewhere),
             Timeout::Answer.duration(),
         );
@@ -1113,7 +1444,7 @@ mod tests {
     fn a_process_is_signalled_with_what_it_started_and_this_one_never() {
         // A shell that started a process of its own and waits for it: both
         // ended by the one stop, the shell's child as the kernel listed it.
-        let mut shell = std::process::Command::new("sh")
+        let mut shell = Command::new("sh")
             .args(["-c", "sleep 60 & wait"])
             .spawn()
             .expect("sh runs");
@@ -1159,13 +1490,6 @@ mod tests {
         found.sort_unstable();
         assert_eq!(found, [2, 3, 4]);
         assert_eq!(descendants(proc, 9), Vec::<u32>::new());
-    }
-
-    #[test]
-    fn a_candidate_is_a_port_of_the_loopback_for_either_transport() {
-        for transport in [Transport::Tcp, Transport::Udp] {
-            assert_ne!(candidate(transport), 0, "{transport:?}");
-        }
     }
 
     #[test]
@@ -1222,40 +1546,80 @@ mod tests {
         // that ci/release-install.sh's QEMU is proven by, asked what this
         // module is asked. This process's listener, asked of it and of its
         // parent -- whose child holds it, as QEMU under `timeout` does --
-        // proven; a port nobody listens on not, nor this listener asked of
-        // a process that holds no socket of it.
+        // proven, beside another process's IPv6-only listener on the port;
+        // not where another process shares the port at 127.0.0.1; a port
+        // nobody listens on not, nor this listener asked of a process that
+        // holds no socket of it. And its candidates are this module's.
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ci/cloud-machine.sh");
-        let holds = |pid: u32, port: u16| {
-            std::process::Command::new("bash")
+        let run = |function: &str, arguments: &[String]| {
+            Command::new("bash")
                 .arg("-c")
-                .arg(r#". "$1" && holds_port "$2" "$3""#)
-                .arg("holds_port")
+                .arg(format!(r#". "$1" && shift && {function} "$@""#))
+                .arg(function)
                 .arg(&script)
-                .args([pid.to_string(), port.to_string()])
-                .status()
+                .args(arguments)
+                .output()
                 .expect("bash runs")
+        };
+        let holds = |pid: u32, port: u16| {
+            run("holds_port", &[pid.to_string(), port.to_string()])
+                .status
                 .success()
         };
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let (listener, port, mut others) = on_one_port(
+            Transport::Tcp,
+            true,
+            &[(IpAddr::V6(Ipv6Addr::UNSPECIFIED), true, false)],
+        );
         let parent = rustix::process::getppid()
             .and_then(|parent| u32::try_from(parent.as_raw_nonzero().get()).ok())
             .expect("a parent");
         let (_held, refused) = refusing();
-        let mut other = std::process::Command::new("sleep")
-            .arg("60")
-            .spawn()
-            .expect("sleep runs");
+        let other = Command::new("sleep").arg("60").spawn().expect("sleep runs");
+        let other_pid = other.id();
+        let v6only = held_elsewhere(others.pop().expect("IPv6's own listener"));
         let proven = [
             holds(std::process::id(), port),
             holds(parent, port),
             holds(std::process::id(), refused.port()),
-            holds(other.id(), port),
+            holds(other_pid, port),
         ];
-        let _ = other.kill();
-        let _ = other.wait();
+        let sharer = held_elsewhere(
+            socket_at(
+                Transport::Tcp,
+                SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+                false,
+                true,
+            )
+            .expect("a sharer of the port"),
+        );
+        // Asked of the parent: the sharer is held by a child of this
+        // process's, and so of this process's own to the script.
+        let proven_shared = holds(parent, port);
+        for child in [other, v6only, sharer] {
+            ended_and_reaped(child);
+        }
         drop(listener);
         assert_eq!(proven, [true, true, false, false]);
+        assert!(!proven_shared, "another process's listener shares the port");
+        let range = std::fs::read_to_string(KERNEL_RANGE).expect("the kernel's range");
+        for _ in 0..32 {
+            let said = run("candidate_port", &[]);
+            assert!(said.status.success(), "{said:?}");
+            let number: u16 = String::from_utf8_lossy(&said.stdout)
+                .trim()
+                .parse()
+                .expect("a port");
+            assert!(number >= 1, "{number}");
+            let mut bounds = range.split_whitespace().map(str::parse::<u16>);
+            let (Some(Ok(low)), Some(Ok(high))) = (bounds.next(), bounds.next()) else {
+                panic!("no range in {range:?}");
+            };
+            assert!(
+                !(low..=high).contains(&number),
+                "{number} in {low}..={high}"
+            );
+        }
     }
 
     #[test]
@@ -1270,7 +1634,7 @@ mod tests {
         let taken = foreign.local_addr().expect("its address").port();
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let at = temporary.path();
-        let made = std::process::Command::new("openssl")
+        let made = Command::new("openssl")
             .args(["req", "-x509", "-newkey", "ec", "-pkeyopt"])
             .args(["ec_paramgen_curve:P-256", "-nodes", "-days", "1"])
             .args(["-subj", "/CN=site.example", "-keyout", "site.key"])
@@ -1279,35 +1643,37 @@ mod tests {
             .output()
             .expect("openssl runs");
         assert!(made.status.success());
-        let candidates =
-            std::iter::once(taken).chain(std::iter::repeat_with(|| candidate(Transport::Tcp)));
+        let candidates = std::iter::once(taken).chain(std::iter::repeat_with(candidate));
         let (mut server, port) = started_by(
             candidates,
             (
                 |port: u16| {
-                    std::process::Command::new("openssl")
+                    Command::new("openssl")
                         .args(["s_server", "-www", "-accept"])
                         .arg(format!("127.0.0.1:{port}"))
                         .args(["-cert", "site.pem", "-key", "site.key"])
                         .current_dir(at)
-                        .stdin(std::process::Stdio::null())
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null())
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
                         .spawn()
-                        .expect("openssl's server runs")
                 },
-                std::process::Child::id,
+                Child::id,
             ),
-            |process, port| holding(Path::new("/proc"), process, Transport::Tcp, port),
+            |process, port| {
+                holding(Path::new("/proc"), process, port, || {
+                    bound(Transport::Tcp, port)
+                })
+            },
             Timeout::Start.duration(),
         )
         .expect("listening");
         let _ = server.kill();
         let _ = server.wait();
-        drop(foreign);
         assert_ne!(
             port, taken,
             "the foreign listener's port is not the server's"
         );
+        drop(foreign);
     }
 }
