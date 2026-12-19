@@ -3995,8 +3995,8 @@ check_released_ports() {
     # starts binds port 0 itself and says the port it got (openssl
     # s_server's ACCEPT line), runs in a network namespace of its own on a
     # port of its own, or goes through atomos_testkit::listening::started,
-    # which proves the port the server's own; that module is the one place
-    # a port is given up. ci/released-ports.py reads the three forms the socket is
+    # which proves the port the server's own on a candidate drawn without a
+    # socket; no port is given up anywhere. ci/released-ports.py reads the three forms the socket is
     # given up in -- a temporary, dropped before its port is used, or ended
     # with a block its port leaves -- and asks itself its FIXED cases first.
     have_python "the released ports" || return
@@ -4022,7 +4022,7 @@ check_released_ports() {
         fail "$where: a port found free and given up, free only while it is read (§5d rule 37)"
         action "a server another process is: atomos_testkit::listening::started; a port that is to refuse: listening::refusing (a datagram: listening::refusing_datagrams); code in this process that binds by number: listening::candidate"
     done <<<"$found"
-    note "$count Rust source(s): $refused port(s) found free and given up outside atomos_testkit::listening"
+    note "$count Rust source(s): $refused port(s) found free and given up"
 }
 
 check_uninterrupted_streams() {

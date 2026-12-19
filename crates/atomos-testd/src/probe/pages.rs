@@ -184,7 +184,6 @@ mod tests {
                     .args(["httpd", "-f", "-p", &format!("127.0.0.1:{port}"), "-h"])
                     .arg(root)
                     .spawn()
-                    .expect("busybox's httpd runs")
             },
             std::process::Child::id,
         )

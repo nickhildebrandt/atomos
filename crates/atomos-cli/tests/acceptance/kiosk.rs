@@ -239,9 +239,8 @@ impl Secure {
                     .current_dir(directory)
                     .stdin(std::process::Stdio::null())
                     .stdout(std::process::Stdio::null())
-                    .stderr(std::fs::File::create(&said).expect("its log"))
+                    .stderr(std::fs::File::create(&said)?)
                     .spawn()
-                    .expect("openssl runs")
             },
             std::process::Child::id,
         )

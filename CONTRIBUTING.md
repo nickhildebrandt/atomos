@@ -1281,10 +1281,24 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     `atomos_testkit::listening::started`, which holds for any server: it
     hands the server a candidate, told `127.0.0.1`, and returns once the
     kernel says, at one look, that the server is in the test's network
-    namespace, that every socket listening on the port is one of the
-    server's own descriptors, and that one of them takes `127.0.0.1`; a
-    server that ended, or found another's socket there, is stopped with
-    what it started and started again on another. The process it is named
+    namespace, that every socket on the port that takes what a client sends
+    to `127.0.0.1` is one of the server's own descriptors, and that there
+    is one -- read from the kernel's socket diagnostics
+    (`atomos_testkit::sockets`), which list every socket bound there for the
+    whole of the look and say whether an IPv6 socket takes IPv4, where the
+    tables under `/proc/net` skip a row now and then and cannot say it: a
+    system service's IPv6-only socket on the same port number was taken for
+    another's (2026-12-18). A server that could not be started, ended, or
+    found another's socket there is stopped with what it started and
+    started again on another, each attempt said with its cause -- the error
+    its start returned, the status it ended with. A candidate is a number
+    drawn at random from the unprivileged ports outside the kernel's own
+    range (`ip_local_port_range`), never by binding a socket: no socket
+    bound to port 0 and no connection is given it meanwhile, and no copy of
+    a socket of the test's holds it -- a port found free by a socket bound
+    and closed was held by the copy a fork another thread made carried until
+    its program executed (rule 36), and five candidates in a row failed so
+    (2026-12-18). The process it is named
     is the server itself, never an `unshare` or a shell before it: without
     `--fork` and with `exec` the server keeps the process the test started;
     behind `--fork` it is that process's child. No fixed sleep stands in
@@ -1418,8 +1432,8 @@ one of the crate's programs. Whether a file is started is beyond a reading of
 the source, so the check holds every file a test makes executable, started or
 not; a file named by a loop variable, or written and made executable in two
 functions, is beyond it, and so is code outside the tests -- review holds
-those; and `check_released_ports` a port found free and given up anywhere but
-`atomos_testkit::listening` (rule 37): `ci/released-ports.py` reads a
+those; and `check_released_ports` a port found free and given up anywhere
+(rule 37): `ci/released-ports.py` reads a
 socket bound to port 0 whose port outlives it -- a temporary whose port the
 statement reads, a socket dropped before its port is used, or one that ends
 with a block its port leaves -- and asks itself its `FIXED` cases first.

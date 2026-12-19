@@ -48,22 +48,49 @@ debian_13_image() {
     printf '%s\n' "$base"
 }
 
-# A port on the loopback nobody listens on now: a candidate, never a
-# reservation -- the kernel may hand it to anybody before QEMU binds it
-# (CONTRIBUTING §5d rule 37), so QEMU is proven to hold it (holds_port).
-free_port() {
-    python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
+# A port on the loopback for QEMU's forward, drawn as
+# atomos_testkit::listening::candidate draws one (CONTRIBUTING §5d rule 37):
+# at random among the unprivileged ports outside the kernel's own range
+# (ip_local_port_range), which no socket bound to port 0 and no outgoing
+# connection is given meanwhile, however long QEMU takes to bind it; among
+# all unprivileged ports where the range leaves none. A candidate, never a
+# reservation -- a program may hold it by its number -- so QEMU is proven to
+# hold it (holds_port).
+candidate_port() {
+    local low high first=1024 top below above outside index
+    read -r low high </proc/sys/net/ipv4/ip_local_port_range
+    if [ -r /proc/sys/net/ipv4/ip_unprivileged_port_start ]; then
+        read -r first </proc/sys/net/ipv4/ip_unprivileged_port_start
+    fi
+    [ "$first" -ge 1 ] || first=1
+    below=$((low > first ? low - first : 0))
+    top=$((high > first - 1 ? high : first - 1))
+    above=$((65535 - top))
+    outside=$((below + above))
+    if [ "$outside" -eq 0 ]; then
+        printf '%s\n' "$((first + SRANDOM % (65536 - first)))"
+        return
+    fi
+    index=$((SRANDOM % outside))
+    if [ "$index" -lt "$below" ]; then
+        printf '%s\n' "$((first + index))"
+    else
+        printf '%s\n' "$((top + 1 + index - below))"
+    fi
 }
 
 # Whether process $1 and its children hold TCP port $2 of the loopback, as
 # atomos_testkit::listening proves a test's server's: they are in this
-# script's network namespace, every socket listening on the port there is
-# one of their descriptors, and one of those takes 127.0.0.1 -- bound there,
-# to 0.0.0.0 or to ::ffff:127.0.0.1, as an x86 kernel tables it. `timeout`
-# runs QEMU as its child, so the children are looked at too.
+# script's network namespace, every socket listening on the port there that
+# takes a connection to 127.0.0.1 is one of their descriptors, and there is
+# one. A socket takes it bound to 127.0.0.1 or 0.0.0.0, to either mapped
+# into IPv6, or to the IPv6 wildcard without IPV6_V6ONLY, which ss shows as
+# `*` and the kernel's socket diagnostics, which ss reads, say; one at
+# another address -- `[::]` IPv6's alone, `[::1]`, another of the
+# loopback's -- is nobody's concern. `timeout` runs QEMU as its child, so
+# the children are looked at too.
 holds_port() {
-    local hex pid namespace local_address state inode loopback=0 holders=() owned=()
-    hex="$(printf '%04X' "$2")"
+    local pid namespace local_address details inode taking=0 holders=() owned=()
     mapfile -t holders < <(printf '%s\n' "$1"; cat "/proc/$1/task/"*/children 2>/dev/null | tr ' ' '\n')
     for pid in "${holders[@]}"; do
         # A process ending shows its namespace to nobody, and holds nothing.
@@ -71,19 +98,18 @@ holds_port() {
         [ "$namespace" = "$(readlink /proc/self/ns/net)" ] || return 1
         mapfile -t -O "${#owned[@]}" owned < <(find "/proc/$pid/fd" -lname 'socket:\[*\]' -printf '%l\n' 2>/dev/null)
     done
-    while read -r _ local_address _ state _ _ _ _ _ inode _; do
-        if [ "${local_address##*:}" != "$hex" ] || [ "$state" != 0A ]; then
-            continue
-        fi
+    while read -r _ _ _ local_address _ details; do
+        case "$local_address" in
+            127.0.0.1:* | 0.0.0.0:* | '[::ffff:127.0.0.1]':* | '[::ffff:0.0.0.0]':* | '*':*) ;;
+            *) continue ;;
+        esac
+        inode="$(grep -oE '(^| )ino:[0-9]+' <<<"$details" | cut -d: -f2)"
         case " ${owned[*]} " in
-            *" socket:[$inode] "*) ;;
+            *" socket:[$inode] "*) taking=1 ;;
             *) return 1 ;;
         esac
-        case "${local_address%:*}" in
-            0100007F | 00000000 | 0000000000000000FFFF00000100007F) loopback=1 ;;
-        esac
-    done < <(cat "/proc/$1/net/tcp" "/proc/$1/net/tcp6" 2>/dev/null)
-    [ "$loopback" -eq 1 ]
+    done < <(ss -H -l -t -n -e "sport = :$2")
+    [ "$taking" -eq 1 ]
 }
 
 # A directory of this user's alone, made so: the images and every machine's
@@ -140,7 +166,7 @@ EOF
     local port attempt held=0
     : >"$dir/qemu.out"
     for attempt in 1 2 3 4 5; do
-        port="$(free_port)"
+        port="$(candidate_port)"
         rm -f -- "$dir/disk.qcow2"
         qemu-img create -q -f qcow2 -F "$format" -b "$base" "$dir/disk.qcow2" "${CLOUD_DISK:-40G}"
         printf '%s: attempt %s, port %s\n' "$(basename "$0" .sh)" "$attempt" "$port" >>"$dir/qemu.out"

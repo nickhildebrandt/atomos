@@ -336,7 +336,6 @@ mod tests {
                         .stdout(std::process::Stdio::null())
                         .stderr(std::process::Stdio::null())
                         .spawn()
-                        .expect("the server runs")
                 },
                 std::process::Child::id,
             )
@@ -569,7 +568,6 @@ mod tests {
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
                     .spawn()
-                    .expect("openssl's server runs")
             },
             std::process::Child::id,
         )

@@ -1381,14 +1381,12 @@ fn shown_by_sshd(
                      {configuration}",
                     at.join("sshd.pid").display()
                 ),
-            )
-            .expect("sshd's configuration");
+            )?;
             std::process::Command::new("/usr/sbin/sshd")
                 .args(["-D", "-e", "-f"])
                 .arg(&file)
-                .stderr(std::fs::File::create(&log).expect("a log"))
+                .stderr(std::fs::File::create(&log)?)
                 .spawn()
-                .expect("sshd starts")
         },
         std::process::Child::id,
     );
