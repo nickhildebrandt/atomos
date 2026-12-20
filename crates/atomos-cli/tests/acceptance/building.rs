@@ -189,6 +189,23 @@ pub(crate) fn built_answering(
     )
 }
 
+/// [`built`] for a test, of a configuration with a desktop session, handed
+/// the atomos Manual as a release lays it beside `atomos` (M12.16): the
+/// effect stage builds it into `target/release/manual`, beside the programs
+/// it builds there.
+pub(crate) fn built_with_its_manual(at: &Path, configuration: &str) -> Vec<u8> {
+    let manual = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release/manual");
+    assert!(
+        manual.join("index.html").is_file(),
+        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
+         ci/manual-diagrams.sh && cargo xtask manual build --into target/release/manual",
+        manual.display()
+    );
+    let mut build = atomos_build(at, configuration, None);
+    build.arg("--manual").arg(&manual);
+    built_by(build, at, true, passphrase_typed(configuration, &[]))
+}
+
 /// [`built`] as the version `version` (`ATOMOS_BUILD_VERSION`), never the
 /// build's minute: two builds a test needs as two versions -- an update and
 /// the version it updates -- are, however fast both are.

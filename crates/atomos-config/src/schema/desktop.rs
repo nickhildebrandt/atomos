@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A desktop session on the machine's screen, for the people it names
+//! (Q-465: a desktop is what a configuration with a desktop session is,
+//! never a label).
+//!
+//! Absent means the machine has no desktop session: nothing graphical, no
+//! browser, no manual in HTML. Present, the block says the one thing nothing
+//! else in the file can: **who** sits at the machine -- `users`, persons'
+//! accounts the file's `users` declares. What every desktop session carries
+//! follows from the block being there, and is not written:
+//!
+//! - **the atomos Manual**, built as HTML with its own offline search, at
+//!   [`MANUAL`], where every app's Help opens its page (the owner,
+//!   2026-12-20: no Help app, no online fallback);
+//! - **a browser** that opens it, Chromium, the default for `text/html` the
+//!   freedesktop way, so that a page handed to the desktop opens in it.
+//!
+//! The compositor, the login and the session's units are M12.1's, which
+//! grows this block; until then a desktop session is what Help needs of the
+//! machine, and the block is its seed.
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use crate::error::Error;
+
+/// Where the atomos Manual's HTML is on a machine with a desktop session: the
+/// path Debian's package lays it at too (Q-407), and the one every app's Help
+/// opens a page under (`atomos_desktop_kit::help::DIRECTORY`).
+pub const MANUAL: &str = "/usr/share/doc/atomos/html";
+
+/// The browser's desktop entry, which a desktop session's `text/html` opens
+/// in: Chromium's, as Debian's package installs it.
+pub const BROWSER: &str = "chromium.desktop";
+
+/// The manual's table of contents, as the build that made this atomos read
+/// it: what [`pages`] reads the desktop's pages from, so that the pages a
+/// machine is held to carry are the manual's own list, never a second one.
+const SUMMARY: &str = include_str!("../../../../manual/src/SUMMARY.md");
+
+/// The heading of the manual's part about the desktop, in [`SUMMARY`].
+const PART: &str = "# The atomos Desktop";
+
+/// The desktop session.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Desktop {
+    /// The people who sit at the machine: persons' accounts `users`
+    /// declares, each once. The block's one field, so required.
+    pub users: Vec<Spanned<String>>,
+}
+
+/// The HTML pages of the manual's desktop part, relative to [`MANUAL`],
+/// in the order its table of contents lists them: `desktop/index.html`, the
+/// overview, then a page each app's Help opens, `desktop/calculator.html`.
+///
+/// Read from the manual's own table of contents, its part `The atomos
+/// Desktop`: a page listed there is a page the build makes (mdBook writes
+/// `<page>.md` as `<page>.html`), and a page added there is one every
+/// desktop is held to carry, with nothing else to change.
+#[must_use]
+pub fn pages() -> Vec<String> {
+    pages_of(SUMMARY)
+}
+
+/// [`pages`], of the table of contents `summary`.
+fn pages_of(summary: &str) -> Vec<String> {
+    summary
+        .lines()
+        .skip_while(|line| line.trim() != PART)
+        .skip(1)
+        .take_while(|line| !line.starts_with('#'))
+        .filter_map(|line| {
+            let (_, link) = line.trim_start().strip_prefix("- [")?.split_once("](")?;
+            let page = link.strip_suffix(')')?.strip_suffix(".md")?;
+            Some(format!("{page}.html"))
+        })
+        .collect()
+}
+
+/// Check the block on its own terms: somebody named, each person once.
+/// Whether each is a person `users` declares, and what the block goes with,
+/// is coherence.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at a block that names nobody, or at an account named
+/// twice.
+pub(super) fn validate(path: &str, desktop: &Spanned<Desktop>) -> Result<(), Error> {
+    if desktop.value.users.is_empty() {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: super::at(desktop),
+            field: "desktop.users".to_owned(),
+            problem: "a desktop session for nobody".to_owned(),
+            expected: "the persons' accounts that sit at the machine: users: [ada]".to_owned(),
+            found: "[]".to_owned(),
+            remedy: "name the people the machine's screen is for, each a person `users` \
+                     declares; a machine whose screen is for nobody writes no `desktop`"
+                .to_owned(),
+        }
+        .at());
+    }
+    super::once(path, &desktop.value.users, "desktop.users", "account")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pages_of;
+
+    #[test]
+    fn the_pages_are_the_desktop_part_of_the_table_of_contents_and_nothing_else() {
+        let summary = "# Summary\n\n- [Introduction](index.md)\n\n# The atomos Desktop\n\n\
+                       - [The atomos Desktop](desktop/index.md)\n  - [Calculator](desktop/\
+                       calculator.md)\n  - [Draft]()\n\n# Reference\n\n- [Commands](reference/\
+                       commands.md)\n";
+        assert_eq!(
+            pages_of(summary),
+            ["desktop/index.html", "desktop/calculator.html"]
+        );
+        // A table of contents without the part names no page.
+        assert_eq!(
+            pages_of("# Summary\n\n- [Introduction](index.md)\n"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn the_manual_s_own_desktop_part_names_every_app_s_page() {
+        let pages = super::pages();
+        for app in ["calculator", "clocks", "sound-recorder", "archive-manager"] {
+            assert!(
+                pages.contains(&format!("desktop/{app}.html")),
+                "{app} in {pages:?}"
+            );
+        }
+        assert_eq!(
+            pages.first().map(String::as_str),
+            Some("desktop/index.html")
+        );
+    }
+}

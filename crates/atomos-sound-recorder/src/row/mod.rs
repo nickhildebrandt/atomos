@@ -224,21 +224,29 @@ impl Row {
     /// and every other one but confirming. An action's enabled state is no
     /// property a binding reaches (the rulebook, R4.5).
     fn enable(&self) {
-        let editing = self.editing();
-        let playing = self.playing();
         for action in ACTIONS {
-            let enabled = if editing {
-                EDITING.contains(&action)
-            } else {
-                match action {
-                    "recording.play" => !playing,
-                    "recording.pause" => playing,
-                    "recording.save" => false,
-                    _ => true,
-                }
-            };
-            self.action_set_enabled(action, enabled);
+            self.action_set_enabled(action, self.allows(action));
         }
+    }
+
+    /// Whether the row's state allows `action`, one of its own.
+    fn allows(&self, action: &str) -> bool {
+        if self.editing() {
+            return EDITING.contains(&action);
+        }
+        match action {
+            "recording.play" => !self.playing(),
+            "recording.pause" => self.playing(),
+            "recording.save" => false,
+            _ => true,
+        }
+    }
+
+    /// Carries out `action`, one of the row's own, where its state allows
+    /// it, as its key would; whether it did.
+    #[must_use]
+    pub fn act(&self, action: &str) -> bool {
+        self.allows(action) && WidgetExt::activate_action(self, action, None).is_ok()
     }
 
     /// Follows the edit mode: the row opens and its entry takes the focus,
@@ -324,7 +332,7 @@ impl Row {
                             "a recording could not be renamed",
                             &error,
                         );
-                        row.refuse(Some(&message.text()));
+                        row.refuse(Some(&Text::of(message)));
                     }
                 }
             }

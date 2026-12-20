@@ -7,8 +7,8 @@
 use std::collections::BTreeSet;
 
 use atomos_calculator_model::number::{DEFAULT_PRECISION, Number};
-use atomos_calculator_model::text::Message;
 use atomos_calculator_model::units::{self, Error, SYMBOLS_CONTEXT, Units};
+use atomos_gettext::Message;
 use proptest::prelude::*;
 use rug::{Float, Integer, Rational};
 

@@ -6,12 +6,12 @@
 //! below 600 sp -- the standalone page of a world clock, the page of a
 //! ringing alarm, and the toasts.
 //!
-//! The face shown, the window's size and whether it is maximized are
-//! written when they change (F12: upstream delayed them to the window's
-//! closing, and lost them on a crash); the size a moment after the last
-//! change, so that a drag writes it once. Closing the window hides it, as
-//! upstream: the alarms and timers go on, and ring, while the application
-//! runs (D31).
+//! The face shown is written when it changes (F12: upstream delayed it to
+//! the window's closing, and lost it on a crash). The window's size and
+//! whether it is maximized are the kit's to remember, written as the window
+//! closes, as every app of the desktop keeps them (the rulebook, R23.13).
+//! Closing the window hides it, as upstream: the alarms and timers go on,
+//! and ring, while the application runs (D31).
 //!
 //! Escape is the face's (the stopwatch's and the timers') on the main page,
 //! and leaves the standalone page; the ringing page is left by Stop or
@@ -19,15 +19,10 @@
 
 mod imp;
 
-use std::cell::Cell;
-use std::rc::Rc;
-use std::time::Duration;
-
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_clocks_model::clock_face::Format;
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
+use atomos_desktop_kit::window_state;
 
 use crate::alarm_face::AlarmFace;
 use crate::alarm_item::AlarmItem;
@@ -39,13 +34,6 @@ use crate::stopwatch_face::StopwatchFace;
 use crate::timer_face::TimerFace;
 use crate::world_face::WorldFace;
 use crate::world_item::WorldItem;
-
-/// Where the manual's page of the Clocks is (upstream opened
-/// `help:gnome-clocks`, the Mallard pages, which are not ported).
-pub const MANUAL: &str = "https://atomos.ts13.de/manual/clocks/";
-
-/// How long after the last change of its size the window writes it.
-const SIZE_SETTLES: Duration = Duration::from_millis(500);
 
 glib::wrapper! {
     /// The window.
@@ -153,60 +141,13 @@ impl Window {
         self.face_changed();
     }
 
-    /// Shows the panel, the size and the maximized state `settings` keep,
-    /// and writes them from now on when they change.
+    /// Shows the panel `settings` keep, and gives the window the size and
+    /// the maximized state they keep, which the kit writes back as it
+    /// closes.
     fn restore(&self, settings: &gio::Settings) {
-        let imp = self.imp();
         let panel = Panel::of_word(&settings.string(keys::PANEL)).unwrap_or_default();
-        imp.stack.set_visible_child_name(panel.word());
-        let (width, height) = settings.get::<(i32, i32)>(keys::WINDOW_SIZE);
-        self.set_default_size(width, height);
-        self.set_maximized(settings.boolean(keys::WINDOW_MAXIMIZED));
-        self.connect_maximized_notify(glib::clone!(
-            #[weak]
-            settings,
-            move |window| {
-                settings::written(
-                    settings.set_boolean(keys::WINDOW_MAXIMIZED, window.is_maximized()),
-                );
-            }
-        ));
-        let pending = Rc::new(Cell::new(None::<glib::SourceId>));
-        for property in ["default-width", "default-height"] {
-            let pending = pending.clone();
-            self.connect_notify_local(
-                Some(property),
-                glib::clone!(
-                    #[weak]
-                    settings,
-                    move |window, _| {
-                        if let Some(source) = pending.take() {
-                            source.remove();
-                        }
-                        let window = window.downgrade();
-                        let settings = settings.clone();
-                        let finished = pending.clone();
-                        pending.set(Some(glib::timeout_add_local_once(
-                            SIZE_SETTLES,
-                            move || {
-                                finished.set(None);
-                                if let Some(window) = window.upgrade() {
-                                    window.write_size(&settings);
-                                }
-                            },
-                        )));
-                    }
-                ),
-            );
-        }
-    }
-
-    /// Writes the window's size, unless it is maximized.
-    fn write_size(&self, settings: &gio::Settings) {
-        if !self.is_maximized() {
-            let size = self.default_size();
-            settings::written(settings.set_value(keys::WINDOW_SIZE, &size.to_variant()));
-        }
+        self.imp().stack.set_visible_child_name(panel.word());
+        settings::remembered(window_state::remember(self, settings));
     }
 
     /// Writes times in the clock format `interface` holds, and follows it.
@@ -433,34 +374,6 @@ impl Window {
             self.add_css_class("high-contrast");
         } else {
             self.remove_css_class("high-contrast");
-        }
-    }
-
-    /// Shows a toast.
-    pub fn toast(&self, text: &str) {
-        self.imp().toast_overlay.add_toast(adw::Toast::new(text));
-    }
-
-    /// Opens the manual's page of the Clocks (`win.help`); a toast says
-    /// where it could not be.
-    pub fn open_manual(&self) {
-        let launcher = gtk::UriLauncher::new(MANUAL);
-        launcher.launch(
-            Some(self),
-            gio::Cancellable::NONE,
-            glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |result| window.manual_opened(result)
-            ),
-        );
-    }
-
-    /// Says a manual that could not be opened.
-    fn manual_opened(&self, result: Result<(), glib::Error>) {
-        if let Err(error) = result {
-            journal::failed(Priority::Warning, "the manual could not be opened", &error);
-            self.toast(&translated(messages::MANUAL_UNOPENED));
         }
     }
 

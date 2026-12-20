@@ -1,35 +1,104 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The kit on a headless display: an app made of a program, its actions and
-//! their keys, its about and shortcuts dialogs, its stylesheet, its settings
-//! and its translations, each as a person and a screen reader meet them.
+//! their keys, its primary menu, its help, its about and shortcuts dialogs,
+//! its windows' state, its stylesheet, its settings and its translations,
+//! each as a person and a screen reader meet them.
+
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Instant;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Origin, Program};
-use atomos_desktop_kit::shortcuts::{Item, Keys, Section};
-use atomos_desktop_kit::{settings, translation};
+use atomos_desktop_kit::program::{self, Library, Licence, Origin, Program};
+use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation, window_state};
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::{accessibility, picture, translations};
+use atomos_desktop_testkit::{accessibility, keys, picture, translations};
+use atomos_gettext::Message;
+use atomos_testkit::timeout::Timeout;
+
+use common::fixture;
+
+/// The sections of the test app's shortcuts dialog.
+const GENERAL: Message = Message::new("General");
+const NOTHING: Message = Message::new("Nothing");
+
+/// The test app's keys: an action with keys, keys written out, an action
+/// without keys and keys nobody can read.
+static KEYS: [Shortcut; 4] = [
+    Shortcut {
+        action: Some("app.quit"),
+        keys: &["<Control>q"],
+        section: GENERAL,
+        title: Message::new("Quit"),
+    },
+    Shortcut {
+        action: None,
+        keys: &["<Control>z"],
+        section: GENERAL,
+        title: Message::new("Undo"),
+    },
+    Shortcut {
+        action: Some("app.nothing"),
+        keys: &[],
+        section: NOTHING,
+        title: Message::new("No keys"),
+    },
+    Shortcut {
+        action: None,
+        keys: &["<Bogus"],
+        section: NOTHING,
+        title: Message::new("Unreadable keys"),
+    },
+];
 
 /// The program the tests make an app of.
 static PROGRAM: Program = Program {
     identifier: "de.ts13.atomos.KitTest",
     name: "Kit Test",
     summary: "Tests the kit",
+    about: "_About Kit Test",
     domain: "atomos-kit-test",
     stylesheet: ".kit-test { color: rgb(255, 0, 0); }",
-    licence: gtk::License::Apache20,
+    licence: Licence::Apache20,
     origin: Origin {
         project: "Upstream",
         version: "1.0",
-        website: "https://example.org",
         copyright: "Copyright The Upstream Authors",
-        licence: gtk::License::Gpl30,
+        authors: &["First Author", "Second Author"],
+        licence: Licence::Gpl2OrLater,
     },
+    libraries: &[Library {
+        name: "MPFR",
+        package: "libmpfr6",
+    }],
+    manual: "desktop/kit-test",
+    preferences: Some(preferences),
+    close: program::CLOSE_WINDOW,
+    keys: &KEYS,
 };
+
+/// The program without preferences.
+static PLAIN: Program = Program {
+    identifier: "de.ts13.atomos.KitTest.Plain",
+    preferences: None,
+    ..PROGRAM
+};
+
+/// The program with tabs, whose own action closes a tab.
+static TABBED: Program = Program {
+    identifier: "de.ts13.atomos.KitTest.Tabbed",
+    close: "win.close-tab",
+    ..PROGRAM
+};
+
+/// The test app's preferences: an empty dialog over the window.
+fn preferences(window: &gtk::Window) {
+    adw::PreferencesDialog::new().present(Some(window));
+}
 
 fn main() -> ExitCode {
     let tests = vec![
@@ -37,7 +106,15 @@ fn main() -> ExitCode {
             "the_application_has_the_common_actions_and_their_keys",
             common_actions,
         ),
-        Test::new("the_about_dialog_names_atomos_and_the_origin", about_dialog),
+        Test::new("a_tabbed_app_s_ctrl_w_closes_its_tab", tabbed),
+        Test::new(
+            "the_about_dialog_names_atomos_its_developer_and_the_origin",
+            about_dialog,
+        ),
+        Test::new(
+            "every_licence_is_named_with_its_text_on_the_machine",
+            licences,
+        ),
         Test::new(
             "the_about_dialog_is_in_the_user_s_language",
             about_translated,
@@ -53,6 +130,38 @@ fn main() -> ExitCode {
         ),
         Test::new("messages_are_translated_in_the_domain", messages),
         Test::new(
+            "every_window_s_primary_menu_ends_with_the_standard_group",
+            menu_completed,
+        ),
+        Test::new(
+            "a_menu_is_completed_once_and_a_window_without_one_is_left",
+            menu_edges,
+        ),
+        Test::new("a_missing_manual_is_said_in_a_toast", help_missing),
+        Test::new(
+            "a_manual_nothing_can_show_is_said_in_a_toast",
+            help_unopened,
+        ),
+        Test::new("f1_looks_for_the_installed_manual", help_installed),
+        Test::new("a_window_without_a_toast_overlay_shows_none", toastless),
+        Test::new(
+            "preferences_are_shown_over_the_active_window",
+            preferences_shown,
+        ),
+        Test::new(
+            "quitting_closes_every_window_through_its_close_request",
+            quitting,
+        ),
+        Test::new(
+            "a_window_s_size_is_remembered_when_it_closes",
+            window_remembered,
+        ),
+        Test::new(
+            "a_schema_without_a_window_s_keys_is_refused",
+            window_unremembered,
+        ),
+        Test::new("the_breakpoints_are_three_named_widths", widths),
+        Test::new(
             "a_domain_the_c_library_cannot_take_is_refused",
             refused_domain,
         ),
@@ -64,15 +173,9 @@ fn main() -> ExitCode {
     ];
     Harness::new(tests)
         .schemas(fixture("settings"))
+        .data(fixture("help/broken"))
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
-}
-
-/// A fixture directory of this target's.
-fn fixture(topic: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fixtures")
-        .join(topic)
 }
 
 /// A golden of this target's.
@@ -83,44 +186,11 @@ fn golden(id: &str, file: &str) -> PathBuf {
         .join(file)
 }
 
-/// The sections of the test app's shortcuts dialog: an action with keys,
-/// keys written out, an action without keys and keys nobody can read.
-fn sections() -> Vec<Section> {
-    vec![
-        Section {
-            title: "General".to_owned(),
-            items: vec![
-                Item {
-                    title: "Quit".to_owned(),
-                    keys: Keys::Action("app.quit".to_owned()),
-                },
-                Item {
-                    title: "Undo".to_owned(),
-                    keys: Keys::Written("<Control>z".to_owned()),
-                },
-            ],
-        },
-        Section {
-            title: "Nothing".to_owned(),
-            items: vec![
-                Item {
-                    title: "No keys".to_owned(),
-                    keys: Keys::Action("app.nothing".to_owned()),
-                },
-                Item {
-                    title: "Unreadable keys".to_owned(),
-                    keys: Keys::Written("<Bogus".to_owned()),
-                },
-            ],
-        },
-    ]
-}
-
 thread_local! {
     /// The test app: one per process, as GApplication exports one object
     /// per identifier on the bus.
     static APPLICATION: adw::Application =
-        program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE, sections);
+        program::application(&PROGRAM, gio::ApplicationFlags::NON_UNIQUE);
 }
 
 /// The test app, registered: its startup has run.
@@ -162,14 +232,50 @@ fn shown(
     dialog
 }
 
+fn tabbed() {
+    // Ctrl+W is the tab's; the title bar's window.close keeps no key.
+    let application = program::application(&TABBED, gio::ApplicationFlags::NON_UNIQUE);
+    assert_eq!(TABBED.common_keys()[1], ("win.close-tab", "<Control>w"));
+    assert_eq!(
+        application.accels_for_action("win.close-tab"),
+        ["<Control>w"]
+    );
+    assert_eq!(
+        application.accels_for_action(program::CLOSE_WINDOW),
+        Vec::<glib::GString>::new()
+    );
+}
+
 fn common_actions() {
     let application = registered();
-    for action in ["quit", "about", "shortcuts"] {
+    for action in ["quit", "about", "shortcuts", "help", "preferences"] {
         assert!(application.has_action(action), "app.{action}");
     }
-    for (action, key) in program::COMMON_KEYS {
+    assert_eq!(
+        PROGRAM.common_keys(),
+        [
+            ("app.quit", "<Control>q"),
+            ("window.close", "<Control>w"),
+            ("app.shortcuts", "<Control>question"),
+            ("app.help", "F1"),
+            ("app.preferences", "<Control>comma"),
+        ]
+    );
+    for (action, key) in PROGRAM.common_keys() {
         assert_eq!(application.accels_for_action(action), [key], "{action}");
     }
+    let table: Vec<keys::Row<'_>> = KEYS.iter().map(|row| (row.action, row.keys)).collect();
+    // The table names Quit alone of the common keys; the others are said.
+    assert_eq!(
+        keys::violations(&application, &table, &PROGRAM.common_keys()),
+        [
+            "the table does not list window.close with its key <Control>w",
+            "the table does not list app.shortcuts with its key <Control>question",
+            "the table does not list app.help with its key F1",
+            "the table does not list app.preferences with its key <Control>comma",
+            "a key without an action: \"<Bogus\" is no key",
+        ]
+    );
     application.activate_action("quit", None);
 }
 
@@ -181,16 +287,137 @@ fn about_dialog() {
         .downcast_ref::<adw::AboutDialog>()
         .unwrap_or_else(|| panic!("app.about showed a {}", dialog.type_().name()));
     assert_eq!(about.application_name(), "Kit Test");
-    assert_eq!(about.comments(), "Tests the kit");
+    assert_eq!(
+        about.comments(),
+        "Tests the kit\n\nPart of the atomos Desktop."
+    );
     assert_eq!(about.application_icon(), PROGRAM.identifier);
     assert_eq!(about.version(), atomos_version::STATED);
-    assert_eq!(about.developer_name(), atomos_desktop_kit::about::DEVELOPER);
-    assert_eq!(about.website(), atomos_desktop_kit::about::WEBSITE);
-    assert_eq!(about.license_type(), gtk::License::Apache20);
+    assert_eq!(about.developer_name(), "Nick Hildebrandt");
+    assert_eq!(about.developers(), ["Nick Hildebrandt"]);
+    assert_eq!(about.copyright(), "\u{a9} 2026 Nick Hildebrandt");
+    assert_eq!(about.website(), about::WEBSITE);
+    assert_eq!(about.license_type(), gtk::License::Custom);
+    assert_eq!(
+        about.license(),
+        "This program comes with absolutely no warranty. You may share and change it under the terms of the \
+         <a href=\"file:///usr/share/common-licenses/Apache-2.0\">Apache License, Version 2.0</a>."
+    );
+    let debug = about.debug_info();
+    assert!(
+        debug.starts_with(&format!(
+            "atomos {}\nde.ts13.atomos.KitTest\nGTK 4.",
+            atomos_version::STATED
+        )),
+        "{debug}"
+    );
+    assert!(debug.contains("\nlibadwaita 1."), "{debug}");
     // Untranslated, the language has no translator to credit.
     assert_eq!(about.translator_credits(), "");
+    // The credits and the legal notices are drawn on pages of their own:
+    // every notice is a label of the dialog's.
+    let shown: Vec<String> = labels(about.upcast_ref());
+    for expected in [
+        "Authors of Upstream",
+        "First Author",
+        "Upstream 1.0",
+        "Copyright The Upstream Authors",
+        "Licensed under the <a href=\"file:///usr/share/common-licenses/GPL-2\">GNU General Public License, version 2 or later</a>. \
+         The atomos Desktop changed it in 2026, and the changed version is licensed under the \
+         <a href=\"file:///usr/share/common-licenses/Apache-2.0\">Apache License, Version 2.0</a>.",
+        "GTK",
+        "libadwaita",
+        "GLib",
+        "Graphene",
+        "MPFR",
+        "Its licences and authors are named in <a href=\"file:///usr/share/doc/libmpfr6/copyright\">its copyright file</a>.",
+    ] {
+        assert!(
+            shown.iter().any(|label| label.contains(expected)),
+            "{expected:?} is not in {shown:#?}"
+        );
+    }
+    // Every library's copyright file is where the notice points.
+    for library in program::TOOLKIT.iter().chain(PROGRAM.libraries) {
+        let file = about::copyright_file(library);
+        assert!(
+            Path::new(file.trim_start_matches("file://")).is_file(),
+            "{file}"
+        );
+    }
     assert!(dialog.close());
     window.destroy();
+}
+
+/// The text of every label under `root`, as it is written: markup where it
+/// has any.
+fn labels(root: &gtk::Widget) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+            found.push(label.label().to_string());
+        }
+        found.extend(labels(&widget));
+        child = widget.next_sibling();
+    }
+    found
+}
+
+fn licences() {
+    let all = [
+        (
+            Licence::Gpl2OrLater,
+            "GPL-2.0-or-later",
+            "GPL-2",
+            "GNU General Public License, version 2 or later",
+        ),
+        (
+            Licence::Gpl3OrLater,
+            "GPL-3.0-or-later",
+            "GPL-3",
+            "GNU General Public License, version 3 or later",
+        ),
+        (
+            Licence::Lgpl2OrLater,
+            "LGPL-2.0-or-later",
+            "LGPL-2",
+            "GNU Library General Public License, version 2 or later",
+        ),
+        (
+            Licence::Lgpl21OrLater,
+            "LGPL-2.1-or-later",
+            "LGPL-2.1",
+            "GNU Lesser General Public License, version 2.1 or later",
+        ),
+        (
+            Licence::Lgpl3OrLater,
+            "LGPL-3.0-or-later",
+            "LGPL-3",
+            "GNU Lesser General Public License, version 3 or later",
+        ),
+        (
+            Licence::Apache20,
+            "Apache-2.0",
+            "Apache-2.0",
+            "Apache License, Version 2.0",
+        ),
+    ];
+    for (licence, spdx, file, name) in all {
+        assert_eq!(licence.spdx(), spdx);
+        assert_eq!(licence.file(), file);
+        assert_eq!(licence.name().identifier, name);
+        assert_eq!(
+            licence.uri(),
+            format!("file:///usr/share/common-licenses/{file}")
+        );
+        // Debian's base-files installs every one of them.
+        assert!(
+            Path::new(program::COMMON_LICENCES).join(file).is_file(),
+            "{file}"
+        );
+        assert!(translation::MESSAGES.contains(&licence.name()), "{name}");
+    }
 }
 
 fn about_translated() {
@@ -214,7 +441,11 @@ fn about_translated() {
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(
         (read.0.as_str(), read.1.as_str(), read.2.as_str()),
-        ("Kit-Test", "Testet den Bausatz", "Die \u{dc}bersetzer")
+        (
+            "Kit-Test",
+            "Testet den Bausatz\n\nTeil des atomos-Desktops.",
+            "Die \u{dc}bersetzer"
+        )
     );
 }
 
@@ -304,12 +535,30 @@ fn messages() {
     .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     translation::bind(PROGRAM.domain, german.path())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let matches = Message {
+        context: Some("search"),
+        identifier: "%d match",
+        plural: Some("%d matches"),
+    };
+    let hits = Message {
+        context: Some("search"),
+        identifier: "%d hit",
+        plural: Some("%d hits"),
+    };
     let read = [
         translation::text(PROGRAM.domain, "Open"),
         translation::in_context(PROGRAM.domain, "menu", "Open"),
         translation::text(PROGRAM.domain, "Not in the catalogue"),
         translation::plural(PROGRAM.domain, "%d result", "%d results", 1),
         translation::plural(PROGRAM.domain, "%d result", "%d results", 2),
+        translation::message(PROGRAM.domain, &translation::MENU_HELP),
+        translation::message(PROGRAM.domain, &Message::in_context("menu", "Open")),
+        translation::message(PROGRAM.domain, &Message::counted("%d result", "%d results")),
+        translation::counted(PROGRAM.domain, &matches, 1),
+        translation::counted(PROGRAM.domain, &matches, 2),
+        translation::counted(PROGRAM.domain, &hits, 1),
+        translation::counted(PROGRAM.domain, &hits, 2),
+        translation::counted(PROGRAM.domain, &Message::new("Open"), 2),
     ];
     translation::bind(PROGRAM.domain, Path::new(program::LOCALE_DIRECTORY))
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
@@ -320,9 +569,25 @@ fn messages() {
             "\u{d6}ffnen",
             "Not in the catalogue",
             "%d Ergebnis",
-            "%d Ergebnisse"
+            "%d Ergebnisse",
+            "_Hilfe",
+            "\u{d6}ffnen",
+            "%d Ergebnis",
+            "%d Treffer",
+            "%d Treffer insgesamt",
+            "%d hit",
+            "%d hits",
+            "Offen",
         ]
     );
+    // Every message with placeholders tells its translators what they are.
+    for message in translation::MESSAGES {
+        assert_eq!(
+            translation::note(&message).is_some(),
+            message.identifier.contains('%'),
+            "{message:?}"
+        );
+    }
     assert_eq!(translation::text(PROGRAM.domain, "Open"), "Open");
 }
 
@@ -380,4 +645,321 @@ fn compiled_schema() {
             == compiled(&fixture("settings").join("gschemas.compiled")),
         "the committed gschemas.compiled is not the schema's: run tests/fixtures/settings/make-fixtures.sh"
     );
+}
+
+/// Runs the main loop until `done` holds, within the time something running
+/// here answers in.
+fn until(done: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let context = glib::MainContext::default();
+    while !done() && Instant::now() < deadline {
+        context.iteration(false);
+    }
+    done()
+}
+
+/// A window of the test app whose header holds a primary menu showing
+/// `menu`, under a toast overlay.
+fn menu_window(application: &adw::Application, menu: &gio::Menu) -> adw::ApplicationWindow {
+    let header = adw::HeaderBar::new();
+    let button = gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .tooltip_text("Main Menu")
+        .primary(true)
+        .menu_model(menu)
+        .build();
+    button.update_property(&[gtk::accessible::Property::Label("Main Menu")]);
+    header.pack_end(&button);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    let overlay = adw::ToastOverlay::new();
+    overlay.set_child(Some(&view));
+    adw::ApplicationWindow::builder()
+        .application(application)
+        .content(&overlay)
+        .build()
+}
+
+/// The actions of `menu`'s last group.
+fn last_group(menu: &gio::Menu) -> Vec<String> {
+    let last = menu
+        .item_link(menu.n_items() - 1, gio::MENU_LINK_SECTION)
+        .unwrap_or_else(|| panic!("the menu's last item is no group"));
+    (0..last.n_items())
+        .map(|index| {
+            last.item_attribute_value(index, gio::MENU_ATTRIBUTE_ACTION, None)
+                .and_then(|action| action.get::<String>())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+fn menu_completed() {
+    let application = registered();
+    let menu = gio::Menu::new();
+    let first = gio::Menu::new();
+    first.append(Some("_New Window"), Some("app.new-window"));
+    menu.append_section(None, &first);
+    // A window of the application has its menu completed before it is
+    // first drawn.
+    let window = menu_window(&application, &menu);
+    assert_eq!(menu.n_items(), 1);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(
+        last_group(&menu),
+        ["app.preferences", "app.shortcuts", "app.help", "app.about"]
+    );
+    assert_eq!(
+        atomos_desktop_testkit::menu::violations(&window),
+        Vec::<String>::new()
+    );
+    let standard = menu::standard(&PLAIN);
+    let labelled: Vec<String> = (0..standard.n_items())
+        .map(|index| {
+            standard
+                .item_attribute_value(index, gio::MENU_ATTRIBUTE_LABEL, None)
+                .and_then(|label| label.get::<String>())
+                .unwrap_or_default()
+        })
+        .collect();
+    assert_eq!(
+        labelled,
+        ["_Keyboard Shortcuts", "_Help", "_About Kit Test"]
+    );
+    window.destroy();
+}
+
+fn menu_edges() {
+    let application = registered();
+    let menu = gio::Menu::new();
+    let window = menu_window(&application, &menu);
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    // Once is enough: a menu that ends with About is left as it is.
+    let items = menu.n_items();
+    assert_eq!(items, 1);
+    menu::complete(&window, &PROGRAM);
+    assert_eq!(menu.n_items(), items);
+    // A menu whose last item is no group, or an empty group, is completed.
+    for last in ["item", "empty group"] {
+        let other = gio::Menu::new();
+        if last == "item" {
+            other.append(Some("_Loose"), Some("app.loose"));
+        } else {
+            other.append_section(None, &gio::Menu::new());
+        }
+        let button = menu::primary(&window).unwrap_or_else(|| panic!("no primary menu"));
+        button.set_menu_model(Some(&other));
+        menu::complete(&window, &PROGRAM);
+        assert_eq!(
+            last_group(&other),
+            ["app.preferences", "app.shortcuts", "app.help", "app.about"],
+            "{last}"
+        );
+    }
+    window.destroy();
+    // A window without a primary menu, or with one without a menu, is left
+    // as it is.
+    let plain = adw::ApplicationWindow::builder()
+        .application(&application)
+        .build();
+    assert_eq!(menu::primary(&plain), None);
+    menu::complete(&plain, &PROGRAM);
+    plain.set_content(Some(&gtk::MenuButton::builder().primary(true).build()));
+    menu::complete(&plain, &PROGRAM);
+    plain.destroy();
+}
+
+/// The toasts `window` shows, by their titles.
+fn toasted(window: &impl IsA<gtk::Widget>, title: &str) -> bool {
+    labels(window.upcast_ref())
+        .iter()
+        .any(|label| label == title)
+}
+
+fn help_missing() {
+    let application = registered();
+    let window = menu_window(&application, &gio::Menu::new());
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let page = help::page(&fixture("help/absent"), &PROGRAM);
+    assert_eq!(page, fixture("help/absent/desktop/kit-test.html"));
+    glib::MainContext::default().block_on(help::said(
+        Some(window.clone().upcast()),
+        &PROGRAM,
+        page,
+    ));
+    assert!(
+        until(|| toasted(&window, "The manual is not installed")),
+        "{:#?}",
+        labels(window.upcast_ref())
+    );
+    window.destroy();
+    // Without a window, the journal alone says it.
+    glib::MainContext::default().block_on(help::said(
+        None,
+        &PROGRAM,
+        help::page(&fixture("help/absent"), &PROGRAM),
+    ));
+}
+
+fn help_unopened() {
+    let application = registered();
+    let window = menu_window(&application, &gio::Menu::new());
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let page = help::page(&fixture("help/manual"), &PROGRAM);
+    let opened =
+        glib::MainContext::default().block_on(help::opened(Some(window.upcast_ref()), &page));
+    let error = opened
+        .map(|()| "opened")
+        .expect_err("the browser cannot start");
+    assert_eq!(error.message(), translation::MANUAL_UNOPENED);
+    assert!(
+        atomos_journal::said(&error).starts_with("the manual's page file://"),
+        "{}",
+        atomos_journal::said(&error)
+    );
+    glib::MainContext::default().block_on(help::said(
+        Some(window.clone().upcast()),
+        &PROGRAM,
+        page,
+    ));
+    assert!(until(|| toasted(&window, "The manual could not be opened")));
+    window.destroy();
+}
+
+fn help_installed() {
+    let application = registered();
+    let window = menu_window(&application, &gio::Menu::new());
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(
+        help::page(Path::new(help::DIRECTORY), &PROGRAM),
+        Path::new("/usr/share/doc/atomos/html/desktop/kit-test.html")
+    );
+    // The machine the tests run on has no manual of the test app: F1 looks
+    // where an image installs it, and says that it is not there.
+    window.present();
+    application.activate_action("help", None);
+    assert!(until(|| toasted(&window, "The manual is not installed")));
+    window.destroy();
+}
+
+fn toastless() {
+    let window = gtk::Window::new();
+    assert!(!toast::show(&window, "nowhere"));
+    let overlay = adw::ToastOverlay::new();
+    window.set_child(Some(&overlay));
+    // Text, never markup: an ampersand is shown as it is.
+    assert!(toast::show(&window, "Tom & Jerry <here>"));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert!(
+        until(|| toasted(&window, "Tom & Jerry <here>")),
+        "{:#?}",
+        labels(window.upcast_ref())
+    );
+    window.destroy();
+}
+
+fn preferences_shown() {
+    let application = registered();
+    for window in application.windows() {
+        window.destroy();
+    }
+    // With no window, there is nothing to show them over.
+    application.activate_action("preferences", None);
+    let window = window(&application);
+    let dialog = shown(&application, &window, "preferences");
+    assert!(
+        dialog.is::<adw::PreferencesDialog>(),
+        "{}",
+        dialog.type_().name()
+    );
+    assert!(dialog.close());
+    window.destroy();
+}
+
+fn quitting() {
+    let application = registered();
+    let closed = window(&application);
+    // Dialogs over a window, one over the other, go with it.
+    adw::AlertDialog::new(Some("Below"), None).present(Some(&closed));
+    adw::AlertDialog::new(Some("Above"), None).present(Some(&closed));
+    let refusing = window(&application);
+    refusing.connect_close_request(|_| glib::Propagation::Stop);
+    // A plain GTK window, with no dialogs of libadwaita's, is closed too.
+    let plain = gtk::Window::builder().application(&application).build();
+    picture::presented(&plain).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    application.activate_action("quit", None);
+    assert!(!closed.is_visible());
+    assert_eq!(closed.dialogs().n_items(), 0);
+    assert!(!plain.is_visible());
+    // A window that refuses to close keeps itself, and the application.
+    assert!(refusing.is_visible());
+    refusing.destroy();
+}
+
+fn window_remembered() {
+    let settings = settings::open("de.ts13.atomos.KitTest")
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let first = gtk::Window::builder()
+        .default_width(400)
+        .default_height(300)
+        .build();
+    window_state::remember(&first, &settings)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    // Never written, the window keeps its own size.
+    assert_eq!(first.default_size(), (400, 300));
+    first.set_default_size(520, 410);
+    picture::presented(&first).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    first.close();
+    assert_eq!(
+        (
+            settings.int(window_state::WIDTH),
+            settings.int(window_state::HEIGHT),
+            settings.boolean(window_state::MAXIMIZED)
+        ),
+        (520, 410, false)
+    );
+    settings
+        .set_boolean(window_state::MAXIMIZED, true)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let second = gtk::Window::new();
+    window_state::remember(&second, &settings)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(second.default_size(), (520, 410));
+    picture::presented(&second).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert!(
+        until(|| second.is_maximized()),
+        "a window remembered maximised is maximised"
+    );
+    second.destroy();
+    for key in [
+        window_state::WIDTH,
+        window_state::HEIGHT,
+        window_state::MAXIMIZED,
+    ] {
+        settings.reset(key);
+    }
+}
+
+fn window_unremembered() {
+    let settings = gio::Settings::with_path(
+        "de.ts13.atomos.KitTest.Relocatable",
+        "/de/ts13/atomos/KitTest/Relocatable/",
+    );
+    let window = gtk::Window::new();
+    let error = window_state::remember(&window, &settings)
+        .map(|()| "remembered")
+        .expect_err("the schema has no window keys");
+    assert_eq!(
+        atomos_journal::said(&error),
+        "the settings schema de.ts13.atomos.KitTest.Relocatable has no key window-width, which a window's state is kept in"
+    );
+    window.destroy();
+}
+
+fn widths() {
+    assert_eq!(
+        layout::CONDITIONS,
+        ["max-width: 400sp", "max-width: 600sp", "max-width: 720sp"]
+    );
+    assert_eq!((layout::MINIMUM_WIDTH, layout::MINIMUM_HEIGHT), (360, 294));
 }

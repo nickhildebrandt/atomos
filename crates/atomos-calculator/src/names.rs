@@ -41,10 +41,11 @@ use atomos_calculator_model::functions::{Function, Functions};
 use atomos_calculator_model::number::Number;
 use atomos_calculator_model::session::{Job, Session};
 use atomos_calculator_model::store;
-use atomos_calculator_model::text::{Message, Text};
+use atomos_calculator_model::text::Text;
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
 use atomos_desktop_kit::journal;
+use atomos_gettext::Message;
 use atomos_journal::Priority;
 use gtk::prelude::*;
 
@@ -364,7 +365,7 @@ impl Names {
             Reading::Read(content) => (Some(content), State::Writable),
             Reading::SetAside { error, aside } => {
                 journal::failed(Priority::Warning, said.unread, &error);
-                self.say(&said.set_aside.with(&[&aside]));
+                self.say(&Text::with(said.set_aside, &[&aside]));
                 (None, State::Writable)
             }
             Reading::Refused { error, moving } => {
@@ -372,7 +373,7 @@ impl Names {
                 if let Some(error) = &moving {
                     journal::failed(Priority::Warning, said.unmoved, error);
                 }
-                self.say(&said.refused.text());
+                self.say(&Text::of(said.refused));
                 (None, State::Refused)
             }
         };
@@ -411,7 +412,7 @@ impl Names {
         if let Err(error) = outcome(written) {
             let said = kind.said();
             journal::failed(Priority::Warning, said.unwritten, &error);
-            self.say(&said.unsaved.text());
+            self.say(&Text::of(said.unsaved));
         }
         let next = self
             .0

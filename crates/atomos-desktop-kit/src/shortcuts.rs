@@ -8,8 +8,71 @@
 //! section of items, each with a title and an action or keys), so that the
 //! move to 1.8 swaps one for the other. An item that names an action shows
 //! the keys the application gives it now, never a copy that can drift.
+//!
+//! An app's keys are one table of [`Shortcut`]s (the desktop's rulebook,
+//! R7.3): the accelerators are [`set`] from it, and the dialog's
+//! [`sections`] are made of it, so that neither can name a key the other
+//! does not.
 
 use adw::prelude::*;
+use atomos_gettext::Message;
+
+use crate::translation;
+
+/// One row of an app's key table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shortcut {
+    /// The detailed action the keys activate, where an action carries them:
+    /// `win.undo`, `win.mode::basic`. None for a key the display or a
+    /// widget handles itself (`Escape`), which the dialog shows written out.
+    pub action: Option<&'static str>,
+    /// The keys, in GTK's accelerator syntax; the first is the one the
+    /// dialog shows for a key without an action.
+    pub keys: &'static [&'static str],
+    /// The section of the shortcuts dialog, a message of the app's domain.
+    pub section: Message,
+    /// What the dialog says the keys do, a message of the app's domain.
+    pub title: Message,
+}
+
+/// Sets the keys of every row of `table` that names an action on
+/// `application`.
+pub fn set(application: &impl IsA<gtk::Application>, table: &[Shortcut]) {
+    for row in table {
+        if let Some(action) = row.action {
+            application.set_accels_for_action(action, row.keys);
+        }
+    }
+}
+
+/// The shortcuts dialog's sections of `table`, in the user's language from
+/// `domain`: a section for each run of rows of one section, an item for
+/// each row. A row names its action, or else its first key.
+#[must_use]
+pub fn sections(domain: &str, table: &[Shortcut]) -> Vec<Section> {
+    let mut sections: Vec<(Message, Section)> = Vec::new();
+    for row in table {
+        let keys = match row.action {
+            Some(action) => Keys::Action(action.to_owned()),
+            None => Keys::Written(row.keys.first().copied().unwrap_or_default().to_owned()),
+        };
+        let item = Item {
+            title: translation::message(domain, &row.title),
+            keys,
+        };
+        match sections.last_mut() {
+            Some((section, current)) if *section == row.section => current.items.push(item),
+            _ => sections.push((
+                row.section,
+                Section {
+                    title: translation::message(domain, &row.section),
+                    items: vec![item],
+                },
+            )),
+        }
+    }
+    sections.into_iter().map(|(_, section)| section).collect()
+}
 
 /// The keys of a shortcut: the action whose keys the application has, or
 /// keys written out where no action carries them (a key the display's

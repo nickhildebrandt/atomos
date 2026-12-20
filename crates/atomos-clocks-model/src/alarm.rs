@@ -28,14 +28,15 @@ use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use atomos_gettext::Message;
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 
 use crate::sound::Sound;
 use crate::text::{
-    FIFTEEN_MINUTES, FIVE_MINUTES, MISSED, MISSED_NAMED, Message, ONE_MINUTE, SNOOZED,
-    SNOOZED_NAMED, TEN_MINUTES, THIRTY_MINUTES, TWENTY_MINUTES, Text,
+    FIFTEEN_MINUTES, FIVE_MINUTES, MISSED, MISSED_NAMED, ONE_MINUTE, SNOOZED, SNOOZED_NAMED,
+    TEN_MINUTES, THIRTY_MINUTES, TWENTY_MINUTES, Text,
 };
 use crate::weekdays::Weekdays;
 

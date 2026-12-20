@@ -2,7 +2,7 @@
 
 //! The stopwatch face's subclass.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 
 use atomos_clocks_model::stopwatch::Stopwatch;
 use glib::prelude::*;
@@ -60,6 +60,10 @@ pub struct StopwatchFace {
     /// The second button's label.
     #[property(get)]
     pub(super) secondary_label: RefCell<String>,
+    /// Whether the time is drawn smaller, as the window's compact
+    /// breakpoint sets it.
+    #[property(get, set)]
+    pub(super) compact: Cell<bool>,
 }
 
 #[glib::object_subclass]

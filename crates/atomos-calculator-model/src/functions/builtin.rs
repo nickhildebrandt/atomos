@@ -10,10 +10,11 @@
 //! functions are written with a superscript minus one (`sin\u{207b}\u{b9}`),
 //! which `asin` and its kin stand for too.
 
+use atomos_gettext::Message;
+
 use crate::budget::Budget;
 use crate::error::Error;
 use crate::number::{AngleUnit, Number};
-use crate::text::Message;
 
 /// One built-in function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

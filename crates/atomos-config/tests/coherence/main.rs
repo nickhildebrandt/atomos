@@ -12,6 +12,7 @@
 mod common;
 
 mod delivery;
+mod desktop;
 mod dns;
 mod dyndns;
 mod files;

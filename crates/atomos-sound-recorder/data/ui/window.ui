@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Ported from GNOME Sound Recorder's data/ui/window.ui (Vocalis, main at 902c7ee):
-     the main menu's button is GTK's primary menu, which F10 opens; the window is
-     the generic Sound Recorder; a breakpoint folds a row's options into a menu,
-     as upstream's AdwSqueezer did. -->
+     the main menu's button is GTK's primary menu, which F10 opens, named as the HIG
+     names it; the window is the generic Sound Recorder; the kit's compact breakpoint
+     folds a row's options into a menu, as upstream's AdwSqueezer did, and shows Record
+     as its icon alone, its words kept in its tooltip and accessible name, so that the
+     title is whole; the window works down to the HIG's smallest size (the rulebook,
+     R23.7). -->
 <interface domain="atomos-sound-recorder">
   <template class="AtomosSoundRecorderWindow" parent="AdwApplicationWindow">
     <property name="width-request">360</property>
-    <property name="height-request">480</property>
+    <property name="height-request">294</property>
     <property name="default-width">780</property>
     <property name="default-height">480</property>
     <property name="title" translatable="yes">Sound Recorder</property>
@@ -15,8 +18,10 @@
     <property name="header-shown">True</property>
     <child>
       <object class="AdwBreakpoint">
-        <condition>max-width: 450sp</condition>
+        <condition>max-width: 400sp</condition>
         <setter object="AtomosSoundRecorderWindow" property="narrow">True</setter>
+        <setter object="record_button" property="visible">False</setter>
+        <setter object="record_icon_button" property="visible">True</setter>
       </object>
     </child>
     <property name="content">
@@ -27,7 +32,7 @@
         <child type="top">
           <object class="AdwHeaderBar">
             <child>
-              <object class="GtkButton">
+              <object class="GtkButton" id="record_button">
                 <property name="receives-default">False</property>
                 <property name="halign">center</property>
                 <property name="valign">center</property>
@@ -43,15 +48,34 @@
                 </style>
               </object>
             </child>
+            <!-- Record at the compact width: an icon button, which the breakpoint shows in
+                 place of the labelled one. -->
+            <child>
+              <object class="GtkButton" id="record_icon_button">
+                <property name="visible">False</property>
+                <property name="receives-default">False</property>
+                <property name="halign">center</property>
+                <property name="valign">center</property>
+                <property name="action-name">recorder.start</property>
+                <property name="icon-name">media-record-symbolic</property>
+                <property name="tooltip-text" translatable="yes">Record</property>
+                <accessibility>
+                  <property name="label" translatable="yes">Record</property>
+                </accessibility>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
             <child type="end">
               <object class="GtkMenuButton" id="menu_button">
                 <property name="icon-name">open-menu-symbolic</property>
                 <property name="receives-default">False</property>
                 <property name="menu-model">primary_menu</property>
                 <property name="primary">True</property>
-                <property name="tooltip-text" translatable="yes" context="shortcut window">Open menu</property>
+                <property name="tooltip-text" translatable="yes">Main Menu</property>
                 <accessibility>
-                  <property name="label" translatable="yes" context="shortcut window">Open menu</property>
+                  <property name="label" translatable="yes">Main Menu</property>
                 </accessibility>
               </object>
             </child>
@@ -129,52 +153,7 @@
       </object>
     </property>
   </template>
-  <menu id="primary_menu">
-    <submenu>
-      <attribute translatable="yes" name="label">Preferred Format</attribute>
-      <item>
-        <attribute translatable="yes" name="label">Vorbis</attribute>
-        <attribute name="action">win.audio-profile</attribute>
-        <attribute name="target">vorbis</attribute>
-      </item>
-      <item>
-        <attribute translatable="yes" name="label">Opus</attribute>
-        <attribute name="action">win.audio-profile</attribute>
-        <attribute name="target">opus</attribute>
-      </item>
-      <item>
-        <attribute translatable="yes" name="label">FLAC</attribute>
-        <attribute name="action">win.audio-profile</attribute>
-        <attribute name="target">flac</attribute>
-      </item>
-      <item>
-        <attribute translatable="yes" name="label">MP3</attribute>
-        <attribute name="action">win.audio-profile</attribute>
-        <attribute name="target">mp3</attribute>
-      </item>
-    </submenu>
-    <submenu>
-      <attribute translatable="yes" name="label">Audio Channel</attribute>
-      <item>
-        <attribute translatable="yes" name="label">Stereo</attribute>
-        <attribute name="action">win.audio-channel</attribute>
-        <attribute name="target">stereo</attribute>
-      </item>
-      <item>
-        <attribute translatable="yes" name="label">Mono</attribute>
-        <attribute name="action">win.audio-channel</attribute>
-        <attribute name="target">mono</attribute>
-      </item>
-    </submenu>
-    <section>
-      <item>
-        <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
-        <attribute name="action">app.shortcuts</attribute>
-      </item>
-      <item>
-        <attribute name="action">app.about</attribute>
-        <attribute name="label" translatable="yes">About Sound Recorder</attribute>
-      </item>
-    </section>
-  </menu>
+  <!-- Upstream's Format and Channel submenus are the preferences (preferences.ui); the
+       standard group the kit adds when the window is realized is the whole menu. -->
+  <menu id="primary_menu"/>
 </interface>

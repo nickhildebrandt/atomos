@@ -53,8 +53,8 @@ worked example for every step.
 1. **Add the crates.** Add both members to the root `Cargo.toml` and to
    CONTRIBUTING §5's table, each with its sentence, which is its
    `description`. Add both to the direction table in `ci/run-all.sh`:
-   - `atomos-<app>-model:` with nothing;
-   - `atomos-<app>: atomos-<app>-model atomos-desktop-kit atomos-journal atomos-version`.
+   - `atomos-<app>-model: atomos-gettext`;
+   - `atomos-<app>: atomos-<app>-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version`.
 
    Add both to `GPL_CRATES` in `ci/run-all.sh`, and give each
    `license = "GPL-3.0-or-later"` and an `ATTRIBUTION.md`.
@@ -118,12 +118,30 @@ worked example for every step.
 
 1. **Write `main.rs`.** It binds the translation domain, builds the
    application with `atomos_desktop_kit::program::application(&PROGRAM,
-   flags, sections)` and runs it. `PROGRAM` names the app, its stylesheet
-   and its origin: upstream's project, version, website, copyright and
-   licence, for the about dialog.
+   flags)` and runs it. `PROGRAM` is what the app is (rules §23):
+   - its identifier, name, summary, stylesheet and licence;
+   - its origin: upstream's project, version, copyright, authors
+     as upstream's own about dialog lists them, and upstream's licence;
+   - the libraries it links beyond GTK, libadwaita and GLib, by Debian
+     package;
+   - its About item's text, its page of the manual (`desktop/<app>`),
+     its preferences dialog where it has settings, the action Ctrl+W
+     activates (`program::CLOSE_WINDOW`, or a tabbed app's own close-tab
+     action), and its key table.
+
+   The kit gives the app `app.quit`, `app.about`, `app.shortcuts`,
+   `app.help`, `app.preferences` and their keys -- with Ctrl+W, the
+   common keys `Program::common_keys` lists, which the key table lists
+   too -- and adds the primary
+   menu's standard group to every window: the template holds only the
+   groups before it (R23.2).
 2. **Write one module per widget type** with its template (rules §3, §6).
    Write the window's actions on its class, and the app's keys as one table
-   that also builds the shortcuts dialog (rules §7).
+   of the kit's `shortcuts::Shortcut`, which also builds the shortcuts
+   dialog (rules §7). Lay the window out by §23: the header bar's
+   placements, a minimum of 360×294, breakpoints only at the kit's three
+   widths, and the main window's size remembered by
+   `window_state::remember`.
 3. **Wire in the settings** through `settings::open`, each written when it
    changes (rules §8).
 4. **Make the work asynchronous.** Long work runs on `gio::spawn_blocking`
@@ -138,7 +156,8 @@ worked example for every step.
 1. **Write the schema**: id and path from the app id, `gettext-domain` set,
    unused keys dropped.
 2. **Write the desktop entry and the AppStream metainfo.** Use generic
-   names and atomos as the developer. A paragraph about what was dropped is
+   names and atomos as the developer. Write the app's page of the manual,
+   `manual/src/desktop/<app>.md`, which F1 opens (R23.11). A paragraph about what was dropped is
    reworded. The metadata licence is CC0-1.0, as upstream's is, and
    `ATTRIBUTION.md` says so.
 3. **Rename the app icons** to the app id. Their licence is upstream's, as
@@ -159,7 +178,8 @@ worked example for every step.
 ## 7. The window tests
 
 In a `harness = false` target per topic (rules §15), with
-`.schemas(<the compiled fixture>)`:
+`.schemas(<the compiled fixture>)` and `.data(<the crate's data/>)`, whose
+icons the about dialog shows:
 
 1. **Construct** every template.
 2. **Drive behaviour** through actions and keys, asserting the model's
@@ -168,8 +188,14 @@ In a `harness = false` target per topic (rules §15), with
    in one other language.
 4. **Check accessibility**: a tree golden per window and dialog, `unnamed`
    empty, and the keyboard walk.
-5. **Test the command line** through the built binary.
-6. **Bless** with `ATOMOS_BLESS=1`, look at every picture, then run three
+5. **Hold the app to §23** with the test kit's one call on the main
+   window, `conformance::violations(&PROGRAM, &application, &window,
+   Path::new(env!("CARGO_MANIFEST_DIR")))`, asserted empty; the contract
+   stage fails an app on the kit whose tests make no such call. Every
+   other main view and mode is held by `layout::fits` at 360×294, and
+   every one has a reference picture at that size.
+6. **Test the command line** through the built binary.
+7. **Bless** with `ATOMOS_BLESS=1`, look at every picture, then run three
    times without blessing.
 
 ## 8. Measure and prove
@@ -188,6 +214,7 @@ In a `harness = false` target per topic (rules §15), with
    - what was dropped, and why;
    - every F fix;
    - every D item left as upstream has it;
+   - the interaction review (R23.14);
    - the measured numbers.
 
 ## The Calculator, for reference

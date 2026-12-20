@@ -183,15 +183,6 @@ msgstr ""
 msgid "New Timer"
 msgstr ""
 
-msgid "_Keyboard Shortcuts"
-msgstr "കീബോർഡ് എളുപ്പവഴികൾ (_K)"
-
-msgid "_Help"
-msgstr "സഹായം (_H)"
-
-msgid "_About Clocks"
-msgstr ""
-
 msgid "Clocks"
 msgstr "ക്ലോക്കുകൾ"
 
@@ -478,8 +469,63 @@ msgstr ""
 msgid "translator-credits"
 msgstr "എസ് എം സി, Razee Marikar, രാഗ് സാഗര്‍.വി, ജിഷ്ണു മോഹന്‍, ബാലശങ്കർ സി"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "കീബോർഡ് എളുപ്പവഴികൾ (_K)"
+
+msgid "_Help"
+msgstr "സഹായം (_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "ലോകത്തെവിടെയുമുള്ള സമയം കാണിയ്ക്കുന്ന ക്ലോക്കുകൾ, അലാറങ്ങൾ, സ്റ്റോപ്പ്‌വാച്ച്, ടൈമര്‍ എന്നിവയും"
+
+msgid "_About Clocks"
+msgstr ""
 
 msgid "Print version information and exit"
 msgstr "പതിപ്പു് വിവരം പ്രിന്റ് ചെയ്തു് പുറത്തു് കടക്കുക"
@@ -525,9 +571,6 @@ msgstr ""
 msgid "_Clear"
 msgstr ""
 
-msgid "The manual could not be opened"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "General"
 msgstr "പൊതുവിവരം"
@@ -542,6 +585,10 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -654,11 +701,17 @@ msgstr "പാളിയുടെ അവസ്ഥ"
 msgid "Current clock panel."
 msgstr "ഇപ്പോഴത്തെ ക്ലോക്ക് പാളി."
 
-msgid "Window width and height"
-msgstr "ജാലകത്തിന്റെ നീളവും വീതിയും"
+msgid "Window width"
+msgstr ""
 
-msgid "Width and height of the window."
-msgstr "ജാലകത്തിന്റെ നീളവും വീതിയും."
+msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
 
 msgid "Window maximized"
 msgstr ""

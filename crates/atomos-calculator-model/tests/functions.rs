@@ -15,9 +15,10 @@ use atomos_calculator_model::functions::user::{Definition, UserFunction, is_name
 use atomos_calculator_model::functions::{Change, Function, Functions, builtin};
 use atomos_calculator_model::number::Number;
 use atomos_calculator_model::serialiser::{Format, Serialiser};
-use atomos_calculator_model::text::{self, Message, Text};
+use atomos_calculator_model::text::{self, Text};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
+use atomos_gettext::Message;
 
 /// The rows of the built-in functions.
 const BUILTIN_ROWS: &str = include_str!("fixtures/functions/builtin.tsv");
@@ -451,8 +452,8 @@ fn a_message_is_filled_with_its_arguments_and_number() {
         two.to_string(),
         "Function \u{201c}f\u{201d} takes 2 arguments"
     );
-    assert_eq!(text::KEYWORD_IN.text().to_string(), "in");
-    let unfilled = Message::new("%s and %s").with(&["one"]);
+    assert_eq!(Text::of(text::KEYWORD_IN).to_string(), "in");
+    let unfilled = Text::with(Message::new("%s and %s"), &["one"]);
     assert_eq!(
         unfilled.to_string(),
         "one and %s",

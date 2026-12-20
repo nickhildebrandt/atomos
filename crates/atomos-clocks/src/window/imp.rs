@@ -21,9 +21,6 @@ use crate::world_standalone::WorldStandalone;
 #[properties(wrapper_type = super::Window)]
 #[template(file = "../../data/ui/window.ui")]
 pub struct Window {
-    /// The overlay of the toasts.
-    #[template_child]
-    pub(super) toast_overlay: TemplateChild<adw::ToastOverlay>,
     /// The main page, the standalone page and the ringing page.
     #[template_child]
     pub(super) navigation_view: TemplateChild<adw::NavigationView>,
@@ -87,7 +84,6 @@ impl ObjectSubclass for Window {
         RingingPanel::ensure_type();
         class.bind_template();
         class.install_action("win.new", None, |window, _, _| window.activate_new());
-        class.install_action("win.help", None, |window, _, _| window.open_manual());
         class.install_action("win.navigate-forward", None, |window, _, _| {
             window.navigate(true);
         });

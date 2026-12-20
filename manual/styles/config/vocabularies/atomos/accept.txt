@@ -1,10 +1,14 @@
+Archive Manager
 Debian
 QEMU
 Secure Boot
+Sound Recorder
 TPM
+Text Editor
 [Aa]cknowledgement
 [Aa]dministrator
 atomos
+atomos Desktop
 atomos Manual
 [Bb]ill of materials
 [Bb]reaker

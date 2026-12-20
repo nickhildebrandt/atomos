@@ -5,14 +5,15 @@
 //! the port adds it, and the one way a message is translated: looked up in
 //! the program's domain, then filled.
 //!
-//! A message is the model's [`Message`], so that the program's messages and
-//! the model's are looked up, listed and held to the translation template
-//! alike. The messages of the interface definitions are in `data/ui/`, and
-//! the model's in its own listing
-//! ([`atomos_sound_recorder_model::text::messages`]).
+//! A message is the desktop's one message type, [`Message`] (CONTRIBUTING
+//! §5d rule 28), so that the program's messages, the model's and the kit's
+//! are looked up, listed and held to the translation template alike. The
+//! messages of the interface definitions are in `data/ui/`, and the model's
+//! in its own listing ([`atomos_sound_recorder_model::text::messages`]).
 
 use atomos_desktop_kit::translation;
-use atomos_sound_recorder_model::text::{Message, Text};
+use atomos_gettext::Message;
+use atomos_sound_recorder_model::text::Text;
 use atomos_sound_recorder_model::{age, naming};
 
 /// The program's translation domain.
@@ -25,6 +26,10 @@ const SHORTCUTS: &str = "shortcut window";
 pub const SOUND_RECORDER: Message = Message::new("Sound Recorder");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message = Message::new("Record sound via the microphone and play it back");
+/// The primary menu's item that shows the about dialog, its access key
+/// marked (new in the port: upstream's "About Vocalis" has none, and the
+/// rulebook, R23.2, gives every item one).
+pub const ABOUT: Message = Message::new("_About Sound Recorder");
 
 /// The toast of a deleted recording, `%s` its name.
 pub const DELETED: Message = Message::new("\"%s\" deleted");
@@ -86,8 +91,14 @@ pub const SHORTCUT_PLAY_PAUSE: Message = Message::in_context(SHORTCUTS, "Play / 
 pub const SHORTCUT_DELETE: Message = Message::in_context(SHORTCUTS, "Delete");
 /// F10, the main menu.
 pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open menu");
+/// `app.preferences` (new in the port: upstream has no preferences).
+pub const SHORTCUT_PREFERENCES: Message = Message::in_context(SHORTCUTS, "Show Preferences");
 /// `app.shortcuts`.
 pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard shortcuts");
+/// `app.help` (new in the port: upstream has no help).
+pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
+/// `window.close` (new in the port: upstream's dialog did not show it).
+pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUTS, "Close Window");
 /// `app.quit`.
 pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
 /// `recording.seek-backward`.
@@ -106,6 +117,7 @@ pub fn all() -> Vec<Message> {
     vec![
         SOUND_RECORDER,
         SUMMARY,
+        ABOUT,
         DELETED,
         UNDO,
         DELETE_QUESTION,
@@ -129,7 +141,10 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_PLAY_PAUSE,
         SHORTCUT_DELETE,
         SHORTCUT_MENU,
+        SHORTCUT_PREFERENCES,
         SHORTCUT_SHORTCUTS,
+        SHORTCUT_HELP,
+        SHORTCUT_CLOSE_WINDOW,
         SHORTCUT_QUIT,
         SECTION_RECORDING,
         SHORTCUT_SEEK_BACKWARD,
@@ -142,21 +157,17 @@ pub fn all() -> Vec<Message> {
 /// `message`, translated.
 #[must_use]
 pub fn translated(message: Message) -> String {
-    text(&message.text())
+    text(&Text::of(message))
 }
 
 /// `text`, translated and filled: its message looked up in the program's
-/// domain -- in its context, or in the form its count chooses -- and its
+/// domain -- in its context, and in the form its count chooses -- and its
 /// placeholders filled by the desktop's one filler.
 #[must_use]
 pub fn text(text: &Text) -> String {
-    let message = text.message;
-    let template = match (message.context, message.plural) {
-        (Some(context), _) => translation::in_context(DOMAIN, context, message.identifier),
-        (None, Some(plural)) => {
-            translation::plural(DOMAIN, message.identifier, plural, text.count.unwrap_or(1))
-        }
-        (None, None) => translation::text(DOMAIN, message.identifier),
+    let template = match text.count {
+        Some(count) => translation::counted(DOMAIN, &text.message, count),
+        None => translation::message(DOMAIN, &text.message),
     };
     atomos_gettext::filled(&template, &text.arguments)
 }

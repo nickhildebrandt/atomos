@@ -417,8 +417,8 @@ pub(crate) fn programming_more() {
     window.destroy();
 }
 
-/// A narrow window lays the bits out in four rows, and a wide one back in
-/// two.
+/// A narrow window lays the bits out in four rows, and one wider than the
+/// two-column width back in two.
 pub(crate) fn narrow_bits() {
     let window = window(Mode::Programming);
     window.set_default_size(360, 700);
@@ -434,7 +434,7 @@ pub(crate) fn narrow_bits() {
         grid.child_at(2, 6).is_some(),
         "the bits fold into four rows"
     );
-    window.set_default_size(700, 700);
+    window.set_default_size(740, 700);
     atomos_desktop_testkit::picture::presented(&window)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     assert!(

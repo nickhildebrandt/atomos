@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+[Desktop Entry]
+Type=Application
+Name=Broken Browser
+Exec=/nonexistent/atomos-kit-test-browser %u
+MimeType=text/html;
+NoDisplay=true

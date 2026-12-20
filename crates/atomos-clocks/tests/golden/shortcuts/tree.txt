@@ -41,6 +41,13 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
+                                    Label GtkLabel "Close Window" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+W" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
                                     Label GtkLabel "Quit" [named]
                                   Generic GtkBox
                                     Generic GtkBox

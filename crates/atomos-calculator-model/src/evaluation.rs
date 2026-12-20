@@ -383,8 +383,11 @@ impl Evaluator<'_, '_> {
     /// "Unknown variable" about a node.
     fn unknown_variable(frame: &Frame<'_>, id: NodeId, name: &str) -> Stop {
         Stop::Failed(
-            Error::new(Kind::UnknownVariable, text::UNKNOWN_VARIABLE.with(&[name]))
-                .at(frame.tree.span(id)),
+            Error::new(
+                Kind::UnknownVariable,
+                Text::with(text::UNKNOWN_VARIABLE, &[name]),
+            )
+            .at(frame.tree.span(id)),
         )
     }
 
@@ -444,7 +447,10 @@ impl Evaluator<'_, '_> {
             .first_token(target)
             .is_some_and(|token| token.kind == TokenKind::Function)
         {
-            let error = Error::new(Kind::Invalid, text::ASSIGNMENT_TO_FUNCTION.with(&[name]));
+            let error = Error::new(
+                Kind::Invalid,
+                Text::with(text::ASSIGNMENT_TO_FUNCTION, &[name]),
+            );
             return Err(Stop::Failed(error.at(tree.span(target))));
         }
         let right = operand(node.right)?;
@@ -686,7 +692,7 @@ impl Evaluator<'_, '_> {
         if arguments.is_empty() {
             let error = Error::new(
                 Kind::Mathematical,
-                text::FUNCTION_MISSING_ARGUMENTS.with(&[&name]),
+                Text::with(text::FUNCTION_MISSING_ARGUMENTS, &[&name]),
             );
             return Err(Stop::Failed(error.at(tree.span(name_node))));
         }
@@ -757,7 +763,7 @@ impl Evaluator<'_, '_> {
             if arguments.len() > 1 {
                 return Err(Stop::Failed(Error::new(
                     Kind::Mathematical,
-                    text::FUNCTION_ONE_ARGUMENT.with(&[name]),
+                    Text::with(text::FUNCTION_ONE_ARGUMENT, &[name]),
                 )));
             }
             arguments.push(Number::of_rational(self.precision(), Rational::from(base)));
@@ -766,15 +772,16 @@ impl Evaluator<'_, '_> {
         let Some(function) = environment.functions.get(name) else {
             let error = Error::new(
                 Kind::UnknownFunction,
-                text::FUNCTION_NOT_DEFINED.with(&[name]),
+                Text::with(text::FUNCTION_NOT_DEFINED, &[name]),
             );
             return Err(Stop::Failed(error.at(name_span)));
         };
         let (count, open) = function.arity();
         let message = if lowered == "log" {
-            (arguments.len() > 2).then(|| text::FUNCTION_ONE_OR_TWO_ARGUMENTS.with(&[name]))
+            (arguments.len() > 2).then(|| Text::with(text::FUNCTION_ONE_OR_TWO_ARGUMENTS, &[name]))
         } else if lowered == "stdev" || lowered == "var" {
-            (arguments.len() == 1).then(|| text::FUNCTION_TWO_ARGUMENTS_AT_LEAST.with(&[name]))
+            (arguments.len() == 1)
+                .then(|| Text::with(text::FUNCTION_TWO_ARGUMENTS_AT_LEAST, &[name]))
         } else {
             (arguments.len() != count && count != 0 && !open).then(|| Text {
                 message: text::FUNCTION_ARGUMENT_COUNT,
@@ -814,7 +821,7 @@ impl Evaluator<'_, '_> {
         if self.calls >= self.budget.limits().call_depth {
             let error = Error::new(
                 Kind::ResourceLimit,
-                text::FUNCTION_RECURSION.with(&[function.name()]),
+                Text::with(text::FUNCTION_RECURSION, &[function.name()]),
             );
             return Err(Stop::Failed(error.at(span.clone())));
         }
@@ -840,7 +847,7 @@ impl Evaluator<'_, '_> {
         let node = tree.node(id);
         let (left, right) = (operand(node.left)?, operand(node.right)?);
         let Some(base) = base_of(token_text(tree, right)) else {
-            let error = Error::new(Kind::UnknownConversion, text::UNKNOWN_CONVERSION.text());
+            let error = Error::new(Kind::UnknownConversion, Text::of(text::UNKNOWN_CONVERSION));
             return Err(Stop::Failed(error.at(tree.span(id))));
         };
         if frame.root {
@@ -865,12 +872,15 @@ impl Evaluator<'_, '_> {
             Ok(converted) => Ok(converted.checked()?),
             Err(units::Error::UnknownUnit { symbol }) => {
                 let at = if symbol == from_symbol { from } else { to };
-                let error = Error::new(Kind::UnknownUnit, text::UNKNOWN_UNIT.with(&[&symbol]));
+                let error = Error::new(
+                    Kind::UnknownUnit,
+                    Text::with(text::UNKNOWN_UNIT, &[&symbol]),
+                );
                 Err(Stop::Failed(error.at(tree.span(at))))
             }
             Err(units::Error::Incompatible) => Err(Stop::Failed(Error::new(
                 Kind::UnknownConversion,
-                text::UNKNOWN_CONVERSION.text(),
+                Text::of(text::UNKNOWN_CONVERSION),
             ))),
         }
     }

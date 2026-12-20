@@ -22,6 +22,10 @@ atomos-clocks-model = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+# The desktop's one message type, which the program names its messages and
+# its key table by (§5d rule 28); its catalogues' reader and writer make the
+# translations test's template and merge every catalogue with it (R9.4).
+atomos-gettext = { workspace = true }
 # A failure said whole, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
@@ -43,9 +47,6 @@ thiserror = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
-# The catalogues' reader and writer, which the translations test makes the
-# template and merges every catalogue with (R9.4).
-atomos-gettext = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The limit of open files, lowered for a moment so that the kernel refuses

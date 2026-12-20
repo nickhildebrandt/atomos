@@ -836,9 +836,8 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
 /// Hosts the code base names in an address that no machine reaches: names
 /// RFC 2606 and 6761 keep for examples and tests, the loopback, the feeds'
 /// terms and DB-IP's own page, which a message names and nothing fetches;
-/// the pages an app of the atomos Desktop shows a person as a link -- the
-/// project's manual and website, the page of the GNOME app it ports --
-/// which the person's browser opens, judged by the protection like any
+/// the project's website, which an app's About dialog shows a person as a
+/// link and the person's browser opens, judged by the protection like any
 /// other page; the identifier of JSON Schema's draft 7, a name a schema's
 /// `$schema` gives and `atomos-cyclonedx` compares, never fetched; and a
 /// feed's host, which the machines that fetch it pass, as
@@ -851,11 +850,6 @@ fn reached_by_nobody(host: &str) -> bool {
             "creativecommons.org",
             "db-ip.com",
             "atomos.ts13.de",
-            "apps.gnome.org",
-            // GNOME's pages of Clocks and File Roller, which the About
-            // pages of the Clocks and the Archive Manager link as their
-            // origins: links a person may follow, never fetched.
-            "gitlab.gnome.org",
             // `http://json-schema.org/draft-07/schema#`: a URI the draft
             // names itself by, compared as text (decision 0119).
             "json-schema.org",

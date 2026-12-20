@@ -76,6 +76,19 @@ fn ingress_program(
         .transpose()
 }
 
+/// The atomos Manual's HTML, for a machine with a desktop session, where
+/// every app's Help opens its page (M12.16): nothing for one without.
+fn manual_tree(
+    config: &atomos_config::schema::Config,
+    named: Option<&PathBuf>,
+) -> Result<Option<atomos_engine::manual::Manual>> {
+    config
+        .desktop
+        .is_some()
+        .then(|| crate::shipped_manual(named))
+        .transpose()
+}
+
 /// Everything a build has before its route is known: the configuration read,
 /// the programs and paths checked, the cache open, the material loaded and the
 /// plan derived -- each a step the reader sees, before the count of them all.
@@ -136,6 +149,8 @@ struct Booted {
     update: Option<Vec<u8>>,
     threats: Option<Vec<u8>>,
     ingress: Option<Vec<u8>>,
+    /// The atomos Manual, for a machine with a desktop session (M12.16).
+    manual: Option<atomos_engine::manual::Manual>,
 }
 
 /// What a machine's pools take (Q-370): `atomos-pools`, which creates them,
@@ -500,6 +515,7 @@ fn ready(
                 update: update_program(config, asked.update)?,
                 threats: threats_program(config, asked.threats)?,
                 ingress: ingress_program(config, asked.ingress)?,
+                manual: manual_tree(config, asked.manual)?,
             };
             let pools = pools_program(config, asked.pools)?;
             testable(wanted)?;
@@ -694,6 +710,47 @@ fn version_asked(variable: Option<std::ffi::OsString>) -> Result<Option<String>>
     Ok(Some(text.into_owned()))
 }
 
+/// The steps of a build's route, planned before any runs: its stages', then
+/// what the build does with what they made, in that order.
+struct Steps<'a> {
+    /// The first of the stages'.
+    first: usize,
+    /// Storing the key material, for a build that wants any.
+    keeping: Option<usize>,
+    /// Writing the lock list, for a build that keeps one.
+    locking: Option<(&'a crate::lock::Taking, &'a Path, usize)>,
+    /// Writing the build record and the SBOM.
+    recording: usize,
+    /// Moving the outputs into place.
+    placing: usize,
+    /// Collecting the cache.
+    collecting: usize,
+}
+
+impl<'a> Steps<'a> {
+    /// Every step on `route`, the stages' first, and the route's plan said.
+    fn planned(
+        route: &Route,
+        stages: &atomos_engine::progress::Stages,
+        (wants, kept_in): (&[atomos_engine::material::Want], &Path),
+        taking: Option<&'a crate::lock::Taking>,
+    ) -> Self {
+        let first = staged(route, stages);
+        let keeping = (!wants.is_empty())
+            .then(|| route.add(format!("Store key material in {}", kept_in.display())));
+        let steps = Self {
+            first,
+            keeping,
+            locking: crate::lock::planned(route, taking),
+            recording: route.add("Write build record and SBOM"),
+            placing: route.add("Move outputs into place"),
+            collecting: route.add("Collect the cache"),
+        };
+        route.plan();
+        steps
+    }
+}
+
 /// Build the image a configuration describes.
 pub(crate) fn build(
     place: &Place,
@@ -727,17 +784,15 @@ pub(crate) fn build(
     } = ready(place, asked, inputs, wanted, (&route, asking))?;
     let config = &read.config;
 
-    let first = staged(&route, &prepared.stages(config));
-    let keeping = (!wants.is_empty())
-        .then(|| route.add(format!("Store key material in {}", kept_in.display())));
-    let locking = crate::lock::planned(&route, taking.as_ref());
-    let recording = route.add("Write build record and SBOM");
-    let placing_step = route.add("Move outputs into place");
-    let collecting = route.add("Collect the cache");
-    route.plan();
+    let steps = Steps::planned(
+        &route,
+        &prepared.stages(config),
+        (&wants, &kept_in),
+        taking.as_ref(),
+    );
 
     let version = version_asked(std::env::var_os(VERSION_ASKED))?;
-    let leg = Leg::from(&route, first);
+    let leg = Leg::from(&route, steps.first);
     let mut placing = placing::Placing::default();
     let built = atomos_engine::build::build(
         (config, &registry, &sources),
@@ -751,6 +806,7 @@ pub(crate) fn build(
             threats: booted.threats.as_deref(),
             prover: crate::proof::handed(proving.as_ref()),
             ingress: booted.ingress.as_deref(),
+            manual: booted.manual.as_ref(),
             vault: vaulted.as_ref().map(Carried::delivered),
             members: pools.members.as_ref(),
             variables: &read.variables.how,
@@ -779,20 +835,20 @@ pub(crate) fn build(
     // machine nobody can reach, and whatever is said or written about the
     // build afterwards -- a report into a closed pipe, a full disk for the
     // manifest -- must not be able to come between the two (§13).
-    let written = match keeping {
+    let written = match steps.keeping {
         Some(keeping) => route.run(keeping, || {
             keep_material(&kept_in, (&read.config, &built.material), &handed, &servers)
         })?,
         None => Vec::new(),
     };
-    let lock = crate::lock::updated(&route, locking, built.lock.as_ref())?;
+    let lock = crate::lock::updated(&route, steps.locking, built.lock.as_ref())?;
     let earlier = placed_with_record(
         &route,
-        (recording, placing_step),
+        (steps.recording, steps.placing),
         (placing, &cache),
         (&named, &built.manifest, &built.system),
     )?;
-    let (collected, cached) = route.run(collecting, || anyhow::Ok(cache.collected()))?;
+    let (collected, cached) = route.run(steps.collecting, || anyhow::Ok(cache.collected()))?;
     if afterwards == Afterwards::Told {
         told(
             output,
@@ -1716,6 +1772,52 @@ mod tests {
         assert_eq!(
             super::ingress_program(&bare, Some(&missing)).expect("none"),
             None
+        );
+    }
+
+    #[test]
+    fn a_desktop_session_is_built_with_the_manual_and_a_machine_without_one_is_not() {
+        let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let desktop = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n",
+        )
+        .expect("it reads");
+        let directory = tempfile::tempdir().expect("a directory");
+        for page in atomos_config::schema::desktop::pages() {
+            let file = directory.path().join(&page);
+            std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+            std::fs::write(file, "<p>a page</p>").expect("written");
+        }
+        let laid = directory.path().to_path_buf();
+        assert!(
+            super::manual_tree(&desktop, Some(&laid))
+                .expect("read")
+                .is_some()
+        );
+        // Not there: said, naming where it was looked for and how to make it.
+        let missing = std::path::PathBuf::from("/nonexistent/manual");
+        let said = super::manual_tree(&desktop, Some(&missing)).expect_err("missing");
+        let said = atomos_journal::said(said.as_ref());
+        assert!(
+            said.contains("cannot read the atomos Manual at /nonexistent/manual")
+                && said.contains("--manual says where it is"),
+            "{said}"
+        );
+        // Beside this program, the test binary, where no release is.
+        let said = crate::shipped_manual(None).expect_err("not beside a test");
+        assert!(
+            atomos_journal::said(said.as_ref()).contains("cannot read the atomos Manual at "),
+            "{}",
+            atomos_journal::said(said.as_ref())
+        );
+        // A machine without a desktop session reads nothing.
+        assert!(
+            super::manual_tree(&bare, Some(&missing))
+                .expect("none")
+                .is_none()
         );
     }
 

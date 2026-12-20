@@ -131,3 +131,22 @@
 
 - term: derived decision
   definition: A choice atomos makes from the configuration where the configuration says nothing, printed with its reason by `atomos validate` and `atomos build`.
+
+- term: atomos Desktop
+  definition: The desktop of atomos's graphical images, whose apps are GNOME's apps rewritten in Rust on GTK 4 and libadwaita.
+  exact: true
+
+- term: Sound Recorder
+  definition: The atomos Desktop's app that records from the microphone and plays the recordings back, rewritten in Rust from GNOME's.
+  also: [GNOME Sound Recorder, Vocalis]
+  exact: true
+
+- term: Archive Manager
+  definition: The atomos Desktop's app that opens, makes and extracts archives, rewritten in Rust from GNOME's.
+  also: [File Roller]
+  exact: true
+
+- term: Text Editor
+  definition: The atomos Desktop's editor of plain text, rewritten in Rust from GNOME's.
+  also: [GNOME Text Editor]
+  exact: true

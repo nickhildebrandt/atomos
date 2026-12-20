@@ -7,10 +7,12 @@
 //! Roller 44.8's five schemas in `data/org.gnome.FileRoller.gschema.xml`).
 //!
 //! A choice made in a dialog is written the moment the dialog is answered,
-//! the list's mode the moment it changes; the window's size, whether its
-//! sidebar shows, its name column's width and the sort when the window
-//! closes, as upstream. The sidebar's width is read alone: the split view
-//! is not resized by hand, so it never changes.
+//! the list's mode the moment it changes; whether the window's sidebar
+//! shows, its name column's width and the sort when the window closes, as
+//! upstream. The window's size and whether it is maximised are the kit's to
+//! keep (`window-width`, `window-height`, `window-maximized`;
+//! `atomos_desktop_kit::window_state`). The sidebar's width is read alone:
+//! the split view is not resized by hand, so it never changes.
 
 use atomos_archive_manager_model::codec::Level;
 
@@ -35,10 +37,6 @@ pub mod keys {
     pub const SHOW_PATH: &str = "show-path";
     /// The name column's width, `i`.
     pub const NAME_COLUMN_WIDTH: &str = "name-column-width";
-    /// The window's width, `i`.
-    pub const WINDOW_WIDTH: &str = "window-width";
-    /// The window's height, `i`.
-    pub const WINDOW_HEIGHT: &str = "window-height";
     /// The sidebar's width, `i`.
     pub const SIDEBAR_WIDTH: &str = "sidebar-width";
     /// Whether the sidebar is shown, `b`.

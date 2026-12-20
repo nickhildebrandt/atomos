@@ -19,6 +19,7 @@
 //! stable, it is meant to be complete for the schema as it stands.
 
 pub(crate) mod acknowledge;
+mod desktop;
 mod dns;
 mod dyndns;
 mod firewall;
@@ -80,6 +81,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     services::validate(path, config)?;
     inward_services_know_their_subnet(path, config)?;
     kiosk::validate(path, config)?;
+    desktop::validate(path, config)?;
 
     artefacts_are_asked_for_once(path, config)?;
     updates_name_its_networks(path, config)?;

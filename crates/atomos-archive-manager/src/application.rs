@@ -17,37 +17,61 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_archive_manager_model::format::TYPES;
-use atomos_desktop_kit::program::{self, Origin, Program};
+use atomos_desktop_kit::program::{self, Library, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
+use atomos_gettext::Message;
 use atomos_journal::Priority;
 
 use crate::batch::{self, Batch};
 use crate::keys;
-use crate::messages::{self, DOMAIN, Message, translated};
+use crate::messages::{self, DOMAIN, translated};
 use crate::new_archive::NewArchive;
 use crate::session::probe;
 use crate::settings::{SCHEMA, keys as setting};
 use crate::window::Window;
-
-/// Where the manual's page of the Archive Manager is (upstream opened
-/// `help:file-roller`, the Mallard pages, which are not ported).
-pub const MANUAL: &str = "https://atomos.ts13.de/manual/archive-manager/";
 
 /// The Archive Manager.
 pub static PROGRAM: Program = Program {
     identifier: SCHEMA,
     name: messages::ARCHIVE_MANAGER.identifier,
     summary: messages::SUMMARY.identifier,
+    about: messages::ABOUT.identifier,
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
-    licence: gtk::License::Gpl30,
+    licence: Licence::Gpl3OrLater,
     origin: Origin {
         project: "File Roller",
         version: "44.8",
-        website: "https://gitlab.gnome.org/GNOME/file-roller",
         copyright: "\u{a9} 2001\u{2013}2023 Free Software Foundation, Inc.",
-        licence: gtk::License::Gpl20,
+        // Its about dialog's developers and documenters
+        // (`src/fr-application-menu.c`).
+        authors: &["Paolo Bacchilega", "Alexander Kirillov", "Breda McColgan"],
+        licence: Licence::Gpl2OrLater,
     },
+    // The compressors the engine decodes and encodes with, Debian's own
+    // (decision 0039).
+    libraries: &[
+        Library {
+            name: "liblzma",
+            package: "liblzma5",
+        },
+        Library {
+            name: "zlib",
+            package: "zlib1g",
+        },
+        Library {
+            name: "libbz2",
+            package: "libbz2-1.0",
+        },
+        Library {
+            name: "libzstd",
+            package: "libzstd1",
+        },
+    ],
+    manual: "desktop/archive-manager",
+    preferences: None,
+    close: program::CLOSE_WINDOW,
+    keys: &keys::TABLE,
 };
 
 /// What the command line asked, and the settings opened for it before the
@@ -87,7 +111,6 @@ pub fn application() -> adw::Application {
     let application = program::application(
         &PROGRAM,
         gio::ApplicationFlags::NON_UNIQUE | gio::ApplicationFlags::HANDLES_OPEN,
-        keys::sections,
     );
     let launch = Rc::new(RefCell::new(Launch::default()));
     options(&application);
@@ -119,7 +142,6 @@ pub fn application() -> adw::Application {
         });
     });
     actions(&application);
-    keys::set(&application);
     application
 }
 
@@ -245,8 +267,8 @@ fn activated(application: &adw::Application, launch: &Launch, paths: &[PathBuf])
     }
 }
 
-/// The application's actions beyond the kit's: a new archive, opening one,
-/// and the manual.
+/// The application's actions beyond the kit's: a new archive and opening
+/// one.
 fn actions(application: &adw::Application) {
     let new = gio::ActionEntry::builder("new")
         .activate(|application: &adw::Application, _, _| new_archive(application))
@@ -254,28 +276,7 @@ fn actions(application: &adw::Application) {
     let open = gio::ActionEntry::builder("open")
         .activate(|application: &adw::Application, _, _| open_archive(application))
         .build();
-    let help = gio::ActionEntry::builder("help")
-        .activate(|application: &adw::Application, _, _| open_manual(application))
-        .build();
-    // Quitting closes each window, as upstream's: each saves what it keeps,
-    // stops its work and removes the members it opened (the kit's quit
-    // would end the process under them).
-    let quit = gio::ActionEntry::builder("quit")
-        .activate(|application: &adw::Application, _, _| quit(application))
-        .build();
-    application.add_action_entries([new, open, help, quit]);
-}
-
-/// Closes every window: the dialogs over one first, the top one first,
-/// which would keep it open.
-fn quit(application: &adw::Application) {
-    for window in application.windows() {
-        let dialogs: Vec<adw::Dialog> = window
-            .downcast_ref::<adw::ApplicationWindow>()
-            .map_or_default(|window| window.dialogs().iter::<adw::Dialog>().flatten().collect());
-        dialogs.iter().rev().for_each(adw::Dialog::force_close);
-        window.close();
-    }
+    application.add_action_entries([new, open]);
 }
 
 /// The name every window's own folder starts with (`opened-<process>-`).
@@ -399,26 +400,4 @@ pub fn open_chosen(application: &adw::Application, chosen: Result<gio::File, gli
     if let Some(path) = chosen.ok().and_then(|file| file.path()) {
         free_window(application, &active).open(&path);
     }
-}
-
-/// Opens the manual's page over the active window, saying there where
-/// that fails.
-fn open_manual(application: &adw::Application) {
-    let Some(window) = application.active_window().and_downcast::<Window>() else {
-        return;
-    };
-    gtk::UriLauncher::new(MANUAL).launch(
-        Some(&window),
-        gio::Cancellable::NONE,
-        glib::clone!(
-            #[weak]
-            window,
-            move |result| {
-                let _ = result.inspect_err(|error| {
-                    journal::failed(Priority::Warning, "the manual could not be opened", error);
-                    window.toast(&translated(messages::MANUAL_UNOPENED));
-                });
-            }
-        ),
-    );
 }

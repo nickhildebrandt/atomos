@@ -4,4 +4,22 @@
 Units of a duration	%1$s, %2$s	new in the port: the list pattern of two units of the "Alarm set for %s from now" toast, which upstream had ICU write
 Units of a duration	%1$s, %2$s, %3$s	new in the port: the list pattern of three units of the "Alarm set for %s from now" toast, which upstream had ICU write
 	Keyboard Shortcuts	the kit's title of the shortcuts dialog, without a context; upstream's catalogues translate it only in the context "shortcut window"
-	The manual could not be opened	new in the port: the toast where the manual's page cannot be opened, which upstream only logged
+	_Preferences	new in the atomos Desktop's kit (rulebook R23.2): the primary menu's Preferences item, which the Clocks, without preferences, never show
+	Part of the atomos Desktop.	new in the atomos Desktop's kit (rulebook R23.12): the about dialog's line under the summary
+	This program comes with absolutely no warranty. You may share and change it under the terms of the <a href="%1$s">%2$s</a>.	new in the atomos Desktop's kit (rulebook R23.12): the about dialog's notice of the port's licence, linking its text on the machine
+	Licensed under the <a href="%1$s">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href="%4$s">%5$s</a>.	new in the atomos Desktop's kit (rulebook R23.12): the about dialog's notice of the upstream project's licence and of the changed version's (GPL-3.0 section 5(a))
+	Its licences and authors are named in <a href="%s">its copyright file</a>.	new in the atomos Desktop's kit (rulebook R23.12): the about dialog's notice of a linked library, linking its Debian copyright file
+	Authors of %s	new in the atomos Desktop's kit (rulebook R23.12): the about dialog's heading of the upstream project's authors
+	GNU General Public License, version 2 or later	new in the atomos Desktop's kit (rulebook R23.12): a licence's name in the about dialog's notices, where upstream's about dialog named its licence in GTK's own words
+	GNU General Public License, version 3 or later	new in the atomos Desktop's kit (rulebook R23.12): a licence's name in the about dialog's notices, where upstream's about dialog named its licence in GTK's own words
+	GNU Library General Public License, version 2 or later	new in the atomos Desktop's kit (rulebook R23.12): a licence's name in the about dialog's notices, where upstream's about dialog named its licence in GTK's own words
+	GNU Lesser General Public License, version 2.1 or later	new in the atomos Desktop's kit (rulebook R23.12): a licence's name in the about dialog's notices, where upstream's about dialog named its licence in GTK's own words
+	GNU Lesser General Public License, version 3 or later	new in the atomos Desktop's kit (rulebook R23.12): a licence's name in the about dialog's notices, where upstream's about dialog named its licence in GTK's own words
+	Apache License, Version 2.0	new in the atomos Desktop's kit (rulebook R23.12): a licence's name in the about dialog's notices, where upstream's about dialog named its licence in GTK's own words
+	The manual is not installed	new in the atomos Desktop's kit (rulebook R23.11): the toast where the manual's page is not installed
+	The manual could not be opened	new in the atomos Desktop's kit (rulebook R23.11): the toast where the manual's page cannot be opened, which upstream only logged
+shortcut window	Close Window	new in the port: Ctrl+W, which the kit gives every window (rulebook R23.9), listed in the shortcuts dialog, where upstream's dialog did not list it
+	Window width	new in the port: the summary of the key of the window's width the kit remembers (rulebook R23.13), where upstream kept one key, window-size, of both
+	The width of the window, not maximized, when it was last closed; -1 for the window's own.	new in the port: the description of the key of the window's width the kit remembers (rulebook R23.13)
+	Window height	new in the port: the summary of the key of the window's height the kit remembers (rulebook R23.13), where upstream kept one key, window-size, of both
+	The height of the window, not maximized, when it was last closed; -1 for the window's own.	new in the port: the description of the key of the window's height the kit remembers (rulebook R23.13)

@@ -7,17 +7,21 @@
 //!
 //! Upstream delayed the window's state until the window closed
 //! (`settings.delay()`, `apply()` in `close_request`), so a crash lost it
-//! (F12). Here every key is written the moment it changes (R8.3).
+//! (F12). Here every key is written the moment it changes (R8.3), but the
+//! window's size and whether it is maximized, which the kit writes as the
+//! window closes, as every app of the desktop keeps them (R23.13).
 
 use atomos_clocks_model::clock_face::Format;
-use atomos_desktop_kit::{journal, settings};
+use atomos_desktop_kit::{journal, settings, window_state};
 use atomos_journal::Priority;
 use gio::prelude::*;
 
 /// The schema's identifier: the application's.
 pub const SCHEMA: &str = "de.ts13.atomos.Clocks";
 
-/// The keys of the schema.
+/// The keys of the schema; the window's width, height and maximised state
+/// are the kit's ([`atomos_desktop_kit::window_state`]'s `WIDTH`, `HEIGHT`
+/// and `MAXIMIZED`).
 pub mod keys {
     /// The world clocks, each its place's identifier, `as`.
     pub const WORLD_CLOCKS: &str = "world-clocks";
@@ -27,10 +31,6 @@ pub mod keys {
     pub const TIMERS: &str = "timers";
     /// The face the window shows, an enumeration.
     pub const PANEL: &str = "panel";
-    /// The window's size, `(ii)`.
-    pub const WINDOW_SIZE: &str = "window-size";
-    /// Whether the window is maximised, `b`.
-    pub const WINDOW_MAXIMIZED: &str = "window-maximized";
 }
 
 /// The desktop's interface settings, whose clock format every clock of the
@@ -63,11 +63,24 @@ pub fn written(result: Result<(), glib::BoolError>) {
     }
 }
 
+/// Says in the journal a window whose size cannot be remembered: the
+/// window keeps its template's.
+pub fn remembered(result: Result<(), window_state::Error>) {
+    if let Err(error) = result {
+        journal::failed(
+            Priority::Warning,
+            "the window's size cannot be remembered",
+            &error,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_clocks_model::clock_face::Format;
+    use atomos_desktop_kit::window_state;
 
-    use super::{clock_format, written};
+    use super::{clock_format, remembered, written};
 
     #[test]
     fn a_desktop_without_its_settings_shows_the_24_hour_clock() {
@@ -83,5 +96,14 @@ mod tests {
             line!(),
         )));
         written(Ok(()));
+    }
+
+    #[test]
+    fn a_window_s_size_not_remembered_is_said() {
+        remembered(Err(window_state::Error {
+            schema: "de.ts13.atomos.Clocks".to_owned(),
+            key: window_state::WIDTH,
+        }));
+        remembered(Ok(()));
     }
 }

@@ -102,13 +102,15 @@ undo. The program holds the GObject view models (`Recorder`, `Recording`,
 
 | Surface | Widgets | Actions and keys |
 |---|---|---|
-| Window | `AdwApplicationWindow`, `AdwToolbarView` with a header bar (Record, the main menu), `AdwToastOverlay`, a `GtkStack` of `empty` (`AdwStatusPage`), `recordings` (the list in an `AdwClamp` of 650) and `recorder` | `win.undo`; F10 opens the main menu (`GtkMenuButton:primary`, F21); `win.audio-profile`, `win.audio-channel` (the menu's radio items, the settings' own actions); `app.quit` Ctrl+Q, whose handler the app replaces to close its windows, as upstream's did (see 10.4, D11); the kit's `app.shortcuts` Ctrl+?, `app.about`, `window.close` Ctrl+W |
-| Recorder page | the waveform, the time, pause/resume, stop, delete | `recorder.start` Ctrl+R, `recorder.pause` and `recorder.resume` Space, `recorder.stop` S, `recorder.cancel` Delete |
+| Window | `AdwApplicationWindow`, `AdwToolbarView` with a header bar (Record, the main menu), `AdwToastOverlay`, a `GtkStack` of `empty` (`AdwStatusPage`), `recordings` (the list in an `AdwClamp` of 650) and `recorder` | `win.undo`; F10 opens the main menu (`GtkMenuButton:primary`, F21); Space and Delete, the window's own (see the interaction review); the kit's `app.quit` Ctrl+Q, which closes the window through its close request (D11, now the kit's for every app), `app.shortcuts` Ctrl+?, `app.help` F1, `app.preferences` Ctrl+,, `app.about`, `window.close` Ctrl+W |
+| Recorder page | the waveform, the time, pause/resume, stop, delete | `recorder.start` Ctrl+R, `recorder.pause` and `recorder.resume` (Space), `recorder.stop` S, `recorder.cancel` (Delete) |
 | Delete question | `AdwAlertDialog` "Delete recording?" | Resume (default, close), Delete (destructive) |
-| Row | name, age, duration; revealed: waveform (a spinner while it is read), delete, seek back, play/pause, seek forward, export and rename, or a menu with both where narrow | `recording.play`, `recording.pause` Space, `recording.seek-backward` B, `recording.seek-forward` N, `recording.rename` F2, `recording.delete` Delete, `recording.export` Ctrl+S, `recording.save` (rename's confirm) |
+| Row | name, age, duration; revealed: waveform (a spinner while it is read), delete, seek back, play/pause, seek forward, export and rename, or a menu with both where compact | `recording.play`, `recording.pause` (Space), `recording.seek-backward` B, `recording.seek-forward` N, `recording.rename` F2, `recording.delete` (Delete), `recording.export` Ctrl+S, `recording.save` (rename's confirm) |
 | Export | `GtkFileDialog` | |
+| Preferences | `AdwPreferencesDialog`: one page, the group "Recording" with the combo rows "Preferred Format" (Vorbis, Opus, FLAC, MP3) and "Audio Channel" (Mono, Stereo), bound to the settings both ways | `app.preferences` Ctrl+, (the kit's) |
 | Shortcuts | the kit's dialog, from the keys table | |
 | About | the kit's dialog | |
+| Help | the manual's page `desktop/sound-recorder`, installed on the machine, in the default browser (the kit's) | `app.help` F1 |
 
 CSS: `.recorder-time-label` (32pt, weight 300), the paused blink
 (`clocks-blink`), `button.large`, `.recording-row`.
@@ -117,7 +119,9 @@ CSS: `.recorder-time-label` (32pt, weight 300), the paused blink
 
 `de.ts13.atomos.SoundRecorder`, path `/de/ts13/atomos/SoundRecorder/`:
 `audio-profile` (enum `vorbis`, `opus`, `flac`, `mp3`; default `opus`) and
-`audio-channel` (`stereo`, `mono`; default `stereo`). Upstream's
+`audio-channel` (`stereo`, `mono`; default `stereo`), which the preferences
+write; and the kit's `window-width`, `window-height` and
+`window-maximized`, written when the window closes (R23.13). Upstream's
 `window-size` and `window-position` are read and written by nothing and are
 dropped.
 
@@ -143,8 +147,15 @@ Upstream has no tests at all. The port writes them:
   real pipeline in each of the four profiles; reference pictures of the
   empty page, the list, an expanded row and the narrow window, in English
   and German, dark and high contrast; accessibility trees of those and of
-  the recorder, the delete question and the shortcuts dialog, whose
-  pictures would hold a live waveform and a clock that never stand still; the keyboard walk; every failure the
+  the recorder, the delete question, the shortcuts dialog and the
+  preferences, the recorder's pictures left out as they would hold a live
+  waveform and a clock that never stand still; the empty page and the list
+  at 360 by 294 (`tests/golden/empty/narrowest.png`,
+  `tests/golden/list/narrowest.png`), their header compact -- Record its
+  icon alone with its tooltip and accessible name, the title whole -- and
+  the recorder there, with nothing GTK or libadwaita warns of; the primary menu, the key table, the
+  breakpoints and the manual's page held to the rulebook's §23 by the test
+  kit's checks; the keyboard walk; every failure the
   port says (a file that is no recording, a sink that refuses or is
   missing, a deletion or a cache that cannot be written, a directory that
   cannot be listed); the command line through the built binary.
@@ -165,15 +176,23 @@ language's catalogue is taken from `main`'s, completed by 43.beta's for a
 message `main`'s lacks (both by context and identifier), translated and not
 fuzzy entries only; the translators' e-mail addresses and links are taken
 out of the headers and credits. The template has upstream's messages that
-the port shows, the kit's two, and the port's own new messages, listed in
-`po/untranslated.tsv` (17).
+the port shows, the kit's eighteen, and the port's own new messages, listed
+in `po/untranslated.tsv` (43: the port's 17, the kit's 15 that no Sound
+Recorder catalogue translates, "Main Menu", "_About Sound Recorder", the
+shortcuts dialog's rows of Ctrl+,, F1 and Ctrl+W, and the six texts of the
+window's state in the schema).
+
+The preferences' group heading "Recording" has the context `preferences`, its own: upstream has the words only as its shortcuts window's section heading (context `shortcut window`), whose translations, a heading of the same sense, each catalogue gives it too, so that no language loses it.
 
 Where `main` and 43.beta word one message differently ("Delete
 recording?" against "Delete Recording?", "Open menu" against "Main Menu"),
 the port takes the identifier more catalogues translate: with `main`'s
 wording alone, German among others would lack a message and not
-ship. "Open menu" is reused for the menu button's tooltip and name, where
-upstream had "Main Menu". With these choices `po/LINGUAS` lists **36**
+ship. "Open menu" names F10 in the shortcuts dialog; the menu button's
+tooltip and name are the HIG's "Main Menu" (R23.2), a message new in the
+port. The About item is "_About Sound Recorder", with its access key, which
+no upstream catalogue has: the 47 translations of "About Sound Recorder"
+are given up with it. With these choices `po/LINGUAS` lists **36**
 complete languages; the product question of new messages, which keep every
 other language out, is the Calculator's (M12.7).
 
@@ -337,9 +356,32 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
 | D3 | Recording files have no extension (#146) | give them their profile's extension, hidden in the list |
 | D4 | No playback position or time is shown (#111, #112) | show the position beside the duration while playing |
 | D5 | The age shows the time of day for anything under 24 hours, so 23:00 yesterday reads as today | use calendar days |
-| D6 | No input device can be chosen; the session's default is used (#18, #105) | keep it: the session's audio settings choose |
+| D6 | No input device can be chosen; the session's default is used (#18, #105) | superseded by the owner (2026-12-20): Preferences chooses the microphone, the session's default first (step 4) |
 | D7 | Upstream draws its own "10 s back/forward" icons; R10.3 allows no app icon inside the window without a GResource, so the port shows Adwaita's `media-seek-backward/forward-symbolic` | amend R10.3 to let an app install its own symbolic action icons beside its app icons |
 | D8 | A recording's name is not written into its metadata (#87) | write the title tag on rename |
 | D9 | Every file in the recordings directory is listed, a text file or a directory too, and shows an empty waveform | list only files whose content type is audio |
 | D10 | The paused clock blinks by upstream's own CSS animation (`clocks-blink`, its own `cubic-bezier` curve, endless while paused), against R20.5's "no easing of its own" | keep the blink, as libadwaita's `AdwTimedAnimation` with the HIG's curve, paused when the window is hidden |
-| D11 | Quit closes the window, as upstream's did, so that a recording ends and pending deletions finish; R7.1 lets an app replace `app.quit` only for a "Close All?" question | amend R7.1: an app may replace `app.quit`'s handler to close its windows through their own close request; or move that into the kit for every app |
+| D11 | Quit closes the window, as upstream's did, so that a recording ends and pending deletions finish; R7.1 lets an app replace `app.quit` only for a "Close All?" question | done: the kit's `app.quit` closes every app's windows through their close request (R7.1), and the port's own handler is gone |
+
+## 11. Interaction review
+
+The app against the rulebook's §23 and against upstream `main`'s current
+layout (902c7ee, as `research/desktop-unification-strands/hig.md` read it on
+2026-12-20), step 1 of the desktop's unification. Renewed at each GNOME
+release (R23.14).
+
+| Pattern | Upstream `main` | The port now | Departure, and why |
+|---|---|---|---|
+| Header bar (R23.1) | Record (suggested, icon and label) at the start, the title, the main menu at the end | the same; at the compact width Record is its icon alone, its tooltip and accessible name "Record", and the title "Sound Recorder" is whole at 360 pixels, where the labelled button cut it to "Sound …" | The labelled, suggested Record button stays: the app's single defining action, which §23.1 allows. While a recording runs the header bar hides, as upstream's |
+| Primary menu (R23.2) | Audio Profile ▸ and Channels ▸ submenus of radio items, then Keyboard Shortcuts and "About Vocalis"; tooltip "Open menu" | the kit's standard group alone: _Preferences, _Keyboard Shortcuts, _Help, _About Sound Recorder; tooltip and accessible name "Main Menu", `open-menu-symbolic`, `primary` (F10) | Fixed. No Windows group: the owner wants no New Window and no tabs. The format and the channels are Preferences (R23.10); the radio actions `win.audio-profile` and `win.audio-channel` are gone |
+| Keys (R7.3, R23.9) | an accelerator per action, Space and Delete each given to several actions, which GTK tried in turn; no F1, no Ctrl+, | one table of the kit's type, a row per key: the common keys with the kit's (Ctrl+Q, Ctrl+W, Ctrl+?, F1, Ctrl+,, F10), the recorder's and the recording's. Space and Delete are rows without an action that the window carries out itself, before any widget sees the key: the recorder where a recording runs, else the row the focus is in, else the key goes on to the focused widget, so that a space typed into a name stays a space | Fixed |
+| Breakpoints (R23.7) | an `AdwSqueezer` (deprecated) chose between a row's buttons and a menu | the kit's compact width, `max-width: 400sp` (was `450sp`): below it an open row's Export and Rename fold into "More Options" and Record shows its icon alone: the breakpoint hides the labelled button and shows an icon button of the same action in its place, in the template alone. A test holds the options unfolded and Record labelled, fitting, at 401, 450 and 600 pixels, and at 360 the options folded, Record an icon with its tooltip and accessible name, and the title not ellipsized, on the empty page and the list | Fixed |
+| Smallest size (R23.7) | the window asked for 480 pixels of height | 360 by 294. The recorder's page gave its waveform and clock a box of 230 pixels, which with the buttons and margins asked for 344: the waveform now takes the height the window has, so the page works at 294 (about 110 pixels of waveform) and the waveform is taller in a larger window. The empty page, the list and the recorder are held to 360 by 294 with no warning | Fixed; the taller waveform is a visible change from upstream |
+| Search (R23.4) | none | none | The design's type-to-search on the list waits for step 4 |
+| Long work (R23.5) | none | none | None needed: a recording's encoding is the recording itself, and the operations indicator is for work that outlasts a second |
+| Dialogs (R23.8) | "Delete recording?" alert before a recording in progress is deleted | the same alert | Kept by the owner for this step; the undo toast is step 4 |
+| Preferences (R23.10) | none | `AdwPreferencesDialog`: "Recording", with "Preferred Format" and "Audio Channel" in upstream's words and translations | The fuller preferences -- the microphone, the quality, the location, the channels following the device (Q10, Q11) -- are step 4; the dialog is laid out so that they are rows and groups added to it |
+| Help (R23.11) | no Help item, no help pages | F1 and the menu's Help open the manual's page `desktop/sound-recorder`, installed on the machine, in the default browser, offline; no online help address anywhere in the crates | Fixed: help is new for this app |
+| About (R23.12) | upstream's dialog, GPL-2.0 by its `license-type` link | the kit's dialog: Nick Hildebrandt, the atomos website, upstream's developers and artists credited, upstream's copyright and licence (GPL-2.0-or-later) beside the port's (GPL-3.0-or-later), GStreamer's libraries, every licence offline | Fixed |
+| Window state (R23.13) | `window-size` and `window-position` in the schema, read and written by nothing | `window-width`, `window-height`, `window-maximized`, remembered by the kit, written when the window closes | Fixed |
+| Tabs, New Window (R23.3) | none | none | None: the owner wants neither |

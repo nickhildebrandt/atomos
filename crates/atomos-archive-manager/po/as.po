@@ -106,15 +106,6 @@ msgstr "এটা ফোল্ডাৰ হিচাপে দৰ্শন ক�
 msgid "Side_bar"
 msgstr ""
 
-msgid "_Keyboard Shortcuts"
-msgstr ""
-
-msgid "_Help"
-msgstr "সহায় (_H)"
-
-msgid "_About Archive Manager"
-msgstr ""
-
 msgid "Add _Files…"
 msgstr ""
 
@@ -212,11 +203,66 @@ msgstr ""
 msgid "translator-credits"
 msgstr "অমিতাক্ষ ফুকন, নীলমদ্যুতি গোস্বামী"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "সহায় (_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "আৰ্কাইভ ব্যৱস্থাপক"
 
 msgid "Create and modify an archive"
 msgstr "আৰ্কাইভ সৃষ্টি আৰু পৰিবৰ্তন কৰক"
+
+msgid "_About Archive Manager"
+msgstr ""
 
 msgid "Add files to the specified archive and quit the program"
 msgstr "নিৰ্বাচিত আৰ্কাইভত ফাইলসমূহ যোগ কৰি প্ৰগ্ৰামৰ পৰা প্ৰস্থান কৰক"
@@ -519,9 +565,6 @@ msgstr ""
 msgid "“%s” cannot be a name in this archive."
 msgstr ""
 
-msgid "The manual could not be opened"
-msgstr ""
-
 msgid "The file could not be opened"
 msgstr ""
 
@@ -717,6 +760,24 @@ msgstr "স্তম্ভ প্ৰস্তৰ নাম দিয়ক"
 
 msgid "The default width of the name column in the file list."
 msgstr "ফাইল তালিকাত নাম স্তম্ভৰ অবিকল্পিত প্ৰস্থ।"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximized when it was last closed."
+msgstr ""
 
 msgid "View the sidebar"
 msgstr "কাষবাৰ দৰ্শন কৰক"

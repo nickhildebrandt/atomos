@@ -67,6 +67,7 @@ them.
 | [`hardening`](hardening.md) | The kernel settings every image gets — its command line and its sysctls — the one the role decides, and the modules no machine may load | Nothing — §12 is not a block |
 | [`storage`](storage.md) | The image's half of the pools: the tools, and a mount unit per dataset that fails within seconds when the pool is not there | `pools`, `mounts` |
 | [`kiosk`](kiosk.md) | One page on the screen, as one account: Weston and Chromium, on Wayland, in a session on the first console, confined as far as a browser goes | `kiosk` |
+| [`desktop`](desktop.md) | What a desktop session needs of the image: Chromium, the default for web pages in the freedesktop `mimeapps.list`, and the atomos Manual's HTML at `/usr/share/doc/atomos/html`, which every app's Help opens, offline | `desktop` |
 | [`journal`](journal.md) | Where everything a machine runs is logged: on the first pool in a dataset of its own, or in memory at most 64 MiB; ninety days unless `keep` says; no syslog daemon and no `logrotate`, and nothing beside the journal | Nothing — every machine logs, and `journal` only says how long and how much |
 | [`wireguard`](wireguard.md) | What a WireGuard access needs of the machine itself: `wg`, and loose reverse-path filtering on each tunnel; the profile is the networks', the port the firewall's | `wireguard` |
 | [`keyring`](keyring.md) | What `atomos-keyring`, the open vault on a running machine, needs of the image: the libraries it is linked against, from Debian | `vault` |

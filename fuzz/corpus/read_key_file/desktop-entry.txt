@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Chromium
+Name[de]=Chromium-Webbrowser
+Exec=/usr/bin/chromium %U
+MimeType=text/html;x-scheme-handler/http;
+
+[Desktop Action new-window]
+Exec=/usr/bin/chromium --new-window

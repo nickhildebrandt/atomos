@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A window's primary menu held to the desktop's rulebook (R23.2), so that
+//! a template that breaks it fails a test:
+//!
+//! - exactly one menu button is the window's primary menu (`primary`, which
+//!   F10 opens), with `open-menu-symbolic`, the tooltip "Main Menu" and
+//!   an accessible name;
+//! - its items are in groups, at most five, with 3 to 12 items in all, and
+//!   no submenu;
+//! - every item has an access key, and Preferences has no ellipsis;
+//! - no item quits or closes, which keys and the window's controls do;
+//! - no item is a setting -- a radio item or an action with a state --
+//!   which belongs in Preferences or beside the content;
+//! - the last group is the standard one: Preferences where the app has
+//!   any, Keyboard Shortcuts, Help, About.
+
+use gtk::prelude::*;
+
+/// The icon of a primary menu's button.
+pub const ICON: &str = "open-menu-symbolic";
+
+/// The tooltip of a primary menu's button, as the HIG words it.
+pub const TOOLTIP: &str = "Main Menu";
+
+/// The most groups a primary menu has.
+pub const GROUPS: usize = 5;
+
+/// The fewest and the most items a primary menu has (the HIG, "Menus").
+pub const ITEMS: std::ops::RangeInclusive<usize> = 3..=12;
+
+/// The actions no item of a primary menu activates.
+pub const FORBIDDEN: [&str; 2] = ["app.quit", "window.close"];
+
+/// The standard group's actions after Preferences, in order.
+pub const STANDARD: [&str; 3] = ["app.shortcuts", "app.help", "app.about"];
+
+/// The action of Preferences, which leads the standard group where an app
+/// has any.
+pub const PREFERENCES: &str = "app.preferences";
+
+/// One item of a menu, as a test reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Item {
+    label: String,
+    action: String,
+    targeted: bool,
+    submenu: bool,
+}
+
+/// What breaks the rulebook in `window`'s primary menu, one sentence each;
+/// empty where nothing does.
+#[must_use]
+pub fn violations(window: &impl IsA<gtk::Window>) -> Vec<String> {
+    let window = window.as_ref();
+    let buttons: Vec<gtk::MenuButton> = descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::MenuButton>().ok())
+        .filter(gtk::MenuButton::is_primary)
+        .collect();
+    let [button] = buttons.as_slice() else {
+        return vec![format!(
+            "the window has {} primary menu buttons, and has one",
+            buttons.len()
+        )];
+    };
+    let mut found = Vec::new();
+    if button.icon_name().as_deref() != Some(ICON) {
+        found.push(format!(
+            "the primary menu's icon is {:?}, and is {ICON}",
+            button.icon_name()
+        ));
+    }
+    if button.tooltip_text().as_deref() != Some(TOOLTIP) {
+        found.push(format!(
+            "the primary menu's tooltip is {:?}, and is {TOOLTIP:?}",
+            button.tooltip_text()
+        ));
+    }
+    // GTK tells a test whether a name is set, not what it is: the tree
+    // golden holds its words (R11.5).
+    if !gtk::test_accessible_has_property(button, gtk::AccessibleProperty::Label) {
+        found.push("the primary menu's button has no accessible name".to_owned());
+    }
+    let Some(model) = button.menu_model() else {
+        found.push("the primary menu has no menu".to_owned());
+        return found;
+    };
+    let mut groups = Vec::new();
+    for index in 0..model.n_items() {
+        match model.item_link(index, gtk::gio::MENU_LINK_SECTION) {
+            Some(section) => groups.push(items(&section)),
+            None => found.push(format!(
+                "the primary menu's item {:?} is in no group",
+                item(&model, index).label
+            )),
+        }
+    }
+    found.extend(judged(window, &groups));
+    found
+}
+
+/// What breaks the rulebook in `groups`, the primary menu's items of
+/// `window`.
+fn judged(window: &gtk::Window, groups: &[Vec<Item>]) -> Vec<String> {
+    let mut found = Vec::new();
+    if groups.len() > GROUPS {
+        found.push(format!(
+            "the primary menu has {} groups, and at most {GROUPS}",
+            groups.len()
+        ));
+    }
+    let count = groups.iter().map(Vec::len).sum::<usize>();
+    if !ITEMS.contains(&count) {
+        found.push(format!(
+            "the primary menu has {count} items, and between {} and {}",
+            ITEMS.start(),
+            ITEMS.end()
+        ));
+    }
+    for item in groups.iter().flatten() {
+        let name = &item.label;
+        if item.submenu {
+            found.push(format!(
+                "{name:?} is a submenu, which a primary menu has none of"
+            ));
+        }
+        if !has_access_key(name) {
+            found.push(format!("{name:?} has no access key"));
+        }
+        if FORBIDDEN.contains(&item.action.as_str()) {
+            found.push(format!(
+                "{name:?} activates {}, which keys and the window's controls do",
+                item.action
+            ));
+        }
+        if item.targeted || stateful(window, &item.action) {
+            found.push(format!(
+                "{name:?} is a setting, which belongs in Preferences or beside the content"
+            ));
+        }
+        if item.action == PREFERENCES && (name.ends_with('\u{2026}') || name.ends_with("...")) {
+            found.push(format!(
+                "{name:?} has an ellipsis, which Preferences has not"
+            ));
+        }
+    }
+    let last: Vec<&str> = groups.last().map_or_else(Vec::new, |group| {
+        group.iter().map(|item| item.action.as_str()).collect()
+    });
+    let standard = last.strip_prefix(&[PREFERENCES]).unwrap_or(&last);
+    if standard != STANDARD {
+        found.push(format!(
+            "the primary menu's last group is {last:?}, and is the standard group {STANDARD:?}, Preferences first where the app has any"
+        ));
+    }
+    found
+}
+
+/// Whether `label` marks an access key: an underscore before a character
+/// that is not one.
+fn has_access_key(label: &str) -> bool {
+    let mut characters = label.chars().peekable();
+    while let Some(character) = characters.next() {
+        if character == '_' {
+            match characters.next() {
+                Some('_') | None => {}
+                Some(_) => return true,
+            }
+        }
+    }
+    false
+}
+
+/// Whether `action`, detailed as a menu names it, has a state: an
+/// application's or a window's action with one, or a property action of the
+/// window's class.
+fn stateful(window: &gtk::Window, action: &str) -> bool {
+    let Some((group, name)) = action.split_once('.') else {
+        return false;
+    };
+    let map: Option<gtk::gio::ActionMap> = match group {
+        "app" => window.application().map(Cast::upcast),
+        "win" => window
+            .clone()
+            .downcast::<gtk::ApplicationWindow>()
+            .ok()
+            .map(Cast::upcast),
+        _ => None,
+    };
+    let mapped = map
+        .and_then(|map| map.lookup_action(name))
+        .is_some_and(|action| action.state_type().is_some());
+    let property = window
+        .class()
+        .query_action()
+        .any(|query| query.name() == action && query.property_name().is_some());
+    mapped || property
+}
+
+/// The items of a group.
+fn items(group: &gtk::gio::MenuModel) -> Vec<Item> {
+    (0..group.n_items())
+        .map(|index| item(group, index))
+        .collect()
+}
+
+/// The item at `index` of `model`.
+fn item(model: &gtk::gio::MenuModel, index: i32) -> Item {
+    let text = |attribute: &str| {
+        model
+            .item_attribute_value(index, attribute, None)
+            .and_then(|value| value.get::<String>())
+            .unwrap_or_default()
+    };
+    Item {
+        label: text(gtk::gio::MENU_ATTRIBUTE_LABEL),
+        action: text(gtk::gio::MENU_ATTRIBUTE_ACTION),
+        targeted: model
+            .item_attribute_value(index, gtk::gio::MENU_ATTRIBUTE_TARGET, None)
+            .is_some(),
+        submenu: model
+            .item_link(index, gtk::gio::MENU_LINK_SUBMENU)
+            .is_some(),
+    }
+}
+
+/// Every widget under `root`, depth first.
+fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        found.extend(descendants(&widget));
+        found.push(widget);
+    }
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_access_key;
+
+    #[test]
+    fn an_access_key_is_an_underscore_before_a_character() {
+        assert!(has_access_key("_Help"));
+        assert!(has_access_key("A_bout Calculator"));
+        assert!(!has_access_key("Help"));
+        assert!(!has_access_key("Snake__case"));
+        assert!(!has_access_key("Trailing_"));
+    }
+}

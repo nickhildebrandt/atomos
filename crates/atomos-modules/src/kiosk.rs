@@ -66,15 +66,6 @@ pub const ID: &str = "kiosk";
 /// The compositor, for a kiosk on Weston.
 const COMPOSITOR: &str = "weston";
 
-/// The browser, for a kiosk that shows a page.
-const BROWSER: &str = "chromium";
-
-/// Chromium in every language but American English, which it carries
-/// itself: always beside the browser (the owner, 2026-12-20), so that a
-/// person who changes the page's language, or a page that asks for its
-/// own, finds it, whatever the machine's locale says.
-const LANGUAGES: &str = "chromium-l10n";
-
 /// The PAM service the session is opened through, and its file.
 const PAM: &str = "atomos-kiosk";
 
@@ -407,7 +398,7 @@ fn written(shown: &Shown<'_>) -> Vec<Place> {
 }
 
 /// What a kiosk installs: a session always, the compositor on Weston, and for
-/// a page the browser with its languages.
+/// a page the browser, as every module installs it ([`crate::browser`]).
 fn installed(display: Display, page: bool) -> Vec<&'static str> {
     // What opens its session in logind, `libpam-systemd`, is every image's:
     // the memory module installs it for every login (Q-229).
@@ -416,8 +407,7 @@ fn installed(display: Display, page: bool) -> Vec<&'static str> {
         packages.push(COMPOSITOR);
     }
     if page {
-        packages.push(BROWSER);
-        packages.push(LANGUAGES);
+        packages.extend(crate::browser::PACKAGES);
     }
     packages
 }

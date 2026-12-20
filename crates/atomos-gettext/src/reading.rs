@@ -4,7 +4,7 @@
 //! and unescaped as GNU gettext's own lexer (`po-lex.c`) does, every refusal
 //! naming its line.
 
-use crate::{Catalogue, Message};
+use crate::{Catalogue, Entry};
 
 /// Why a PO file was refused. Every variant names the line, counted from one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -92,7 +92,7 @@ enum Field {
 
 /// An entry being read: its fields, in the order they came.
 #[derive(Debug, Default)]
-struct Entry {
+struct Parsed {
     began: usize,
     context: Option<String>,
     identifier: Option<String>,
@@ -103,7 +103,7 @@ struct Entry {
     last: Option<Field>,
 }
 
-impl Entry {
+impl Parsed {
     fn begun(&self) -> bool {
         self.context.is_some() || self.identifier.is_some()
     }
@@ -140,7 +140,7 @@ pub fn read(written: &[u8]) -> Result<Catalogue, Error> {
         offset: error.valid_up_to(),
     })?;
     let mut catalogue = Catalogue::default();
-    let mut entry = Entry::default();
+    let mut entry = Parsed::default();
     let mut fuzzy_next = false;
     let mut notes_next = Vec::new();
     for (index, line) in text.lines().enumerate() {
@@ -233,7 +233,7 @@ fn field_of(keyword: &str, line: usize) -> Result<Field, Error> {
 /// identifier, plural, translations, each once, the forms numbered in turn
 /// -- `msgstr[n]` for a message with a plural form, `msgstr` for one
 /// without (`indexed`).
-fn placed(entry: &Entry, field: Field, indexed: bool, line: usize) -> Result<(), Error> {
+fn placed(entry: &Parsed, field: Field, indexed: bool, line: usize) -> Result<(), Error> {
     let out_of_order = |what| Err(Error::Order { line, what });
     match field {
         Field::Context if entry.begun() => out_of_order("msgctxt"),
@@ -256,7 +256,7 @@ fn placed(entry: &Entry, field: Field, indexed: bool, line: usize) -> Result<(),
 }
 
 /// The entry read so far, added to the catalogue, and the next begun.
-fn finish(catalogue: &mut Catalogue, entry: &mut Entry) -> Result<(), Error> {
+fn finish(catalogue: &mut Catalogue, entry: &mut Parsed) -> Result<(), Error> {
     let done = std::mem::take(entry);
     let Some(identifier) = done.identifier else {
         return Err(Error::Incomplete { line: done.began });
@@ -264,7 +264,7 @@ fn finish(catalogue: &mut Catalogue, entry: &mut Entry) -> Result<(), Error> {
     if done.translations.is_empty() {
         return Err(Error::Incomplete { line: done.began });
     }
-    let message = Message {
+    let message = Entry {
         context: done.context,
         identifier,
         plural: done.plural,
@@ -273,13 +273,13 @@ fn finish(catalogue: &mut Catalogue, entry: &mut Entry) -> Result<(), Error> {
         notes: done.notes,
     };
     if catalogue
-        .messages
+        .entries
         .iter()
         .any(|known| known.context == message.context && known.identifier == message.identifier)
     {
         return Err(Error::Duplicate { line: done.began });
     }
-    catalogue.messages.push(message);
+    catalogue.entries.push(message);
     Ok(())
 }
 
@@ -370,7 +370,7 @@ mod tests {
     use proptest::prelude::{any, proptest};
 
     use super::{Error, read};
-    use crate::{Catalogue, Message};
+    use crate::{Catalogue, Entry};
 
     fn catalogue(written: &str) -> Catalogue {
         read(written.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
@@ -424,7 +424,7 @@ msgstr ""
     #[test]
     fn a_catalogue_is_read_entry_by_entry_with_its_flags() {
         let read = catalogue(GERMAN);
-        let keys: Vec<String> = read.messages.iter().map(Message::key).collect();
+        let keys: Vec<String> = read.entries.iter().map(Entry::key).collect();
         assert_eq!(
             keys,
             [
@@ -436,13 +436,13 @@ msgstr ""
                 "A long message\n"
             ]
         );
-        assert_eq!(read.messages[1].translations, ["Datei"]);
-        assert!(!read.messages[1].fuzzy);
-        assert!(read.messages[2].fuzzy);
-        assert_eq!(read.messages[3].translations, ["Offnen…"]);
-        assert_eq!(read.messages[4].plural.as_deref(), Some("%d files"));
-        assert_eq!(read.messages[4].translations, ["%d Datei", "%d Dateien"]);
-        assert_eq!(read.messages[5].translations, ["Eine lange Meldung\n"]);
+        assert_eq!(read.entries[1].translations, ["Datei"]);
+        assert!(!read.entries[1].fuzzy);
+        assert!(read.entries[2].fuzzy);
+        assert_eq!(read.entries[3].translations, ["Offnen…"]);
+        assert_eq!(read.entries[4].plural.as_deref(), Some("%d files"));
+        assert_eq!(read.entries[4].translations, ["%d Datei", "%d Dateien"]);
+        assert_eq!(read.entries[5].translations, ["Eine lange Meldung\n"]);
         assert_eq!(read.header("Language"), Some("de"));
     }
 
@@ -451,20 +451,20 @@ msgstr ""
         let read =
             catalogue("msgid \"a\\n\\t\\b\\r\\f\\v\\a\\\\\\\"\\?\\101\\x42\\7\"\nmsgstr \"x\"\n");
         assert_eq!(
-            read.messages[0].identifier,
+            read.entries[0].identifier,
             "a\n\t\u{8}\r\u{c}\u{b}\u{7}\\\"?AB\u{7}"
         );
         let octal_then_digit = catalogue("msgid \"\\1018\"\nmsgstr \"x\"\n");
-        assert_eq!(octal_then_digit.messages[0].identifier, "A8");
+        assert_eq!(octal_then_digit.entries[0].identifier, "A8");
     }
 
     #[test]
     fn a_comment_after_a_translation_closes_the_entry() {
         let read =
             catalogue("msgid \"a\"\nmsgstr \"b\"\n# next\n#, fuzzy\nmsgid \"c\"\nmsgstr \"d\"\n");
-        assert_eq!(read.messages.len(), 2);
-        assert!(!read.messages[0].fuzzy);
-        assert!(read.messages[1].fuzzy);
+        assert_eq!(read.entries.len(), 2);
+        assert!(!read.entries[0].fuzzy);
+        assert!(read.entries[1].fuzzy);
     }
 
     #[test]
@@ -634,7 +634,7 @@ msgstr ""
     fn a_template_s_placeholder_charset_and_a_bare_header_are_read() {
         let template =
             catalogue("msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=CHARSET\\n\"\n");
-        assert_eq!(template.messages.len(), 1);
+        assert_eq!(template.entries.len(), 1);
         let bare = catalogue("msgid \"\"\nmsgstr \"Content-Type: text/plain\\n\"\n");
         assert_eq!(bare.header("Content-Type"), Some("text/plain"));
     }
@@ -695,7 +695,7 @@ msgstr ""
             let escaped = text.replace('\\', "\\\\").replace('"', "\\\"");
             let written = format!("msgid \"{escaped}\"\nmsgstr \"x\"\n");
             let read = read(written.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-            proptest::prop_assert_eq!(&read.messages[0].identifier, &text);
+            proptest::prop_assert_eq!(&read.entries[0].identifier, &text);
         }
     }
 }

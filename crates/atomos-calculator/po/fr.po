@@ -428,6 +428,25 @@ msgstr "Calcule le résultat"
 msgid "General"
 msgstr "Général"
 
+msgid "Result Format"
+msgstr "Format des résultats"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
+msgid "_Automatic"
+msgstr "_Automatique"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
+msgid "_Fixed"
+msgstr "_Fixe"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
+msgid "_Scientific"
+msgstr "_Scientifique"
+
+#. Translators: a result format, an item of the preferences' Result Format, shown without its access key; set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
+msgid "_Engineering"
+msgstr "Ingéni_erie"
+
 msgid "Number of _Decimals"
 msgstr "Nombre de _décimales"
 
@@ -607,37 +626,6 @@ msgstr "_Nouvelle fenêtre"
 
 msgid "_Clear History"
 msgstr "_Effacer l’historique"
-
-msgid "Result Format"
-msgstr "Format des résultats"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "automatic"; other possible options are "_Fixed", "_Scientific" and "_Engineering"
-msgid "_Automatic"
-msgstr "_Automatique"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "fixed"; other possible options are "_Automatic", "_Scientific" and "_Engineering"
-msgid "_Fixed"
-msgstr "_Fixe"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "scientific"; other possible options are "_Fixed", "_Automatic" and "_Engineering"
-msgid "_Scientific"
-msgstr "_Scientifique"
-
-#. Translators: entry of the Setup submenu of the hamburger menu (with a mnemonic that appears when pressing Alt); set result format to "engineering"; other possible options are "_Fixed", "_Scientific" and "_Automatic"
-msgid "_Engineering"
-msgstr "Ingéni_erie"
-
-msgid "_Preferences"
-msgstr "_Préférences"
-
-msgid "_Keyboard Shortcuts"
-msgstr "Raccourcis _clavier"
-
-msgid "_Help"
-msgstr "Aid_e"
-
-msgid "A_bout Calculator"
-msgstr "À _propos de Calculatrice"
 
 msgid "Calculator"
 msgstr "Calculatrice"
@@ -1979,6 +1967,61 @@ msgstr ""
 "Jean-Marc Tissières\n"
 "Lucien Ouoba"
 
+msgid "_Preferences"
+msgstr "_Préférences"
+
+msgid "_Keyboard Shortcuts"
+msgstr "Raccourcis _clavier"
+
+msgid "_Help"
+msgstr "Aid_e"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "A_bout Calculator"
+msgstr "À _propos de Calculatrice"
+
 msgid "Perform arithmetic, scientific or financial calculations"
 msgstr "Effectue des calculs arithmétiques, scientifiques ou financiers"
 
@@ -2031,9 +2074,6 @@ msgstr "Voulez-vous vraiment fermer toutes les fenêtres ouvertes ?"
 
 msgid "Close _All"
 msgstr "_Tout fermer"
-
-msgid "The manual could not be opened"
-msgstr ""
 
 msgid "The calculation failed"
 msgstr ""
@@ -2347,14 +2387,20 @@ msgstr "Précision interne"
 msgid "The internal precision used with the MPFR library"
 msgstr "Précision interne utilisée par la bibliothèque MPFR"
 
+msgid "Window width"
+msgstr ""
+
+msgid "Width of the last closed window."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "Height of the last closed window."
+msgstr ""
+
 msgid "Window maximized"
 msgstr "Fenêtre maximisée"
 
 msgid "Whether the last closed window was maximized."
 msgstr "Indique si la dernière fenêtre fermée était maximisée."
-
-msgid "Window size"
-msgstr "Taille de la fenêtre"
-
-msgid "Window size (width and height) of the last closed window."
-msgstr "Taille de la dernière fenêtre fermée (largeur et hauteur)."

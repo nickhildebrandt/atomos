@@ -147,6 +147,12 @@ pub enum Command {
         #[arg(long)]
         ingress: Option<PathBuf>,
 
+        /// The atomos Manual's HTML, for a machine with a desktop session,
+        /// where every app's Help opens its page. Defaults to `manual`
+        /// beside this program.
+        #[arg(long)]
+        manual: Option<PathBuf>,
+
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
@@ -335,6 +341,12 @@ pub enum Command {
         /// Defaults to `atomos-ingress` beside this program.
         #[arg(long)]
         ingress: Option<PathBuf>,
+
+        /// The atomos Manual's HTML, for a machine with a desktop session,
+        /// where every app's Help opens its page. Defaults to `manual`
+        /// beside this program.
+        #[arg(long)]
+        manual: Option<PathBuf>,
 
         /// Build from an earlier build's record, `<name>.manifest.json`:
         /// exactly its inputs -- the archive's state and every package,
@@ -1011,6 +1023,12 @@ pub struct PublishArguments {
     #[arg(long)]
     pub ingress: Option<PathBuf>,
 
+    /// The atomos Manual's HTML, for a machine with a desktop session, where
+    /// every app's Help opens its page. Defaults to `manual` beside this
+    /// program.
+    #[arg(long)]
+    pub manual: Option<PathBuf>,
+
     /// Where results are kept between builds. Defaults to the user cache.
     #[arg(long)]
     pub cache: Option<PathBuf>,
@@ -1241,6 +1259,12 @@ pub struct TestArguments {
     #[arg(long)]
     pub ingress: Option<PathBuf>,
 
+    /// The atomos Manual's HTML, for a machine with a desktop session, where
+    /// every app's Help opens its page. Defaults to `manual` beside this
+    /// program.
+    #[arg(long)]
+    pub manual: Option<PathBuf>,
+
     /// The keys directory: for a machine of a project, where its
     /// cryptographic material is kept, as for `atomos build`,
     /// `atomos.project.keys/<machine>/` by default; for an image, the one it
@@ -1417,6 +1441,12 @@ pub enum Pins {
         /// Defaults to `atomos-ingress` beside this program.
         #[arg(long)]
         ingress: Option<PathBuf>,
+
+        /// The atomos Manual's HTML, for a machine with a desktop session,
+        /// where every app's Help opens its page. Defaults to `manual`
+        /// beside this program.
+        #[arg(long)]
+        manual: Option<PathBuf>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]

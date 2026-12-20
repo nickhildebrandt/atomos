@@ -12,6 +12,7 @@ mod common;
 
 mod checks;
 mod delivery;
+mod desktop;
 mod dns;
 mod files;
 mod filtering;

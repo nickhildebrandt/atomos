@@ -10,7 +10,9 @@
 //! The time of day is the locale's (`%X`), which the program formats; the
 //! rest is a [`Text`] the program translates.
 
-use crate::text::{Message, Text};
+use atomos_gettext::Message;
+
+use crate::text::Text;
 
 /// A day in microseconds, GLib's unit of a time span.
 pub const DAY: i64 = 86_400_000_000;
@@ -84,14 +86,14 @@ impl Age {
     pub fn text(self) -> Option<Text> {
         Some(match self {
             Self::Today => return None,
-            Self::Yesterday => YESTERDAY.text(),
-            Self::Days(days) => DAYS.counting(days),
-            Self::LastWeek => LAST_WEEK.text(),
-            Self::Weeks(weeks) => WEEKS.counting(weeks),
-            Self::LastMonth => LAST_MONTH.text(),
-            Self::Months(months) => MONTHS.counting(months),
-            Self::LastYear => LAST_YEAR.text(),
-            Self::Years(years) => YEARS.counting(years),
+            Self::Yesterday => Text::of(YESTERDAY),
+            Self::Days(days) => Text::counting(DAYS, days),
+            Self::LastWeek => Text::of(LAST_WEEK),
+            Self::Weeks(weeks) => Text::counting(WEEKS, weeks),
+            Self::LastMonth => Text::of(LAST_MONTH),
+            Self::Months(months) => Text::counting(MONTHS, months),
+            Self::LastYear => Text::of(LAST_YEAR),
+            Self::Years(years) => Text::counting(YEARS, years),
         })
     }
 }

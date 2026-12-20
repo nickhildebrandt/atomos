@@ -131,7 +131,8 @@ mathdisplay textview text {
 /* Math converter */
 
 mathconverter {
-  padding: 12px 12px 0 12px;
+  /* The top padding is a gap that gives way (`crate::gap`). */
+  padding: 0 12px;
   background-color: shade(@card_bg_color, .95);
 }
 
@@ -146,10 +147,6 @@ mathconverter textview {
   font-weight: 800;
   font-size: 181%;
   background: transparent;
-}
-
-mathconverter textview:not(:first-child) {
-  margin-top: 36px;
 }
 
 /* Math buttons */

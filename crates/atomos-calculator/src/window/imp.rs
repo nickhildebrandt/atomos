@@ -32,9 +32,10 @@ pub struct Window {
     /// Undo.
     #[template_child]
     pub(super) undo_button: TemplateChild<gtk::Button>,
-    /// Redo.
+    /// Redo's slot in the header, which the mode shows or hides; the
+    /// compact width hides the button in it.
     #[template_child]
-    pub(super) redo_button: TemplateChild<gtk::Button>,
+    pub(super) redo_slot: TemplateChild<adw::Bin>,
     /// The card of the history and the display.
     #[template_child]
     pub(super) display_box: TemplateChild<gtk::Box>,
@@ -47,6 +48,10 @@ pub struct Window {
     /// The converter, shown in the conversion mode.
     #[template_child]
     pub(super) converter: TemplateChild<Converter>,
+    /// The scrolled view of the panels of keys, below the display: shown
+    /// in every mode with keys.
+    #[template_child]
+    pub(super) keys: TemplateChild<gtk::ScrolledWindow>,
     /// The panels of keys, one per mode, each made when first shown.
     #[template_child]
     pub(super) panel_stack: TemplateChild<gtk::Stack>,
@@ -116,9 +121,6 @@ impl ObjectSubclass for Window {
                     .set_text(equation.and_then(glib::Variant::str).unwrap_or_default());
             },
         );
-        class.install_action("win.preferences", None, |window, _, _| {
-            window.show_preferences();
-        });
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
@@ -144,15 +146,7 @@ impl Window {
 }
 
 #[glib::derived_properties]
-impl ObjectImpl for Window {
-    /// Takes the settings' action off the window before it goes: the
-    /// settings outlive the window and would otherwise tell its freed
-    /// action group of every change of the number format.
-    fn dispose(&self) {
-        self.obj()
-            .remove_action(crate::settings::keys::NUMBER_FORMAT);
-    }
-}
+impl ObjectImpl for Window {}
 
 impl WidgetImpl for Window {}
 

@@ -19,9 +19,10 @@
 //! refuses, and the toast would have said "(null)". Here it is "0 minutes":
 //! the minute phrase counted zero.
 
+use atomos_gettext::Message;
 use jiff::SignedDuration;
 
-use crate::text::{DAYS, HOURS, MINUTES, Message, THREE_UNITS, TWO_UNITS, Text};
+use crate::text::{DAYS, HOURS, MINUTES, THREE_UNITS, TWO_UNITS, Text};
 
 /// The nanoseconds of a minute.
 const MINUTE: u128 = 60_000_000_000;

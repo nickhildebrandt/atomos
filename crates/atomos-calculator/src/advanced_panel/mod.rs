@@ -9,6 +9,7 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_calculator_model::text::Text;
 
 use crate::equation::Equation;
 use crate::messages::{self, translated};
@@ -96,6 +97,6 @@ fn said_of(units: AngleUnits) -> (&'static str, String) {
         AngleUnits::Degrees => ("Deg", messages::DEGREES),
         AngleUnits::Gradians => ("Grad", messages::GRADIANS),
     };
-    let said = messages::text(&messages::ANGLE_UNIT.with(&[&translated(name)]));
+    let said = messages::text(&Text::with(messages::ANGLE_UNIT, &[&translated(name)]));
     (symbol, said)
 }

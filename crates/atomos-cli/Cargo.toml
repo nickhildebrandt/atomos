@@ -39,6 +39,15 @@ assets = [
     ["target/release/package/_atomos", "usr/share/zsh/vendor-completions/", "644"],
     ["target/release/package/atomos.fish", "usr/share/fish/vendor_completions.d/", "644"],
     ["../../packaging/debian/lintian-overrides", "usr/share/lintian/overrides/atomos", "644"],
+    # The atomos Manual's HTML, built beside the programs by the release
+    # step (ci/release-flags.sh's release_manual): its files under
+    # /usr/share/atomos/manual, as Debian's policy keeps a package's data
+    # out of /usr/share/doc (12.3), where its documentation is named; and
+    # beside the programs, where `atomos` looks for it to lay it into an
+    # image with a desktop session (M14.22).
+    ["target/release/manual/**/*", "usr/share/atomos/manual/", "644"],
+    { dest = "usr/share/doc/atomos/html", link_name = "../../atomos/manual" },
+    { dest = "usr/lib/atomos/manual", link_name = "../../share/atomos/manual" },
 ]
 depends = "$auto"
 extended-description = """\

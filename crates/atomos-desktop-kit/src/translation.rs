@@ -19,6 +19,8 @@
 
 use std::path::Path;
 
+use atomos_gettext::Message;
+
 /// The title of the shortcuts dialog the kit shows for every app.
 pub const SHORTCUTS: &str = "Keyboard Shortcuts";
 
@@ -26,10 +28,108 @@ pub const SHORTCUTS: &str = "Keyboard Shortcuts";
 /// every GNOME program: the message itself where nobody is named.
 pub const TRANSLATOR_CREDITS: &str = "translator-credits";
 
+/// The primary menu's item that shows the preferences (R23.2).
+pub const MENU_PREFERENCES: Message = Message::new("_Preferences");
+
+/// The primary menu's item that shows the keyboard shortcuts.
+pub const MENU_SHORTCUTS: Message = Message::new("_Keyboard Shortcuts");
+
+/// The primary menu's item that opens the app's page of the manual.
+pub const MENU_HELP: Message = Message::new("_Help");
+
+/// What the about dialog says of every app after its summary (R23.12).
+pub const PART_OF: Message = Message::new("Part of the atomos Desktop.");
+
+/// The about dialog's notice of the app's own licence: GPL-3.0 §0's
+/// "Appropriate Legal Notices", its text linked where the machine keeps
+/// it.
+pub const NO_WARRANTY: Message = Message::new(
+    "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>.",
+);
+
+/// The legal notice of the upstream project an app ports: its licence, and
+/// that the port is a modified version, when, and under which licence
+/// (GPL-3.0 §5(a)).
+pub const UPSTREAM_LICENCE: Message = Message::new(
+    "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>.",
+);
+
+/// The legal notice of a library an app links.
+pub const LIBRARY_LICENCE: Message =
+    Message::new("Its licences and authors are named in <a href=\"%s\">its copyright file</a>.");
+
+/// The heading of the credits of the upstream project's authors.
+pub const AUTHORS_OF: Message = Message::new("Authors of %s");
+
+/// The name of `GPL-2.0-or-later`, as GTK's about dialog says it.
+pub const GPL_2: Message = Message::new("GNU General Public License, version 2 or later");
+
+/// The name of `GPL-3.0-or-later`.
+pub const GPL_3: Message = Message::new("GNU General Public License, version 3 or later");
+
+/// The name of `LGPL-2.0-or-later`, by its title.
+pub const LGPL_2: Message = Message::new("GNU Library General Public License, version 2 or later");
+
+/// The name of `LGPL-2.1-or-later`.
+pub const LGPL_2_1: Message =
+    Message::new("GNU Lesser General Public License, version 2.1 or later");
+
+/// The name of `LGPL-3.0-or-later`.
+pub const LGPL_3: Message = Message::new("GNU Lesser General Public License, version 3 or later");
+
+/// The name of `Apache-2.0`.
+pub const APACHE_2: Message = Message::new("Apache License, Version 2.0");
+
+/// The toast where the manual is not installed on the machine (R23.11).
+pub const MANUAL_MISSING: Message = Message::new("The manual is not installed");
+
+/// The toast where the manual is installed and could not be opened.
+pub const MANUAL_UNOPENED: Message = Message::new("The manual could not be opened");
+
 /// Every message the kit shows, each looked up in the app's own domain: an
 /// app's template lists them beside its own, so that every catalogue
 /// translates them (the desktop's rulebook, R9.4).
-pub const MESSAGES: [&str; 2] = [SHORTCUTS, TRANSLATOR_CREDITS];
+pub const MESSAGES: [Message; 18] = [
+    Message::new(SHORTCUTS),
+    Message::new(TRANSLATOR_CREDITS),
+    MENU_PREFERENCES,
+    MENU_SHORTCUTS,
+    MENU_HELP,
+    PART_OF,
+    NO_WARRANTY,
+    UPSTREAM_LICENCE,
+    LIBRARY_LICENCE,
+    AUTHORS_OF,
+    GPL_2,
+    GPL_3,
+    LGPL_2,
+    LGPL_2_1,
+    LGPL_3,
+    APACHE_2,
+    MANUAL_MISSING,
+    MANUAL_UNOPENED,
+];
+
+/// What the kit tells a translator of `message`, where its placeholders
+/// need saying: the comment a template gives it (R9.2).
+#[must_use]
+pub fn note(message: &Message) -> Option<&'static str> {
+    match *message {
+        NO_WARRANTY => Some(
+            "Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name",
+        ),
+        UPSTREAM_LICENCE => Some(
+            "Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version",
+        ),
+        LIBRARY_LICENCE => Some(
+            "Translators: %s is where the library's copyright file is on the machine, a link to keep as it is",
+        ),
+        AUTHORS_OF => Some(
+            "Translators: %s is the name of the project the app is based on, such as GNOME Calculator",
+        ),
+        _ => None,
+    }
+}
 
 /// Why an app's translations could not be bound: the cause names the
 /// domain and the directory.
@@ -72,4 +172,40 @@ pub fn plural(domain: &str, singular: &str, plural: &str, count: u64) -> String 
 #[must_use]
 pub fn in_context(domain: &str, context: &str, message: &str) -> String {
     glib::dpgettext2(Some(domain), context, message).into()
+}
+
+/// `message` in the language of the locale, from `domain`, by its context
+/// where it has one: the singular form of a plural message. The message
+/// itself where it is not translated.
+#[must_use]
+pub fn message(domain: &str, message: &Message) -> String {
+    match (message.context, message.plural) {
+        (_, Some(_)) => counted(domain, message, 1),
+        (Some(context), None) => in_context(domain, context, message.identifier),
+        (None, None) => text(domain, message.identifier),
+    }
+}
+
+/// `message` in the form the language uses for `count`, by its context
+/// where it has one; the English form `ngettext` chooses where it is not
+/// translated. A message without a plural is translated whatever the
+/// count.
+#[must_use]
+pub fn counted(domain: &str, message: &Message, count: u64) -> String {
+    let Some(plural_form) = message.plural else {
+        return self::message(domain, message);
+    };
+    // GLib has no lookup of a plural in a context: the key is what
+    // `npgettext` looks up -- the context, EOT and the identifier -- and a
+    // key that comes back untranslated is the English form.
+    let key = message.context.map_or_else(
+        || message.identifier.to_owned(),
+        |context| format!("{context}\u{4}{}", message.identifier),
+    );
+    let looked_up = plural(domain, &key, plural_form, count);
+    if looked_up == key {
+        message.english(Some(count)).to_owned()
+    } else {
+        looked_up
+    }
 }

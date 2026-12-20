@@ -22,8 +22,20 @@
 	The base has no inverse modulo the modulus	new in the port: the engine's error for modular exponentiation with a negative exponent and a base without an inverse
 	“%s” is a function and cannot be assigned	new in the port: the engine's error for an assignment to a function's name
 	Keyboard Shortcuts	new in the port: the title of the kit's shortcuts dialog, looked up without upstream's context; only catalogues of upstream versions before 51.1 translate it
+	Part of the atomos Desktop.	new in the atomos Desktop's kit (the rulebook, R23): the about dialog's line under the summary (R23.12)
+	This program comes with absolutely no warranty. You may share and change it under the terms of the <a href="%1$s">%2$s</a>.	new in the atomos Desktop's kit (the rulebook, R23): the about dialog's notice of the program's licence, linked to its text on the machine (R23.12)
+	Licensed under the <a href="%1$s">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href="%4$s">%5$s</a>.	new in the atomos Desktop's kit (the rulebook, R23): the about dialog's notice of upstream's licence and the change (R23.12)
+	Its licences and authors are named in <a href="%s">its copyright file</a>.	new in the atomos Desktop's kit (the rulebook, R23): the about dialog's notice of a linked library (R23.12)
+	Authors of %s	new in the atomos Desktop's kit (the rulebook, R23): the about dialog's credits of upstream's authors (R23.12)
+	GNU General Public License, version 2 or later	new in the atomos Desktop's kit (the rulebook, R23): a licence's name in the about dialog, which upstream's catalogue leaves to GTK's (R23.12)
+	GNU General Public License, version 3 or later	new in the atomos Desktop's kit (the rulebook, R23): a licence's name in the about dialog, which upstream's catalogue leaves to GTK's (R23.12)
+	GNU Library General Public License, version 2 or later	new in the atomos Desktop's kit (the rulebook, R23): a licence's name in the about dialog, which upstream's catalogue leaves to GTK's (R23.12)
+	GNU Lesser General Public License, version 2.1 or later	new in the atomos Desktop's kit (the rulebook, R23): a licence's name in the about dialog, which upstream's catalogue leaves to GTK's (R23.12)
+	GNU Lesser General Public License, version 3 or later	new in the atomos Desktop's kit (the rulebook, R23): a licence's name in the about dialog, which upstream's catalogue leaves to GTK's (R23.12)
+	Apache License, Version 2.0	new in the atomos Desktop's kit (the rulebook, R23): a licence's name in the about dialog, which upstream's catalogue leaves to GTK's (R23.12)
+	The manual is not installed	new in the atomos Desktop's kit (the rulebook, R23): the toast where F1 finds no manual on the machine (R23.11)
+	The manual could not be opened	new in the atomos Desktop's kit (the rulebook, R23): the toast where the manual is installed and nothing could show it (R23.11), where upstream wrote only to its standard error
 	Bit %d	new in the port: a bit toggle's accessible name, where upstream named the toggles 0 and 1
-	The manual could not be opened	new in the port: the toast where the manual cannot be opened, where upstream wrote only to its standard error
 	The calculation failed	new in the port: the status where the thread of a calculation failed, which upstream ran on its own thread without such a failure
 	Saved variables could not be read and were kept as “%s”	new in the port: the toast where the variables' file could not be read and was renamed, where upstream wrote over it
 	Saved functions could not be read and were kept as “%s”	new in the port: the toast where the functions' file could not be read and was renamed, where upstream wrote over it
@@ -32,3 +44,7 @@
 	Variables could not be saved	new in the port: the toast where the variables' file could not be written, where upstream said nothing
 	Functions could not be saved	new in the port: the toast where the functions' file could not be written, where upstream said nothing
 	Conversion mode supports conversions between common units and number bases.	new in the port: the metainfo's paragraph on conversion mode without currencies, which the port does not convert
+	Window width	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one
+	Width of the last closed window.	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one
+	Window height	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one
+	Height of the last closed window.	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one

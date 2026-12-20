@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# The kit's tests' default browser: one that cannot be started, so that
+# opening the manual fails as it fails where no browser is installed.
+[Default Applications]
+text/html=atomos-kit-test-broken-browser.desktop

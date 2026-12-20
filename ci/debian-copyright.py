@@ -39,6 +39,17 @@ file cannot place fails it.
 is written on standard output; the same lock, toolchain and sources give the
 same bytes.
 
+The package carries the atomos Manual's HTML as well (M14.22), and with it
+what mdBook builds into every page that is not atomos's: mdBook's own front
+end, under MPL-2.0, the libraries it bundles, and Font Awesome's icons --
+MANUAL, each named where `cargo vendor` lays out the crate it comes from,
+the crate's version the lock's. A part's holders and its licence are held
+to the head of the file it is in, as its authors wrote it: a crate updated
+to a file that says otherwise fails this file, rather than the package
+going out with terms that are no longer the file's. The manual's page of
+third-party notices (manual/src/reference/third-party-notices.md) says the
+same to every reader.
+
 Before it answers it asks itself the cases in FIXED, as ci/affected.py does,
 and fails naming the one it got wrong.
 """
@@ -108,6 +119,90 @@ APACHE_REFERENCE = (
 # carry for one ("Copyright [yyyy] [name of copyright owner]").
 NOTICE = re.compile(r"^\s*(?:Copyright\s*((?:\([cC]\)|\u00a9)?)|((?:\([cC]\)|\u00a9)))\s*(.+?)\s*$")
 TEMPLATE = re.compile(r"[\[<{](?:yyyy|year|name|copyright)", re.IGNORECASE)
+
+
+# What mdBook builds into every page of the atomos Manual that is not
+# atomos's, as (crate, the files, the file whose head states their terms,
+# SPDX licence, holders, the words that head says of them). The crate is
+# found in the lock; every one of the words must stand in the first HEAD
+# bytes of the stated file. mdBook's licence file names no holder, and its
+# authors are named as its repository names them. mdBook's own front end comes first,
+# the libraries it bundles after it: DEP-5 takes the last paragraph a file
+# matches.
+MANUAL = [
+    ("mdbook-html", "front-end/css/* front-end/images/* front-end/js/book.js "
+     "front-end/searcher/searcher.js front-end/templates/*", "LICENSE", "MPL-2.0",
+     ["The mdBook authors"], ["Mozilla Public License, version 2.0"]),
+    ("mdbook-html", "front-end/searcher/elasticlunr.min.js", "front-end/searcher/elasticlunr.min.js",
+     "MIT", ["2017 Oliver Nightingale", "2017 Wei Song"],
+     ["2017 Oliver Nightingale", "2017 Wei Song", "MIT Licensed"]),
+    ("mdbook-html", "front-end/searcher/mark.min.js", "front-end/searcher/mark.min.js",
+     "MIT", ["2014\u20132018, Julian K\u00fchnel"],
+     ["2014\u20132018, Julian K\u00fchnel", "MIT license"]),
+    ("mdbook-html", "front-end/js/clipboard.min.js", "front-end/js/clipboard.min.js",
+     "MIT", ["Zeno Rocha"], ["Licensed MIT \u00a9 Zeno Rocha"]),
+    ("mdbook-html", "front-end/js/highlight.js", "front-end/js/highlight.js",
+     "BSD-3-Clause", ["2006-2020, Ivan Sagalaev"],
+     ["2006-2020, Ivan Sagalaev", "License: BSD-3-Clause"]),
+    ("font-awesome-as-a-crate", "fontawesome-free-6.2.0-desktop/svgs/*",
+     "fontawesome-free-6.2.0-desktop/LICENSE.txt", "CC-BY-4.0", ["2022 Fonticons, Inc."],
+     ["2022 Fonticons, Inc.", "Icons: CC BY 4.0 License"]),
+]
+HEAD = 2048
+
+# The licences of MANUAL's parts: the text a paragraph carries, or where
+# Debian keeps it (its policy, 12.5).
+MANUAL_TERMS = {
+    "MIT": """\
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.""",
+    "BSD-3-Clause": """\
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.""",
+    "MPL-2.0": "On Debian systems, the complete text of the Mozilla Public License,\n"
+               "version 2.0, can be found in /usr/share/common-licenses/MPL-2.0.",
+    "CC-BY-4.0": "On Debian systems, the complete text of the Creative Commons Attribution\n"
+                 "4.0 International License can be found in\n"
+                 "/usr/share/common-licenses/CC-BY-4.0.",
+}
 
 
 class Unwritable(Exception):
@@ -469,6 +564,45 @@ def toolchain_texts(sysroot, expression):
     return texts
 
 
+def unsaid(head, words):
+    """The first of `words` the head of a file does not say, or None."""
+    return next((word for word in words if word not in head), None)
+
+
+def manual(metadata):
+    """The Files paragraphs of what mdBook builds into the manual's pages
+    that is not atomos's (MANUAL), each held to its file's head."""
+    crates = {}
+    for package in metadata["packages"]:
+        if package["source"]:
+            crates.setdefault(package["name"], []).append(package)
+    out = []
+    for crate, files, stated, expression, notices, says in MANUAL:
+        found = crates.get(crate, [])
+        if len(found) != 1:
+            raise Unwritable(f"the lock holds {len(found)} versions of {crate}, which the manual is built with; MANUAL names one")
+        package = found[0]
+        directory = os.path.dirname(package["manifest_path"])
+        place = f"vendor/{crate}-{package['version']}"
+        try:
+            with open(os.path.join(directory, stated), encoding="utf-8", errors="replace") as handle:
+                head = handle.read(HEAD)
+        except OSError:
+            raise Unwritable(f"{place}/{stated} is not there, whose head states the manual's terms of it") from None
+        missing = unsaid(head, says)
+        if missing is not None:
+            raise Unwritable(f"{place}/{stated} no longer says {missing!r}: state the manual's terms of it anew in MANUAL")
+        out.append("")
+        out.append("Files: " + " ".join(f"{place}/{pattern}" for pattern in files.split()))
+        out.append("Copyright: " + notices[0])
+        out += [" " + notice for notice in notices[1:]]
+        out.append("License: " + dep5(expression))
+        out += body(MANUAL_TERMS[expression])
+        out.append("Comment: Built by mdBook into the atomos Manual's HTML pages,")
+        out.append(" /usr/share/atomos/manual.")
+    return out
+
+
 def document(metadata, roots, sysroot, target):
     crates = {}
     for package in reachable(metadata, roots):
@@ -490,6 +624,9 @@ def document(metadata, roots, sysroot, target):
         " (rust/library).",
         " A fork, which the lock patches to forks/, is named where the source tree",
         " holds it.",
+        " The atomos Manual's HTML, /usr/share/atomos/manual, is atomos's own text;",
+        " what mdBook builds into its pages besides is named where `cargo vendor`",
+        " lays out the crate it comes from.",
         "",
         "Files: *",
         "Copyright: The atomos authors",
@@ -500,6 +637,7 @@ def document(metadata, roots, sysroot, target):
         out.append("")
         out += crate_paragraph(crates[key])
     out += standard_library(sysroot, target)
+    out += manual(metadata)
     return "\n".join(out) + "\n"
 
 
@@ -549,8 +687,20 @@ FIXED_TEXTS = [
 ]
 
 
+# (a file's head, the words asked of it, the first it does not say)
+FIXED_HEADS = [
+    ("/*! mark.js v8.11.1\n* Copyright (c) 2014\u20132018, Julian K\u00fchnel\n* Released under the MIT license",
+     ["2014\u20132018, Julian K\u00fchnel", "MIT license"], None),
+    ("/*! mark.js v9\n* Copyright (c) 2014\u20132024, Julian K\u00fchnel\n* Released under the MIT license",
+     ["2014\u20132018, Julian K\u00fchnel", "MIT license"], "2014\u20132018, Julian K\u00fchnel"),
+    ("/* Highlight.js 11\n License: BSD-3-Clause */", ["Ivan Sagalaev", "License: BSD-3-Clause"],
+     "Ivan Sagalaev"),
+]
+
+
 def asked_itself():
-    """FIXED and FIXED_HOLDERS, each answered as expected, or what was not."""
+    """FIXED, FIXED_TEXTS, FIXED_HOLDERS and FIXED_HEADS, each answered as
+    expected, or what was not."""
     for expression, expected in FIXED:
         try:
             said = dep5(expression)
@@ -566,6 +716,13 @@ def asked_itself():
         said = holders([text], {"name": "x", "authors": []})
         if said != expected:
             return f"the notices of {text!r} gave {said!r}, not {expected!r}"
+    for head, words, expected in FIXED_HEADS:
+        said = unsaid(head, words)
+        if said != expected:
+            return f"the head {head!r} asked {words!r} gave {said!r}, not {expected!r}"
+    for _, _, _, expression, _, _ in MANUAL:
+        if expression not in MANUAL_TERMS:
+            return f"MANUAL names {expression}, whose terms MANUAL_TERMS does not hold"
     return None
 
 

@@ -183,15 +183,6 @@ msgstr "Judul"
 msgid "New Timer"
 msgstr "Pewaktu Baru"
 
-msgid "_Keyboard Shortcuts"
-msgstr "_Tombol Pintas"
-
-msgid "_Help"
-msgstr "_Bantuan"
-
-msgid "_About Clocks"
-msgstr "Tent_ang Jam"
-
 msgid "Clocks"
 msgstr "Jam"
 
@@ -477,8 +468,63 @@ msgstr ""
 "Bonaventura Aditya Perdana, 2012.\n"
 "Kukuh Syafaat, 2017, 2019-2024."
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Tombol Pintas"
+
+msgid "_Help"
+msgstr "_Bantuan"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "Jam untuk waktu dunia, alarm, stopwatch dan pewaktu"
+
+msgid "_About Clocks"
+msgstr "Tent_ang Jam"
 
 msgid "Print version information and exit"
 msgstr "Menampilkan informasi versi dan keluar"
@@ -524,9 +570,6 @@ msgstr "La_njutkan"
 msgid "_Clear"
 msgstr "_Bersihkan"
 
-msgid "The manual could not be opened"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "General"
 msgstr "Umum"
@@ -542,6 +585,10 @@ msgstr "Buka Menu"
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Pintasan Papan Tik"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -653,11 +700,17 @@ msgstr "Keadaan panel"
 msgid "Current clock panel."
 msgstr "Panel jam saat ini."
 
-msgid "Window width and height"
-msgstr "Lebar dan tinggi jendela"
+msgid "Window width"
+msgstr ""
 
-msgid "Width and height of the window."
-msgstr "Lebar dan tinggi jendela.."
+msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
 
 msgid "Window maximized"
 msgstr "Jendela dimaksimalkan"

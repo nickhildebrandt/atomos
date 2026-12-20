@@ -30,6 +30,17 @@ Dialog AtomosCalculatorPreferences [named]
                                                       Label GtkLabel "General" [named]
                                                   Generic GtkBox
                                                     List GtkListBox [named] [described]
+                                                      ComboBox AdwComboRow [named] [described]
+                                                        Generic GtkBox
+                                                          Generic GtkBox
+                                                            Label GtkLabel "Result Format" [named]
+                                                          Generic GtkBox
+                                                            List GtkListView
+                                                              ListItem GtkListItemWidget
+                                                                Generic GtkBox
+                                                                  Label GtkLabel "Automatic" [named]
+                                                            Generic GtkBox
+                                                              Presentation GtkImage
                                                       Presentation AdwSpinRow "9" [named] [described]
                                                         Generic GtkBox
                                                           Generic GtkBox

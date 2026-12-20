@@ -16,7 +16,7 @@ use atomos_calculator_model::equation::{
 };
 use atomos_calculator_model::error::{Error, Kind};
 use atomos_calculator_model::functions::Functions;
-use atomos_calculator_model::text;
+use atomos_calculator_model::text::{self, Text};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
 use proptest::prelude::*;
@@ -307,7 +307,7 @@ fn the_interactive_bounds_refuse_a_paste_too_long_or_of_too_many_tokens() {
         interactive_failure(&long),
         Some((
             Kind::ResourceLimit,
-            text::EXPRESSION_TOO_LONG.text().to_string()
+            Text::of(text::EXPRESSION_TOO_LONG).to_string()
         ))
     );
     let many = "1+".repeat(1 << 15);
@@ -316,7 +316,7 @@ fn the_interactive_bounds_refuse_a_paste_too_long_or_of_too_many_tokens() {
         interactive_failure(&many),
         Some((
             Kind::ResourceLimit,
-            text::EXPRESSION_TOO_COMPLEX.text().to_string()
+            Text::of(text::EXPRESSION_TOO_COMPLEX).to_string()
         )),
         "65 536 tokens and the end"
     );
@@ -345,7 +345,7 @@ fn a_long_chain_nested_in_many_calls_is_parsed_without_copies() {
             interactive_failure(&nested(55, 30_000)),
             Some((
                 Kind::ResourceLimit,
-                text::EXPRESSION_TOO_COMPLEX.text().to_string()
+                Text::of(text::EXPRESSION_TOO_COMPLEX).to_string()
             ))
         );
         let mut budget = Budget::new(Limits::interactive());

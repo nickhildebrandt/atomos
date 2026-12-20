@@ -14,10 +14,12 @@
 //! here it says so for a period that rounds to zero or below, and only
 //! there.
 
+use atomos_gettext::Message;
+
 use crate::budget::Budget;
 use crate::error::{Error, Kind};
 use crate::number::Number;
-use crate::text::{self, Message, Text};
+use crate::text::{self, Text};
 
 /// The double-declining depreciation of a period that rounds to zero or
 /// below.

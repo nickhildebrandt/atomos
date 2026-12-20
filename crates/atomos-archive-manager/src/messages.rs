@@ -17,6 +17,7 @@
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::path::Refusal;
 use atomos_desktop_kit::translation;
+use atomos_gettext::Message;
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-archive-manager";
@@ -24,54 +25,13 @@ pub const DOMAIN: &str = "atomos-archive-manager";
 /// The context of the shortcuts dialog's titles, as upstream gives them.
 const SHORTCUTS: &str = "shortcut window";
 
-/// A message as the catalogue knows it: its context, its identifier and,
-/// for a plural, the identifier's plural form.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Message {
-    /// The `msgctxt` that tells two uses of one text apart.
-    pub context: Option<&'static str>,
-    /// The `msgid`: the English original, and the key it is looked up by.
-    pub identifier: &'static str,
-    /// The `msgid_plural`, for a message whose form depends on a count.
-    pub plural: Option<&'static str>,
-}
-
-impl Message {
-    /// A message without context or plural form.
-    #[must_use]
-    pub const fn new(identifier: &'static str) -> Self {
-        Self {
-            context: None,
-            identifier,
-            plural: None,
-        }
-    }
-
-    /// A message with a context.
-    #[must_use]
-    pub const fn in_context(context: &'static str, identifier: &'static str) -> Self {
-        Self {
-            context: Some(context),
-            identifier,
-            plural: None,
-        }
-    }
-
-    /// A message whose form depends on a count.
-    #[must_use]
-    pub const fn counted(identifier: &'static str, plural: &'static str) -> Self {
-        Self {
-            context: None,
-            identifier,
-            plural: Some(plural),
-        }
-    }
-}
-
 /// The program's name, upstream's generic name (rules §17).
 pub const ARCHIVE_MANAGER: Message = Message::new("Archive Manager");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message = Message::new("Create and modify an archive");
+/// The primary menu's item that shows the about dialog: upstream's
+/// "_About File Roller" with the program's generic name.
+pub const ABOUT: Message = Message::new("_About Archive Manager");
 
 /// The option `--add-to`.
 pub const OPTION_ADD_TO: Message =
@@ -305,8 +265,6 @@ pub const HAS_REFUSED: Message =
 /// A name an archive cannot hold (new in the port), `%s` the name.
 pub const NAME_REFUSED: Message =
     Message::new("\u{201c}%s\u{201d} cannot be a name in this archive.");
-/// The manual could not be opened (new in the port).
-pub const MANUAL_UNOPENED: Message = Message::new("The manual could not be opened");
 /// A member could not be opened in an application (new in the port).
 pub const UNLAUNCHED: Message = Message::new("The file could not be opened");
 /// A member that is a symbolic link, never handed to an application in
@@ -323,6 +281,8 @@ pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
 pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show help");
 /// Showing the shortcuts.
 pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard shortcuts");
+/// Opening the primary menu, as its button's tooltip says it.
+pub const SHORTCUT_MENU: Message = Message::new("Main Menu");
 /// Closing the window.
 pub const SHORTCUT_CLOSE: Message = Message::in_context(SHORTCUTS, "Close window");
 /// Quitting.
@@ -399,6 +359,7 @@ fn operations() -> Vec<Message> {
     vec![
         ARCHIVE_MANAGER,
         SUMMARY,
+        ABOUT,
         OPTION_ADD_TO,
         OPTION_ARCHIVE,
         OPTION_ADD,
@@ -491,7 +452,6 @@ fn outcomes() -> Vec<Message> {
         NAME_TAKEN,
         HAS_REFUSED,
         NAME_REFUSED,
-        MANUAL_UNOPENED,
         UNLAUNCHED,
         MEMBER_IS_LINK,
         MEMBER_NOT_FILE,
@@ -510,6 +470,7 @@ fn shortcuts() -> Vec<Message> {
         SECTION_GENERAL,
         SHORTCUT_HELP,
         SHORTCUT_SHORTCUTS,
+        SHORTCUT_MENU,
         SHORTCUT_CLOSE,
         SHORTCUT_QUIT,
         SECTION_ARCHIVE,
@@ -549,24 +510,17 @@ pub fn translated(message: Message) -> String {
 /// `arguments`: looked up by its context in the program's domain.
 #[must_use]
 pub fn filled(message: Message, arguments: &[&str]) -> String {
-    let template = match message.context {
-        Some(context) => translation::in_context(DOMAIN, context, message.identifier),
-        None => translation::text(DOMAIN, message.identifier),
-    };
-    atomos_gettext::filled(&template, arguments)
+    atomos_gettext::filled(&translation::message(DOMAIN, &message), arguments)
 }
 
 /// A plural message in the user's language, its form chosen by `count`,
 /// which fills its `%d`.
 #[must_use]
 pub fn counted(message: Message, count: u64) -> String {
-    let template = translation::plural(
-        DOMAIN,
-        message.identifier,
-        message.plural.unwrap_or(message.identifier),
-        count,
-    );
-    atomos_gettext::filled(&template, &[count.to_string()])
+    atomos_gettext::filled(
+        &translation::counted(DOMAIN, &message, count),
+        &[count.to_string()],
+    )
 }
 
 /// What a message's placeholders stand for, said to its translator in the
@@ -667,7 +621,10 @@ mod tests {
     use atomos_archive_manager_model::format::by_name;
     use atomos_archive_manager_model::path::{EntryPath, Refusal};
 
-    use super::{ARCHIVE_MANAGER, Message, SKIPPED, all, counted, failure, note, refused_name};
+    use super::{
+        ARCHIVE_MANAGER, LOADING, OPEN, SKIPPED, all, counted, failure, filled, note, refused_name,
+        translated,
+    };
 
     /// An error of the system of `kind`.
     fn system(kind: io::ErrorKind) -> io::Error {
@@ -841,18 +798,10 @@ mod tests {
     }
 
     #[test]
-    fn messages_are_made_with_and_without_context() {
-        assert_eq!(
-            Message::new("Archive Manager"),
-            ARCHIVE_MANAGER,
-            "a message of no context"
-        );
-        let counted_message = Message::counted("%d file", "%d files");
-        assert_eq!(counted_message.plural, Some("%d files"));
-        assert_eq!(
-            Message::in_context("Window title", "Open").context,
-            Some("Window title")
-        );
+    fn messages_are_translated_by_their_context_and_counted_by_their_plural() {
+        assert_eq!(translated(ARCHIVE_MANAGER), "Archive Manager");
+        assert_eq!(translated(OPEN), "Open", "a message in a context");
+        assert_eq!(filled(LOADING, &["a.zip"]), "Loading \u{201c}a.zip\u{201d}");
         assert_eq!(counted(SKIPPED, 1), "1 file was not extracted");
         assert_eq!(counted(SKIPPED, 3), "3 files were not extracted");
         assert!(all().contains(&ARCHIVE_MANAGER));

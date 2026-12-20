@@ -5,19 +5,21 @@
 //! the port adds it, and the one way a message is translated: looked up in
 //! the program's domain, then filled.
 //!
-//! A message is the engine's [`Message`]: its context, its identifier and
-//! its plural form, so that the program's messages and the engine's are
-//! looked up, listed and held to the translation template alike. The
-//! messages of the interface definitions are in `data/ui/`, and the
-//! engine's in its own listing ([`atomos_calculator_model::text::messages`]).
+//! A message is the desktop's one [`Message`] (CONTRIBUTING §5d rule 28):
+//! its context, its identifier and its plural form, so that the program's,
+//! the engine's and the kit's messages are looked up, listed and held to the
+//! translation template alike. The messages of the interface definitions
+//! are in `data/ui/`, and the engine's in its own listing
+//! ([`atomos_calculator_model::text::messages`]).
 //!
 //! Every placeholder is upstream's `printf` style (`%s`, `%d`), which
 //! [`atomos_gettext::filled`] fills, the desktop's one way; a message with a
 //! placeholder says to its translator what the placeholder stands for
 //! ([`note`]).
 
-use atomos_calculator_model::text::{Message, Text};
+use atomos_calculator_model::text::Text;
 use atomos_desktop_kit::translation;
+use atomos_gettext::Message;
 
 /// The program's translation domain.
 pub const DOMAIN: &str = "atomos-calculator";
@@ -27,6 +29,8 @@ const SHORTCUTS: &str = "shortcuts dialog";
 
 /// The program's name.
 pub const CALCULATOR: Message = Message::new("Calculator");
+/// The primary menu's item that shows the about dialog, as upstream's.
+pub const ABOUT: Message = Message::new("A_bout Calculator");
 /// The program's sentence, its desktop entry's comment.
 pub const SUMMARY: Message =
     Message::new("Perform arithmetic, scientific or financial calculations");
@@ -87,9 +91,6 @@ pub const CLOSE_ALL_QUESTION: Message =
 pub const CANCEL: Message = Message::new("_Cancel");
 /// Closing every window.
 pub const CLOSE_ALL_RESPONSE: Message = Message::new("Close _All");
-/// The toast where the manual could not be opened (new in the port:
-/// upstream warned only on its standard error).
-pub const MANUAL_UNOPENED: Message = Message::new("The manual could not be opened");
 
 /// The status where a calculation's thread failed (new in the port:
 /// upstream had no such thread).
@@ -258,6 +259,7 @@ pub const SHORTCUT_FACTORISE: Message = Message::in_context(SHORTCUTS, "Factoriz
 pub fn all() -> Vec<Message> {
     vec![
         CALCULATOR,
+        ABOUT,
         SUMMARY,
         BASIC,
         ADVANCED,
@@ -283,7 +285,6 @@ pub fn all() -> Vec<Message> {
         CLOSE_ALL_QUESTION,
         CANCEL,
         CLOSE_ALL_RESPONSE,
-        MANUAL_UNOPENED,
         CALCULATION_FAILED,
         VARIABLES_SET_ASIDE,
         FUNCTIONS_SET_ASIDE,
@@ -358,22 +359,15 @@ pub fn all() -> Vec<Message> {
 /// A message without arguments, in the user's language.
 #[must_use]
 pub fn translated(message: Message) -> String {
-    text(&message.text())
+    translation::message(DOMAIN, &message)
 }
 
 /// A message in the user's language, its placeholders filled: looked up by
-/// its context, or by its count where it is a plural, in the program's
+/// its context, and by its count where it is a plural, in the program's
 /// domain.
 #[must_use]
 pub fn text(text: &Text) -> String {
-    let message = text.message;
-    let template = match (message.context, message.plural) {
-        (Some(context), _) => translation::in_context(DOMAIN, context, message.identifier),
-        (None, Some(plural)) => {
-            translation::plural(DOMAIN, message.identifier, plural, text.count.unwrap_or(1))
-        }
-        (None, None) => translation::text(DOMAIN, message.identifier),
-    };
+    let template = translation::counted(DOMAIN, &text.message, text.count.unwrap_or(1));
     atomos_gettext::filled(&template, &text.arguments)
 }
 

@@ -19,17 +19,22 @@
 //! - a recording in progress when the window closes is finished, its end
 //!   of stream waited for, before the window goes;
 //! - suspend is held off while a recording runs (#109), and only then;
-//! - a failure reaches the journal whole and the person as a toast.
+//! - a failure reaches the journal whole and the person as a toast;
+//! - Space and Delete have one meaning each, which the window carries out
+//!   itself ([`Window::play_pause`], [`Window::delete_pressed`]) rather than
+//!   GTK trying each action that shares the key (the rulebook, R7.3);
+//! - its size and whether it is maximised are remembered ([`remembered`]).
 
 mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::journal;
+use atomos_desktop_kit::{journal, window_state};
+use atomos_gettext::Message;
 use atomos_journal::Priority;
 use atomos_sound_recorder_model::naming;
 use atomos_sound_recorder_model::recorder::Command;
-use atomos_sound_recorder_model::text::Message;
+use atomos_sound_recorder_model::text::Text;
 
 use crate::devices::Devices;
 use crate::messages::{self, translated};
@@ -70,11 +75,6 @@ impl Window {
             .property("recorder", &recorder)
             .property("player", &player)
             .build();
-        // The main menu's formats and channels: the settings' own actions,
-        // which write them the moment a person chooses.
-        for key in [settings::keys::AUDIO_PROFILE, settings::keys::AUDIO_CHANNEL] {
-            window.add_action(&settings.create_action(key));
-        }
         settings::bind(settings, &window);
         let list = RecordingList::new(places.clone());
         window.imp().recordings.replace(list.clone());
@@ -115,6 +115,52 @@ impl Window {
             .iter::<glib::Object>()
             .filter_map(|child| child.ok()?.downcast::<Row>().ok())
             .collect()
+    }
+
+    /// Space, [`keys::PLAY_PAUSE`]: pauses or resumes the recording in
+    /// progress, or else plays or pauses the recording the focus is in;
+    /// whether it did, so that a key nothing takes goes on to the focused
+    /// widget -- a space typed into a name.
+    ///
+    /// [`keys::PLAY_PAUSE`]: crate::keys::PLAY_PAUSE
+    #[must_use]
+    pub fn play_pause(&self) -> bool {
+        let recorder = self.recorder();
+        let command = [Command::Pause, Command::Resume]
+            .into_iter()
+            .find(|command| recorder.allows(*command));
+        if let Some(command) = command {
+            self.command(command);
+            return true;
+        }
+        self.focused_row().is_some_and(|row| {
+            row.act(if row.playing() {
+                "recording.pause"
+            } else {
+                "recording.play"
+            })
+        })
+    }
+
+    /// Delete, [`keys::DELETE`]: asks before the recording in progress is
+    /// deleted, or else deletes the recording the focus is in; whether it
+    /// did, so that a key nothing takes goes on to the focused widget.
+    ///
+    /// [`keys::DELETE`]: crate::keys::DELETE
+    #[must_use]
+    pub fn delete_pressed(&self) -> bool {
+        if self.recorder().allows(Command::Cancel) {
+            self.command(Command::Cancel);
+            return true;
+        }
+        self.focused_row()
+            .is_some_and(|row| row.act("recording.delete"))
+    }
+
+    /// The row the focus is in, where it is in one.
+    fn focused_row(&self) -> Option<Row> {
+        std::iter::successors(GtkWindowExt::focus(self), gtk::Widget::parent)
+            .find_map(|widget| widget.downcast::<Row>().ok())
     }
 
     /// The toast overlay, where failures and deletions are said.
@@ -360,9 +406,10 @@ impl Window {
         }
         let number = self.imp().deletions.borrow_mut().defer(recording.clone());
         let toast = adw::Toast::builder()
-            .title(messages::text(
-                &messages::DELETED.with(&[&recording.name()]),
-            ))
+            .title(messages::text(&Text::with(
+                messages::DELETED,
+                &[&recording.name()],
+            )))
             .use_markup(false)
             .button_label(translated(messages::UNDO))
             .action_name("win.undo")
@@ -437,5 +484,19 @@ impl Window {
         self.recordings().close();
         self.player().stop();
         glib::Propagation::Proceed
+    }
+}
+
+/// Gives `window` the size and maximised state it had when it last closed,
+/// and has them written when it closes (the kit's `window_state`, the
+/// rulebook's R23.13). A schema without their keys is said in the journal,
+/// and the window keeps its template's size.
+pub fn remembered(window: &impl IsA<gtk::Window>, settings: &gio::Settings) {
+    if let Err(error) = window_state::remember(window, settings) {
+        journal::failed(
+            Priority::Error,
+            "the window's size cannot be remembered",
+            &error,
+        );
     }
 }

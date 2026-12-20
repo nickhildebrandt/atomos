@@ -1,0 +1,8 @@
+== /usr/share/applications/mimeapps.list  file, 0644, 0:0
+# Written by atomos: what a page opens in on the desktop session (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+[Default Applications]
+text/html=chromium.desktop
+application/xhtml+xml=chromium.desktop
+x-scheme-handler/http=chromium.desktop
+x-scheme-handler/https=chromium.desktop

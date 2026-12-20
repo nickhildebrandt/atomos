@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Sound Recorder's data/ui/recorder.ui (Vocalis, main at 902c7ee). -->
+<!-- Ported from GNOME Sound Recorder's data/ui/recorder.ui (Vocalis, main at 902c7ee).
+     Upstream's waveform and clock are a box of 230 pixels, too high for the HIG's
+     smallest window (294 pixels; the rulebook, R23.7): the waveform takes the height the
+     window has, from none to all that the clock and the buttons leave. -->
 <interface domain="atomos-sound-recorder">
   <template class="AtomosSoundRecorderRecorderPage" parent="GtkBox">
     <child>
@@ -13,8 +16,7 @@
             <property name="orientation">vertical</property>
             <child>
               <object class="GtkBox">
-                <property name="height-request">230</property>
-                <property name="valign">center</property>
+                <property name="vexpand">True</property>
                 <property name="orientation">vertical</property>
                 <child>
                   <object class="AtomosSoundRecorderWaveform" id="waveform">

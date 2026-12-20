@@ -106,15 +106,6 @@ msgstr "སྣོད་འཛིན་བཟུམ་ཅིག་སྦེ་ས
 msgid "Side_bar"
 msgstr ""
 
-msgid "_Keyboard Shortcuts"
-msgstr ""
-
-msgid "_Help"
-msgstr "གྲོགས་རམ།(_H)"
-
-msgid "_About Archive Manager"
-msgstr ""
-
 msgid "Add _Files…"
 msgstr ""
 
@@ -212,11 +203,66 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ཨའི་ཌི་ཨར་སི་གི་མ་དངུལ་རྒྱབ་སྐྱོར་ཐོག་ལས་ བརྡ་དོན་འཕྲུལ་རིག་ལས་ཁུངས་ནང་ སྐད་བསྒྱུར་འབད་ཡི། ཁ་གསལ་གྱི་དོན་ལུ་ འབྲེལ་བ་འཐབ་ས་:"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr ""
+
+msgid "_Help"
+msgstr "གྲོགས་རམ།(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Archive Manager"
 msgstr "ཡིག་མཛོད་འཛིན་སྐྱོང་པ།"
 
 msgid "Create and modify an archive"
 msgstr "ཡིག་མཛོད་གསར་བསྐྲུན་འབད་ནི་དང་ ལེགས་བཅོས་འབད་ནི།"
+
+msgid "_About Archive Manager"
+msgstr ""
 
 msgid "Add files to the specified archive and quit the program"
 msgstr "གསལ་བཀོད་འབད་མི་ ཡིག་མཛོད་ལུ་ ཡིག་སྣོད་ཁ་སྐོང་བརྐྱབས་ཏེ་ ལས་རིམ་དེ་ སྤང་བཞག"
@@ -519,9 +565,6 @@ msgstr ""
 msgid "“%s” cannot be a name in this archive."
 msgstr ""
 
-msgid "The manual could not be opened"
-msgstr ""
-
 msgid "The file could not be opened"
 msgstr ""
 
@@ -716,6 +759,24 @@ msgid "Name column width"
 msgstr ""
 
 msgid "The default width of the name column in the file list."
+msgstr ""
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximized when it was last closed."
 msgstr ""
 
 msgid "View the sidebar"

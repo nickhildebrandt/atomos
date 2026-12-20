@@ -32,6 +32,7 @@ use std::sync::Arc;
 use crate::budget::Budget;
 use crate::error::{Error, Kind};
 use crate::lexer::{Names, Token, TokenKind};
+use crate::text::Text;
 
 /// The index of a node in its tree.
 pub type NodeId = usize;
@@ -1119,12 +1120,12 @@ impl Parser<'_> {
             let error = if self.text(following) == "(" {
                 Error::new(
                     Kind::UnknownFunction,
-                    crate::text::FUNCTION_NOT_DEFINED.with(&[&name]),
+                    Text::with(crate::text::FUNCTION_NOT_DEFINED, &[&name]),
                 )
             } else {
                 Error::new(
                     Kind::UnknownVariable,
-                    crate::text::UNKNOWN_VARIABLE.with(&[&name]),
+                    Text::with(crate::text::UNKNOWN_VARIABLE, &[&name]),
                 )
             };
             self.set_error(error.at(span));

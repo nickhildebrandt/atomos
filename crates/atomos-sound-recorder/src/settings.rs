@@ -4,15 +4,17 @@
 //! (`data/de.ts13.atomos.SoundRecorder.gschema.xml`, ported from GNOME
 //! Sound Recorder's `data/app.drey.Vocalis.gschema.xml.in`).
 //!
-//! Both keys are enumerations the main menu's radio items write through
-//! `GSettings`' own actions, the window's `win.audio-profile` and
-//! `win.audio-channel` (upstream's were the application's), the moment a
-//! person chooses. Each is mirrored by a [`glib::Enum`], [`AudioProfile`]
-//! and [`AudioChannel`], whose nicks a test holds to the schema's; the
-//! window binds the keys to properties of those types, which a recording
-//! reads as it starts, as the model's [`Profile`] and [`Channels`].
-//! Upstream's `window-size` and `window-position`, which nothing read or
-//! wrote, are not ported.
+//! The format and the channels are enumerations the preferences
+//! ([`crate::preferences`]) write the moment a person chooses -- upstream's
+//! main menu had them as radio items, which the rulebook's primary menu has
+//! no place for (R23.2). Each is mirrored by a [`glib::Enum`],
+//! [`AudioProfile`] and [`AudioChannel`], whose nicks a test holds to the
+//! schema's; the window binds the keys to properties of those types, which
+//! a recording reads as it starts, as the model's [`Profile`] and
+//! [`Channels`]. The window's size and whether it is maximised are the
+//! kit's keys (`atomos_desktop_kit::window_state`), as every app of the
+//! desktop keeps them; upstream's `window-size` and `window-position`,
+//! which nothing read or wrote, are not ported.
 
 use atomos_sound_recorder_model::profile::{Channels, Profile};
 use gio::prelude::*;

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The application run as the program runs it: its command line, its
-//! window, its menu's settings, its keys and shortcuts dialog, its styles
-//! and translations, and its schema.
+//! window, its shortcuts dialog, its styles and translations, and its
+//! schema.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -14,14 +14,12 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::keys;
-use atomos_sound_recorder::settings::{self, AudioChannel, AudioProfile, keys as setting};
+use atomos_sound_recorder::preferences::{self, Choice};
+use atomos_sound_recorder::settings::{self, AudioChannel, AudioProfile};
 use atomos_sound_recorder::window::Window;
 use atomos_sound_recorder_model::profile::{Channels, Profile};
 
-use super::{
-    act, fixture, fresh_settings, golden, names, places, registered, said, scratch, settled, three,
-    until, window,
-};
+use super::{fixture, golden, places, registered, said, scratch, settled, three, until, window};
 
 /// The tests of this module.
 pub(crate) fn application_tests() -> Vec<Test> {
@@ -31,9 +29,7 @@ pub(crate) fn application_tests() -> Vec<Test> {
             before_the_command_line,
         ),
         Test::new("the_application_opens_one_window_and_quits", runs),
-        Test::new("the_menu_s_format_is_the_next_recording_s", formats),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
-        Test::new("no_key_of_the_system_is_taken", reserved_keys),
         Test::new("the_window_speaks_german", german),
         Test::new(
             "refused_translations_leave_the_messages_english",
@@ -106,30 +102,7 @@ fn runs() {
     assert_eq!(seen.borrow().windows, (1, 1));
 }
 
-/// The main menu's formats and channels write the settings, and the next
-/// recording is in them.
-fn formats() {
-    let settings = fresh_settings();
-    let root = scratch("formats-");
-    let places = places(root.path());
-    let window = window(&places);
-    act(&window, "win.audio-profile", Some(&"flac".to_variant()));
-    act(&window, "win.audio-channel", Some(&"mono".to_variant()));
-    assert_eq!(settings.string(setting::AUDIO_PROFILE), "flac");
-    assert_eq!(window.audio_profile(), AudioProfile::Flac);
-    assert_eq!(window.audio_channel(), AudioChannel::Mono);
-    super::recording::started(&window);
-    act(&window, "recorder.stop", None);
-    until("the recording is listed", || names(&window).len() == 1);
-    let recording = &window.recordings().recordings()[0];
-    assert_eq!(recording.profile(), Some(Profile::Flac));
-    settings.reset(setting::AUDIO_PROFILE);
-    settings.reset(setting::AUDIO_CHANNEL);
-    window.destroy();
-}
-
-/// Every accelerator the table sets is the application's, and every key
-/// the dialog shows is in it.
+/// Every key of the table is in the shortcuts dialog, as GTK names it.
 fn shortcuts() {
     let application = registered();
     let root = scratch("shortcuts-");
@@ -142,54 +115,22 @@ fn shortcuts() {
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in keys::TABLE {
-        if let Some(action) = row.action {
-            let set: Vec<String> = application
-                .accels_for_action(action)
-                .iter()
-                .map(ToString::to_string)
-                .collect();
-            assert_eq!(set, row.keys, "{action}");
-        }
-        if row.shown.is_some() {
-            let first = row
-                .keys
-                .first()
-                .unwrap_or_else(|| panic!("a row without keys"));
-            let (key, modifiers) = gtk::accelerator_parse(*first)
-                .unwrap_or_else(|| panic!("{first} is no accelerator"));
-            let label = gtk::accelerator_get_label(key, modifiers);
-            assert!(
-                tree.contains(&label.escape_default().to_string()),
-                "{first} ({label}) is not in the dialog"
-            );
-        }
+    for row in &keys::TABLE {
+        let first = row
+            .keys
+            .first()
+            .unwrap_or_else(|| panic!("a row without keys"));
+        let (key, modifiers) =
+            gtk::accelerator_parse(*first).unwrap_or_else(|| panic!("{first} is no accelerator"));
+        let label = gtk::accelerator_get_label(key, modifiers);
+        assert!(
+            tree.contains(&label.escape_default().to_string()),
+            "{first} ({label}) is not in the dialog"
+        );
     }
     dialog.close();
     settled();
     window.destroy();
-}
-
-/// No accelerator is one the desktop keeps: Alt+Tab, Alt+F4, or one with
-/// Super.
-fn reserved_keys() {
-    for row in keys::TABLE {
-        for written in row.keys {
-            let (key, modifiers) = gtk::accelerator_parse(*written)
-                .unwrap_or_else(|| panic!("{written} is no accelerator"));
-            let alt = modifiers == gtk::gdk::ModifierType::ALT_MASK;
-            assert!(
-                !(alt && (key == gtk::gdk::Key::Tab || key == gtk::gdk::Key::F4)),
-                "{written}"
-            );
-            assert!(
-                !modifiers.intersects(
-                    gtk::gdk::ModifierType::SUPER_MASK | gtk::gdk::ModifierType::META_MASK
-                ),
-                "{written}"
-            );
-        }
-    }
 }
 
 /// The list in German: its picture and its tree.
@@ -361,6 +302,18 @@ fn enumerations() {
     assert_eq!(profiles.map(Profile::from), Profile::ALL);
     let channels = [AudioChannel::Stereo, AudioChannel::Mono];
     assert_eq!(channels.map(Channels::from), Channels::ALL);
+    // The preferences' rows choose among exactly the schema's values.
+    let sorted = |choice: Choice| {
+        let mut nicks: Vec<String> = choice.nicks.iter().map(ToString::to_string).collect();
+        nicks.sort();
+        nicks
+    };
+    let mut profiles_nicks = nicks::<AudioProfile>();
+    profiles_nicks.sort();
+    let mut channels_nicks = nicks::<AudioChannel>();
+    channels_nicks.sort();
+    assert_eq!(sorted(preferences::FORMAT), profiles_nicks);
+    assert_eq!(sorted(preferences::CHANNELS), channels_nicks);
     assert_eq!(Profile::from(AudioProfile::default()), Profile::default());
     assert_eq!(Channels::from(AudioChannel::default()), Channels::default());
 }

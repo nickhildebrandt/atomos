@@ -33,7 +33,7 @@ use crate::error::Error;
 use crate::functions::Functions;
 use crate::number::{Number, RandomStream};
 use crate::serialiser::Serialiser;
-use crate::text;
+use crate::text::{self, Text};
 use crate::units::Units;
 use crate::variables::Variables;
 
@@ -215,7 +215,8 @@ impl Session {
             .number()
             .filter(|number| number.is_integer() && !self.editor.is_sign_radix());
         let Some(integer) = integer else {
-            self.editor.set_status(Some(text::FACTORISE_INTEGER.text()));
+            self.editor
+                .set_status(Some(Text::of(text::FACTORISE_INTEGER)));
             return None;
         };
         let serialiser = self.editor.serialiser().clone();
@@ -229,7 +230,7 @@ impl Session {
     /// program calls [`PROGRESS_DELAY`] after it started one.
     pub fn show_progress(&mut self) {
         if self.running.is_some() {
-            self.editor.set_status(Some(text::CALCULATING.text()));
+            self.editor.set_status(Some(Text::of(text::CALCULATING)));
         }
     }
 

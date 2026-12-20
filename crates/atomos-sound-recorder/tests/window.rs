@@ -3,8 +3,9 @@
 //! The Sound Recorder on a headless display: its pages as a person and a
 //! screen reader meet them, a recording made from a live test tone, paused,
 //! resumed, kept, named and cancelled, the rows played, sought, renamed,
-//! exported and deleted and undeleted, the keys, the dialogs, the styles,
-//! the translations and the command line.
+//! exported and deleted and undeleted, the keys, the dialogs, the
+//! preferences, the styles, the translations and the command line; and the
+//! window held to the rulebook's interaction patterns (§23).
 //!
 //! Recordings are made for a test by `GStreamer` from a test tone, of a
 //! known length and age, in a directory of the test's own. The reference
@@ -34,6 +35,8 @@ mod application_run;
 mod common;
 #[path = "window/failures.rs"]
 mod failures;
+#[path = "window/interaction.rs"]
+mod interaction;
 #[path = "window/recording.rs"]
 mod recording;
 #[path = "window/rows.rs"]
@@ -53,8 +56,11 @@ fn main() -> ExitCode {
     tests.extend(rows::rows_tests());
     tests.extend(application_run::application_tests());
     tests.extend(failures::failures_tests());
+    tests.extend(interaction::interaction_tests());
+    // The app's own data first, where its icons are found.
     Harness::new(tests)
         .schemas(fixture("settings"))
+        .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
@@ -191,7 +197,6 @@ pub(crate) fn three(places: &Places) {
 /// every duration discovered.
 pub(crate) fn window(places: &Places) -> Window {
     let application = registered();
-    icons();
     let window = Window::new(&application, &fresh_settings(), places, TONE);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window.load();
@@ -201,17 +206,6 @@ pub(crate) fn window(places: &Places) -> Window {
         recordings.len() == expected && recordings.iter().all(|recording| recording.duration() > 0)
     });
     window
-}
-
-/// The app's own icons, found where an installation puts them.
-pub(crate) fn icons() {
-    if let Some(display) = gtk::gdk::Display::default() {
-        let theme = gtk::IconTheme::for_display(&display);
-        let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/icons");
-        if !theme.search_path().contains(&own) {
-            theme.add_search_path(own);
-        }
-    }
 }
 
 /// Runs the main context until nothing is pending.
@@ -368,7 +362,7 @@ fn opened_row() {
     window.destroy();
 }
 
-/// Below 450 pixels a row's options are a menu.
+/// At the compact width a row's options are a menu.
 fn narrow() {
     let root = scratch("narrow-");
     let places = places(root.path());

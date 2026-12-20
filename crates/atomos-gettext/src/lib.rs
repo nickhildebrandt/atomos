@@ -2,7 +2,8 @@
 
 //! GNU gettext's message catalogues: a PO file read, held complete against
 //! its template and written, and the MO file the C library looks a
-//! translation up in, written.
+//! translation up in, written; and the one [`Message`] type the desktop's
+//! code names its messages by, the template's source.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -44,10 +45,12 @@
 #![warn(missing_docs)]
 
 mod filling;
+mod message;
 mod reading;
 mod writing;
 
 pub use filling::filled;
+pub use message::Message;
 pub use reading::{Error, read};
 
 /// The separator GNU gettext puts between a message's context and its
@@ -59,12 +62,12 @@ const CONTEXT_SEPARATOR: char = '\u{4}';
 pub struct Catalogue {
     /// Every entry but the obsolete ones, the header (an empty
     /// `identifier`) among them where the file has one.
-    pub messages: Vec<Message>,
+    pub entries: Vec<Entry>,
 }
 
-/// One entry of a catalogue.
+/// One entry of a catalogue: a message with its translations.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Message {
+pub struct Entry {
     /// The context that tells two uses of one text apart (`msgctxt`).
     pub context: Option<String>,
     /// The text in the original language, the key it is looked up by
@@ -84,7 +87,7 @@ pub struct Message {
     pub notes: Vec<String>,
 }
 
-impl Message {
+impl Entry {
     /// Whether the message is translated completely: not fuzzy, and every
     /// form it has said. This is what a language that ships is held to;
     /// `msgfmt` is laxer, and so is [`Catalogue::mo`], which writes a
@@ -113,7 +116,7 @@ impl Catalogue {
     #[must_use]
     pub fn header(&self, field: &str) -> Option<&str> {
         let header = self
-            .messages
+            .entries
             .iter()
             .find(|message| message.identifier.is_empty() && message.context.is_none())?;
         let text = header.translations.first()?;
@@ -139,14 +142,14 @@ impl Catalogue {
     /// other way round, or a plural one with fewer forms than the language
     /// has. Empty where the catalogue is complete.
     #[must_use]
-    pub fn untranslated<'a>(&self, template: &'a Catalogue) -> Vec<&'a Message> {
+    pub fn untranslated<'a>(&self, template: &'a Catalogue) -> Vec<&'a Entry> {
         let forms = self.plural_forms();
         template
-            .messages
+            .entries
             .iter()
             .filter(|wanted| !wanted.identifier.is_empty())
             .filter(|wanted| {
-                let found = self.messages.iter().find(|message| {
+                let found = self.entries.iter().find(|message| {
                     message.identifier == wanted.identifier && message.context == wanted.context
                 });
                 match found {
@@ -183,17 +186,17 @@ impl Catalogue {
 
 #[cfg(test)]
 mod tests {
-    use super::{Catalogue, Message};
+    use super::{Catalogue, Entry};
 
-    fn message(identifier: &str, translations: &[&str]) -> Message {
-        Message {
+    fn message(identifier: &str, translations: &[&str]) -> Entry {
+        Entry {
             identifier: identifier.to_owned(),
             translations: translations.iter().map(|form| (*form).to_owned()).collect(),
-            ..Message::default()
+            ..Entry::default()
         }
     }
 
-    fn header(text: &str) -> Message {
+    fn header(text: &str) -> Entry {
         message("", &[text])
     }
 
@@ -203,7 +206,7 @@ mod tests {
         assert!(!message("File", &[""]).translated());
         assert!(!message("File", &[]).translated());
         assert!(!message("%d file", &["%d Datei", ""]).translated());
-        let fuzzy = Message {
+        let fuzzy = Entry {
             fuzzy: true,
             ..message("File", &["Datei"])
         };
@@ -214,7 +217,7 @@ mod tests {
     fn a_context_is_joined_to_its_key_by_end_of_transmission() {
         let plain = message("Open", &["Offen"]);
         assert_eq!(plain.key(), "Open");
-        let with_context = Message {
+        let with_context = Entry {
             context: Some("verb".to_owned()),
             ..plain
         };
@@ -224,7 +227,7 @@ mod tests {
     #[test]
     fn the_header_says_its_fields_and_the_plural_forms() {
         let catalogue = Catalogue {
-            messages: vec![header(
+            entries: vec![header(
                 "Language: de\nContent-Type: text/plain; charset=UTF-8\nPlural-Forms: nplurals=2; plural=(n != 1);\n",
             )],
         };
@@ -233,11 +236,11 @@ mod tests {
         assert_eq!(catalogue.plural_forms(), Some(2));
         assert_eq!(Catalogue::default().header("Language"), None);
         let unreadable = Catalogue {
-            messages: vec![header("Plural-Forms: nplurals=many;\n")],
+            entries: vec![header("Plural-Forms: nplurals=many;\n")],
         };
         assert_eq!(unreadable.plural_forms(), None);
         let headerless = Catalogue {
-            messages: vec![message("", &[])],
+            entries: vec![message("", &[])],
         };
         assert_eq!(headerless.header("Language"), None);
     }
@@ -245,33 +248,33 @@ mod tests {
     #[test]
     fn what_a_catalogue_leaves_untranslated_is_named_against_its_template() {
         let template = Catalogue {
-            messages: vec![
+            entries: vec![
                 header(""),
                 message("File", &[""]),
                 message("Edit", &[""]),
-                Message {
+                Entry {
                     plural: Some("%d files".to_owned()),
                     ..message("%d file", &["", ""])
                 },
-                Message {
+                Entry {
                     context: Some("verb".to_owned()),
                     ..message("Open", &[""])
                 },
-                Message {
+                Entry {
                     plural: Some("%d folders".to_owned()),
                     ..message("%d folder", &["", ""])
                 },
             ],
         };
         let catalogue = Catalogue {
-            messages: vec![
+            entries: vec![
                 header("Plural-Forms: nplurals=3; plural=n%10==1 ? 0 : 1;\n"),
                 message("File", &["Datei"]),
-                Message {
+                Entry {
                     fuzzy: true,
                     ..message("Edit", &["Bearbeiten"])
                 },
-                Message {
+                Entry {
                     plural: Some("%d files".to_owned()),
                     ..message("%d file", &["%d Datei", "%d Dateien"])
                 },
@@ -286,24 +289,24 @@ mod tests {
             .collect();
         assert_eq!(missing, ["Edit", "%d file", "verb\u{4}Open", "%d folder"]);
         let complete = Catalogue {
-            messages: vec![
+            entries: vec![
                 header("Plural-Forms: nplurals=2; plural=(n != 1);\n"),
                 message("File", &["Datei"]),
                 message("Edit", &["Bearbeiten"]),
-                Message {
+                Entry {
                     plural: Some("%d files".to_owned()),
                     ..message("%d file", &["%d Datei", "%d Dateien"])
                 },
-                Message {
+                Entry {
                     context: Some("verb".to_owned()),
                     ..message("Open", &["Offen"])
                 },
-                Message {
+                Entry {
                     plural: Some("%d folders".to_owned()),
                     ..message("%d folder", &["%d Ordner", "%d Ordner"])
                 },
             ],
         };
-        assert_eq!(complete.untranslated(&template), Vec::<&Message>::new());
+        assert_eq!(complete.untranslated(&template), Vec::<&Entry>::new());
     }
 }

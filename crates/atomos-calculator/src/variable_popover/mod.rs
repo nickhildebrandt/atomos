@@ -8,7 +8,7 @@
 mod imp;
 
 use atomos_calculator_model::constants::CATEGORIES;
-use atomos_calculator_model::text::Message;
+use atomos_gettext::Message;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 

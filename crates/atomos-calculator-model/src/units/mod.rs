@@ -34,10 +34,10 @@ mod table;
 use std::borrow::Cow;
 use std::sync::LazyLock;
 
+use atomos_gettext::Message;
 use rug::Rational;
 
 use crate::number::Number;
-use crate::text::Message;
 
 /// The `msgctxt` of every unit's symbol list.
 pub const SYMBOLS_CONTEXT: &str = "unit-symbols";

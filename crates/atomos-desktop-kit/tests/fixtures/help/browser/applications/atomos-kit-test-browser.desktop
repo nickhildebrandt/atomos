@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+[Desktop Entry]
+Type=Application
+Name=Recording Browser
+Exec=/usr/bin/sh -c 'printf %%s "$1" >"$XDG_RUNTIME_DIR/launching" && mv "$XDG_RUNTIME_DIR/launching" "$XDG_RUNTIME_DIR/launched"' sh %u
+MimeType=text/html;
+NoDisplay=true

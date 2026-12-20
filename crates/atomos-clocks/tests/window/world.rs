@@ -20,12 +20,13 @@ use atomos_clocks::world_row::WorldRow;
 use atomos_clocks::world_standalone::WorldStandalone;
 use atomos_clocks_model::TimeZone;
 use atomos_clocks_model::locations::{Kind, Name, Place};
+use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
 
 use crate::{
-    MINUTE, act, clock, dialog, fresh_settings, key_pressed, looks, of_type, said, settled, test,
-    until, window_with,
+    MINUTE, act, clock, dialog, fresh_settings, key_pressed, looks, narrowest, of_type, said,
+    settled, test, until, window_with,
 };
 
 /// Berlin's identifier.
@@ -132,6 +133,7 @@ fn item(window: &Window, identifier: &str) -> WorldItem {
 fn drawn() {
     let window = world_window(&clock(), &[BERLIN, TOKYO, UTC, HONOLULU]);
     looks(&window, "world-clocks");
+    narrowest(&window, "world-clocks");
     assert_eq!(shown(&window), [HONOLULU, UTC, BERLIN, TOKYO]);
     let honolulu = item(&window, HONOLULU);
     assert_eq!(honolulu.time_label(), "22\u{200e}\u{2236}41");
@@ -498,9 +500,11 @@ fn standalone_small() {
     settings
         .set_strv(setting::WORLD_CLOCKS, [UTC])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settings
-        .set_value(setting::WINDOW_SIZE, &(360_i32, 600_i32).to_variant())
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    for (key, size) in [(window_state::WIDTH, 360), (window_state::HEIGHT, 600)] {
+        settings
+            .set_int(key, size)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
     let window = window_with(&clock, &settings);
     act(&window.world(), "world.show", Some(&UTC.to_variant()));
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));

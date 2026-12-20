@@ -74,7 +74,7 @@ impl ProgrammingPanel {
             16,
         ));
         for (bit, key) in keyed(&imp.bits.borrow()) {
-            let name = messages::text(&messages::BIT.with(&[&bit.to_string()]));
+            let name = messages::text(&Text::with(messages::BIT, &[&bit.to_string()]));
             key.update_property(&[gtk::accessible::Property::Label(&name)]);
         }
         // No breakpoint applies before the panel is first laid out.
@@ -397,13 +397,7 @@ fn moved(panel: &gtk::Grid, column: i32, row: i32, to_column: i32, to_row: i32) 
 
 /// A base's name, and the bases of its power keys: ten and two written in
 /// it.
-fn powers(
-    base: u32,
-) -> (
-    atomos_calculator_model::text::Message,
-    &'static str,
-    &'static str,
-) {
+fn powers(base: u32) -> (atomos_gettext::Message, &'static str, &'static str) {
     match base {
         2 => (messages::BINARY, "1010", "10"),
         8 => (messages::OCTAL, "12", "2"),

@@ -183,15 +183,6 @@ msgstr "Títol"
 msgid "New Timer"
 msgstr "Minutador novèl"
 
-msgid "_Keyboard Shortcuts"
-msgstr "Acorchis de _clavièr"
-
-msgid "_Help"
-msgstr "_Ajuda"
-
-msgid "_About Clocks"
-msgstr "_A prepaus de Relòtges"
-
 msgid "Clocks"
 msgstr "Relòtges"
 
@@ -480,8 +471,63 @@ msgstr ""
 "Cédric Valmary (totenoc.eu)\n"
 "Quentin PAGÈS"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Acorchis de _clavièr"
+
+msgid "_Help"
+msgstr "_Ajuda"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "De relòtges per conéisser l'ora dins lo monde, reglar d'alarmas, cronometrar o aviar un descompte"
+
+msgid "_About Clocks"
+msgstr "_A prepaus de Relòtges"
 
 msgid "Print version information and exit"
 msgstr "Afichar las informacions de version e quitar"
@@ -527,9 +573,6 @@ msgstr "R_eprendre"
 msgid "_Clear"
 msgstr "_Escafar"
 
-msgid "The manual could not be opened"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "General"
 msgstr "General"
@@ -545,6 +588,10 @@ msgstr "Dobrir lo menú"
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "Acorchis de clavièr"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -656,11 +703,17 @@ msgstr "Estat del panèl"
 msgid "Current clock panel."
 msgstr "Panèl de relòtge actual."
 
-msgid "Window width and height"
-msgstr "Largor e nautor de la fenèstra"
+msgid "Window width"
+msgstr ""
 
-msgid "Width and height of the window."
-msgstr "Largor e nautor de la fenèstra."
+msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
 
 msgid "Window maximized"
 msgstr "Fenèstra maximizada"

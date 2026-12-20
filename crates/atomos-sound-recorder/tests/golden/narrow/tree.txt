@@ -84,10 +84,7 @@ Window AtomosSoundRecorderWindow [named]
                       Generic AdwGizmo
                         Generic GtkBox
                           Button GtkButton [named]
-                            Group AdwButtonContent
-                              Generic GtkBox
-                                Presentation GtkImage
-                                Label GtkLabel "Record" [named]
+                            Presentation GtkImage
                       Generic AdwBin
                         Label GtkLabel "Sound Recorder" [named]
                       Generic AdwGizmo

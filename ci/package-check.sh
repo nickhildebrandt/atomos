@@ -28,6 +28,13 @@
 #    script, every entry owned by 0/0, dated SOURCE_DATE_EPOCH (the
 #    caller's, or the commit's time) and of the mode it is declared with,
 #    and the changelog naming the version and the commit it was made from.
+#    The atomos Manual's HTML (M14.22): its files under
+#    /usr/share/atomos/manual, the very tree the release step built, linked
+#    from /usr/share/doc/atomos/html and /usr/lib/atomos/manual; every page
+#    of the manual's desktop part there, as manual/src/SUMMARY.md names
+#    them, each with the search index it loads; the page of third-party
+#    notices; and every link and anchor of it followed in the unpacked
+#    package, offline (`atomos-xtask manual links`).
 # 3. Installed as a user installs it, `apt install ./atomos_<version>_amd64.deb`,
 #    on a new Debian 13 made for the check with mmdebstrap in a user
 #    namespace, no root and no virtual machine (ci/package-machine.sh):
@@ -211,6 +218,14 @@ while read -r mode owner _ _ _ path rest; do
                 failed "/usr/bin/atomos is $mode $rest, not a link to ../lib/atomos/atomos"
             fi ;;
         ./usr/lib/atomos/atomos) [ "$mode" = -rwxr-xr-x ] || failed "$path is $mode, not -rwxr-xr-x" ;;
+        ./usr/share/doc/atomos/html)
+            if [ "$mode" != lrwxrwxrwx ] || [ "$rest" != "-> ../../atomos/manual" ]; then
+                failed "/usr/share/doc/atomos/html is $mode $rest, not a link to ../../atomos/manual"
+            fi ;;
+        ./usr/lib/atomos/manual)
+            if [ "$mode" != lrwxrwxrwx ] || [ "$rest" != "-> ../../share/atomos/manual" ]; then
+                failed "/usr/lib/atomos/manual is $mode $rest, not a link to ../../share/atomos/manual"
+            fi ;;
         */) [ "$mode" = drwxr-xr-x ] || failed "$path is $mode, not drwxr-xr-x" ;;
         *) [ "$mode" = -rw-r--r-- ] || failed "$path is $mode, not -rw-r--r--" ;;
     esac
@@ -228,6 +243,11 @@ expected+=" ./usr/share/fish/vendor_completions.d/atomos.fish ./usr/share/lintia
 expected+=" ./usr/share/lintian/overrides/ ./usr/share/lintian/overrides/atomos ./usr/share/man/"
 expected+=" ./usr/share/man/man1/ ./usr/share/zsh/ ./usr/share/zsh/vendor-completions/"
 expected+=" ./usr/share/zsh/vendor-completions/_atomos"
+# The manual: the tree the release step built beside the programs, whole,
+# and the two links to it.
+expected+=" ./usr/share/atomos/ ./usr/share/atomos/manual/ ./usr/share/doc/atomos/html ./usr/lib/atomos/manual"
+expected+=" $(cd "$target/release/manual" && find . -mindepth 1 \( -type d -printf './usr/share/atomos/manual/%P/\n' \
+    -o -printf './usr/share/atomos/manual/%P\n' \) | sort | paste -sd' ')"
 expected="$(tr ' ' '\n' <<<"$expected" | sort | tr '\n' ' ')"
 [ "$paths" = "$expected" ] || failed "it holds other files than declared:"$'\n'"$(diff <(tr ' ' '\n' <<<"$expected") <(tr ' ' '\n' <<<"$paths") | sed 's/^/    /')"
 pages="$(grep -c '\./usr/share/man/man1/atomos.*\.1\.gz$' <<<"$listing" || true)"
@@ -245,9 +265,58 @@ changelog="$(printf 'atomos (%s) trixie; urgency=medium\n\n  * atomos %s,\n%s\n\
 head -n 1 "$WORK/unpacked/usr/share/doc/atomos/copyright" \
     | grep -qx 'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/' \
     || failed "the copyright file is not in the machine-readable format"
+# The manual, as Help opens it: through /usr/share/doc/atomos/html, every
+# page of the desktop part and the search index each page loads, by the
+# path the page names it by; the notices of what is not atomos's in it; and
+# every link of it followed where the package put it.
+manual="$WORK/unpacked/usr/share/atomos/manual"
+[ "$(readlink -f "$WORK/unpacked/usr/share/doc/atomos/html")" = "$(readlink -f "$manual")" ] \
+    || failed "/usr/share/doc/atomos/html does not lead to /usr/share/atomos/manual"
+if ! found="$(python3 -I - "$REPO_ROOT/manual/src/SUMMARY.md" "$WORK/unpacked/usr/share/doc/atomos/html" <<'PYTHON'
+import os, re, sys
+
+summary, html = sys.argv[1], sys.argv[2]
+part, pages = False, []
+for line in open(summary, encoding="utf-8"):
+    if line.startswith("# "):
+        part = line.strip() == "# The atomos Desktop"
+    named = re.search(r"\]\((desktop/[^)]+)\.md\)", line) if part else None
+    if named:
+        pages.append(named.group(1) + ".html")
+if not pages:
+    sys.exit("manual/src/SUMMARY.md names no page in its part The atomos Desktop")
+for page in pages:
+    at = os.path.join(html, page)
+    if not os.path.isfile(at):
+        print(f"FAIL {page} is not there")
+        continue
+    index = re.search(r'path_to_searchindex_js = "([^"]+)"', open(at, encoding="utf-8").read())
+    if not index:
+        print(f"FAIL {page} names no search index")
+    elif not os.path.isfile(os.path.join(os.path.dirname(at), index.group(1))):
+        print(f"FAIL {page} loads the search index {index.group(1)}, which is not there")
+    else:
+        print(f"page {page}, its search index {os.path.normpath(os.path.join(os.path.dirname(page), index.group(1)))}")
+PYTHON
+)"; then
+    failed "the manual's desktop pages could not be read (above)"
+fi
+while IFS= read -r line; do
+    case "$line" in
+        FAIL\ *) failed "the manual: ${line#FAIL }" ;;
+        ?*) say "manual: $line" ;;
+    esac
+done <<<"$found"
+[ -f "$manual/reference/third-party-notices.html" ] \
+    || failed "the manual has no page of third-party notices, reference/third-party-notices.html"
+if ! followed="$(CARGO_TARGET_DIR="$target" "$target/release/atomos-xtask" manual links "$manual" 2>&1)"; then
+    printf '%s\n' "$followed" | sed 's/^/    /' >&2
+    failed "the manual in the package has a link that leads nowhere (above)"
+fi
+manual_files="$(find "$manual" -type f | wc -l)"
 crates="$(grep -c '^Files: vendor/' "$WORK/unpacked/usr/share/doc/atomos/copyright" || true)"
 standard="$(grep -c '^Files: rust/library/' "$WORK/unpacked/usr/share/doc/atomos/copyright" || true)"
-say "it holds the nine programs the effect stage built, $pages manual pages, and the licences of $crates crates and $standard of Rust's standard library"
+say "it holds the nine programs the effect stage built, $pages manual pages, the atomos Manual's $manual_files files, and the licences of $crates crates and $standard of Rust's standard library"
 
 # 3. and 4. On a new Debian 13: installed, used, removed; then lintian. What
 # goes in is staged under one relative name, which no space in the checkout's

@@ -8,7 +8,10 @@
 //! The stopwatch counts the time since boot, which goes on while the
 //! machine sleeps (F7); the face redraws it on every frame while it runs
 //! and is shown, and not at all otherwise, as upstream. Escape pauses a
-//! running stopwatch and resets a paused one (`escape_pressed`).
+//! running stopwatch and resets a paused one (`escape_pressed`). Below
+//! 400 sp the window makes it `compact`, which draws the time smaller, so
+//! that it fits a 360 px window (new in the port: upstream's ran past both
+//! edges).
 
 mod imp;
 
@@ -45,6 +48,9 @@ impl StopwatchFace {
         imp.time_container.set_direction(gtk::TextDirection::Ltr);
         imp.laps_list
             .bind_model(Some(self.laps()), |item| binding::row_of(item, LapRow::new));
+        // A mirror, not a binding: a style class has no property to bind
+        // (R4.5).
+        self.connect_compact_notify(|face| style(face, "compact", face.compact()));
         self.laps().connect_items_changed(glib::clone!(
             #[weak(rename_to = face)]
             self,

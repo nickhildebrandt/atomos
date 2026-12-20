@@ -183,15 +183,6 @@ msgstr "タイトル"
 msgid "New Timer"
 msgstr "新しいタイマー"
 
-msgid "_Keyboard Shortcuts"
-msgstr "キーボードショートカット(_K)"
-
-msgid "_Help"
-msgstr "ヘルプ(_H)"
-
-msgid "_About Clocks"
-msgstr "“時計”について(_A)"
-
 msgid "Clocks"
 msgstr "時計"
 
@@ -483,8 +474,63 @@ msgstr ""
 "Kusano Takayuki https://bsky.app/profile/tkusano.jp\n"
 "Makoto Sakaguchi"
 
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "キーボードショートカット(_K)"
+
+msgid "_Help"
+msgstr "ヘルプ(_H)"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
 msgid "Clocks for world times, plus alarms, stopwatch and a timer"
 msgstr "世界時計、アラーム、ストップウォッチ、およびタイマー機能をもつ時計アプリケーション"
+
+msgid "_About Clocks"
+msgstr "“時計”について(_A)"
 
 msgid "Print version information and exit"
 msgstr "バージョン情報を表示して終了する"
@@ -530,9 +576,6 @@ msgstr "再開(_E)"
 msgid "_Clear"
 msgstr "消去(_C)"
 
-msgid "The manual could not be opened"
-msgstr ""
-
 msgctxt "shortcut window"
 msgid "General"
 msgstr "全般"
@@ -548,6 +591,10 @@ msgstr "メニューを開く"
 msgctxt "shortcut window"
 msgid "Keyboard Shortcuts"
 msgstr "キーボードショートカットを表示する"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "Quit"
@@ -659,11 +706,17 @@ msgstr "パネルの状態"
 msgid "Current clock panel."
 msgstr "現在のパネルの状態です。"
 
-msgid "Window width and height"
-msgstr "ウィンドウの幅と高さ"
+msgid "Window width"
+msgstr ""
 
-msgid "Width and height of the window."
-msgstr "ウィンドウの幅と高さです。"
+msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
+msgstr ""
 
 msgid "Window maximized"
 msgstr "ウィンドウの最大化"

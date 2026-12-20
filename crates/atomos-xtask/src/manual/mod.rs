@@ -227,6 +227,32 @@ pub(crate) fn check(
     Ok(())
 }
 
+/// `cargo xtask manual links`: every link and anchor of a manual built
+/// elsewhere, in `directory`, followed as [`check`] follows its own build's
+/// -- every file a page loads or links to there, every fragment to an id on
+/// its page, and nothing loaded from another site: what a copy of the manual
+/// holds resolves offline, the Debian package's unpacked among them (M14.22).
+pub(crate) fn links(directory: &Path, output: &Output) -> Result<(), Error> {
+    let route = output.route("Follow the links of a built manual");
+    let step = route.add(format!(
+        "Check every link and anchor of the pages in {}",
+        directory.display()
+    ));
+    route.plan();
+    let counted = route.run(step, || {
+        let (found, counted) = links::broken(&contents(tree(directory)?));
+        faults(found).map(|()| counted)
+    })?;
+    let mut summary = Summary::new("Links followed");
+    summary.row(["Links followed", &counted.internal.to_string()]);
+    summary.row([
+        "Links outside",
+        &format!("{}, counted and never fetched (§8)", counted.external),
+    ]);
+    output.summary(&summary);
+    Ok(())
+}
+
 /// Where `check` writes, under its scratch directory, the text the build
 /// generates -- the command reference, the glossary's entries -- for the
 /// stage that runs Vale on the manual to read it as it reads `src/`: the

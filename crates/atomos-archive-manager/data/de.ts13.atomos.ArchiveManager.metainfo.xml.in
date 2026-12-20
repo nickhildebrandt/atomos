@@ -41,7 +41,6 @@
     <name translate="no">atomos</name>
   </developer>
   <url type="homepage">https://atomos.ts13.de</url>
-  <url type="help">https://atomos.ts13.de/manual/archive-manager/</url>
   <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
   <translation type="gettext">atomos-archive-manager</translation>
   <launchable type="desktop-id">de.ts13.atomos.ArchiveManager.desktop</launchable>

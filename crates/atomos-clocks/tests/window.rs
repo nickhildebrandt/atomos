@@ -22,8 +22,9 @@ use atomos_clocks::settings::{self, keys as setting};
 use atomos_clocks::window::Window;
 use atomos_clocks_model::locale::Words;
 use atomos_clocks_model::{TimeZone, Timestamp};
+use atomos_desktop_kit::layout as widths;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::{accessibility, picture};
+use atomos_desktop_testkit::{accessibility, layout, picture};
 use atomos_testkit::timeout::Timeout;
 
 #[path = "window/alarms.rs"]
@@ -32,6 +33,8 @@ mod alarms;
 mod application_run;
 #[path = "window/faces.rs"]
 mod faces;
+#[path = "window/interaction.rs"]
+mod interaction;
 #[path = "window/stopwatch.rs"]
 mod stopwatch;
 #[path = "window/timers.rs"]
@@ -42,6 +45,7 @@ mod world;
 fn main() -> ExitCode {
     let mut tests = Vec::new();
     tests.extend(faces::face_tests());
+    tests.extend(interaction::interaction_tests());
     tests.extend(world::tests());
     tests.extend(alarms::alarm_tests());
     tests.extend(stopwatch::stopwatch_tests());
@@ -50,6 +54,8 @@ fn main() -> ExitCode {
     tests.extend(faces::last_tests());
     Harness::new(tests)
         .schemas(fixture("settings"))
+        // The app's icons, which the about dialog shows.
+        .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
@@ -210,6 +216,20 @@ pub(crate) fn looks(widget: &(impl IsA<gtk::Widget> + IsA<gtk::Accessible>), top
         Vec::<String>::new(),
         "{topic}"
     );
+}
+
+/// Holds the window to the rulebook's smallest size (R23.7): given 360 by
+/// 294 pixels, it is drawn no larger and nothing warns of content wider
+/// than it, and its picture is the golden `<topic>/narrowest.png`.
+pub(crate) fn narrowest(window: &Window, topic: &str) {
+    assert_eq!(
+        layout::fits(window, widths::MINIMUM_WIDTH, widths::MINIMUM_HEIGHT),
+        Vec::<String>::new(),
+        "{topic}"
+    );
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, "narrowest.png"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
 }
 
 /// The dialog a widget's window shows, of a type.

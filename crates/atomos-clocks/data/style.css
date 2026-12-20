@@ -87,6 +87,20 @@
 	font-size: 50px;
 }
 
+/* Below 400 sp, the window's compact breakpoint: the time a fifth smaller,
+   so that it fits 360 px (new in the port). */
+.stopwatch-panel.compact .stopped-stopwatch label,
+.stopwatch-panel.compact .running-stopwatch label,
+.stopwatch-panel.compact .paused-stopwatch label {
+	font-size: 56px;
+}
+
+.stopwatch-panel.compact .stopped-stopwatch .milliseconds-label,
+.stopwatch-panel.compact .running-stopwatch .milliseconds-label,
+.stopwatch-panel.compact .paused-stopwatch .milliseconds-label {
+	font-size: 40px;
+}
+
 /* World */
 
 .clock-location {

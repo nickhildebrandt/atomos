@@ -424,6 +424,7 @@ fn tested(
         update,
         threats,
         ingress,
+        manual,
         keys,
         settings,
         peer,
@@ -451,6 +452,7 @@ fn tested(
             update: update.as_ref(),
             threats: threats.as_ref(),
             ingress: ingress.as_ref(),
+            manual: manual.as_ref(),
             cache: cache.as_ref(),
             cache_size: *cache_size,
             keys: keys.as_ref(),
@@ -676,6 +678,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         update,
         threats,
         ingress,
+        manual,
         from_record,
         locked,
         new_pcr_policy_key,
@@ -713,6 +716,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
                 update: update.as_ref(),
                 threats: threats.as_ref(),
                 ingress: ingress.as_ref(),
+                manual: manual.as_ref(),
                 cache: cache.as_ref(),
                 cache_size: *cache_size,
                 keys: keys.as_ref(),
@@ -758,6 +762,8 @@ struct Where<'a> {
     threats: Option<&'a PathBuf>,
     /// The program that loads the XDP program.
     ingress: Option<&'a PathBuf>,
+    /// The atomos Manual's HTML.
+    manual: Option<&'a PathBuf>,
     /// The cache.
     cache: Option<&'a PathBuf>,
     /// How much it may keep, where `--cache-size` said.
@@ -902,6 +908,32 @@ const THREATS: &str = "atomos-feeds";
 /// And the one that loads, pins and attaches the XDP ingress program
 /// (decision 0086).
 const INGRESS: &str = "atomos-ingress";
+
+/// Where a release puts the atomos Manual's HTML beside this program: a
+/// link, in the Debian package, to the directory it is installed in.
+const MANUAL: &str = "manual";
+
+/// The atomos Manual's HTML a machine with a desktop session carries
+/// (M12.16): looked for **beside this program**, as the programs this tool
+/// ships for the target are, where a release puts it, and an option says
+/// otherwise. Read whole before anything is built, and refused where it is
+/// not this atomos's -- where a page every app's Help opens is missing.
+pub(crate) fn shipped_manual(named: Option<&PathBuf>) -> Result<atomos_engine::manual::Manual> {
+    let path = match named {
+        Some(named) => named.clone(),
+        None => std::env::current_exe()
+            .context("finding this program, to look for the manual beside it")?
+            .with_file_name(MANUAL),
+    };
+    atomos_engine::manual::Manual::read(&path).with_context(|| {
+        format!(
+            "cannot read the atomos Manual at {}: a release puts it beside this program; a \
+             working copy builds it with `ci/manual-diagrams.sh` and `cargo xtask manual build \
+             --into <directory>`, and --manual says where it is",
+            path.display()
+        )
+    })
+}
 
 #[cfg(test)]
 mod tests {

@@ -27,8 +27,9 @@ Window AtomosCalculatorWindow [named]
                           Generic GtkBox
                             Button GtkButton [named]
                               Presentation GtkImage
-                            Button GtkButton [named]
-                              Presentation GtkImage
+                            Generic AdwBin
+                              Button GtkButton [named]
+                                Presentation GtkImage
                         Generic AdwBin
                           Button GtkMenuButton
                             ToggleButton GtkToggleButton

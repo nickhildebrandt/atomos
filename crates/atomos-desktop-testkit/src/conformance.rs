@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! An app held to the rulebook's interaction patterns (§23) in one call,
+//! which every app's window tests make -- the contract stage of
+//! `ci/run-all.sh` fails an app whose tests do not -- so that no app picks
+//! the checks it passes:
+//!
+//! - its main window's primary [`menu`];
+//! - its key table against the common keys its program gives
+//!   (`Program::common_keys`, [`keys`]);
+//! - the widths its templates' breakpoints name, and no breakpoint made in
+//!   its code ([`layout`]);
+//! - its page of the [`manual`];
+//! - and, last, its window at the smallest size, 360 by 294, with nothing
+//!   GTK warns of.
+//!
+//! An app whose departure waits for a later step asserts the exact list
+//! this returns, and says why beside it.
+
+use std::path::Path;
+
+use atomos_desktop_kit::layout::{CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH};
+use atomos_desktop_kit::program::Program;
+use gtk::prelude::*;
+
+use crate::{keys, layout, manual, menu};
+
+/// What breaks the rulebook in the app `program` describes: `application`
+/// made of it, `window` its main window as it first opens, and
+/// `crate_directory` its crate's (`env!("CARGO_MANIFEST_DIR")`), under
+/// which its templates are `data/ui` and its code `src`, and two levels
+/// above which the manual's sources are `manual/src`. One sentence each;
+/// empty where nothing does. The window is left at the smallest size.
+#[must_use]
+pub fn violations(
+    program: &Program,
+    application: &impl IsA<gtk::Application>,
+    window: &impl IsA<gtk::Window>,
+    crate_directory: &Path,
+) -> Vec<String> {
+    let table: Vec<keys::Row<'_>> = program
+        .keys
+        .iter()
+        .map(|row| (row.action, row.keys))
+        .collect();
+    let mut found = menu::violations(window);
+    found.extend(keys::violations(
+        application,
+        &table,
+        &program.common_keys(),
+    ));
+    found.extend(layout::conditions(
+        &crate_directory.join("data/ui"),
+        &CONDITIONS,
+    ));
+    found.extend(layout::coded(&crate_directory.join("src")));
+    found.extend(manual::missing(
+        &crate_directory.join("../../manual/src"),
+        program.manual,
+    ));
+    found.extend(layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT));
+    found
+}

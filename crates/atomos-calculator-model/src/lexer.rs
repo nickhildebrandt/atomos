@@ -20,10 +20,12 @@
 
 use std::ops::Range;
 
+use atomos_gettext::Message;
+
 use crate::budget::Budget;
 use crate::error::{Error, Kind};
 use crate::number::literal;
-use crate::text;
+use crate::text::{self, Text};
 
 /// What a token is (upstream's `LexerTokenType`, without the pre-lexer's
 /// classes and the currencies' `CURRENCY`).
@@ -356,7 +358,7 @@ impl Lexer<'_> {
 
     /// Rolls back the character read last, then notes a failure of the
     /// message.
-    fn fail_back(&mut self, message: text::Message) -> Token {
+    fn fail_back(&mut self, message: Message) -> Token {
         self.roll_back();
         self.fail(Error::mathematical(message))
     }
@@ -389,7 +391,10 @@ impl Lexer<'_> {
         }
         match class {
             Class::Token(TokenKind::Unknown) | Class::Minute | Class::Second | Class::Skip => {
-                Ok(self.fail(Error::new(Kind::Invalid, text::MALFORMED_EXPRESSION.text())))
+                Ok(self.fail(Error::new(
+                    Kind::Invalid,
+                    Text::of(text::MALFORMED_EXPRESSION),
+                )))
             }
             Class::Token(kind) => Ok(self.token(kind)),
             Class::SuperMinus => {
@@ -420,7 +425,10 @@ impl Lexer<'_> {
                 if next == Class::End {
                     return Ok(self.token(TokenKind::End));
                 }
-                Ok(self.fail(Error::new(Kind::Invalid, text::MALFORMED_EXPRESSION.text())))
+                Ok(self.fail(Error::new(
+                    Kind::Invalid,
+                    Text::of(text::MALFORMED_EXPRESSION),
+                )))
             }
             Class::End => Ok(self.token(TokenKind::End)),
         }
@@ -564,7 +572,7 @@ impl Lexer<'_> {
                 let number = self.marked();
                 Ok(self.fail(Error::new(
                     Kind::Mathematical,
-                    text::MALFORMED_NUMBER.with(&[&number]),
+                    Text::with(text::MALFORMED_NUMBER, &[&number]),
                 )))
             }
         }

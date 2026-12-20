@@ -4,17 +4,17 @@
 //! the panels of keys of the mode (GNOME Calculator 51.1's `MathWindow`,
 //! `src/math-window.vala`, and the window half of `MathButtons`).
 //!
-//! The preferences are written to the settings as they change; the history,
-//! the window's size and the converter's units when the window closes, as
-//! upstream. A mode chosen on the command line is shown, not saved. The
-//! person's names, which every window shares, are read after the window's
-//! first frame.
+//! The preferences are written to the settings as they change; the history
+//! and the converter's units when the window closes, as upstream, and the
+//! window's size by the kit's `window_state`. A mode chosen on the command
+//! line is shown, not saved. The person's names, which every window shares,
+//! are read after the window's first frame.
 
 mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::journal;
+use atomos_desktop_kit::{journal, window_state};
 use atomos_journal::Priority;
 use gtk::gdk::{Key, ModifierType};
 
@@ -28,8 +28,12 @@ use crate::settings::{HISTORY_LIMIT, Mode, keys};
 
 /// A narrow mode's default width, in scale-independent pixels, as upstream.
 const NARROW: f64 = 360.0;
-/// A wide mode's default width.
-const WIDE: f64 = 700.0;
+/// A wide mode's default width: wider than the kit's two-column width
+/// (`layout::TWO_COLUMN`, 720sp), at which the panels of the wide modes set
+/// their keys in two columns, so that a wide mode opens with them side by
+/// side, as upstream's 700 opened wider than its 699px. The template's
+/// clamp lets the content grow to it.
+const WIDE: f64 = 740.0;
 
 /// What one of the window's actions does.
 type Command = fn(&Window);
@@ -110,8 +114,8 @@ impl Window {
         imp.display.grab_focus();
     }
 
-    /// Binds the equation's preferences, the base, the number format's
-    /// action and the window's size to the settings.
+    /// Binds the equation's preferences and the base to the settings, and
+    /// has the kit remember the window's size in them.
     fn bind_settings(&self, settings: &gio::Settings, equation: &Equation) {
         for (key, property) in [
             (keys::NUMBER_FORMAT, "number-format"),
@@ -131,12 +135,7 @@ impl Window {
             .get_no_changes()
             .build();
         settings.bind(keys::BASE, self, "programming-base").build();
-        self.add_action(&settings.create_action(keys::NUMBER_FORMAT));
-        let (width, height) = settings.get::<(i32, i32)>(keys::WINDOW_SIZE);
-        if width > 0 && height > 0 {
-            self.set_default_size(width, height);
-        }
-        self.set_maximized(settings.boolean(keys::WINDOW_MAXIMIZED));
+        remembered(window_state::remember(self, settings));
     }
 
     /// Follows the equation: answers into the history, the history written
@@ -219,7 +218,7 @@ impl Window {
             (imp.display.upcast_ref(), "programming", |mode| {
                 mode == Mode::Programming
             }),
-            (imp.panel_stack.upcast_ref(), "visible", |mode| {
+            (imp.keys.upcast_ref(), "visible", |mode| {
                 mode != Mode::Keyboard
             }),
             (imp.converter.upcast_ref(), "visible", |mode| {
@@ -231,7 +230,7 @@ impl Window {
             (imp.undo_button.upcast_ref(), "visible", |mode| {
                 mode != Mode::Conversion
             }),
-            (imp.redo_button.upcast_ref(), "visible", |mode| {
+            (imp.redo_slot.upcast_ref(), "visible", |mode| {
                 mode != Mode::Conversion
             }),
         ];
@@ -311,8 +310,11 @@ impl Window {
     /// The panel of keys shown, where the mode shows one.
     #[must_use]
     pub fn visible_panel(&self) -> Option<gtk::Widget> {
-        let stack = &self.imp().panel_stack;
-        stack.is_visible().then(|| stack.visible_child()).flatten()
+        let imp = self.imp();
+        imp.keys
+            .is_visible()
+            .then(|| imp.panel_stack.visible_child())
+            .flatten()
     }
 
     /// Gives the display the focus.
@@ -452,8 +454,8 @@ impl Window {
         ));
     }
 
-    /// Opens the preferences.
-    fn show_preferences(&self) {
+    /// Shows the preferences over the window, as `app.preferences` does.
+    pub fn show_preferences(&self) {
         let imp = self.imp();
         let dialog = imp.preferences.get_or_init(|| {
             crate::preferences::Preferences::new(&self.settings(), &self.equation())
@@ -557,8 +559,8 @@ impl Window {
         imp.history.scroll_to_end();
     }
 
-    /// Saves the history (its last rows), the window's size and the
-    /// converter's units, as the window closes.
+    /// Saves the history (its last rows) and the converter's units, as the
+    /// window closes.
     pub(crate) fn save(&self) {
         let imp = self.imp();
         let settings = self.settings();
@@ -569,9 +571,6 @@ impl Window {
             .map(|entry| (entry.equation(), entry.answer()))
             .collect();
         written(settings.set_value(keys::HISTORY_TAPE, &tape.to_variant()));
-        let (width, height) = self.default_size();
-        written(settings.set_value(keys::WINDOW_SIZE, &(width, height).to_variant()));
-        written(settings.set_boolean(keys::WINDOW_MAXIMIZED, self.is_maximized()));
         let converter = self.converter();
         let (sources, targets) = converter.chosen_units();
         written(settings.set_string(keys::UNIT_CATEGORY, &converter.category()));
@@ -585,34 +584,10 @@ impl Window {
         ));
         self.equation().clear();
     }
-
-    /// Opens the manual's page of the Calculator; a toast says where it
-    /// could not be.
-    pub fn open_manual(&self) {
-        let launcher = gtk::UriLauncher::new(crate::application::MANUAL);
-        launcher.launch(
-            Some(self),
-            gio::Cancellable::NONE,
-            glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |result| {
-                    if let Err(error) = result {
-                        journal::failed(
-                            Priority::Warning,
-                            "the manual could not be opened",
-                            &error,
-                        );
-                        window.toast(&translated(messages::MANUAL_UNOPENED));
-                    }
-                }
-            ),
-        );
-    }
 }
 
 /// A mode's name, the mode menu's title.
-const fn mode_name(mode: Mode) -> atomos_calculator_model::text::Message {
+const fn mode_name(mode: Mode) -> atomos_gettext::Message {
     match mode {
         Mode::Basic => messages::BASIC,
         Mode::Advanced => messages::ADVANCED,
@@ -639,6 +614,19 @@ fn default_width(mode: Mode) -> i32 {
     pixels
 }
 
+/// Says in the journal a window whose size cannot be remembered, its
+/// settings' schema an older one without the keys: the window keeps the
+/// size its mode gives it.
+fn remembered(result: Result<(), window_state::Error>) {
+    if let Err(error) = result {
+        journal::failed(
+            Priority::Warning,
+            "the window's size cannot be remembered",
+            &error,
+        );
+    }
+}
+
 /// Says in the journal a setting that could not be written.
 fn written(result: Result<(), glib::BoolError>) {
     if let Err(error) = result {
@@ -656,5 +644,21 @@ fn name_toggle(button: &gtk::MenuButton) {
     while let Some(toggle) = child {
         toggle.update_property(&[gtk::accessible::Property::Label(&name)]);
         child = toggle.next_sibling();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_desktop_kit::window_state;
+
+    use super::remembered;
+
+    #[test]
+    fn a_window_s_size_not_remembered_is_said_and_nothing_else_happens() {
+        remembered(Err(window_state::Error {
+            schema: crate::settings::SCHEMA.to_owned(),
+            key: window_state::WIDTH,
+        }));
+        remembered(Ok(()));
     }
 }

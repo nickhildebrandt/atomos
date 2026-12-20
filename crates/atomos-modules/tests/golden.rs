@@ -378,6 +378,17 @@ fn kiosk_writes_its_goldens() {
 }
 
 #[test]
+fn desktop_writes_its_goldens() {
+    // The browser's defaults for a person's desktop session: what a page
+    // handed to it opens in.
+    built(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+    )
+    .golden("desktop", "desktop/a-person");
+}
+
+#[test]
 fn drivers_writes_its_goldens() {
     built_on(
         "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n    country: DE\n",

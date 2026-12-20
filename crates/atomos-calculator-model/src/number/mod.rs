@@ -37,12 +37,13 @@ use std::cmp::Ordering;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 
+use atomos_gettext::Message;
 use rug::ops::Pow;
 use rug::{Assign, Complex, Float, Integer, Rational};
 
 use crate::budget::{Budget, exhausted};
 use crate::error::Error;
-use crate::text::{self, Message};
+use crate::text;
 
 /// The bits beyond which an exact rational is given up for the float it
 /// rounds to: about 1.26 million decimal digits, numerator and denominator

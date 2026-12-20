@@ -8,6 +8,7 @@
 use adw::prelude::*;
 use atomos_archive_manager::settings::{self, ListMode, SortMethod, SortType, keys as setting};
 use atomos_archive_manager::window::Window;
+use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use gtk::gdk::{Key, ModifierType};
 
@@ -395,8 +396,8 @@ fn context_menu() {
 }
 
 /// Closing the window writes its size, its sidebar, the name column's
-/// width and the sort; a window opened then sorts and lays out as written,
-/// by every column either way.
+/// width and the sort; a window opened then has that size, and sorts and
+/// lays out as written, by every column either way.
 fn sort_kept() {
     let (window, _root) = project_shown();
     let list: gtk::ColumnView = part(&window, "list");
@@ -421,8 +422,18 @@ fn sort_kept() {
         settings::enumerated::<SortType>(&settings, setting::SORT_TYPE),
         SortType::Descending
     );
-    assert_eq!(settings.int(setting::WINDOW_WIDTH), 700);
+    assert_eq!(
+        (
+            settings.int(window_state::WIDTH),
+            settings.int(window_state::HEIGHT),
+            settings.boolean(window_state::MAXIMIZED)
+        ),
+        (700, 500, false)
+    );
     assert!(settings.boolean(setting::VIEW_SIDEBAR));
+    let reopened = Window::new(&registered(), &settings);
+    assert_eq!(reopened.default_size(), (700, 500));
+    reopened.destroy();
     let root = scratch("sorted-");
     let path = made(root.path(), "project.zip");
     for method in [

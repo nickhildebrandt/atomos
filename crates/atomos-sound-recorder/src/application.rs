@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The application: what the Sound Recorder is, its command line, its
-//! actions beyond the kit's, and its window (upstream's `Application`,
-//! `src/application.ts`).
+//! The application: what the Sound Recorder is, its command line and its
+//! window (upstream's `Application`, `src/application.ts`). Its actions are
+//! the kit's: `app.quit`, `app.about`, `app.shortcuts`, `app.help` and
+//! `app.preferences`, with their keys and the primary menu's standard group
+//! (the rulebook, R7.1 and R23.2).
 //!
 //! The Sound Recorder is unique, as upstream: a second launch shows the
 //! window of the first. The settings are opened before anything else, so
@@ -11,11 +13,12 @@
 //! window's first frame, and `GStreamer` started then, on a worker thread:
 //! its registry is a file read (the rulebook, R12.4).
 //!
-//! What upstream did not: quitting closes the window, as upstream's did,
-//! and so finishes a recording in progress and carries out the deletions
-//! still pending, rather than ending the process under them; and the
-//! microphone's stream is described to the sound server by the element's
-//! own properties, not by the environment.
+//! What upstream did not: quitting closes the window through its close
+//! request, as the kit's `app.quit` closes every app's, and so finishes a
+//! recording in progress and carries out the deletions still pending,
+//! rather than ending the process under them; the window's size is
+//! remembered; and the microphone's stream is described to the sound server
+//! by the element's own properties, not by the environment.
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
@@ -23,7 +26,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Origin, Program};
+use atomos_desktop_kit::program::{self, Library, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
 
@@ -31,24 +34,54 @@ use crate::devices;
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
 use crate::places::Places;
+use crate::preferences;
 use crate::settings::SCHEMA;
-use crate::window::Window;
+use crate::window::{self, Window};
 
 /// The Sound Recorder.
 pub static PROGRAM: Program = Program {
     identifier: SCHEMA,
     name: messages::SOUND_RECORDER.identifier,
     summary: messages::SUMMARY.identifier,
+    about: messages::ABOUT.identifier,
     domain: DOMAIN,
     stylesheet: include_str!("../data/style.css"),
-    licence: gtk::License::Gpl30,
+    licence: Licence::Gpl3OrLater,
     origin: Origin {
         project: "GNOME Sound Recorder",
         version: "902c7ee",
-        website: "https://gitlab.gnome.org/World/vocalis",
-        copyright: "\u{a9} 2013\u{2013}2026 The Sound Recorder authors",
-        licence: gtk::License::Gpl20,
+        // Upstream's about dialog's, as it shows it: upstream hands the
+        // dialog its `&` as markup, the legal section takes it as text.
+        copyright: "Copyright 2013-2019 Meg Ford\nCopyright 2019-2020 Bilal Elmoussaoui & Felipe Borges\nCopyright 2024 Christopher Davis",
+        // Upstream's about dialog (`src/application.ts`), its developers
+        // and then its artists, without their addresses.
+        authors: &[
+            "Christopher Davis",
+            "Meg Ford",
+            "Bilal Elmoussaoui",
+            "Felipe Borges",
+            "Kavan Mevada",
+            "Reda Lazri",
+            "Garrett LeSage",
+            "Hylke Bons",
+            "Sam Hewitt",
+        ],
+        licence: Licence::Gpl2OrLater,
     },
+    libraries: &[
+        Library {
+            name: "GStreamer",
+            package: "libgstreamer1.0-0",
+        },
+        Library {
+            name: "GStreamer Base Plugins",
+            package: "libgstreamer-plugins-base1.0-0",
+        },
+    ],
+    manual: "desktop/sound-recorder",
+    preferences: Some(preferences::present),
+    close: program::CLOSE_WINDOW,
+    keys: &keys::TABLE,
 };
 
 /// The settings, opened before the application starts.
@@ -78,8 +111,7 @@ pub fn translate_from(directory: &Path) {
 /// The Sound Recorder's application, its options and actions in place.
 #[must_use]
 pub fn application() -> adw::Application {
-    let application =
-        program::application(&PROGRAM, gio::ApplicationFlags::empty(), keys::sections);
+    let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
     let launch = Launch::default();
     application.add_main_option(
         "version",
@@ -94,11 +126,6 @@ pub fn application() -> adw::Application {
         move |_, options| local_options(options, &launch)
     });
     application.connect_activate(move |application| activated(application, &launch));
-    let quit = gio::ActionEntry::builder("quit")
-        .activate(|application: &adw::Application, _, _| close_all(application))
-        .build();
-    application.add_action_entries([quit]);
-    keys::set(&application);
     application
 }
 
@@ -120,8 +147,9 @@ fn local_options(options: &glib::VariantDict, launch: &Launch) -> ControlFlow<gl
     ControlFlow::Continue(())
 }
 
-/// The window, shown again where it is open; made, shown and its list read
-/// after its first frame where it is not.
+/// The window, shown again where it is open; made in the size it last
+/// closed in, shown and its list read after its first frame where it is
+/// not.
 fn activated(application: &adw::Application, launch: &Launch) {
     if let Some(window) = application.active_window() {
         window.present();
@@ -129,19 +157,12 @@ fn activated(application: &adw::Application, launch: &Launch) {
     }
     if let Some(settings) = launch.borrow().as_ref() {
         let window = Window::new(application, settings, &Places::of_user(), devices::SESSION);
+        window::remembered(&window, settings);
         window.present();
         glib::idle_add_local_once(glib::clone!(
             #[weak]
             window,
             move || window.load()
         ));
-    }
-}
-
-/// Closes every window, each finishing what it holds, the application
-/// ending with the last.
-fn close_all(application: &adw::Application) {
-    for window in application.windows() {
-        window.close();
     }
 }

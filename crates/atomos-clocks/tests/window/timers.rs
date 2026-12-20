@@ -22,8 +22,8 @@ use atomos_desktop_testkit::harness::Test;
 
 use crate::stopwatch::pictured;
 use crate::{
-    SECOND, TENTH, act, clock, dialog, fresh_settings, key_pressed, of_type, part, said, settled,
-    test, window_with,
+    SECOND, TENTH, act, clock, dialog, fresh_settings, key_pressed, narrowest, of_type, part, said,
+    settled, test, window_with,
 };
 
 /// The tests of the timers.
@@ -598,5 +598,6 @@ fn timers_drawn() {
     settled();
     assert_eq!(running.countdown(), countdown(0, 58, 59));
     pictured(&window, "timer-list");
+    narrowest(&window, "timer-list");
     window.destroy();
 }

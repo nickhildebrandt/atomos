@@ -1,0 +1,670 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The claims of a desktop session: what a page handed to the desktop opens
+//! in, and whether a page of the manual is there whole.
+//!
+//! **What a page opens in** is asked as GIO answers it for `GtkUriLauncher`
+//! and `g_app_info_get_default_for_type`, following the freedesktop
+//! specification of MIME applications associations (1.0.1) for the system:
+//! no person's own `mimeapps.list` -- the claim is about what the image
+//! gives every person -- and no desktop's own (`<desktop>-mimeapps.list`),
+//! as no desktop names itself yet. The lists are read in their precedence,
+//! `$XDG_CONFIG_DIRS` (`/etc/xdg`) before `$XDG_DATA_DIRS/applications`
+//! (`/usr/local/share`, then `/usr/share`), each where the daemon's own
+//! environment sets none: a list's default for the type is taken where its
+//! entry is installed and can run; with none, the first entry an
+//! `Added Associations` group names, then the entries that declare the type
+//! themselves, each where no list of the same or a higher precedence removes
+//! it. An entry is installed where a data directory's `applications` holds
+//! it, the first that does; it can run where it is an application not
+//! hidden, its `TryExec` is there, and the program its `Exec` starts with is
+//! an executable file -- by its path, or found on the system's `PATH` -- as
+//! GIO passes over one that is not.
+//!
+//! **A page of the manual** is asked of the files: the page, and each file
+//! it loads or links to and the search index it names, relative to it
+//! ([`atomos_testd::manual`]).
+
+use std::path::{Component, Path, PathBuf};
+
+use atomos_testd::keyfile::{self, KeyFile};
+
+use crate::answer::Answer;
+
+/// The claims of a desktop session, where `kind` is one.
+pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
+    let root = Path::new("/");
+    Some(match (kind, fields) {
+        ("default-application", [media_type, entry]) => {
+            opens_in(root, &Dirs::of_the_environment(), media_type, entry)
+        }
+        ("manual-page", [page]) => whole(root, page),
+        _ => return None,
+    })
+}
+
+/// What the configuration names for an entry where any application
+/// installed on the machine will do: the project's own list chooses it.
+const ANY: &str = "-";
+
+/// Whether `media_type` opens in `entry` on the machine under `root` -- in
+/// any application there where `entry` is [`ANY`] -- and what it opens in.
+fn opens_in(root: &Path, dirs: &Dirs, media_type: &str, entry: &str) -> Answer {
+    match resolved(root, dirs, media_type) {
+        Some(found) if entry == ANY || found.entry == entry => {
+            Answer::Measured(found.said(media_type))
+        }
+        Some(found) => Answer::Failed(found.said(media_type)),
+        None => Answer::Failed(format!("{media_type} opens in nothing")),
+    }
+}
+
+/// Where the lists and the entries are looked for, in their precedence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Dirs {
+    /// `$XDG_CONFIG_DIRS`.
+    config: Vec<PathBuf>,
+    /// `$XDG_DATA_DIRS`.
+    data: Vec<PathBuf>,
+}
+
+impl Dirs {
+    /// As the base directory specification gives them, of the daemon's own
+    /// environment.
+    fn of_the_environment() -> Self {
+        Self::of(
+            std::env::var("XDG_CONFIG_DIRS").ok(),
+            std::env::var("XDG_DATA_DIRS").ok(),
+        )
+    }
+
+    /// Of the variables' values `config` and `data`: each where it is set
+    /// and not empty, its default otherwise, and of each only the absolute
+    /// directories, as the specification has a relative one ignored.
+    fn of(config: Option<String>, data: Option<String>) -> Self {
+        let dirs = |set: Option<String>, default: &str| -> Vec<PathBuf> {
+            set.filter(|value| !value.is_empty())
+                .as_deref()
+                .unwrap_or(default)
+                .split(':')
+                .filter(|dir| dir.starts_with('/'))
+                .map(PathBuf::from)
+                .collect()
+        };
+        Self {
+            config: dirs(config, "/etc/xdg"),
+            data: dirs(data, "/usr/local/share:/usr/share"),
+        }
+    }
+
+    /// Every `mimeapps.list`, in its precedence.
+    fn lists(&self) -> impl Iterator<Item = PathBuf> + '_ {
+        self.config
+            .iter()
+            .map(|dir| dir.join("mimeapps.list"))
+            .chain(
+                self.data
+                    .iter()
+                    .map(|dir| dir.join("applications/mimeapps.list")),
+            )
+    }
+}
+
+/// The system's `PATH`, which a program an `Exec` names without its path is
+/// found on: systemd's default, as a session's begins.
+const PATH: &[&str] = &[
+    "/usr/local/sbin",
+    "/usr/local/bin",
+    "/usr/sbin",
+    "/usr/bin",
+    "/sbin",
+    "/bin",
+];
+
+/// The application a type opens in, and how it was found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Found {
+    /// Its desktop entry's ID.
+    entry: String,
+    /// The file the entry is.
+    file: PathBuf,
+    /// The program its `Exec` starts.
+    program: PathBuf,
+    /// The list whose default it is, or none where no list names a default
+    /// and the entry is the type's most preferred.
+    list: Option<PathBuf>,
+}
+
+impl Found {
+    /// What the answer says of it.
+    fn said(&self, media_type: &str) -> String {
+        format!(
+            "{media_type} opens in {} ({}), which runs {}, {}",
+            self.entry,
+            self.file.display(),
+            self.program.display(),
+            self.list.as_ref().map_or_else(
+                || "the type's most preferred entry: no list names a default".to_owned(),
+                |list| format!("the default {} names", list.display())
+            )
+        )
+    }
+}
+
+/// `path`, an absolute path of the machine, under `root`.
+fn under(root: &Path, path: &Path) -> PathBuf {
+    root.join(path.strip_prefix("/").unwrap_or(path))
+}
+
+/// The key file at `path` under `root`, where it is there and reads.
+fn key_file(root: &Path, path: &Path) -> Option<KeyFile> {
+    let text = std::fs::read_to_string(under(root, path)).ok()?;
+    keyfile::read(&text).ok()
+}
+
+/// What `media_type` opens in, as GIO resolves it, on the machine under
+/// `root`: none where nothing does.
+fn resolved(root: &Path, dirs: &Dirs, media_type: &str) -> Option<Found> {
+    let lists: Vec<(PathBuf, KeyFile)> = dirs
+        .lists()
+        .filter_map(|list| key_file(root, &list).map(|file| (list, file)))
+        .collect();
+    let runnable = |entry: &str, list: Option<&PathBuf>| {
+        runnable(root, dirs, entry).map(|(file, program)| Found {
+            entry: entry.to_owned(),
+            file,
+            program,
+            list: list.cloned(),
+        })
+    };
+    // A default, the first list's that names one installed.
+    for (list, file) in &lists {
+        for entry in file.list("Default Applications", media_type) {
+            if let Some(found) = runnable(&entry, Some(list)) {
+                return Some(found);
+            }
+        }
+    }
+    // Else the most preferred association no list of the same or a higher
+    // precedence removes: the added ones, then the entries' own.
+    let removed = |at: usize, entry: &str| {
+        lists.iter().take(at.saturating_add(1)).any(|(_, file)| {
+            file.list("Removed Associations", media_type)
+                .iter()
+                .any(|removed| removed == entry)
+        })
+    };
+    for (at, (_, file)) in lists.iter().enumerate() {
+        for entry in file.list("Added Associations", media_type) {
+            if !removed(at, &entry)
+                && let Some(found) = runnable(&entry, None)
+            {
+                return Some(found);
+            }
+        }
+    }
+    declaring(root, dirs, media_type)
+        .into_iter()
+        .filter(|entry| !removed(usize::MAX, entry))
+        .find_map(|entry| runnable(&entry, None))
+}
+
+/// The entries of the data directories that declare `media_type` in their
+/// `MimeType`, the first directory's first, each by its ID once, in the
+/// order of their names.
+fn declaring(root: &Path, dirs: &Dirs, media_type: &str) -> Vec<String> {
+    let mut entries: Vec<String> = Vec::new();
+    for dir in &dirs.data {
+        let applications = dir.join("applications");
+        let Ok(listed) = std::fs::read_dir(under(root, &applications)) else {
+            continue;
+        };
+        let mut names: Vec<String> = listed
+            .filter_map(Result::ok)
+            .filter_map(|found| found.file_name().into_string().ok())
+            .filter(|name| name.ends_with(".desktop"))
+            .collect();
+        names.sort();
+        for name in names {
+            if entries.contains(&name) {
+                continue;
+            }
+            let declares = key_file(root, &applications.join(&name)).is_some_and(|file| {
+                file.list("Desktop Entry", "MimeType")
+                    .iter()
+                    .any(|declared| declared == media_type)
+            });
+            if declares {
+                entries.push(name);
+            }
+        }
+    }
+    entries
+}
+
+/// The file the entry `entry` is and the program it runs, where it is
+/// installed and can run.
+fn runnable(root: &Path, dirs: &Dirs, entry: &str) -> Option<(PathBuf, PathBuf)> {
+    if entry.contains('/') || !entry.ends_with(".desktop") {
+        return None;
+    }
+    let (file, read) = dirs.data.iter().find_map(|dir| {
+        let path = dir.join("applications").join(entry);
+        key_file(root, &path).map(|read| (path, read))
+    })?;
+    let value = |key: &str| read.value("Desktop Entry", key);
+    if value("Type").as_deref() != Some("Application") || value("Hidden").as_deref() == Some("true")
+    {
+        return None;
+    }
+    if let Some(trying) = value("TryExec")
+        && executable(root, &trying).is_none()
+    {
+        return None;
+    }
+    let exec = value("Exec")?;
+    let program = exec.split_whitespace().next()?.trim_matches('"');
+    Some((file, executable(root, program)?))
+}
+
+/// The executable file `program` names under `root` -- by its path, or on
+/// [`PATH`] -- where there is one.
+fn executable(root: &Path, program: &str) -> Option<PathBuf> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let candidates: Vec<PathBuf> = if program.contains('/') {
+        vec![PathBuf::from(program)]
+    } else {
+        PATH.iter()
+            .map(|dir| Path::new(dir).join(program))
+            .collect()
+    };
+    candidates.into_iter().find(|candidate| {
+        candidate.is_absolute()
+            && std::fs::metadata(under(root, candidate))
+                .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
+    })
+}
+
+/// Whether the manual's page `page` is there under `root` whole: the page,
+/// each file it loads or links to, and its search index.
+fn whole(root: &Path, page: &str) -> Answer {
+    let at = Path::new(page);
+    let Ok(html) = std::fs::read_to_string(under(root, at)) else {
+        return Answer::Failed(format!("{page} is not there"));
+    };
+    let loads = match atomos_testd::manual::read(&html) {
+        Ok(loads) => loads,
+        Err(error) => {
+            return Answer::Failed(format!(
+                "{page} does not read: {}",
+                atomos_journal::said(&error)
+            ));
+        }
+    };
+    let Some(index) = &loads.search_index else {
+        return Answer::Failed(format!("{page} names no search index"));
+    };
+    let beside = at.parent().unwrap_or(Path::new("/"));
+    let missing: Vec<String> = loads
+        .references
+        .iter()
+        .chain(std::iter::once(index))
+        .map(|reference| folded(&beside.join(reference)))
+        .filter(|file| !under(root, file).exists())
+        .map(|file| file.display().to_string())
+        .collect();
+    if missing.is_empty() {
+        Answer::Measured(format!(
+            "{page} is there with the {} files it loads or links to and its search index, {}",
+            loads.references.len(),
+            folded(&beside.join(index)).display()
+        ))
+    } else {
+        Answer::Failed(format!(
+            "{page} loads or links to what is not there: {}",
+            missing.join(", ")
+        ))
+    }
+}
+
+/// `path` with its `.` and `..` folded away, as a browser resolves a
+/// reference against its page: never above the root.
+fn folded(path: &Path) -> PathBuf {
+    let mut out = PathBuf::from("/");
+    for component in path.components() {
+        match component {
+            Component::Normal(name) => out.push(name),
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::RootDir | Component::CurDir | Component::Prefix(_) => {}
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::{Path, PathBuf};
+
+    use super::{ANY, Dirs, Found, about, folded, opens_in, resolved, whole};
+    use crate::answer::Answer;
+
+    /// The directories as they are where nothing sets them.
+    fn standard() -> Dirs {
+        Dirs {
+            config: vec![PathBuf::from("/etc/xdg")],
+            data: vec![
+                PathBuf::from("/usr/local/share"),
+                PathBuf::from("/usr/share"),
+            ],
+        }
+    }
+
+    /// `contents` written at `path` under `root`, its directories made.
+    fn put(root: &Path, path: &str, contents: &str) {
+        let file = root.join(path.trim_start_matches('/'));
+        std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+        std::fs::write(file, contents).expect("written");
+    }
+
+    /// An executable program at `path` under `root`.
+    fn program(root: &Path, path: &str) {
+        put(root, path, "#!/bin/sh\n");
+        std::fs::set_permissions(
+            root.join(path.trim_start_matches('/')),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .expect("made executable");
+    }
+
+    /// An application's entry `name` that runs `exec` and declares `types`.
+    fn entry(root: &Path, dir: &str, name: &str, exec: &str, types: &str) {
+        put(
+            root,
+            &format!("{dir}/applications/{name}"),
+            &format!(
+                "[Desktop Entry]\nType=Application\nName={name}\nExec={exec}\nMimeType={types}\n"
+            ),
+        );
+    }
+
+    /// The entry `text/html` opens in under `root`, by its ID.
+    fn opens(root: &Path) -> Option<String> {
+        resolved(root, &standard(), "text/html").map(|found| found.entry)
+    }
+
+    #[test]
+    fn the_first_list_s_installed_default_wins() {
+        let root = tempfile::tempdir().expect("a directory");
+        let root = root.path();
+        program(root, "/usr/bin/chromium");
+        program(root, "/usr/bin/other");
+        entry(
+            root,
+            "/usr/share",
+            "chromium.desktop",
+            "/usr/bin/chromium %U",
+            "text/html;",
+        );
+        entry(
+            root,
+            "/usr/share",
+            "other.desktop",
+            "other %U",
+            "text/html;",
+        );
+        // With no list, the entries that declare it, by their names.
+        assert_eq!(opens(root).as_deref(), Some("chromium.desktop"));
+        // The distribution's default; a missing entry before it passed over.
+        put(
+            root,
+            "/usr/share/applications/mimeapps.list",
+            "[Default Applications]\ntext/html=missing.desktop;other.desktop;\n",
+        );
+        let found = resolved(root, &standard(), "text/html").expect("found");
+        assert_eq!(
+            found,
+            Found {
+                entry: "other.desktop".to_owned(),
+                file: PathBuf::from("/usr/share/applications/other.desktop"),
+                program: PathBuf::from("/usr/bin/other"),
+                list: Some(PathBuf::from("/usr/share/applications/mimeapps.list")),
+            }
+        );
+        assert_eq!(
+            found.said("text/html"),
+            "text/html opens in other.desktop (/usr/share/applications/other.desktop), which \
+             runs /usr/bin/other, the default /usr/share/applications/mimeapps.list names"
+        );
+        // The administrator's list before the distribution's.
+        put(
+            root,
+            "/etc/xdg/mimeapps.list",
+            "[Default Applications]\ntext/html=chromium.desktop\n",
+        );
+        assert_eq!(opens(root).as_deref(), Some("chromium.desktop"));
+    }
+
+    #[test]
+    fn an_entry_that_cannot_run_is_passed_over() {
+        let root = tempfile::tempdir().expect("a directory");
+        let root = root.path();
+        put(
+            root,
+            "/etc/xdg/mimeapps.list",
+            "[Default Applications]\ntext/html=chromium.desktop\n",
+        );
+        // Its program not there.
+        entry(
+            root,
+            "/usr/share",
+            "chromium.desktop",
+            "/usr/bin/chromium %U",
+            "text/html;",
+        );
+        assert_eq!(opens(root), None);
+        // There, and not executable.
+        put(root, "/usr/bin/chromium", "");
+        assert_eq!(opens(root), None);
+        program(root, "/usr/bin/chromium");
+        assert_eq!(opens(root).as_deref(), Some("chromium.desktop"));
+        // Hidden; not an application; its TryExec not there; no Exec.
+        for body in [
+            "Type=Application\nHidden=true\nExec=/usr/bin/chromium\n",
+            "Type=Link\nExec=/usr/bin/chromium\n",
+            "Type=Application\nTryExec=/usr/bin/gone\nExec=/usr/bin/chromium\n",
+            "Type=Application\n",
+            "Type=Application\nExec=\n",
+        ] {
+            put(
+                root,
+                "/usr/share/applications/chromium.desktop",
+                &format!("[Desktop Entry]\n{body}"),
+            );
+            assert_eq!(opens(root), None, "{body}");
+        }
+        // An ID that is a path, or no desktop entry's, is none.
+        let dirs = standard();
+        assert_eq!(super::runnable(root, &dirs, "../x.desktop"), None);
+        assert_eq!(super::runnable(root, &dirs, "chromium"), None);
+    }
+
+    #[test]
+    fn without_a_default_the_added_ones_come_first_and_removed_ones_not_at_all() {
+        let root = tempfile::tempdir().expect("a directory");
+        let root = root.path();
+        program(root, "/usr/bin/a");
+        program(root, "/usr/bin/b");
+        // In the local directory first, and once though twice installed.
+        entry(
+            root,
+            "/usr/local/share",
+            "b.desktop",
+            "/usr/bin/b",
+            "text/html;",
+        );
+        entry(root, "/usr/share", "a.desktop", "/usr/bin/a", "text/html;");
+        entry(root, "/usr/share", "b.desktop", "/usr/bin/b", "text/html;");
+        entry(root, "/usr/share", "c.desktop", "/usr/bin/a", "text/plain;");
+        assert_eq!(opens(root).as_deref(), Some("b.desktop"));
+        put(
+            root,
+            "/usr/share/applications/mimeapps.list",
+            "[Added Associations]\ntext/html=a.desktop;\n",
+        );
+        assert_eq!(opens(root).as_deref(), Some("a.desktop"));
+        // Removed by the administrator: not added, not declared either.
+        put(
+            root,
+            "/etc/xdg/mimeapps.list",
+            "[Removed Associations]\ntext/html=a.desktop;\n",
+        );
+        assert_eq!(opens(root).as_deref(), Some("b.desktop"));
+        put(
+            root,
+            "/etc/xdg/mimeapps.list",
+            "[Removed Associations]\ntext/html=a.desktop;b.desktop;\n",
+        );
+        assert_eq!(opens(root), None);
+        // A list that does not read is one GIO passes over.
+        put(root, "/etc/xdg/mimeapps.list", "not a key file\n");
+        assert_eq!(opens(root).as_deref(), Some("a.desktop"));
+    }
+
+    #[test]
+    fn the_directories_are_the_environment_s_or_the_specification_s() {
+        assert_eq!(Dirs::of(None, None), standard());
+        assert_eq!(
+            Dirs::of(Some(String::new()), Some(String::new())),
+            standard()
+        );
+        let set = Dirs::of(
+            Some("/etc/atomos-xdg:relative".to_owned()),
+            Some("/opt/share".to_owned()),
+        );
+        assert_eq!(set.config, [PathBuf::from("/etc/atomos-xdg")]);
+        assert_eq!(set.data, [PathBuf::from("/opt/share")]);
+        assert_eq!(
+            set.lists().collect::<Vec<_>>(),
+            [
+                PathBuf::from("/etc/atomos-xdg/mimeapps.list"),
+                PathBuf::from("/opt/share/applications/mimeapps.list"),
+            ]
+        );
+        // The daemon's own, whatever its environment holds.
+        let own = Dirs::of_the_environment();
+        assert_eq!(own.lists().count(), own.config.len() + own.data.len());
+    }
+
+    #[test]
+    fn the_answer_names_what_the_type_opens_in_whichever_it_is() {
+        let root = tempfile::tempdir().expect("a directory");
+        let root = root.path();
+        let dirs = standard();
+        for entry in ["chromium.desktop", ANY] {
+            assert_eq!(
+                opens_in(root, &dirs, "text/html", entry),
+                Answer::Failed("text/html opens in nothing".to_owned())
+            );
+        }
+        program(root, "/usr/bin/chromium");
+        entry(
+            root,
+            "/usr/share",
+            "chromium.desktop",
+            "/usr/bin/chromium %U",
+            "text/html;",
+        );
+        let said = "text/html opens in chromium.desktop \
+                    (/usr/share/applications/chromium.desktop), which runs /usr/bin/chromium, the \
+                    type's most preferred entry: no list names a default";
+        assert_eq!(
+            opens_in(root, &dirs, "text/html", "chromium.desktop"),
+            Answer::Measured(said.to_owned())
+        );
+        assert_eq!(
+            opens_in(root, &dirs, "text/html", "firefox.desktop"),
+            Answer::Failed(said.to_owned())
+        );
+        // A project's own list chooses: any application there will do.
+        assert_eq!(
+            opens_in(root, &dirs, "text/html", ANY),
+            Answer::Measured(said.to_owned())
+        );
+    }
+
+    #[test]
+    fn a_page_of_the_manual_is_whole_with_what_it_loads_and_its_search_index() {
+        let root = tempfile::tempdir().expect("a directory");
+        let root = root.path();
+        let page = "/usr/share/doc/atomos/html/desktop/calculator.html";
+        assert_eq!(
+            whole(root, page),
+            Answer::Failed(format!("{page} is not there"))
+        );
+        put(
+            root,
+            page,
+            "<a href=\"../index.html\">x</a> <script src=\"x.js\"></script>",
+        );
+        assert_eq!(
+            whole(root, page),
+            Answer::Failed(format!("{page} names no search index"))
+        );
+        put(
+            root,
+            page,
+            "<a href=\"../index.html#top\">x</a> <script src=\"x.js\"></script>\n\
+             <script>path_to_searchindex_js = \"../searchindex-1.js\";</script>",
+        );
+        assert_eq!(
+            whole(root, page),
+            Answer::Failed(format!(
+                "{page} loads or links to what is not there: /usr/share/doc/atomos/html/index.html, \
+                 /usr/share/doc/atomos/html/desktop/x.js, /usr/share/doc/atomos/html/searchindex-1.js"
+            ))
+        );
+        for file in ["index.html", "desktop/x.js", "searchindex-1.js"] {
+            put(root, &format!("/usr/share/doc/atomos/html/{file}"), "");
+        }
+        assert_eq!(
+            whole(root, page),
+            Answer::Measured(format!(
+                "{page} is there with the 2 files it loads or links to and its search index, \
+                 /usr/share/doc/atomos/html/searchindex-1.js"
+            ))
+        );
+        put(root, page, "<a href=\"open");
+        assert_eq!(
+            whole(root, page),
+            Answer::Failed(format!(
+                "{page} does not read: the value at byte 8 is never closed"
+            ))
+        );
+    }
+
+    #[test]
+    fn a_reference_is_folded_as_a_browser_folds_it_never_above_the_root() {
+        assert_eq!(
+            folded(Path::new(
+                "/usr/share/doc/./atomos/html/desktop/../index.html"
+            )),
+            PathBuf::from("/usr/share/doc/atomos/html/index.html")
+        );
+        assert_eq!(folded(Path::new("/../../x")), PathBuf::from("/x"));
+    }
+
+    #[test]
+    fn the_machine_is_asked_and_what_is_not_a_desktop_claim_is_left() {
+        // This machine, whatever it is, answers; a kind of another is none
+        // of these.
+        assert!(about("default-application", &["application/x-atomos-none", "x"]).is_some());
+        assert!(
+            about("manual-page", &["/nonexistent/page.html"]).is_some_and(|answer| !answer.holds())
+        );
+        assert!(about("path-is", &["/", "anything"]).is_none());
+    }
+}

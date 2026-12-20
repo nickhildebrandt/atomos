@@ -8,7 +8,7 @@
 
 use std::fmt::Write as _;
 
-use crate::{Catalogue, Message};
+use crate::{Catalogue, Entry};
 
 /// The magic number an MO file begins with, in the byte order it is
 /// written in (little-endian: atomos is built for x86-64 alone, §5).
@@ -21,7 +21,7 @@ const HEADER: u32 = 7 * 4;
 /// What `msgfmt` writes into an MO file: the header entry, fuzzy or not,
 /// and every other message that is not fuzzy and whose first form is
 /// translated (`msgfmt.c`: "ignore fuzziness of the header entry").
-fn written(message: &Message) -> bool {
+fn written(message: &Entry) -> bool {
     let header = message.identifier.is_empty() && message.context.is_none();
     (header || !message.fuzzy)
         && message
@@ -33,7 +33,7 @@ fn written(message: &Message) -> bool {
 /// The PO file of `catalogue`.
 pub(crate) fn po(catalogue: &Catalogue) -> Vec<u8> {
     let mut written = String::new();
-    for (index, message) in catalogue.messages.iter().enumerate() {
+    for (index, message) in catalogue.entries.iter().enumerate() {
         if index > 0 {
             written.push('\n');
         }
@@ -99,7 +99,7 @@ fn escaped(text: &str) -> String {
 /// The MO file of `catalogue`.
 pub(crate) fn mo(catalogue: &Catalogue) -> Vec<u8> {
     let mut entries: Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> = catalogue
-        .messages
+        .entries
         .iter()
         .filter(|message| written(message))
         .map(|message| {
@@ -222,20 +222,20 @@ mod tests {
     use proptest::prelude::proptest;
 
     use super::{escaped, hash, hash_table_size, next_prime, prime};
-    use crate::{Catalogue, Message, read};
+    use crate::{Catalogue, Entry, read};
 
     #[test]
     fn a_catalogue_is_written_as_a_po_file_and_read_back_whole() {
         let catalogue = Catalogue {
-            messages: vec![
-                Message {
+            entries: vec![
+                Entry {
                     translations: vec![
                         "Language: de\nPlural-Forms: nplurals=2; plural=(n != 1);\n".to_owned(),
                     ],
                     fuzzy: true,
-                    ..Message::default()
+                    ..Entry::default()
                 },
-                Message {
+                Entry {
                     context: Some("verb".to_owned()),
                     identifier: "Open".to_owned(),
                     translations: vec!["\u{d6}ffnen".to_owned()],
@@ -243,18 +243,18 @@ mod tests {
                         "Translators: a menu item".to_owned(),
                         "and a button".to_owned(),
                     ],
-                    ..Message::default()
+                    ..Entry::default()
                 },
-                Message {
+                Entry {
                     identifier: "%d file".to_owned(),
                     plural: Some("%d files".to_owned()),
                     translations: vec!["%d Datei".to_owned(), "%d Dateien".to_owned()],
-                    ..Message::default()
+                    ..Entry::default()
                 },
-                Message {
+                Entry {
                     identifier: "Say \"\\\t\r\u{7}\"".to_owned(),
                     translations: vec![String::new()],
-                    ..Message::default()
+                    ..Entry::default()
                 },
             ],
         };
@@ -274,12 +274,12 @@ mod tests {
         #[test]
         fn any_text_is_escaped_so_that_it_reads_back(text in "\\PC{0,40}|[\\x00-\\x7f]{0,40}") {
             let catalogue = Catalogue {
-                messages: vec![Message {
+                entries: vec![Entry {
                     identifier: format!("x{text}"),
                     translations: vec![text.clone()],
                     // A note is a line, read trimmed as every line of the file.
                     notes: vec![escaped(&text).replace('\n', " ").trim().to_owned()],
-                    ..Message::default()
+                    ..Entry::default()
                 }],
             };
             let read = read(&catalogue.po());

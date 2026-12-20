@@ -24,7 +24,8 @@ use std::f64::consts::{E, PI};
 use atomos_calculator_model::budget::{Budget, Limits};
 use atomos_calculator_model::error::{Error, Kind};
 use atomos_calculator_model::number::{AngleUnit, Number, literal};
-use atomos_calculator_model::text::{self, Message};
+use atomos_calculator_model::text::{self, Text};
+use atomos_gettext::Message;
 use proptest::prelude::*;
 use rug::Rational;
 use rug::integer::IsPrime;
@@ -145,7 +146,7 @@ fn refusal_text(message: Message) -> String {
     format!(
         "refused ({}): {}",
         Kind::Mathematical.word(),
-        message.text()
+        Text::of(message)
     )
 }
 

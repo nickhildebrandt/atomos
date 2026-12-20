@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# The help tests' default browser: one that writes the address it was
+# asked to show into the test's runtime directory, where the test reads it,
+# whole: the file appears once it is written.
+[Default Applications]
+text/html=atomos-kit-test-browser.desktop

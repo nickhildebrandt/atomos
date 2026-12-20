@@ -9,7 +9,8 @@ use atomos_calculator_model::budget::{Budget, Limits};
 use atomos_calculator_model::error::{Error, Kind};
 use atomos_calculator_model::financial::{self, Calculation, PERIODS_NOT_POSITIVE};
 use atomos_calculator_model::number::{DEFAULT_PRECISION, Number};
-use atomos_calculator_model::text::{self, Message};
+use atomos_calculator_model::text::{self, Text};
+use atomos_gettext::Message;
 use proptest::prelude::*;
 use rug::Rational;
 
@@ -158,7 +159,7 @@ fn the_double_declining_depreciation_refuses_a_period_that_is_not_positive() {
         financial::double_declining_depreciation(&whole(1000), &whole(0), &whole(1), &mut budget());
     assert_eq!(failure(result), DIVISION_BY_ZERO);
     assert_eq!(
-        PERIODS_NOT_POSITIVE.text().to_string(),
+        Text::of(PERIODS_NOT_POSITIVE).to_string(),
         "Error: the number of periods must be positive"
     );
 }

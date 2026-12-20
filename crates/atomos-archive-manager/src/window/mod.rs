@@ -18,6 +18,7 @@ pub mod operations;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_archive_manager_model::path::EntryPath;
+use atomos_desktop_kit::window_state;
 use gtk::gdk::{Key, ModifierType};
 
 use crate::item::Item;
@@ -98,10 +99,7 @@ impl Window {
         self.sidebar();
         self.bound();
         self.keys();
-        self.set_default_size(
-            settings.int(keys::WINDOW_WIDTH),
-            settings.int(keys::WINDOW_HEIGHT),
-        );
+        remembered(self, &settings);
         imp.split_view
             .set_show_sidebar(settings.boolean(keys::VIEW_SIDEBAR));
         // The sidebar as wide as the settings say, as upstream's pane.
@@ -496,14 +494,12 @@ impl Window {
         actions::update(self);
     }
 
-    /// Writes the window's size, whether the sidebar shows, the name
-    /// column's width and the sort, as upstream did as the window closed.
+    /// Writes whether the sidebar shows, the name column's width and the
+    /// sort, as upstream did as the window closed; the kit writes its size
+    /// ([`remembered`]).
     pub(crate) fn save(&self) {
         let imp = self.imp();
         let settings = self.settings();
-        let (width, height) = self.default_size();
-        let _ = settings.set_int(keys::WINDOW_WIDTH, width);
-        let _ = settings.set_int(keys::WINDOW_HEIGHT, height);
         let _ = settings.set_boolean(keys::VIEW_SIDEBAR, imp.split_view.shows_sidebar());
         let _ = settings.set_int(keys::NAME_COLUMN_WIDTH, imp.name_column.fixed_width());
         imp.list
@@ -600,6 +596,20 @@ impl Window {
     pub fn show_folder(&self, path: &EntryPath) {
         self.session().set_all_files(false);
         self.session().go_to(path);
+    }
+}
+
+/// Gives `window` the size and maximised state it had when it last closed,
+/// and has them written when it closes (the kit's `window_state`, the
+/// rulebook's R23.13). A schema without their keys is said in the journal,
+/// and the window keeps its template's size.
+pub fn remembered(window: &impl IsA<gtk::Window>, settings: &gio::Settings) {
+    if let Err(error) = window_state::remember(window, settings) {
+        atomos_desktop_kit::journal::failed(
+            atomos_journal::Priority::Error,
+            "the window's size cannot be remembered",
+            &error,
+        );
     }
 }
 

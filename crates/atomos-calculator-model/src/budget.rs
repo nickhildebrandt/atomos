@@ -26,8 +26,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use atomos_gettext::Message;
+
 use crate::error::{Error, Kind};
-use crate::text::{self, Message};
+use crate::text::{self, Text};
 
 /// The stack a thread evaluating within [`Limits::interactive`] or
 /// [`Limits::search`] needs, with room to spare. Measured on x86-64
@@ -195,7 +197,7 @@ impl Budget {
         if cancelled || late {
             return Err(Error::new(
                 Kind::TimedOut,
-                text::EVALUATION_TIMED_OUT.text(),
+                Text::of(text::EVALUATION_TIMED_OUT),
             ));
         }
         Ok(())
@@ -287,5 +289,5 @@ impl Budget {
 /// The failure of a bound on size, saying which.
 #[must_use]
 pub fn exhausted(message: Message) -> Error {
-    Error::new(Kind::ResourceLimit, message.text())
+    Error::new(Kind::ResourceLimit, Text::of(message))
 }

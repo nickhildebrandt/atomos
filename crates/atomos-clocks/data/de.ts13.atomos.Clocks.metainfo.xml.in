@@ -35,7 +35,6 @@
     <name translate="no">atomos</name>
   </developer>
   <url type="homepage">https://atomos.ts13.de</url>
-  <url type="help">https://atomos.ts13.de/manual/clocks/</url>
   <url type="vcs-browser">https://github.com/nickhildebrandt/atomos</url>
   <translation type="gettext">atomos-clocks</translation>
   <launchable type="desktop-id">de.ts13.atomos.Clocks.desktop</launchable>
