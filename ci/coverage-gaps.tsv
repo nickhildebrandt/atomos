@@ -26,7 +26,7 @@ crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/traffic.rs	19
 crates/atomos-cli/src/validate.rs	8
 crates/atomos-cli/src/vault.rs	22
-crates/atomos-cli/src/write_image.rs	133
+crates/atomos-cli/src/write_image.rs	123
 crates/atomos-config/src/expectations/wire.rs	4
 crates/atomos-config/src/project/links.rs	4
 crates/atomos-config/src/project/mod.rs	6

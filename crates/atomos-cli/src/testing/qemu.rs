@@ -43,7 +43,7 @@ use atomos_journal::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, Bus, Card, Credential, Disk, Display, Format, Handed, Identity, Port, QEMU,
-    QEMU_PACKAGE, Reboot, Serial, Start, TESTD_PORT, Written,
+    QEMU_PACKAGE, Reboot, Sectors, Serial, Start, TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
@@ -386,6 +386,7 @@ impl Machine<'_> {
             serial: None,
             written,
             boot_order,
+            sectors: Sectors::Bytes512,
         };
         let mut disks = vec![disk(self.disk, Format::Qcow2, Written::Discarded, Some(0))];
         disks.extend(
@@ -816,7 +817,7 @@ mod tests {
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
         Accelerator, Bus, Capture, Card, Credential, Disk, Display, Format, Handed, Identity,
-        Network, Place, Port, Reboot, Serial, Start, Written, mebibytes,
+        Network, Place, Port, Reboot, Sectors, Serial, Start, Written, mebibytes,
     };
     use atomos_qemu::tpm::Tpm;
     use atomos_testkit::timeout::Timeout;
@@ -978,6 +979,7 @@ mod tests {
                         serial: None,
                         written: Written::Discarded,
                         boot_order: Some(0),
+                        sectors: Sectors::Bytes512,
                     },
                     // The disk standing for a file system it mounts by its
                     // label, written.
@@ -989,6 +991,7 @@ mod tests {
                         serial: None,
                         written: Written::Kept,
                         boot_order: None,
+                        sectors: Sectors::Bytes512,
                     },
                 ],
                 cards: machine.cards.clone(),

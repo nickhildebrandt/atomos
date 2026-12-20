@@ -82,8 +82,7 @@ pub(crate) fn shown(machine: &Machine) -> Result<Vec<Shown>, Unread> {
         let (Some(number), Some(disk)) = (number, disk) else {
             continue;
         };
-        let block =
-            number_in(&machine.block.join(&disk).join("queue/logical_block_size")).unwrap_or(512);
+        let block = sectors_of(&machine.block.join(&disk).join("queue/logical_block_size"))?;
         if let Some(entry) = entry_of(&machine.dev.join(&disk), block, number)? {
             out.push(Shown {
                 name,
@@ -96,11 +95,24 @@ pub(crate) fn shown(machine: &Machine) -> Result<Vec<Shown>, Unread> {
     Ok(out)
 }
 
+/// The logical block of a disk, in bytes, as sysfs says it at `path`: what
+/// its table is laid out in, and never assumed where it does not say it.
+fn sectors_of(path: &Path) -> Result<u64, Unread> {
+    let text = std::fs::read_to_string(path).map_err(at(path))?;
+    text.trim().parse().map_err(|_| {
+        at(path)(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("{:?} is no number of bytes", text.trim()),
+        ))
+    })
+}
+
 /// The `number`th entry of the GPT on the disk at `disk`, of blocks of
 /// `block` bytes: nothing for a disk without one.
 fn entry_of(disk: &Path, block: u64, number: u32) -> Result<Option<Entry>, Unread> {
     let mut file = std::fs::File::open(disk).map_err(at(disk))?;
-    let mut header = vec![0u8; usize::try_from(block).unwrap_or(512)];
+    let mut header =
+        vec![0u8; usize::try_from(block).map_err(|error| at(disk)(std::io::Error::other(error)))?];
     file.seek(SeekFrom::Start(block)).map_err(at(disk))?;
     if file.read_exact(&mut header).is_err() {
         return Ok(None);

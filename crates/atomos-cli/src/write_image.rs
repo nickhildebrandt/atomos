@@ -31,6 +31,8 @@ use anyhow::{Context as _, Result};
 use atomos_mounts::Mount;
 use atomos_output::{Output, Route, Summary};
 
+use crate::direct::{self, Alignment};
+
 /// How much is read and written at once.
 const CHUNK: usize = 4 << 20;
 
@@ -121,7 +123,7 @@ pub(crate) fn write_image(
             the_device(source, destination, size).map(|(file, disk)| (file, Some(disk)))
         }
         Destination::File => std::fs::File::create(destination)
-            .map(|file| (Out::buffered(file), None))
+            .map(|file| (Out::new(file, Alignment::CACHED), None))
             .with_context(|| format!("cannot write {}", destination.display())),
     })?;
 
@@ -342,18 +344,10 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> 
     }
     // Exclusively: the kernel refuses a device something else holds, which is
     // what a check of the mounts cannot see -- a swap, a RAID, a volume group.
-    let block = std::fs::read_to_string(sys.join("queue/logical_block_size"))
-        .ok()
-        .and_then(|text| text.trim().parse().ok())
-        .unwrap_or(512);
-    sectors_fit(device, block)?;
-    let mut out = Out::open(device, true, block).with_context(|| {
-        format!(
-            "{} could not be opened for this program alone -- something holds it, a swap, a \
-             RAID or a volume group -- and nothing has been written",
-            device.display()
-        )
-    })?;
+    let file = alone(device)?;
+    sectors_fit(&file, true, device)?;
+    let alignment = direct::device_past_the_cache(&file, true, device)?;
+    let mut out = Out::new(file, alignment);
     let holds = out
         .file
         .seek(SeekFrom::End(0))
@@ -369,12 +363,66 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> 
     Ok((out, said(&sys, holds)))
 }
 
+/// The device at `device` opened to be written by this program alone
+/// (`O_EXCL`): the kernel refuses one something else holds (`EBUSY`).
+fn alone(device: &Path) -> Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(rustix::fs::OFlags::EXCL.bits().cast_signed())
+        .open(device)
+        .map_err(|error| unopened(error, device))
+}
+
+/// Why the device at `device` was not opened, as `error` says: something
+/// holds it, or it cannot be opened at all.
+fn unopened(error: std::io::Error, device: &Path) -> anyhow::Error {
+    let why = if error.raw_os_error() == Some(rustix::io::Errno::BUSY.raw_os_error()) {
+        format!(
+            "{} could not be opened for this program alone -- something holds it, a swap, a \
+             RAID or a volume group -- and nothing has been written",
+            device.display()
+        )
+    } else {
+        format!(
+            "cannot open {} to write it, and nothing has been written",
+            device.display()
+        )
+    };
+    anyhow::Error::new(error).context(why)
+}
+
 /// Whether a device's sectors are the image's: a partition table is laid out
 /// in sectors, and the image's are 512 bytes. On a disk of 4096-byte sectors
 /// the firmware and the kernel look for the table at byte 4096, find nothing,
 /// and the disk that was written does not boot -- with every byte of it where
 /// it was meant to go.
-pub(crate) fn sectors_fit(device: &Path, block: u64) -> Result<()> {
+///
+/// The sector is what the kernel says of the opened device, its logical
+/// block size (`BLKSSZGET`, as `fdisk` asks it): the size the kernel's own
+/// partition code reads a table in. Never read beside the device from
+/// `/sys`, and never assumed where the kernel does not say it. A file that
+/// stands for a disk, where `device` says it is one, is of the image's
+/// sectors.
+///
+/// # Errors
+///
+/// Where the kernel does not say it, or it is not 512.
+pub(crate) fn sectors_fit(file: &std::fs::File, device: bool, at: &Path) -> Result<()> {
+    if !device {
+        return Ok(());
+    }
+    let block = rustix::fs::ioctl_blksszget(file).with_context(|| {
+        format!(
+            "cannot ask the kernel how large the sectors of {} are (ioctl, BLKSSZGET), and \
+             nothing has been written",
+            at.display()
+        )
+    })?;
+    sector_size_checked(at, block)
+}
+
+/// Sectors of `block` bytes, the device's at `at`, held to the image's.
+fn sector_size_checked(at: &Path, block: u32) -> Result<()> {
     if block == 512 {
         return Ok(());
     }
@@ -382,7 +430,7 @@ pub(crate) fn sectors_fit(device: &Path, block: u64) -> Result<()> {
         "{} has sectors of {block} bytes, and the image's partition table is laid out in sectors \
          of 512: firmware would look for it at byte {block} and find none. Nothing has been \
          written; a disk of 512-byte sectors -- most USB sticks and SATA disks -- takes it",
-        device.display()
+        at.display()
     )
 }
 
@@ -451,10 +499,9 @@ fn copy(
     kind: &Destination,
     progress: &Moved<'_>,
 ) -> Result<()> {
-    let mut storage = vec![0u8; CHUNK + ALIGNED];
-    // A buffer the kernel can move straight to the device: aligned in memory,
-    // which a vector of bytes is not of its own accord.
-    let start = storage.as_ptr().align_offset(ALIGNED).min(ALIGNED);
+    // A buffer the kernel can move straight to the device: aligned in memory
+    // as it says, which a vector of bytes is not of its own accord.
+    let (mut storage, start) = direct::aligned(CHUNK, out.alignment.memory());
     let buffer = &mut storage[start..start + CHUNK];
     let mut at = 0;
     while at < size {
@@ -501,89 +548,47 @@ fn copy(
     Ok(())
 }
 
-/// What a buffer is aligned to for a write past the page cache: the largest
-/// logical block a disk has.
-const ALIGNED: usize = 4096;
-
 /// Where the bytes go, and how.
 ///
 /// Onto a device, **past the page cache** (`O_DIRECT`): what the progress says
 /// is written is on the device rather than in memory, and the flush at the end
 /// is not a minute of silence while a stick takes the hundreds of megabytes the
 /// page cache held back. Such a write wants its buffer, its place and its
-/// length aligned to the device's logical block; one that is not -- the end of
-/// an image whose size is no multiple of it -- goes through the page cache
-/// instead, and the flush at the end covers it.
+/// length aligned as the kernel says for the device ([`Alignment`]); one that
+/// is not -- the end of an image whose size is no multiple of the device's
+/// logical block -- goes through the page cache instead, and the flush at the
+/// end covers it.
+#[derive(Debug)]
 struct Out {
     file: std::fs::File,
-    direct: bool,
-    block: u64,
+    /// How a write is aligned: as past the page cache, or to nothing while
+    /// the writes go through it ([`Alignment::CACHED`]).
+    alignment: Alignment,
     at: u64,
 }
 
 impl Out {
-    /// A device, or a file standing in for one in a test: for this program
-    /// alone if `exclusive`, and past the page cache where the kernel takes
-    /// that for it.
-    fn open(path: &Path, exclusive: bool, block: u64) -> std::io::Result<Self> {
-        let opened = |direct: bool| {
-            let mut flags = rustix::fs::OFlags::empty();
-            if exclusive {
-                flags |= rustix::fs::OFlags::EXCL;
-            }
-            if direct {
-                flags |= rustix::fs::OFlags::DIRECT;
-            }
-            std::fs::OpenOptions::new()
-                .write(true)
-                .custom_flags(flags.bits().cast_signed())
-                .open(path)
-        };
-        match opened(true) {
-            Ok(file) => Ok(Self {
-                file,
-                direct: true,
-                block: block.max(1),
-                at: 0,
-            }),
-            // A filesystem that takes no write past its cache.
-            Err(error) if error.raw_os_error() == Some(rustix::io::Errno::INVAL.raw_os_error()) => {
-                opened(false).map(Self::buffered)
-            }
-            Err(error) => Err(error),
-        }
-    }
-
-    /// A file, written through the page cache.
-    fn buffered(file: std::fs::File) -> Self {
+    /// `file`, written as `alignment` says: past the page cache where
+    /// [`direct::device_past_the_cache`] opened it so.
+    const fn new(file: std::fs::File, alignment: Alignment) -> Self {
         Self {
             file,
-            direct: false,
-            block: 1,
+            alignment,
             at: 0,
         }
     }
 
-    /// Whether a write of these bytes here can go past the page cache.
-    fn aligned(&self, bytes: &[u8]) -> bool {
-        self.at.is_multiple_of(self.block)
-            && (bytes.len() as u64).is_multiple_of(self.block)
-            && bytes.as_ptr().align_offset(ALIGNED) == 0
-    }
-
     /// From here on through the page cache.
     fn through_the_cache(&mut self) -> std::io::Result<()> {
-        if self.direct {
-            let flags = rustix::fs::fcntl_getfl(&self.file)?;
-            rustix::fs::fcntl_setfl(&self.file, flags - rustix::fs::OFlags::DIRECT)?;
-            self.direct = false;
-        }
+        let flags = rustix::fs::fcntl_getfl(&self.file)?;
+        rustix::fs::fcntl_setfl(&self.file, flags - rustix::fs::OFlags::DIRECT)?;
+        self.alignment = Alignment::CACHED;
         Ok(())
     }
 
     /// These bytes, here.
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-        if self.direct && !self.aligned(bytes) {
+        if !self.alignment.admits(bytes, self.at) {
             self.through_the_cache()?;
         }
         self.file.write_all(bytes)?;
@@ -674,17 +679,56 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{ALIGNED, Out, mounted, per_second, refused, sectors_fit, write_image};
+    use super::{
+        Out, alone, mounted, per_second, refused, sector_size_checked, sectors_fit, unopened,
+        write_image,
+    };
+    use crate::direct::Alignment;
+
+    /// A block of the writes a test makes: a page, a multiple of every
+    /// logical block a disk of Linux 6.12 has on x86-64.
+    const ALIGNED: usize = 4096;
 
     #[test]
     fn a_disk_of_other_sectors_than_the_image_s_is_refused_before_a_byte() {
         let device = Path::new("/dev/sdx");
-        sectors_fit(device, 512).expect("the image's own");
-        let said = sectors_fit(device, 4096)
+        sector_size_checked(device, 512).expect("the image's own");
+        let said = sector_size_checked(device, 4096)
             .expect_err("a 4Kn disk")
             .to_string();
-        assert!(said.contains("sectors of 4096 bytes"), "{said}");
+        assert!(
+            said.contains("/dev/sdx has sectors of 4096 bytes"),
+            "{said}"
+        );
         assert!(said.contains("Nothing has been written"), "{said}");
+    }
+
+    #[test]
+    fn a_disk_whose_sectors_the_kernel_does_not_say_is_refused_not_guessed() {
+        // A file has no logical block for the kernel to say (ENOTTY): never
+        // taken for 512.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("disk");
+        std::fs::write(&path, [0u8; 512]).expect("written");
+        let file = std::fs::File::open(&path).expect("opened");
+        sectors_fit(&file, false, &path).expect("a file is of the image's sectors");
+        let refused = sectors_fit(&file, true, Path::new("/dev/sdx")).expect_err("not said");
+        let said = atomos_journal::said(refused.as_ref());
+        assert!(
+            said.starts_with(
+                "cannot ask the kernel how large the sectors of /dev/sdx are (ioctl, BLKSSZGET), \
+                 and nothing has been written: "
+            ),
+            "{said}"
+        );
+        assert_eq!(
+            refused
+                .root_cause()
+                .downcast_ref::<rustix::io::Errno>()
+                .copied(),
+            Some(rustix::io::Errno::NOTTY),
+            "{said}"
+        );
     }
 
     /// The first kilobyte of a GPT disk.
@@ -725,8 +769,13 @@ mod tests {
         std::fs::create_dir_all(directory).expect("made");
         let path = directory.join(format!("device-{}", std::process::id()));
         std::fs::write(&path, vec![0xee; 5 * ALIGNED]).expect("what was there before");
-        let mut out = Out::open(&path, false, 512).expect("opened");
-        let direct = out.direct;
+        let file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .expect("opened");
+        let found = crate::direct::past_the_cache(&file).expect("asked");
+        let mut out = Out::new(file, found.unwrap_or(Alignment::CACHED));
+        let direct = found.is_some();
         let mut storage = vec![0u8; 3 * ALIGNED];
         let start = storage.as_ptr().align_offset(ALIGNED);
         let buffer = &mut storage[start..start + 2 * ALIGNED];
@@ -738,6 +787,100 @@ mod tests {
         let held = std::fs::read(&path).expect("there");
         let _ = std::fs::remove_file(&path);
         (direct, held)
+    }
+
+    /// Written past the cache as onto a disk of `offset`-byte blocks whose
+    /// writes past it are aligned in memory to `memory`, whatever the
+    /// filesystem of the test's own directories says: into a file on the
+    /// tmpfs every Linux system has at `/dev/shm`, which takes `O_DIRECT` at
+    /// any alignment since Linux 6.6 -- the turn to the cache is the
+    /// writer's. A whole block and its memory at the place, then a tail no
+    /// block is a multiple of, then a whole block again.
+    fn turned_at_a_tail(offset: u32, memory: u32) {
+        let block = usize::try_from(offset).expect("small");
+        let directory = tempfile::tempdir_in("/dev/shm").expect("a directory in memory");
+        let path = directory.path().join("device");
+        std::fs::write(&path, vec![0xee; 2 * block + ALIGNED]).expect("what was there before");
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+            .expect("opened");
+        let flags = rustix::fs::fcntl_getfl(&file).expect("its flags");
+        rustix::fs::fcntl_setfl(&file, flags | rustix::fs::OFlags::DIRECT).expect("past it");
+        let alignment =
+            Alignment::reported(rustix::fs::StatxFlags::DIOALIGN.bits(), offset, memory)
+                .expect("an alignment");
+        let mut out = Out {
+            file: file.try_clone().expect("a second descriptor"),
+            alignment,
+            at: 0,
+        };
+        let mut storage = vec![0u8; 3 * ALIGNED];
+        let start = storage.as_ptr().align_offset(ALIGNED);
+        storage[start..start + block].fill(0x11);
+        let whole = &storage[start..start + block];
+        out.write(whole).expect("a block");
+        assert_eq!(out.alignment, alignment, "a whole block, past the cache");
+        let flags = rustix::fs::fcntl_getfl(&out.file).expect("its flags");
+        assert!(flags.contains(rustix::fs::OFlags::DIRECT), "{flags:?}");
+        out.write(&[0x22; 100]).expect("a tail");
+        assert_eq!(out.alignment, Alignment::CACHED, "the rest through it");
+        let flags = rustix::fs::fcntl_getfl(&out.file).expect("its flags");
+        assert!(!flags.contains(rustix::fs::OFlags::DIRECT), "{flags:?}");
+        out.write(whole).expect("a block");
+        assert_eq!(out.at, 2 * u64::from(offset) + 100);
+        let mut held = vec![0u8; 2 * block + ALIGNED];
+        std::os::unix::fs::FileExt::read_exact_at(&file, &mut held, 0).expect("there");
+        assert!(held[..block].iter().all(|byte| *byte == 0x11));
+        assert!(held[block..block + 100].iter().all(|byte| *byte == 0x22));
+        assert!(
+            held[block + 100..2 * block + 100]
+                .iter()
+                .all(|byte| *byte == 0x11)
+        );
+        assert!(held[2 * block + 100..].iter().all(|byte| *byte == 0xee));
+    }
+
+    #[test]
+    fn a_write_its_alignment_does_not_admit_turns_the_rest_to_the_cache() {
+        // Disks of 512-byte and of 4096-byte logical blocks, their memory
+        // aligned as virtio's (512), NVMe's (4) and a page.
+        for (offset, memory) in [(512, 512), (512, 4), (4096, 4096), (4096, 512)] {
+            turned_at_a_tail(offset, memory);
+        }
+    }
+
+    #[test]
+    fn a_device_is_opened_alone_or_said_why_not() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("device");
+        std::fs::write(&path, [0u8; 512]).expect("written");
+        // O_EXCL without O_CREAT asks nothing of a file: only a block
+        // device is held for one opener.
+        alone(&path).expect("opened");
+        let missing = alone(&directory.path().join("missing")).expect_err("not there");
+        let said = atomos_journal::said(missing.as_ref());
+        assert!(
+            said.starts_with(&format!(
+                "cannot open {}/missing to write it, and nothing has been written: ",
+                directory.path().display()
+            )),
+            "{said}"
+        );
+        // What the kernel answers for a device something else holds.
+        let held = unopened(
+            std::io::Error::from_raw_os_error(rustix::io::Errno::BUSY.raw_os_error()),
+            Path::new("/dev/sdx"),
+        );
+        let said = atomos_journal::said(held.as_ref());
+        assert!(
+            said.starts_with(
+                "/dev/sdx could not be opened for this program alone -- something holds it, a \
+                 swap, a RAID or a volume group -- and nothing has been written: "
+            ),
+            "{said}"
+        );
     }
 
     #[test]

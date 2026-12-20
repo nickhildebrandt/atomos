@@ -24,7 +24,6 @@ use crate::{Wanted, Where, build, reading, vault};
 mod beside;
 mod boot_entry;
 mod device_path;
-mod direct;
 pub(crate) mod finished;
 mod firmware;
 
@@ -874,6 +873,9 @@ pub(super) fn opened(path: &Path, write: bool) -> Result<Opened> {
             path.display()
         );
     }
+    // A table laid out in the image's sectors, on a disk of other sectors,
+    // is a disk no firmware starts.
+    crate::write_image::sectors_fit(&file, kind.is_block_device(), path)?;
     let rdev = metadata.rdev();
     Ok(Opened {
         file,

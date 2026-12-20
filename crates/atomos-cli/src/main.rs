@@ -26,6 +26,7 @@ mod brake;
 mod build;
 mod cache;
 mod derived;
+mod direct;
 mod dns;
 mod doctor;
 mod fetching;

@@ -1767,7 +1767,8 @@ fn written_image() -> Vec<u8> {
 }
 
 /// What PID 1 does in the guest that writes the image: the shipped `atomos`
-/// as root, onto a whole disk of its own, `/dev/vdb`.
+/// as root, onto a whole disk of its own, `/dev/vdb`, of 512-byte sectors --
+/// and then onto `/dev/vdc`, of 4096-byte sectors, which it refuses.
 ///
 /// The archive stores every byte of `/gw.img`, zeroes too, and the kernel
 /// unpacks them as data; so the image `write-image` reads is copied into one
@@ -1775,7 +1776,9 @@ fn written_image() -> Vec<u8> {
 /// the rest never -- which is how a build leaves an image, and what has the
 /// command zero a range rather than copy one. How much of it is stored is
 /// reported, so that a guest whose image has no holes fails the test rather
-/// than passing it for the wrong reason.
+/// than passing it for the wrong reason; and the sectors the kernel says
+/// each disk has, so that a guest whose second disk is not of 4096 fails it
+/// too.
 fn write_guest() -> String {
     format!(
         r#"#!/bin/busybox sh
@@ -1785,26 +1788,64 @@ $B mount -t sysfs sys /sys
 $B mount -t devtmpfs dev /dev
 $B insmod /modules/virtio_blk.ko.xz
 n=0
-while [ ! -b /dev/vdb ] && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
+while {{ [ ! -b /dev/vdb ] || [ ! -b /dev/vdc ]; }} && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
 $B mv /gw.img /stored.img
 $B truncate -s {IMAGE_MIB}M /gw.img
 $B dd if=/stored.img of=/gw.img bs=1M count=1 conv=notrunc status=none
 $B dd if=/stored.img of=/gw.img bs=1M skip={LATER_MIB} seek={LATER_MIB} count=1 conv=notrunc status=none
 $B rm /stored.img
 echo "PROBE stored $($B du -k /gw.img | $B cut -f 1)"
+echo "PROBE vdb-sectors $($B cat /sys/block/vdb/queue/logical_block_size)"
+echo "PROBE vdc-sectors $($B cat /sys/block/vdc/queue/logical_block_size)"
 /usr/bin/atomos write-image /gw.img /dev/vdb --yes
 echo "PROBE written $?"
+/usr/bin/atomos write-image /gw.img /dev/vdc --yes
+echo "PROBE large $?"
 echo PROBE done
 $B poweroff -f
 "#
     )
 }
 
+/// The first byte of `on_the_device` that is not `image`'s, past it every
+/// byte still [`BEFORE`]; `None` where every byte is where it belongs.
+fn misplaced(on_the_device: &[u8], image: &[u8]) -> Option<String> {
+    if on_the_device.len() != DEVICE_MIB << 20 {
+        return Some(format!("the device is {} bytes", on_the_device.len()));
+    }
+    if let Some(at) = on_the_device[..image.len()]
+        .iter()
+        .zip(image)
+        .position(|(there, meant)| there != meant)
+    {
+        return Some(format!(
+            "byte {at} of the device is {:#04x} where the image has {:#04x}: not every byte of \
+             the image arrived, holes as zeroes",
+            on_the_device[at], image[at]
+        ));
+    }
+    on_the_device[image.len()..]
+        .iter()
+        .position(|byte| *byte != BEFORE)
+        .map(|past| {
+            format!(
+                "byte {} of the device, past the image's {} bytes, is {:#04x} and was \
+                 {BEFORE:#04x}: the write went past the image",
+                image.len() + past,
+                image.len(),
+                on_the_device[image.len() + past]
+            )
+        })
+}
+
 #[test]
 fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_past_it() {
     // The whole way onto a block device, as root, with the binary that ships:
     // what no host test may do, since only root makes a device to write onto.
-    // The guest is root and has a disk of its own, a file here.
+    // The guest is root and has two disks of its own, files here: one of
+    // 512-byte sectors, the image's, and one of 4096-byte sectors -- an
+    // Advanced Format 4Kn disk, which virtio answers in as a 4Kn NVMe drive
+    // does -- that the image's table, laid out in 512, would not boot from.
     let parts = Parts::fetched();
     let at = workspace("write-image");
     let image = written_image();
@@ -1822,18 +1863,27 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
     let disk = vm_disk(&at, &uki, Vec::new());
     let device = at.join("device.raw");
     std::fs::write(&device, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
+    let large = at.join("large.raw");
+    std::fs::write(&large, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
 
     let mut machine = Machine::start(
         &firmware(&at),
         &at,
         &machine::Machine {
             memory: machine::mebibytes(1024),
-            disks: vec![booted_from(&disk), beside(&device, Bus::Virtio, 0)],
+            disks: vec![
+                booted_from(&disk),
+                beside(&device, Bus::Virtio, 0),
+                machine::Disk {
+                    sectors: machine::Sectors::Bytes4096,
+                    ..beside(&large, Bus::Virtio, 1)
+                },
+            ],
             ..described(&at)
         },
     );
     let said = plain(&machine.finished(Timeout::Boot.duration()));
-    // Stopped before the device is read: the bytes are the ones a machine
+    // Stopped before the devices are read: the bytes are the ones a machine
     // that is no longer there left.
     drop(machine);
     let probe = reported(&said);
@@ -1855,40 +1905,39 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
         IMAGE_MIB << 10
     );
     assert_eq!(
+        (probe.get("vdb-sectors"), probe.get("vdc-sectors")),
+        (Some(&"512"), Some(&"4096")),
+        "the guest's disks are not of the sectors the test is about:\n{said}"
+    );
+
+    // Onto 512-byte sectors: every byte, past the page cache -- a device
+    // the kernel takes no write past it on, or says no alignment for, is
+    // refused before a byte.
+    assert_eq!(
         probe.get("written").copied(),
         Some("0"),
         "atomos write-image did not succeed:\n{said}"
     );
-
     let on_the_device = std::fs::read(&device).expect("the device's file is readable");
-    assert_eq!(
-        on_the_device.len(),
-        DEVICE_MIB << 20,
-        "the device changed size"
+    if let Some(why) = misplaced(&on_the_device, &image) {
+        panic!("{why}\n{said}");
+    }
+
+    // Onto 4096-byte sectors: refused before a byte, by the sectors the
+    // kernel says of the opened device (BLKSSZGET).
+    assert!(
+        probe.get("large").is_some_and(|code| *code != "0"),
+        "atomos write-image wrote onto a disk of 4096-byte sectors:\n{said}"
     );
-    if let Some(at) = on_the_device[..image.len()]
-        .iter()
-        .zip(&image)
-        .position(|(there, meant)| there != meant)
-    {
-        panic!(
-            "byte {at} of the device is {:#04x} where the image has {:#04x}: not every byte of \
-             the image arrived, holes as zeroes\n{said}",
-            on_the_device[at], image[at]
-        );
-    }
-    if let Some(past) = on_the_device[image.len()..]
-        .iter()
-        .position(|byte| *byte != BEFORE)
-    {
-        panic!(
-            "byte {} of the device, past the image's {} bytes, is {:#04x} and was {BEFORE:#04x}: \
-             the write went past the image\n{said}",
-            image.len() + past,
-            image.len(),
-            on_the_device[image.len() + past]
-        );
-    }
+    assert!(
+        said.contains("/dev/vdc has sectors of 4096 bytes"),
+        "the refusal did not name the disk's sectors:\n{said}"
+    );
+    let on_the_large = std::fs::read(&large).expect("the device's file is readable");
+    assert!(
+        on_the_large.iter().all(|byte| *byte == BEFORE),
+        "the disk of 4096-byte sectors was written to before the refusal:\n{said}"
+    );
 }
 
 // --- atomos install --beside, as root, onto a block device ---------------
@@ -2118,7 +2167,7 @@ for module in virtio_blk fat vfat nls_cp437 nls_ascii nls_utf8 efivarfs; do
     $B insmod /modules/$module.ko.xz
 done
 n=0
-while [ ! -b /dev/vdb2 ] && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
+while {{ [ ! -b /dev/vdb2 ] || [ ! -b /dev/vdc ]; }} && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
 $B mkdir -p /dev/block /esp /cache
 for device in /sys/class/block/*; do
     $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
@@ -2133,20 +2182,25 @@ done
 $B cat /their-entry > $V/Boot00A0-{vendor} && echo "PROBE theirs written"
 table() {{ $B dd if=/dev/vdb bs=512 count=34 status=none | $B sha256sum | $B cut -d ' ' -f 1; }}
 install() {{
-    /usr/bin/atomos --yes install /project/laptop.atomos.yaml         --settings /project/settings.yaml --image /build/laptop.efi         --beside /dev/vdb --cache /cache
+    /usr/bin/atomos --yes install /project/laptop.atomos.yaml         --settings /project/settings.yaml --image /build/laptop.efi         --beside $1 --cache /cache
 }}
+echo "PROBE vdc-sectors $($B cat /sys/block/vdc/queue/logical_block_size)"
+install /dev/vdc > /large.txt 2>&1
+echo "PROBE large $?"
+$B cat /large.txt
+$B grep -q '/dev/vdc has sectors of 4096 bytes' /large.txt && echo "PROBE large_said"
 $B mount -t vfat /dev/vdb1 /esp
 echo written > /esp/EFI/OTHER/NEW.TXT
 $B rm /esp/EFI/OTHER/OLD.TXT
 $B sync
 before=$(table)
-install > /mounted.txt 2>&1
+install /dev/vdb > /mounted.txt 2>&1
 echo "PROBE mounted $?"
 $B cat /mounted.txt
 $B grep -q 'is mounted' /mounted.txt && echo "PROBE refusal said"
 [ "$(table)" = "$before" ] && echo "PROBE table unchanged"
 $B umount /esp
-install > /installed.txt 2>&1
+install /dev/vdb > /installed.txt 2>&1
 installed=$?
 echo "PROBE installed $installed"
 $B cat /installed.txt
@@ -2332,6 +2386,28 @@ fn named_as_the_firmware_names_the_disk(probe: &BTreeMap<&str, &str>, number: u1
     );
 }
 
+/// That the guest's disk of 4096-byte sectors, the file `large` here, was
+/// one, and that `atomos install --beside` refused it by its sectors before
+/// a byte of it was written, as `probe` and `said` tell.
+fn refused_by_its_sectors(probe: &BTreeMap<&str, &str>, large: &Path, said: &str) {
+    assert_eq!(
+        probe.get("vdc-sectors").copied(),
+        Some("4096"),
+        "the guest's third disk is not of 4096-byte sectors:\n{said}"
+    );
+    assert!(
+        probe.get("large").is_some_and(|code| *code != "0") && probe.contains_key("large_said"),
+        "the disk of 4096-byte sectors was not refused by its sectors:\n{said}"
+    );
+    assert!(
+        std::fs::read(large)
+            .expect("the device's file is readable")
+            .iter()
+            .all(|byte| *byte == BEFORE),
+        "the disk of 4096-byte sectors was written to before the refusal:\n{said}"
+    );
+}
+
 #[test]
 fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_it_clean() {
     // Finding 8 of stage 3, on a real block device: the ESP written through
@@ -2344,20 +2420,31 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     // the kernel's `validate_load_option` lets through, as real firmware
     // keeps it -- read back there, first in the boot order, naming the disk
     // by the path OVMF's own entry for it names it by (decision 0102), and
-    // starting atomos from the disk when the guest starts again.
+    // starting atomos from the disk when the guest starts again. And
+    // before all of it, a disk of 4096-byte sectors refused before a byte,
+    // by the sectors the kernel says of the opened device (BLKSSZGET).
     let parts = Parts::fetched();
     let at = workspace("install-beside-as-root");
     let uki = beside_guest_image(&parts);
     let booted = vm_disk(&at, &uki, Vec::new());
     let disk = at.join("disk.raw");
     let theirs = another_system_s_disk(&disk);
+    let large = at.join("large.raw");
+    std::fs::write(&large, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
 
     let mut machine = Machine::start(
         &firmware(&at),
         &at,
         &machine::Machine {
             memory: machine::mebibytes(2048),
-            disks: vec![booted_from(&booted), beside(&disk, Bus::Virtio, 0)],
+            disks: vec![
+                booted_from(&booted),
+                beside(&disk, Bus::Virtio, 0),
+                machine::Disk {
+                    sectors: machine::Sectors::Bytes4096,
+                    ..beside(&large, Bus::Virtio, 1)
+                },
+            ],
             ..described(&at)
         },
     );
@@ -2374,6 +2461,7 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
         probe.contains_key("theirs"),
         "the other system's entry was not written through efivarfs:\n{said}"
     );
+    refused_by_its_sectors(&probe, &large, &said);
     assert_ne!(
         probe.get("mounted").copied(),
         Some("0"),
@@ -2481,9 +2569,10 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
 /// qcow2 on virtio, a directory, a raw file on SATA, on `NVMe` or on
 /// virtio -- whether what the machine writes is thrown away, whether it is
 /// first in the firmware's order, and whether it is bound to a slot of its
-/// own, from 0x18 up, where its bus has slots.
+/// own, from 0x18 up, where its bus has slots; every other one of virtio
+/// and `NVMe` of 4096-byte sectors.
 fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machine::Disk> {
-    use machine::{Disk, Format, Written};
+    use machine::{Disk, Format, Sectors, Written};
     // A file of each disk's own: QEMU locks an image against a second
     // writer, as it does a second machine's.
     let raw = |index: usize| {
@@ -2535,6 +2624,11 @@ fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machine::Disk> {
                 },
                 // QEMU takes a boot index once.
                 boot_order: (*first && index == 0).then_some(0),
+                sectors: if bus != Bus::Sata && index % 2 == 1 {
+                    Sectors::Bytes4096
+                } else {
+                    Sectors::Bytes512
+                },
             }
         })
         .collect()

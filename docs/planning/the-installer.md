@@ -151,6 +151,13 @@ The hostname is one of the things it always asks for, and there is deliberately
 no option to take it from DHCP: only a PXE-booted machine, which has no
 installer, gets its name that way.
 
+**It refuses a disk of other sectors than 512 bytes** as it opens it, before it
+writes anything: the image's table and its ESP's FAT are laid out in 512-byte
+sectors, which firmware does not find on a disk of native 4096-byte sectors
+(4Kn). The size is what the kernel says of the opened device (`BLKSSZGET`),
+and a disk whose sectors it does not say is refused too ([the
+requirements](../requirements.md)).
+
 **It refuses a disk that is too small** (Q-070), before it writes anything. Every
 disk in a pool gets an ESP (decision 0003), so a disk must hold the ESP and the
 UKI on it, and what a pool is for must have room after that: at least the
@@ -204,7 +211,9 @@ atomos install <machine> --settings <file> --beside <disk> --image dist/<machine
 
 1. **Before the build**, every refusal: a configuration with a pool (its
    members are disks of its own: install it with `--disk`); a partition
-   rather than the disk, or a disk of sectors other than 512 bytes; a table
+   rather than the disk, or a disk of sectors other than 512 bytes, as the
+   kernel says of the opened device (`BLKSSZGET`), or whose sectors it does
+   not say; a table
    that is no GPT, fails a checksum, is laid out as no common tool lays one
    out, or whose backup at the disk's end does not agree with it
    (`atomos_image::gpt::read`, `Found::backed_by`); no ESP of 1 GiB or more;
@@ -215,8 +224,10 @@ atomos install <machine> --settings <file> --beside <disk> --image dist/<machine
    has not read again; and, for a device, no person there to confirm without
    `--yes`. Another partition of the disk may be mounted -- the laptop's
    `/srv/work` is -- as nothing of it is written. The disk is read and
-   written past the kernel's page cache (`O_DIRECT`, in whole sectors from
-   memory aligned to a page), and the ESP through its own partition's
+   written past the kernel's page cache (`O_DIRECT`, in whole blocks from
+   aligned memory, both as the kernel says for the disk -- `statx`'s
+   `STATX_DIOALIGN`; a disk it says no alignment for is refused rather than
+   guessed at), and the ESP through its own partition's
    device where the kernel has one: the whole disk's cache, which a mounted
    partition keeps from ever being thrown away, once handed back a FAT and
    a file deleted through a mount of the ESP since.

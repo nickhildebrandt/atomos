@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, Bus, Card, Credential, Disk, Display, Format, HardwareAddress, Identity,
-    Network, Port, QEMU, Reboot, Serial, SerialNumber, Start, TESTD_PORT, Written,
+    Network, Port, QEMU, Reboot, Sectors, Serial, SerialNumber, Start, TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
@@ -190,6 +190,7 @@ pub fn booted_from(image: &Path) -> Disk {
         serial: None,
         written: Written::Kept,
         boot_order: None,
+        sectors: Sectors::Bytes512,
     }
 }
 
@@ -1173,7 +1174,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_qemu::machine::{
-        Bus, Disk, Display, Format, Forward, Identity, Network, Serial, Written,
+        Bus, Disk, Display, Format, Forward, Identity, Network, Sectors, Serial, Written,
     };
     use atomos_qemu::tpm::Tpm;
 
@@ -1632,6 +1633,7 @@ mod tests {
                 serial: None,
                 written: Written::Kept,
                 boot_order: None,
+                sectors: Sectors::Bytes512,
             }
         );
         let directory = esp(&at.join("esp"));
