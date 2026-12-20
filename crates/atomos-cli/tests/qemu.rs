@@ -2598,13 +2598,14 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
 }
 
 #[test]
-fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() {
+fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() {
     // The long run (Q-266, docs/planning/the-long-run.md), a test of ageing
     // in the release tier alone (P3, Q-326): the router of the behind fixture,
     // which issues its clock's NTS certificate from the instance's CA, on the
     // virtual clock with its periods short -- its intermediate an hour long
-    // -- left to itself for three quarters of an hour of the host's, a day
-    // and a half and more of its own, and asked every claim again: each
+    // -- left to itself for three quarters of an hour of the host's, some
+    // eight hours of its own (measurement 0108), and asked every claim
+    // again: each
     // intermediate renewed and handed to chrony, which serves it, and
     // nothing else moved.
     if !release_tier() {
@@ -2641,7 +2642,7 @@ fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() 
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Disturbing passed"), "{said}");
     assert!(
-        said.contains("a day and a half of its own passed"),
+        said.contains("some eight hours of its own passed"),
         "{said}"
     );
 }

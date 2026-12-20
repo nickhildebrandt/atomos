@@ -1,7 +1,8 @@
 # The long run
 
 The plan for Q-266: a machine living a day and a half inside an hour of the
-night, every period of its own made short, so that what it does over a year
+night -- so far eight to nine hours of its own (measurement 0108), and the
+test named for that -- every period of its own made short, so that what it does over a year
 it does dozens of times -- on real clocks, all of them together.
 
 Decided (Q-266, 2026-10-25): **shortened periods in the test image, on
@@ -37,8 +38,8 @@ hour after it is issued, renewed five minutes before, looked at every minute
 
 ## What is claimed after
 
-Every claim the image makes, asked as at the first boot -- after a day and
-a half of renewals, rotations and leases -- and these, of the run itself:
+Every claim the image makes, asked as at the first boot -- after its hours
+of renewals, rotations and leases -- and these, of the run itself:
 
 - each mechanism ran as often as its short period says, within one: the
   intermediate renewed and handed on, every lease renewed, the journal
@@ -47,6 +48,35 @@ a half of renewals, rotations and leases -- and these, of the run itself:
   writable layer and each pool within what they were plus what the run
   wrote on purpose, the memory a service holds within its `MemoryMax`;
 - no unit failed, and none restarted but those a renewal restarts.
+
+**Left: a known failure.** Eight claims are judged by a clock outside the
+machine ([measurement 0108](../measurements/0108-a-clock-no-world-keeps.md)),
+and on the virtual clock they fail by the moment they are asked, not by the
+machine. The machine's time leaps while it idles and lags while it works,
+tens of seconds against the world's between two of chrony's polls, of
+either sign, so these fail:
+
+- whether chrony set the clock (`chronyc waitsync`): the updater's units,
+  and the writer's four, which start only once the clock is set;
+- `time:synchronised`: servers that serve one clock look to chrony like
+  falsetickers when its own clock leaps between two samples;
+- the DHCP floods, whose answers the prober counts against its own seconds
+  while the machine refills its budget by its own.
+
+Every claim is still asked (Q-266): none is left out. The long run on the
+virtual clock fails on these until the world's time servers and the
+prober's counters keep the machine's clock domain rather than the host's --
+the next block, measured first.
+
+What the machine's own clock judges is asked. Between two of chrony's starts
+that clock ran up to 2.8 hours ahead of the world's, faster than chrony
+slews; the intermediate renewed meanwhile began an hour before that clock,
+and chrony, restarted to take it, stepped the clock back past that
+beginning. The machine then served its time over NTS with a certificate
+that, by its own clock and by every client's, was not yet valid. The keyring
+issues another wherever its clock says the one there has not begun
+([the keyring](../boot/atomos-keyring.md)), at its next look -- a minute
+later in the long run.
 
 ## How it runs
 

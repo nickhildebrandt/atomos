@@ -60,24 +60,11 @@ impl Prober {
             prober.instance_root = Some(root);
         }
         prober.logins = keys(logins)?;
-        // The networks it runs first, so that a machine that boots after it
-        // finds its address waiting; then the ones it is a client on, which
-        // wait for the machine.
-        let order: Vec<usize> = (0..prober.sides.len())
-            .filter(|index| {
-                matches!(
-                    prober.sides[*index].stand,
-                    Stand::Server { .. } | Stand::Beside { .. } | Stand::Beyond { .. }
-                )
-            })
-            .chain((0..prober.sides.len()).filter(|index| {
-                matches!(prober.sides[*index].stand, Stand::Client | Stand::Leased)
-            }))
-            .collect();
+        let (served, joined) = arriving(&prober.sides);
         // The tagged first: a card a network arrives on untagged moves into
         // that network's namespace, and the other networks of its wire are
         // made on it while it is still where every card starts.
-        let mut wiring = order.clone();
+        let mut wiring: Vec<usize> = served.iter().chain(&joined).copied().collect();
         wiring.sort_by_key(|index| {
             prober.sides[*index]
                 .wire
@@ -92,20 +79,31 @@ impl Prober {
         if !beyond.clocks.is_empty() {
             on_the_host_s_time("chronyc")?;
         }
-        println!("TESTD probing: on every wire, waiting for the machine");
-        for index in order {
+        // The networks it runs or stands beside the machine on, and the
+        // world behind them, whole before the machine is let boot: a machine
+        // asks the world for its names, its clock and its threat feeds as
+        // soon as it is online, and one that found nothing there backs off
+        // -- its feeds' fetcher for a minute and more, its resolver from
+        // the servers it was refused by -- past the time its claims are
+        // given to settle (QA's effect lane at a64457ae: the world's DoT
+        // answered 15 s after the router's lease, its first fetch failed,
+        // a quarter-hour's fetch failed too before the world was up, and
+        // the retry after it was due two minutes later).
+        for index in served {
             prober.addressed(index, &bound)?;
         }
         prober.internet()?;
         // The world's pages before its resolvers: a name the world answers
-        // is one whose server was started first. The machine fetches its
-        // threat feeds as soon as it is online, and once only for a quarter
-        // of an hour -- after a resolver that answered the feed's host
-        // before anything served it, not at all (stage 3 at 758cedc9).
+        // is one whose server was started first (stage 3 at 758cedc9).
         prober.paged(&beyond.pages, clock)?;
         prober.worldly(&beyond.resolvers, clock)?;
         prober.clocked(&beyond.clocks, clock)?;
         prober.provide(provider, clock)?;
+        println!("TESTD probing: on every wire, waiting for the machine");
+        // Then the networks it is a client on, which wait for the machine.
+        for index in joined {
+            prober.addressed(index, &bound)?;
+        }
         prober.hubbed(hub, &super::hub::on_the_prober())?;
         // The machine found where another machine of the project runs the
         // network, once the world it asks as it boots is there: a machine
@@ -375,6 +373,26 @@ impl Prober {
     }
 }
 
+/// The sides the prober stands on, by their index, in the two turns it takes
+/// them: those it serves or stands on beside the machine -- addressed before
+/// the machine is let boot, with the world behind them -- and those it is a
+/// client on, whose address waits for the machine. A side stood on through a
+/// tunnel, or as a peer, is in neither: it is stood on once the tunnel is
+/// made.
+fn arriving(sides: &[Side]) -> (Vec<usize>, Vec<usize>) {
+    let (mut served, mut joined) = (Vec::new(), Vec::new());
+    for (index, side) in sides.iter().enumerate() {
+        match side.stand {
+            Stand::Server { .. } | Stand::Beside { .. } | Stand::Beyond { .. } => {
+                served.push(index);
+            }
+            Stand::Client | Stand::Leased => joined.push(index),
+            Stand::Not(_) | Stand::Peer => {}
+        }
+    }
+    (served, joined)
+}
+
 /// The first port each crossing the claims name is let through on, by its two
 /// networks: the port a route narrowed to ports is crossed on.
 fn narrowed(claims: &[Claim]) -> BTreeMap<(String, String), String> {
@@ -473,6 +491,59 @@ mod tests {
             .insert("private".to_owned(), "not there before".to_owned());
         prober.taken();
         assert!(prober.absent.is_empty(), "{:?}", prober.absent);
+    }
+
+    #[test]
+    fn the_networks_the_prober_serves_stand_before_the_machine_boots_and_the_rest_after() {
+        // What the prober serves, stands beside the machine on or stands
+        // beyond its provider on is addressed first, with the world behind
+        // it, before the machine is let boot; what it takes a lease on, from
+        // the machine or from another machine of the project, after; a side
+        // of a tunnel's, or not stood on, in neither turn.
+        use super::super::layout::{networks, plan, provided};
+        use super::super::tests::ROUTER;
+        use super::super::{Stand, Wire};
+
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let planned = plan(
+            &networks(ROUTER).expect("read"),
+            &[wire("uplink"), wire("private")],
+            &provided("").expect("read"),
+        )
+        .expect("planned");
+        let address = |text: &str| text.parse().expect("an address");
+        let stands = [
+            Stand::Client,
+            Stand::Server {
+                own: address("10.9.0.1"),
+                target: address("10.9.0.20"),
+                prefix: 24,
+            },
+            Stand::Peer,
+            Stand::Leased,
+            Stand::Beside {
+                own: address("10.9.1.2"),
+            },
+            Stand::Not("no wire"),
+            Stand::Beyond {
+                own: address("10.9.2.1"),
+                target: address("10.9.2.20"),
+            },
+        ];
+        let sides: Vec<_> = stands
+            .into_iter()
+            .map(|stand| {
+                let mut side = planned[0].clone();
+                side.stand = stand;
+                side
+            })
+            .collect();
+        assert_eq!(super::arriving(&sides), (vec![1, 4, 6], vec![0, 3]));
+        assert_eq!(super::arriving(&[]), (vec![], vec![]));
     }
 
     fn claim(kind: &str, fields: &[&str]) -> Claim {

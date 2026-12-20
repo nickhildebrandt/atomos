@@ -671,8 +671,7 @@ machine's disk.
 seconds since the epoch; **`clock <seconds>`**, told the prober, sets the
 prober's to it and says `TESTD probed clock 1793750000`, or after a tab why it
 could not. The long run (Q-266, [the plan](../planning/the-long-run.md))
-races a machine's clock on the virtual one a day and a half ahead of the
-prober's, which keeps the real one; the world is set to the machine's time
+races a machine's clock on the virtual one hours ahead of the prober's, which keeps the real one; the world is set to the machine's time
 before it asks again, as a network keeps the time its machine serves -- a
 certificate the machine issued by its own is not yet valid by a clock behind
 it.
@@ -722,7 +721,17 @@ daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos
 test`](../cli.md#atomos-test-file) or by an acceptance test: after its own
 machine's report it stands on every wire, says so, and answers the kinds the
 other machine can only say are asked elsewhere — ports, routes, the SSH audit
-and who answers for a neighbour — under that machine's ids:
+and who answers for a neighbour — under that machine's ids. It stands in two
+turns: first the networks it serves or stands on beside the machine, and the
+whole world behind them — the internet between ways out, the pages, the
+resolvers, the clock and the domain's provider — and only then does it say
+`probing`, which lets the machine boot; then the networks it is a client on,
+whose leases wait for the machine. A machine asks the world for its names, its
+clock and its threat feeds as soon as it is online, and one that found nothing
+there backs off past the time its claims are given to settle: the threat
+feeds' fetcher retries after a minute, two once a quarter-hour's fetch came
+between (QA's effect lane at a64457ae, where the world's resolvers answered
+fifteen seconds after the router took its lease):
 
 ```
 TESTD probing: on every wire, waiting for the machine

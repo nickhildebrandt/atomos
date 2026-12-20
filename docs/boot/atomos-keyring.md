@@ -61,6 +61,19 @@ Where it issues, the keyring watches what it issued for as long as it runs
   asked for again the next day. Not where the root ends first, as another
   would end with it: the root's line is the one to heed then. Nothing is
   renewed by hand.
+- **Nor is one served that has not begun.** The intermediate, and every
+  server's certificate issued from it, begins an hour before the clock it
+  was issued by, so that a client whose clock is a little behind takes it. A
+  clock that ran further ahead -- the virtual clock of the long run between
+  two of chrony's starts
+  ([measurement 0108](../measurements/0108-a-clock-no-world-keeps.md)) --
+  and was set back since finds it not yet valid, as every client does. At its
+  next look the keyring issues another by the clock as it is, says so, and
+  restarts the units given it as above. Not before its next look, a minute in
+  the long run and a day as shipped: a clock step does not wake the watch. So
+  a hardware clock more than an hour ahead at boot, which chrony sets back
+  after the keyring issued, leaves the machine's certificates not yet valid
+  for that much less an hour, as far as a day.
 
 That the keyring, root without a capability, may restart a unit over the bus
 was asked of a booted image under its confinement: systemd grants a caller of
@@ -70,8 +83,8 @@ server since removed, was restarted in about fifty milliseconds.
 **Short, in the long run** ([Q-266](../planning/the-long-run.md)): where its
 environment says `ATOMOS_PERIODS=short`, the intermediate it issues ends an
 hour after it is issued, another is issued five minutes before, and the watch
-looks every minute -- so that a day and a half of a machine's time on the
-virtual clock renews it dozens of times. systemd gives every unit that
+looks every minute -- so that the eight or so hours of a machine's time on
+the virtual clock renew it several times. systemd gives every unit that
 variable where the kernel's command line says
 `systemd.setenv=ATOMOS_PERIODS=short`, which only the test fitting writes, on
 a machine under test on the virtual clock: an image as built never has it.

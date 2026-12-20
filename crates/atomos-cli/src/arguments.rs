@@ -1488,7 +1488,7 @@ pub enum LeftOut {
     Breaking,
     /// Every disturbance.
     Disturbing,
-    /// A day and a half of its own passing, on the virtual clock (Q-266).
+    /// Some eight hours of its own passing, on the virtual clock (Q-266).
     Time,
     /// Its cables pulled out and plugged back.
     Cables,

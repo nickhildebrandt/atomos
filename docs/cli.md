@@ -1821,7 +1821,7 @@ machine depends on it:
 
 | Disturbance | What is done | Where |
 | --- | --- | --- |
-| `time` | The long run (Q-266, [the plan](planning/the-long-run.md)): left to itself for 45 minutes of the host's, a day and a half or so of its own, its periods short -- the keyring's intermediate renewed every hour of it -- and every claim asked again | A machine on the virtual clock (`ATOMOS_TEST_CLOCK=virtual`) |
+| `time` | The long run (Q-266, [the plan](planning/the-long-run.md)): left to itself for 45 minutes of the host's, some eight hours of its own ([measurement 0108](measurements/0108-a-clock-no-world-keeps.md)), its periods short -- the keyring's intermediate renewed every hour of it -- and every claim asked again | A machine on the virtual clock (`ATOMOS_TEST_CLOCK=virtual`) |
 | `cables` | Every cable pulled out, and plugged back after ten seconds | Every machine |
 | `provider` | Every provider it dials hangs up, and its line stays dead for 45 seconds — longer than the machine's keepalive takes to notice — before it is back | A machine that dials PPPoE |
 | `air` | The access point of every WLAN it joins, which the test stands for, off the air for a minute — nothing broadcast, nothing joined — and on it again | A machine that joins a WLAN |
@@ -1980,6 +1980,12 @@ idles, its processor emulated, and everything waited for is waited for twenty
 times as long. The prober keeps the real clock, whatever is chosen: on the
 virtual one, its patience with an answer passed in a moment of the real one
 ([measurement 0077](measurements/0077-a-test-on-the-virtual-clock.md)).
+On the virtual clock no clock outside the machine keeps its time, which
+leaps while it idles: whether chrony set the clock or follows a server now,
+and the DHCP floods the prober counts against its own seconds, fail there by
+the moment they are asked -- a known failure of the long run until the world
+keeps the machine's clock
+([measurement 0108](measurements/0108-a-clock-no-world-keeps.md)).
 `ATOMOS_TEST_CLOCK` says `real`, as without it, or `virtual`, and anything
 else is refused.
 At the other end of every wire is [the prober](planning/the-prober.md), standing

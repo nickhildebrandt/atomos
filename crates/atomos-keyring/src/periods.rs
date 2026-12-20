@@ -2,8 +2,8 @@
 
 //! The periods the keyring keeps (Q-266): as an image ships -- a year's
 //! intermediate, renewed a month before it ends, looked at every day -- or,
-//! in the long run's test image, short ones, so that a day and a half of a
-//! machine's time on the virtual clock renews it dozens of times. Short where
+//! in the long run's test image, short ones, so that the hours of a
+//! machine's time on the virtual clock renew it several times. Short where
 //! its environment says `ATOMOS_PERIODS=short`, which systemd gives every
 //! unit where the kernel's command line says `systemd.setenv=` with it --
 //! which only the test fitting writes into an image's: an image as built

@@ -95,7 +95,7 @@ TIERS=(commit feature release)
 
 # The acceptance tests of ageing, which the release tier boots with every other
 # (P3), and the merge tier leaves out.
-AGEING_TESTS=(a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds)
+AGEING_TESTS=(a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds)
 TIER=commit
 
 # What the commit tier is meant to take, whole (F11: one to three minutes). A
