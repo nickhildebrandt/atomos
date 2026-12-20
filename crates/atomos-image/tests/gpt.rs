@@ -945,6 +945,27 @@ fn a_table_of_4096_byte_sectors_that_fails_its_checksums_is_not_edited() {
     );
 }
 
+#[test]
+fn a_disk_without_one_usable_sector_is_refused_and_one_more_sector_is_enough() {
+    for sector in [Size::Bytes512, Size::Bytes4096] {
+        let bare = gpt::first_usable(sector) + gpt::Written::reserved_at_the_end(sector);
+        let table = |sectors| Table {
+            guid: guid(0xff),
+            sector,
+            sectors,
+            partitions: Vec::new(),
+        };
+        assert_eq!(
+            gpt::write(&table(bare)),
+            Err(gpt::Error::TooSmall {
+                sectors: bare,
+                needed: bare + 1,
+            })
+        );
+        assert!(gpt::write(&table(bare + 1)).is_ok());
+    }
+}
+
 proptest::proptest! {
     #[test]
     fn any_table_of_either_sector_size_is_read_back_as_it_was_written(
@@ -973,7 +994,9 @@ proptest::proptest! {
                 partition
             })
             .collect();
-        let sectors = next + gpt::Written::reserved_at_the_end(sector) + spare;
+        // A table needs one usable sector even with no partition on it.
+        let used = next.max(gpt::first_usable(sector) + 1);
+        let sectors = used + gpt::Written::reserved_at_the_end(sector) + spare;
         let table = Table {
             guid: guid(0xff),
             sector,
