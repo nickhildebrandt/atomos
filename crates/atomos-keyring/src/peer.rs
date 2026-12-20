@@ -32,7 +32,10 @@ pub fn of(stream: &UnixStream) -> Result<Peer, Untold> {
     let peer =
         atomos_syscall::net::sockopt::socket_peercred(stream).map_err(|why| Untold { why })?;
     Ok(Peer {
-        process: u32::try_from(peer.pid.as_raw_nonzero().get()).unwrap_or(0),
+        process: peer
+            .pid
+            .and_then(|pid| u32::try_from(pid.as_raw_nonzero().get()).ok())
+            .unwrap_or(0),
         user: peer.uid.as_raw(),
     })
 }

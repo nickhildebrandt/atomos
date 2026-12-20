@@ -248,6 +248,32 @@ mod tests {
     }
 
     #[test]
+    fn a_memory_file_sealed_against_writing_keeps_what_it_holds() {
+        // What a service hands systemd to keep: written, then sealed
+        // whole, so that no holder of a copy can change it.
+        let file = super::memfd_create(
+            c"atomos-syscall",
+            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        )
+        .expect("made");
+        let mut written = std::fs::File::from(file);
+        written.write_all(b"kept").expect("written");
+        let whole = SealFlags::WRITE | SealFlags::SHRINK | SealFlags::GROW | SealFlags::SEAL;
+        super::fcntl_add_seals(&written, whole).expect("sealed");
+        assert_eq!(super::fcntl_get_seals(&written), Ok(whole));
+        assert_eq!(
+            written
+                .write_all(b"more")
+                .map_err(|error| error.raw_os_error()),
+            Err(Some(libc::EPERM))
+        );
+        assert_eq!(
+            written.set_len(1).map_err(|error| error.raw_os_error()),
+            Err(Some(libc::EPERM))
+        );
+    }
+
+    #[test]
     fn a_seek_finds_the_data_and_the_holes_of_a_sparse_file() {
         let (_directory, mut file) = temporary();
         let block = 1 << 20;

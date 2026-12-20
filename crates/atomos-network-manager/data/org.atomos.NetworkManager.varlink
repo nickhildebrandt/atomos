@@ -1,0 +1,197 @@
+# The atomos Network Manager's model (decision 0136): its objects by kind,
+# each with the generation it last changed in; the facts the machine's own
+# services learnt, and the enforcement they ask for; the firewall writer's
+# acknowledgements; and why each object is as it is. Nothing on this
+# interface changes the machine's configuration (A-10): that changes by
+# version alone.
+interface org.atomos.NetworkManager
+
+# A kind of the model's objects.
+type Kind (network, link, lease, servedLease, enforcement, learntRoute)
+
+# A network of the plan, and whether it is configured: its link held as
+# declared, the addresses the plan or its lease gives it on that link.
+type Network (
+  name: string,
+  link: string,
+  addressing: (fixed, learnt, session),
+  wayOut: bool,
+  configured: bool,
+  addresses: []string
+)
+
+# A link the kernel has or the plan declares: managed where the plan
+# declares it, foreign where not; its state, as the reconciler compares it.
+type Link (
+  name: string,
+  index: ?int,
+  kind: string,
+  managed: bool,
+  up: bool,
+  master: ?string,
+  state: (held, settling, absent, missing, conflict, foreign),
+  addresses: []string
+)
+
+# A lease of a learnt network's, as its link's engine holds it: the router
+# of its default route, and its other routes (option 121, RFC 3442) in the
+# order it named them -- what the machine learnt, of which the intended
+# state takes those that carry nothing another table is for.
+type Lease (
+  network: string,
+  address: string,
+  router: ?string,
+  routes: []LeaseRoute
+)
+
+# A route a lease names but the default: to a network, through a router or
+# on the link.
+type LeaseRoute (
+  destination: string,
+  gateway: ?string
+)
+
+# A route of a learnt network's own table as the kernel holds it, read back
+# at every look -- never what the lease asked for.
+type LearntRoute (
+  network: string,
+  table: int,
+  destination: string,
+  gateway: ?string,
+  link: ?string,
+  metric: int
+)
+
+# A lease a DHCP server of the machine gave a client, as Kea's lease reader
+# read it: the time it ends, in seconds since 1970.
+type ServedLease (
+  network: string,
+  address: string,
+  hardware: string,
+  hostname: ?string,
+  expires: int
+)
+
+# An element of one of the firewall's sets, as enforcement put it there,
+# until it expires (in seconds since 1970) or is taken away.
+type Enforcement (
+  set: string,
+  element: string,
+  expires: ?int,
+  cause: string,
+  requester: string
+)
+
+# One object, in the field of its kind; without one, the object of that
+# key taken away.
+type Object (
+  kind: Kind,
+  key: string,
+  generation: int,
+  network: ?Network,
+  link: ?Link,
+  lease: ?Lease,
+  servedLease: ?ServedLease,
+  enforcement: ?Enforcement,
+  learntRoute: ?LearntRoute
+)
+
+# What a transaction was made for, and by whom.
+type Cause (
+  kind: (start, kernel, retry, fact, request, expiry, holdDown),
+  from: ?string
+)
+
+# A transaction: its generation, when it was committed (in seconds since
+# 1970), why, and what came of it.
+type Transaction (
+  generation: int,
+  at: int,
+  cause: Cause,
+  outcome: string
+)
+
+# The key of a learnt network's lease.
+type LeaseKey (network: string)
+
+# The key of a served lease.
+type ServedLeaseKey (network: string, address: string)
+
+# A fact, in the one field of its kind.
+type Fact (
+  lease: ?Lease,
+  leaseGone: ?LeaseKey,
+  servedLease: ?ServedLease,
+  servedLeaseGone: ?ServedLeaseKey
+)
+
+# An element asked for in one of the firewall's sets, or taken away, with
+# how long it holds, in seconds, and why.
+type Element (
+  set: string,
+  element: string,
+  timeout: ?int,
+  cause: string,
+  remove: ?bool
+)
+
+# Whether a network is one of the plan's, and configured.
+type Readiness (
+  name: string,
+  known: bool,
+  configured: bool
+)
+
+# The objects of the kinds asked for that the caller may read, at the
+# model's generation; with 'more', then each later generation's changes,
+# whole objects and taken-away keys, in order. Each answer names the
+# model's lineage, 32 hexadecimal digits drawn at a start that took no model
+# up and kept across a restart that took one up: a snapshot of the lineage
+# the caller follows, at a generation not below the last it saw, is the
+# whole truth of its kinds; one of another lineage, or of an earlier
+# generation, follows a start that lost what the caller saw.
+method Subscribe(kinds: []Kind) -> (
+  generation: int,
+  lineage: string,
+  snapshot: bool,
+  objects: []Object
+)
+
+# Facts the caller learnt, within what it may tell: answered with the
+# generation that carried them, once the transaction has been made.
+method Ingest(facts: []Fact) -> (generation: int)
+
+# Enforcement the caller asks for, on the sets it may ask for: answered
+# with the generation that carried it, once the firewall's writer holds it.
+method Enforce(elements: []Element) -> (generation: int)
+
+# The firewall's writer holds the model's enforcement as of a generation
+# it was sent -- on a connection beside the one its stream is read on.
+method Acknowledge(generation: int) -> ()
+
+# An object, and the transactions that made it what it is.
+method Explain(kind: Kind, key: string) -> (
+  object: ?Object,
+  transactions: []Transaction
+)
+
+# The whole model, as one document for support.
+method Snapshot() -> (document: object)
+
+# Whether each network named is configured; with 'more', again whenever
+# that changes.
+method Configured(networks: []string) -> (
+  generation: int,
+  networks: []Readiness
+)
+
+# The caller fell behind the stream: it subscribes again for a fresh
+# snapshot.
+error ResyncRequired (generation: int)
+
+# What was asked cannot be made as asked, and why: nothing of it was done.
+error Refused (reason: string)
+
+# The caller's account holds as many streams -- subscriptions and
+# readiness -- as are allowed.
+error TooMany (limit: int)

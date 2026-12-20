@@ -44,7 +44,7 @@ One line per module of this crate and the upstream files it follows. Where
 rustix's code reached the kernel through its own raw system calls, this
 crate calls the C library instead, and every `unsafe` block of the crate is
 in `raw`, each under a SAFETY comment that names its preconditions
-(`SC-1` to `SC-9` in `raw/mod.rs`).
+(`SC-1` to `SC-11` in `raw/mod.rs`).
 
 - `errno` -- `src/io/errno.rs`, `src/backend/libc/io/errno.rs` (a newtype
   over the number; only the constants atomos names).
@@ -81,6 +81,8 @@ in `raw`, each under a SAFETY comment that names its preconditions
   `src/process/pivot_root.rs`, `src/process/rlimit.rs`,
   `src/process/chdir.rs`, `src/process/chroot.rs`, `src/pid.rs`,
   `src/ugid.rs`, `src/signal.rs`.
+- `random` -- `src/rand/getrandom.rs` (no flag; `fill`, every byte, atomos's
+  own).
 - `termios` -- `src/termios/tc.rs`, `src/termios/types.rs`.
 - `thread` -- `src/thread/setns.rs`, `src/thread/libcap.rs`,
   `src/thread/prctl.rs`, `src/thread/id.rs` (`unshare` safe, as no flag
@@ -94,6 +96,7 @@ in `raw`, each under a SAFETY comment that names its preconditions
   `src/backend/libc/mount/syscalls.rs`, `src/backend/libc/net/syscalls.rs`,
   `src/backend/libc/net/send_recv.rs`,
   `src/backend/libc/process/syscalls.rs`, `src/backend/libc/process/wait.rs`,
+  `src/backend/libc/rand/syscalls.rs`,
   `src/backend/libc/termios/syscalls.rs`,
   `src/backend/libc/thread/syscalls.rs`, `src/backend/libc/time/syscalls.rs`,
   `src/backend/libc/time/types.rs`, `src/backend/libc/system/syscalls.rs`

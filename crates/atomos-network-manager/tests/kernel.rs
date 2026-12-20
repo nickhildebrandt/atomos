@@ -13,21 +13,28 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::net::{IpAddr, Ipv4Addr};
+use std::os::fd::OwnedFd;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use atomos_network_manager::intended::{Facts, Intended, intended};
+use atomos_network_manager::control::Fact;
+use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{
     Action, Kernel, KernelKind, KernelRoute, MAIN, Made, PROTOCOL, Subject, UNICAST,
 };
+use atomos_network_manager::model::Model;
 use atomos_network_manager::netlink::{Error, GROUPS, Rtnetlink, Socket};
 use atomos_network_manager::program::{Places, serve};
 use atomos_network_manager::reconciler::Reconciler;
+use atomos_network_manager::server::{Asked, Asking};
+use atomos_network_manager::snapshot::{Kept, sealed};
+use atomos_network_manager::transaction::{Layers, Transactions};
 use atomos_network_plan::{BondMode, Family};
 use atomos_testkit::timeout::Timeout;
 use serde_json::Value;
 
-use common::{CARDS, KERNEL, Told, gateway, leased, prefix};
+use common::{CARDS, Fake, KERNEL, Keeping, Told, gateway, leased, lineage, name, prefix};
 
 /// Set where a test runs inside its namespace.
 const INSIDE: &str = "ATOMOS_NETWORK_MANAGER_KERNEL_INSIDE";
@@ -84,7 +91,7 @@ fn ip(arguments: &[&str]) -> String {
 }
 
 /// What `ip -json` says to `arguments`.
-fn said(arguments: &[&str]) -> Vec<Value> {
+fn shown(arguments: &[&str]) -> Vec<Value> {
     let mut asked = vec!["-json", "-details"];
     asked.extend(arguments);
     serde_json::from_str(&ip(&asked)).expect("ip's JSON")
@@ -92,7 +99,7 @@ fn said(arguments: &[&str]) -> Vec<Value> {
 
 /// Each link `ip` says, by name.
 fn links() -> BTreeMap<String, Value> {
-    said(&["link", "show"])
+    shown(&["link", "show"])
         .into_iter()
         .map(|link| (link["ifname"].as_str().expect("a name").to_owned(), link))
         .collect()
@@ -176,7 +183,7 @@ fn links_as_planned(found: &BTreeMap<String, Value>) {
 /// Every address of the plan, marked as atomos's.
 fn addresses_as_planned() {
     let mut addresses = Vec::new();
-    for link in said(&["address", "show"]) {
+    for link in shown(&["address", "show"]) {
         for address in link["addr_info"].as_array().expect("addresses") {
             if address["protocol"] == "0xa7" {
                 addresses.push(format!(
@@ -204,7 +211,7 @@ fn addresses_as_planned() {
 
 /// The routes and the rule of the plan, marked as atomos's.
 fn routes_and_rule_as_planned() {
-    let routes = said(&["-4", "route", "show", "table", "all", "proto", "167"]);
+    let routes = shown(&["-4", "route", "show", "table", "all", "proto", "167"]);
     assert_eq!(routes.len(), 2, "{routes:?}");
     let route = |destination: &str| {
         routes
@@ -220,11 +227,11 @@ fn routes_and_rule_as_planned() {
     assert_eq!(route("default")["dev"], "uplink");
     assert_eq!(route("default")["table"], "1001");
     assert_eq!(route("default")["metric"], 100);
-    let routes = said(&["-6", "route", "show", "table", "all", "proto", "167"]);
+    let routes = shown(&["-6", "route", "show", "table", "all", "proto", "167"]);
     assert_eq!(routes.len(), 1, "{routes:?}");
     assert_eq!(routes[0]["dst"], "2001:db8:9::/48");
     assert_eq!(routes[0]["metric"], 1024);
-    let rule = said(&["rule", "show"])
+    let rule = shown(&["rule", "show"])
         .into_iter()
         .find(|rule| rule["priority"] == 1001)
         .expect("the rule");
@@ -274,7 +281,7 @@ fn the_gateway_s_plan_is_made_as_ip_reads_it() {
 
 /// The addresses `ip` says `link` has, each by its flags.
 fn addressed(link: &str) -> Vec<Value> {
-    said(&["address", "show", "dev", link])[0]["addr_info"]
+    shown(&["address", "show", "dev", link])[0]["addr_info"]
         .as_array()
         .expect("addresses")
         .clone()
@@ -324,7 +331,7 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
                 matches!(pass.applied.as_slice(), [Action::ReplaceRoute(..)]),
                 "{pass:?}"
             );
-            let routes = said(&["route", "show", "table", "1001"]);
+            let routes = shown(&["route", "show", "table", "1001"]);
             assert_eq!(routes.len(), 1, "{routes:?}");
             assert_eq!(routes[0]["gateway"], "203.0.113.2");
             // A blackhole of atomos's own goes by its type.
@@ -343,7 +350,7 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
                 .expect("a pass");
             assert!(pass.converged, "{pass:?}");
             assert_eq!(
-                said(&["route", "show", "table", "1003"]),
+                shown(&["route", "show", "table", "1003"]),
                 Vec::<Value>::new()
             );
             // The LAN's address taken out of the plan: another's secondary
@@ -593,15 +600,15 @@ fn the_kernel_refuses_addresses_routes_and_rules_as_the_tests_own_kernel_does() 
 fn announcements_are_heard_and_an_overrun_is_one() {
     namespaced("announcements_are_heard_and_an_overrun_is_one", || {
         let mut heard = Socket::announcements(GROUPS).expect("a socket that hears");
-        assert!(!heard.wait(Some(Duration::ZERO)).expect("waited"));
+        assert!(!heard.wait(&[], Some(Duration::ZERO)).expect("waited"));
         ip(&["link", "add", "d0", "type", "dummy"]);
         assert!(
             heard
-                .wait(Some(Timeout::Answer.duration()))
+                .wait(&[], Some(Timeout::Answer.duration()))
                 .expect("waited")
         );
         assert!(
-            !heard.wait(Some(Duration::ZERO)).expect("waited"),
+            !heard.wait(&[], Some(Duration::ZERO)).expect("waited"),
             "all read"
         );
         // More announcements than the socket holds: the overrun is heard
@@ -621,10 +628,10 @@ fn announcements_are_heard_and_an_overrun_is_one() {
         ip(&["-batch", path.to_str().expect("a path")]);
         assert!(
             heard
-                .wait(Some(Timeout::Answer.duration()))
+                .wait(&[], Some(Timeout::Answer.duration()))
                 .expect("an overrun is heard")
         );
-        assert!(!heard.wait(Some(Duration::ZERO)).expect("waited"));
+        assert!(!heard.wait(&[], Some(Duration::ZERO)).expect("waited"));
         let observed = Rtnetlink::new()
             .expect("route netlink")
             .observe()
@@ -651,8 +658,14 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     plan: nowhere,
                     container: nowhere,
                     udev_queue: nowhere,
+                    socket: nowhere,
+                    passwd: nowhere,
                 },
-                &mut Told::watched(Duration::from_millis(20)),
+                (
+                    &mut Told::watched(Duration::from_millis(20)),
+                    &mut Keeping::default(),
+                ),
+                Vec::new(),
                 &mut journal,
                 Some(1),
             );
@@ -681,10 +694,21 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             plan: &path,
             container: &container,
             udev_queue: &directory.path().join("queue"),
+            socket: &directory.path().join("socket"),
+            passwd: &directory.path().join("passwd"),
         };
         let mut told = Told::watched(Duration::from_millis(20));
         let mut journal = Vec::new();
-        assert_eq!(serve(places, &mut told, &mut journal, Some(2)), 0);
+        assert_eq!(
+            serve(
+                places,
+                (&mut told, &mut Keeping::default()),
+                Vec::new(),
+                &mut journal,
+                Some(2)
+            ),
+            0
+        );
         let journal = String::from_utf8(journal).expect("words");
         assert_eq!(
             told.states[0],
@@ -709,4 +733,145 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         assert!(pass.converged);
         assert!(ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
     });
+}
+
+/// A model as a service keeps it: the uplink's lease taken.
+fn kept_with_a_lease() -> Model {
+    let mut transactions = Transactions::new(gateway(), true, Layers::default());
+    transactions
+        .admit(Asked {
+            caller: 1,
+            who: "tester".to_owned(),
+            asking: Asking::Facts(vec![Fact::Lease {
+                network: name("uplink"),
+                lease: Lease {
+                    local: prefix("203.0.113.10/24"),
+                    router: Some(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 1))),
+                    routes: Vec::new(),
+                },
+            }]),
+            oneway: true,
+        })
+        .expect("admitted");
+    let mut model = Model {
+        lineage: lineage(7),
+        ..Model::default()
+    };
+    transactions
+        .advance(
+            &mut Fake::with_cards(&CARDS),
+            &mut model,
+            None,
+            (Instant::now(), 0),
+            None,
+        )
+        .expect("an advance");
+    model
+}
+
+/// `rounds` of the service at `places`, handed `handed` at its start: what
+/// it said, and where it kept its model.
+fn served_at(
+    places: Places<'_>,
+    told: &mut Told,
+    handed: Vec<(String, OwnedFd)>,
+    rounds: u64,
+) -> (String, Keeping) {
+    let mut journal = Vec::new();
+    let mut keeping = Keeping::default();
+    assert_eq!(
+        serve(
+            places,
+            (told, &mut keeping),
+            handed,
+            &mut journal,
+            Some(rounds)
+        ),
+        0
+    );
+    (String::from_utf8(journal).expect("words"), keeping)
+}
+
+#[test]
+fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
+    namespaced(
+        "a_restarted_service_takes_up_the_model_it_kept_and_its_lease",
+        || {
+            cabled();
+            let directory = tempfile::tempdir().expect("a directory");
+            let path = directory.path().join("network-plan.json");
+            std::fs::write(&path, gateway().json()).expect("the plan");
+            let container = directory.path().join("container");
+            std::fs::write(&container, "containerd\n").expect("systemd's word");
+            let places = Places {
+                plan: &path,
+                container: &container,
+                udev_queue: &directory.path().join("queue"),
+                socket: &directory.path().join("socket"),
+                passwd: &directory.path().join("passwd"),
+            };
+            let model = kept_with_a_lease();
+            let generation = model.generation;
+            // Of another version: not taken up, and the service starts
+            // afresh.
+            let other = Kept {
+                version: "0.0.0-another".to_owned(),
+                model: model.clone(),
+            };
+            let mut told = Told::watched(Duration::from_millis(20));
+            let handed = vec![(
+                "model-b".to_owned(),
+                sealed(&other.json()).expect("a memfd"),
+            )];
+            let (journal, keeping) = served_at(places, &mut told, handed, 1);
+            // A new lineage begins.
+            assert_eq!((keeping.took, keeping.drawn), (None, 1));
+            assert!(
+                journal.starts_with(
+                    "<4>atomos-network-manager: the model kept across the restart is not taken \
+                     up: it was written by 0.0.0-another, not by this version\n"
+                ),
+                "{journal}"
+            );
+            assert!(!ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
+            // Of this version: taken up, and its lease on the uplink at once.
+            let handed = vec![(
+                "model-a".to_owned(),
+                sealed(&Kept::of(&model).json()).expect("a memfd"),
+            )];
+            let (journal, keeping) = served_at(places, &mut told, handed, 2);
+            assert!(
+                journal.starts_with(&format!(
+                    "<6>atomos-network-manager: the model kept across the restart is taken up \
+                     at generation {generation} of lineage {}\n",
+                    lineage(7)
+                )),
+                "{journal}"
+            );
+            assert!(ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
+            // Its lineage goes on, no new one drawn, and the next model is
+            // kept under the other name.
+            assert_eq!(keeping.took.as_deref(), Some("model-a"));
+            assert_eq!(keeping.drawn, 0);
+            // Beside one refused, which may have been newer: taken up under a
+            // new lineage, a break for whoever saw more.
+            let handed = vec![
+                (
+                    "model-a".to_owned(),
+                    sealed(&Kept::of(&model).json()).expect("a memfd"),
+                ),
+                ("model-b".to_owned(), sealed(b"{").expect("a memfd")),
+            ];
+            let (journal, keeping) = served_at(places, &mut told, handed, 1);
+            assert!(
+                journal.contains(&format!(
+                    "<4>atomos-network-manager: another model kept across the restart was \
+                     refused, so the one taken up goes on under the new lineage {}\n",
+                    lineage(1)
+                )),
+                "{journal}"
+            );
+            assert_eq!(keeping.drawn, 1);
+        },
+    );
 }

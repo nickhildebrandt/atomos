@@ -168,6 +168,8 @@ pub struct Comparison {
     pub absent: Vec<String>,
     /// The cards the hardware has not brought.
     pub missing: Vec<Missing>,
+    /// How the kernel holds each link of the plan, in the plan's order.
+    pub holdings: Vec<Holding>,
 }
 
 impl Comparison {
@@ -220,6 +222,22 @@ fn same_kind(
     }
 }
 
+/// How the kernel holds a link of the plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holding {
+    /// A card the hardware has not brought.
+    Missing,
+    /// A link to be made, not made yet.
+    Absent,
+    /// Another link under its name.
+    Conflict,
+    /// There and of its kind, and still to be written towards the plan:
+    /// not in its master, or not up or down as intended.
+    Settling,
+    /// As declared.
+    Held,
+}
+
 /// The link a write is about.
 fn subject(link: &KernelLink) -> Subject {
     Subject {
@@ -244,6 +262,7 @@ struct Round<'a> {
     waiting: Vec<String>,
     absent: Vec<String>,
     missing: Vec<Missing>,
+    holdings: Vec<Holding>,
 }
 
 impl<'a> Round<'a> {
@@ -276,16 +295,22 @@ impl<'a> Round<'a> {
     /// and brought up or down.
     fn link(&mut self, link: &IntendedLink) {
         let Some(found) = self.observed.link(link.name.word()) else {
+            self.holdings.push(match link.kind {
+                LinkKind::Ethernet | LinkKind::Wireless => Holding::Missing,
+                _ => Holding::Absent,
+            });
             self.made(link);
             return;
         };
         if !same_kind(link, found, self.observed, self.contained) {
+            self.holdings.push(Holding::Conflict);
             self.conflicts.push(Conflict::Kind {
                 name: found.name.clone(),
                 found: found.kind.clone(),
             });
             return;
         }
+        let before = self.planned.len();
         self.usable.insert(found.name.as_str());
         // Removing a subnet's primary IPv4 address promotes the next in its
         // place rather than taking every one of the subnet with it: a lease
@@ -348,6 +373,13 @@ impl<'a> Round<'a> {
                 },
             );
         }
+        // As declared where nothing of it is still to be written.
+        self.holdings
+            .push(if placed && self.planned.len() == before {
+                Holding::Held
+            } else {
+                Holding::Settling
+            });
     }
 
     /// A link the kernel does not have: made, down, but for a card, which
@@ -655,6 +687,7 @@ pub fn compare(intended: &Intended, observed: &Observed, prune: bool) -> Compari
         waiting: Vec::new(),
         absent: Vec::new(),
         missing: Vec::new(),
+        holdings: Vec::new(),
     };
     // Each link after the links it is on or in: a member's master, a VLAN
     // device's parent, is known usable or not when the member is compared.
@@ -676,6 +709,7 @@ pub fn compare(intended: &Intended, observed: &Observed, prune: bool) -> Compari
         waiting: round.waiting,
         absent: round.absent,
         missing: round.missing,
+        holdings: round.holdings,
     }
 }
 
@@ -704,6 +738,8 @@ pub struct Pass {
     /// nothing left to write, nothing refused, nothing in conflict, nothing
     /// waiting.
     pub converged: bool,
+    /// What the kernel had at the pass's last look.
+    pub observed: Observed,
 }
 
 /// The reconciler's state between passes.
@@ -742,6 +778,7 @@ impl Reconciler {
         for _ in 0..ROUNDS {
             let observed = kernel.observe()?;
             let comparison = compare(intended, &observed, self.adopted);
+            pass.observed = observed;
             let settled = comparison.settled();
             pass.conflicts = comparison.conflicts;
             pass.waiting = comparison.waiting;

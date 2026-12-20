@@ -56,6 +56,25 @@
 //! - **SC-9** A vector of pointers the C library reads (`execv`'s
 //!   arguments) ends with a null pointer, and each pointer before it is a
 //!   string of SC-1.
+//! - **SC-10** A message's control data (`msg_control` of `sendmsg(2)` and
+//!   `recvmsg(2)`) is a byte buffer in the kernel's layout of `cmsg(3)`,
+//!   written and read by safe code (`net::message`), and the kernel is told
+//!   its length; the kernel copies it to and from memory of its own, so the
+//!   buffer's alignment is never read through. The descriptor numbers of an
+//!   `SCM_RIGHTS` message sent are those of `BorrowedFd`s the call holds
+//!   (SC-2); each number of one the kernel wrote into a receive's buffer is
+//!   a descriptor it installed for that call -- a peek installs copies of
+//!   its own -- and is owned by one `OwnedFd` from then on, and by
+//!   nothing else (as SC-5). A number the buffer could not hold is no
+//!   descriptor of the process: the kernel installs none it cannot write
+//!   (`MSG_CTRUNC`).
+//! - **SC-11** A descriptor systemd hands a service at its start
+//!   (`sd_listen_fds(3)`: from 3 on, without `FD_CLOEXEC`) is owned by one
+//!   `OwnedFd` once `io::take_inherited` has checked it open and not
+//!   close-on-exec -- a descriptor this crate or the standard library made
+//!   is close-on-exec from its first moment, so one that is not was
+//!   inherited across an `execve` -- and only once a process: a static
+//!   guard refuses a second taking.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -75,6 +94,7 @@ pub(crate) mod io;
 pub(crate) mod mount;
 pub(crate) mod net;
 pub(crate) mod process;
+pub(crate) mod random;
 pub(crate) mod system;
 pub(crate) mod termios;
 pub(crate) mod thread;
@@ -173,6 +193,9 @@ unsafe impl Zeroable for libc::timeval {}
 unsafe impl Zeroable for libc::linger {}
 // SAFETY: as above, a name of bytes and a union read after the call.
 unsafe impl Zeroable for libc::ifreq {}
+// SAFETY: as above, integers and raw pointers, which are null when zero;
+// each pointer is set to a borrowed buffer before the call reads it.
+unsafe impl Zeroable for libc::msghdr {}
 
 #[cfg(test)]
 mod tests {

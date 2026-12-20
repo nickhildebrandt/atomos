@@ -1,0 +1,32 @@
+[package]
+name = "atomos-varlink"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers"
+
+[dependencies]
+# The socket's messages with the descriptors beside them, and the peer's
+# credentials, without unsafe code of its own (§3, decision 0125).
+atomos-syscall = { workspace = true }
+# A Varlink message is a JSON object (decision 0136). A number is read to the
+# double nearest it, so that what is relayed is what was sent: serde_json's
+# faster reading may be a step of the last digit off, and the message
+# written again then says another number (found by `read_varlink_message`).
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits for an answer before it fails (§5d rule 35).
+atomos-testkit = { workspace = true }
+# A message's round trip, over every call and reply proptest makes.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the socket a test's server binds.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

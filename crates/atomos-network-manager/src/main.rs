@@ -15,6 +15,7 @@ use std::process::ExitCode;
 use atomos_journal::Priority;
 use atomos_journal::notify::Systemd;
 use atomos_network_manager::program::{Places, say, serve};
+use atomos_network_manager::snapshot::{Store, inherited};
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -34,9 +35,24 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     }
+    // systemd's descriptors first, before the program opens any of its own
+    // (`take_inherited`): the model a restart kept.
+    let handed = inherited(
+        std::env::var("LISTEN_PID").ok().as_deref(),
+        std::env::var("LISTEN_FDS").ok().as_deref(),
+        std::env::var("LISTEN_FDNAMES").ok().as_deref(),
+        std::process::id().try_into().unwrap_or(0),
+    );
+    let names: Option<Vec<String>> = handed
+        .as_ref()
+        .map(|handed| handed.iter().map(|(name, _)| name.clone()).collect());
     ExitCode::from(serve(
         Places::machine(),
-        &mut Systemd::of_the_process(),
+        (
+            &mut Systemd::of_the_process(),
+            &mut Store::at(std::env::var("NOTIFY_SOCKET").ok(), names.as_deref()),
+        ),
+        handed.unwrap_or_default(),
         journal,
         None,
     ))

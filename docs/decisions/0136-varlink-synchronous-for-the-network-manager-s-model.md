@@ -1,0 +1,335 @@
+# 0136 -- Varlink, synchronous, for the Network Manager's model, and its transactions
+
+**Date:** 2026-12-20 · **Status:** proposed (roadmap M21.4 and M21.5,
+within the owner's decisions A-2 and A-10 of 2026-12-18; numbered 0136 for
+QA) · **Paragraphs:** §3, §5, §7, §14 · atomos-coordination
+`research/atomos-network-manager.md` sections 4.6, 4.7, 4.9, 4.12, 4.13,
+6.5, 7.1 and 11.1
+
+## Context
+
+The reconciler of [decision
+0121](0121-the-network-manager-speaks-route-netlink-itself.md) holds the
+kernel to the network plan and to the leases it learnt, and tells systemd
+alone. Everything else on a machine that needs the network's state -- the
+firewall's writer, Kea's lease reader, the IDS's responder, the clients'
+teller, dyndns, the time adapter, the node agent, later the engines and
+the D-Bus front -- either asks the kernel itself or is not told at all
+(research section 4.7: nine mechanisms for one fact). And every change the
+reconciler makes is one pass towards one intended state: there is no
+place where an enforcement request, a fact and the kernel's announcement
+meet in one order.
+
+The owner's decision A-10 (2026-12-18) gives atomos's own services a
+native interface beside the D-Bus one GNOME uses: Varlink, systemd's own
+standard, **read-and-request only** -- nothing on it changes
+configuration. A-2 puts every system call in `atomos-syscall` ([decision
+0125](0125-atomos-syscall.md)).
+
+## Decision
+
+### The protocol: `atomos-varlink`
+
+1. **A crate of its own**, `atomos-varlink`, depending on `atomos-syscall`
+   alone: the reconciler serves over it, and its engines (M21.6), the
+   firewall's writer (M21.19), Kea's lease reader (M21.21) and the agents
+   call over it. It knows Varlink and its service interface
+   (`org.varlink.service`: `GetInfo`, `GetInterfaceDescription`, and the
+   six errors), nothing of any interface built on it.
+2. **Synchronous.** One thread, one `poll` over every descriptor, a
+   non-blocking socket per connection: a call is a JSON object ended by a
+   NUL byte, read whole into a bounded buffer (a message longer than the
+   service's bound ends the connection), its fields held strictly -- an
+   unknown field, a field of the wrong type or a method that is not
+   `interface.Member` is refused. A client waits by its own deadline with
+   `poll`; no socket timeout, and an interrupted wait is waited again.
+3. **Descriptors beside messages** (`SCM_RIGHTS`, received with
+   `MSG_CMSG_CLOEXEC`): the descriptors a read brought belong to the last
+   message that began in that read, as systemd's `sd-varlink` assigns them,
+   and a message that carries descriptors is sent alone in its own write. A
+   control message the kernel cut (`MSG_CTRUNC`), descriptors that arrive
+   where a connection takes none, or more than 253, end the connection. The
+   Network Manager's own socket takes none; the engines' handed-in sockets
+   (M21.6) are why the crate passes them.
+4. **The interface description is a file** (`data/*.varlink`), compiled in
+   and answered by `GetInterfaceDescription`, and held to `varlinkctl
+   validate-idl` (systemd 257) by an oracle test.
+
+### The interface: `org.atomos.NetworkManager`
+
+5. **A socket the service binds itself**, `/run/atomos-network-manager/
+   org.atomos.NetworkManager`, mode 0660, as the keyring binds its own: it
+   exists exactly while the model it answers from does.
+6. **Who the caller is, by the kernel's word.** The peer's uid from
+   `SO_PEERCRED` (fixed at `connect`, so not subject to the reuse of a
+   process id), looked up in a table compiled into the program, each row an
+   account the image may have, resolved through `/etc/passwd` at the start:
+
+   | Account | Reads | Tells, asks |
+   | --- | --- | --- |
+   | `atomos-network-manager-front` | everything | -- |
+   | `atomos-firewall` | enforcement, leases, learnt routes | acknowledges barriers |
+   | `atomos-kea-leases` | -- | served leases of the networks the machine is the authority of |
+   | `atomos-respond` | -- | elements of `respond.destinations` and `respond.quarantined` |
+   | `atomos-ingress-clients`, `atomos-lease-names` | served leases | -- |
+   | `atomos-dyndns` | networks, leases | -- |
+   | `atomos-time-adapter` | networks | -- |
+   | `atomos-node` | everything | -- |
+   | root | everything, and `Snapshot` | -- |
+   | anyone else | whether a network is configured | -- |
+
+   A row whose account the image lacks grants nothing; root's uid is never
+   a row's. The engines are not in it: their identity is the connection the
+   reconciler opens to them (M21.6).
+7. **List and watch.** `Subscribe(kinds)` with `more` answers a snapshot --
+   every object of those kinds, at generation *g* -- and then one reply per
+   later generation that changed any of them: **whole objects, and a
+   tombstone for one taken away**, so that within one stream a subscriber
+   that keeps the last object it saw for each key is right whatever
+   coalescing skipped. **Every answer names the model's lineage**, 128
+   random bits drawn at a start that took no model up and kept across a
+   restart that took one up, and drawn again where a change could not be
+   kept, or where the model taken up was handed in beside one refused,
+   which may have been newer (where no randomness can be had, the number
+   after the old one is taken: another all the same); generations are
+   counted within a lineage.
+   A stream can end -- `ResyncRequired`, a restart -- and the tombstones
+   sent while it was down are gone, so a subscriber that subscribes again
+   tells by the lineage what the new snapshot is: one of the lineage it
+   follows, at a generation not below the last it saw, is the whole truth
+   of its kinds, and it **replaces** its state by it, taking away what the
+   snapshot lacks; one of another lineage, or of an earlier generation,
+   follows a start that lost what it saw (no model kept, another version,
+   a model that could not be kept), and only then does it keep what it
+   holds that the snapshot lacks -- the firewall's writer keeps an element
+   until a tombstone or its own timeout, and the agents ask again for what
+   they want held. The kinds are
+   networks, links, leases, served leases, enforcement elements and learnt
+   routes; a link says how the kernel holds it (`held`, `settling`,
+   `absent`, `missing`, `conflict`, or `foreign` for one not the plan's).
+   A lease carries the routes it names (option 121, RFC 3442), what the
+   machine learnt; a learnt route is a route the kernel holds in a learnt
+   network's own table (the way out's place, or `LEARNT_TABLES` and the
+   network's index), keyed by network, destination and metric and **read
+   back from the kernel at every look, never echoed from the intended
+   state** -- like every other fact of the model, so a subscriber (the
+   firewall, monitoring, the desktop) sees what the machine holds, and a
+   route the kernel lost leaves a tombstone though the lease still names
+   it. A restart reads them again, never takes them up.
+8. **Never back-pressure on the centre, and no caller without bound.** A
+   stream is sent at most 1 MiB ahead of what its peer read (beyond its
+   snapshot); a subscriber further behind is told
+   `ResyncRequired(generation)` and its stream ends, and it subscribes
+   again. A connection whose peer has not read 1 MiB of answers is not read
+   until it does, and one that sends more than four messages' worth ahead
+   of its answers is ended. One call at a time per connection, at most 16
+   a round; 16 KiB a message; one to 64 facts, elements, kinds or networks
+   a call -- a call that asks for nothing is refused, never waited on; a
+   one-way call that asks for more replies is refused. At most four
+   streams -- subscriptions and readiness -- per uid (`TooMany`).
+   **Connections apart:** root and each account of the table hold at most
+   8 each, every other uid 64 together, so that nobody in the socket's
+   group keeps the firewall's writer or an agent out.
+9. **`Ingest(facts)`** -- a lease, a served lease, and their loss -- and
+   **`Enforce(elements)`** -- an element of a set, with its timeout and its
+   cause, or its removal -- are requests: each is a transaction, answered
+   with the generation that carried it, or `Refused(reason)`.
+   **`Acknowledge(generation)`** is the firewall's writer's barrier, on a
+   connection beside its stream's, and only of a generation sent to its
+   uid since the start -- one of before a restart holds nothing. Where the
+   image has no `atomos-firewall`, `Enforce` is refused: nothing would hold
+   what it asks.
+   **`Explain(kind, key)`** answers an object and the transactions that
+   changed it (the last 8 of each object's, out of the last 1,000);
+   **`Snapshot()`** the whole model as one document, root's alone.
+   **`Configured(networks)`**, with `more`, answers readiness and streams
+   its changes: what any peer of the socket may ask. Nothing changes
+   configuration (A-10).
+10. **The closed schema of the research's section 4.7 item 6**, read by one
+    reader (`control::read`, fuzzed as `read_control_messages`): addresses
+    IPv4 and no unspecified, broadcast or multicast host; prefix lengths
+    within 32; a lease's lifetime above zero and its router not its own
+    address; host names RFC 1123's; set names of letters, digits, `_` and
+    `.`, at most 64; an element the prefix it names; a timeout above zero;
+    a cause printable ASCII of at most 256 bytes.
+
+### The transactions
+
+11. **One order for every change** (research section 4.9): **tighten first;
+    protect before up; withdraw before down; loosen last.** T0 holds each
+    call to the layers it changes and refuses it whole, with why, before
+    anything is written: no lease's address on another link, no router
+    that is the lease's own address, no served lease outside its network's
+    prefix, at most 4,096 served leases a network and 4,096 elements a set.
+    T1 publishes the enforcement it adds over the old and waits for
+    `Acknowledge` of that generation from the firewall's writer, 5 s at
+    first, twice as long after each miss, a minute at most; a miss stops the
+    transaction before T2 -- nothing loosened, nothing new up -- and is said
+    each time. T2 to T6 are the reconciler's pass. T7 takes enforcement
+    away and publishes the rest; its barrier is waited for by nobody (a
+    miss leaves the firewall tighter than intended), but a call that took
+    enforcement away is answered once the firewall's writer holds it.
+12. **A loss is admitted at once; what may bring something up waits for
+    the barrier.** A lease lost withdraws an address and its routes, which
+    only tightens: failover never waits on the firewall's writer, not even
+    behind a barrier that is missed, and a lease of the same network that
+    waited for that barrier is dropped with it -- the latest value wins. A
+    new or changed lease is admitted after T1's barrier.
+13. **Compensation from what was read back.** Every write is idempotent,
+    and every round of a pass reads the kernel whole before it compares: a
+    write refused, or applied in part, is followed by what the kernel holds,
+    never by what was assumed. Facts are true once learnt and the plan is
+    the image's, so neither is taken back; a refused write blocks its link
+    for the pass, and the transaction is made again, ever later. This is the
+    level-triggered reading of the research's saga: the previous
+    generation's intended state is not a target of its own, since every
+    pass already moves towards the newest from what is there.
+14. **Coalescing and hold-downs.** What arrives while a transaction is made
+    waits, one value per object, the latest: a storm of one lease's changes
+    is one transaction. A way out's lease that comes back within 10 s of
+    its loss waits out the 10 s; the loss itself is applied at once.
+15. **Invariant S** -- at every state in between, no flow permitted that
+    both the old and the new intended states forbid -- is held by a property
+    test over the tests' own kernel and a model of the firewall, with the
+    service stopped at every step and continued from the model it kept.
+
+### Kept across a restart
+
+16. **The model in a sealed memfd in systemd's file-descriptor store.**
+    After every transaction that changed a lease, a served lease or the
+    enforcement, the model is written to a memfd, sealed against writing,
+    growing, shrinking and further seals, and handed over with
+    `FDSTORE=1` under `model-a` or `model-b` in turn -- after a start, under
+    a name systemd did not hand in, or, where it handed in both, under the
+    one not taken up, whose descriptor is removed first (`FDSTOREREMOVE=1`)
+    --; only then is the other name removed, so that the store never holds
+    more than two descriptors and is never empty in between; where the
+    descriptors handed in could not be taken, both names are taken to be
+    held. The model's lineage is kept with it, and goes on after a restart
+    that takes it up. What an advance committed before the kernel stopped
+    it -- a T1 tightening, calls answered -- is kept, published and answered
+    all the same: a tightening the firewall's writer is never told would
+    hold the barrier for ever, and one told but never kept would be lost
+    behind what the writer saw. At a start the descriptors of `LISTEN_FDS` and
+    `LISTEN_FDNAMES` (for this process, by `LISTEN_PID`) are taken up; the
+    one of this program's version with the higher generation is read by one
+    reader (`snapshot::read`, at most 64 MiB, fuzzed as
+    `read_model_snapshot`), and one of another version is refused (no
+    compatibility before 1.0, [decision 0082](0082-no-compatibility-before-1-0.md)).
+    The generations go on from the one kept.
+17. **What was taken up is a barrier of its own.** The kept enforcement may
+    be tighter than what the firewall's writer acknowledged -- a T1 kept
+    before its barrier was held. The first advance after a start that took
+    a model up waits for `Acknowledge` of the generation taken up before
+    anything new comes up; the facts taken up were admitted under
+    enforcement the writer held, and are kept to at once. The invariant S
+    property found this: without it, a restart between T1 and its
+    acknowledgement let a lease up past an element the writer never held.
+
+## Alternatives
+
+- **D-Bus for atomos's own services too** (zbus, or libdbus as the front
+  will use): a broker between the reconciler and every agent, at a boot
+  stage before which the network must already be held; NetworkManager's
+  API has no place for ways out, enforcement, generations or barriers, and
+  inventing private interfaces under its name would be a second,
+  unversioned API (research section 4.7; A-10 decided it).
+- **An asynchronous runtime** (`zlink` 0.10, tokio): against §14, for a
+  service whose loop is one `poll` over the netlink socket, its own socket
+  and its connections; every deadline it has is a protocol's.
+- **The `varlink` crate 13**: blocking, but it passes no descriptors, which
+  the engines' handed-in sockets need (M21.6); its generator writes code
+  from an interface file at build time, a second definition beside ours.
+- **Socket activation** (`org.atomos.NetworkManager.socket`): the listening
+  socket would survive a restart, but connections queued while the model
+  is not taken up would be answered from nothing, and every subscriber
+  must subscribe again after a restart anyway; one unit fewer, as the
+  keyring.
+- **Field patches in the stream** (JSON Patch, a subscriber's own diff):
+  edge-triggered, wrong after one missed reply; whole objects are a few
+  hundred bytes.
+- **Keeping the model in a file** in the state directory: written to disk
+  at every lease, and read back after a crash that may have cut it; the
+  file-descriptor store lives exactly as long as the service's unit, which
+  is what a restart needs.
+
+## Consequences
+
+- `atomos-varlink` is a sixty-second crate (§5): `atomos-varlink:
+  atomos-syscall`, and the Network Manager gains it.
+- `atomos-syscall` gains `sendmsg`, `sendmsg_to` and `recvmsg` with their
+  descriptors, `PollFlags::OUT`, `io::take_inherited` (the descriptors
+  systemd hands in, none taken where one cannot be) and `random::fill`
+  (`getrandom(2)`, the kernel's randomness for what is not secret, as
+  `ci/cryptography-crates.tsv` admits the `getrandom` crate for a name or
+  a seed: the lineage is an identifier, and the one writer of links links
+  no libcrypto for it), each held to the kernel by that crate's tests; and
+  `SO_PEERCRED`'s process is `None` for a peer outside the reader's PID
+  namespace, which the kernel says as process nought -- the uid alone
+  scopes a caller, so a client in a container, or every client once the
+  unit runs with `PrivatePIDs=`, is served.
+- The fuzz targets `read_control_messages`, `read_model_snapshot` and
+  `read_varlink_message` hold the three readers of what crosses a trust
+  boundary.
+- The service unit needs `FileDescriptorStoreMax=2` -- the two names; where
+  a stop fell between a store and the removal of the older, so that systemd
+  handed in both, the stale one is removed before the next is stored -- and
+  `FileDescriptorStorePreserve=restart` for the model to survive, and
+  `RuntimeDirectory=atomos-network-manager` with the clients' group for
+  the socket: the units come with the row that ships the service (M21.3's
+  remainder).
+
+## Caveats, stated openly
+
+- **Generations after the last kept one are given again after a restart.**
+  The model is kept where the leases, the served leases or the enforcement
+  changed, not at every generation: a generation that changed only a
+  link's state and was not kept is lost with the process, and its number
+  is given again to what follows the restart. A subscriber's connection
+  ends with the process, and its new subscription starts from a snapshot
+  of the same lineage: at an earlier generation, which item 7 reads as a
+  break, keeping what it holds until the stream says otherwise; or, where
+  the restarted service committed past the generation the subscriber last
+  saw before it came back, at a later one, taken as the whole truth --
+  rightly, since every generation that changed a lease, a served lease or
+  an element was kept before it was told, so that only a link's state goes
+  unkept. An `Acknowledge` of a generation the model does not have is
+  refused.
+
+- **A restart without the stored model publishes empty enforcement.** A
+  start that takes no model up -- the first, one after a version change, or
+  one whose memfd was lost -- begins a new lineage at generation 0 with no
+  elements. `atomos-firewall` (M21.19) therefore replaces its elements from
+  a snapshot only where the snapshot is of the lineage it follows and not
+  behind it (item 7); across a lineage break it keeps an element until a
+  tombstone or its own timeout -- the set's own timeouts are the kernel's,
+  and the reconciler is not the only memory of them -- and an element with
+  no timeout stays until the agent that asked for it asks again and takes
+  it away. A change is kept before subscribers are told of it; one that
+  could not be kept (a failed `FDSTORE`) ends the lineage there -- the
+  model draws a new one, which that change's answer already names -- so a
+  restart that takes up the model kept before is of a lineage nobody
+  follows any more: a break, never the whole truth.
+- **Descriptors sent to a socket that takes none are installed first.**
+  Kernel 6.12 has no `SO_PASSRIGHTS` (Linux 6.16): a peer's descriptors
+  are received into the service with `MSG_CMSG_CLOEXEC` and closed at
+  once, and the connection is ended. What a refused peer can make the
+  privileged process hold is bounded -- 253 descriptors a message, a cut
+  control message (`MSG_CTRUNC`) refused -- and held only until the read
+  returns; `SO_PASSRIGHTS` takes the step away once Debian's kernel has
+  it.
+- **Checkpoints are not built.** NetworkManager's checkpoints (a rollback
+  of user profiles a caller asked to be held) have nothing to hold until
+  layer U exists; they come with the front (M21.15) and the profiles
+  (M21.31).
+- **The responder's set names are provisional** (`respond.destinations`,
+  `respond.quarantined`): the ruleset of M5.58 names them, and the table
+  follows it.
+- **`Snapshot` is root's full form only**; the pseudonymised support
+  document of research section 4.17 is M21.23.
+- **Protection, for now, is membership.** T3's XDP attachment comes with
+  M21.20, and a bridge port's flags with M5.42; until then "protected"
+  means a card is in its master before it goes up.
+- **Facts of other kinds** -- VRRP state (M21.11), carrier for static ways
+  out (M21.10), PPP sessions, 802.1X sessions -- come with their engines,
+  each a kind added to the closed schema.

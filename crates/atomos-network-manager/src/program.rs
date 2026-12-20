@@ -25,20 +25,45 @@
 //! announces a change; one that converged waits for the next announcement
 //! alone, and the watchdog's time passing makes no pass: systemd is told
 //! the service is alive, and nothing else is done.
+//!
+//! **The model's socket and its transactions** (research sections 4.7 to
+//! 4.9, decision 0136). Each round of the loop first reads every call the
+//! socket's connections sent ([`crate::server`]): what the model answers is
+//! answered there, and what asks for a transaction is admitted or refused
+//! at once ([`crate::transaction`]'s T0). Then the transactions advance --
+//! on the kernel's announcement, a retry, a call, or a deadline of their
+//! own -- and each generation they commit is published to its
+//! subscribers, the calls it carried answered with it. Where a generation
+//! changes the leases, the served leases or the enforcement, the model is
+//! kept for a restart ([`Keeper`], systemd's file-descriptor store); a
+//! restart takes it up, of this version only. The loop waits on the
+//! kernel's announcements and the socket's connections together, never on
+//! one connection: a subscriber that falls behind is cut off, never waited
+//! for.
 
 use std::collections::BTreeSet;
 use std::fmt::Display;
 use std::io::Write;
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Priority, said};
+use atomos_network_plan::Plan;
+use atomos_syscall::event::PollFd;
+use atomos_varlink::message::Reply;
+use serde_json::{Map, Value};
 
-use crate::intended::{Facts, Intended, intended};
+use crate::control::REFUSED;
 use crate::kernel::Kernel;
+use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
 use crate::netlink::{Error, GROUPS, Rtnetlink, Socket};
-use crate::reconciler::{Missing, Pass, Reconciler};
+use crate::reconciler::{Missing, Pass};
+use crate::scope::{ACCOUNTS, Scopes};
+use crate::server::Server;
+use crate::snapshot::{self, Kept, Store};
+use crate::transaction::{Advanced, Layers, Stopped, Transactions};
 
 /// Where the image writes the machine's network plan.
 pub const PLAN: &str = "/etc/atomos/network-plan.json";
@@ -49,6 +74,13 @@ pub const CONTAINER: &str = "/run/systemd/container";
 
 /// What exists while udev has events to handle (`udev_queue_is_empty`).
 pub const UDEV_QUEUE: &str = "/run/udev/queue";
+
+/// The model's socket, `org.atomos.NetworkManager` (research section 4.7),
+/// in the service's runtime directory.
+pub const SOCKET: &str = "/run/atomos-network-manager/org.atomos.NetworkManager";
+
+/// The machine's accounts.
+pub const PASSWD: &str = "/etc/passwd";
 
 /// How long after udev's queue empties a card not there is waited for: a
 /// driver that loads its firmware after the probe registers its card a
@@ -65,20 +97,38 @@ const FIRST_RETRY: Duration = Duration::from_secs(1);
 /// How long at most.
 const LAST_RETRY: Duration = Duration::from_mins(1);
 
-/// The kernel's announcements, waited for.
-pub trait Announcements {
-    /// Waits for one, `longest` at most where it says a time, and says
-    /// whether one came.
+/// How the service waits: for the kernel's announcements, for what its
+/// socket's connections send, and for time to pass.
+pub trait Waiting {
+    /// Waits until the kernel announces something, one of `watched` is
+    /// ready, or `longest` has passed where it says a time; says whether
+    /// the kernel announced anything, every announcement read.
     ///
     /// # Errors
     ///
-    /// Where they cannot be waited for.
-    fn wait(&mut self, longest: Option<Duration>) -> Result<bool, Error>;
+    /// Where the announcements cannot be waited for.
+    fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<bool, Error>;
+
+    /// The monotonic time now.
+    fn now(&self) -> Instant;
+
+    /// The seconds since 1970 now.
+    fn wall(&self) -> u64;
 }
 
-impl Announcements for Socket {
-    fn wait(&mut self, longest: Option<Duration>) -> Result<bool, Error> {
-        Socket::wait(self, longest)
+impl Waiting for Socket {
+    fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<bool, Error> {
+        Socket::wait(self, watched, longest)
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn wall(&self) -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs())
     }
 }
 
@@ -249,17 +299,59 @@ impl Said {
     }
 }
 
-/// What the service runs on: the kernel, its announcements, systemd, and
-/// udev's coldplug.
+/// Where the service keeps its model across a restart of its own: systemd's
+/// file-descriptor store, or, in a test, its own.
+pub trait Keeper {
+    /// `kept` kept, in place of what was kept before.
+    ///
+    /// # Errors
+    ///
+    /// Where it could not be kept: a restart then takes up the model kept
+    /// before, or none.
+    fn keep(&mut self, kept: &[u8]) -> std::io::Result<()>;
+
+    /// The model kept under `name` was taken up at the start.
+    fn took(&mut self, name: &str);
+
+    /// A lineage for a start that takes no model up: a new line of kept
+    /// models begins.
+    ///
+    /// # Errors
+    ///
+    /// Where none can be drawn: the service does not start.
+    fn lineage(&mut self) -> std::io::Result<String>;
+}
+
+impl Keeper for Store {
+    fn keep(&mut self, kept: &[u8]) -> std::io::Result<()> {
+        self.store(kept)
+    }
+
+    fn took(&mut self, name: &str) {
+        Self::took(self, name);
+    }
+
+    fn lineage(&mut self) -> std::io::Result<String> {
+        snapshot::lineage()
+    }
+}
+
+/// What the service runs on: the kernel, the waiting for its announcements
+/// and its socket, systemd, udev's coldplug, the socket, and where the
+/// model is kept.
 pub struct Surroundings<'a> {
     /// The kernel.
     pub kernel: &'a mut dyn Kernel,
-    /// Its announcements.
-    pub announcements: &'a mut dyn Announcements,
+    /// The waiting.
+    pub waiting: &'a mut dyn Waiting,
     /// systemd.
     pub supervisor: &'a mut dyn Supervisor,
     /// udev's coldplug.
     pub coldplug: &'a mut dyn Coldplug,
+    /// The model's socket.
+    pub server: &'a mut Server,
+    /// Where the model is kept.
+    pub keeper: &'a mut dyn Keeper,
 }
 
 impl std::fmt::Debug for Surroundings<'_> {
@@ -271,108 +363,289 @@ impl std::fmt::Debug for Surroundings<'_> {
     }
 }
 
-/// Passes towards `intended`, made on the kernel, each after the last once
-/// the announcements say a change or the retry is due, and systemd told --
-/// for ever, or for a test's `rounds` of the loop. 1 where the
-/// announcements cannot be waited for.
+/// Whether `delta` changes what a restart keeps: the leases, the served
+/// leases, the enforcement -- the rest the reconciler reads again.
+fn kept_changes(delta: &Delta) -> bool {
+    delta.changes.iter().any(|change| {
+        matches!(
+            change.key.0,
+            Kind::Lease | Kind::ServedLease | Kind::Enforcement
+        )
+    })
+}
+
+/// The calls that asked for a transaction, admitted or refused at once.
+fn admitted(transactions: &mut Transactions, around: &mut Surroundings<'_>, model: &Model) {
+    for asked in around.server.serve(model, transactions.plan()) {
+        let (caller, oneway) = (asked.caller, asked.oneway);
+        if let Err(reason) = transactions.admit(asked)
+            && !oneway
+        {
+            around
+                .server
+                .answer(caller, Reply::failed(REFUSED, reason_of(&said(&reason))));
+        }
+    }
+}
+
+/// The parameters of a refusal.
+fn reason_of(reason: &str) -> Map<String, Value> {
+    let mut parameters = Map::new();
+    parameters.insert("reason".to_owned(), Value::String(reason.to_owned()));
+    parameters
+}
+
+/// What the loop keeps between its rounds.
+#[derive(Debug)]
+struct Looping {
+    said: Said,
+    ready: bool,
+    retry: Duration,
+    /// The kernel's answers that could not be read, since the start.
+    unreadable: u64,
+    /// Why the next round looks at the kernel, where it does.
+    look: Option<CauseKind>,
+    retry_at: Option<Instant>,
+    beat_at: Option<Instant>,
+}
+
+impl Looping {
+    /// What one advance did, published and said, and systemd told; where
+    /// the kernel stopped it, what it had done all the same, and the retry.
+    fn advanced(
+        &mut self,
+        advanced: Result<Advanced, Stopped>,
+        model: &mut Model,
+        around: &mut Surroundings<'_>,
+        journal: &mut dyn Write,
+    ) {
+        let now = around.waiting.now();
+        let pass = match advanced {
+            Ok(advanced) => Self::told(advanced, model, around, journal),
+            Err(Stopped { error, advanced }) => {
+                Self::told(*advanced, model, around, journal);
+                // An answer that could not be read refuses the look whole
+                // (decision 0121), each one counted.
+                let count = if matches!(error, Error::Undecodable(_)) {
+                    self.unreadable += 1;
+                    format!(" (unreadable answers since the start: {})", self.unreadable)
+                } else {
+                    String::new()
+                };
+                say(
+                    journal,
+                    Priority::Error,
+                    format!(
+                        "the kernel could not be read{count}: {}",
+                        atomos_journal::said(&error)
+                    ),
+                );
+                self.retry = self
+                    .retry_at
+                    .map_or(FIRST_RETRY, |_| (self.retry * 2).min(LAST_RETRY));
+                self.retry_at = Some(now + self.retry);
+                return;
+            }
+        };
+        if let Some(pass) = pass {
+            self.passed(&pass, now, around, journal);
+        }
+    }
+
+    /// What `advanced` committed kept, published and answered, and what it
+    /// had to say said; its pass, where it made one.
+    fn told(
+        advanced: Advanced,
+        model: &mut Model,
+        around: &mut Surroundings<'_>,
+        journal: &mut dyn Write,
+    ) -> Option<Pass> {
+        for words in &advanced.said {
+            say(journal, Priority::Warning, words);
+        }
+        // Kept before it is told: what a subscriber saw is what a restart
+        // takes up, or the lineage it follows ends.
+        if advanced.deltas.iter().any(kept_changes)
+            && let Err(error) = around.keeper.keep(&Kept::of(model).json())
+        {
+            say(
+                journal,
+                Priority::Warning,
+                format!(
+                    "the model of generation {} could not be kept for a restart: {}",
+                    model.generation,
+                    atomos_journal::said(&error)
+                ),
+            );
+            Self::renewed(model, around.keeper, journal);
+        }
+        for delta in &advanced.deltas {
+            around.server.publish(model, delta);
+        }
+        for (caller, generation) in advanced.answered {
+            let mut parameters = Map::new();
+            parameters.insert("generation".to_owned(), Value::from(generation));
+            around.server.answer(caller, Reply::new(parameters));
+        }
+        advanced.pass
+    }
+
+    /// A new lineage for `model`, whose last change could not be kept: a
+    /// restart would take up the model kept before, behind what subscribers
+    /// are told, and they must read it as a break, never as the whole truth.
+    fn renewed(model: &mut Model, keeper: &mut dyn Keeper, journal: &mut dyn Write) {
+        model.lineage = next_lineage(&model.lineage, keeper, journal);
+    }
+
+    /// What `pass` did and found said, when the next is due, and systemd
+    /// told where the network stands.
+    fn passed(
+        &mut self,
+        pass: &Pass,
+        now: Instant,
+        around: &mut Surroundings<'_>,
+        journal: &mut dyn Write,
+    ) {
+        self.said.pass(pass, journal);
+        let over = pass.missing.is_empty() || around.coldplug.over();
+        self.said.missing(&pass.missing, over, journal);
+        let (converged, awaited) = (pass.converged, !over);
+        self.retry = if converged || awaited {
+            FIRST_RETRY
+        } else if self.look == Some(CauseKind::Retry) {
+            (self.retry * 2).min(LAST_RETRY)
+        } else {
+            self.retry
+        };
+        // Cards udev may still name are looked for every second.
+        self.retry_at = if awaited {
+            Some(now + FIRST_RETRY)
+        } else {
+            (!converged).then_some(now + self.retry)
+        };
+        let mut state = Vec::new();
+        if converged && !awaited && !self.ready {
+            self.ready = true;
+            state.push("READY=1".to_owned());
+        }
+        if let Some(status) = self.said.status(converged, awaited) {
+            state.push(format!("STATUS={status}"));
+        }
+        if !state.is_empty() {
+            around.supervisor.tell(&state.join("\n"));
+        }
+    }
+
+    /// The wait until the next round: for the kernel's announcements, the
+    /// socket's connections, a retry, the watchdog, or a transaction's
+    /// deadline; then why the next round looks, and systemd told the
+    /// service is alive where its watchdog's time has come.
+    fn wait(
+        &mut self,
+        transactions: &Transactions,
+        around: &mut Surroundings<'_>,
+    ) -> Result<(), Error> {
+        let now = around.waiting.now();
+        let beat = around.supervisor.watchdog().map(|watchdog| watchdog / 2);
+        if let Some(beat) = beat {
+            self.beat_at.get_or_insert(now + beat);
+        }
+        // A call read whole and not yet made -- past a round's share, or
+        // behind one just answered -- is made at once.
+        let ready = around.server.ready().then_some(now);
+        let longest = [
+            self.retry_at,
+            self.beat_at,
+            transactions.due(now, around.waiting.wall()),
+            ready,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+        .map(|at| at.saturating_duration_since(now));
+        let watched = around.server.watched();
+        let polled: Vec<PollFd<'_>> = watched
+            .iter()
+            .map(|(descriptor, events)| PollFd::new(descriptor, *events))
+            .collect();
+        let announced = around.waiting.wait(&polled, longest)?;
+        let now = around.waiting.now();
+        // Converged and nothing announced: the watchdog's time alone
+        // passed, and no look is made for it.
+        self.look = if announced {
+            Some(CauseKind::Kernel)
+        } else {
+            self.retry_at
+                .is_some_and(|at| at <= now)
+                .then_some(CauseKind::Retry)
+        };
+        if let (Some(beat), Some(at)) = (beat, self.beat_at)
+            && at <= now
+        {
+            around.supervisor.tell("WATCHDOG=1");
+            self.beat_at = Some(now + beat);
+        }
+        Ok(())
+    }
+}
+
+/// The service's loop: calls served, transactions made on the kernel as
+/// the kernel's announcements, the calls, their deadlines and the retries
+/// ask, the model published and kept, and systemd told -- for ever, or for
+/// a test's `rounds` of the loop. 1 where the announcements cannot be
+/// waited for.
 pub fn run(
-    intended: &Intended,
+    transactions: &mut Transactions,
+    model: &mut Model,
     around: &mut Surroundings<'_>,
     journal: &mut dyn Write,
     rounds: Option<u64>,
 ) -> u8 {
-    let mut reconciler = Reconciler::new();
-    let mut said = Said::default();
-    let mut ready = false;
-    let mut retry = FIRST_RETRY;
+    let mut looping = Looping {
+        said: Said::default(),
+        ready: false,
+        retry: FIRST_RETRY,
+        unreadable: 0,
+        look: Some(CauseKind::Start),
+        retry_at: None,
+        beat_at: None,
+    };
     let mut round = 0;
-    // The kernel's answers that could not be read, since the start.
-    let mut unreadable: u64 = 0;
-    let mut look = true;
-    let mut converged = false;
-    let mut awaited = false;
     loop {
-        if look {
-            (converged, awaited) = match reconciler.pass(around.kernel, intended) {
-                Ok(pass) => {
-                    said.pass(&pass, journal);
-                    let over = pass.missing.is_empty() || around.coldplug.over();
-                    said.missing(&pass.missing, over, journal);
-                    (pass.converged, !over)
-                }
-                Err(error) => {
-                    // An answer that could not be read refuses the look
-                    // whole (decision 0121), each one counted.
-                    let count = if matches!(error, Error::Undecodable(_)) {
-                        unreadable += 1;
-                        format!(" (unreadable answers since the start: {unreadable})")
-                    } else {
-                        String::new()
-                    };
-                    say(
-                        journal,
-                        Priority::Error,
-                        format!(
-                            "the kernel could not be read{count}: {}",
-                            atomos_journal::said(&error)
-                        ),
-                    );
-                    (false, false)
-                }
-            };
-            let mut state = Vec::new();
-            if converged && !awaited && !ready {
-                ready = true;
-                state.push("READY=1".to_owned());
-            }
-            if let Some(status) = said.status(converged, awaited) {
-                state.push(format!("STATUS={status}"));
-            }
-            if !state.is_empty() {
-                around.supervisor.tell(&state.join("\n"));
-            }
+        admitted(transactions, around, model);
+        let now = around.waiting.now();
+        let due = transactions
+            .due(now, around.waiting.wall())
+            .is_some_and(|due| due <= now);
+        if looping.look.is_some() || due || transactions.busy() {
+            let advanced = transactions.advance(
+                around.kernel,
+                model,
+                around.server.acknowledged(),
+                (now, around.waiting.wall()),
+                looping.look,
+            );
+            looping.advanced(advanced, model, around, journal);
+        }
+        around.server.flush();
+        for (priority, words) in around.server.notes() {
+            say(journal, priority, words);
         }
         round += 1;
         if rounds.is_some_and(|rounds| round >= rounds) {
             return 0;
         }
-        let beat = around.supervisor.watchdog().map(|watchdog| watchdog / 2);
-        // Cards udev may still name are looked for every second.
-        let due = if awaited {
-            Some(FIRST_RETRY)
-        } else {
-            (!converged).then_some(retry)
-        };
-        let longest = match (due, beat) {
-            (Some(due), Some(beat)) => Some(due.min(beat)),
-            (due, beat) => due.or(beat),
-        };
-        let announced = match around.announcements.wait(longest) {
-            Ok(announced) => announced,
-            Err(error) => {
-                say(
-                    journal,
-                    Priority::Error,
-                    format!(
-                        "the kernel's announcements cannot be waited for, and the network is no \
-                         longer kept: {}",
-                        atomos_journal::said(&error)
-                    ),
-                );
-                return 1;
-            }
-        };
-        if look {
-            retry = if converged || awaited {
-                FIRST_RETRY
-            } else {
-                (retry * 2).min(LAST_RETRY)
-            };
-        }
-        // Converged and nothing announced: the watchdog's time alone passed.
-        look = announced || !converged || awaited;
-        if beat.is_some() {
-            around.supervisor.tell("WATCHDOG=1");
+        if let Err(error) = looping.wait(transactions, around) {
+            say(
+                journal,
+                Priority::Error,
+                format!(
+                    "the kernel's announcements cannot be waited for, and the network is no \
+                     longer kept: {}",
+                    atomos_journal::said(&error)
+                ),
+            );
+            return 1;
         }
     }
 }
@@ -386,32 +659,156 @@ pub struct Places<'a> {
     pub container: &'a Path,
     /// What exists while udev has events to handle.
     pub udev_queue: &'a Path,
+    /// The model's socket.
+    pub socket: &'a Path,
+    /// The accounts, for the scope table.
+    pub passwd: &'a Path,
 }
 
 impl Places<'static> {
-    /// The machine's own: [`PLAN`], [`CONTAINER`] and [`UDEV_QUEUE`].
+    /// The machine's own: [`PLAN`], [`CONTAINER`], [`UDEV_QUEUE`],
+    /// [`SOCKET`] and [`PASSWD`].
     #[must_use]
     pub fn machine() -> Self {
         Self {
             plan: Path::new(PLAN),
             container: Path::new(CONTAINER),
             udev_queue: Path::new(UDEV_QUEUE),
+            socket: Path::new(SOCKET),
+            passwd: Path::new(PASSWD),
+        }
+    }
+}
+
+/// The plan at `path`, read; said and none where it cannot be.
+fn plan_at(path: &Path, journal: &mut dyn Write) -> Option<Plan> {
+    let written = match std::fs::read(path) {
+        Ok(written) => written,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format!(
+                    "the network plan {} cannot be read: {}",
+                    path.display(),
+                    said(&error)
+                ),
+            );
+            return None;
+        }
+    };
+    match atomos_network_plan::read(&written) {
+        Ok(plan) => Some(plan),
+        Err(error) => {
+            say(journal, Priority::Error, said(&error));
+            None
+        }
+    }
+}
+
+/// The lineage that follows `lineage`: a new one drawn, or, where none can
+/// be, the one numbered after it -- another all the same, which is what a
+/// subscriber must see -- and that said.
+fn next_lineage(lineage: &str, keeper: &mut dyn Keeper, journal: &mut dyn Write) -> String {
+    keeper.lineage().unwrap_or_else(|error| {
+        say(
+            journal,
+            Priority::Error,
+            format!(
+                "no new lineage can be drawn, so the one after {lineage} is taken: {}",
+                atomos_journal::said(&error)
+            ),
+        );
+        lineage_after(lineage)
+    })
+}
+
+/// The model to start from, and its layers: the one a restart kept, of
+/// `inherited`, where it is this version's -- `keeper` told which it was --,
+/// or an empty one of a new lineage; none where no lineage can be drawn.
+fn started(
+    inherited: Vec<(String, OwnedFd)>,
+    keeper: &mut dyn Keeper,
+    journal: &mut dyn Write,
+) -> Option<(Model, Layers)> {
+    let taken = match snapshot::taken_up(inherited) {
+        Ok(Some(taken)) => {
+            say(
+                journal,
+                Priority::Info,
+                format!(
+                    "the model kept across the restart is taken up at generation {} of lineage {}",
+                    taken.model.generation, taken.model.lineage
+                ),
+            );
+            keeper.took(taken.name);
+            let mut model = taken.model;
+            if taken.beside_refused {
+                // The one refused may have been newer: what subscribers saw
+                // may be lost, and they must read this as a break.
+                model.lineage = next_lineage(&model.lineage, keeper, journal);
+                say(
+                    journal,
+                    Priority::Warning,
+                    format!(
+                        "another model kept across the restart was refused, so the one taken up \
+                         goes on under the new lineage {}",
+                        model.lineage
+                    ),
+                );
+            }
+            Some((model, taken.layers))
+        }
+        Ok(None) => None,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Warning,
+                format!(
+                    "the model kept across the restart is not taken up: {}",
+                    said(&error)
+                ),
+            );
+            None
+        }
+    };
+    if taken.is_some() {
+        return taken;
+    }
+    match keeper.lineage() {
+        Ok(lineage) => Some((
+            Model {
+                lineage,
+                ..Model::default()
+            },
+            Layers::default(),
+        )),
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format!("no lineage can be drawn for the model: {}", said(&error)),
+            );
+            None
         }
     }
 }
 
 /// The service on the machine: the announcements heard from before the
 /// plan at `places` is read and the first pass made, so that none is
-/// missed, and [`run`] on the kernel, udev's coldplug waited for as
-/// [`Coldplug`] says. 1 where the kernel cannot be reached or the plan
-/// read.
+/// missed; the model's socket bound; the model a restart kept, of
+/// `inherited` -- the descriptors systemd handed in, by their names --
+/// taken up where it is this version's, a new lineage begun where none is;
+/// and [`run`] on the kernel, udev's coldplug waited for as [`Coldplug`]
+/// says. 1 where the kernel cannot be reached, the plan read, the socket
+/// bound or a lineage drawn.
 pub fn serve(
     places: Places<'_>,
-    supervisor: &mut dyn Supervisor,
+    (supervisor, keeper): (&mut dyn Supervisor, &mut dyn Keeper),
+    inherited: Vec<(String, OwnedFd)>,
     journal: &mut dyn Write,
     rounds: Option<u64>,
 ) -> u8 {
-    let plan = places.plan;
     let sockets = Socket::announcements(GROUPS)
         .and_then(|announcements| Ok((announcements, Rtnetlink::new()?)));
     let (mut announcements, mut kernel) = match sockets {
@@ -425,41 +822,51 @@ pub fn serve(
             return 1;
         }
     };
-    let written = match std::fs::read(plan) {
-        Ok(written) => written,
+    let Some(plan) = plan_at(places.plan, journal) else {
+        return 1;
+    };
+    // An image without the table's accounts grants them nothing.
+    let passwd = std::fs::read_to_string(places.passwd).unwrap_or_default();
+    let scopes = Scopes::of(&passwd, ACCOUNTS);
+    for (uid, accounts) in scopes.shared() {
+        say(
+            journal,
+            Priority::Error,
+            format!(
+                "the accounts {} share uid {uid}: none of them is granted its scope",
+                accounts.join(", ")
+            ),
+        );
+    }
+    let mut server = match Server::bind(places.socket, scopes) {
+        Ok(server) => server,
         Err(error) => {
             say(
                 journal,
                 Priority::Error,
                 format!(
-                    "the network plan {} cannot be read: {}",
-                    plan.display(),
+                    "the model's socket {} cannot be bound: {}",
+                    places.socket.display(),
                     said(&error)
                 ),
             );
             return 1;
         }
     };
-    let plan = match atomos_network_plan::read(&written) {
-        Ok(plan) => plan,
-        Err(error) => {
-            say(journal, Priority::Error, said(&error));
-            return 1;
-        }
+    let Some((mut model, layers)) = started(inherited, keeper, journal) else {
+        return 1;
     };
-    // The facts each engine learns come with the engines (roadmap M21.6
-    // on); until then a learnt network holds no lease, and has no address.
-    let facts = Facts {
-        contained: places.container.exists(),
-        ..Facts::default()
-    };
+    let mut transactions = Transactions::new(plan, places.container.exists(), layers);
     run(
-        &intended(&plan, &facts),
+        &mut transactions,
+        &mut model,
         &mut Surroundings {
             kernel: &mut kernel,
-            announcements: &mut announcements,
+            waiting: &mut announcements,
             supervisor,
             coldplug: &mut Udev::new(places.udev_queue, CARD_GRACE, UDEV_BOUND),
+            server: &mut server,
+            keeper,
         },
         journal,
         rounds,

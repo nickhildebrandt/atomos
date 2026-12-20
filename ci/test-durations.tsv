@@ -130,6 +130,17 @@ crates/atomos-network-manager/tests/program.rs	Duration::from_secs(10)	the watch
 crates/atomos-network-manager/tests/program.rs	Duration::from_secs(5)	the half of the watchdog's time, the longest the loop may wait
 crates/atomos-network-manager/tests/program.rs	Duration::from_secs(6)	the watchdog's time handed to the loop, whose half cuts the retry short
 crates/atomos-network-manager/tests/program.rs	Duration::from_secs(1)	the first retry's wait, computed by the loop
+crates/atomos-network-manager/tests/program.rs	Duration::from_secs(2)	the second retry's wait, computed by the loop
+crates/atomos-network-manager/tests/program.rs	Duration::from_millis(50)	the window a call is not to be answered within: its end, nothing sent, is what the test expects
+crates/atomos-network-manager/tests/server.rs	Duration::from_millis(50)	the window a caller is not to be sent anything within: its end, nothing sent, is what the test expects
+crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(1)	the time the model's clock is moved on by, a way out's lease back within its hold-down
+crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(20)	the time to a served lease's end, computed by the transactions, and the model's clock moved on to it
+crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(10)	the time from a lease's end to an element's, computed by the transactions
+crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(30)	the model's clock moved on to an element's end
+crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(2)	the model's clock moved on past an element's end, behind a barrier
+crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(3)	the time to a served lease's end, computed by the transactions behind a barrier
+crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(25)	the model's clock moved on past an expiry, a refresh waiting behind a barrier
+crates/atomos-varlink/tests/client.rs	Duration::from_millis(50)	the time a call is given, the subject: its end is the error the test expects
 crates/atomos-ingress/src/program.rs	Duration::from_millis(50)	how long a network on a bond waits for its cards in the test, which it must wait out
 crates/atomos-testd/src/ingress/units.rs	Duration::from_millis(50)	how long the stand-in's watch of a held network lasts, so that it looks more than once
 crates/atomos-oci/tests/fetch.rs	Duration::from_millis(10)	the pause before a transfer is asked again, the setting under test, shortened so that a test's retries take no seconds

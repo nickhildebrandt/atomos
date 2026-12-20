@@ -690,10 +690,12 @@ dependencies = [
  "atomos-network-plan",
  "atomos-syscall",
  "atomos-testkit",
+ "atomos-varlink",
  "atomos-version",
  "netlink-packet-core",
  "netlink-packet-route",
  "proptest",
+ "serde",
  "serde_json",
  "tempfile",
  "thiserror",
@@ -1045,6 +1047,18 @@ dependencies = [
  "tempfile",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-varlink"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "atomos-testkit",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

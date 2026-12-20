@@ -860,8 +860,15 @@ check_dependency_direction() {
         "atomos-network-plan:"
         # The Network Manager (decision 0121): the plan it drives the kernel
         # towards, a journal line and systemd told as every service does,
-        # and what it says to --version; nothing from the build side.
-        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall"
+        # and what it says to --version; nothing from the build side. And
+        # the model's interface, org.atomos.NetworkManager, over atomos's
+        # own Varlink (decision 0136).
+        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall atomos-varlink"
+        # Varlink, synchronous (decision 0136): its messages, a connection
+        # that passes descriptors beside them, a client and the service
+        # interface. A leaf but for the kernel's interface, which every
+        # Varlink service and client of atomos's may reach.
+        "atomos-varlink: atomos-syscall"
         # DHCPv4 and the IPv4 address a link learns (decision 0137): the
         # codec, the client, the option policy, conflict detection and
         # link-local, shared by the Network Manager's engines, the test
@@ -7010,6 +7017,9 @@ oracle_groups() {
         # masked, in two user namespaces of the test's own, the outer one
         # mapped by newuidmap and newgidmap.
         "atomos-engine:unshare newuidmap newgidmap mount:a_sys_of_its_own_mounts_where"
+        # The Network Manager's interface description and socket, as
+        # systemd's own Varlink client reads them.
+        "atomos-network-manager:varlinkctl:systemd_s_varlinkctl_"
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
         "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"

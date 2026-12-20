@@ -1,47 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The service's loop against the tests' own kernel, announcements, systemd
-//! and udev: ready once the kernel holds the plan, and told so once; alive
-//! at every half of the watchdog's time, with no look at the kernel for it;
-//! a pass that did not converge made again after a second, then after
-//! twice as long, a minute at most; a card not there waited for while udev
-//! may name it, then said by whether a served network is on it; each state
-//! said once, when it starts; an unreadable answer counted; and a plan that
-//! cannot be read, or announcements that cannot be waited for, the end of
-//! the service.
+//! The service's loop against the tests' own kernel, waiting, systemd, udev
+//! and keeper, its socket a real one: ready once the kernel holds the plan,
+//! and told so once; alive at every half of the watchdog's time, with no
+//! look at the kernel for it; a pass that did not converge made again after
+//! a second, then after twice as long, a minute at most; a card not there
+//! waited for while udev may name it, then said by whether a served network
+//! is on it; each state said once, when it starts; an unreadable answer
+//! counted; a call answered with the generation that carried it, refused
+//! with why, or held until the firewall's writer acknowledges; the model
+//! kept for a restart where a kept layer changed; and a plan that cannot be
+//! read, a socket that cannot be bound, or announcements that cannot be
+//! waited for, the end of the service.
 
 mod common;
 
-use std::io;
+use std::net::Ipv4Addr;
 use std::time::Duration;
 
-use atomos_network_manager::intended::intended;
-use atomos_network_manager::netlink::Error;
+use atomos_network_manager::control::REFUSED;
+use atomos_network_manager::model::Model;
 use atomos_network_manager::program::{
-    Announcements, CARD_GRACE, Coldplug, Places, Surroundings, UDEV_BOUND, Udev, run, serve,
+    CARD_GRACE, Coldplug, Keeper, Places, Surroundings, UDEV_BOUND, Udev, run, serve,
 };
+use atomos_network_manager::scope::Scope;
+use atomos_network_manager::server::Server;
+use atomos_network_manager::snapshot::{self, Store, layers};
+use atomos_network_manager::transaction::{BARRIER, Layers, Transactions};
+use atomos_syscall::net::RecvFlags;
+use atomos_testkit::timeout::Timeout;
+use atomos_varlink::client::Client;
+use atomos_varlink::message::Call;
+use serde_json::{Value, json};
 
-use common::{CARDS, Fake, Told, gateway, leased};
-
-/// Announcements as a test makes them: how long each wait was allowed,
-/// whether the waits fail, and whether none ever comes -- each wait ends
-/// with its time.
-#[derive(Default)]
-struct Heard {
-    longest: Vec<Option<Duration>>,
-    failing: bool,
-    quiet: bool,
-}
-
-impl Announcements for Heard {
-    fn wait(&mut self, longest: Option<Duration>) -> Result<bool, Error> {
-        self.longest.push(longest);
-        if self.failing {
-            return Err(Error::Socket(io::Error::from_raw_os_error(9)));
-        }
-        Ok(!self.quiet)
-    }
-}
+use common::{CARDS, EVERYTHING, Fake, Heard, Keeping, Told, call, gateway, lineage, name, server};
 
 /// udev as a test makes it: whether coldplug is over at each question, the
 /// last answer for every later one.
@@ -57,32 +49,84 @@ impl Coldplug for Named {
     }
 }
 
-/// `rounds` of the loop on `fake`, udev as `named` says, and what was said.
-fn ran_named(
-    fake: &mut Fake,
-    (heard, told, named): (&mut Heard, &mut Told, &mut Named),
-    rounds: u64,
-) -> (u8, String) {
-    let mut journal = Vec::new();
-    let mut around = Surroundings {
-        kernel: fake,
-        announcements: heard,
-        supervisor: told,
-        coldplug: named,
-    };
-    assert_eq!(format!("{around:?}"), "Surroundings { .. }");
-    let code = run(
-        &intended(&gateway(), &leased()),
-        &mut around,
-        &mut journal,
-        Some(rounds),
-    );
-    (code, String::from_utf8(journal).expect("words"))
+/// What a test runs the loop with, besides the kernel.
+struct Around {
+    heard: Heard,
+    told: Told,
+    named: Named,
+    server: Server,
+    keeping: Keeping,
+    model: Model,
+    transactions: Transactions,
+    _directory: tempfile::TempDir,
+    socket: std::path::PathBuf,
 }
 
-/// `rounds` of the loop on `fake`, coldplug over, and what was said.
+impl Around {
+    /// Everything at its start, the test's account holding `scope`.
+    fn of(scope: Scope) -> Self {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (server, socket) = server(directory.path(), scope);
+        Self {
+            heard: Heard::default(),
+            told: Told::default(),
+            named: Named(vec![true]),
+            server,
+            keeping: Keeping::default(),
+            model: Model {
+                lineage: lineage(100),
+                ..Model::default()
+            },
+            transactions: Transactions::new(gateway(), false, Layers::default()),
+            _directory: directory,
+            socket,
+        }
+    }
+
+    /// `rounds` of the loop on `fake`, and what was said.
+    fn ran(&mut self, fake: &mut Fake, rounds: u64) -> (u8, String) {
+        let mut journal = Vec::new();
+        let mut around = Surroundings {
+            kernel: fake,
+            waiting: &mut self.heard,
+            supervisor: &mut self.told,
+            coldplug: &mut self.named,
+            server: &mut self.server,
+            keeper: &mut self.keeping,
+        };
+        assert_eq!(format!("{around:?}"), "Surroundings { .. }");
+        let code = run(
+            &mut self.transactions,
+            &mut self.model,
+            &mut around,
+            &mut journal,
+            Some(rounds),
+        );
+        (code, String::from_utf8(journal).expect("words"))
+    }
+
+    /// A client of the socket.
+    fn client(&self) -> Client {
+        Client::connect(&self.socket, 1 << 20).expect("a client")
+    }
+}
+
+impl Default for Around {
+    fn default() -> Self {
+        Self::of(EVERYTHING)
+    }
+}
+
+/// `rounds` of the loop on `fake`, with `heard` and `told`, and what was
+/// said.
 fn ran(fake: &mut Fake, heard: &mut Heard, told: &mut Told, rounds: u64) -> (u8, String) {
-    ran_named(fake, (heard, told, &mut Named(vec![true])), rounds)
+    let mut around = Around::default();
+    std::mem::swap(&mut around.heard, heard);
+    std::mem::swap(&mut around.told, told);
+    let ran = around.ran(fake, rounds);
+    std::mem::swap(&mut around.heard, heard);
+    std::mem::swap(&mut around.told, told);
+    ran
 }
 
 #[test]
@@ -119,30 +163,43 @@ fn refusing() -> Fake {
 #[test]
 fn a_pass_that_does_not_converge_is_made_again_ever_later() {
     let mut fake = refusing();
-    let mut heard = Heard::default();
-    let mut told = Told::default();
-    let (code, _) = ran(&mut fake, &mut heard, &mut told, 9);
+    let mut around = Around {
+        heard: Heard::quiet(),
+        ..Around::default()
+    };
+    let (code, _) = around.ran(&mut fake, 9);
     assert_eq!(code, 0);
     assert_eq!(
-        heard.longest,
+        around.heard.longest,
         [1, 2, 4, 8, 16, 32, 60, 60].map(|seconds| Some(Duration::from_secs(seconds)))
     );
     // Never whole: never ready, and the state said once.
     assert_eq!(
-        told.states,
+        around.told.states,
         ["STATUS=1 writes refused, 0 conflicts, 0 waiting"]
     );
     // Taken at last: whole, ready, and waiting for an announcement alone.
     fake.refusing.clear();
-    let (_, _) = ran(&mut fake, &mut heard, &mut told, 2);
+    around.ran(&mut fake, 2);
     assert_eq!(
-        told.states[1],
+        around.told.states[1],
         "READY=1\nSTATUS=the kernel holds the network plan"
     );
     assert_eq!(
-        heard.longest[8], None,
+        around.heard.longest[8], None,
         "converged, it waits for an announcement"
     );
+}
+
+#[test]
+fn an_announcement_makes_the_pass_again_without_waiting_longer() {
+    let mut fake = refusing();
+    let mut heard = Heard::default();
+    let mut told = Told::default();
+    ran(&mut fake, &mut heard, &mut told, 4);
+    // The kernel's announcements, not the retries, start the passes: the
+    // retry's wait is not doubled for them.
+    assert_eq!(heard.longest, [Some(Duration::from_secs(1)); 3]);
 }
 
 #[test]
@@ -173,9 +230,7 @@ fn a_card_not_there_is_said_and_keeps_nothing_else_from_being_ready() {
 #[test]
 fn a_card_no_served_network_is_on_is_said_at_notice() {
     let mut fake = Fake::with_cards(&["lan_a", "lan_b", "lab_port"]);
-    let mut heard = Heard::default();
-    let mut told = Told::default();
-    let (_, journal) = ran(&mut fake, &mut heard, &mut told, 2);
+    let (_, journal) = ran(&mut fake, &mut Heard::default(), &mut Told::default(), 2);
     assert!(
         journal.contains("<5>atomos-network-manager: not there: the card uplink\n"),
         "{journal}"
@@ -186,21 +241,22 @@ fn a_card_no_served_network_is_on_is_said_at_notice() {
 #[test]
 fn a_card_not_there_is_waited_for_while_udev_may_name_it() {
     let mut fake = Fake::with_cards(&CARDS[..3]);
-    let mut heard = Heard::default();
-    let mut told = Told::default();
-    let mut named = Named(vec![false, false, true]);
-    let (_, journal) = ran_named(&mut fake, (&mut heard, &mut told, &mut named), 4);
+    let mut around = Around {
+        named: Named(vec![false, false, true]),
+        ..Around::default()
+    };
+    let (_, journal) = around.ran(&mut fake, 4);
     // Not ready while udev may still name the card, looked for every
     // second; ready once coldplug is over.
     assert_eq!(
-        told.states,
+        around.told.states,
         [
             "STATUS=waiting for udev to name 1 cards",
             "READY=1\nSTATUS=the kernel holds the network plan but for 1 things not there",
         ]
     );
     assert_eq!(
-        heard.longest[..2],
+        around.heard.longest[..2],
         [Some(Duration::from_secs(1)), Some(Duration::from_secs(1))]
     );
     let waiting = journal
@@ -235,12 +291,8 @@ fn the_watchdog_s_time_passing_makes_no_pass() {
     let mut once = Fake::with_cards(&CARDS);
     ran(&mut once, &mut Heard::default(), &mut Told::default(), 1);
     let mut fake = Fake::with_cards(&CARDS);
-    let mut heard = Heard {
-        quiet: true,
-        ..Heard::default()
-    };
     let mut told = Told::watched(Duration::from_secs(10));
-    ran(&mut fake, &mut heard, &mut told, 4);
+    ran(&mut fake, &mut Heard::quiet(), &mut told, 4);
     assert_eq!(
         told.states,
         [
@@ -252,10 +304,9 @@ fn the_watchdog_s_time_passing_makes_no_pass() {
     );
     assert_eq!(fake.looks, once.looks, "converged, only systemd is told");
     // An announcement is looked at again.
-    let mut heard = Heard::default();
-    let mut told = Told::watched(Duration::from_secs(10));
     let mut again = Fake::with_cards(&CARDS);
-    ran(&mut again, &mut heard, &mut told, 2);
+    let mut told = Told::watched(Duration::from_secs(10));
+    ran(&mut again, &mut Heard::default(), &mut told, 2);
     assert!(again.looks > once.looks);
 }
 
@@ -263,9 +314,8 @@ fn the_watchdog_s_time_passing_makes_no_pass() {
 fn an_unreadable_answer_refuses_the_look_and_is_counted() {
     let mut fake = Fake::with_cards(&CARDS);
     fake.undecodable = true;
-    let mut heard = Heard::default();
     let mut told = Told::default();
-    let (code, journal) = ran(&mut fake, &mut heard, &mut told, 2);
+    let (code, journal) = ran(&mut fake, &mut Heard::default(), &mut told, 2);
     assert_eq!(code, 0);
     for count in 1..=2 {
         assert!(
@@ -283,9 +333,13 @@ fn an_unreadable_answer_refuses_the_look_and_is_counted() {
 #[test]
 fn a_watched_service_that_does_not_converge_waits_the_shorter_time() {
     let mut fake = refusing();
-    let mut heard = Heard::default();
-    let mut told = Told::watched(Duration::from_secs(6));
-    ran(&mut fake, &mut heard, &mut told, 4);
+    let mut heard = Heard::quiet();
+    ran(
+        &mut fake,
+        &mut heard,
+        &mut Told::watched(Duration::from_secs(6)),
+        4,
+    );
     assert_eq!(
         heard.longest,
         [1, 2, 3].map(|seconds| Some(Duration::from_secs(seconds)))
@@ -302,9 +356,8 @@ fn a_refusal_and_a_conflict_are_said_once_each() {
     );
     fake.refusing
         .insert("adding the rule of priority 1001".to_owned());
-    let mut heard = Heard::default();
     let mut told = Told::default();
-    let (_, journal) = ran(&mut fake, &mut heard, &mut told, 3);
+    let (_, journal) = ran(&mut fake, &mut Heard::default(), &mut told, 3);
     assert_eq!(
         journal
             .matches(
@@ -329,20 +382,22 @@ fn a_refusal_and_a_conflict_are_said_once_each() {
 }
 
 #[test]
-fn an_unreadable_kernel_is_said_and_looked_at_again() {
+fn an_unreadable_kernel_is_said_and_looked_at_again_ever_later() {
     let mut fake = Fake::with_cards(&CARDS);
     fake.unreadable = true;
-    let mut heard = Heard::default();
-    let mut told = Told::default();
-    let (code, journal) = ran(&mut fake, &mut heard, &mut told, 2);
+    let mut heard = Heard::quiet();
+    let (code, journal) = ran(&mut fake, &mut heard, &mut Told::default(), 3);
     assert_eq!(code, 0);
     assert_eq!(
         journal,
         "<3>atomos-network-manager: the kernel could not be read: the route netlink socket \
          failed: Input/output error (os error 5)\n"
-            .repeat(2)
+            .repeat(3)
     );
-    assert_eq!(heard.longest, [Some(Duration::from_secs(1))]);
+    assert_eq!(
+        heard.longest,
+        [Some(Duration::from_secs(1)), Some(Duration::from_secs(2))]
+    );
 }
 
 #[test]
@@ -352,8 +407,7 @@ fn announcements_that_cannot_be_waited_for_end_the_service() {
         failing: true,
         ..Heard::default()
     };
-    let mut told = Told::default();
-    let (code, journal) = ran(&mut fake, &mut heard, &mut told, 5);
+    let (code, journal) = ran(&mut fake, &mut heard, &mut Told::default(), 5);
     assert_eq!(code, 1);
     assert!(
         journal.ends_with(
@@ -365,6 +419,346 @@ fn announcements_that_cannot_be_waited_for_end_the_service() {
     );
 }
 
+/// A served lease of the lan's, as `Ingest` carries it.
+fn served_lease(address: &str) -> Value {
+    json!({
+        "servedLease": {
+            "network": "lan",
+            "address": address,
+            "hardware": "02:00:00:00:00:01",
+            "hostname": "printer",
+            "expires": common::WALL + 3600,
+        }
+    })
+}
+
+#[test]
+fn a_fact_is_answered_with_the_generation_that_carried_it_and_kept() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    around.ran(&mut fake, 1);
+    let mut client = around.client();
+    client
+        .send(
+            &call(
+                "org.atomos.NetworkManager.Ingest",
+                json!({ "facts": [served_lease("192.168.10.50")] }),
+            ),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    around.ran(&mut fake, 1);
+    let answer = client
+        .receive(Timeout::Answer.duration())
+        .expect("an answer");
+    assert_eq!(answer.reply.error, None, "{:?}", answer.reply);
+    assert_eq!(
+        answer.reply.parameters["generation"],
+        json!(around.model.generation)
+    );
+    let kept = snapshot::read(around.keeping.kept.last().expect("kept")).expect("a snapshot");
+    let layers = layers(&kept.model).expect("the layers");
+    assert!(
+        layers
+            .facts
+            .served
+            .contains_key(&(name("lan"), Ipv4Addr::new(192, 168, 10, 50)))
+    );
+    assert_eq!(&layers, around.transactions.admitted());
+}
+
+#[test]
+fn a_fact_refused_at_validation_is_answered_with_why() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    let mut client = around.client();
+    client
+        .send(
+            &call(
+                "org.atomos.NetworkManager.Ingest",
+                json!({ "facts": [served_lease("192.168.99.50")] }),
+            ),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    around.ran(&mut fake, 1);
+    let answer = client
+        .receive(Timeout::Answer.duration())
+        .expect("an answer");
+    assert_eq!(answer.reply.error.as_deref(), Some(REFUSED));
+    assert_eq!(
+        answer.reply.parameters["reason"],
+        "the served lease of 192.168.99.50 is of no prefix of lan's"
+    );
+    assert!(around.keeping.kept.is_empty(), "nothing changed");
+    // One-way, a refusal has nobody to tell.
+    client
+        .send(
+            &Call {
+                oneway: true,
+                ..call(
+                    "org.atomos.NetworkManager.Ingest",
+                    json!({ "facts": [served_lease("192.168.99.51")] }),
+                )
+            },
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    around.ran(&mut fake, 1);
+    assert!(client.receive(Duration::from_millis(50)).is_err());
+}
+
+#[test]
+fn a_tightening_committed_before_the_kernel_stopped_the_round_is_kept_and_told() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    let mut firewall = around.client();
+    firewall
+        .send(
+            &Call {
+                more: true,
+                ..call(
+                    "org.atomos.NetworkManager.Subscribe",
+                    json!({ "kinds": ["enforcement"] }),
+                )
+            },
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    let mut client = around.client();
+    client
+        .send(
+            &call(
+                "org.atomos.NetworkManager.Enforce",
+                json!({ "elements": [{
+                    "set": "respond.quarantined",
+                    "element": "192.168.10.66/32",
+                    "cause": "a scan",
+                }] }),
+            ),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    // The first round looks at the kernel, which cannot be read: the
+    // tightening it committed first is kept and told all the same.
+    fake.unreadable = true;
+    let (_, journal) = around.ran(&mut fake, 1);
+    assert!(
+        journal.contains("the kernel could not be read"),
+        "{journal}"
+    );
+    let snapshot = firewall
+        .receive(Timeout::Answer.duration())
+        .expect("the snapshot");
+    assert_eq!(snapshot.reply.parameters["objects"], json!([]));
+    let told = firewall
+        .receive(Timeout::Answer.duration())
+        .expect("the tightening");
+    assert_eq!(
+        told.reply.parameters["objects"][0]["key"],
+        json!("respond.quarantined/192.168.10.66/32")
+    );
+    assert_eq!(around.keeping.kept.len(), 1);
+}
+
+#[test]
+fn a_model_that_cannot_be_kept_is_said_and_its_lineage_ends() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    around.ran(&mut fake, 1);
+    let mut subscriber = around.client();
+    subscriber
+        .send(
+            &Call {
+                more: true,
+                ..call(
+                    "org.atomos.NetworkManager.Subscribe",
+                    json!({ "kinds": ["servedLease"] }),
+                )
+            },
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    around.ran(&mut fake, 1);
+    let snapshot = subscriber
+        .receive(Timeout::Answer.duration())
+        .expect("the snapshot");
+    assert_eq!(snapshot.reply.parameters["lineage"], json!(lineage(100)));
+    around.keeping.failing = true;
+    let mut client = around.client();
+    let ingest = |address: &str| {
+        call(
+            "org.atomos.NetworkManager.Ingest",
+            json!({ "facts": [served_lease(address)] }),
+        )
+    };
+    client
+        .send(
+            &ingest("192.168.10.50"),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    let (_, journal) = around.ran(&mut fake, 1);
+    assert!(
+        journal.contains(&format!(
+            "<4>atomos-network-manager: the model of generation {} could not be kept for a \
+             restart: No space left on device (os error 28)\n",
+            around.model.generation
+        )),
+        "{journal}"
+    );
+    // Still answered: what a restart takes up is the model kept before --
+    // behind what the subscriber was told, so the lineage it follows ends
+    // with the change it is told of.
+    let answer = client
+        .receive(Timeout::Answer.duration())
+        .expect("an answer");
+    assert_eq!(answer.reply.error, None);
+    let told = subscriber
+        .receive(Timeout::Answer.duration())
+        .expect("the change");
+    assert_eq!(told.reply.parameters["lineage"], json!(lineage(1)));
+    assert_eq!(around.model.lineage, lineage(1));
+    // Where no new lineage can be drawn, that is said, and the one
+    // numbered after is taken.
+    around.keeping.unrandom = true;
+    client
+        .send(
+            &ingest("192.168.10.51"),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    let (_, journal) = around.ran(&mut fake, 1);
+    assert!(
+        journal.contains(&format!(
+            "<3>atomos-network-manager: no new lineage can be drawn, so the one after {} is \
+             taken: Function not implemented (os error 38)\n",
+            lineage(1)
+        )),
+        "{journal}"
+    );
+    assert_eq!(around.model.lineage, lineage(2));
+    assert_eq!(
+        client
+            .receive(Timeout::Answer.duration())
+            .expect("an answer")
+            .reply
+            .error,
+        None
+    );
+}
+
+#[test]
+fn an_enforcement_call_waits_for_the_firewall_s_writer() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around {
+        heard: Heard::quiet(),
+        ..Around::default()
+    };
+    around.ran(&mut fake, 1);
+    // The firewall's writer reads its stream on one connection.
+    let mut stream = around.client();
+    stream
+        .send(
+            &Call {
+                more: true,
+                ..call(
+                    "org.atomos.NetworkManager.Subscribe",
+                    json!({ "kinds": ["enforcement"] }),
+                )
+            },
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    let mut client = around.client();
+    client
+        .send(
+            &call(
+                "org.atomos.NetworkManager.Enforce",
+                json!({ "elements": [{
+                    "set": "respond.quarantined",
+                    "element": "192.168.10.66/32",
+                    "cause": "a test",
+                }]}),
+            ),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    let (_, journal) = around.ran(&mut fake, 2);
+    // Published and waited for: no answer, and after the barrier's time
+    // the miss said, the wait made again.
+    assert!(client.receive(Duration::from_millis(50)).is_err());
+    assert_eq!(around.heard.longest.last(), Some(&Some(BARRIER)));
+    let (_, journal_after) = around.ran(&mut fake, 2);
+    let generation = around.model.generation;
+    assert!(
+        format!("{journal}{journal_after}").contains(&format!(
+            "<4>atomos-network-manager: the firewall's writer has not acknowledged generation \
+             {generation} within 5s: nothing is loosened and nothing new goes up until it does\n"
+        )),
+        "{journal}{journal_after}"
+    );
+    // The stream carried the tightening.
+    let snapshot = stream
+        .receive(Timeout::Answer.duration())
+        .expect("the snapshot");
+    assert_eq!(snapshot.reply.parameters["snapshot"], json!(true));
+    let tightened = stream
+        .receive(Timeout::Answer.duration())
+        .expect("the change");
+    assert_eq!(tightened.reply.parameters["generation"], json!(generation));
+    // Acknowledged on another connection: answered with the generation
+    // that carried it. A generation never sent holds nothing.
+    let mut firewall = around.client();
+    firewall
+        .send(
+            &call(
+                "org.atomos.NetworkManager.Acknowledge",
+                json!({ "generation": generation + 1 }),
+            ),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    around.ran(&mut fake, 1);
+    let unsent = firewall
+        .receive(Timeout::Answer.duration())
+        .expect("an answer");
+    assert_eq!(
+        unsent.reply.error.as_deref(),
+        Some("org.varlink.service.InvalidParameter")
+    );
+    firewall
+        .send(
+            &call(
+                "org.atomos.NetworkManager.Acknowledge",
+                json!({ "generation": generation }),
+            ),
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    around.ran(&mut fake, 1);
+    let acknowledged = firewall
+        .receive(Timeout::Answer.duration())
+        .expect("an answer");
+    assert_eq!(acknowledged.reply.error, None);
+    let answer = client
+        .receive(Timeout::Answer.duration())
+        .expect("an answer");
+    assert_eq!(answer.reply.parameters["generation"], json!(generation));
+}
+
 #[test]
 fn a_plan_that_cannot_be_read_ends_the_service() {
     let directory = tempfile::tempdir().expect("a directory");
@@ -373,10 +767,19 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         plan: &path,
         container: &directory.path().join("container"),
         udev_queue: &directory.path().join("queue"),
+        socket: &directory.path().join("socket"),
+        passwd: &directory.path().join("passwd"),
     };
     let mut journal = Vec::new();
+    let mut keeping = Keeping::default();
     assert_eq!(
-        serve(places, &mut Told::default(), &mut journal, Some(1)),
+        serve(
+            places,
+            (&mut Told::default(), &mut keeping),
+            Vec::new(),
+            &mut journal,
+            Some(1)
+        ),
         1
     );
     assert_eq!(
@@ -390,7 +793,13 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
     std::fs::write(&path, "{}\n").expect("a plan");
     let mut journal = Vec::new();
     assert_eq!(
-        serve(places, &mut Told::default(), &mut journal, Some(1)),
+        serve(
+            places,
+            (&mut Told::default(), &mut keeping),
+            Vec::new(),
+            &mut journal,
+            Some(1)
+        ),
         1
     );
     let journal = String::from_utf8(journal).expect("words");
@@ -398,6 +807,122 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         journal.starts_with(
             "<3>atomos-network-manager: the network plan is not one: it is no JSON of a plan's \
              form: missing field `machine`"
+        ),
+        "{journal}"
+    );
+}
+
+#[test]
+fn a_socket_that_cannot_be_bound_ends_the_service() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("network-plan.json");
+    std::fs::write(&path, gateway().json()).expect("the plan");
+    let socket = directory.path().join("absent").join("socket");
+    // An image built wrong: two accounts of the table on one uid.
+    let passwd = directory.path().join("passwd");
+    std::fs::write(
+        &passwd,
+        "atomos-firewall:x:961:961::/:/usr/sbin/nologin\n\
+         atomos-respond:x:961:961::/:/usr/sbin/nologin\n",
+    )
+    .expect("the accounts");
+    let places = Places {
+        plan: &path,
+        container: &directory.path().join("container"),
+        udev_queue: &directory.path().join("queue"),
+        socket: &socket,
+        passwd: &passwd,
+    };
+    let mut journal = Vec::new();
+    assert_eq!(
+        serve(
+            places,
+            (&mut Told::default(), &mut Keeping::default()),
+            Vec::new(),
+            &mut journal,
+            Some(1)
+        ),
+        1
+    );
+    assert_eq!(
+        String::from_utf8(journal).expect("words"),
+        format!(
+            "<3>atomos-network-manager: the accounts atomos-firewall, atomos-respond share uid \
+             961: none of them is granted its scope\n<3>atomos-network-manager: the model's \
+             socket {} cannot be bound: No such file or directory (os error 2)\n",
+            socket.display()
+        )
+    );
+}
+
+#[test]
+fn a_start_that_can_draw_no_lineage_does_not_serve() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("network-plan.json");
+    std::fs::write(&path, gateway().json()).expect("the plan");
+    let places = Places {
+        plan: &path,
+        container: &directory.path().join("container"),
+        udev_queue: &directory.path().join("queue"),
+        socket: &directory.path().join("socket"),
+        passwd: &directory.path().join("passwd"),
+    };
+    let mut journal = Vec::new();
+    let mut keeping = Keeping {
+        unrandom: true,
+        ..Keeping::default()
+    };
+    assert_eq!(
+        serve(
+            places,
+            (&mut Told::default(), &mut keeping),
+            Vec::new(),
+            &mut journal,
+            Some(1)
+        ),
+        1
+    );
+    assert_eq!(
+        String::from_utf8(journal).expect("words"),
+        "<3>atomos-network-manager: no lineage can be drawn for the model: Function not \
+         implemented (os error 38)\n"
+    );
+}
+
+#[test]
+fn systemd_s_store_is_where_the_service_keeps_its_model() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("notify");
+    let systemd = std::os::unix::net::UnixDatagram::bind(&path).expect("systemd's socket");
+    // It handed in model-a, which was taken up: the next is model-b.
+    let mut store = Store::at(
+        Some(path.to_str().expect("a path").to_owned()),
+        Some(&["model-a".to_owned()]),
+    );
+    Keeper::took(&mut store, "model-a");
+    Keeper::keep(&mut store, b"the model").expect("kept");
+    let mut buffer = [0; 64];
+    let received =
+        atomos_syscall::net::recvmsg(&systemd, &mut buffer, RecvFlags::empty()).expect("a message");
+    assert_eq!(&buffer[..received.length], b"FDSTORE=1\nFDNAME=model-b");
+    assert_eq!(received.descriptors.len(), 1);
+    // A new lineage is the kernel's randomness, another each time.
+    let drawn = Keeper::lineage(&mut store).expect("drawn");
+    assert!(atomos_network_manager::model::is_lineage(&drawn), "{drawn}");
+    assert_ne!(Keeper::lineage(&mut store).expect("drawn"), drawn);
+}
+
+#[test]
+fn what_the_socket_s_connections_did_is_said() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    let mut stream = std::os::unix::net::UnixStream::connect(&around.socket).expect("connected");
+    std::io::Write::write_all(&mut stream, b"[]\0").expect("written");
+    let (_, journal) = around.ran(&mut fake, 1);
+    assert!(
+        journal.contains(
+            "<5>atomos-network-manager: the connection of tester was ended: a message could not \
+             be read: the message is JSON, but no object\n"
         ),
         "{journal}"
     );

@@ -1,0 +1,346 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A Varlink connection over a Unix stream socket that does not wait: the
+//! bytes that came, cut into messages at their NUL, each with the
+//! descriptors that came with it; and the messages to send, each with its
+//! descriptors, sent as far as the socket takes them.
+//!
+//! **Descriptors beside a message** (`SCM_RIGHTS`, unix(7)), as systemd's
+//! own Varlink passes them: a message sent with descriptors is sent alone,
+//! in a write of its own, and its descriptors with its first byte. The
+//! kernel hands descriptors to the read that takes the bytes of the write
+//! they came with, and ends that read after them; a read may begin with
+//! the end of earlier messages, never with a later write's bytes. So the
+//! descriptors of a read belong to the last message that begins in it,
+//! and to no other: a read with descriptors and no message beginning in it
+//! is a peer that did not send them so, and ends the connection.
+//!
+//! **Bounds.** A message is at most the connection's limit long, NUL not
+//! counted; more is refused before it is held whole. Messages sent ahead
+//! of their answers are held up to [`AHEAD`] times the limit in all, and
+//! more ends the connection: a peer is never read without bound. At most
+//! [`MAX_DESCRIPTORS`] descriptors wait at once. A connection told to take
+//! no descriptors refuses any, and is ended -- their copies closed.
+
+use std::collections::VecDeque;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixStream;
+
+use atomos_syscall::Errno;
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::net::{MAX_DESCRIPTORS, RecvFlags, SendFlags};
+
+use crate::message::{self, Message};
+
+/// How much one read takes at most.
+const CHUNK: usize = 16 * 1024;
+
+/// How many messages of the longest a connection holds read ahead of their
+/// answers at most.
+pub const AHEAD: usize = 4;
+
+/// Whether a connection takes descriptors beside its messages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Descriptors {
+    /// It refuses any.
+    Refused,
+    /// It takes them.
+    Taken,
+}
+
+/// The process at the other end, as the kernel said it when it connected
+/// (`SO_PEERCRED`): never what the process says it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Peer {
+    /// Its effective user.
+    pub uid: u32,
+    /// Its effective group.
+    pub gid: u32,
+}
+
+/// What a read found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Filled {
+    /// Bytes came.
+    Read,
+    /// Nothing is there now.
+    Waiting,
+    /// The peer ended the connection, between two messages.
+    Ended,
+}
+
+/// A message read, with the descriptors that came with it.
+#[derive(Debug)]
+pub struct Received {
+    /// The message.
+    pub message: Message,
+    /// Its descriptors, in the order they were sent.
+    pub descriptors: Vec<OwnedFd>,
+}
+
+/// Why a connection failed: each ends it.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The socket failed.
+    #[error("the connection's socket failed")]
+    Socket(#[source] Errno),
+    /// A message longer than the connection takes.
+    #[error("a message is longer than the {0} bytes the connection takes")]
+    TooLong(usize),
+    /// More sent ahead of its answers than the connection holds.
+    #[error("more than {0} bytes were sent ahead of their answers")]
+    Ahead(usize),
+    /// A message that could not be read.
+    #[error("a message could not be read")]
+    Message(#[source] message::Error),
+    /// Descriptors where the connection takes none.
+    #[error("descriptors came where none are taken")]
+    Descriptors,
+    /// Descriptors that came with no message's beginning.
+    #[error("descriptors came with no message's first byte")]
+    Misplaced,
+    /// More descriptors than wait at once.
+    #[error("more than {MAX_DESCRIPTORS} descriptors came to wait at once")]
+    TooManyDescriptors,
+    /// The kernel had more descriptors than it handed over.
+    #[error("descriptors that came were cut by the kernel")]
+    DescriptorsCut,
+    /// The peer ended the connection in the middle of a message.
+    #[error("the peer ended the connection in the middle of a message")]
+    EndedInMessage,
+    /// The peer ended the connection.
+    #[error("the peer ended the connection")]
+    Ended,
+    /// What was waited for did not come in time.
+    #[error("no answer came within {0:?}")]
+    TimedOut(std::time::Duration),
+    /// A call came where a reply was awaited, or a reply where a call.
+    #[error("a {0} came where none is answered")]
+    Unexpected(&'static str),
+}
+
+/// A message to send, and how far it is sent.
+#[derive(Debug)]
+struct Outgoing {
+    /// Its bytes, its NUL last.
+    bytes: Vec<u8>,
+    /// How many of them are sent.
+    sent: usize,
+    /// Its descriptors, until its first byte is sent.
+    descriptors: Vec<OwnedFd>,
+}
+
+/// One connection.
+#[derive(Debug)]
+pub struct Connection {
+    stream: UnixStream,
+    limit: usize,
+    descriptors_taken: Descriptors,
+    /// The bytes read and not yet cut into messages: they begin with a
+    /// message's first byte.
+    input: Vec<u8>,
+    /// The place of `input`'s first byte in the stream.
+    consumed: u64,
+    /// The descriptors waiting, each with the place in the stream of the
+    /// first byte of the message they came with.
+    waiting: VecDeque<(u64, Vec<OwnedFd>)>,
+    output: VecDeque<Outgoing>,
+    queued: usize,
+}
+
+impl Connection {
+    /// A connection over `stream`, its messages at most `limit` bytes
+    /// long. The stream is never waited on: each read and write asks the
+    /// kernel not to wait (`MSG_DONTWAIT`), whatever the socket's own mode.
+    #[must_use]
+    pub fn new(stream: UnixStream, limit: usize, taken: Descriptors) -> Self {
+        Self {
+            stream,
+            limit,
+            descriptors_taken: taken,
+            input: Vec::new(),
+            consumed: 0,
+            waiting: VecDeque::new(),
+            output: VecDeque::new(),
+            queued: 0,
+        }
+    }
+
+    /// The process at the other end.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Socket`], where the kernel could not say.
+    pub fn peer(&self) -> Result<Peer, Error> {
+        let peer =
+            atomos_syscall::net::sockopt::socket_peercred(&self.stream).map_err(Error::Socket)?;
+        Ok(Peer {
+            uid: peer.uid.as_raw(),
+            gid: peer.gid.as_raw(),
+        })
+    }
+
+    /// One read of what came, as much as a message may still need.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], each of which ends the connection.
+    pub fn fill(&mut self) -> Result<Filled, Error> {
+        let most = AHEAD * (self.limit + 1);
+        let room = most.saturating_sub(self.input.len()).min(CHUNK);
+        if room == 0 {
+            return Err(Error::Ahead(most));
+        }
+        let mut chunk = vec![0; room];
+        let received = match retry_on_intr(|| {
+            atomos_syscall::net::recvmsg(&self.stream, &mut chunk, RecvFlags::DONTWAIT)
+        }) {
+            Err(Errno::AGAIN) => return Ok(Filled::Waiting),
+            Err(error) => return Err(Error::Socket(error)),
+            Ok(received) => received,
+        };
+        if received.descriptors_cut {
+            return Err(Error::DescriptorsCut);
+        }
+        if !received.descriptors.is_empty() && self.descriptors_taken == Descriptors::Refused {
+            return Err(Error::Descriptors);
+        }
+        let length = received.length.min(room);
+        if length == 0 {
+            return if self.input.is_empty() {
+                Ok(Filled::Ended)
+            } else {
+                Err(Error::EndedInMessage)
+            };
+        }
+        let start = self.input.len();
+        self.input.extend_from_slice(&chunk[..length]);
+        let ended = self
+            .input
+            .iter()
+            .rposition(|byte| *byte == 0)
+            .map_or(0, |end| end + 1);
+        if self.input.len() - ended > self.limit {
+            return Err(Error::TooLong(self.limit));
+        }
+        if !received.descriptors.is_empty() {
+            // The last place in this read where a message begins: the
+            // input's first byte, or one after a NUL.
+            let begins = (start..start + length)
+                .rev()
+                .find(|&place| place == 0 || self.input[place - 1] == 0)
+                .ok_or(Error::Misplaced)?;
+            let held: usize = self
+                .waiting
+                .iter()
+                .map(|(_, descriptors)| descriptors.len())
+                .sum();
+            if held + received.descriptors.len() > MAX_DESCRIPTORS {
+                return Err(Error::TooManyDescriptors);
+            }
+            let place = self.consumed + begins as u64;
+            self.waiting.push_back((place, received.descriptors));
+        }
+        Ok(Filled::Read)
+    }
+
+    /// The next message read whole, with its descriptors; none where its
+    /// end has not come yet.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooLong`] and [`Error::Message`].
+    pub fn received(&mut self) -> Result<Option<Received>, Error> {
+        // [`Connection::fill`] holds no unended message longer than the
+        // limit; one whose end came in the same read may be.
+        let Some(end) = self.input.iter().position(|byte| *byte == 0) else {
+            return Ok(None);
+        };
+        if end > self.limit {
+            return Err(Error::TooLong(self.limit));
+        }
+        let message = message::read(&self.input[..end]).map_err(Error::Message)?;
+        let mut descriptors = Vec::new();
+        if self
+            .waiting
+            .front()
+            .is_some_and(|(place, _)| *place == self.consumed)
+            && let Some((_, theirs)) = self.waiting.pop_front()
+        {
+            descriptors = theirs;
+        }
+        self.input.drain(..=end);
+        self.consumed += end as u64 + 1;
+        Ok(Some(Received {
+            message,
+            descriptors,
+        }))
+    }
+
+    /// Whether a message read whole waits to be taken.
+    #[must_use]
+    pub fn holds_message(&self) -> bool {
+        self.input.contains(&0)
+    }
+
+    /// `message` -- a call's or a reply's JSON, without its NUL -- queued to
+    /// be sent with `descriptors`, which are closed here once sent.
+    pub fn send(&mut self, message: &[u8], descriptors: Vec<OwnedFd>) {
+        let mut bytes = Vec::with_capacity(message.len() + 1);
+        bytes.extend_from_slice(message);
+        bytes.push(0);
+        self.queued += bytes.len();
+        self.output.push_back(Outgoing {
+            bytes,
+            sent: 0,
+            descriptors,
+        });
+    }
+
+    /// Sends what is queued as far as the socket takes it, and says
+    /// whether all of it is sent.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Socket`], which ends the connection.
+    pub fn flush(&mut self) -> Result<bool, Error> {
+        while let Some(outgoing) = self.output.front_mut() {
+            let borrowed: Vec<BorrowedFd<'_>> =
+                outgoing.descriptors.iter().map(AsFd::as_fd).collect();
+            let sent = match retry_on_intr(|| {
+                atomos_syscall::net::sendmsg(
+                    &self.stream,
+                    &outgoing.bytes[outgoing.sent..],
+                    &borrowed,
+                    SendFlags::NOSIGNAL | SendFlags::DONTWAIT,
+                )
+            }) {
+                Err(Errno::AGAIN) => return Ok(false),
+                Err(error) => return Err(Error::Socket(error)),
+                Ok(sent) => sent,
+            };
+            drop(borrowed);
+            // The descriptors went with the first byte: the kernel holds
+            // its own copies, and these are closed.
+            outgoing.descriptors.clear();
+            outgoing.sent += sent;
+            self.queued -= sent;
+            if outgoing.sent == outgoing.bytes.len() {
+                self.output.pop_front();
+            }
+        }
+        Ok(true)
+    }
+
+    /// How many bytes wait to be sent.
+    #[must_use]
+    pub fn queued(&self) -> usize {
+        self.queued
+    }
+}
+
+impl AsFd for Connection {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.stream.as_fd()
+    }
+}

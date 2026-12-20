@@ -4,9 +4,11 @@
 // contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
 //! What is done with any descriptor: reading from it, duplicating it, its
-//! flags, and a call interrupted by a signal made again.
+//! flags, the descriptors systemd hands a service at its start, and a call
+//! interrupted by a signal made again.
 
 use std::os::fd::{AsFd, AsRawFd as _, IntoRawFd as _, OwnedFd};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bitflags::bitflags;
 
@@ -78,6 +80,96 @@ pub fn as_standard_streams(file: OwnedFd) -> Result<(), Errno> {
     Ok(())
 }
 
+/// The first descriptor systemd hands a service (`SD_LISTEN_FDS_START`).
+pub const INHERITED_START: i32 = 3;
+
+/// Whether the process has taken its inherited descriptors.
+static INHERITED_TAKEN: AtomicBool = AtomicBool::new(false);
+
+/// The `count` descriptors systemd handed the service at its start, from
+/// [`INHERITED_START`] on, as `sd_listen_fds(3)` hands them -- the sockets
+/// of its `.socket` units, and what it kept for the service in its file
+/// descriptor store --, each owned and closed when the process executes a
+/// program from then on. The caller reads `LISTEN_PID`, `LISTEN_FDS` and
+/// `LISTEN_FDNAMES` itself, and passes the count they name.
+///
+/// **Why it is safe to call.** A number becomes an owned descriptor here
+/// only where nothing else of the process can own it: it is open (`F_GETFD`
+/// answers) and not close-on-exec. Every descriptor this crate makes, and
+/// every one the standard library makes, is close-on-exec from its first
+/// moment, so one that is not came in across the `execve` that started the
+/// program -- systemd clears the flag on what it hands over. The numbers
+/// are taken once a process: a static guard answers a second call
+/// [`Errno::BUSY`], so no two `OwnedFd`s are ever made of one. What is left,
+/// said plainly: a descriptor made without `FD_CLOEXEC` by foreign code in
+/// the process -- a C library, another crate's `unsafe` -- at a number
+/// from 3 on, before this call, would be taken as inherited; atomos's
+/// programs call this first, before any such code runs.
+///
+/// # Errors
+///
+/// [`Errno::BUSY`] for a second call, and for a number that is
+/// close-on-exec, which the process made itself; [`Errno::BADF`] for one
+/// that is not open; [`Errno::INVAL`] for a count no descriptor number
+/// reaches. Nothing is taken where one fails, and the call may be made
+/// again.
+pub fn take_inherited(count: usize) -> Result<Vec<OwnedFd>, Errno> {
+    taken(count, |number, flags| {
+        raw::io::fcntl_setfd_number(number, flags.bits().cast_signed())
+    })
+}
+
+/// [`take_inherited`], each number's flags set by `mark`: every number
+/// checked, then every one marked close-on-exec, and owned only once all
+/// are -- one that cannot be marked gives the flag back to those before it
+/// and the guard back to the process, so that nothing is taken.
+fn taken(
+    count: usize,
+    mark: impl Fn(i32, FdFlags) -> Result<(), Errno>,
+) -> Result<Vec<OwnedFd>, Errno> {
+    if INHERITED_TAKEN
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return Err(Errno::BUSY);
+    }
+    let numbers = i32::try_from(count)
+        .ok()
+        .and_then(|count| INHERITED_START.checked_add(count))
+        .map(|end| INHERITED_START..end)
+        .ok_or(Errno::INVAL);
+    let marked = numbers
+        .and_then(|numbers| {
+            for number in numbers.clone() {
+                let flags =
+                    FdFlags::from_bits_retain(raw::io::fcntl_getfd_number(number)?.cast_unsigned());
+                if flags.contains(FdFlags::CLOEXEC) {
+                    return Err(Errno::BUSY);
+                }
+            }
+            Ok(numbers)
+        })
+        .and_then(|numbers| {
+            for number in numbers.clone() {
+                if let Err(error) = mark(number, FdFlags::CLOEXEC) {
+                    // Where giving the flag back fails too, that answer
+                    // is the one that says what is left.
+                    let given_back = (numbers.start..number)
+                        .try_for_each(|earlier| mark(earlier, FdFlags::empty()));
+                    return given_back.and(Err(error));
+                }
+            }
+            Ok(numbers)
+        });
+    match marked {
+        Ok(numbers) => Ok(numbers.map(raw::io::inherited).collect()),
+        Err(error) => {
+            INHERITED_TAKEN.store(false, Ordering::Release);
+            Err(error)
+        }
+    }
+}
+
 /// `call` made again for as long as a signal interrupts it ([`Errno::INTR`]).
 ///
 /// # Errors
@@ -95,7 +187,7 @@ pub fn retry_on_intr<T>(mut call: impl FnMut() -> Result<T, Errno>) -> Result<T,
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
-    use std::os::fd::{AsRawFd as _, OwnedFd};
+    use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 
     use super::FdFlags;
     use crate::Errno;
@@ -190,6 +282,94 @@ mod tests {
         });
         assert_eq!(status, 0);
         assert_eq!(std::fs::read(&console).expect("read"), b"out\nerror\n");
+    }
+
+    /// In a forked child with nothing open above the standard streams:
+    /// `files` made close-on-exec, as the process makes its own, then each
+    /// put at 3, 4, ... without the flag, as systemd hands descriptors
+    /// over; their copies, which the process made, returned.
+    fn inherited_as_systemd_hands_them(files: usize) -> Vec<OwnedFd> {
+        crate::raw::io::close_above_standard_streams();
+        let made: Vec<std::fs::File> = (0..files)
+            .map(|_| tempfile::tempfile().expect("a file"))
+            .collect();
+        let copies: Vec<OwnedFd> = made
+            .iter()
+            .map(|file| super::dup(file).expect("copied"))
+            .collect();
+        drop(made);
+        for (number, copy) in (super::INHERITED_START..).zip(&copies) {
+            crate::raw::io::place_inherited(copy.as_fd(), number);
+        }
+        copies
+    }
+
+    #[test]
+    fn the_descriptors_systemd_hands_over_are_taken_once_and_closed_on_exec() {
+        // In a child of its own, which has the guard to itself.
+        let status = crate::raw::process::forked(|| {
+            let copies = inherited_as_systemd_hands_them(2);
+            let inode = |file: &OwnedFd| crate::fs::fstat(file).map(|stat| stat.st_ino);
+            super::take_inherited(2).is_ok_and(|taken| {
+                taken.len() == 2
+                    && taken.iter().all(|descriptor| {
+                        super::fcntl_getfd(descriptor)
+                            .is_ok_and(|flags| flags.contains(FdFlags::CLOEXEC))
+                    })
+                    && inode(&taken[0]) == inode(&copies[0])
+                    && inode(&taken[1]) == inode(&copies[1])
+                    && taken[0].as_raw_fd() == super::INHERITED_START
+                    && super::take_inherited(0).map(drop) == Err(Errno::BUSY)
+            })
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn a_descriptor_the_process_made_or_none_at_all_is_not_taken() {
+        let status = crate::raw::process::forked(|| {
+            // 3 inherited, 4 closed.
+            drop(inherited_as_systemd_hands_them(1));
+            let missing = super::take_inherited(2).map(drop) == Err(Errno::BADF);
+            let unreachable = super::take_inherited(usize::MAX).map(drop) == Err(Errno::INVAL);
+            // 4 the process's own, close-on-exec.
+            let own = tempfile::tempfile().expect("a file");
+            let refused = own.as_raw_fd() == super::INHERITED_START + 1
+                && super::take_inherited(2).map(drop) == Err(Errno::BUSY);
+            // Refusals take nothing: the one inherited is taken after.
+            missing
+                && unreachable
+                && refused
+                && super::take_inherited(1).is_ok_and(|taken| taken.len() == 1)
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn a_descriptor_that_cannot_be_marked_leaves_every_one_untaken() {
+        let status = crate::raw::process::forked(|| {
+            let copies = inherited_as_systemd_hands_them(2);
+            // The second number cannot be marked close-on-exec.
+            let refused = super::taken(2, |number, flags| {
+                if number == super::INHERITED_START + 1 {
+                    Err(Errno::BADF)
+                } else {
+                    crate::raw::io::fcntl_setfd_number(number, flags.bits().cast_signed())
+                }
+            })
+            .map(drop)
+                == Err(Errno::BADF);
+            // The first is still open and not close-on-exec, owned by
+            // nobody, and the call made again takes both.
+            let untouched = crate::raw::io::fcntl_getfd_number(super::INHERITED_START) == Ok(0);
+            refused
+                && untouched
+                && super::take_inherited(2).is_ok_and(|taken| {
+                    taken.len() == 2 && taken[0].as_raw_fd() == super::INHERITED_START
+                })
+                && copies.len() == 2
+        });
+        assert_eq!(status, 0);
     }
 
     #[test]
