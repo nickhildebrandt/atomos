@@ -353,6 +353,27 @@ msgstr "Válassza ki az argumentumok számát"
 msgid "Add function"
 msgstr "Függvény hozzáadása"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "Felső index mód [Ctrl]"
 
@@ -2161,6 +2182,10 @@ msgid "Keyboard Shortcuts"
 msgstr "Gyorsbillentyűk"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Előzmények törlése"
 
@@ -2296,6 +2321,12 @@ msgstr "Állandó előzményszalag"
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "Az előzménybejegyzések (egyenlet, válasz) párokként kerülnek mentésre a munkamenetek között. Az ablak bezárásakor lesznek kiírva. Akkor törlődnek, ha a felhasználó törli az előzményeket."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "Pontosság értéke"

@@ -20,6 +20,8 @@ pub mod application;
 pub mod devices;
 pub mod keys;
 pub mod messages;
+pub mod meter;
+pub mod microphones;
 pub mod places;
 pub mod player;
 pub mod preferences;

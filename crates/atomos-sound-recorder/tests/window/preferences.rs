@@ -1,0 +1,384 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The preferences beyond the format: the session's microphones offered
+//! and chosen, one unplugged kept as the choice, the level measured only
+//! while the dialog shows, and the folder of recordings chosen, refused
+//! and reset, the list following it.
+
+use adw::prelude::*;
+use atomos_desktop_testkit::harness::Test;
+use atomos_sound_recorder::devices::Devices;
+use atomos_sound_recorder::places::Places;
+use atomos_sound_recorder::preferences::Preferences;
+use atomos_sound_recorder::settings::keys;
+use atomos_sound_recorder::window::Window;
+
+use super::recording::{finished, started};
+use super::{
+    DAY, Plugged, act, asked, descendants, file, fresh_settings, kept_tone, made, names, no_source,
+    places, posted, provider, row, said, scratch, settled, silence, three, unreadable, until,
+    window,
+};
+
+/// The tests of this module.
+pub(crate) fn preferences_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "the_preferences_offer_the_session_s_microphones",
+            microphones_offered,
+        ),
+        Test::new(
+            "without_a_sound_server_the_default_alone_is_offered",
+            unanswered,
+        ),
+        Test::new(
+            "the_level_is_measured_only_while_the_preferences_show",
+            metered,
+        ),
+        Test::new("the_folder_is_chosen_and_the_list_follows_it", relocated),
+    ]
+}
+
+/// The built-in microphone: one channel, the default.
+const BUILT_IN: Plugged = Plugged {
+    default: true,
+    ..Plugged::microphone("alsa_input.pci.analog-mono", "Built-in Audio", "1")
+};
+
+/// A headset of two channels.
+const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", "2");
+
+/// The monitor of the speakers, which is no microphone.
+const MONITOR: Plugged = Plugged {
+    monitor: true,
+    ..Plugged::microphone(
+        "alsa_output.pci.analog-stereo.monitor",
+        "Monitor of Speakers",
+        "2",
+    )
+};
+
+/// The preferences shown over `window`, as the menu shows them.
+fn preferences_shown(window: &Window) -> Preferences {
+    super::registered().activate_action("preferences", None);
+    settled();
+    window
+        .visible_dialog()
+        .and_downcast::<Preferences>()
+        .unwrap_or_else(|| panic!("no preferences"))
+}
+
+/// The labels of the microphone row's items.
+fn microphone_labels(preferences: &Preferences) -> Vec<String> {
+    let model = preferences
+        .microphone_row()
+        .model()
+        .and_downcast::<gtk::StringList>()
+        .unwrap_or_else(|| panic!("the row's items are strings"));
+    (0..model.n_items())
+        .filter_map(|position| model.string(position))
+        .map(String::from)
+        .collect()
+}
+
+/// The default first, then the microphones by name, no monitor; a choice
+/// written at once; the one chosen kept, said not connected, while it is
+/// unplugged; a change from elsewhere shown.
+fn microphones_offered() {
+    provider::plug(&[HEADSET, BUILT_IN, MONITOR]);
+    let settings = fresh_settings();
+    let root = scratch("microphones-");
+    let window = window(&places(root.path()));
+    until("the microphones are found", || {
+        window.microphones().found().len() == 3
+    });
+    let preferences = preferences_shown(&window);
+    let row = preferences.microphone_row();
+    assert_eq!(
+        microphone_labels(&preferences),
+        ["System Default", "Built-in Audio", "Headset"]
+    );
+    assert_eq!(row.selected(), 0);
+    assert_eq!(
+        preferences.offered()[2],
+        (HEADSET.name.to_owned(), HEADSET.description.to_owned())
+    );
+    row.set_selected(2);
+    settled();
+    assert_eq!(
+        settings.get::<(String, String)>(keys::MICROPHONE),
+        (HEADSET.name.to_owned(), HEADSET.description.to_owned())
+    );
+    provider::plug(&[BUILT_IN]);
+    until("the headset is unplugged", || {
+        window.microphones().found().len() == 1
+    });
+    settled();
+    assert_eq!(
+        microphone_labels(&preferences),
+        [
+            "System Default",
+            "Built-in Audio",
+            "Headset (not connected)"
+        ]
+    );
+    assert_eq!(row.selected(), 2, "the choice stays");
+    row.set_selected(0);
+    settled();
+    assert_eq!(
+        settings.get::<(String, String)>(keys::MICROPHONE),
+        (String::new(), String::new())
+    );
+    assert_eq!(
+        microphone_labels(&preferences),
+        ["System Default", "Built-in Audio"]
+    );
+    row.set_selected(1);
+    settled();
+    assert_eq!(
+        settings.get::<(String, String)>(keys::MICROPHONE),
+        (BUILT_IN.name.to_owned(), BUILT_IN.description.to_owned())
+    );
+    settings
+        .set(keys::MICROPHONE, ("", ""))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    assert_eq!(row.selected(), 0, "the default chosen elsewhere shows");
+    settings
+        .set(keys::MICROPHONE, (BUILT_IN.name, BUILT_IN.description))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settled();
+    assert_eq!(row.selected(), 1, "a change from elsewhere shows");
+    preferences.close();
+    settled();
+    fresh_settings();
+    window.destroy();
+}
+
+/// A sound server that does not answer lists nothing: the default alone
+/// is offered.
+fn unanswered() {
+    provider::plug(&[BUILT_IN]);
+    provider::refuse(true);
+    fresh_settings();
+    let root = scratch("unanswered-");
+    let window = window(&places(root.path()));
+    for _ in 0..50 {
+        settled();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    provider::refuse(false);
+    assert_eq!(window.microphones().found(), Vec::new());
+    let preferences = preferences_shown(&window);
+    assert_eq!(microphone_labels(&preferences), ["System Default"]);
+    preferences.close();
+    settled();
+    window.destroy();
+}
+
+/// The level runs while the preferences show, from the microphone a
+/// recording would capture, anew where the choice changes; it stops as
+/// they close. A source that cannot be made measures nothing, and what
+/// the pipeline says beside a level is passed or journaled.
+fn metered() {
+    provider::plug(&[BUILT_IN]);
+    fresh_settings();
+    let root = scratch("metered-");
+    let window = window(&places(root.path()));
+    until("the microphones are found", || {
+        window.microphones().found().len() == 1
+    });
+    let devices = Devices {
+        source: kept_tone,
+        sink: silence,
+        provider: provider::NAME,
+    };
+    let preferences = Preferences::new(&window.settings(), &window.microphones(), devices);
+    assert!(!preferences.measuring(), "nothing before it shows");
+    let _ = asked();
+    preferences.present(Some(&window));
+    until("the meter runs", || preferences.measuring());
+    until("the level moves", || preferences.level().value() > 0.0);
+    assert_eq!(asked(), [None], "the default's level");
+    // Beside the levels: another element's message, and a failure.
+    posted(|source| {
+        gstreamer::message::Element::builder(gstreamer::Structure::new_empty("atomos-test"))
+            .src(source)
+            .build()
+    });
+    posted(|source| {
+        gstreamer::message::Error::builder(gstreamer::CoreError::Failed, "a test fails")
+            .src(source)
+            .build()
+    });
+    settled();
+    assert!(
+        preferences.measuring(),
+        "what it says beside a level stops nothing"
+    );
+    preferences.microphone_row().set_selected(1);
+    until("the meter runs anew", || {
+        preferences.measuring() && asked().contains(&Some(BUILT_IN.name.to_owned()))
+    });
+    // Another microphone plugged in: the one measured goes on.
+    provider::plug(&[BUILT_IN, HEADSET]);
+    until("the headset is found", || {
+        window.microphones().found().len() == 2
+    });
+    settled();
+    assert_eq!(asked(), [], "the meter is not started again");
+    assert!(preferences.measuring());
+    assert!(listened(&window), "the dialog follows them while it lives");
+    preferences.close();
+    settled();
+    assert!(!preferences.measuring(), "it stops as the dialog closes");
+    assert!(preferences.level().value() <= 0.0);
+    // Gone, it leaves nothing on the window's settings and microphones.
+    let gone = preferences.downgrade();
+    drop(preferences);
+    settled();
+    assert!(gone.upgrade().is_none(), "the dialog is let go");
+    assert!(!listened(&window), "no handler of its is left");
+    // A source that cannot be made, and one that cannot start.
+    for source in [no_source as fn(Option<&str>) -> _, unreadable] {
+        let broken = Devices {
+            source,
+            sink: silence,
+            provider: provider::NAME,
+        };
+        let refused = Preferences::new(&window.settings(), &window.microphones(), broken);
+        refused.present(Some(&window));
+        for _ in 0..50 {
+            settled();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!refused.measuring());
+        refused.close();
+        settled();
+    }
+    fresh_settings();
+    window.destroy();
+}
+
+/// Whether a handler follows `window`'s microphones, or its settings'
+/// microphone key, as the preferences do.
+fn listened(window: &Window) -> bool {
+    let microphones = window.microphones();
+    let settings = window.settings();
+    let changed = |object: &glib::Object| {
+        glib::subclass::SignalId::lookup("changed", object.type_())
+            .unwrap_or_else(|| panic!("{} has changed", object.type_()))
+    };
+    glib::signal::signal_has_handler_pending(
+        &microphones,
+        changed(microphones.upcast_ref()),
+        None,
+        true,
+    ) || glib::signal::signal_has_handler_pending(
+        &settings,
+        changed(settings.upcast_ref()),
+        Some(glib::Quark::from_str(keys::MICROPHONE)),
+        true,
+    )
+}
+
+/// The labels under `preferences`, its toasts among them.
+fn toasts(preferences: &Preferences) -> Vec<String> {
+    descendants(preferences.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .map(|label| label.label().to_string())
+        .collect()
+}
+
+/// A folder chosen is the list's at once, the reset button shown; one of
+/// no path is refused in a toast; a dismissed chooser changes nothing; a
+/// deletion of the folder left is undone there, unlisted; a recording made
+/// while the folder changes stays in its own, unlisted; reset, the
+/// default is the folder again.
+fn relocated() {
+    let settings = fresh_settings();
+    let root = scratch("relocated-");
+    let places = places(root.path());
+    three(&places);
+    let elsewhere = scratch("relocated-elsewhere-");
+    let other = Places::new(elsewhere.path().to_owned(), places.cache().to_owned());
+    made(&other, "Elsewhere", 5, DAY);
+    let window = window(&places);
+    act(&row(&window, "Lecture"), "recording.delete", None);
+    let preferences = preferences_shown(&window);
+    let folder = preferences.folder_row();
+    let default = atomos_sound_recorder::settings::recordings_folder(&settings);
+    assert_eq!(
+        folder.subtitle().as_deref(),
+        Some(default.display().to_string().as_str())
+    );
+    assert!(!preferences.reset_button().is_visible());
+    // The chooser, GTK's own without a portal: dismissed, nothing changes.
+    super::part::<gtk::Button>(&preferences, "choose_folder").emit_clicked();
+    settled();
+    let chooser = gtk::Window::list_toplevels()
+        .into_iter()
+        .filter_map(|toplevel| toplevel.downcast::<gtk::Window>().ok())
+        .find(|toplevel| toplevel.title().as_deref() == Some("Recordings Folder"))
+        .unwrap_or_else(|| panic!("no folder chooser"));
+    chooser.close();
+    settled();
+    preferences.folder_chosen(Err(glib::Error::new(
+        gtk::DialogError::Dismissed,
+        "dismissed",
+    )));
+    assert_eq!(settings.string(keys::RECORDINGS_FOLDER), "");
+    preferences.folder_chosen(Ok(gio::File::for_uri("atomos-test:///elsewhere")));
+    until("the refusal is said", || {
+        toasts(&preferences)
+            .iter()
+            .any(|label| label.contains("on this computer"))
+    });
+    assert_eq!(settings.string(keys::RECORDINGS_FOLDER), "");
+    preferences.folder_chosen(Ok(gio::File::for_path(elsewhere.path())));
+    until("the list is the other folder's", || {
+        names(&window) == ["Elsewhere"]
+    });
+    assert_eq!(
+        folder.subtitle().as_deref(),
+        Some(elsewhere.path().display().to_string().as_str())
+    );
+    assert!(preferences.reset_button().is_visible());
+    window.relocate();
+    assert_eq!(
+        names(&window),
+        ["Elsewhere"],
+        "the same folder changes nothing"
+    );
+    act(&window, "win.undo", Some(&0_u64.to_variant()));
+    assert_eq!(names(&window), ["Elsewhere"], "undone where it was");
+    assert!(file(&places, "Lecture").exists());
+    preferences.close();
+    settled();
+    // A recording made while the folder changes is kept in its own.
+    started(&window);
+    settings
+        .set_string(
+            keys::RECORDINGS_FOLDER,
+            &gio::File::for_path(places.recordings()).uri(),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    act(&window, "recorder.stop", None);
+    finished(&window);
+    until("the list is the first folder's", || {
+        names(&window).len() == 3
+    });
+    settled();
+    assert!(elsewhere.path().join("Recording 1.opus").exists());
+    assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
+    let preferences = preferences_shown(&window);
+    preferences.reset_button().emit_clicked();
+    settled();
+    assert_eq!(settings.string(keys::RECORDINGS_FOLDER), "");
+    assert!(!preferences.reset_button().is_visible());
+    preferences.close();
+    settled();
+    fresh_settings();
+    window.destroy();
+}

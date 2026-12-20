@@ -4,7 +4,11 @@
 //! pipeline it records with (upstream's `Recorder`, `src/recorder.ts`).
 //!
 //! A recording is captured by `<source> ! audioconvert ! audio/x-raw !
-//! level ! encodebin ! filesink`, made anew for each recording. Its status
+//! level ! encodebin ! filesink`, made anew for each recording, from the
+//! microphone the preferences chose, in their profile, quality and
+//! channels, into a file named with its profile's extension (the port's
+//! D3). The quality is the encoder's settings, which `encodebin` gives the
+//! encoder it makes (the profile's element properties). Its status
 //! follows the model's [`State`]; its `duration` and each new peak come
 //! from the `level` element's messages -- a peak every tenth of a second,
 //! and the time the measured interval ends -- where upstream polled the
@@ -15,9 +19,11 @@
 //! the encoder writes its last frames and the muxer finishes the container
 //! (FLAC's length, MP3's header); upstream set the pipeline to `NULL` at
 //! once (#76). A recording that ends with no peak at all -- stopped before
-//! a sound arrived -- is not kept. Whatever fails is kept as the recorder's
-//! failure, which the window takes and says, and the recorder returns to
-//! idle.
+//! a sound arrived -- is not kept. A recording cancelled is kept as well,
+//! marked discarded: the window deletes it once its toast's Undo is not
+//! taken (the rulebook, R23.8), where upstream asked first and deleted at
+//! once. Whatever fails is kept as the recorder's failure, which the
+//! window takes and says, and the recorder returns to idle.
 
 mod imp;
 
@@ -27,7 +33,7 @@ use std::time::Duration;
 
 use atomos_sound_recorder_model::naming;
 use atomos_sound_recorder_model::peaks::amplitude;
-use atomos_sound_recorder_model::profile::{Channels, Profile};
+use atomos_sound_recorder_model::profile::{Channels, Profile, Quality, Value};
 use atomos_sound_recorder_model::recorder::{Command, State};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
@@ -156,6 +162,20 @@ pub struct Kept {
     pub path: PathBuf,
     /// Its peaks, one each tenth of a second.
     pub peaks: Vec<f32>,
+    /// Whether it was cancelled: to be deleted unless the deletion is
+    /// undone.
+    pub discarded: bool,
+}
+
+/// How a recording is encoded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Encoding {
+    /// The container and codec.
+    pub profile: Profile,
+    /// The step of the encoder's settings.
+    pub quality: Quality,
+    /// The channels it keeps.
+    pub channels: Channels,
 }
 
 glib::wrapper! {
@@ -188,16 +208,18 @@ impl Recorder {
         self.state().allows(command)
     }
 
-    /// Starts a recording from `devices`' source into `directory`, in
-    /// `encoded`'s profile and channels, named by the translated `template`
-    /// ("Recording %d") with the first free number. The file is made on a
-    /// thread of its own, and the capture starts when it is there; a
-    /// failure is the recorder's.
+    /// Starts a recording from `devices`' source -- the microphone named
+    /// `device`, or the default one -- into `directory`, encoded as
+    /// `encoding` says, named by the translated `template` ("Recording
+    /// %d") with the first free number and the profile's extension. The
+    /// file is made on a thread of its own, and the capture starts when it
+    /// is there; a failure is the recorder's.
     pub fn start(
         &self,
         devices: Devices,
+        device: Option<String>,
         directory: &Path,
-        encoded: (Profile, Channels),
+        encoding: Encoding,
         template: &str,
     ) {
         if !self.go(Command::Start) {
@@ -211,9 +233,11 @@ impl Recorder {
             #[weak(rename_to = recorder)]
             self,
             async move {
-                let made = gio::spawn_blocking(move || created(&directory, &template)).await;
+                let extension = encoding.profile.extension();
+                let made =
+                    gio::spawn_blocking(move || created(&directory, &template, extension)).await;
                 match made {
-                    Ok(Ok(path)) => recorder.capture(&devices, path, encoded),
+                    Ok(Ok(path)) => recorder.capture(&devices, device.as_deref(), path, encoding),
                     Ok(Err(error)) => recorder.ended(Some(error)),
                     Err(_) => recorder.ended(Some(Error::Panicked)),
                 }
@@ -240,7 +264,9 @@ impl Recorder {
         self.end(Command::Stop);
     }
 
-    /// Stops the recording and deletes it, once its stream has ended.
+    /// Stops the recording, once its stream has ended, and keeps it
+    /// marked discarded: the window deletes it unless the deletion is
+    /// undone. One with no sound yet is deleted at once.
     pub fn cancel(&self) {
         self.end(Command::Cancel);
     }
@@ -304,8 +330,8 @@ impl Recorder {
     /// Builds the pipeline that records into `path`, and starts it in the
     /// state the recorder reached while the file was made: recording,
     /// paused, or already stopped.
-    fn capture(&self, devices: &Devices, path: PathBuf, (profile, channels): (Profile, Channels)) {
-        let pipeline = match pipeline(devices, &path, profile, channels) {
+    fn capture(&self, devices: &Devices, device: Option<&str>, path: PathBuf, encoding: Encoding) {
+        let pipeline = match pipeline(devices, device, &path, encoding) {
             Ok(pipeline) => pipeline,
             Err(error) => {
                 remove(&path);
@@ -468,12 +494,13 @@ impl Recorder {
             deadline.abort();
         }
         let _ = capture.pipeline.set_state(gstreamer::State::Null);
-        if capture.cancelled || capture.peaks.is_empty() {
+        if capture.peaks.is_empty() {
             remove(&capture.path);
         } else {
             self.imp().kept.replace(Some(Kept {
                 path: capture.path,
                 peaks: capture.peaks,
+                discarded: capture.cancelled,
             }));
         }
         self.imp().duration.set(0);
@@ -503,14 +530,18 @@ impl Recorder {
 }
 
 /// Makes the recordings directory and an empty file in it under the first
-/// free name `template` offers: made exclusively, so that no other
+/// free name `template` offers with `extension` -- free of every file's
+/// name shown without its extension -- made exclusively, so that no other
 /// recording is written over.
-fn created(directory: &Path, template: &str) -> Result<PathBuf, Error> {
+fn created(directory: &Path, template: &str, extension: &str) -> Result<PathBuf, Error> {
     std::fs::create_dir_all(directory).map_err(|source| Error::Directory {
         path: directory.to_owned(),
         source,
     })?;
-    for name in naming::candidates(template) {
+    // Read before the file is made; a name taken meanwhile is refused by
+    // the exclusive creation, and the next one tried.
+    let files = crate::places::files(directory);
+    for name in naming::free(template, Some(extension), &files) {
         let path = directory.join(name);
         match std::fs::OpenOptions::new()
             .write(true)
@@ -544,17 +575,36 @@ fn named(
     made.map_err(|source| Error::Element { element, source })
 }
 
-/// The encoding profile of `profile` with `channels`.
-fn encoding(
-    profile: Profile,
-    channels: Channels,
-) -> Result<gstreamer_pbutils::EncodingContainerProfile, Error> {
+/// The encoding profile of `encoding`: its codec with its channels, and
+/// its encoder's settings at its quality, which `encodebin` gives the
+/// encoder of the profile's factory.
+fn profile(encoding: Encoding) -> Result<gstreamer_pbutils::EncodingContainerProfile, Error> {
+    let Encoding {
+        profile,
+        quality,
+        channels,
+    } = encoding;
     let mut audio = gstreamer::Caps::from_str(profile.audio_caps())?;
     for structure in audio.make_mut().iter_mut() {
         structure.set("channels", channels.count());
     }
+    // The settings go to the encoder of the factory named, on the audio
+    // profile: on the container's they reach no encoder (measurement 0132).
+    let encoder = profile.encoder(quality);
+    let mut item = gstreamer_pbutils::ElementPropertiesMapItem::builder(encoder.element);
+    for &(name, value) in encoder.settings {
+        item = match value {
+            Value::Integer(integer) => item.field(name, integer),
+            Value::Real(real) => item.field(name, real),
+        };
+    }
     let audio = gstreamer_pbutils::EncodingAudioProfile::builder(&audio)
         .presence(1)
+        .element_properties(
+            gstreamer_pbutils::ElementProperties::builder_map()
+                .item(item.build())
+                .build(),
+        )
         .build();
     Ok(
         gstreamer_pbutils::EncodingContainerProfile::builder(&gstreamer::Caps::from_str(
@@ -566,19 +616,21 @@ fn encoding(
     )
 }
 
-/// The pipeline that records from `devices`' source into `path`.
+/// The pipeline that records from `devices`' source -- the microphone
+/// named `device`, or the default -- into `path`, encoded as `encoding`
+/// says.
 fn pipeline(
     devices: &Devices,
+    device: Option<&str>,
     path: &Path,
-    profile: Profile,
-    channels: Channels,
+    encoding: Encoding,
 ) -> Result<gstreamer::Pipeline, Error> {
     gstreamer::init().map_err(Error::Started)?;
-    let source = named("source", (devices.source)())?;
+    let source = named("source", (devices.source)(device))?;
     let convert = element("audioconvert")?;
     let level = element("level")?;
     let encode = element("encodebin")?;
-    encode.set_property("profile", encoding(profile, channels)?);
+    encode.set_property("profile", profile(encoding)?);
     let sink = element("filesink")?;
     sink.set_property("location", path);
     let pipeline = gstreamer::Pipeline::new();

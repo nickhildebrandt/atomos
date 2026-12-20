@@ -1,79 +1,59 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Calculator 51.1's src/ui/history-entry.blp. -->
+<!-- A row of the history pane: the answer as its title, in tabular
+     figures, and the equation under it, dimmed. GNOME Calculator 51.1's
+     src/ui/history-entry.blp set the equation and the answer side by side
+     on one line of the tape; the pane has the width of a sidebar, so the
+     answer, the text the row is used for, comes first and is never cut. -->
 <interface domain="atomos-calculator">
   <requires lib="gtk" version="4.18"/>
-  <template class="AtomosCalculatorHistoryEntry" parent="GtkListBoxRow">
-    <property name="focus-on-click">false</property>
-    <property name="action-name">win.insert-answer</property>
+  <menu id="menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">Copy _Result</attribute>
+        <attribute name="action">row.copy-result</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Copy _Calculation</attribute>
+        <attribute name="action">row.copy-calculation</attribute>
+      </item>
+    </section>
+  </menu>
+  <template class="AtomosCalculatorHistoryEntry" parent="GtkBox">
+    <property name="orientation">vertical</property>
+    <property name="spacing">2</property>
+    <property name="margin-top">6</property>
+    <property name="margin-bottom">6</property>
     <child>
-      <object class="GtkGrid" id="grid">
-        <property name="margin-start">12</property>
-        <property name="margin-end">16</property>
-        <property name="column-homogeneous">true</property>
-        <child>
-          <object class="GtkLabel" id="equation_label">
-            <property name="ellipsize">none</property>
-            <property name="xalign">0</property>
-            <property name="yalign">0.5</property>
-            <property name="wrap">true</property>
-            <property name="wrap-mode">word</property>
-            <child>
-              <object class="GtkGestureClick">
-                <signal name="pressed" handler="equation_clicked_cb" swapped="true"/>
-              </object>
-            </child>
-            <layout>
-              <property name="column">0</property>
-              <property name="row">0</property>
-              <property name="column-span">4</property>
-            </layout>
-            <style>
-              <class name="equation-label"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="equation_symbol">
-            <property name="label">=</property>
-            <property name="xalign">0.5</property>
-            <property name="yalign">0.5</property>
-            <property name="max-width-chars">1</property>
-            <layout>
-              <property name="column">4</property>
-              <property name="row">0</property>
-            </layout>
-            <style>
-              <class name="equation-symbol"/>
-              <class name="dimmed"/>
-            </style>
-          </object>
-        </child>
-        <child>
-          <object class="GtkLabel" id="answer_label">
-            <property name="ellipsize">end</property>
-            <property name="xalign">1</property>
-            <property name="yalign">0.5</property>
-            <property name="max-width-chars">12</property>
-            <child>
-              <object class="GtkGestureClick">
-                <signal name="pressed" handler="answer_clicked_cb" swapped="true"/>
-              </object>
-            </child>
-            <layout>
-              <property name="column">5</property>
-              <property name="row">0</property>
-              <property name="column-span">2</property>
-            </layout>
-            <style>
-              <class name="answer-label"/>
-            </style>
-          </object>
-        </child>
+      <object class="GtkLabel" id="answer_label">
+        <property name="xalign">0</property>
+        <property name="wrap">true</property>
+        <property name="wrap-mode">word-char</property>
+        <binding name="label">
+          <lookup name="answer" type="AtomosCalculatorHistoryItem">
+            <lookup name="item">AtomosCalculatorHistoryEntry</lookup>
+          </lookup>
+        </binding>
+        <style>
+          <class name="heading"/>
+          <class name="numeric"/>
+        </style>
       </object>
     </child>
-    <style>
-      <class name="history-entry"/>
-    </style>
+    <child>
+      <object class="GtkLabel" id="equation_label">
+        <property name="xalign">0</property>
+        <property name="ellipsize">end</property>
+        <property name="single-line-mode">true</property>
+        <binding name="label">
+          <lookup name="equation" type="AtomosCalculatorHistoryItem">
+            <lookup name="item">AtomosCalculatorHistoryEntry</lookup>
+          </lookup>
+        </binding>
+        <style>
+          <class name="dimmed"/>
+        </style>
+      </object>
+    </child>
   </template>
 </interface>

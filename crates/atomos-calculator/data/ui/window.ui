@@ -59,18 +59,42 @@
     <property name="title" translatable="yes">Calculator</property>
     <!-- The kit's smallest size, 360 by 294 (the rulebook, R23.7), in every
          mode: below the height the keys need, they scroll under the
-         display (`keys`). The window opens at upstream's 616, which leaves
-         the history room. -->
+         display (`keys`). The window opens at upstream's 616. -->
     <property name="width-request">360</property>
     <property name="height-request">294</property>
     <property name="default-height">616</property>
-    <!-- The compact width (the rulebook, R23.7) keeps the header's start
-         action, its title and its menu: Redo leaves the header, and keeps
-         its key, Ctrl+Shift+Z; Undo stays. -->
+    <!-- Below the two-column width (the rulebook, R23.7) the keys and the
+         history no longer sit side by side: the history overlays the keys,
+         hidden until it is asked for, and beside them again as the person
+         left it (`Window::place_history`). Only one breakpoint applies at
+         a time, the last that matches, so each narrower one says it
+         again. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 720sp</condition>
+        <setter object="split_view" property="collapsed">true</setter>
+      </object>
+    </child>
+    <!-- The narrow width leaves the header too little room for the mode's
+         whole title beside Undo, Redo, the history's toggle and the menu:
+         Redo leaves it, and keeps its key, Ctrl+Shift+Z. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 600sp</condition>
+        <setter object="split_view" property="collapsed">true</setter>
+        <setter object="redo_button" property="visible">false</setter>
+      </object>
+    </child>
+    <!-- The compact width keeps the header's start action, its title and
+         its menu: the history's toggle leaves it too, and keeps F9 and the
+         swipe from the window's edge that shows an overlaid pane; Undo
+         stays. -->
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 400sp</condition>
+        <setter object="split_view" property="collapsed">true</setter>
         <setter object="redo_button" property="visible">false</setter>
+        <setter object="history_slot" property="visible">false</setter>
       </object>
     </child>
     <property name="content">
@@ -130,73 +154,102 @@
                     </accessibility>
                   </object>
                 </child>
+                <!-- The history pane's toggle, a header button beside the
+                     Main Menu's, on its inner side (R23.1), its state the
+                     pane's; F9 is its key (R23.9). In a slot of its own: the
+                     compact width hides the slot, so that no empty slot
+                     takes the header's spacing there, and the mode the
+                     button, so that neither undoes the other's choice. -->
+                <child type="end">
+                  <object class="AdwBin" id="history_slot">
+                    <property name="child">
+                      <object class="GtkToggleButton" id="history_button">
+                        <property name="icon-name">sidebar-show-right-symbolic</property>
+                        <property name="focus-on-click">false</property>
+                        <property name="action-name">win.show-history</property>
+                        <property name="tooltip-text" translatable="yes">History</property>
+                        <accessibility>
+                          <property name="label" translatable="yes">History</property>
+                        </accessibility>
+                      </object>
+                    </property>
+                  </object>
+                </child>
               </object>
             </child>
+            <!-- The history is a utility pane at the end, beside the keys:
+                 it does not reach into the header bar, which stays over
+                 the whole window. -->
             <property name="content">
-              <object class="AdwClamp">
-                <property name="maximum-size">740</property>
-                <property name="tightening-threshold">740</property>
-                <property name="unit">sp</property>
-                <child>
-                  <object class="GtkBox">
-                    <property name="vexpand">true</property>
-                    <property name="orientation">vertical</property>
+              <object class="AdwOverlaySplitView" id="split_view">
+                <property name="sidebar-position">end</property>
+                <property name="min-sidebar-width">280</property>
+                <property name="max-sidebar-width">280</property>
+                <property name="sidebar">
+                  <object class="AtomosCalculatorHistoryView" id="history_view"/>
+                </property>
+                <property name="content">
+                  <object class="AdwClamp">
+                    <property name="maximum-size">740</property>
+                    <property name="tightening-threshold">740</property>
+                    <property name="unit">sp</property>
                     <child>
-                      <object class="GtkBox" id="display_box">
-                        <property name="overflow">hidden</property>
+                      <object class="GtkBox">
+                        <property name="vexpand">true</property>
                         <property name="orientation">vertical</property>
-                        <style>
-                          <class name="card"/>
-                          <class name="display-container"/>
-                        </style>
                         <child>
-                          <object class="AtomosCalculatorHistoryView" id="history">
+                          <object class="GtkBox" id="display_box">
                             <property name="overflow">hidden</property>
+                            <property name="orientation">vertical</property>
+                            <style>
+                              <class name="card"/>
+                              <class name="display-container"/>
+                            </style>
+                            <child>
+                              <object class="AtomosCalculatorDisplay" id="display"/>
+                            </child>
                           </object>
                         </child>
                         <child>
-                          <object class="AtomosCalculatorDisplay" id="display"/>
+                          <object class="AtomosCalculatorConverter" id="converter">
+                            <style>
+                              <class name="card"/>
+                              <class name="display-container"/>
+                            </style>
+                          </object>
                         </child>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="AtomosCalculatorConverter" id="converter">
-                        <style>
-                          <class name="card"/>
-                          <class name="display-container"/>
-                        </style>
-                      </object>
-                    </child>
-                    <!-- The keys scroll below the display, which stays in
-                         sight: where the window is shorter than the display
-                         and the keys together, the history shrinks to its
-                         smallest and the keys scroll, each at its full size;
-                         a key the focus reaches is scrolled into view. With
-                         room for them, the keys are their natural height,
-                         as without the scrolled window. The viewport gives
-                         the panel its natural height, not its minimum: a
-                         breakpoint bin's minimum is its own size request,
-                         less than the keys in two columns need. -->
-                    <child>
-                      <object class="GtkScrolledWindow" id="keys">
-                        <property name="hscrollbar-policy">never</property>
-                        <property name="propagate-natural-height">true</property>
-                        <property name="child">
-                          <object class="GtkViewport">
-                            <property name="scroll-to-focus">true</property>
-                            <property name="vscroll-policy">natural</property>
+                        <!-- The keys scroll below the display, which stays in
+                             sight: where the window is shorter than the
+                             display and the keys together, the keys scroll,
+                             each at its full size; a key the focus reaches is
+                             scrolled into view. With room for them, the keys
+                             are their natural height, as without the scrolled
+                             window. The viewport gives the panel its natural
+                             height, not its minimum: a breakpoint bin's
+                             minimum is its own size request, less than the
+                             keys in two columns need. -->
+                        <child>
+                          <object class="GtkScrolledWindow" id="keys">
+                            <property name="hscrollbar-policy">never</property>
+                            <property name="propagate-natural-height">true</property>
                             <property name="child">
-                              <object class="GtkStack" id="panel_stack">
-                                <property name="hhomogeneous">false</property>
-                                <property name="vhomogeneous">false</property>
+                              <object class="GtkViewport">
+                                <property name="scroll-to-focus">true</property>
+                                <property name="vscroll-policy">natural</property>
+                                <property name="child">
+                                  <object class="GtkStack" id="panel_stack">
+                                    <property name="hhomogeneous">false</property>
+                                    <property name="vhomogeneous">false</property>
+                                  </object>
+                                </property>
                               </object>
                             </property>
                           </object>
-                        </property>
+                        </child>
                       </object>
                     </child>
                   </object>
-                </child>
+                </property>
               </object>
             </property>
           </object>

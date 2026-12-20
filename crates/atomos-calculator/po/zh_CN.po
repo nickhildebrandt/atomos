@@ -353,6 +353,27 @@ msgstr "选择参数的数量"
 msgid "Add function"
 msgstr "添加函数"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "上标模式 [Ctrl]"
 
@@ -2171,6 +2192,10 @@ msgid "Keyboard Shortcuts"
 msgstr "键盘快捷键"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "清除历史"
 
@@ -2306,6 +2331,12 @@ msgstr "持久历史记录"
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "历史条目跨会话保存为（等式、答案）配对。在窗口关闭时写入。用户清除历史时清除。"
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "精确度"

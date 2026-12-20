@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Where the Sound Recorder keeps its files: the recordings, in the user's
-//! data directory under the app's identifier, and their waveforms' caches,
-//! in the user's cache directory (upstream's `RecordingsDir` and
-//! `CacheDir`, `src/application.ts`).
+//! Where the Sound Recorder keeps its files: the recordings, in the folder
+//! the preferences choose -- `Recordings` in the person's music directory
+//! by default ([`crate::settings::recordings_folder`]) -- and their
+//! waveforms' caches, in the user's cache directory under the app's
+//! identifier (upstream's `RecordingsDir` and `CacheDir`,
+//! `src/application.ts`, which kept the recordings in the app's own data
+//! directory, out of the person's sight: its D2).
 //!
 //! Upstream made both directories once, at start-up, and ignored a
 //! directory that existed as a dangling link, so that every recording then
@@ -26,20 +29,17 @@ pub struct Places {
 }
 
 impl Places {
-    /// The user's: `$XDG_DATA_HOME/<id>` and `$XDG_CACHE_HOME/<id>`.
+    /// The recordings in `recordings`, their caches in
+    /// `$XDG_CACHE_HOME/<id>`.
     #[must_use]
-    pub fn of_user() -> Self {
-        Self::under(&glib::user_data_dir(), &glib::user_cache_dir())
+    pub fn of_user(recordings: PathBuf) -> Self {
+        Self::new(recordings, glib::user_cache_dir().join(SCHEMA))
     }
 
-    /// Those under `data` and `cache`, each in a directory of the app's
-    /// identifier: a test's.
+    /// The recordings in `recordings`, their caches in `cache`: a test's.
     #[must_use]
-    pub fn under(data: &Path, cache: &Path) -> Self {
-        Self {
-            recordings: data.join(SCHEMA),
-            cache: cache.join(SCHEMA),
-        }
+    pub fn new(recordings: PathBuf, cache: PathBuf) -> Self {
+        Self { recordings, cache }
     }
 
     /// The recordings' directory.
@@ -54,11 +54,25 @@ impl Places {
         &self.cache
     }
 
-    /// The cache of the recording named `name`: its name with a suffix
-    /// that no recording's name can make another's, since a recording's
-    /// name has no `/` and the cache's suffix is fixed.
+    /// The cache of the recording whose file is named `file`: its name
+    /// with a suffix that no recording's name can make another's, since a
+    /// file's name has no `/` and the cache's suffix is fixed. Recordings
+    /// of one name in two folders share it, and the cache of one is held
+    /// to the other's size and time and decoded again.
     #[must_use]
-    pub fn cache_of(&self, name: &str) -> PathBuf {
-        self.cache.join(format!("{name}.waveform"))
+    pub fn cache_of(&self, file: &str) -> PathBuf {
+        self.cache.join(format!("{file}.waveform"))
     }
+}
+
+/// The names of the files in `directory` that are text: none where it
+/// cannot be read. Blocking: on a worker thread.
+#[must_use]
+pub fn files(directory: &Path) -> Vec<String> {
+    std::fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect()
 }

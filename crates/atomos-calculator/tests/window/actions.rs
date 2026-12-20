@@ -248,7 +248,7 @@ pub(crate) fn history_walked() {
     let settings = window.settings();
     WidgetExt::activate_action(&window, "win.clear", None)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    assert_eq!(window.history().entries().len(), 0, "the history is empty");
+    assert!(window.history().is_empty(), "the history is empty");
     assert_eq!(settings.value(setting::HISTORY_TAPE).n_children(), 0);
     keyed(&window, "3+3=");
     window.close();
@@ -417,8 +417,8 @@ pub(crate) fn programming_more() {
     window.destroy();
 }
 
-/// A narrow window lays the bits out in four rows, and one wider than the
-/// two-column width back in two.
+/// A narrow window lays the bits out in four rows, and one whose keys are
+/// wider than the two-column width beside the history pane back in two.
 pub(crate) fn narrow_bits() {
     let window = window(Mode::Programming);
     window.set_default_size(360, 700);
@@ -434,7 +434,7 @@ pub(crate) fn narrow_bits() {
         grid.child_at(2, 6).is_some(),
         "the bits fold into four rows"
     );
-    window.set_default_size(740, 700);
+    window.set_default_size(1020, 700);
     atomos_desktop_testkit::picture::presented(&window)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     assert!(

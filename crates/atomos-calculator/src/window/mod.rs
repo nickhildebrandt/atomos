@@ -1,14 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Calculator's window: the history, the display, the converter and
-//! the panels of keys of the mode (GNOME Calculator 51.1's `MathWindow`,
-//! `src/math-window.vala`, and the window half of `MathButtons`).
+//! The Calculator's window: the display, the converter and the panels of
+//! keys of the mode, and the history pane beside them (GNOME Calculator
+//! 51.1's `MathWindow`, `src/math-window.vala`, and the window half of
+//! `MathButtons`).
 //!
 //! The preferences are written to the settings as they change; the history
 //! and the converter's units when the window closes, as upstream, and the
 //! window's size by the kit's `window_state`. A mode chosen on the command
 //! line is shown, not saved. The person's names, which every window shares,
 //! are read after the window's first frame.
+//!
+//! The history pane sits beside the keys from the two-column width up,
+//! shown unless the person hid it there, which the settings keep
+//! (`show-history`); below that width it overlays the keys, starts hidden
+//! and closes once a row is used. Only the person's toggle -- the header's
+//! button or F9, `win.show-history` -- writes the setting, and only where
+//! the pane sits beside the keys: the width hiding it writes nothing. The
+//! conversion mode, which has no display to insert an answer into, has no
+//! pane, as upstream's tape was the display's: the pane, its toggle and
+//! the insertion leave with the display, and the setting stays.
+//!
+//! Copy, Paste, Undo and Redo, the window's actions, are a text entry's
+//! own while one has the focus -- the history's search, a popover's name:
+//! the application's keys are taken before the entry sees them.
 
 mod imp;
 
@@ -21,19 +36,25 @@ use gtk::gdk::{Key, ModifierType};
 use crate::converter::Converter;
 use crate::display::Display;
 use crate::equation::{Answer, Equation};
+use crate::history::History;
 use crate::history_item::HistoryItem;
+use crate::history_view::HistoryView;
 use crate::messages::{self, translated};
 use crate::names::Names;
-use crate::settings::{HISTORY_LIMIT, Mode, keys};
+use crate::settings::{Mode, keys};
 
 /// A narrow mode's default width, in scale-independent pixels, as upstream.
 const NARROW: f64 = 360.0;
-/// A wide mode's default width: wider than the kit's two-column width
-/// (`layout::TWO_COLUMN`, 720sp), at which the panels of the wide modes set
-/// their keys in two columns, so that a wide mode opens with them side by
-/// side, as upstream's 700 opened wider than its 699px. The template's
-/// clamp lets the content grow to it.
-const WIDE: f64 = 740.0;
+/// The history pane's width, in scale-independent pixels: the template's
+/// `min-sidebar-width` and `max-sidebar-width`.
+const PANE: f64 = 280.0;
+/// A wide mode's default width: its keys wider than the kit's two-column
+/// width (`layout::TWO_COLUMN`, 720sp), at which the panels of the wide
+/// modes set their keys in two columns, and the history pane beside them,
+/// so that a wide mode opens with its keys side by side, as upstream's 700
+/// opened wider than its 699px. The template's clamp lets the keys grow to
+/// 740.
+const WIDE: f64 = 740.0 + PANE;
 
 /// What one of the window's actions does.
 type Command = fn(&Window);
@@ -89,18 +110,16 @@ impl Window {
         );
         imp.panel_stack
             .insert_action_group("cal", Some(&crate::button_actions::group(self)));
+        imp.history_view.attach(&imp.history);
+        self.restore_history();
         self.follow(&equation);
         self.add_actions(&equation);
+        self.add_history_toggle();
         self.bind_mode(&equation);
         self.add_keys();
         let mode = Mode::of_word(&settings.string(keys::BUTTON_MODE));
         self.show_mode_unsaved(mode.unwrap_or_default());
         self.mode_changed();
-        glib::idle_add_local_once(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move || window.restore_history()
-        ));
         // The first tick comes as the first frame is drawn; the names are
         // read once it is.
         self.add_tick_callback(|window, _| {
@@ -150,7 +169,7 @@ impl Window {
         equation.connect_reformatted(glib::clone!(
             #[weak(rename_to = window)]
             self,
-            move || window.imp().history.rewrite(&window.equation())
+            move || window.history().rewrite(&window.equation())
         ));
         equation.connect_notify_local(
             Some("display"),
@@ -199,8 +218,9 @@ impl Window {
 
     /// Binds the parts each mode shows to the mode: the menu's title, the
     /// default width, the display's keyboard and programming parts, the
-    /// panels, the converter, undo and redo; and the equation's base, the
-    /// programming mode's, which a base chosen there is kept as.
+    /// panels, the converter, undo, redo and the history's toggle; and the
+    /// equation's base, the programming mode's, which a base chosen there
+    /// is kept as.
     fn bind_mode(&self, equation: &Equation) {
         let imp = self.imp();
         self.bind_property("mode", &*imp.menu_button, "label")
@@ -211,7 +231,7 @@ impl Window {
             .transform_to(|_, mode: Mode| Some(default_width(mode)))
             .sync_create()
             .build();
-        let shown: [(&glib::Object, &str, ModeTest); 7] = [
+        let shown: [(&glib::Object, &str, ModeTest); 8] = [
             (imp.display.upcast_ref(), "enable-osk", |mode| {
                 mode == Mode::Keyboard
             }),
@@ -231,6 +251,9 @@ impl Window {
                 mode != Mode::Conversion
             }),
             (imp.redo_slot.upcast_ref(), "visible", |mode| {
+                mode != Mode::Conversion
+            }),
+            (imp.history_button.upcast_ref(), "visible", |mode| {
                 mode != Mode::Conversion
             }),
         ];
@@ -260,6 +283,57 @@ impl Window {
                     .map(|_| base)
             })
             .build();
+    }
+
+    /// Adds the history pane's toggle, `win.show-history`, its state the
+    /// pane's and enabled outside the conversion mode.
+    fn add_history_toggle(&self) {
+        let split_view = &self.imp().split_view;
+        let action = gio::SimpleAction::new_stateful("show-history", None, &true.to_variant());
+        action.connect_change_state(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, state| {
+                window.show_history(state.and_then(glib::Variant::get).unwrap_or_default());
+            }
+        ));
+        split_view
+            .bind_property("show-sidebar", &action, "state")
+            .transform_to(|_, shown: bool| Some(shown.to_variant()))
+            .sync_create()
+            .build();
+        self.bind_property("mode", &action, "enabled")
+            .transform_to(|_, mode: Mode| Some(mode != Mode::Conversion))
+            .sync_create()
+            .build();
+        self.add_action(&action);
+    }
+
+    /// Shows the history pane as the mode and the settings say: beside the
+    /// keys as the person last chose, over them hidden until asked for,
+    /// and in the conversion mode not at all.
+    ///
+    /// libadwaita hides the pane at once as the width collapses it, and
+    /// shows it as the width lets it beside the keys again; a pane the
+    /// person or the mode hid is pinned, so that the width leaves it
+    /// hidden.
+    fn place_history(&self) {
+        let split_view = &self.imp().split_view;
+        let beside = self.mode() != Mode::Conversion && self.settings().boolean(keys::SHOW_HISTORY);
+        split_view.set_pin_sidebar(!beside);
+        split_view.set_show_sidebar(beside && !split_view.is_collapsed());
+    }
+
+    /// Shows or hides the history pane as the person asked, and keeps the
+    /// choice where the pane sits beside the keys.
+    fn show_history(&self, shown: bool) {
+        let split_view = &self.imp().split_view;
+        if split_view.is_collapsed() {
+            split_view.set_show_sidebar(shown);
+        } else {
+            written(self.settings().set_boolean(keys::SHOW_HISTORY, shown));
+            self.place_history();
+        }
     }
 
     /// Adds the keys the window takes before its children.
@@ -301,10 +375,16 @@ impl Window {
         self.imp().converter.get()
     }
 
-    /// The history.
+    /// The window's history.
     #[must_use]
-    pub fn history(&self) -> crate::history_view::HistoryView {
-        self.imp().history.get()
+    pub fn history(&self) -> History {
+        self.imp().history.clone()
+    }
+
+    /// The history pane.
+    #[must_use]
+    pub fn history_view(&self) -> HistoryView {
+        self.imp().history_view.get()
     }
 
     /// The panel of keys shown, where the mode shows one.
@@ -345,14 +425,17 @@ impl Window {
     }
 
     /// Follows the mode where no binding can: the display's style, the
-    /// panel, and the saved mode (upstream's `mode_changed_cb` and
-    /// `MathButtons.update_buttons`, whose other parts are bindings).
+    /// panel, the history pane and its insertion, and the saved mode
+    /// (upstream's `mode_changed_cb` and `MathButtons.update_buttons`,
+    /// whose other parts are bindings).
     //
     // A mirror, not a binding: the programming style is a style class,
     // which no property carries; a mode's panel is made the first time it
-    // is shown, so the stack's child is chosen, not bound; and a mode the
-    // command line chose is not saved (R8.3), which a settings binding
-    // cannot tell from the person's choice.
+    // is shown, so the stack's child is chosen, not bound; the pane's place
+    // follows the width and the settings too; an action the class installs
+    // is enabled by the widget, not by a property; and a mode the command
+    // line chose is not saved (R8.3), which a settings binding cannot tell
+    // from the person's choice.
     fn mode_changed(&self) {
         let imp = self.imp();
         let mode = self.mode();
@@ -365,6 +448,8 @@ impl Window {
             let panel = self.panel(mode);
             imp.panel_stack.set_visible_child(&panel);
         }
+        self.place_history();
+        self.action_set_enabled("win.insert-answer", mode != Mode::Conversion);
         if !imp.mode_unsaved.get() {
             written(self.settings().set_string(keys::BUTTON_MODE, mode.word()));
         }
@@ -417,13 +502,47 @@ impl Window {
         glib::Propagation::Proceed
     }
 
-    /// Copies the display.
-    fn copy(&self) {
-        self.equation().copy(&self.clipboard());
+    /// Runs one of the own actions of the text entry with the focus, where
+    /// one has it; whether one had.
+    fn in_text(&self, action: &str) -> bool {
+        let Some(text) = GtkWindowExt::focus(self).and_downcast::<gtk::Text>() else {
+            return false;
+        };
+        // Every text entry has the action; disabled, as Copy without a
+        // selection is, it does nothing, as the entry's own key would.
+        let _ = text.activate_action(action, None);
+        true
     }
 
-    /// Pastes into the display, or the converter in the conversion mode.
+    /// Copies what has the focus: a text entry's selection, a row of the
+    /// history's answer, or the display.
+    fn copy(&self) {
+        if self.in_text("clipboard.copy") {
+            return;
+        }
+        match self.imp().history_view.focused() {
+            Some(item) => self.clipboard().set_text(&item.answer()),
+            None => self.equation().copy(&self.clipboard()),
+        }
+    }
+
+    /// Inserts a history row's answer at the cursor, and gives the display
+    /// the focus; the pane, where it overlays the keys, closes.
+    fn insert_answer(&self, answer: &str) {
+        let imp = self.imp();
+        self.equation().insert_selected(answer);
+        if imp.split_view.is_collapsed() {
+            imp.split_view.set_show_sidebar(false);
+        }
+        imp.display.grab_focus();
+    }
+
+    /// Pastes into the text entry with the focus, or the display, or the
+    /// converter in the conversion mode.
     fn paste(&self) {
+        if self.in_text("clipboard.paste") {
+            return;
+        }
         if self.mode() == Mode::Conversion {
             self.converter().paste();
         } else {
@@ -431,23 +550,25 @@ impl Window {
         }
     }
 
-    /// Undoes, outside the conversion mode.
+    /// Undoes in the text entry with the focus, or the display outside the
+    /// conversion mode.
     fn undo(&self) {
-        if self.mode() != Mode::Conversion {
+        if !self.in_text("text.undo") && self.mode() != Mode::Conversion {
             self.equation().undo();
         }
     }
 
-    /// Redoes, outside the conversion mode.
+    /// Redoes in the text entry with the focus, or the display outside the
+    /// conversion mode.
     fn redo(&self) {
-        if self.mode() != Mode::Conversion {
+        if !self.in_text("text.redo") && self.mode() != Mode::Conversion {
             self.equation().redo();
         }
     }
 
     /// Empties the history, and the saved one.
     fn clear_history(&self) {
-        self.imp().history.clear();
+        self.history().clear();
         written(self.settings().set_value(
             keys::HISTORY_TAPE,
             &Vec::<(String, String)>::new().to_variant(),
@@ -491,39 +612,42 @@ impl Window {
             answer.base,
             &written,
         );
-        self.imp().history.add(&entry);
+        self.history().add(&entry);
         self.fork();
-        self.imp().history.scroll_to_end();
     }
 
-    /// Ends a walk through the history: the next step back starts at its
-    /// end.
+    /// Ends a walk through the history: the next step back starts at the
+    /// newest calculation.
     fn fork(&self) {
         let imp = self.imp();
-        imp.forked_row
-            .set(i32::try_from(imp.history.entries().len()).unwrap_or(i32::MAX));
+        imp.walked.set(None);
         imp.saved.replace(None);
     }
 
     /// Shows the previous or next equation of the history in the display,
-    /// as Alt+Left and Alt+Right do; past the last, what the display held.
+    /// as Alt+Left and Alt+Right do; past the newest, what the display held.
     pub fn walk_history(&self, back: bool) {
         let imp = self.imp();
-        let row = imp.forked_row.get();
+        let history = self.history();
+        let walked = imp.walked.get();
         let equation = self.equation();
         let shown = if back {
-            let Some(entry) = imp.history.entry(row - 1) else {
+            let older = walked.map_or(0, |position| position + 1);
+            let Some(calculation) = history.get(older) else {
                 imp.display.keynav_failed(gtk::DirectionType::Up);
                 return;
             };
             if imp.saved.borrow().is_none() {
                 imp.saved.replace(Some(equation.selected_or_whole()));
             }
-            imp.forked_row.set(row - 1);
-            entry.equation()
-        } else if let Some(entry) = imp.history.entry(row + 1) {
-            imp.forked_row.set(row + 1);
-            entry.equation()
+            imp.walked.set(Some(older));
+            calculation.equation
+        } else if let Some((newer, calculation)) = walked
+            .and_then(|position| position.checked_sub(1))
+            .and_then(|newer| Some((newer, history.get(newer)?)))
+        {
+            imp.walked.set(Some(newer));
+            calculation.equation
         } else {
             let saved = imp.saved.borrow().clone();
             match saved {
@@ -544,33 +668,20 @@ impl Window {
         imp.walking.set(false);
     }
 
-    /// Restores the saved history.
+    /// Restores the saved history, the last closed window's.
     fn restore_history(&self) {
-        let imp = self.imp();
-        let settings = self.settings();
-        let tape = settings
+        let tape = self
+            .settings()
             .value(keys::HISTORY_TAPE)
             .get::<Vec<(String, String)>>()
             .unwrap_or_default();
-        for (equation, answer) in tape {
-            imp.history.add(&HistoryItem::saved(&equation, &answer));
-        }
-        self.fork();
-        imp.history.scroll_to_end();
+        self.history().restore(tape);
     }
 
-    /// Saves the history (its last rows) and the converter's units, as the
-    /// window closes.
+    /// Saves the history and the converter's units, as the window closes.
     pub(crate) fn save(&self) {
-        let imp = self.imp();
         let settings = self.settings();
-        let entries = imp.history.entries();
-        let kept = entries.len().saturating_sub(HISTORY_LIMIT);
-        let tape: Vec<(String, String)> = entries[kept..]
-            .iter()
-            .map(|entry| (entry.equation(), entry.answer()))
-            .collect();
-        written(settings.set_value(keys::HISTORY_TAPE, &tape.to_variant()));
+        written(settings.set_value(keys::HISTORY_TAPE, &self.history().tape().to_variant()));
         let converter = self.converter();
         let (sources, targets) = converter.chosen_units();
         written(settings.set_string(keys::UNIT_CATEGORY, &converter.category()));

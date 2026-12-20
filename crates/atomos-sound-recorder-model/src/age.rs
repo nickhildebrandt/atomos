@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! How long ago a recording was made, as its row says it (upstream's
-//! `displayDateTime`, `src/utils.ts`): the time of day under a day, then
+//! `displayDateTime`, `src/utils.ts`): the time of day for today, then
 //! "Yesterday", days, "Last week", weeks, "Last month", months, "Last
 //! year" and years, with upstream's bounds -- a week of 7 days, a month of
 //! 30, a year of 365, and the switches at 2, 7, 14, 28, 60, 360 and 730
 //! days.
+//!
+//! Upstream counted the days in spans of 24 hours, so that a recording of
+//! 23:00 yesterday read as made today, at 23:00, until 23:00 today (the
+//! port's D5). Here an age is counted in calendar days of the person's
+//! time zone: the days between the recording's date and today's, the
+//! difference of their [`day_number`]s, which the program reads off its
+//! clock.
 //!
 //! The time of day is the locale's (`%X`), which the program formats; the
 //! rest is a [`Text`] the program translates.
@@ -13,9 +20,6 @@
 use atomos_gettext::Message;
 
 use crate::text::Text;
-
-/// A day in microseconds, GLib's unit of a time span.
-pub const DAY: i64 = 86_400_000_000;
 
 /// One to two days ago.
 pub const YESTERDAY: Message = Message::new("Yesterday");
@@ -37,11 +41,11 @@ pub const YEARS: Message = Message::counted("%d year ago", "%d years ago");
 /// How long ago something was.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Age {
-    /// Under a day, or in the future: shown as the time of day.
+    /// Today, or a day to come: shown as the time of day.
     Today,
-    /// One to two days.
+    /// The day before today.
     Yesterday,
-    /// Two to seven days, the whole days.
+    /// Two to six days.
     Days(u64),
     /// Seven to fourteen days.
     LastWeek,
@@ -58,23 +62,23 @@ pub enum Age {
 }
 
 impl Age {
-    /// The age of something made `microseconds` before now: negative where
-    /// its time is after now, a clock set back.
+    /// The age of something made `days` calendar days before today:
+    /// negative where its date is after today's, a clock set back.
     #[must_use]
-    pub fn of(microseconds: i64) -> Self {
-        // Every branch below `DAY` is under a day, the future included;
-        // above it the difference is positive, and its size is the count.
-        let whole = |span: i64| microseconds.unsigned_abs() / span.unsigned_abs();
-        match microseconds {
-            span if span < DAY => Self::Today,
-            span if span < 2 * DAY => Self::Yesterday,
-            span if span < 7 * DAY => Self::Days(whole(DAY)),
-            span if span < 14 * DAY => Self::LastWeek,
-            span if span < 28 * DAY => Self::Weeks(whole(7 * DAY)),
-            span if span < 60 * DAY => Self::LastMonth,
-            span if span < 360 * DAY => Self::Months(whole(30 * DAY)),
-            span if span < 730 * DAY => Self::LastYear,
-            _ => Self::Years(whole(365 * DAY)),
+    pub fn of(days: i64) -> Self {
+        // Every branch below 1 is today, the future included; above it the
+        // count is positive, and its size is the count.
+        let whole = |span: i64| days.unsigned_abs() / span.unsigned_abs();
+        match days {
+            days if days < 1 => Self::Today,
+            1 => Self::Yesterday,
+            days if days < 7 => Self::Days(whole(1)),
+            days if days < 14 => Self::LastWeek,
+            days if days < 28 => Self::Weeks(whole(7)),
+            days if days < 60 => Self::LastMonth,
+            days if days < 360 => Self::Months(whole(30)),
+            days if days < 730 => Self::LastYear,
+            _ => Self::Years(whole(365)),
         }
     }
 
@@ -96,6 +100,23 @@ impl Age {
             Self::Years(years) => Text::counting(YEARS, years),
         })
     }
+}
+
+/// The number of the proleptic Gregorian date `year`-`month`-`day`
+/// counted in days from 1970-01-01, which is day 0: two dates' numbers
+/// differ by the calendar days between them, whatever a day's length in
+/// hours (Howard Hinnant's `days_from_civil`, "chrono-Compatible Low-Level
+/// Date Algorithms", 2013). `month` is 1 to 12 and `day` 1 to 31.
+#[must_use]
+pub fn day_number(year: i32, month: u32, day: u32) -> i64 {
+    // The year counted from March, so that the leap day ends it.
+    let year = i64::from(year) - i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let of_era = year.rem_euclid(400);
+    let from_march = i64::from(if month > 2 { month - 3 } else { month + 9 });
+    let of_year = (153 * from_march + 2) / 5 + i64::from(day) - 1;
+    let of_cycle = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+    era * 146_097 + of_cycle - 719_468
 }
 
 /// Every message an age is said in.

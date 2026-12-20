@@ -19,7 +19,8 @@ Window AtomosSoundRecorderWindow [named]
                                   Generic GtkBox
                                     Label GtkLabel "Interview" [named]
                                     Label GtkLabel "Vor 3 Tagen" [named]
-                                  Label GtkLabel "00 \u{2236} 00 \u{2236} 02 . <small>5</small>" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "00 \u{2236} 00 \u{2236} 02 . <small>5</small>" [named]
                               TabPanel GtkStackPage
                             Group GtkRevealer
                         ListItem AtomosSoundRecorderRow
@@ -30,7 +31,8 @@ Window AtomosSoundRecorderWindow [named]
                                   Generic GtkBox
                                     Label GtkLabel "Lecture" [named]
                                     Label GtkLabel "Letzter Monat" [named]
-                                  Label GtkLabel "00 \u{2236} 00 \u{2236} 04 . <small>0</small>" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "00 \u{2236} 00 \u{2236} 04 . <small>0</small>" [named]
                               TabPanel GtkStackPage
                             Group GtkRevealer
                         ListItem AtomosSoundRecorderRow
@@ -41,9 +43,11 @@ Window AtomosSoundRecorderWindow [named]
                                   Generic GtkBox
                                     Label GtkLabel "Recording 1" [named]
                                     Label GtkLabel "Letztes Jahr" [named]
-                                  Label GtkLabel "00 \u{2236} 00 \u{2236} 01 . <small>0</small>" [named]
+                                  Generic GtkBox
+                                    Label GtkLabel "00 \u{2236} 00 \u{2236} 01 . <small>0</small>" [named]
                               TabPanel GtkStackPage
                             Group GtkRevealer
+              TabPanel GtkStackPage
               TabPanel GtkStackPage
           Group GtkRevealer
             Generic GtkWindowHandle
@@ -62,6 +66,8 @@ Window AtomosSoundRecorderWindow [named]
                         Label GtkLabel "Tonaufzeichner" [named]
                       Generic AdwGizmo
                         Generic GtkBox
+                          ToggleButton GtkToggleButton [named]
+                            Presentation GtkImage
                           Button GtkMenuButton [named]
                             ToggleButton GtkToggleButton [named]
                               Generic GtkBox
@@ -73,6 +79,8 @@ Window AtomosSoundRecorderWindow [named]
                               Presentation GtkImage
                             Button GtkButton [named] [described]
                               Presentation GtkImage
+                Search GtkSearchBar
+                  Group GtkRevealer
           Group GtkRevealer
             Generic GtkWindowHandle
               Generic GtkBox

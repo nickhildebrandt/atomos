@@ -17,11 +17,11 @@ use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
 use atomos_sound_recorder::application::PROGRAM;
 use atomos_sound_recorder::preferences::{self, Preferences};
 use atomos_sound_recorder::recorder::Status;
-use atomos_sound_recorder::settings::{AudioChannel, AudioProfile, keys as setting};
+use atomos_sound_recorder::settings::{AudioChannel, AudioProfile, AudioQuality, keys as setting};
 use atomos_sound_recorder::window::{self, Window};
 use atomos_sound_recorder_model::profile::Profile;
 
-use super::recording::{finished, kept, respond, started};
+use super::recording::{finished, kept, started, undo_clicked};
 use super::rows::opened;
 use super::{
     TONE, act, descendants, fresh_settings, golden, names, part, places, registered, said, scratch,
@@ -42,7 +42,7 @@ pub(crate) fn interaction_tests() -> Vec<Test> {
         ),
         Test::new("space_and_delete_act_on_the_focused_row_or_go_on", row_keys),
         Test::new(
-            "space_and_delete_pause_resume_and_cancel_a_recording",
+            "space_and_delete_pause_resume_and_delete_a_recording",
             recorder_keys,
         ),
         Test::new(
@@ -167,7 +167,7 @@ fn compact_header(window: &Window, topic: &str) {
 /// `window` given the smallest size, which it keeps without a warning, its
 /// header compact, and its picture there compared with `topic`'s
 /// `narrowest.png`.
-fn narrowest(window: &Window, topic: &str) {
+pub(crate) fn narrowest(window: &Window, topic: &str) {
     assert_eq!(
         layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
         Vec::<String>::new(),
@@ -301,8 +301,8 @@ fn row_keys() {
     window.destroy();
 }
 
-/// While a recording runs, Space pauses and resumes it and Delete asks
-/// before it is deleted, wherever the focus is.
+/// While a recording runs, Space pauses and resumes it and Delete deletes
+/// it, a toast undoing it, wherever the focus is.
 fn recorder_keys() {
     let root = scratch("recorder-keys-");
     let places = places(root.path());
@@ -313,31 +313,29 @@ fn recorder_keys() {
     assert!(pressed(&window, "space"));
     assert_eq!(window.recorder().status(), Status::Recording);
     assert!(pressed(&window, "Delete"));
-    assert_eq!(window.recorder().status(), Status::Paused);
-    let dialog = window
-        .visible_dialog()
-        .and_downcast::<adw::AlertDialog>()
-        .unwrap_or_else(|| panic!("no alert dialog"));
-    respond(&dialog, "Delete");
     finished(&window);
-    // GIO's thread deletes the file, and the list hears of it from its
-    // directory's monitor: each waited for, as the cancel test waits
-    // (measurement 0123), never taken as done when the recorder is.
-    until("the cancelled recording is deleted", || {
-        std::fs::read_dir(places.recordings()).map_or(0, Iterator::count) == 0
-    });
     until("the empty page shows again", || window.page() == "empty");
+    undo_clicked(&window, "deleted");
+    assert_eq!(names(&window), ["Recording 1"]);
     window.destroy();
 }
 
-/// Preferences shows the format and the channels the settings hold; a
-/// choice is written at once and is the next recording's, and a change from
-/// elsewhere shows.
+/// Preferences shows the format, the quality and the channels the settings
+/// hold; a choice is written at once and is the next recording's, a change
+/// from elsewhere shows, and the quality is not offered for FLAC.
 fn preferences_chosen() {
+    super::provider::plug(&[]);
     let settings = fresh_settings();
     let root = scratch("preferences-");
     let places = places(root.path());
     let window = super::window(&places);
+    // A folder of its own, the same in every run, for the tree.
+    settings
+        .set_string(
+            setting::RECORDINGS_FOLDER,
+            "file:///srv/atomos-test/Recordings",
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     registered().activate_action("preferences", None);
     settled();
     let dialog = window
@@ -345,7 +343,8 @@ fn preferences_chosen() {
         .and_downcast::<Preferences>()
         .unwrap_or_else(|| panic!("no preferences"));
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    // The test tone's level is the same each tenth of a second.
+    until("the level shows", || dialog.level().value() > 0.0);
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("preferences", "window.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -353,6 +352,13 @@ fn preferences_chosen() {
     accessibility::compare(&tree, &golden("preferences", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(accessibility::unnamed(&dialog), Vec::<String>::new());
+    narrowest(&window, "preferences");
+    settings
+        .set_string(
+            setting::RECORDINGS_FOLDER,
+            &gio::File::for_path(places.recordings()).uri(),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     for (row, choice) in dialog.rows() {
         let items = row.model().map_or(0, |model| model.n_items());
         assert_eq!(
@@ -362,24 +368,30 @@ fn preferences_chosen() {
             choice.key
         );
     }
-    let [(format, _), (channels, _)] = dialog.rows();
+    let [(format, _), (quality, _), (channels, _)] = dialog.rows();
     assert_eq!(
-        (format.selected(), channels.selected()),
-        (1, 1),
-        "Opus, Stereo"
+        (format.selected(), quality.selected(), channels.selected()),
+        (0, 1, 0),
+        "Opus, Standard, Automatic"
     );
-    format.set_selected(2);
-    channels.set_selected(0);
+    assert!(quality.is_sensitive());
+    quality.set_selected(2);
+    assert_eq!(settings.string(setting::AUDIO_QUALITY), "high");
+    assert_eq!(window.audio_quality(), AudioQuality::High);
+    format.set_selected(1);
+    channels.set_selected(1);
     assert_eq!(settings.string(setting::AUDIO_PROFILE), "flac");
     assert_eq!(settings.string(setting::AUDIO_CHANNEL), "mono");
     assert_eq!(window.audio_profile(), AudioProfile::Flac);
     assert_eq!(window.audio_channel(), AudioChannel::Mono);
+    assert!(!quality.is_sensitive(), "FLAC has no steps");
     settings
         .set_string(setting::AUDIO_PROFILE, "mp3")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     settled();
     assert_eq!(format.selected(), 3, "MP3");
-    format.set_selected(2);
+    assert!(quality.is_sensitive());
+    format.set_selected(1);
     dialog.close();
     settled();
     started(&window);

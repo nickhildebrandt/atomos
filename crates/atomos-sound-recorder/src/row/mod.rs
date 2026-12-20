@@ -16,11 +16,17 @@
 //! that cannot be a file's is refused with the reason, which the entry's
 //! tooltip and its `Invalid` state say (upstream turned the entry red), the
 //! waveform moves on the frame clock while the recording plays, and the
-//! waveform is read only when the row is first opened.
+//! waveform is read only when the row is first opened. And the port's D
+//! items: a row being renamed can still be played, exported and deleted
+//! (D1; upstream disabled all but the confirmation); a name is
+//! typed without its file's extension, which the rename keeps (D3); the
+//! position is shown beside the duration while the recording is loaded
+//! (D4); and the age is counted in calendar days (D5).
 
 mod imp;
 
-use atomos_sound_recorder_model::age::Age;
+use atomos_sound_recorder_model::age::{self as ages, Age};
+use atomos_sound_recorder_model::clock::Clock;
 use atomos_sound_recorder_model::naming;
 use atomos_sound_recorder_model::playback::{Direction, STEP};
 use atomos_sound_recorder_model::text::Text;
@@ -31,9 +37,6 @@ use crate::messages::{self, translated};
 use crate::player::Player;
 use crate::recording::{PeaksState, Recording};
 use crate::recording_list::RecordingList;
-
-/// The actions a row's edit mode leaves enabled: only confirming the name.
-const EDITING: [&str; 1] = ["recording.save"];
 
 /// Every action of a row.
 const ACTIONS: [&str; 8] = [
@@ -74,6 +77,16 @@ impl Row {
             false,
             glib::closure_local!(move |row: &Self| handler(row)),
         )
+    }
+
+    /// Holds `handler`, connected on `source`, as long as the row lives:
+    /// a row the list box makes anew -- the search changed -- leaves no
+    /// handler behind on an object that outlives it.
+    pub fn hold(&self, source: &impl IsA<glib::Object>, handler: glib::SignalHandlerId) {
+        self.imp()
+            .held
+            .borrow_mut()
+            .push((source.clone().upcast(), handler));
     }
 
     /// Binds the row's labels, stacks and waveform to `recording`, and
@@ -130,22 +143,25 @@ impl Row {
             .sync_create()
             .build();
         imp.date.set_label(&age(recording.modified()));
-        recording.connect_peaks_state_notify(glib::clone!(
+        let read = recording.connect_peaks_state_notify(glib::clone!(
             #[weak(rename_to = row)]
             self,
             move |recording| row.peaks_read(recording)
         ));
+        self.hold(recording, read);
         self.peaks_read(recording);
-        player.connect_playing_notify(glib::clone!(
+        let playing = player.connect_playing_notify(glib::clone!(
             #[weak(rename_to = row)]
             self,
             move |player| row.follow(player)
         ));
-        player.connect_recording_notify(glib::clone!(
+        self.hold(player, playing);
+        let held = player.connect_recording_notify(glib::clone!(
             #[weak(rename_to = row)]
             self,
             move |player| row.follow(player)
         ));
+        self.hold(player, held);
         self.connect_expanded_notify(|row| {
             if row.expanded() {
                 row.imp().list.borrow().read_peaks(&row.recording());
@@ -202,11 +218,20 @@ impl Row {
         }
     }
 
-    /// Moves the waveform to where the player is.
+    /// Moves the waveform to where the player is, and shows the position
+    /// beside the duration while the player holds the recording (D4).
     fn show_position(&self) {
         let recording = self.recording();
         let duration = recording.duration();
-        let position = self.player().position_of(&recording);
+        let player = self.player();
+        let position = player.position_of(&recording);
+        let label = &self.imp().position;
+        let loaded = player.recording().as_ref() == Some(&recording);
+        label.set_visible(loaded);
+        let markup = format!("{} /", Clock::of(position).markup());
+        if loaded && label.label() != markup {
+            label.set_label(&markup);
+        }
         #[expect(
             clippy::cast_precision_loss,
             reason = "a fraction of a recording, for a waveform a few hundred pixels wide"
@@ -219,9 +244,10 @@ impl Row {
         self.imp().waveform.set_position(fraction.clamp(0.0, 1.0));
     }
 
-    /// Enables the actions the row's state allows: in edit mode only
-    /// confirming the name, otherwise play or pause as the recording plays
-    /// and every other one but confirming. An action's enabled state is no
+    /// Enables the actions the row's state allows: play or pause as the
+    /// recording plays, confirming in the edit mode, renaming and seeking
+    /// outside it -- their keys are letters a name is typed in -- and
+    /// every other one always (D1). An action's enabled state is no
     /// property a binding reaches (the rulebook, R4.5).
     fn enable(&self) {
         for action in ACTIONS {
@@ -231,13 +257,14 @@ impl Row {
 
     /// Whether the row's state allows `action`, one of its own.
     fn allows(&self, action: &str) -> bool {
-        if self.editing() {
-            return EDITING.contains(&action);
-        }
         match action {
             "recording.play" => !self.playing(),
             "recording.pause" => self.playing(),
-            "recording.save" => false,
+            "recording.save" => self.editing(),
+            // Their keys, F2, `b` and `n`, are the name's while it is typed.
+            "recording.rename" | "recording.seek-backward" | "recording.seek-forward" => {
+                !self.editing()
+            }
             _ => true,
         }
     }
@@ -301,8 +328,9 @@ impl Row {
     }
 
     /// Confirms the typed name: refused with its reason where it cannot be
-    /// a file's, the recording renamed where it can, and the edit mode left
-    /// where it is the name the recording has.
+    /// a file's, the recording's file renamed to it with the file's
+    /// extension where it can (D3), and the edit mode left where it is the
+    /// name the recording has.
     fn save(&self) {
         let typed = self.imp().entry.text().to_string();
         let recording = self.recording();
@@ -310,29 +338,36 @@ impl Row {
             self.set_editing(false);
             return;
         }
-        if let Err(refusal) = naming::checked(&typed) {
-            self.refuse(Some(&refusal.text()));
-            return;
-        }
+        let file = match naming::file_name(&typed, recording.extension().as_deref()) {
+            Ok(file) => file,
+            Err(refusal) => {
+                self.refuse(Some(&refusal.text()));
+                return;
+            }
+        };
         let list = self.imp().list.borrow().clone();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = row)]
             self,
             async move {
-                match list.rename(&recording, &typed).await {
+                // Another file shown by the name -- another format's, or
+                // one whose deletion is pending -- would show two
+                // recordings by it.
+                if list.taken(&typed, &recording).await {
+                    row.refuse(Some(&Text::of(messages::NAME_TAKEN)));
+                    return;
+                }
+                // A name taken meanwhile is one of the file system's
+                // refusals.
+                match list.rename(&recording, &file).await {
                     Ok(()) => row.set_editing(false),
                     Err(error) => {
-                        let message = if error.matches(gio::IOErrorEnum::Exists) {
-                            messages::NAME_TAKEN
-                        } else {
-                            messages::RENAME_FAILED
-                        };
                         atomos_desktop_kit::journal::failed(
                             atomos_journal::Priority::Warning,
                             "a recording could not be renamed",
                             &error,
                         );
-                        row.refuse(Some(&Text::of(message)));
+                        row.refuse(Some(&Text::of(messages::RENAME_FAILED)));
                     }
                 }
             }
@@ -341,14 +376,10 @@ impl Row {
 
     /// Asks where to export the recording, and copies it there.
     fn export(&self) {
-        let recording = self.recording();
-        let extension = recording
-            .profile()
-            .map_or_default(|profile| format!(".{}", profile.extension()));
         let dialog = gtk::FileDialog::builder()
             .title(translated(messages::EXPORT_TITLE))
             .accept_label(translated(messages::EXPORT))
-            .initial_name(format!("{}{extension}", recording.name()))
+            .initial_name(self.recording().file_name())
             .modal(true)
             .build();
         let window = self.root().and_downcast::<gtk::Window>();
@@ -381,18 +412,23 @@ impl Row {
 }
 
 /// What a row says of a recording modified at `modified`, microseconds
-/// since 1970: its age, or the time of day where it is under a day old;
-/// nothing where GLib cannot place the time.
+/// since 1970: its age in calendar days of the local time zone (D5), or
+/// the time of day where it is of today; nothing where GLib cannot place
+/// the time.
 fn age(modified: i64) -> String {
     let now = glib::DateTime::now_local().ok();
     let then = glib::DateTime::from_unix_local(modified / 1_000_000).ok();
     let (Some(now), Some(then)) = (now, then) else {
         return String::new();
     };
-    Age::of(now.difference(&then).as_microseconds())
-        .text()
-        .map_or_else(
-            || then.format("%X").map_or_default(String::from),
-            |text| messages::text(&text),
-        )
+    Age::of(day(&now) - day(&then)).text().map_or_else(
+        || then.format("%X").map_or_default(String::from),
+        |text| messages::text(&text),
+    )
+}
+
+/// The calendar day of `time`, as its number from 1970 (D5).
+fn day(time: &glib::DateTime) -> i64 {
+    let (year, month, day) = time.ymd();
+    ages::day_number(year, month.unsigned_abs(), day.unsigned_abs())
 }

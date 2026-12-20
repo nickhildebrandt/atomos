@@ -17,6 +17,7 @@ Window AtomosSoundRecorderWindow [named]
                             Label GtkLabel "Use the <b>Record</b> button to make sound recordings" [named]
               TabPanel GtkStackPage
               TabPanel GtkStackPage
+              TabPanel GtkStackPage
           Group GtkRevealer
             Generic GtkWindowHandle
               Generic GtkBox
@@ -45,6 +46,8 @@ Window AtomosSoundRecorderWindow [named]
                               Presentation GtkImage
                             Button GtkButton [named] [described]
                               Presentation GtkImage
+                Search GtkSearchBar
+                  Group GtkRevealer
           Group GtkRevealer
             Generic GtkWindowHandle
               Generic GtkBox

@@ -18,7 +18,7 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 use crate::messages;
 
 /// Every key of the Calculator, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 40] = [
+pub const TABLE: [Shortcut; 41] = [
     Shortcut {
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_NEW_WINDOW,
@@ -60,6 +60,12 @@ pub const TABLE: [Shortcut; 40] = [
         title: messages::SHORTCUT_SHORTCUTS,
         action: Some("app.shortcuts"),
         keys: &["<Control>question"],
+    },
+    Shortcut {
+        section: messages::SECTION_GENERAL,
+        title: messages::SHORTCUT_HISTORY,
+        action: Some("win.show-history"),
+        keys: &["F9"],
     },
     Shortcut {
         section: messages::SECTION_GENERAL,

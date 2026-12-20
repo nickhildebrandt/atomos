@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Which microphone a recording captures from, and with how many channels
+//! (new in the port: upstream recorded from the session's default alone,
+//! its D6, which the owner overruled on 2026-12-20).
+//!
+//! The person chooses in the preferences: the system's default, which
+//! the recording follows wherever the session moves it, or one of the
+//! sound server's sources by its name. The program reads the sources the
+//! sound server has -- each one's name, its description, its channels,
+//! whether it is the default and whether it is a monitor of an output --
+//! and asks this module two things:
+//!
+//! - which of them the person may choose ([`offered`]): every source but
+//!   a monitor, which records what the machine plays, not a microphone, in
+//!   the order of their descriptions, whatever order the sound server
+//!   listed them in;
+//! - what a recording captures ([`capture`]): the chosen source where it
+//!   is connected, else the default -- a recording is never lost to a
+//!   microphone unplugged since it was chosen, and the program says that
+//!   it fell back -- and the channels the source has, which the recording
+//!   keeps where the channels follow the microphone
+//!   ([`crate::profile::Channels::of_device`]). A monitor is never
+//!   captured for a microphone, though a person may have named one; and
+//!   before the sound server's sources are read, nothing says the chosen
+//!   one is not connected, so it is asked for by its name.
+
+/// A source of the sound server, as the program read it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Source<'a> {
+    /// Its name, which the sound server knows it by and a recording asks
+    /// for: stable across starts for the same device.
+    pub name: &'a str,
+    /// Its description, which a person reads.
+    pub description: &'a str,
+    /// Its channels, where the sound server says them.
+    pub channels: Option<u32>,
+    /// Whether it is the session's default source.
+    pub default: bool,
+    /// Whether it is the monitor of an output: what the machine plays.
+    pub monitor: bool,
+}
+
+/// What a recording captures from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Capture<'a> {
+    /// The source by its name; none for the session's default.
+    pub device: Option<&'a str>,
+    /// Its channels, where they are known.
+    pub channels: Option<u32>,
+    /// Whether a source was chosen and is not connected, so that the
+    /// recording captures from the default instead.
+    pub missing: bool,
+}
+
+/// The sources a person may choose from, by their descriptions and then
+/// their names: every one but the monitors.
+#[must_use]
+pub fn offered<'a>(sources: &[Source<'a>]) -> Vec<Source<'a>> {
+    let mut offered: Vec<Source<'a>> = sources
+        .iter()
+        .filter(|source| !source.monitor)
+        .copied()
+        .collect();
+    offered.sort_by(|one, other| (one.description, one.name).cmp(&(other.description, other.name)));
+    offered
+}
+
+/// What a recording captures from where the person chose the source named
+/// `chosen` -- empty for the default -- and the sound server has
+/// `sources`, none where they are not read yet: the chosen one where it is
+/// among them and no monitor, else the default, with the channels of the
+/// one captured from; the chosen one by its name, its channels unknown,
+/// where nothing is read.
+#[must_use]
+pub fn capture<'a>(chosen: &'a str, sources: Option<&[Source<'a>]>) -> Capture<'a> {
+    let Some(sources) = sources else {
+        return Capture {
+            device: (!chosen.is_empty()).then_some(chosen),
+            channels: None,
+            missing: false,
+        };
+    };
+    let named = sources
+        .iter()
+        .filter(|source| !chosen.is_empty() && !source.monitor && source.name == chosen)
+        .min();
+    if let Some(source) = named {
+        return Capture {
+            device: Some(source.name),
+            channels: source.channels,
+            missing: false,
+        };
+    }
+    Capture {
+        device: None,
+        channels: sources
+            .iter()
+            .filter(|source| source.default)
+            .min()
+            .and_then(|source| source.channels),
+        missing: !chosen.is_empty(),
+    }
+}

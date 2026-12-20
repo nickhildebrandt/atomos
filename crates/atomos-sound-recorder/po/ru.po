@@ -10,6 +10,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "Microphone"
+msgstr ""
+
+msgid "Input Level"
+msgstr ""
+
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
 msgctxt "preferences"
@@ -19,26 +25,53 @@ msgstr "Запись"
 msgid "Preferred Format"
 msgstr "Предпочтительный формат"
 
-msgid "Vorbis"
-msgstr "Vorbis"
-
 msgid "Opus"
 msgstr "Opus"
 
 msgid "FLAC"
 msgstr "FLAC"
 
+msgid "Vorbis"
+msgstr "Vorbis"
+
 msgid "MP3"
 msgstr "MP3"
 
+msgid "Quality"
+msgstr ""
+
+msgid "Speech"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
 msgid "Audio Channel"
 msgstr "Аудиоканал"
+
+msgid "Automatic"
+msgstr ""
 
 msgid "Mono"
 msgstr "Моно"
 
 msgid "Stereo"
 msgstr "Стерео"
+
+msgid "Location"
+msgstr ""
+
+msgid "Recordings Folder"
+msgstr ""
+
+msgid "Reset to Default"
+msgstr ""
+
+msgid "Choose Folder"
+msgstr ""
 
 msgid "Resume Recording"
 msgstr "Возобновить запись"
@@ -88,11 +121,23 @@ msgstr "Запись"
 msgid "Main Menu"
 msgstr ""
 
+msgid "Search"
+msgstr ""
+
+msgid "Search recordings"
+msgstr ""
+
 msgid "Add Recordings"
 msgstr "Добавить записи"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Используйте кнопку <b>Запись</b> для создания звуковых записей"
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
 
 msgid "Yesterday"
 msgstr "Вчера"
@@ -226,14 +271,9 @@ msgstr "\"%s\" удалено"
 msgid "Undo"
 msgstr "Отменить"
 
-msgid "Delete recording?"
-msgstr "Удалить запись?"
-
-msgid "This recording will not be saved."
-msgstr "Эта запись не будет сохранена."
-
-msgid "Resume"
-msgstr "Возобновить"
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
 
 msgid "Export Recording"
 msgstr "Экспортировать запись"
@@ -332,6 +372,23 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "Экспортировать"
 
+msgctxt "shortcut window"
+msgid "Search"
+msgstr ""
+
+msgid "System Default"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+msgid "_Select"
+msgstr ""
+
+msgid "Only a folder on this computer can hold recordings"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Audio;Application;Record;Аудио;Звук;Приложение;Запись;"
@@ -354,11 +411,26 @@ msgstr "Сопоставлять типы данных с названием п�
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "Создаёт сопоставление типов данных с названием предустановленных кодировщиков звука. Если соответствие отсутствует, то кодировщик будет использовать параметры по умолчанию."
 
+msgid "Recording quality"
+msgstr ""
+
+msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgstr ""
+
 msgid "Available channels"
 msgstr "Доступные каналы"
 
-msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
-msgstr "Создаёт соответствие доступных каналов. Если соответствие отсутствует, по умолчанию будет использован режим стерео."
+msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
+msgstr ""
+
+msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Recordings folder"
+msgstr ""
+
+msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

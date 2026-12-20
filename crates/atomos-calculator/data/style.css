@@ -27,48 +27,6 @@ clamp > .small .display-container:last-child {
   margin-bottom: 0;
 }
 
-/* History view */
-
-.history-view {
-  background-color: shade(@card_bg_color, .95);
-  color: inherit;
-  border-bottom: 1px solid @card_shade_color;
-}
-
-/* Dark mode */
-
-/* High contrast */
-
-.history-view list {
-  background: none;
-  color: inherit;
-}
-
-.history-entry {
-  border-top: 1px solid @card_shade_color;
-  padding: 6px 3px;
-  font-size: 1.3em;
-  font-feature-settings: "tnum";
-}
-
-/* High contrast */
-
-.history-entry:first-child {
-  margin-top: -1px;
-}
-
-.history-entry .equation-label {
-  /* word-spacing: 2px; Doesn't work (yet) in GTK */
-}
-
-.history-entry .equation-symbol {
-  padding: 0px 12px;
-}
-
-.history-entry .answer-label {
-  font-weight: bold;
-}
-
 /* Math display */
 
 mathdisplay {

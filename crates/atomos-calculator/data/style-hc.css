@@ -3,14 +3,6 @@
    media queries in src/ui/style.css; GTK 4.18 has none, so the program
    loads this file while the style is on (src/style.rs). */
 
-.history-view {
-  border-bottom-color: @borders;
-}
-
-.history-entry {
-  border-top-color: @borders;
-}
-
 .bit-panel {
   border-top-color: @borders;
 }

@@ -4,6 +4,13 @@
 	Inverse Modifier	new in the port: the key's accessible name, upstream's tooltip without its key hint
 	Exponent	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
 	Factorial	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
+	Copy _Result	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the row menu item that copies the answer
+	Copy _Calculation	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the row menu item that copies the whole calculation, equation = answer
+	Search History	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: its search entry; upstream's history had no search
+	History	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: its toggle in the header and its list's accessible name
+	No History	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: its page for an empty history (the rulebook, R23.6)
+	Solved calculations appear here	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the hint on its page for an empty history (R23.6)
+	No Results	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: its page for a search that keeps nothing (R23.6)
 	Subtract	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
 	Add	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
 	Percentage	new in the port: the key's accessible name, upstream's tooltip without its key hint; only catalogues of upstream versions before 51.1 translate it
@@ -43,7 +50,10 @@
 	Saved functions could not be read, and changes to them will not be saved	new in the port: the toast where the functions' file could neither be read nor renamed, where upstream wrote over it
 	Variables could not be saved	new in the port: the toast where the variables' file could not be written, where upstream said nothing
 	Functions could not be saved	new in the port: the toast where the functions' file could not be written, where upstream said nothing
+shortcuts dialog	Show History	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the title of its key, F9, in the shortcuts dialog
 	Conversion mode supports conversions between common units and number bases.	new in the port: the metainfo's paragraph on conversion mode without currencies, which the port does not convert
+	Show the history	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the summary of the show-history setting, which keeps whether the pane is shown beside the keys
+	Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing.	new in the port: the history pane (the owner, 2026-12-20, "results to copy and reuse"), where upstream had the tape above the display: the description of the show-history setting
 	Window width	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one
 	Width of the last closed window.	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one
 	Window height	new in the port: the kit's window keys (R23.13), which replace upstream's window-size of two integers in one

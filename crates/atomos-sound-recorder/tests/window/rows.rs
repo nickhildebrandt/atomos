@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A row's commands: play, pause and seek, the waveform by keyboard and by
-//! drag, rename and its refusals, export, and delete with its undo.
+//! drag, rename and its refusals, a row used while it is renamed, export,
+//! and delete with its undo.
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
@@ -10,8 +11,8 @@ use atomos_sound_recorder::waveform::Waveform;
 use atomos_sound_recorder::window::Window;
 
 use super::{
-    DAY, act, chmod, made, names, part, places, row, said, scratch, settled, three, toasted, until,
-    window,
+    DAY, act, chmod, file, made, names, part, places, row, said, scratch, settled, three, toasted,
+    until, window,
 };
 
 /// The tests of this module.
@@ -22,6 +23,10 @@ pub(crate) fn rows_tests() -> Vec<Test> {
         Test::new("the_waveform_seeks_by_keyboard_and_drag", waveform_moved),
         Test::new("a_name_that_cannot_be_a_file_s_is_refused", refused),
         Test::new("a_rename_is_left_by_escape", escaped),
+        Test::new(
+            "a_row_being_renamed_plays_and_is_deleted",
+            renamed_and_played,
+        ),
         Test::new("a_deletion_is_undone_by_its_toast", undone),
         Test::new(
             "deletions_undone_in_any_order_go_back_in_their_places",
@@ -62,15 +67,15 @@ fn renamed_uncached() {
     let (root, window, row) = opened("Lecture");
     let places = places(root.path());
     until("the cache is written", || {
-        places.cache_of("Lecture").exists()
+        places.cache_of("Lecture.ogg").exists()
     });
     chmod(places.cache(), 0o555);
     typed(&row, "Talk");
     until("the rename ends", || !row.editing());
     chmod(places.cache(), 0o755);
-    assert!(places.recordings().join("Talk").exists());
-    assert!(places.cache_of("Lecture").exists(), "the cache stays");
-    assert!(!places.cache_of("Talk").exists());
+    assert!(file(&places, "Talk").exists(), "the extension is kept");
+    assert!(places.cache_of("Lecture.ogg").exists(), "the cache stays");
+    assert!(!places.cache_of("Talk.ogg").exists());
     window.destroy();
 }
 
@@ -198,7 +203,9 @@ fn typed(row: &Row, name: &str) -> gtk::Entry {
 }
 
 /// An empty name, one with a slash, a dot name, one too long and one taken
-/// are refused with their reason; the same name leaves the edit mode.
+/// -- by a listed recording, or one whose deletion is pending -- are
+/// refused with their reason, as is a rename the folder refuses; the same
+/// name leaves the edit mode.
 fn refused() {
     let (_root, window, row) = opened("Lecture");
     for (name, reason) in [
@@ -226,6 +233,33 @@ fn refused() {
     typed(&row, "Lecture");
     assert!(!row.editing(), "its own name leaves the edit mode");
     assert!(!entry.has_css_class("error"));
+    // The name of a recording whose deletion is pending is taken too:
+    // undone, it would be listed twice.
+    let pending = super::row(&window, "Recording 1");
+    act(&pending, "recording.delete", None);
+    until("the deletion is pending", || {
+        names(&window) == ["Interview", "Lecture"]
+    });
+    let entry = typed(&row, "Recording 1");
+    until("the pending one's name is refused", || {
+        entry
+            .tooltip_text()
+            .is_some_and(|said| said.contains("already exists"))
+    });
+    assert!(row.editing());
+    // A folder that refuses the rename: said, the name kept.
+    let folder = window.recordings().places().recordings().to_owned();
+    chmod(&folder, 0o555);
+    entry.set_text("Talk");
+    entry.emit_activate();
+    until("the refused rename is said", || {
+        entry
+            .tooltip_text()
+            .is_some_and(|said| said.contains("could not be renamed"))
+    });
+    chmod(&folder, 0o755);
+    assert!(row.editing());
+    assert_eq!(row.recording().name(), "Lecture");
     window.destroy();
 }
 
@@ -257,6 +291,49 @@ fn escaped() {
     window.destroy();
 }
 
+/// A row being renamed is played, shows its position while the player
+/// holds it, and is deleted, without its name confirmed (D1, D4); its
+/// keys are the name's: Space and Delete are typed, and the seek letters
+/// and F2 do nothing.
+fn renamed_and_played() {
+    let (root, window, row) = opened("Lecture");
+    let places = places(root.path());
+    let position = part::<gtk::Label>(&row, "position");
+    assert!(!position.is_visible(), "no position before it plays");
+    act(&row, "recording.rename", None);
+    let entry = part::<gtk::Entry>(&row, "entry");
+    entry.grab_focus();
+    assert!(!window.play_pause(), "a space is the name's");
+    assert!(!window.delete_pressed(), "so is Delete");
+    for action in [
+        "recording.seek-forward",
+        "recording.seek-backward",
+        "recording.rename",
+    ] {
+        assert!(!row.act(action), "{action}");
+    }
+    assert!(row.act("recording.play"));
+    until("it plays", || row.playing());
+    until("the position shows", || {
+        position.is_visible() && position.label().ends_with(" /")
+    });
+    assert!(row.editing(), "the name is still being typed");
+    act(&row, "recording.pause", None);
+    until("it pauses", || !row.playing());
+    assert!(position.is_visible(), "a paused recording keeps its place");
+    entry.set_text("Talk");
+    entry.emit_activate();
+    until("the rename ends", || !row.editing());
+    assert!(file(&places, "Talk").exists());
+    window.player().stop();
+    settled();
+    assert!(!position.is_visible());
+    act(&row, "recording.rename", None);
+    act(&row, "recording.delete", None);
+    assert_eq!(names(&window), ["Interview", "Recording 1"]);
+    window.destroy();
+}
+
 /// The toast of a deletion names it, and its Undo puts the recording back
 /// where it was, its file untouched.
 fn undone() {
@@ -268,7 +345,7 @@ fn undone() {
     toasted(&window, "\"Lecture\" deleted");
     act(&window, "win.undo", Some(&0_u64.to_variant()));
     assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
-    assert!(places(root.path()).recordings().join("Lecture").exists());
+    assert!(file(&places(root.path()), "Lecture").exists());
     // An undo of a deletion that is not pending changes nothing.
     act(&window, "win.undo", Some(&7_u64.to_variant()));
     assert_eq!(names(&window).len(), 3);
@@ -280,7 +357,7 @@ fn deleted() {
     let (root, window, row) = opened("Lecture");
     let places = places(root.path());
     until("the cache is written", || {
-        places.cache_of("Lecture").exists()
+        places.cache_of("Lecture.ogg").exists()
     });
     act(&row, "recording.delete", None);
     let toasts = window.toasts();
@@ -288,11 +365,9 @@ fn deleted() {
     // The overlay dismisses its toasts as it goes.
     window.set_content(None::<&gtk::Widget>);
     drop(toasts);
-    until("the file is deleted", || {
-        !places.recordings().join("Lecture").exists()
-    });
+    until("the file is deleted", || !file(&places, "Lecture").exists());
     until("its cache is deleted", || {
-        !places.cache_of("Lecture").exists()
+        !places.cache_of("Lecture.ogg").exists()
     });
     window.destroy();
 }

@@ -353,6 +353,27 @@ msgstr "Vel tal på argument"
 msgid "Add function"
 msgstr "Legg til funksjon"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "Opphøga tal [Ctrl + siffer]"
 
@@ -2156,6 +2177,10 @@ msgid "Keyboard Shortcuts"
 msgstr "Tastatursnarvegar"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Tøm historikk"
 
@@ -2291,6 +2316,12 @@ msgstr "Vedvarande historikkband"
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "Historieoppføringar lagra på tvers av økter som (likning, svar)-par. Skrive når vindauget vert lukka. Tømt når brukaren tømmer historikken."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "Presisjonsverdi"

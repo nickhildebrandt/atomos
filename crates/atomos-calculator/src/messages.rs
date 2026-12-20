@@ -174,6 +174,9 @@ pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open Menu");
 pub const SHORTCUT_PREFERENCES: Message = Message::in_context(SHORTCUTS, "Show Preferences");
 /// This dialog.
 pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard Shortcuts");
+/// Showing or hiding the history pane (new in the port: upstream's
+/// history was the tape above the display, always shown).
+pub const SHORTCUT_HISTORY: Message = Message::in_context(SHORTCUTS, "Show History");
 /// Clearing the history.
 pub const SHORTCUT_CLEAR_HISTORY: Message = Message::in_context(SHORTCUTS, "Clear History");
 /// The section of the modes.
@@ -316,6 +319,7 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_MENU,
         SHORTCUT_PREFERENCES,
         SHORTCUT_SHORTCUTS,
+        SHORTCUT_HISTORY,
         SHORTCUT_CLEAR_HISTORY,
         SECTION_MODES,
         SHORTCUT_BASIC,

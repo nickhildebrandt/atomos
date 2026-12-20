@@ -10,14 +10,17 @@
 //!
 //! - what a person reads: the [`clock`] of a duration, the [`age`] of a
 //!   recording, the [`text`] of every message, untranslated;
-//! - what a recording is: its [`naming`] -- the next free name, and whether
-//!   a name the person typed can be a file's -- and its [`profile`], the
-//!   container and codec it is recorded in;
+//! - what a recording is: its [`naming`] -- the next free name, whether a
+//!   name the person typed can be a file's, and the file's extension --
+//!   and its [`profile`], the container, codec, quality and channels it is
+//!   recorded in;
+//! - where it comes from and goes: the [`microphone`] it captures from,
+//!   and the [`location`] it is kept in;
 //! - its waveform: the [`peaks`] a level measured and the cache file they
 //!   are kept in, and the [`waveform`]'s geometry, which bar is drawn where;
 //! - what may happen next: the [`recorder`]'s states and the commands each
-//!   allows, the [`playback`]'s seeking, the [`listing`]'s order and the
-//!   [`deletions`] an undo may still take back.
+//!   allows, the [`playback`]'s seeking, the [`listing`]'s files, order and
+//!   search, and the [`deletions`] an undo may still take back.
 //!
 //! The crate translates nothing: every message is upstream's untranslated
 //! `msgid`, which the program looks up in the catalogues it inherits.
@@ -29,6 +32,8 @@ pub mod age;
 pub mod clock;
 pub mod deletions;
 pub mod listing;
+pub mod location;
+pub mod microphone;
 pub mod naming;
 pub mod peaks;
 pub mod playback;

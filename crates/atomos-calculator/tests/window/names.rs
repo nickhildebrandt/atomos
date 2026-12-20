@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The person's names: the variables and functions popovers, their lists,
-//! their checks of a new name, and the history's rows.
+//! The person's names: the variables and functions popovers, their lists
+//! and their checks of a new name.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -10,9 +10,7 @@ use adw::prelude::*;
 use atomos_calculator::completion_provider::{self, Kind};
 use atomos_calculator::equation::Equation;
 use atomos_calculator::function_popover::FunctionPopover;
-use atomos_calculator::history_entry::HistoryEntry;
 use atomos_calculator::history_item::HistoryItem;
-use atomos_calculator::history_view;
 use atomos_calculator::name_item::NameItem;
 use atomos_calculator::names::Names;
 use atomos_calculator::popover;
@@ -314,65 +312,9 @@ pub(crate) fn right_to_left() {
     assert!(justified);
 }
 
-/// The history keeps a repeated equation once; a click on a row's
-/// equation puts it in the display, one on its answer inserts the answer.
-pub(crate) fn history_rows() {
-    let window = window(Mode::Basic);
-    let equation = window.equation();
-    keyed(&window, "2+2=");
-    keyed(&window, "2+2=");
-    let history = window.history();
-    assert_eq!(history.entries().len(), 1);
-    history.add(&HistoryItem::saved("2+2", "4"));
-    assert_eq!(history.entries().len(), 1);
-    let entry = history.entry(0).unwrap_or_else(|| panic!("no row"));
-    let clicks: Vec<gtk::GestureClick> = descendants(entry.upcast_ref())
-        .into_iter()
-        .flat_map(|widget| {
-            widget
-                .observe_controllers()
-                .into_iter()
-                .filter_map(Result::ok)
-                .collect::<Vec<_>>()
-        })
-        .filter_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
-        .collect();
-    assert_eq!(clicks.len(), 2);
-    equation.clear();
-    clicks[0].emit_by_name::<()>("pressed", &[&1_i32, &0.0_f64, &0.0_f64]);
-    settled();
-    assert_eq!(equation.display(), "2+2");
-    equation.clear();
-    keyed(&window, "1+");
-    clicks[1].emit_by_name::<()>("pressed", &[&1_i32, &0.0_f64, &0.0_f64]);
-    settled();
-    assert_eq!(equation.display(), "1+4");
-    let alone = HistoryEntry::new(&HistoryItem::saved("1", "1"));
-    let alone_clicks: Vec<gtk::GestureClick> = descendants(alone.upcast_ref())
-        .into_iter()
-        .flat_map(|widget| {
-            widget
-                .observe_controllers()
-                .into_iter()
-                .filter_map(Result::ok)
-                .collect::<Vec<_>>()
-        })
-        .filter_map(|controller| controller.downcast::<gtk::GestureClick>().ok())
-        .collect();
-    for click in alone_clicks {
-        click.emit_by_name::<()>("pressed", &[&1_i32, &0.0_f64, &0.0_f64]);
-    }
-    assert_eq!(
-        equation.display(),
-        "1+4",
-        "a row in no history chooses nothing"
-    );
-    window.destroy();
-}
-
 /// A row the lists did not make -- as no row of theirs is -- chooses
-/// nothing; a saved row keeps its answer as written when the numbers are
-/// written anew; a history gone before its scroll is not scrolled.
+/// nothing; a saved row of the history keeps its answer as written when
+/// the numbers are written anew.
 pub(crate) fn stray_rows() {
     let window = window(Mode::Basic);
     let equation = window.equation();
@@ -399,8 +341,6 @@ pub(crate) fn stray_rows() {
     for list in &lists {
         list.emit_by_name::<()>("row-activated", &[&stray]);
     }
-    let history: gtk::ListBox = part(&window.history(), "listbox");
-    history.emit_by_name::<()>("row-activated", &[&stray]);
     settled();
     assert_eq!(equation.display(), "7");
     window.history().add(&HistoryItem::saved("6\u{d7}7", "42"));
@@ -410,11 +350,16 @@ pub(crate) fn stray_rows() {
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     settled();
     window.history().rewrite(&equation);
-    assert_eq!(window.history().entries()[0].answer(), "42");
+    assert_eq!(
+        window
+            .history()
+            .get(0)
+            .map(|calculation| calculation.answer),
+        Some("42".to_owned())
+    );
     window
         .settings()
         .reset(atomos_calculator::settings::keys::SHOW_THOUSANDS);
-    window.history().scroll_to_end();
     window.destroy();
     settled();
 }
@@ -628,15 +573,10 @@ pub(crate) fn names_unsaved() {
     settled();
 }
 
-/// A row is made from an item of the history or of a list of names; an
-/// object of another type, which neither list holds, gets an empty row.
+/// A row is made from an item of a list of names; an object of another
+/// type, which the list does not hold, gets an empty row.
 pub(crate) fn rows_of_other_objects() {
     let other: glib::Object = gtk::Label::new(Some("7")).upcast();
-    let entry = history_view::entry_of(HistoryItem::saved("1", "1").upcast_ref());
-    assert!(entry.is::<HistoryEntry>());
-    let empty = history_view::entry_of(&other);
-    assert!(!empty.is::<HistoryEntry>());
-    assert!(empty.first_child().is_none());
     let row = popover::row_of(NameItem::new("x", " = 7", "x=7").upcast_ref(), true, true);
     assert!(descendants(&row).iter().any(|widget| {
         widget

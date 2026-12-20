@@ -353,6 +353,27 @@ msgstr "Виберіть кількість аргументів"
 msgid "Add function"
 msgstr "Додати функцію"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "Верхній індекс [Alt+цифра]"
 
@@ -2161,6 +2182,10 @@ msgid "Keyboard Shortcuts"
 msgstr "Клавіатурні скорочення"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Спорожнити журнал"
 
@@ -2296,6 +2321,12 @@ msgstr "Стала стрічка журналу"
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "Записи журналу зберігаються між сеансами у форматі пар (рівняння, відповідь). Записування відбувається при закритті вікна. Журнал буде спорожнено, коли користувач спорожнить журнал."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "Значення точності"

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A recording's name, which is its file's name in the recordings
-//! directory: the name a new recording gets, and whether a name a person
-//! typed can be one.
+//! directory without its extension: the name a new recording gets, whether
+//! a name a person typed can be one, and the file name each is written as.
 //!
 //! A new recording is named by the translated "Recording %d" with the
 //! smallest number from 1 whose name is free (upstream's loop in
@@ -11,6 +11,11 @@
 //! without a word; here a name that cannot be a file's is refused before
 //! the file system is asked, with the reason, and a name the file system
 //! then refuses is the program's to say.
+//!
+//! Upstream's files had no extension, so that no other program knew them
+//! for sound (#146). Here a recording's file carries its profile's
+//! extension ([`file_name`]), which the list does not show ([`shown`]),
+//! and a rename keeps it (the port's D3).
 
 use atomos_gettext::Message;
 
@@ -96,17 +101,87 @@ pub fn checked(name: &str) -> Result<&str, Refusal> {
 /// person keeps, and a bound on a search a full directory would make.
 pub const CANDIDATES: u32 = 1_000_000;
 
-/// The names a new recording is offered, in order: `template` -- the
+/// The file names a new recording is offered, in order: `template` -- the
 /// translated "Recording %d" -- filled with 1, 2, 3 and on, up to
-/// [`CANDIDATES`], while each is a name [`checked`] allows. A translation
-/// that makes no such name gives none, one without a number gives its one
-/// name once, and the numbers end where a name grows too long.
-pub fn candidates(template: &str) -> impl Iterator<Item = String> + '_ {
+/// [`CANDIDATES`], each with `extension`, while each is a file name
+/// [`file_name`] allows. A translation that makes no such name gives none,
+/// one without a number gives its one name once, and the numbers end where
+/// a name grows too long.
+pub fn candidates<'a>(
+    template: &'a str,
+    extension: Option<&'a str>,
+) -> impl Iterator<Item = String> + 'a {
     let named = move |number: u32| atomos_gettext::filled(template, &[number.to_string()]);
     let last = if named(1) == named(2) { 1 } else { CANDIDATES };
     (1..=last)
-        .map(named)
-        .take_while(|name| checked(name).is_ok())
+        .map(move |number| file_name(&named(number), extension))
+        .map_while(Result::ok)
+}
+
+/// The candidates for a new recording beside the `files` of its directory,
+/// in order: those whose name, shown without its extension, is no file's
+/// shown name, so that `Recording 1.opus` is not made beside
+/// `Recording 1.ogg`, which the list shows by the same name.
+pub fn free<'a, S: AsRef<str>>(
+    template: &'a str,
+    extension: Option<&'a str>,
+    files: &'a [S],
+) -> impl Iterator<Item = String> + 'a {
+    let taken: std::collections::HashSet<&str> =
+        files.iter().map(|file| shown(file.as_ref()).0).collect();
+    candidates(template, extension).filter(move |candidate| !taken.contains(shown(candidate).0))
+}
+
+/// Whether a file of the `files` of a directory other than `own`, the
+/// recording's own file, is shown as `name`: another format's, or one
+/// whose deletion is still pending, so that a rename to it would show two
+/// recordings by one name.
+#[must_use]
+pub fn taken<S: AsRef<str>>(name: &str, own: &str, files: &[S]) -> bool {
+    files
+        .iter()
+        .map(AsRef::as_ref)
+        .any(|file| file != own && shown(file).0 == name)
+}
+
+/// The extensions a recording's name is shown without: every profile's
+/// and `oga`, the other of Ogg's audio. A name with another extension --
+/// `notes.v2` -- is shown whole, so that nothing a person typed is taken
+/// for an extension.
+pub const EXTENSIONS: [&str; 5] = ["ogg", "opus", "flac", "mp3", "oga"];
+
+/// The file name of a recording named `name` with `extension`, or the name
+/// alone where it has none.
+///
+/// # Errors
+///
+/// The [`Refusal`] of [`checked`] where `name` cannot be a recording's,
+/// and [`Refusal::Long`] where the name with its extension is longer than
+/// [`LONGEST`] bytes.
+pub fn file_name(name: &str, extension: Option<&str>) -> Result<String, Refusal> {
+    let name = checked(name)?;
+    let file = match extension {
+        Some(extension) => format!("{name}.{extension}"),
+        None => name.to_owned(),
+    };
+    if file.len() > LONGEST {
+        return Err(Refusal::Long);
+    }
+    Ok(file)
+}
+
+/// The name a recording whose file is `file` is shown by, and the
+/// extension it was written with: the file's name without one of the
+/// [`EXTENSIONS`], or whole. A file named only by an extension --
+/// `.opus` -- is shown whole.
+#[must_use]
+pub fn shown(file: &str) -> (&str, Option<&str>) {
+    match file.rsplit_once('.') {
+        Some((name, extension)) if !name.is_empty() && EXTENSIONS.contains(&extension) => {
+            (name, Some(extension))
+        }
+        _ => (file, None),
+    }
 }
 
 /// Every message a name's refusal is said in, and the default name.

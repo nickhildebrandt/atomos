@@ -22,8 +22,8 @@ const SMALLEST: i32 = atomos_desktop_kit::layout::MINIMUM_HEIGHT;
 const OPENING: i32 = 616;
 
 /// The widths the smallest height is held at: the wide modes' keys as
-/// pages, and in two columns.
-const WIDTHS: [i32; 2] = [360, 740];
+/// pages, and in two columns beside the history pane.
+const WIDTHS: [i32; 2] = [360, 1020];
 
 /// Where a widget is drawn in `within`.
 fn bounds(widget: &impl IsA<gtk::Widget>, within: &impl IsA<gtk::Widget>) -> graphene::Rect {
@@ -234,23 +234,39 @@ fn title_cut(window: &Window) -> bool {
 }
 
 /// At the compact width, 360 by 294, the header keeps its start action,
-/// Undo, its title whole and its menu: Redo leaves it, in every mode.
-/// Above the compact width Redo is back, in every mode that has it.
+/// Undo, its title whole and its menu: Redo and the history's toggle leave
+/// it, in every mode. Above the compact width the toggle is back, and
+/// above the narrow width Redo, in every mode that has them -- the
+/// conversion mode has neither -- the title whole at each.
 pub(crate) fn compact_header() {
     for mode in Mode::ALL {
         let window = window(mode);
         let word = mode.word();
         let undo = part::<gtk::Button>(&window, "undo_button");
         let redo = part::<gtk::Button>(&window, "redo_button");
+        let history = part::<gtk::ToggleButton>(&window, "history_button");
         let edits = mode != Mode::Conversion;
         fitted(&window, 360, SMALLEST);
         assert!(!title_cut(&window), "{word}: the title is cut at 360");
         assert_eq!(undo.is_drawable(), edits, "{word}: Undo at 360");
         assert!(!redo.is_drawable(), "{word}: Redo at 360");
-        for width in [420, 740] {
+        assert!(
+            !history.is_drawable(),
+            "{word}: the history's toggle at 360"
+        );
+        for width in [420, 600, 610, 740] {
             fitted(&window, width, SMALLEST);
             assert!(!title_cut(&window), "{word}: the title is cut at {width}");
-            assert_eq!(redo.is_drawable(), edits, "{word}: Redo at {width}");
+            assert_eq!(
+                redo.is_drawable(),
+                edits && width > 600,
+                "{word}: Redo at {width}"
+            );
+            assert_eq!(
+                history.is_drawable(),
+                edits,
+                "{word}: the history's toggle at {width}"
+            );
         }
         window.destroy();
     }

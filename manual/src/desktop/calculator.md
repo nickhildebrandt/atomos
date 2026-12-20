@@ -30,8 +30,8 @@ scrolls into view:
 ## Calculate
 
 Type an expression, or press its buttons, and press Enter or the equals
-button. The result replaces the expression, ready for the next step; the
-history over the display keeps each expression with its result. Press
+button. The result replaces the expression, ready for the next step, and
+the history keeps each expression with its result. Press
 Escape to clear the display. A result too large or too slow to compute in
 a moment is stopped and said, rather than left running, and Escape stops a
 calculation in progress too.
@@ -41,11 +41,36 @@ to: `200 + 10%` is 220, and `200 - 10%` is 180.
 
 ## Use the history
 
+The history is a pane at the side of the window. It lists each
+calculation of the window with the newest at the top: the result in bold,
+and the expression under it. The **History** button in the header bar, or
+F9, shows and hides it. Where the window is wide enough, the history sits
+beside the buttons and stays open; Calculator remembers whether you hid
+it there. In a narrower window the history opens over the buttons and
+closes again once you have used a row. In the narrowest window the button
+leaves the header bar, and F9 or a swipe from the window's edge opens the
+history. The Conversion mode has no display to reuse a result in, and so
+no history.
+
+- **Reuse a result**: click a row, or move to it and press Enter or
+  Space. Its result goes into the display at the cursor, so that you
+  can go on calculating with it.
+- **Copy a result**: right-click a row, or press and hold it, or press
+  the Menu key or Shift+F10 on it. **Copy Result** copies the result
+  alone, and **Copy Calculation** copies the whole line, such as
+  `6×7 = 42`. Ctrl+C on a row copies its result too.
+- **Search**: type while a row has the focus. The history then shows
+  only the calculations whose expression or result holds what you typed,
+  whatever its case, and says **No Results** where none does. Escape ends
+  the search. Once the history holds more than eight calculations, the
+  search field shows at its top by itself and stays there; Escape then
+  clears what you typed.
+
 Alt+Left and Alt+Right step through the earlier expressions in the
-display. Selecting an expression in the history puts it back into the
-display, and selecting a result inserts it at the cursor. The history
-keeps the last hundred entries from one start to the next, and **Clear
-History** in the main menu, or Ctrl+Escape, empties it.
+display. Each window keeps its own history; the window you close last
+keeps its last hundred calculations for the next window you open.
+**Clear History** in the main menu, or Ctrl+Escape, empties the history
+of the window and the one kept for the next.
 
 ## Keep values and functions
 
@@ -107,6 +132,7 @@ written:
 | Ctrl+N | Opens a new window |
 | Ctrl+W | Closes the window |
 | Ctrl+Q | Quits; where several windows are open, it asks first |
+| F9 | Shows or hides the history |
 | Ctrl+Escape | Clears the history |
 | Ctrl+Alt+B | Basic mode |
 | Ctrl+Alt+A | Advanced mode |
@@ -129,7 +155,7 @@ written:
 | Alt with a digit | Types the digit as a subscript |
 | Ctrl with a digit | Types the digit as a superscript |
 | Ctrl+- | Types a superscript minus |
-| Ctrl+C | Copies the display |
+| Ctrl+C | Copies the display, or the result of the history row that has the focus |
 | Ctrl+V | Pastes into the display |
 | Ctrl+Z | Undoes |
 | Shift+Ctrl+Z | Redoes |

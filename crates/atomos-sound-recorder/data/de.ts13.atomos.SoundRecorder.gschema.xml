@@ -3,7 +3,9 @@
 <!-- Ported from GNOME Sound Recorder's settings schema (data/app.drey.Vocalis.gschema.xml.in,
      main at 902c7ee); window-size and window-position, which nothing read or wrote, are not
      ported. The window's size and maximised state are the keys every app of the atomos
-     Desktop keeps them in (atomos_desktop_kit::window_state; the rulebook, R23.13). -->
+     Desktop keeps them in (atomos_desktop_kit::window_state; the rulebook, R23.13). New in
+     the port, the preferences of step 4 of the desktop's unification: the quality, the
+     microphone, the channels following the microphone (Q11) and the folder (Q10). -->
 <schemalist>
   <enum id="de.ts13.atomos.SoundRecorder.AudioProfile">
     <value nick="vorbis" value="0"/>
@@ -11,9 +13,15 @@
     <value nick="flac" value="2"/>
     <value nick="mp3" value="3"/>
   </enum>
+  <enum id="de.ts13.atomos.SoundRecorder.AudioQuality">
+    <value nick="speech" value="0"/>
+    <value nick="standard" value="1"/>
+    <value nick="high" value="2"/>
+  </enum>
   <enum id="de.ts13.atomos.SoundRecorder.AudioChannel">
-    <value nick="stereo" value="0"/>
+    <value nick="automatic" value="0"/>
     <value nick="mono" value="1"/>
+    <value nick="stereo" value="2"/>
   </enum>
   <schema id="de.ts13.atomos.SoundRecorder" path="/de/ts13/atomos/SoundRecorder/" gettext-domain="atomos-sound-recorder">
     <key name="audio-profile" enum="de.ts13.atomos.SoundRecorder.AudioProfile">
@@ -21,10 +29,25 @@
       <summary>Maps media types to audio encoder preset names.</summary>
       <description>Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used.</description>
     </key>
+    <key name="audio-quality" enum="de.ts13.atomos.SoundRecorder.AudioQuality">
+      <default>'standard'</default>
+      <summary>Recording quality</summary>
+      <description>The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none.</description>
+    </key>
     <key name="audio-channel" enum="de.ts13.atomos.SoundRecorder.AudioChannel">
-      <default>'stereo'</default>
+      <default>'automatic'</default>
       <summary>Available channels</summary>
-      <description>Maps available channels. If there is not no mapping set, stereo channel will be used by default.</description>
+      <description>The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo.</description>
+    </key>
+    <key name="microphone" type="(ss)">
+      <default>('', '')</default>
+      <summary>Microphone</summary>
+      <description>The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone.</description>
+    </key>
+    <key name="recordings-folder" type="s">
+      <default>''</default>
+      <summary>Recordings folder</summary>
+      <description>The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory.</description>
     </key>
     <key name="window-width" type="i">
       <default>-1</default>

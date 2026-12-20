@@ -10,6 +10,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=4; plural=(n%100==1 ? 1 : n%100==2 ? 2 : n%100==3 || n%100==4 ? 3 : 0);\n"
 
+msgid "Microphone"
+msgstr ""
+
+msgid "Input Level"
+msgstr ""
+
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
 msgctxt "preferences"
@@ -19,26 +25,53 @@ msgstr "Snemanje"
 msgid "Preferred Format"
 msgstr "Prednostni zapis"
 
-msgid "Vorbis"
-msgstr "Vorbis"
-
 msgid "Opus"
 msgstr "Opus"
 
 msgid "FLAC"
 msgstr "FLAC"
 
+msgid "Vorbis"
+msgstr "Vorbis"
+
 msgid "MP3"
 msgstr "MP3"
 
+msgid "Quality"
+msgstr ""
+
+msgid "Speech"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
 msgid "Audio Channel"
 msgstr "Zvokovni kanal"
+
+msgid "Automatic"
+msgstr ""
 
 msgid "Mono"
 msgstr "Mono"
 
 msgid "Stereo"
 msgstr "Stereo"
+
+msgid "Location"
+msgstr ""
+
+msgid "Recordings Folder"
+msgstr ""
+
+msgid "Reset to Default"
+msgstr ""
+
+msgid "Choose Folder"
+msgstr ""
 
 msgid "Resume Recording"
 msgstr "Nadaljuj snemanje"
@@ -88,11 +121,23 @@ msgstr "Posnemi"
 msgid "Main Menu"
 msgstr ""
 
+msgid "Search"
+msgstr ""
+
+msgid "Search recordings"
+msgstr ""
+
 msgid "Add Recordings"
 msgstr "Dodaj posnetke"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Snemanje je mogoče začeti s pritiskom na gumb <b>Posnemi</b>."
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
 
 msgid "Yesterday"
 msgstr "Včeraj"
@@ -226,14 +271,9 @@ msgstr "»%s« - izbrisano"
 msgid "Undo"
 msgstr "Razveljavi"
 
-msgid "Delete recording?"
-msgstr "Ali želite izbrisati posnetek?"
-
-msgid "This recording will not be saved."
-msgstr "Ta posnetek ne bo shranjen."
-
-msgid "Resume"
-msgstr "Nadaljuj"
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
 
 msgid "Export Recording"
 msgstr "Izvozi posnetek"
@@ -332,6 +372,23 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "Izvozi v drug zapis"
 
+msgctxt "shortcut window"
+msgid "Search"
+msgstr ""
+
+msgid "System Default"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+msgid "_Select"
+msgstr ""
+
+msgid "Only a folder on this computer can hold recordings"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Zvok;Program;Snemaj;Shranjevanje;Govor;Diktafon;Sound;Record;Posnetki;"
@@ -354,11 +411,26 @@ msgstr "Izpiše vrste zapisa na nastavljena imena zvočnega kodirnika."
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "Izpiše vrste zapisa na nastavljena imena zvočnega kodirnika. Če za vrsto posnetka preslikava ni določena, bodo uporabljene privzete nastavitve kodirnika."
 
+msgid "Recording quality"
+msgstr ""
+
+msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgstr ""
+
 msgid "Available channels"
 msgstr "Razpoložljivi kanali"
 
-msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
-msgstr "Preslike razpoložljive kanale. Če nabor ni določen, bo privzeto uporabljen stereo kanal."
+msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
+msgstr ""
+
+msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Recordings folder"
+msgstr ""
+
+msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

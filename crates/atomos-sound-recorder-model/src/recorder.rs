@@ -41,7 +41,8 @@ pub enum Command {
     Resume,
     /// Stops it and keeps it (`recorder.stop`).
     Stop,
-    /// Stops it and deletes it, once the person agreed (`recorder.cancel`).
+    /// Stops it and deletes it, unless the deletion is undone
+    /// (`recorder.cancel`).
     Cancel,
 }
 

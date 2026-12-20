@@ -115,8 +115,9 @@ fn clipboard() -> gtk::gdk::Clipboard {
         .clipboard()
 }
 
-/// The clipboard's text, read as a pasting program reads it.
-fn clipboard_text() -> String {
+/// The clipboard's text, read as a pasting program reads it; the history's
+/// tests read it too.
+pub(crate) fn clipboard_text() -> String {
     let slot: Rc<RefCell<Option<String>>> = Rc::default();
     let filled = Rc::clone(&slot);
     clipboard().read_text_async(gio::Cancellable::NONE, move |text| {

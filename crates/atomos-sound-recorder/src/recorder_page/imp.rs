@@ -2,8 +2,10 @@
 
 //! The recorder page's subclass: its template's children.
 
+use std::cell::{Cell, OnceCell};
+
+use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::prelude::*;
 
 use crate::waveform::Waveform;
 
@@ -14,7 +16,7 @@ pub struct RecorderPage {
     /// The waveform of the sound coming in.
     #[template_child]
     pub(super) waveform: TemplateChild<Waveform>,
-    /// The bin of the time, which blinks while paused.
+    /// The bin of the time, in the destructive colour while paused.
     #[template_child]
     pub(super) time_bin: TemplateChild<adw::Bin>,
     /// The time recorded.
@@ -29,6 +31,10 @@ pub struct RecorderPage {
     /// Pause.
     #[template_child]
     pub(super) pause_button: TemplateChild<gtk::Button>,
+    /// The time's blink while paused.
+    pub(super) blink: OnceCell<adw::TimedAnimation>,
+    /// Whether the recording is paused.
+    pub(super) paused: Cell<bool>,
 }
 
 #[glib::object_subclass]
@@ -47,8 +53,30 @@ impl ObjectSubclass for RecorderPage {
     }
 }
 
-impl ObjectImpl for RecorderPage {}
+impl ObjectImpl for RecorderPage {
+    fn constructed(&self) {
+        self.parent_constructed();
+        let blink = adw::TimedAnimation::builder()
+            .widget(&*self.time)
+            .target(&adw::PropertyAnimationTarget::new(&*self.time, "opacity"))
+            .value_from(super::DIM)
+            .value_to(1.0)
+            .duration(super::BLINK)
+            .easing(adw::Easing::EaseInOutCubic)
+            .repeat_count(0)
+            .alternate(true)
+            .build();
+        let _ = self.blink.set(blink);
+    }
+}
 
-impl WidgetImpl for RecorderPage {}
+impl WidgetImpl for RecorderPage {
+    /// Blinks again as the page shows again: libadwaita ended the blink
+    /// as it hid.
+    fn map(&self) {
+        self.parent_map();
+        self.obj().blink();
+    }
+}
 
 impl BoxImpl for RecorderPage {}

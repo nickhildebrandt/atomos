@@ -73,6 +73,13 @@ Dialog AdwDialog [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
+                                          Label GtkLabel "Show History" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "F9" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
                                           Label GtkLabel "Clear History" [named]
                                         Generic GtkBox
                                           Generic GtkBox

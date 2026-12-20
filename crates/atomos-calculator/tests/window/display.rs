@@ -660,7 +660,17 @@ fn completion_list(window: &Window, kind: &str, typed: &str) -> CompletionShown 
     // window of the headless display does not get; its signal is what the
     // keys' binding emits.
     view.completion().emit_show();
-    super::settled();
+    // The list box redraws its rows on a frame clock tick, not on an idle,
+    // so a drained main context can still show the rows of the list before.
+    super::until("the completion's rows for the typed prefix", || {
+        let labels = completion_shown(&view).labels;
+        !labels.is_empty() && labels.iter().all(|label| label.starts_with(typed))
+    });
+    completion_shown(&view)
+}
+
+/// What the completion's list of `view` shows now.
+fn completion_shown(view: &sourceview5::View) -> CompletionShown {
     let widgets = super::descendants(view.upcast_ref());
     let listbox = widgets
         .iter()

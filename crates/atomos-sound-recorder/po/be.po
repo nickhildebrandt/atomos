@@ -9,6 +9,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "Microphone"
+msgstr ""
+
+msgid "Input Level"
+msgstr ""
+
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
 msgctxt "preferences"
@@ -18,26 +24,53 @@ msgstr "Запіс"
 msgid "Preferred Format"
 msgstr "Пераважны фармат"
 
-msgid "Vorbis"
-msgstr "Vorbis"
-
 msgid "Opus"
 msgstr "Opus"
 
 msgid "FLAC"
 msgstr "FLAC"
 
+msgid "Vorbis"
+msgstr "Vorbis"
+
 msgid "MP3"
 msgstr "MP3"
 
+msgid "Quality"
+msgstr ""
+
+msgid "Speech"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
 msgid "Audio Channel"
 msgstr "Аўдыяканал"
+
+msgid "Automatic"
+msgstr ""
 
 msgid "Mono"
 msgstr "Мона"
 
 msgid "Stereo"
 msgstr "Стэрэа"
+
+msgid "Location"
+msgstr ""
+
+msgid "Recordings Folder"
+msgstr ""
+
+msgid "Reset to Default"
+msgstr ""
+
+msgid "Choose Folder"
+msgstr ""
 
 msgid "Resume Recording"
 msgstr "Узнавіць запіс"
@@ -87,11 +120,23 @@ msgstr "Запіс"
 msgid "Main Menu"
 msgstr ""
 
+msgid "Search"
+msgstr ""
+
+msgid "Search recordings"
+msgstr ""
+
 msgid "Add Recordings"
 msgstr "Дадаць запісы"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Націсніце кнопку <b>Запіс</b>, каб пачаць запіс гуку"
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
 
 msgid "Yesterday"
 msgstr "Учора"
@@ -221,13 +266,8 @@ msgstr "«%s» выдалены"
 msgid "Undo"
 msgstr "Адрабіць"
 
-msgid "Delete recording?"
-msgstr ""
-
-msgid "This recording will not be saved."
-msgstr "Гэты запіс не захаваецца."
-
-msgid "Resume"
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
 msgstr ""
 
 msgid "Export Recording"
@@ -327,6 +367,23 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "Экспартаваць"
 
+msgctxt "shortcut window"
+msgid "Search"
+msgstr ""
+
+msgid "System Default"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+msgid "_Select"
+msgstr ""
+
+msgid "Only a folder on this computer can hold recordings"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Аўдыа;Дастасаванне;Запіс;"
@@ -349,11 +406,26 @@ msgstr "Супастаўляе тыпы медыя з назвамі задад�
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "Супастаўляе тыпы медыя з назвамі зададзеных кадзіроўшчыкаў гуку. Калі няма зададзенага адпаведніка, будуць выкарыстаны прадвызначаныя налады."
 
+msgid "Recording quality"
+msgstr ""
+
+msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgstr ""
+
 msgid "Available channels"
 msgstr "Даступныя каналы"
 
-msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
-msgstr "Супастаўляе даступныя каналы. Калі няма зададзенага адпаведніка, будзе выкарыстана стэрэа."
+msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
+msgstr ""
+
+msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Recordings folder"
+msgstr ""
+
+msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

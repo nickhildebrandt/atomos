@@ -5,63 +5,110 @@ area: desktop
 
 # Sound Recorder
 
-Sound Recorder records sound from the microphone and plays the recordings
-back. It keeps a list of them, which you can rename, export and delete.
-It is a Rust port of GNOME Sound Recorder as its project continues it,
-under the name Vocalis.
+Sound Recorder records sound from a microphone and plays the recordings
+back. It keeps a list of them, which you can search, rename, export and
+delete. It is a Rust port of GNOME Sound Recorder as its project continues
+it, under the name Vocalis.
 
 ## Record
 
 Press **Record** in the header bar, or Ctrl+R. The window shows the sound
 as it comes in, as a waveform, and the time recorded so far. Space pauses
-the recording and continues it, S stops it, and Delete asks whether to
-throw it away. While a recording runs, the machine does not suspend.
+the recording and continues it; while it is paused, the time blinks. S
+stops it, and Delete throws it away: a notification at the bottom of the
+window offers **Undo** for a while, which keeps it after all. While a
+recording runs, the machine does not suspend.
 
 A stopped recording is added to the list under the name `Recording 1`, or
 the next number that is free, and its row opens for you to name it. Type
-the name and confirm it; until you do, the row stays open for naming.
+the name and press Enter, or Escape to keep the number. While you type, the
+recording can already be played and deleted.
 
-Sound Recorder records from the input the system's sound settings choose;
-it has no choice of microphone of its own. A recording that fails, such as
-one with no microphone, says so at the bottom of the window.
+A recording that fails, such as one with no microphone, says so at the
+bottom of the window.
 
 ## Play a recording
 
 Select a recording in the list to open its row. Space plays it and pauses
-it, B goes back ten seconds and N forward ten seconds. The waveform shows
-where the playback is: drag on it to move there, or give it the focus and
-move with the arrow keys, five seconds at a time, and with Home and End.
+it, B goes back ten seconds and N forward ten seconds. While it plays, the
+time reached shows beside its length. The waveform shows where the
+playback is: drag on it to move there, or give it the focus and move with
+the arrow keys, five seconds at a time, and with Home and End.
+
+## Find a recording
+
+Start typing anywhere in the window, press Ctrl+F, or press the
+magnifying glass in the header bar. The list shows the recordings whose
+name holds what you typed, in any case; **No Results Found** means that
+none does. Escape closes the search and shows every recording again. In a
+narrow window the magnifying glass is hidden; typing and Ctrl+F still
+search. Starting a recording closes the search, so the new recording
+shows in the list, ready to be named.
 
 ## Rename, export and delete
 
 - **Rename**, or F2, names a recording again. A name that cannot be a
   file's, empty or holding a `/`, is refused with the reason, and so is a
   name another recording has.
-- **Export**, or Ctrl+S, saves a copy where you choose. The file dialog
-  offers the recording's name with its format's extension, such as `.opus`
-  or `.flac`.
-- **Delete**, or the Delete key, removes a recording. A notification at
-  the bottom of the window offers **Undo** for a while; each undoes its
-  own deletion, and the recording returns to its place in the list.
+- **Export**, or Ctrl+S, saves a copy where you choose, under the
+  recording's filename.
+- **Delete**, or the Delete key, removes a recording to the trash. A
+  notification at the bottom of the window offers **Undo** for a while;
+  each undoes its own deletion, and the recording returns to its place in
+  the list.
 
-Sound Recorder keeps the recordings in your own data folder,
-`~/.local/share/de.ts13.atomos.SoundRecorder`, as files named as the
-recordings are, without an extension. Closing the window while a
-recording runs ends the recording first and keeps it.
+Closing the window while a recording runs ends the recording first and
+keeps it.
 
-## Choose the format
+## Where the recordings are
 
-Preferences sets the format new recordings are made in, and the channels:
+The recordings are files in the folder **Recordings** of your music folder,
+usually `~/Music/Recordings`, where the file manager and every music player
+find them. Each file has its format's extension, such as `.opus` or
+`.flac`, which the list does not show. The list shows the sound files
+the folder holds as the window opens, and those moved into it while it is
+open; other files and folders are not listed.
+
+To keep them elsewhere, open Preferences and choose another folder under
+**Location**; **Reset to Default** returns to the music folder. The list
+then shows the new folder. Recordings already made stay where they are,
+and so does a recording made while the folder changes.
+
+## Choose the microphone
+
+Preferences lists the microphones under **Microphone**. **System Default**
+records from the input the system's sound settings choose, and follows
+them when they change. A microphone chosen by name is kept as your choice
+while it is unplugged, shown as "not connected": a recording then uses the
+system's default and says so, and the next one after you plug it in again
+uses it. **Input Level** shows how loud the chosen microphone hears you,
+while Preferences is open, and only then.
+
+## Choose the format and quality
 
 | Format | What it is |
 | --- | --- |
 | Opus | Opus in an Ogg file: small, for speech and music; the format at first |
-| Vorbis | Vorbis in an Ogg file: an older compressed format |
 | FLAC | Lossless: every sample as recorded, in larger files |
+| Vorbis | Vorbis in an Ogg file: an older compressed format |
 | MP3 | MPEG-1 Layer III: compressed, played almost everywhere |
 
-The channels are **Stereo**, at first, or **Mono**. A change applies to
-the next recording; recordings already made keep their format.
+**Quality** sets how much a compressed format keeps:
+
+| Quality | Opus | Vorbis | MP3 | For |
+| --- | --- | --- | --- | --- |
+| Speech | 32 kbit/s | quality 2 | V7 | a voice: the smallest files |
+| Standard | 96 kbit/s | quality 5 | V4 | speech and music; the quality at first |
+| High | 160 kbit/s | quality 8 | V0 | music: the largest files |
+
+FLAC keeps every sample at any quality, so the row is not offered for it.
+
+**Audio Channel** is **Automatic** at first: two channels for a stereo
+microphone, one of exactly two channels, and one channel for every other
+microphone. A laptop's array of three or four microphones records one
+voice, so it records in mono. **Mono** and **Stereo** choose
+one way for every microphone. A change applies to the next recording;
+recordings already made keep their format.
 
 ## Keys
 
@@ -71,12 +118,13 @@ the next recording; recordings already made keep their format.
 | F10 | Opens the main menu |
 | Ctrl+, | Opens Preferences |
 | Ctrl+? | Lists the keys |
+| Ctrl+F | Searches the recordings |
 | Ctrl+W | Closes the window |
 | Ctrl+Q | Quits |
 | Ctrl+R | Starts a recording |
 | S | Stops the recording |
 | Space | Pauses or continues the recording; plays or pauses the open recording |
-| Delete | Throws away the recording in progress, after asking; deletes the open recording |
+| Delete | Throws away the recording in progress; deletes the open recording |
 | B | Goes back ten seconds |
 | N | Goes forward ten seconds |
 | F2 | Renames the open recording |

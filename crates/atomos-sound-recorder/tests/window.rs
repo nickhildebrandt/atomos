@@ -3,8 +3,9 @@
 //! The Sound Recorder on a headless display: its pages as a person and a
 //! screen reader meet them, a recording made from a live test tone, paused,
 //! resumed, kept, named and cancelled, the rows played, sought, renamed,
-//! exported and deleted and undeleted, the keys, the dialogs, the
-//! preferences, the styles, the translations and the command line; and the
+//! exported and deleted and undeleted, the search, the keys, the dialogs,
+//! the preferences with the microphones, the level and the folder, the
+//! styles, the translations and the command line; and the
 //! window held to the rulebook's interaction patterns (§23).
 //!
 //! Recordings are made for a test by `GStreamer` from a test tone, of a
@@ -27,8 +28,11 @@ use atomos_sound_recorder::settings;
 use atomos_sound_recorder::window::Window;
 use atomos_testkit::timeout::Timeout;
 
-pub(crate) use common::elements::{TONE, missing, silence, tone};
+pub(crate) use common::elements::{
+    TONE, asked, kept_tone, missing, no_source, posted, silence, tone, unreadable,
+};
 pub(crate) use common::files::chmod;
+pub(crate) use common::provider::{self, Plugged};
 
 #[path = "window/application.rs"]
 mod application_run;
@@ -37,10 +41,14 @@ mod common;
 mod failures;
 #[path = "window/interaction.rs"]
 mod interaction;
+#[path = "window/preferences.rs"]
+mod preferences_dialog;
 #[path = "window/recording.rs"]
 mod recording;
 #[path = "window/rows.rs"]
 mod rows;
+#[path = "window/search.rs"]
+mod search;
 
 fn main() -> ExitCode {
     let mut tests = vec![
@@ -57,6 +65,8 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     tests.extend(failures::failures_tests());
     tests.extend(interaction::interaction_tests());
+    tests.extend(preferences_dialog::preferences_tests());
+    tests.extend(search::search_tests());
     // The app's own data first, where its icons are found.
     Harness::new(tests)
         .schemas(fixture("settings"))
@@ -95,6 +105,7 @@ thread_local! {
 pub(crate) fn registered() -> adw::Application {
     // GStreamer starts with the command line, which a test does not run.
     gstreamer::init().unwrap_or_else(|error| panic!("{}", said(&error)));
+    provider::registered();
     let application = APPLICATION.with(Clone::clone);
     application
         .register(gio::Cancellable::NONE)
@@ -124,21 +135,26 @@ pub(crate) fn scratch(prefix: &str) -> tempfile::TempDir {
 
 /// The places of a test: its recordings and its caches under `root`.
 pub(crate) fn places(root: &Path) -> Places {
-    Places::under(&root.join("data"), &root.join("cache"))
+    Places::new(root.join("data"), root.join("cache"))
+}
+
+/// The file of the recording `name` that [`made`] makes in `places`.
+pub(crate) fn file(places: &Places, name: &str) -> PathBuf {
+    places.recordings().join(format!("{name}.ogg"))
 }
 
 /// A day.
 pub(crate) const DAY: Duration = Duration::from_hours(24);
 
 /// Makes a recording of the test tone named `name` in `places`, `tenths`
-/// tenths of a second long and last modified `age` ago: Ogg Vorbis, mono,
-/// as `GStreamer` encodes it, without an extension, as the recorder names
-/// its files.
+/// tenths of a second long and last modified `age` before today's noon:
+/// Ogg Vorbis, mono, as `GStreamer` encodes it, with its extension, as the
+/// recorder names its files.
 pub(crate) fn made(places: &Places, name: &str, tenths: u32, age: Duration) -> PathBuf {
     use gstreamer::prelude::{ElementExt, GstBinExt};
     gstreamer::init().unwrap_or_else(|error| panic!("{}", said(&error)));
     std::fs::create_dir_all(places.recordings()).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let path = places.recordings().join(name);
+    let path = file(places, name);
     let pipeline = gstreamer::parse::launch(&format!(
         "audiotestsrc num-buffers={tenths} samplesperbuffer=4410 volume=0.5 \
          ! audio/x-raw,rate=44100,channels=1 ! audioconvert ! vorbisenc ! oggmux \
@@ -171,15 +187,17 @@ pub(crate) fn made(places: &Places, name: &str, tenths: u32, age: Duration) -> P
     path
 }
 
-/// Sets `path`'s modification time to `age` ago.
+/// Sets `path`'s modification time to `age` before today's noon, so that
+/// its calendar day is the same at any time of the day the test runs.
 pub(crate) fn aged(path: &Path, age: Duration) {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default();
+    let now = glib::DateTime::now_local().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let noon = glib::DateTime::from_local(now.year(), now.month(), now.day_of_month(), 12, 0, 0.0)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let noon = u64::try_from(noon.to_unix()).unwrap_or_else(|error| panic!("{}", said(&error)));
     gio::File::for_path(path)
         .set_attribute_uint64(
             "time::modified",
-            now.saturating_sub(age).as_secs(),
+            noon.saturating_sub(age.as_secs()),
             gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
             gio::Cancellable::NONE,
         )
@@ -188,7 +206,7 @@ pub(crate) fn aged(path: &Path, age: Duration) {
 
 /// The three recordings of the list's pictures, newest first.
 pub(crate) fn three(places: &Places) {
-    made(places, "Interview", 25, DAY * 3 + DAY / 2);
+    made(places, "Interview", 25, DAY * 3);
     made(places, "Lecture", 40, DAY * 40);
     made(places, "Recording 1", 10, DAY * 400);
 }
@@ -485,7 +503,7 @@ fn monitored() {
     let outside = crate::places(elsewhere.path());
     let moved = made(&outside, "Moved In", 10, DAY * 20);
     let window = window(&places);
-    std::fs::rename(&moved, places.recordings().join("Moved In"))
+    std::fs::rename(&moved, file(&places, "Moved In"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the moved recording is listed", || {
         names(&window).len() == 4
@@ -495,15 +513,15 @@ fn monitored() {
         ["Interview", "Moved In", "Lecture", "Recording 1"]
     );
     std::fs::rename(
-        places.recordings().join("Lecture"),
-        elsewhere.path().join("Lecture"),
+        file(&places, "Lecture"),
+        elsewhere.path().join("Lecture.ogg"),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the moved-out recording is gone", || {
         names(&window).len() == 3
     });
     assert_eq!(names(&window), ["Interview", "Moved In", "Recording 1"]);
-    std::fs::remove_file(places.recordings().join("Interview"))
+    std::fs::remove_file(file(&places, "Interview"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the deleted recording is gone", || {
         names(&window).len() == 2
@@ -526,7 +544,7 @@ fn waveform_cache() {
     });
     let decoded = kept.recording().peaks();
     first.destroy();
-    let cache = places.cache_of("Kept");
+    let cache = places.cache_of("Kept.ogg");
     until("the cache is written", || cache.exists());
     let second = window(&places);
     let again = row(&second, "Kept");

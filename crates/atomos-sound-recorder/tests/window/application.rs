@@ -15,11 +15,17 @@ use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_sound_recorder::application;
 use atomos_sound_recorder::keys;
 use atomos_sound_recorder::preferences::{self, Choice};
-use atomos_sound_recorder::settings::{self, AudioChannel, AudioProfile};
+use atomos_sound_recorder::settings::{
+    self, AudioChannel, AudioProfile, AudioQuality, keys as key,
+};
 use atomos_sound_recorder::window::Window;
-use atomos_sound_recorder_model::profile::{Channels, Profile};
+use atomos_sound_recorder_model::location;
+use atomos_sound_recorder_model::profile::{Channels, Profile, Quality};
 
-use super::{fixture, golden, places, registered, said, scratch, settled, three, until, window};
+use super::{
+    fixture, fresh_settings, golden, places, registered, said, scratch, settled, three, until,
+    window,
+};
 
 /// The tests of this module.
 pub(crate) fn application_tests() -> Vec<Test> {
@@ -40,6 +46,7 @@ pub(crate) fn application_tests() -> Vec<Test> {
         Test::new("the_command_line_says_its_version", version),
         Test::new("the_command_line_without_settings_fails", without_settings),
         Test::new("the_mirrored_enumerations_are_the_schema_s", enumerations),
+        Test::new("the_settings_are_read_as_the_recorder_needs", read_settings),
         Test::ignored(
             "the_compiled_schema_fixture_is_glib_s",
             "an oracle: needs glib-compile-schemas, and the mechanism stage runs it",
@@ -291,6 +298,10 @@ fn enumerations() {
         nicks::<AudioChannel>(),
         schema_nicks(&schema, "de.ts13.atomos.SoundRecorder.AudioChannel")
     );
+    assert_eq!(
+        nicks::<AudioQuality>(),
+        schema_nicks(&schema, "de.ts13.atomos.SoundRecorder.AudioQuality")
+    );
     // Each mirrored value is the model's of the same place.
     let profiles = [
         AudioProfile::Vorbis,
@@ -299,8 +310,12 @@ fn enumerations() {
         AudioProfile::Mp3,
     ];
     assert_eq!(profiles.map(Profile::from), Profile::ALL);
-    let channels = [AudioChannel::Stereo, AudioChannel::Mono];
-    assert_eq!(channels.map(Channels::from), Channels::ALL);
+    let qualities = [
+        AudioQuality::Speech,
+        AudioQuality::Standard,
+        AudioQuality::High,
+    ];
+    assert_eq!(qualities.map(Quality::from), Quality::ALL);
     // The preferences' rows choose among exactly the schema's values.
     let sorted = |choice: Choice| {
         let mut nicks: Vec<String> = choice.nicks.iter().map(ToString::to_string).collect();
@@ -311,10 +326,67 @@ fn enumerations() {
     profiles_nicks.sort();
     let mut channels_nicks = nicks::<AudioChannel>();
     channels_nicks.sort();
+    let mut quality_nicks = nicks::<AudioQuality>();
+    quality_nicks.sort();
     assert_eq!(sorted(preferences::FORMAT), profiles_nicks);
+    assert_eq!(sorted(preferences::QUALITY), quality_nicks);
     assert_eq!(sorted(preferences::CHANNELS), channels_nicks);
     assert_eq!(Profile::from(AudioProfile::default()), Profile::default());
-    assert_eq!(Channels::from(AudioChannel::default()), Channels::default());
+    assert_eq!(Quality::from(AudioQuality::default()), Quality::default());
+    assert_eq!(AudioChannel::default(), AudioChannel::Automatic);
+}
+
+/// The channels follow the microphone where they are automatic, and the
+/// choice otherwise; the profile is read by its nick; the folder is the
+/// default where none is chosen or the chosen one is not of this computer.
+fn read_settings() {
+    for (count, channels) in [
+        (None, Channels::Mono),
+        (Some(1), Channels::Mono),
+        (Some(2), Channels::Stereo),
+        (Some(4), Channels::Mono),
+    ] {
+        assert_eq!(
+            AudioChannel::Automatic.resolved(count),
+            channels,
+            "{count:?}"
+        );
+        assert_eq!(AudioChannel::Mono.resolved(count), Channels::Mono);
+        assert_eq!(AudioChannel::Stereo.resolved(count), Channels::Stereo);
+    }
+    let settings = fresh_settings();
+    assert_eq!(settings::audio_profile(&settings), AudioProfile::Opus);
+    settings
+        .set_string(key::AUDIO_PROFILE, "mp3")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(settings::audio_profile(&settings), AudioProfile::Mp3);
+    assert_eq!(
+        settings::microphone(&settings),
+        (String::new(), String::new())
+    );
+    let default = location::default(
+        glib::user_special_dir(glib::UserDirectory::Music).as_deref(),
+        &glib::home_dir(),
+    );
+    assert!(default.ends_with("Recordings"));
+    assert_eq!(settings::recordings_folder(&settings), default);
+    let chosen = scratch("folder-");
+    settings
+        .set_string(
+            key::RECORDINGS_FOLDER,
+            &gio::File::for_path(chosen.path()).uri(),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(settings::recordings_folder(&settings), chosen.path());
+    settings
+        .set_string(key::RECORDINGS_FOLDER, "atomos-test:///elsewhere")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        settings::recordings_folder(&settings),
+        default,
+        "a folder of no path is no folder of this computer"
+    );
+    fresh_settings();
 }
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of

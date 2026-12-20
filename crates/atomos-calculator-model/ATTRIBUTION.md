@@ -44,6 +44,9 @@ upstream writes them, and the modules it became.
   2008-2012 Robert Ancell.) -> `serialiser`.
 - `lib/unit.vala` (Copyright (C) 2008-2012 Robert Ancell.) -> `units`,
   `units::table`.
+- `src/math-history.vala` (Copyright (C) 2014 ELITA ASTRID ANGELINA LOBO)
+  -> `history`: what its `HistoryView` decided about adding and restoring
+  a row, without its rows, which the program's history view shows.
 - The translatable messages of these files, by (context, msgid) -> `text`.
 
 The tests carry upstream's tests over as tables of rows, each row naming

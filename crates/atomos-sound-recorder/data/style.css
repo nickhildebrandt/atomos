@@ -1,27 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* From GNOME Sound Recorder's data/style.css (Vocalis, main at 902c7ee); the
-   waveform's cursor, drawn by upstream in Cairo, is a styled child here. */
+   waveform's cursor, drawn by upstream in Cairo, is a styled child here; the
+   paused time's blink, upstream's own CSS animation, is libadwaita's timed
+   animation of its opacity (the port's D10, src/recorder_page). */
 
 .recorder-time-label {
   font-size: 32pt;
   font-weight: 300;
 }
 
-@keyframes clocks-blink {
-  0% { color: color-mix(in srgb, var(--window-fg-color) var(--dim-opacity), transparent); }
-  100% { color: var(--destructive-color); }
-}
-
 .recorder-time-bin.paused {
   color: var(--destructive-color);
-}
-
-.recorder-time-bin.paused .recorder-time-label {
-  color: inherit;
-  animation-name: clocks-blink;
-  animation-iteration-count: infinite;
-  animation-timing-function: cubic-bezier(1.0, 0, 0, 1.0);
-  animation-duration: 1s;
 }
 
 button.large {

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The recorder without a window: a live test tone recorded through the
-//! real pipeline in every profile, paused and resumed, stopped and kept,
-//! cancelled and deleted, and every way it fails said.
+//! real pipeline in every profile, step and layout of channels, from the
+//! microphone asked for, paused and resumed, stopped and kept, cancelled
+//! and kept to be deleted, and every way it fails said; and the
+//! microphones as the tests' device provider lists them.
 
 mod common;
 
@@ -10,20 +12,26 @@ use std::path::Path;
 use std::time::Instant;
 
 use atomos_sound_recorder::devices::Devices;
-use atomos_sound_recorder::recorder::{Error, Recorder, Status};
-use atomos_sound_recorder_model::profile::{Channels, Profile};
+use atomos_sound_recorder::microphones::{Captured, Microphones};
+use atomos_sound_recorder::recorder::{Encoding, Error, Recorder, Status};
+use atomos_sound_recorder_model::profile::{Channels, Profile, Quality, Value};
 use atomos_sound_recorder_model::recorder::{Command, State};
 use atomos_testkit::timeout::Timeout;
 use gio::prelude::*;
 
-use common::elements::{TONE, missing, silence, tone};
+use common::elements::{
+    TONE, asked, kept, kept_tone, no_source, posted, silence, tone, unreadable,
+};
 use common::files::chmod;
+use common::provider::{self, Plugged};
 
-/// A source that fails as it starts: a file that is not there.
-fn unreadable() -> Result<gstreamer::Element, glib::BoolError> {
-    gstreamer::ElementFactory::make("filesrc")
-        .property("location", "/nonexistent/atomos-sound-recorder")
-        .build()
+/// A recording in `profile` and `channels`, at the standard quality.
+fn encoding(profile: Profile, channels: Channels) -> Encoding {
+    Encoding {
+        profile,
+        quality: Quality::Standard,
+        channels,
+    }
 }
 
 /// Runs `body` on a main context of its own, `GStreamer` started.
@@ -67,7 +75,13 @@ fn recorded(
             None
         }
     });
-    recorder.start(TONE, place, (profile, Channels::Mono), "Recording %d");
+    recorder.start(
+        TONE,
+        None,
+        place,
+        encoding(profile, Channels::Mono),
+        "Recording %d",
+    );
     awaited(context, "the peaks", || counted.get() >= peaks);
     recorder.disconnect(handler);
     assert!(recorder.duration() > 0, "the level says how long it runs");
@@ -89,7 +103,13 @@ fn every_profile_records_a_file_of_its_type() {
         let recorder = Recorder::new();
         for (profile, number) in Profile::ALL.into_iter().zip(1..) {
             let kept = recorded(context, &recorder, place.path(), profile, 5);
-            assert_eq!(kept.path, place.path().join(format!("Recording {number}")));
+            assert_eq!(
+                kept.path,
+                place
+                    .path()
+                    .join(format!("Recording {number}.{}", profile.extension()))
+            );
+            assert!(!kept.discarded);
             assert!(kept.peaks.len() >= 5);
             let info = gio::File::for_path(&kept.path)
                 .query_info(
@@ -121,8 +141,84 @@ fn every_profile_records_a_file_of_its_type() {
     });
 }
 
+/// The value `element`'s property `name` has, as the model writes it: an
+/// enumeration's by its number.
+fn setting(element: &gstreamer::Element, name: &str) -> Value {
+    use glib::prelude::ObjectExt;
+    let value = element.property_value(name);
+    if let Ok(real) = value.get::<f32>() {
+        return Value::Real(real);
+    }
+    if let Ok(integer) = value.get::<i32>() {
+        return Value::Integer(integer);
+    }
+    let (_, chosen) = glib::EnumValue::from_value(&value)
+        .unwrap_or_else(|| panic!("{name} is no number of the model's"));
+    Value::Integer(chosen.value())
+}
+
 #[test]
-fn a_paused_recording_resumes_and_a_cancelled_one_is_deleted() {
+fn every_step_of_every_profile_reaches_its_encoder() {
+    use gstreamer::prelude::*;
+    on_context(|context| {
+        let place = recordings_place();
+        let recorder = Recorder::new();
+        for profile in Profile::ALL {
+            for quality in Quality::ALL {
+                for channels in Channels::ALL {
+                    let encoding = Encoding {
+                        profile,
+                        quality,
+                        channels,
+                    };
+                    recorder.start(KEPT_TONE, None, place.path(), encoding, "Step %d");
+                    awaited(context, "a level", || recorder.duration() > 0);
+                    let source = kept();
+                    let pipeline = source
+                        .parent()
+                        .and_downcast::<gstreamer::Bin>()
+                        .unwrap_or_else(|| panic!("the source is in no pipeline"));
+                    let expected = profile.encoder(quality);
+                    let encoder = pipeline
+                        .iterate_recurse()
+                        .into_iter()
+                        .filter_map(Result::ok)
+                        .find(|element| {
+                            element
+                                .factory()
+                                .is_some_and(|factory| factory.name() == expected.element)
+                        })
+                        .unwrap_or_else(|| panic!("{encoding:?}: no {}", expected.element));
+                    for &(name, value) in expected.settings {
+                        assert_eq!(setting(&encoder, name), value, "{encoding:?}: {name}");
+                    }
+                    let caps = encoder
+                        .static_pad("sink")
+                        .and_then(|pad| pad.current_caps())
+                        .unwrap_or_else(|| panic!("{encoding:?}: the encoder has no caps"));
+                    assert_eq!(
+                        caps.structure(0)
+                            .and_then(|structure| structure.get::<i32>("channels").ok()),
+                        Some(channels.count()),
+                        "{encoding:?}"
+                    );
+                    recorder.cancel();
+                    awaited(context, "the end", || recorder.status() == Status::Idle);
+                    let kept = recorder
+                        .take_kept()
+                        .unwrap_or_else(|| panic!("{encoding:?}: nothing kept"));
+                    assert!(kept.discarded);
+                    std::fs::remove_file(&kept.path)
+                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                }
+            }
+        }
+        assert!(recorder.take_failure().is_none());
+    });
+}
+
+#[test]
+fn a_paused_recording_resumes_and_a_cancelled_one_is_kept_to_be_deleted() {
     on_context(|context| {
         let place = recordings_place();
         let recorder = Recorder::new();
@@ -131,15 +227,21 @@ fn a_paused_recording_resumes_and_a_cancelled_one_is_deleted() {
         assert_eq!(recorder.state(), State::Idle, "nothing to pause");
         recorder.start(
             TONE,
+            Some("alsa_input.usb-test.mono-fallback".to_owned()),
             place.path(),
-            (Profile::Opus, Channels::Stereo),
+            encoding(Profile::Opus, Channels::Stereo),
             "Take %d",
         );
         assert_eq!(recorder.status(), Status::Recording);
-        let made = place.path().join("Take 1");
+        let made = place.path().join("Take 1.opus");
         awaited(context, "the file", || {
             made.exists() && recorder.duration() > 0
         });
+        // Other tests of the process ask for the default meanwhile.
+        assert!(
+            asked().contains(&Some("alsa_input.usb-test.mono-fallback".to_owned())),
+            "the microphone chosen is captured"
+        );
         recorder.pause();
         assert_eq!(recorder.status(), Status::Paused);
         recorder.resume();
@@ -147,10 +249,14 @@ fn a_paused_recording_resumes_and_a_cancelled_one_is_deleted() {
         recorder.pause();
         recorder.cancel();
         assert_eq!(recorder.status(), Status::Finishing);
-        awaited(context, "the deletion", || {
-            recorder.status() == Status::Idle && !made.exists()
-        });
-        assert!(recorder.take_kept().is_none());
+        awaited(context, "the end", || recorder.status() == Status::Idle);
+        // Kept, marked discarded: the window deletes it unless undone.
+        let kept = recorder
+            .take_kept()
+            .unwrap_or_else(|| panic!("a cancelled recording with sound is kept"));
+        assert!(kept.discarded);
+        assert_eq!(kept.path, made);
+        assert!(made.exists());
         recorder.stop();
         assert_eq!(recorder.status(), Status::Idle, "nothing to stop");
     });
@@ -163,8 +269,9 @@ fn a_recording_stopped_before_a_sound_is_not_kept() {
         let recorder = Recorder::new();
         recorder.start(
             TONE,
+            None,
             place.path(),
-            (Profile::Flac, Channels::Mono),
+            encoding(Profile::Flac, Channels::Mono),
             "Recording %d",
         );
         // Stopped while its file is still being made.
@@ -172,7 +279,7 @@ fn a_recording_stopped_before_a_sound_is_not_kept() {
         awaited(context, "the end", || recorder.status() == Status::Idle);
         assert!(recorder.take_kept().is_none());
         awaited(context, "the file's removal", || {
-            !place.path().join("Recording 1").exists()
+            !place.path().join("Recording 1.flac").exists()
         });
     });
 }
@@ -196,13 +303,15 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
         let recorder = Recorder::new();
         let count = failed(&recorder);
         let devices = Devices {
-            source: missing,
+            source: no_source,
             sink: silence,
+            provider: provider::NAME,
         };
         recorder.start(
             devices,
+            None,
             place.path(),
-            (Profile::Opus, Channels::Mono),
+            encoding(Profile::Opus, Channels::Mono),
             "Missing %d",
         );
         awaited(context, "the failure", || count.get() == 1);
@@ -215,17 +324,19 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
         ));
         assert_eq!(recorder.status(), Status::Idle);
         awaited(context, "the removal", || {
-            !place.path().join("Missing 1").exists()
+            !place.path().join("Missing 1.opus").exists()
         });
         // A source that fails as it starts.
         let devices = Devices {
             source: unreadable,
             sink: silence,
+            provider: provider::NAME,
         };
         recorder.start(
             devices,
+            None,
             place.path(),
-            (Profile::Opus, Channels::Mono),
+            encoding(Profile::Opus, Channels::Mono),
             "Broken %d",
         );
         awaited(context, "the failure", || count.get() == 2);
@@ -244,8 +355,9 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         recorder.start(
             TONE,
+            None,
             &blocked.join("inner"),
-            (Profile::Opus, Channels::Mono),
+            encoding(Profile::Opus, Channels::Mono),
             "R %d",
         );
         awaited(context, "the failure", || count.get() == 3);
@@ -261,49 +373,32 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             )
         );
         // A translation that names nothing.
-        recorder.start(TONE, place.path(), (Profile::Opus, Channels::Mono), "a/%d");
+        recorder.start(
+            TONE,
+            None,
+            place.path(),
+            encoding(Profile::Opus, Channels::Mono),
+            "a/%d",
+        );
         awaited(context, "the failure", || count.get() == 4);
         assert!(matches!(recorder.take_failure(), Some(Error::Unnamed)));
     });
-}
-
-thread_local! {
-    /// The source the last recording made, so that a test can speak on its
-    /// pipeline's bus.
-    static SOURCE: std::cell::RefCell<Option<gstreamer::Element>> =
-        const { std::cell::RefCell::new(None) };
-}
-
-/// The live tone, kept where a test finds it.
-fn kept_tone() -> Result<gstreamer::Element, glib::BoolError> {
-    let source = tone()?;
-    SOURCE.with(|kept| kept.replace(Some(source.clone())));
-    Ok(source)
-}
-
-/// Posts `message` from the kept source to its pipeline's bus.
-fn posted(message: impl FnOnce(&gstreamer::Element) -> gstreamer::Message) {
-    use gstreamer::prelude::ElementExt;
-    let source = SOURCE
-        .with(|kept| kept.borrow().clone())
-        .unwrap_or_else(|| panic!("no source yet"));
-    source
-        .post_message(message(&source))
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
 }
 
 /// The kept tone and silence.
 const KEPT_TONE: Devices = Devices {
     source: kept_tone,
     sink: silence,
+    provider: provider::NAME,
 };
 
 /// Starts a recording of the kept tone and waits for its first level.
 fn listening(context: &glib::MainContext, recorder: &Recorder, place: &Path) {
     recorder.start(
         KEPT_TONE,
+        None,
         place,
-        (Profile::Vorbis, Channels::Stereo),
+        encoding(Profile::Vorbis, Channels::Stereo),
         "Heard %d",
     );
     awaited(context, "a level", || recorder.duration() > 0);
@@ -318,21 +413,23 @@ fn a_command_the_state_does_not_allow_changes_nothing() {
         assert_eq!(recorder.state(), State::Idle, "nothing to resume");
         recorder.start(
             TONE,
+            None,
             place.path(),
-            (Profile::Opus, Channels::Mono),
+            encoding(Profile::Opus, Channels::Mono),
             "Early %d",
         );
         recorder.start(
             TONE,
+            None,
             place.path(),
-            (Profile::Opus, Channels::Mono),
+            encoding(Profile::Opus, Channels::Mono),
             "Early %d",
         );
         // Paused while its file is still being made: it begins paused.
         recorder.pause();
         assert_eq!(recorder.status(), Status::Paused);
         awaited(context, "the file", || {
-            place.path().join("Early 1").exists()
+            place.path().join("Early 1.opus").exists()
         });
         for _ in 0..20 {
             context.iteration(false);
@@ -340,7 +437,7 @@ fn a_command_the_state_does_not_allow_changes_nothing() {
         assert_eq!(recorder.status(), Status::Paused);
         assert_eq!(recorder.duration(), 0, "a paused capture hears nothing");
         assert!(
-            !place.path().join("Early 2").exists(),
+            !place.path().join("Early 2.opus").exists(),
             "the second start was refused"
         );
         recorder.resume();
@@ -411,8 +508,9 @@ fn a_directory_that_takes_no_file_fails_the_start() {
         let recorder = Recorder::new();
         recorder.start(
             TONE,
+            None,
             place.path(),
-            (Profile::Opus, Channels::Mono),
+            encoding(Profile::Opus, Channels::Mono),
             "Refused %d",
         );
         awaited(context, "the failure", || recorder.status() == Status::Idle);
@@ -425,17 +523,26 @@ fn a_directory_that_takes_no_file_fails_the_start() {
 fn the_session_s_devices_are_gstreamer_s_own() {
     gstreamer::init().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let pulse = gstreamer::ElementFactory::find("pulsesrc").is_some();
-    match atomos_sound_recorder::devices::microphone() {
-        Ok(source) => {
-            assert!(pulse);
-            assert_eq!(gstreamer::prelude::GstObjectExt::name(&source), "source");
+    for device in [None, Some("alsa_input.usb-test.mono-fallback")] {
+        match atomos_sound_recorder::devices::microphone(device) {
+            Ok(source) => {
+                assert!(pulse);
+                assert_eq!(gstreamer::prelude::GstObjectExt::name(&source), "source");
+                assert_eq!(
+                    glib::prelude::ObjectExt::property::<Option<String>>(&source, "device")
+                        .as_deref(),
+                    device,
+                    "the microphone asked for is the one captured"
+                );
+            }
+            Err(_) => assert!(!pulse, "pulsesrc is there and was not made"),
         }
-        Err(_) => assert!(!pulse, "pulsesrc is there and was not made"),
     }
     let speakers = atomos_sound_recorder::devices::speakers()
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(gstreamer::prelude::GstObjectExt::name(&speakers), "sink");
     let session = Devices::default();
+    assert_eq!(session.provider, "pulsedeviceprovider");
     assert!(std::ptr::fn_addr_eq(
         session.sink,
         atomos_sound_recorder::devices::speakers as fn() -> _
@@ -448,9 +555,7 @@ fn a_recorder_dropped_while_it_records_lets_the_microphone_go() {
         let place = recordings_place();
         let recorder = Recorder::new();
         listening(context, &recorder, place.path());
-        let source = SOURCE
-            .with(|kept| kept.borrow().clone())
-            .unwrap_or_else(|| panic!("no source"));
+        let source = kept();
         drop(recorder);
         for _ in 0..20 {
             context.iteration(false);
@@ -464,9 +569,9 @@ fn a_recorder_dropped_while_it_records_lets_the_microphone_go() {
 }
 
 /// A live tone whose end of stream never leaves it: its pad drops it.
-fn endless_tone() -> Result<gstreamer::Element, glib::BoolError> {
+fn endless_tone(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
     use gstreamer::prelude::*;
-    let source = tone()?;
+    let source = tone(device)?;
     let pad = source
         .static_pad("src")
         .unwrap_or_else(|| panic!("audiotestsrc has no source pad"));
@@ -491,11 +596,13 @@ fn a_stream_that_does_not_end_is_kept_at_its_bound() {
         let devices = Devices {
             source: endless_tone,
             sink: silence,
+            provider: provider::NAME,
         };
         recorder.start(
             devices,
+            None,
             place.path(),
-            (Profile::Vorbis, Channels::Mono),
+            encoding(Profile::Vorbis, Channels::Mono),
             "Endless %d",
         );
         awaited(context, "a level", || recorder.duration() > 0);
@@ -505,4 +612,261 @@ fn a_stream_that_does_not_end_is_kept_at_its_bound() {
         assert!(stopped.elapsed() >= atomos_sound_recorder::recorder::FINISHING);
         assert!(recorder.take_kept().is_some(), "what was written is kept");
     });
+}
+
+/// The built-in microphone: one channel, the default.
+const BUILT_IN: Plugged = Plugged {
+    default: true,
+    ..Plugged::microphone("alsa_input.pci.analog-mono", "Built-in Audio", "1")
+};
+
+/// A headset of two channels.
+const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", "2");
+
+/// The monitor of the speakers, which is no microphone.
+const MONITOR: Plugged = Plugged {
+    monitor: true,
+    ..Plugged::microphone(
+        "alsa_output.pci.analog-stereo.monitor",
+        "Monitor of Speakers",
+        "2",
+    )
+};
+
+/// A microphone whose channels only its caps say.
+const CAPS_ONLY: Plugged = Plugged {
+    channels: None,
+    caps: &[1],
+    ..Plugged::microphone("bluez_input.phone", "Phone", "")
+};
+
+/// A microphone whose channels its sound server writes as an integer.
+const COUNTED: Plugged = Plugged {
+    channels: None,
+    integer: Some(2),
+    ..Plugged::microphone("alsa_input.usb.interface", "Audio Interface", "")
+};
+
+/// A microphone whose caps say no one count of channels.
+const UNCOUNTED: Plugged = Plugged {
+    channels: None,
+    caps: &[1, 2],
+    ..Plugged::microphone("alsa_input.usb.array", "Microphone Array", "")
+};
+
+/// A camera, which no recording captures sound from.
+const CAMERA: Plugged = Plugged {
+    class: "Video/Source",
+    ..Plugged::microphone("v4l2.camera", "Camera", "")
+};
+
+/// A source the sound server names nothing.
+const NAMELESS: Plugged = Plugged::microphone("", "Nameless", "2");
+
+#[test]
+fn the_microphones_follow_the_sound_server_or_leave_the_default() {
+    on_context(|context| {
+        provider::plug(&[
+            HEADSET, BUILT_IN, MONITOR, CAPS_ONLY, COUNTED, UNCOUNTED, CAMERA, NAMELESS,
+        ]);
+        let microphones = Microphones::new();
+        assert!(microphones.found().is_empty(), "nothing before the start");
+        assert!(!microphones.listed());
+        assert_eq!(
+            microphones.capture(HEADSET.name),
+            Captured {
+                device: Some(HEADSET.name.to_owned()),
+                channels: None,
+                missing: false
+            },
+            "unread, the chosen one is asked for: none is known missing"
+        );
+        let changes = std::rc::Rc::new(std::cell::Cell::new(0));
+        microphones.connect_changed({
+            let changes = changes.clone();
+            move |_| changes.set(changes.get() + 1)
+        });
+        microphones.start(provider::NAME);
+        microphones.start(provider::NAME);
+        awaited(context, "the sources", || microphones.found().len() == 6);
+        assert!(microphones.listed());
+        let found = microphones.found();
+        let channels = |name: &str| {
+            found
+                .iter()
+                .find(|source| source.name == name)
+                .and_then(|source| source.channels)
+        };
+        assert_eq!(channels(COUNTED.name), Some(2), "an integer count");
+        assert_eq!(channels(UNCOUNTED.name), None, "caps of two counts");
+        let phone = found
+            .iter()
+            .find(|source| source.name == "bluez_input.phone")
+            .unwrap_or_else(|| panic!("the phone is listed"));
+        assert_eq!(phone.channels, Some(1), "its caps say one channel");
+        let monitor = found
+            .iter()
+            .find(|source| source.monitor)
+            .unwrap_or_else(|| panic!("the monitor is found"));
+        assert_eq!(monitor.channels, Some(2));
+        assert!(
+            found
+                .iter()
+                .any(|source| source.default && source.name == BUILT_IN.name)
+        );
+        // Offered by description, the monitor not.
+        let offered: Vec<String> = microphones
+            .offered()
+            .into_iter()
+            .map(|source| source.description)
+            .collect();
+        assert_eq!(
+            offered,
+            [
+                "Audio Interface",
+                "Built-in Audio",
+                "Headset",
+                "Microphone Array",
+                "Phone"
+            ]
+        );
+        assert_eq!(
+            microphones.capture(""),
+            Captured {
+                device: None,
+                channels: Some(1),
+                missing: false
+            },
+            "the default, as the session's default has one channel"
+        );
+        assert_eq!(
+            microphones.capture(HEADSET.name),
+            Captured {
+                device: Some(HEADSET.name.to_owned()),
+                channels: Some(2),
+                missing: false
+            }
+        );
+        assert_eq!(
+            microphones.capture("alsa_input.usb.unplugged"),
+            Captured {
+                device: None,
+                channels: Some(1),
+                missing: true
+            },
+            "a microphone not connected gives way to the default"
+        );
+        assert!(
+            microphones.capture(MONITOR.name).missing,
+            "a monitor is no microphone"
+        );
+        followed(context, &microphones, &changes);
+        nothing_listed(context);
+    });
+}
+
+/// `microphones`, started, follow what is plugged in and out, each change
+/// counted in `changes`, and let the provider go as they stop or go.
+fn followed(
+    context: &glib::MainContext,
+    microphones: &Microphones,
+    changes: &std::rc::Rc<std::cell::Cell<u32>>,
+) {
+    // Unplugged, and plugged in again: each said.
+    let before = changes.get();
+    provider::plug(&[BUILT_IN]);
+    awaited(context, "the unplugging", || microphones.found().len() == 1);
+    assert!(changes.get() > before);
+    provider::plug(&[BUILT_IN, HEADSET]);
+    awaited(context, "the plugging in", || {
+        microphones.found().len() == 2
+    });
+    // The same list again says nothing, nor does a message of another
+    // kind on the provider's bus.
+    let settled = changes.get();
+    microphones.set_found(microphones.found());
+    let provider_ = gstreamer::DeviceProviderFactory::by_name(provider::NAME)
+        .unwrap_or_else(|| panic!("the tests' provider is registered"));
+    gstreamer::prelude::DeviceProviderExt::bus(&provider_)
+        .post(gstreamer::message::Application::new(
+            gstreamer::Structure::new_empty("atomos-test"),
+        ))
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    for _ in 0..20 {
+        context.iteration(false);
+    }
+    assert_eq!(changes.get(), settled);
+    microphones.stop();
+    microphones.stop();
+    // Started again, it lists anew.
+    microphones.start(provider::NAME);
+    awaited(context, "the sources again", || {
+        microphones.found().len() == 2
+    });
+    microphones.stop();
+    // Stopped before its provider started, it lets the provider go.
+    let early = Microphones::new();
+    early.start(provider::NAME);
+    early.stop();
+    // The worker's start comes back, and is stopped again.
+    for _ in 0..100 {
+        context.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(early.found(), Vec::new());
+    // Started, stopped and started again before the first start came
+    // back: one start followed, the other stopped, and stopped, nothing
+    // follows the provider.
+    let again = Microphones::new();
+    again.start(provider::NAME);
+    again.stop();
+    again.start(provider::NAME);
+    awaited(context, "the sources", || again.found().len() == 2);
+    for _ in 0..100 {
+        context.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    again.stop();
+    assert!(
+        !gstreamer::prelude::DeviceProviderExt::is_started(&provider_),
+        "each start stopped"
+    );
+    // Dropped while it follows, it lets the provider go too.
+    let dropped = Microphones::new();
+    dropped.start(provider::NAME);
+    awaited(context, "the sources", || dropped.found().len() == 2);
+    drop(dropped);
+    assert!(
+        !gstreamer::prelude::DeviceProviderExt::is_started(&provider_),
+        "nothing follows the provider"
+    );
+}
+
+/// A provider not there, and one that refuses to start: nothing is
+/// listed, and the microphone chosen is asked for by its name, nothing
+/// saying it is not connected.
+fn nothing_listed(context: &glib::MainContext) {
+    provider::plug(&[BUILT_IN]);
+    let absent = Microphones::new();
+    absent.start("atomosnosuchprovider");
+    provider::refuse(true);
+    let refused = Microphones::new();
+    refused.start(provider::NAME);
+    for _ in 0..100 {
+        context.iteration(false);
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    provider::refuse(false);
+    for microphones in [absent, refused] {
+        assert_eq!(microphones.found(), Vec::new());
+        assert!(!microphones.listed());
+        assert_eq!(
+            microphones.capture(BUILT_IN.name),
+            Captured {
+                device: Some(BUILT_IN.name.to_owned()),
+                channels: None,
+                missing: false
+            }
+        );
+    }
 }
