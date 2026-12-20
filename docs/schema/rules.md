@@ -251,7 +251,7 @@ named for what a field does:
 | --- | --- | --- |
 | **identity** | -- | `name`: a pool's, a dataset's, a test's, a service's. Never absent: required |
 | **fact** | Fact | `disks`, `range`, `vlan`, `instances`, a bond's `mode`, an account's `service`, a machine's `address`, `site` and `way_out` |
-| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `journal.keep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `time.servers`, `threats`, `backup.every` and `backup.keep` |
+| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `journal.keep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `sites`, `proprietary`, `time.servers`, `threats`, `backup.every` and `backup.keep` |
 | **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections`, the project's `brake` limits |
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
 | **opening** | Nothing | `reachable_from`, a service's `ports`, an account's `groups`, a kiosk's `allow` |
@@ -412,10 +412,11 @@ And, for every field:
 - **Every choice has one home, the noun it belongs to** (P1). What is the
   project's -- whose clocks it trusts (`time.servers`), which threat feeds
   it takes under whose terms (`threats`), how often its backups run and how
-  long they are kept (`backup`), its sites and their timezones -- is the
-  project file's; what is a machine's -- how its image reaches it, its
-  console's layout, its journal's days, its file cache, where its versions
-  arrive -- is its own file's. Nothing is inherited or overridden: a
+  long they are kept (`backup`), its sites and their timezones, whether its
+  images take what is proprietary (`proprietary`) -- is the project file's;
+  what is a machine's -- how its image reaches it, its console's layout,
+  its journal's days, its file cache, where its versions arrive -- is its
+  own file's. Nothing is inherited or overridden: a
   choice whose home is the project is refused in a machine's file.
 
 **Where the reader stands.** Since M3.54 the reader holds D7: every
@@ -582,6 +583,7 @@ involves.
 | `reachable` | The ports that answer, in a test | `exposed` |
 | `size` | How much room something may take at most: the project's cache's | `max_size`, `limit` |
 | `file_cache` | The share of memory the file cache may take of what is left once what the machine runs has its share: ZFS's adaptive replacement cache, on a machine with a pool | `arc`, `zfs_arc`, `cache` |
+| `proprietary` | Whether the project's images take what is not free -- processor microcode, non-free firmware, codecs under patent pools -- one consent for all of it (Q-521) | `non_free`, `unfree`, `third_party`, `codecs`, `firmware` |
 | `capacity` | The room a disk the build makes offers, sparse until written: a virtual machine's pool's partition -- an extent, not a bound | `size`, `disk_size` |
 | `from`, `to` | Where something starts and where it goes | `source`, `destination`, `src` |
 | `reachable_from` | The networks that reach a thing | `allowed_from`, `expose` |
@@ -612,7 +614,7 @@ And the values, which are words of the language as much as the keys are:
 
 | Rule | Held by |
 | --- | --- |
-| Values' forms | The schema's types: one type and one reader for each kind of value |
+| Values' forms | The schema's types: one type and one reader for each kind of value; a yes or no by YAML 1.2's rules, `true` or `false` alone, as the project's reader reads every file and everything read with it -- the variables block, a command's structured output, the editor's check (`strict_booleans`, `project::yaml_1_2`, Q-521) |
 | Names' grammar | One reader for every name |
 | Keys in `snake_case`, the glossary's words | The contract stage, walking every field of the schema (`check_schema_words`) |
 | No former spelling read | The schema's types: every block refuses a key it does not take, naming the keys it does (`tests/spellings.rs` refuses each spelling withdrawn) |

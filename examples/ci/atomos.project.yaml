@@ -3,6 +3,8 @@
 
 name: ci
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 machines:
   - name: runner
     instances: one

@@ -258,6 +258,13 @@ entries! {
     /// acknowledgement.
     THREAT_FEED_LEFT_OUT = "threat-feed-left-out", Security, true, true,
         "A free threat feed is left out of the project's threats";
+    /// `proprietary: false`: the project takes nothing proprietary, so a
+    /// machine of it goes without its processor's microcode, the firmware
+    /// its hardware needs and hardware video decoding (Q-521): a weakening
+    /// accepted only by the project's acknowledgement, raised where the
+    /// machine would take any of it.
+    PROPRIETARY_LEFT_OUT = "proprietary-left-out", Security, true, true,
+        "The project takes no microcode, non-free firmware or patent-pool codecs";
     /// What the machine's services keep that protects somebody -- Kea's
     /// leases, the DNS threat feeds' zones -- in memory, on a machine with
     /// no pool, and lost at every start (decision 0094): weighed by the risk

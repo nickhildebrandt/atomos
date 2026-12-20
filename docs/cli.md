@@ -65,7 +65,14 @@ which its images sign their PCR policy with ([decision
 0065](decisions/0065-the-signed-pcr-policy.md)), kept where it is there; each
 key written beside its place and linked in, whole or not at all; and the
 line `.gitignore` needs, added where it does
-not say it yet: the keys directory, whose private halves are in the clear. A
+not say it yet: the keys directory, whose private halves are in the clear.
+The project's file states its one consent for what is proprietary --
+processor microcode, non-free firmware and codecs under patent pools
+([what is not free](../manual/src/concepts/what-is-not-free.md), Q-521) --
+as `--proprietary true` or `--proprietary false` says it, or as the person
+running it answers when asked, after what each answer takes is explained; an
+answer that is neither is refused, and so is `--yes` without
+`--proprietary`, since nobody gives that consent for anybody. A
 single machine is a project of one: a second machine joins it with a line in
 the project's file and a file of its own. **The vault is committed, not
 ignored**: it is encrypted, and whoever builds the project needs it. A
@@ -73,7 +80,7 @@ directory that holds a project or a configuration already is refused, and an
 administrator's key that cannot be made leaves nothing behind.
 
 ```
-$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org
+$ mkdir office && cd office && atomos init --administrator ada --mail ada@example.org --proprietary true
 a passphrase for your new administrator key:
 the same passphrase again:
 ┌─ Administrator ──────────────────────────────────────────────────────────────────────────────────┐
@@ -418,21 +425,23 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ release   2.4.1         from a literal                                                           │
 │ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw                                  because its name in the project, line 11        │
-│ timezone     UTC                                 because its site's `timezone`, line 8 of the    │
-│                                                  project file                                    │
-│ resolver     whatever the network hands out      because it is on no network of its own making   │
-│ forwarding   off                                 because it is on no network of its own making   │
-│ persistence  none: a stateless image             because `target: installation` declares no      │
-│                                                  pool, so nothing written while it runs outlives │
-│                                                  a boot, no installer is needed, and the checks  │
-│                                                  an installer makes of the hardware do not run   │
-│ journal      in memory, at most 64 MiB, 90 days  because no pool is declared, so it is lost at   │
-│                                                  every boot; `journal.keep` says 90 days, line   │
-│                                                  15                                              │
-│ outputs      uki                                 because `target: installation`, line 12: an     │
-│                                                  installation boots its UKI, which the installer │
-│                                                  lays onto the machine's disks                   │
+│ host name    gw                              because its name in the project, line 13            │
+│ timezone     UTC                             because its site's `timezone`, line 8 of the        │
+│                                              project file                                        │
+│ resolver     whatever the network hands out  because it is on no network of its own making       │
+│ forwarding   off                             because it is on no network of its own making       │
+│ persistence  none: a stateless image         because `target: installation` declares no pool, so │
+│                                              nothing written while it runs outlives a boot, no   │
+│                                              installer is needed, and the checks an installer    │
+│                                              makes of the hardware do not run                    │
+│ journal      in memory, at most 64 MiB, 90   because no pool is declared, so it is lost at every │
+│              days                            boot; `journal.keep` says 90 days, line 15          │
+│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 10  │
+│              microcode, loaded early; the    of its file                                         │
+│              general firmware                                                                    │
+│ outputs      uki                             because `target: installation`, line 12: an         │
+│                                              installation boots its UKI, which the installer     │
+│                                              lays onto the machine's disks                       │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ level    low                                                                                     │
 │ reach    no network the internet reaches into                                                    │
@@ -461,7 +470,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name     gw01                            because its name in the project, line 33           │
+│ host name     gw01                            because its name in the project, line 35           │
 │ timezone      Europe/Berlin                   because its site's `timezone`, line 14 of the      │
 │                                               project file                                       │
 │ resolver      this machine, on the loopback   because it serves private                          │
@@ -472,7 +481,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               dns.quad9.net                   line 48, is one atomos knows, and all prove that   │
 │                                               name                                               │
 │ threats       refused as the feeds list       because this machine resolves upstream, and the    │
-│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 40 of its      │
+│               them: abuse.ch Feodo Tracker    project takes them (`threats`, line 42 of its      │
 │               (CC0 1.0, for any use)          file)                                              │
 │ exempt                                                                                           │
 │ deb.debian.org, digicert.com, dns.quad9.net, epss.empiricalsecurity.com, feodotracker.abuse.ch,  │
@@ -511,6 +520,9 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │               tenth of it at most, 90 days    state, and the journal has a dataset of its own    │
 │                                               there, which atomos's standard bounds;             │
 │                                               `journal.keep` says 90 days, line 84               │
+│ proprietary   both vendors' processor         because the project's `proprietary: true`, line 29 │
+│               microcode, loaded early; the    of its file                                        │
+│               general firmware                                                                   │
 │ address       192.168.10.1/24 on private      because this machine provides private: its range's │
 │                                               first host                                         │
 │ address       the PPPoE session's on          because its `pppoe` block dials the session, which │
@@ -600,10 +612,10 @@ fail.
 $ atomos validate examples/office/gw01.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from atomos.project.yaml: machines.name:33          │
+│ identity:image_id               level One    from atomos.project.yaml: machines.name:35          │
 │ identity:pretty_name            level One    from description:12                                 │
-│ system:hostname/file            level One    from atomos.project.yaml: machines.name:33          │
-│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:33          │
+│ system:hostname/file            level One    from atomos.project.yaml: machines.name:35          │
+│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:35          │
 │ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
 ...
 ```
@@ -938,7 +950,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
  ✓ [14/54] Install the system bus (dbus)                                                      cached
  ✓ [15/54] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
  ✓ [16/54] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/54] Install Linux kernel and microcode                                                 cached
+ ✓ [17/54] Install Linux kernel, microcode and firmware                                       cached
  ✓ [18/54] Install manual page viewer (man-db)                                                cached
  ✓ [19/54] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
  ✓ [20/54] Find the accounts systemd makes up by name (libnss-systemd)                        cached
@@ -998,7 +1010,7 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ host name    gw01                            because its name in the project, line 33            │
+│ host name    gw01                            because its name in the project, line 35            │
 │ timezone     Europe/Berlin                   because its site's `timezone`, line 14 of the       │
 │                                              project file                                        │
 │ resolver     this machine, on the loopback   because it serves private                           │
@@ -1019,6 +1031,9 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
 │              days, a tenth of the pool at    dataset of its own there; the 90 days are atomos's  │
 │              most                            own, as `journal.keep` is not written               │
+│ proprietary  both vendors' processor         because the project's `proprietary: true`, line 29  │
+│              microcode, loaded early; the    of its file                                         │
+│              general firmware                                                                    │
 │ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
 │              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
 │              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
@@ -1485,7 +1500,7 @@ ends rather than pushing the time off the line. Its place on the route,
 
 ```
  ✓ [13/31] Configure firewall (nftables): deny everything                                      1.9 s
- ⠇ [14/31] Install Linux kernel and microcode                                                  2.7 s
+ ⠇ [14/31] Install Linux kernel, microcode and firmware                                        2.7 s
    ╰─ Unpacking linux-image-6.12.111+deb13-amd64 (6.12.111-1) ...
 ```
 

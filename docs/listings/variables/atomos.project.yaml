@@ -7,6 +7,8 @@ sites:
   - name: office
     timezone: UTC
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 machines:
   - name: gw
     instances: one

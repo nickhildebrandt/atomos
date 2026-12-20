@@ -647,6 +647,7 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<()> 
             arguments.mail.as_deref(),
             arguments.recovery_key_file.as_deref(),
         ),
+        arguments.proprietary,
         yes,
         output,
     )

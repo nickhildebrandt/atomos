@@ -9,6 +9,14 @@ use crate::error::{Contradiction, Error, Location};
 use crate::schema::kiosk::{Display, Kiosk, Rules};
 use crate::schema::{Config, at as location};
 
+/// The source package of the browser a kiosk shows its page in: the
+/// `kiosk` module's, which installs it by the same name.
+const BROWSER: &str = "chromium";
+
+/// The source package of the codecs Weston's library is linked with,
+/// through its VNC backend.
+const LINKED: &str = "ffmpeg";
+
 /// Every check about the kiosk.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     let Some(kiosk) = &config.kiosk else {
@@ -19,8 +27,59 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     it_shows_one_thing(path, kiosk, block)?;
     what_it_shows_goes_with_what_it_is_shown_on(path, kiosk)?;
     its_own_page_is_allowed(path, kiosk)?;
+    it_is_drawn_with_what_the_project_takes(path, config, (kiosk, block))?;
     it_runs_as_a_service_user(path, config, &kiosk.user)?;
     Ok(())
+}
+
+/// A graphical kiosk is drawn by Weston, whose library Debian links with
+/// `ffmpeg`'s through its VNC backend (`libneatvnc0`), and a page is shown in
+/// Chromium, which Debian builds with `proprietary_codecs`: each carries
+/// codecs under patent pools, so a project that takes nothing proprietary
+/// shows an application on the console alone (Q-521) -- said here, at the
+/// kiosk, rather than by the build once it has resolved what it installs.
+fn it_is_drawn_with_what_the_project_takes(
+    path: &str,
+    config: &Config,
+    (kiosk, block): (&Kiosk, Location),
+) -> Result<(), Error> {
+    if crate::proprietary::taken(config) || kiosk.shown_on() == Display::Text {
+        return Ok(());
+    }
+    let carries = |source| crate::proprietary::patent_pool(source, source).unwrap_or_default();
+    let page = kiosk.url.as_ref().map_or_else(String::new, |_| {
+        format!(
+            "; and its page is shown in Chromium -- {}",
+            carries(BROWSER)
+        )
+    });
+    let drawn = format!(
+        "a graphical kiosk is drawn by Weston, whose library Debian links with FFmpeg through its \
+         VNC backend -- {}{page}",
+        carries(LINKED)
+    );
+    let (at, field) = kiosk
+        .url
+        .as_ref()
+        .map(|url| (location(url), "kiosk.url"))
+        .or_else(|| {
+            kiosk
+                .display
+                .as_ref()
+                .map(|display| (location(display), "kiosk.display"))
+        })
+        .unwrap_or((block, "kiosk"));
+    Err(refused(
+        path,
+        &format!(
+            "{drawn} -- and the project takes nothing proprietary (proprietary: false, line {} of \
+             its file)",
+            config.proprietary.defined.line()
+        ),
+        (at, field, "shown on a graphical display"),
+        "show an application on `display: text`, or let the project consent with \
+         `proprietary: true`",
+    ))
 }
 
 /// The page a kiosk shows is one it may go to: a `deny` that covers it

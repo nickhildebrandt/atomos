@@ -42,7 +42,13 @@ fn a_path_wider_than_the_summary_s_column_is_said_whole_and_read_back_whole() {
     std::fs::create_dir(&at).expect("the project's directory");
     let (ok, said) = run(
         &at,
-        &["--yes", "init", "--mail", "ada@example.org"],
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--mail",
+            "ada@example.org",
+        ],
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
@@ -86,7 +92,13 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     std::fs::write(at.join(".gitignore"), "target/").expect("one there already");
     let (ok, said) = run(
         &at,
-        &["--yes", "init", "--mail", "ada@example.org"],
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--mail",
+            "ada@example.org",
+        ],
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
@@ -119,7 +131,13 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     // A second init where there is one is refused.
     let (ok, said) = run(
         &at,
-        &["--yes", "init", "--mail", "ada@example.org"],
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--mail",
+            "ada@example.org",
+        ],
         &[PHRASE, PHRASE],
     );
     // Each named, in the order of their names, whatever order the file
@@ -142,7 +160,13 @@ fn a_vault_there_already_is_refused_and_kept_as_it_is() {
     std::fs::write(&vault, "a vault of before").expect("written");
     let (ok, said) = run(
         &at,
-        &["--yes", "init", "--mail", "ada@example.org"],
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--mail",
+            "ada@example.org",
+        ],
         &[PHRASE, PHRASE],
     );
     assert!(
@@ -165,7 +189,13 @@ fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
     let (_parent, at) = named_directory("lab");
     let (ok, said) = run(
         &at,
-        &["--yes", "init", "--mail", "ada@example.org"],
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--mail",
+            "ada@example.org",
+        ],
         &["lab", "lab"],
     );
     assert!(!ok && said.contains("too weak"), "{said}");
@@ -175,7 +205,13 @@ fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
     );
     let (ok, said) = run(
         &at,
-        &["--yes", "init", "--mail", "ada@example.org"],
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--mail",
+            "ada@example.org",
+        ],
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
@@ -195,7 +231,13 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
     std::fs::write(at.join(".gitignore"), gitignore).expect("written");
     let (ok, said) = run(
         &at,
-        &["--yes", "init", "--mail", "ada@example.org"],
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--mail",
+            "ada@example.org",
+        ],
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
@@ -208,8 +250,64 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
     // Named, and not there.
     let (ok, said) = run(
         &at,
-        &["--yes", "init", "--mail", "ada@example.org", "missing"],
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--mail",
+            "ada@example.org",
+            "missing",
+        ],
         &[PHRASE, PHRASE],
     );
     assert!(!ok && said.contains("reading missing"), "{said}");
+}
+
+#[test]
+fn the_project_s_consent_is_asked_and_never_given_for_anybody() {
+    // Q-521: under `--yes` nobody is there to ask, and nothing answers for
+    // the person -- refused before anything is written.
+    let (_parent, at) = named_directory("consent");
+    let (ok, said) = run(
+        &at,
+        &["--yes", "init", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE],
+    );
+    assert!(
+        !ok && said.contains("say --proprietary true or --proprietary false"),
+        "{said}"
+    );
+    assert!(
+        std::fs::read_dir(&at).expect("readable").next().is_none(),
+        "nothing made: {said}"
+    );
+    // Asked, a line that is neither answer -- a passphrase meant for the
+    // next question -- is refused without saying it.
+    let (ok, said) = run(
+        &at,
+        &["init", "--mail", "ada@example.org"],
+        &[PHRASE, PHRASE, PHRASE],
+    );
+    assert!(
+        !ok && said.contains("was answered with none of true, false"),
+        "{said}"
+    );
+    assert!(!said.contains(PHRASE), "the answer is not said: {said}");
+    assert!(
+        std::fs::read_dir(&at).expect("readable").next().is_none(),
+        "nothing made: {said}"
+    );
+    // Asked and answered `false`: written so, and the installation the
+    // project's one machine is raises what it goes without, which the
+    // project acknowledges before it builds.
+    let (ok, said) = run(
+        &at,
+        &["init", "--mail", "ada@example.org"],
+        &["false", PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("written");
+    assert!(project.contains("\nproprietary: false\n"), "{project}");
+    let (ok, said) = run(&at, &["--yes", "validate"], &[]);
+    assert!(!ok && said.contains("proprietary-left-out"), "{said}");
 }

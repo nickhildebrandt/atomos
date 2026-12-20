@@ -692,8 +692,12 @@ mod tests {
                     index
                 });
         let table = derived(index.as_bytes()).expect("an index");
-        Catalogue::of(std::str::from_utf8(&table).expect("text"), "http://archive")
-            .expect("a catalogue")
+        Catalogue::of(
+            std::str::from_utf8(&table).expect("text"),
+            "http://archive",
+            Some(crate::index::Component::Main),
+        )
+        .expect("a catalogue")
     }
 
     fn names(batch: &[Chosen]) -> Vec<&str> {

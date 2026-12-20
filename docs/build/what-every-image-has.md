@@ -20,8 +20,8 @@ from ([the command line](../cli.md)).
 | --- | --- | --- |
 | Every package `Essential: yes` or `Priority: required`, and what it needs | The root, laid first from Debian's own packages, as debootstrap's `minbase` lays one; no image starts from a base image (Q-375) | [`apt`](../modules/apt.md) |
 | `linux-image-amd64`, `systemd-boot-efi` | The kernel, and the stub the UKI is assembled on | [`kernel`](../modules/kernel.md) |
-| `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; not on a virtual machine's image | [`kernel`](../modules/kernel.md) |
-| `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; not on a virtual machine's image (Q-068) | [`kernel`](../modules/kernel.md) |
+| `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
+| `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
 | `chrony` | The clock, which TLS, DNSSEC and the journal's times stand on | [`time`](../modules/time.md) |
 | `ca-certificates` | The authorities a time server's certificate is checked against, for NTS | [`time`](../modules/time.md) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
@@ -101,7 +101,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   ([every word](../modules/hardening.md#the-kernels-command-line)); and the
   serial console for a virtual machine or a test ([the UKI](../output/uki.md)).
 - **The initramfs**: `atomos-init`, the three modules it loads, early
-  microcode for both vendors, and Debian's static busybox as the rescue shell
+  microcode for both vendors where the machine takes it, and Debian's static busybox as the rescue shell
   that only `atomos.rescue` opens ([the initramfs](../output/initramfs.md)).
 - **The machine ID** on the ESP the machine booted from, `EFI/atomos/machine.id`,
   made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)),

@@ -19,6 +19,8 @@ networks:
     vlan: 37
     dhcp: 192.168.37.100-192.168.37.200
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 machines:
   - name: router
     instances: one

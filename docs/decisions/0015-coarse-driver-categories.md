@@ -1,7 +1,7 @@
 # 0015 — Five coarse driver categories, and the Debian standard underneath
 
 **Date:** 2026-09-27
-**Status:** accepted; revised the same day by the owner's answers to Q-064, Q-065 and Q-066 — see the end
+**Status:** accepted; revised the same day by the owner's answers to Q-064, Q-065 and Q-066 — see the end; what reaches an image from `non-free` and `non-free-firmware` amended by [0118](0118-one-consent-for-everything-proprietary.md)
 
 ## Context
 
@@ -49,7 +49,10 @@ Three things this decides:
   signing key and per-machine firmware enrolment it would need are not worth it.
 - **Everything central comes from official Debian**, with all four components
   active on every target — which is what makes `non-free-firmware` available
-  without a decision per configuration.
+  without a decision per configuration. (Amended by
+  [0118](0118-one-consent-for-everything-proprietary.md): all four are still
+  read, and whether any of it reaches the images is the project's one consent,
+  `proprietary`; without it a category brings its free parts alone.)
 - **The kernel is Debian's**, with every module it ships. No category removes
   one and nothing runs `depmod` (§12c).
 

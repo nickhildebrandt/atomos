@@ -127,25 +127,55 @@ pub(crate) fn downloads_from(
 
 /// The packages the steps of `plan` from `first` on install, each with the
 /// position of the first step that needs it: what a build asks for before
-/// its first step runs (the performance research of 2026-12-17, §6.1).
-///
-/// The resolver chooses them as the steps will -- it needs nothing but the
-/// indexes and what the steps before install, never dpkg ([`crate::resolve`])
-/// -- step after step, each into what the ones before hold, the root laid
-/// by the first that installs anything. A step that installs what its
-/// declaration does not name -- a recipe's environment -- fetches the rest
-/// when it asks: what is asked for here is never more than the steps
-/// install, and a step finds the rest fetched as it always has.
+/// its first step runs (the performance research of 2026-12-17, §6.1) --
+/// of [`planned`], those of a step from `first` on that the record admits.
 pub(crate) fn ahead(
     plan: &Plan,
     (catalogue, universe): (&Catalogue, &crate::resolve::Universe<'_>),
     first: usize,
     admitted: Option<&crate::lock::Admitted>,
 ) -> Vec<(crate::pool::Package, u32)> {
-    let mut held = crate::resolve::Held::default();
-    let mut rooted = false;
     let mut wanted: std::collections::BTreeMap<String, (crate::pool::Package, u32)> =
         std::collections::BTreeMap::new();
+    for (one, index) in planned(plan, (catalogue, universe)) {
+        let Some(entry) = catalogue.entry(&one.name, &one.version, &one.architecture) else {
+            continue;
+        };
+        let admitted = admitted.is_none_or(|admitted| admitted.sha256.contains(&entry.sha256));
+        if index >= first && admitted {
+            let need = u32::try_from(index).unwrap_or(u32::MAX);
+            wanted.entry(entry.sha256.clone()).or_insert_with(|| {
+                (
+                    crate::pool::Package {
+                        url: entry.url.clone(),
+                        file: one.file.file.clone(),
+                        sha256: entry.sha256.clone(),
+                        size: entry.size,
+                    },
+                    need,
+                )
+            });
+        }
+    }
+    wanted.into_values().collect()
+}
+
+/// Every package the steps of `plan` install, each with the position of the
+/// first step that installs it.
+///
+/// The resolver chooses them as the steps will -- it needs nothing but the
+/// indexes and what the steps before install, never dpkg ([`crate::resolve`])
+/// -- step after step, each into what the ones before hold, the root laid
+/// by the first that installs anything. A step that installs what its
+/// declaration does not name -- a recipe's environment -- installs the rest
+/// when it asks: what is said here is never more than the steps install.
+pub(crate) fn planned(
+    plan: &Plan,
+    (catalogue, universe): (&Catalogue, &crate::resolve::Universe<'_>),
+) -> Vec<(atomos_modulekit::packages::Chosen, usize)> {
+    let mut held = crate::resolve::Held::default();
+    let mut rooted = false;
+    let mut out = Vec::new();
     for (index, planned) in plan.steps.iter().enumerate() {
         if !planned.installs {
             continue;
@@ -163,29 +193,12 @@ pub(crate) fn ahead(
         if let Ok(installed) = crate::resolve::install(universe, &into, &planned.step.installs) {
             chosen.extend(installed.into_iter().flatten());
         }
-        let need = u32::try_from(index).unwrap_or(u32::MAX);
         for one in chosen {
             held.add(&one.name, &one.version, provided(catalogue, &one));
-            let Some(entry) = catalogue.entry(&one.name, &one.version, &one.architecture) else {
-                continue;
-            };
-            let admitted = admitted.is_none_or(|admitted| admitted.sha256.contains(&entry.sha256));
-            if index >= first && admitted {
-                wanted.entry(entry.sha256.clone()).or_insert_with(|| {
-                    (
-                        crate::pool::Package {
-                            url: entry.url.clone(),
-                            file: one.file.file.clone(),
-                            sha256: entry.sha256.clone(),
-                            size: entry.size,
-                        },
-                        need,
-                    )
-                });
-            }
+            out.push((one, index));
         }
     }
-    wanted.into_values().collect()
+    out
 }
 
 /// What `chosen` provides, as the indexes say.
@@ -375,7 +388,12 @@ mod tests {
             row("libcurl", "", "no", 40),
         ]
         .concat();
-        let catalogue = Catalogue::of(&table, "http://archive").expect("a kept table");
+        let catalogue = Catalogue::of(
+            &table,
+            "http://archive",
+            Some(crate::index::Component::Main),
+        )
+        .expect("a kept table");
         let universe = crate::resolve::Universe::of(&catalogue);
         let step = |names: &[&str]| Planned {
             step: Step::new("apt", "packages", Limit::minutes(2)).installs(names.to_vec()),
@@ -434,8 +452,12 @@ mod tests {
         // And what the resolver chose that the indexes do not name -- a
         // catalogue read apart from it -- is not asked for: there is no
         // place to ask it of.
-        let fewer =
-            Catalogue::of(&row("dash", "", "no", 20), "http://archive").expect("a kept table");
+        let fewer = Catalogue::of(
+            &row("dash", "", "no", 20),
+            "http://archive",
+            Some(crate::index::Component::Main),
+        )
+        .expect("a kept table");
         assert_eq!(files(&fewer), ["dash_1_amd64.deb"]);
     }
 }

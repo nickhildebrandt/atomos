@@ -951,7 +951,9 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
         "{every}"
     );
     assert!(
-        every.contains("\"dns-without-dnssec\" is acknowledged (") && every.contains("line 21"),
+        every.contains(
+            "\"dns-without-dnssec\" is acknowledged (./atomos.project.yaml: acknowledge, line 27)"
+        ),
         "{every}"
     );
     // One machine cannot say what the others raise.

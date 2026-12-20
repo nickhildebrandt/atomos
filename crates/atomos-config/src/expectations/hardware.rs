@@ -22,20 +22,28 @@ use serde_saphyr::Spanned;
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::hardware::Hardware;
 
-/// What a category cannot work without, and would therefore be a lie without.
-fn keystone(driver: Hardware) -> &'static str {
-    match driver {
-        Hardware::AmdGraphics => "firmware-amd-graphics",
-        Hardware::IntelGraphics => "intel-media-va-driver",
-        Hardware::NvidiaGraphics => "firmware-nvidia-graphics",
-        Hardware::Audio => "pipewire",
-        Hardware::Wifi => "wpasupplicant",
+/// What a category cannot work without, and would therefore be a lie
+/// without -- its firmware where the project's consent for everything
+/// proprietary takes it (Q-521): the `GuC` an Intel GPU is wedged without,
+/// the firmware an AMD or a recent NVIDIA card does not come up without.
+/// Without it a graphics card has its free drivers alone, Mesa's.
+fn keystone(driver: Hardware, firmware: bool) -> &'static str {
+    match (driver, firmware) {
+        (Hardware::AmdGraphics, true) => "firmware-amd-graphics",
+        (Hardware::IntelGraphics, true) => "firmware-intel-graphics",
+        (Hardware::NvidiaGraphics, true) => "firmware-nvidia-graphics",
+        (Hardware::AmdGraphics | Hardware::IntelGraphics | Hardware::NvidiaGraphics, false) => {
+            "libgl1-mesa-dri"
+        }
+        (Hardware::Audio, _) => "pipewire",
+        (Hardware::Wifi, _) => "wpasupplicant",
     }
 }
 
 /// One or two claims per category the configuration named.
 pub(super) fn derive(
     hardware: &[Spanned<Hardware>],
+    firmware: bool,
     country: &str,
     overridden: Option<&Origin>,
 ) -> Vec<Expectation> {
@@ -55,11 +63,11 @@ pub(super) fn derive(
 
         out.push(Expectation {
             // Removed, as dpkg would say of it, and back.
-            breaker: super::off_the_list(keystone(driver)),
+            breaker: super::off_the_list(keystone(driver, firmware)),
             id: format!("hardware:{name}/installed"),
             level: Level::Two,
             origin: origin.clone(),
-            check: super::installed(keystone(driver)),
+            check: super::installed(keystone(driver, firmware)),
         });
 
         match driver {

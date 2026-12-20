@@ -14,6 +14,8 @@ networks:
     range: 10.9.0.0/24
     internet: none
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 machines:
   - name: keeper
     instances: one

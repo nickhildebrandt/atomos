@@ -1,0 +1,235 @@
+# 0118 -- One consent for everything proprietary
+
+**Date:** 2026-12-20 · **Status:** accepted: the consent, what it covers,
+`false` as an acknowledged weakening, `init` asking, by the owner's
+decision of 2026-12-18 (Q-521); the field's name, its recommendation, a
+virtual machine's microcode and the guard on Debian's components the
+builder's readings within it · **Amends:** Q-068 (microcode and firmware
+on every image unasked), [0015](0015-coarse-driver-categories.md) ("all
+four components active on every target, without a decision per
+configuration") · **Paragraphs:** §6a, §11b, §12c · [the
+warning](../warnings/proprietary-left-out.md)
+
+## Context
+
+Until now an image took what is not free without anybody being asked. The
+`kernel` module installed Intel's and AMD's microcode on every image and
+Debian's general firmware on every real machine (Q-068); a hardware
+category of [decision 0015](0015-coarse-driver-categories.md) installed its
+vendor's firmware and the video acceleration Debian builds with H.264,
+HEVC and VC-1 in it. None of it was written anywhere a person decided.
+
+Each part is somebody else's licence or patent: microcode and firmware
+under their vendors' redistribution terms (Debian's `non-free-firmware`),
+codecs under the patent pools' (MPEG LA's and Access Advance's successors;
+the free decoders Debian ships in `main` do not license the patents). A
+project may have a reason to accept none of it -- a licence policy that
+admits free software alone, a patent position -- and a reason that
+deserves to be written once. The desktop's research proposed a project
+choice for the codecs alone (`codecs: all | royalty_free`, DQ-2).
+
+The owner decided on 2026-12-18 (Q-521): one consent for everything
+proprietary, stated by every project, `true` or `false`; `validate`
+refuses it missing, `atomos init` asks and explains; `false` is an
+acknowledged weakening with a concrete warning. NVIDIA's own driver stays
+out either way (Q-072).
+
+## Decision
+
+### The field
+
+```yaml
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+```
+
+- **`proprietary`, a yes or no of the project file.** The owner's word, and
+  the property the project has: whether what it builds takes what is
+  proprietary. Not `non_free`: Debian's word for a component, which
+  patent-encumbered codecs -- free software in `main` -- are not in. Not
+  `codecs` or `firmware`: each names one part of three. Not `third_party`
+  (Ubuntu's installer): everything comes from official Debian. Not
+  `allow_unfree` (NixOS): the rulebook's yes or no names the property, never
+  `allow_`. A yes or no rather than an enumeration: the answers are with
+  and without one thing, and the owner ruled out a third (rules.md, "Yes,
+  no, or one of several").
+- **A choice, of the project** (decision 0100's classes): two competent
+  operators knowing the same facts answer it differently by their licence
+  policy and patent position, and it is the project's licence decision, not
+  a machine's -- one home, the project file, and refused in a machine's
+  (P1).
+- **Applies always**: every project writes it, whatever its machines are.
+- **Recommended: `true`** (D2, rung 2): best everywhere -- the vendors'
+  security fixes, hardware that starts -- and inconvenient only for a
+  project whose policy forbids it, which writes `false` and acknowledges
+  it. A recommended value raises no warning (D6), so `true` raises none.
+- **YAML 1.2's yes and no.** The project's reader now reads with
+  `strict_booleans`: `yes`, `on` and `y` are refused as the rulebook has
+  always said, where YAML 1.1's reading took `proprietary: yes` for a
+  consent. Everything read with the configuration's reader reads by the
+  same rules: the variables block, a command's structured output a
+  template renders -- which would otherwise turn a printed `yes` into
+  `true` -- and the editor's check of what a value means.
+
+### What it takes, by what atomos knows of the hardware
+
+What the consent takes follows from the configuration alone (Q-465,
+Q-466), in one place, `atomos_config::proprietary`:
+
+| | Real machine | Virtual machine |
+| --- | --- | --- |
+| Microcode, both vendors, loaded early from the UKI | taken | never |
+| The general firmware (`firmware-linux-nonfree`, `firmware-misc-nonfree`) | taken | never |
+| A hardware category's firmware | taken | taken where the category is written |
+| Hardware video decoding (VA-API, VDPAU) of a graphics category | taken | taken where the category is written |
+
+- **Both vendors' microcode**, as before: the processor is not known when
+  the image is built, and the other vendor's is inert.
+- **None on a virtual machine.** The kernel does not load microcode under
+  a hypervisor: `check_loader_disabled_bsp()` keeps the early loader off
+  where CPUID leaf 1 sets ECX bit 31 (Linux 6.12,
+  `arch/x86/kernel/cpu/microcode/core.c`); the host applies its
+  processor's. Q-068 put the microcode on every image, a virtual machine's
+  included, where it was 22 MB of the UKI nothing read -- and
+  [what every image has](../build/what-every-image-has.md) already said
+  "not on a virtual machine's image".
+- **A category's firmware and video decoding** stay with the category
+  (0015), and each category's free parts -- Mesa, PipeWire, the
+  supplicant, the regulatory database -- are installed either way.
+- **The firmware families** are Debian's per-vendor packages chosen by the
+  category; the general firmware stays Debian's metapackage until M3.51
+  derives the families from the configuration (Q-466).
+
+### `false`
+
+- **A warning, `proprietary-left-out`**, of the security category, raised
+  at the project's line for every machine that would take any of it, each
+  part said with what it costs there: no microcode security fixes, a card
+  that needs a blob stays dark, most wireless cards and current graphics
+  cards' acceleration missing, no video decoded through VA-API or VDPAU --
+  AV1 and VP9 with H.264 and HEVC, since Debian's drivers cannot be had
+  without them -- and, in the same sentence, what stays: Mesa's Vulkan
+  drivers decode H.264 and H.265 through Vulkan Video, and Mesa's shared
+  library carries the same decoders, which nothing reaches without the
+  VA-API and VDPAU drivers. Required, never weighed away: a build error
+  until the project's `acknowledge` names it with a reason, as
+  `threat-feed-left-out` is. A machine that would take nothing -- a
+  virtual machine without a hardware category -- raises nothing.
+- **A guard on everything the consent covers**, whatever asks for a
+  package -- a module, or the machine's own `packages` -- with one rule:
+  - **Debian's components**, `non-free` and `non-free-firmware`, by the
+    component of the index that named the package: what the archive says
+    it is in. Not by the directory of its pool, which dak leaves where it
+    was when an override moves a package to another component. `contrib`
+    is free software that works with what is not; its non-free
+    dependencies are refused by their own component.
+  - **Codecs under patent pools**, which Debian ships in `main` and no
+    component marks: a named list of source packages whose every package
+    carries one -- FFmpeg, x264, x265, OpenH264, libde265, Kvazaar, FAAD2,
+    VisualOn's AAC encoder, GStreamer's libav and "ugly" sets, Intel's
+    two VA-API drivers and its oneVPL runtime, Chromium (built by Debian
+    with `proprietary_codecs`) -- and, of Mesa, which builds what is free
+    beside them, the VA-API and VDPAU drivers by their own names
+    (`atomos_config::proprietary`). GStreamer's "bad" set is not on it:
+    its own code parses these formats and decodes through the VA-API
+    drivers, which the list refuses, and the decoders it links -- x265,
+    OpenH264, FAAD2, libde265, VisualOn's -- are refused by their sources.
+  - **Provenance it cannot tell**: a package no index the build read
+    names, and which atomos did not build, is refused rather than taken
+    for free.
+
+  The rule holds twice: before any step runs, of what each step would
+  install as the resolver chooses it -- named with the step and the
+  packages that need it, so that a refusal costs no build -- and once more
+  of what the finished image holds, which is what ships. The list is as
+  complete as its last reading of the archive; an oracle holds every
+  package a module takes only with the codecs to it.
+- **A graphical kiosk, refused at `validate`**: Weston, which draws every
+  graphical kiosk, needs FFmpeg -- Debian links its library with
+  `libneatvnc0`, its VNC backend's, which links `libavcodec` -- and a page
+  is shown in Chromium; both are on the list, so the build would refuse
+  either, and `validate` says so at the kiosk. An application on
+  `display: text` is unaffected. An oracle holds both to Debian's records.
+- **A residue, said:** Debian builds Mesa's Vulkan drivers with Vulkan
+  Video's H.264 and H.265 decoding in them, and Mesa's shared library,
+  which OpenGL needs, carries the gallium decoders that the VA-API and
+  VDPAU drivers reach. A graphics category needs both, so only a build of
+  Mesa of atomos's own would take them out (roadmap M3.77). The warning,
+  the decision `validate` prints and `atomos init`'s explanation all say
+  so in so many words.
+
+### One place decides each part
+
+`atomos_config::proprietary::parts` says, for a machine, whether its image
+takes the microcode and the general firmware, each category's firmware,
+and the codecs; the `kernel` and `drivers` modules install by it and the
+claims and decisions are made of it. A part is an input of the step that
+installs it, so that one answer is never served the other's result.
+
+### `atomos init`
+
+`init` asks before it writes anything, explaining what each answer takes
+and costs, and writes the answer with its comment. `--proprietary true` or
+`--proprietary false` answers it in advance; under `--yes` nobody is
+there to ask and nobody consents for anybody, so `init --yes` without
+`--proprietary` is refused. The other choices `init` writes as atomos
+recommends them; this one is the person's alone. An answer that is neither
+word is refused, as every question `init` asks refuses one (`confirm`'s):
+one behaviour for all of them, and a script that pipes the wrong word
+fails rather than waits for a person who is not there.
+
+### What is decided and claimed
+
+`validate` prints what the consent takes on each machine among its
+decisions, with the consent's line. The claims of the microcode packages
+and the general firmware are made where they are taken, said at the
+project's consent; the revision the processor runs is claimed on every
+machine, whoever applied it. A graphics category's claim names its
+firmware under consent -- an Intel GPU's GuC, without which it is wedged
+-- and, without, what it still has: Mesa's drivers.
+
+## Alternatives
+
+- **Codecs left to Debian's sections**: no section, tag or component
+  marks a codec under a patent pool -- FFmpeg is `libs`, x264 `video` --
+  so only a list names them. A list of binary packages instead of sources
+  would miss every soname bump (`libavcodec61`, `libavcodec62`); the
+  sources' names are stable, and Mesa's two drivers are named alone
+  because Mesa's other packages are the free graphics stack.
+- **The component read off the pool path**: shorter, and wrong where dak
+  left a moved package's file in its old directory; and a package of no
+  index passed unchecked. The index's own component, and a refusal of what
+  no index names, fail closed.
+- **The guard after the build alone**: correct, and a refusal after
+  minutes of installing; the same rule on the resolver's plan says it
+  before the first step, and the inventory stays the proof.
+- **Three consents, one per part** (DQ-2's `codecs:` beside firmware and
+  microcode): the owner decided one. The three are accepted for the same
+  reason -- somebody else's terms, for hardware that works and a processor
+  whose flaws are fixed -- and a project that splits them is rare enough
+  to say so in `packages`.
+- **A consent per person on use** (the desktop's first reading): no driver
+  licence is accepted anywhere, and a click would be the one choice outside
+  the YAML (decision 0100).
+- **Microcode as atomos's standard, outside the consent** (Q-068's
+  "basic protection, not a choice"): the owner put it under the consent; it
+  is the part whose absence weighs most, which the warning says first.
+- **Read only Debian's `main` under `false`**: one source list per consent,
+  every lock list and cache key twice, and a package of the wrong component
+  refused by apt as "not found". The guard reads what was installed and
+  names it.
+- **`proprietary: false` recommended**: the weaker answer as the
+  recommendation contradicts "best by default" and D6.
+
+## Consequences
+
+- Every project file writes the line; every example and fixture does.
+  A project without it is refused, naming the line to copy (no translation
+  before 1.0, decision 0082).
+- A virtual machine's UKI is about 22 MB smaller, and the memory it needs
+  to boot with it (decision 0099).
+- The test laptop's project writes `true`, and its machine names its
+  hardware -- `intel_graphics`, `audio`, `wifi` -- so that its GPU's GuC
+  and DMC, its AX211's firmware and its SOF audio are in its image.
+- Reversing it: the field gone, the module's lists back on every image;
+  nothing outside `atomos-config`, the `kernel` and `drivers` modules and
+  the build's guard would change.

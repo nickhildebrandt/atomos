@@ -74,6 +74,7 @@ accident — which is how ports get left open.
 | `networks` | list | The project's networks this machine is on: `network`, the project's network by its name, `role` (`consumer`, the default, or `provider`), `address` (`dhcp` or an address; unwritten, a network with a `pppoe` block dials it, a provider's is the range's first host, a class's is handed out by DHCP, and a single machine's on a network with a `range` that a machine of the project provides is derived from its name, outside the `dhcp` run and past every host held, and said among the build's decisions), `pppoe`, `gateway`, `way_out`, `priority` (its place among several ways out, Q-272); and `socket` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wifi` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one a network's `socket` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `sockets` |
 | `hardware` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
+| `proprietary` | `true` or `false` | **The project's**, written in every project: whether its images take what is not free -- processor microcode, non-free firmware, codecs under patent pools -- one consent for all of it (Q-521, [below](#what-is-not-free-one-consent)) |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build. Every resolver is asked over TLS -- port 853, TLS 1.3 alone ([unbound](../modules/unbound.md#over-tls)) -- under the name its certificate proves: the one atomos knows for Quad9's, Cloudflare's, DNS4EU's and Google's, and `tls_name` for any other, required there; `tls_name: none` asks in the clear, a weakening acknowledged as `dns-in-the-clear`. The resolvers are asked by how fast they answer, not in the order written ([unbound](../modules/unbound.md)). What DNS threat feeds list is refused wherever it asks upstream ([threats](../modules/threats.md), decision 0089): `allowances`, names let through all the same, each with `name`, `because` -- why, required -- and the `networks` it serves whose clients it is for, every client where none is written. The feeds are the project's `threats`, each a feed of the catalogue and, where it needs an account, its `key` from the vault. **The project's `dns`**: `allowances`, as a machine's, every machine of the project letting them through, scoped to the project's networks; `threat_protection: false`, the protection off for every machine, a build error until the project acknowledges `threat-protection-off` |
 | `firewall` | map | `routes` saying what is permitted, from a network to a network. A machine a route crosses drops, logs and counts what Feodo Tracker and Spamhaus DROP list, both ways ([threats](../modules/threats.md), decision 0092). A free feed of addresses the project's `threats` leaves out is a build error until the project acknowledges `threat-feed-left-out` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
@@ -289,6 +290,44 @@ because which display server a machine runs, X or Wayland, is not this block's
 decision (§12c). Nothing it installs pulls in the X server, and an oracle checks
 that against Debian's own dependency graph
 ([decision 0015](../decisions/0015-coarse-driver-categories.md)).
+
+## What is not free: one consent
+
+```yaml
+# atomos.project.yaml
+name: office
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+machines:
+  - name: gw01
+    instances: one
+```
+
+Every project says once whether its images take what is proprietary
+([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md),
+Q-521): processor microcode, the firmware most wireless, graphics and audio
+hardware needs, and codecs under patent pools -- H.264, HEVC, AAC. It is a
+choice of the project, never of a machine, and has no default: a project
+that does not write it is refused, and `atomos init` asks it. `true` is
+recommended. What it takes follows from what atomos knows of the hardware:
+
+| | Real machine | Virtual machine |
+| --- | --- | --- |
+| Both vendors' microcode, loaded early from the UKI | taken | never: the kernel loads none under a hypervisor |
+| The general firmware ([kernel](../modules/kernel.md)) | taken | never |
+| A hardware category's firmware and a graphics card's video decoding ([drivers](../modules/drivers.md)) | where the category is written | where the category is written |
+
+`false` keeps it out, and is a weakening the project acknowledges: each
+machine is told what it goes without in the warning
+[`proprietary-left-out`](../warnings/proprietary-left-out.md), and the build
+refuses, whatever asks for it, any package of Debian's `non-free` or
+`non-free-firmware` components, any package of a codec under a patent pool
+atomos names -- FFmpeg, x264, x265, Chromium and the rest, by their sources,
+and Mesa's VA-API and VDPAU drivers -- and any package of no provenance it
+can tell. It cannot take out what Debian builds into Mesa, which a graphics
+category needs: its Vulkan drivers decode H.264 and H.265 through Vulkan
+Video, and the warning says so. A kiosk on a graphical display is refused,
+as Weston, which draws it, needs FFmpeg and a page is Chromium's. NVIDIA's own driver is none of it either way:
+there is nouveau alone ([Q-072](../QUESTIONS.md)).
 
 ## Which country the radio is in
 

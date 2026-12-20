@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the project's one consent for everything proprietary takes on a
+//! machine (the owner, 2026-12-18; Q-521, amending Q-068;
+//! [decision 0118](../../../docs/decisions/0118-one-consent-for-everything-proprietary.md)).
+//!
+//! Every project writes `proprietary: true` or `proprietary: false`, a
+//! choice of its own file ([`crate::choices`]): whether its images take what
+//! is not free -- **processor microcode**, **non-free firmware** for the
+//! hardware (graphics, wireless, audio, network and storage cards) and the
+//! **codecs under patent pools** (H.264, HEVC, VC-1, AAC). It is one consent
+//! rather than three: each part is somebody else's licence or patent the
+//! project accepts, and the three together are what makes current hardware
+//! work and keeps a processor's published flaws fixed.
+//!
+//! `true` is recommended (rules.md, D2, rung 2): it is best everywhere -- the
+//! vendors' security fixes, hardware that comes up -- and inconvenient only
+//! for a project whose licence policy or patent position forbids it. `false`
+//! is a weakening the project acknowledges
+//! ([`crate::warnings::PROPRIETARY_LEFT_OUT`]), said with what it costs on
+//! each machine ([`left_out`]). NVIDIA's own driver is none of it, either
+//! way: there is nouveau alone (Q-072).
+//!
+//! What the consent takes follows from what atomos knows of the hardware,
+//! and from nothing else (Q-465, Q-466):
+//!
+//! - **On a real machine**, the microcode of both vendors -- the processor
+//!   is not known when the image is built, and the other vendor's is inert
+//!   -- and the general firmware (the `kernel` module's); each hardware
+//!   category's own firmware where it names one (the `drivers` module's).
+//! - **On a virtual machine**, neither: the kernel does not load microcode
+//!   under a hypervisor -- `check_loader_disabled_bsp()` keeps the loader
+//!   off where CPUID leaf 1 sets ECX bit 31 -- as the host applies its
+//!   processor's, and virtual hardware needs no firmware.
+//! - **Codecs under patent pools** wherever something decodes video or
+//!   sound: today the graphics categories' VA-API and VDPAU drivers, which
+//!   Debian builds with H.264, HEVC and VC-1 in them; the desktop's media
+//!   stack once it is built (roadmap M3.77).
+//!
+//! What `false` keeps out, the build holds every image to: no package of
+//! Debian's `non-free` or `non-free-firmware`, none built from a source of
+//! [`PATENT_POOL_SOURCES`] and none of [`PATENT_POOL_BINARIES`], whatever
+//! asks for it -- and what it does not keep out is said as plainly
+//! ([`RESIDUE`]): Mesa's Vulkan drivers, which a graphics category needs,
+//! decode H.264 and H.265 through Vulkan Video, and Mesa's shared library
+//! carries the same decoders, which nothing reaches without the VA-API and
+//! VDPAU drivers.
+
+use crate::schema::{Config, Target};
+
+/// Whether the project's images take what is proprietary at all: its
+/// `proprietary`, the consent the build holds every image to.
+#[must_use]
+pub fn taken(config: &Config) -> bool {
+    config.proprietary.value
+}
+
+/// What a machine's image takes of what is proprietary: decided here, for
+/// every module that installs any of it, and nowhere else.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Parts {
+    /// The processor microcode of both vendors, loaded early from the UKI,
+    /// and the general firmware: on a real machine of a project that
+    /// consents.
+    pub microcode_and_firmware: bool,
+    /// Each hardware category's own firmware: in a project that consents.
+    pub firmware: bool,
+    /// Codecs under patent pools where the machine decodes media -- a
+    /// graphics category's VA-API and VDPAU drivers: in a project that
+    /// consents.
+    pub codecs: bool,
+}
+
+/// What the machine's image takes of what is proprietary.
+#[must_use]
+pub fn parts(config: &Config) -> Parts {
+    let consents = taken(config);
+    Parts {
+        microcode_and_firmware: consents && config.target.value != Target::Vm,
+        firmware: consents,
+        codecs: consents,
+    }
+}
+
+/// The source packages of Debian's `main` whose every package carries a
+/// codec under a patent pool -- H.264, HEVC, VC-1 or AAC -- each with what
+/// it carries: none of their packages is in an image of a project that
+/// takes nothing proprietary, whatever asks for it. Debian ships them in
+/// `main` because the code is free; the patents are not, which is why they
+/// are the consent's and named here, where no component says it.
+pub const PATENT_POOL_SOURCES: &[(&str, &str)] = &[
+    (
+        "chromium",
+        "a browser Debian builds with proprietary_codecs, H.264 and AAC in its own FFmpeg",
+    ),
+    ("faad2", "an AAC decoder"),
+    ("ffmpeg", "H.264, HEVC, VC-1 and AAC, decoded and encoded"),
+    (
+        "gst-libav1.0",
+        "GStreamer's elements of FFmpeg: H.264, HEVC, VC-1 and AAC",
+    ),
+    ("gst-plugins-ugly1.0", "GStreamer's H.264 encoder, x264's"),
+    (
+        "intel-media-driver",
+        "Intel's VA-API driver: H.264, HEVC and VC-1, decoded and encoded",
+    ),
+    (
+        "intel-vaapi-driver",
+        "Intel's older VA-API driver: H.264 and VC-1",
+    ),
+    ("kvazaar", "an HEVC encoder"),
+    ("libde265", "an HEVC decoder"),
+    (
+        "onevpl-intel-gpu",
+        "Intel's oneVPL runtime: H.264 and HEVC, decoded and encoded",
+    ),
+    (
+        "openh264",
+        "an H.264 codec, built by Debian and so outside the licence Cisco's own build carries",
+    ),
+    ("vo-aacenc", "an AAC encoder"),
+    ("x264", "an H.264 encoder"),
+    ("x265", "an HEVC encoder"),
+];
+
+/// The packages that carry a codec under a patent pool of a source that
+/// builds free ones beside them -- Mesa's -- each with what it carries:
+/// refused as [`PATENT_POOL_SOURCES`]' are, by their own names.
+pub const PATENT_POOL_BINARIES: &[(&str, &str)] = &[
+    (
+        "mesa-va-drivers",
+        "Mesa's VA-API drivers, which Debian builds with H.264, HEVC and VC-1",
+    ),
+    (
+        "mesa-vdpau-drivers",
+        "Mesa's VDPAU drivers, which Debian builds with H.264, HEVC and VC-1",
+    ),
+];
+
+/// What carries a codec under a patent pool and stays where a graphics
+/// category is written, the project's consent or not: Debian builds no Mesa
+/// without, and a graphics card has no other drivers (roadmap M3.77).
+pub const RESIDUE: &str = "Mesa's Vulkan drivers, which the category needs, still decode H.264 \
+                           and H.265 through Vulkan Video, which Debian builds into them, and \
+                           Mesa's shared library, which OpenGL needs, carries the same decoders, \
+                           which no interface reaches without the VA-API and VDPAU drivers";
+
+/// What of a codec under a patent pool the package `name`, built from
+/// `source`, carries -- where [`PATENT_POOL_SOURCES`] or
+/// [`PATENT_POOL_BINARIES`] names it.
+#[must_use]
+pub fn patent_pool(name: &str, source: &str) -> Option<&'static str> {
+    PATENT_POOL_BINARIES
+        .iter()
+        .find(|(binary, _)| *binary == name)
+        .or_else(|| {
+            PATENT_POOL_SOURCES
+                .iter()
+                .find(|(listed, _)| *listed == source)
+        })
+        .map(|(_, carries)| *carries)
+}
+
+/// What the machine goes without, where its project takes nothing
+/// proprietary: each part a sentence of what it costs here -- and, where a
+/// graphics category is written, what it keeps. Nothing where the project
+/// consents, or where nothing proprietary would be taken -- a virtual
+/// machine without a hardware category.
+#[must_use]
+pub fn left_out(config: &Config) -> Vec<String> {
+    if taken(config) {
+        return Vec::new();
+    }
+    let categories = crate::schema::hardware::chosen(&config.hardware);
+    let mut out = Vec::new();
+    if config.target.value != Target::Vm {
+        out.push(
+            "processor microcode: no fix its vendor published since the machine's own firmware \
+             was made is applied -- nearly every one is a published flaw of the processor"
+                .to_owned(),
+        );
+        out.push(
+            "the general firmware: a network or storage card that needs a blob to start stays \
+             dark"
+                .to_owned(),
+        );
+    }
+    // Every category takes firmware of its own where the project consents.
+    let named: Vec<&str> = categories.iter().map(|category| category.word()).collect();
+    if !named.is_empty() {
+        out.push(format!(
+            "the firmware of {} (hardware): most wireless cards, current graphics cards' \
+             acceleration and Intel's audio processors do not start without it",
+            named.join(", ")
+        ));
+    }
+    if categories.iter().any(|category| category.is_graphics()) {
+        out.push(format!(
+            "hardware video decoding through VA-API and VDPAU: Debian builds Mesa's and Intel's \
+             drivers for both with H.264, HEVC and VC-1 in them, so none is installed, and the \
+             graphics card decodes no video through either, AV1 and VP9 included -- while \
+             {RESIDUE}"
+        ));
+    }
+    out
+}

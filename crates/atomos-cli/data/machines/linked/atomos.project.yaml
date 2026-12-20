@@ -28,6 +28,8 @@ networks:
     range: 192.168.39.0/24
     vlan: 39
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 machines:
   - name: gw-berlin
     site: berlin

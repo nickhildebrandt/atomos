@@ -15,7 +15,7 @@ fn exercise(data: &[u8]) {
         let Ok(text) = std::str::from_utf8(&table) else {
             panic!("a derived table that is not text");
         };
-        if let Err(error) = atomos_engine::index::Catalogue::of(text, "http://archive/debian") {
+        if let Err(error) = atomos_engine::index::Catalogue::of(text, "http://archive/debian", Some(atomos_engine::index::Component::Main)) {
             panic!("a derived table the catalogue does not read: {error}");
         }
     }

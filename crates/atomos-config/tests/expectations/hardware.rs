@@ -68,7 +68,10 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
 
     for (id, expected) in [
         ("hardware:amd_graphics/installed", "firmware-amd-graphics"),
-        ("hardware:intel_graphics/installed", "intel-media-va-driver"),
+        (
+            "hardware:intel_graphics/installed",
+            "firmware-intel-graphics",
+        ),
         (
             "hardware:nvidia_graphics/installed",
             "firmware-nvidia-graphics",

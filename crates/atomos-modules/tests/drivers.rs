@@ -49,6 +49,13 @@ fn sited_in(zone: &str) -> String {
     format!("sites:\n  - name: here\n    timezone: {zone}\n")
 }
 
+/// Every part of what is proprietary taken.
+const TAKEN: atomos_config::proprietary::Parts = atomos_config::proprietary::Parts {
+    microcode_and_firmware: true,
+    firmware: true,
+    codecs: true,
+};
+
 #[test]
 fn a_configuration_that_names_no_hardware_gets_none_of_this() {
     // §12c from the other end: the minimal standard is what an image is when
@@ -163,6 +170,60 @@ fn wifi_names_the_two_pieces_the_backend_only_recommends() {
 }
 
 #[test]
+fn a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alone() {
+    // Q-521: no firmware -- Debian's non-free-firmware -- and no video
+    // decoding, whose drivers Debian builds with H.264 and HEVC in them;
+    // what is free of each category is installed as before.
+    let blocks = format!("proprietary: false\n{}", sited_in("Europe/Vienna"));
+    let (_, asked) = build_asking_on(
+        &blocks,
+        "hardware: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n",
+    );
+    for name in [
+        "libgl1-mesa-dri",
+        "mesa-vulkan-drivers",
+        "vulkan-tools",
+        "pipewire",
+        "alsa-ucm-conf",
+        "wpasupplicant",
+        "wireless-regdb",
+    ] {
+        assert!(asked.iter().any(|word| word == name), "{name} is missing");
+    }
+    for name in [
+        "firmware-amd-graphics",
+        "firmware-intel-graphics",
+        "firmware-nvidia-graphics",
+        "firmware-sof-signed",
+        "firmware-intel-sound",
+        "firmware-iwlwifi",
+        "firmware-realtek",
+        "mesa-va-drivers",
+        "mesa-vdpau-drivers",
+        "intel-media-va-driver",
+        "i965-va-driver",
+        "vainfo",
+    ] {
+        assert!(
+            !asked.iter().any(|word| word == name),
+            "{name} went in, and the project takes nothing proprietary"
+        );
+    }
+    // The consent is an input of the step: the one is never served the
+    // other's.
+    let key = |blocks: &str| {
+        let config = common::on(blocks, "hardware: [audio]\n");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        plan::steps_of(&plan, "drivers")
+            .first()
+            .expect("the step")
+            .key
+    };
+    assert_ne!(key("proprietary: true\n"), key("proprietary: false\n"));
+}
+
+#[test]
 fn the_same_categories_in_a_different_order_are_the_same_step() {
     // §13: the step's key is its inputs, so two files that ask for the same
     // hardware differently must not be two builds.
@@ -258,6 +319,7 @@ fn asking_for_nothing_directly_is_not_an_error() {
             written: &atomos_modulekit::written::Written::default(),
         },
         &[],
+        TAKEN,
         "DE",
     )
     .expect("nothing to do");
@@ -291,6 +353,7 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
             written: &atomos_modulekit::written::Written::default(),
         },
         &[atomos_config::schema::hardware::Hardware::Wifi],
+        TAKEN,
         "DE",
     ) else {
         panic!("nothing can be written through a link");
@@ -329,6 +392,7 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
             written: &atomos_modulekit::written::Written::default(),
         },
         &[atomos_config::schema::hardware::Hardware::AmdGraphics],
+        TAKEN,
         "DE",
     ) else {
         panic!("nothing can be written through a link");

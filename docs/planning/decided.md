@@ -1777,6 +1777,23 @@ certificate store, Podman's store, the vault, the journal — and solved by
 one pattern: a snapshot before, the conversion, a rollback on failure, and a
 test that plays exactly that through.
 
+### One consent for everything proprietary (2026-12-18)
+
+The owner, Q-521 ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md)):
+**every project file states one consent for everything proprietary**,
+`proprietary: true` or `false`. Missing, `validate` refuses it; `atomos
+init` asks and explains. It covers codecs under patent pools (H.264, HEVC,
+AAC and the like), non-free firmware (Wi-Fi, Bluetooth, GPU, audio) and
+processor microcode. **`false` is an acknowledged weakening** with a
+concrete warning -- no H.264 or HEVC, most Wi-Fi and GPU acceleration
+missing, no microcode security fixes. NVIDIA's own driver stays out either
+way (Q-072). This amends Q-068, which installed microcode and firmware
+unasked. On 2026-12-20 the owner gave the test laptop's project `true`,
+and had `false` enforce the codecs as well: a named list of source packages
+whose packages carry them, refused by the same guard as Debian's non-free
+components -- with what `false` cannot take out, Mesa's Vulkan Video
+decoders, said in the warning's own words.
+
 ### Struck
 
 - **Raspberry Pi and generic arm64**: atomos stays x86_64. The Pi does not

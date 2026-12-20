@@ -971,6 +971,7 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
         &[
             "--yes",
             "init",
+            "--proprietary=true",
             "--mail=ada@example.org",
             "--administrator",
             "ada",
@@ -1056,6 +1057,7 @@ fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
         &[
             "--yes",
             "init",
+            "--proprietary=true",
             "--administrator",
             "ada",
             "--mail=ada@example.org",
@@ -1086,6 +1088,7 @@ fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
         &[
             "--yes",
             "init",
+            "--proprietary=true",
             "--administrator",
             "ada",
             "--mail=ada@example.org",
@@ -1112,6 +1115,7 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
         &[
             "--yes",
             "init",
+            "--proprietary=true",
             "--mail=ada@example.org",
             "--administrator",
             "ada",
@@ -1335,6 +1339,7 @@ fn an_administrator_admitted_independently_acknowledges_a_use_and_takes_it_with_
         &[
             "--yes",
             "init",
+            "--proprietary=true",
             "--mail=ada@example.org",
             "--administrator",
             "ada",
@@ -1707,6 +1712,7 @@ fn a_renewal_vouches_for_the_recovery_key_again_and_the_vault_keeps_it() {
         &[
             "--yes",
             "init",
+            "--proprietary=true",
             "--mail=ada@example.org",
             "--administrator",
             "ada",
@@ -2312,7 +2318,14 @@ fn an_administrator_is_listed_with_a_mail_address_and_admitted_to_a_right() {
             "is no mail address",
         ),
         (
-            &["--yes", "init", "--administrator", "ada", "elsewhere"][..],
+            &[
+                "--yes",
+                "init",
+                "--proprietary=true",
+                "--administrator",
+                "ada",
+                "elsewhere",
+            ][..],
             "--mail <address>",
         ),
     ] {

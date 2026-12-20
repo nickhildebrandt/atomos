@@ -1449,6 +1449,7 @@ mod tests {
                 digest(DEB)
             ),
             "http://archive/debian",
+            Some(crate::index::Component::Main),
         )
         .expect("a kept table")
     }

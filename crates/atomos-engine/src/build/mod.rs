@@ -16,6 +16,7 @@
 //! the cache, which keeps what the steps did. The caller hands in something to
 //! write the image to, and that is the only output.
 
+pub mod consent;
 mod updater_units;
 
 use std::collections::BTreeMap;
@@ -203,6 +204,12 @@ pub enum Error {
     /// The image carries something no image may.
     #[error(transparent)]
     Carries(#[from] audit::Carries),
+
+    /// The image is to hold packages only the project's consent for
+    /// everything proprietary takes, and its project takes nothing
+    /// proprietary (Q-521).
+    #[error(transparent)]
+    Proprietary(#[from] consent::Refusal),
 
     /// The package tooling could not be taken out (Q-402).
     #[error(transparent)]
@@ -629,14 +636,7 @@ fn held(
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();
     let (ingredients, release, packages) = progress::stage(watching, at.inventory, || {
-        let ingredients = deliver::ingredients(&assembled.rootfs, &kernel, delivery.init)?;
-        let release = debian(&assembled.rootfs)?;
-        let packages = manifest::installed(
-            &assembled.rootfs,
-            &assembled.catalogue,
-            &assembled.report.built,
-        );
-        Ok::<_, Error>((ingredients, release, packages))
+        inventory(config, &assembled, &kernel, delivery.init)
     })?;
     // The inventory was the last reader of dpkg's database: the package
     // tooling goes, and the list of what the image carries is written in its
@@ -1013,6 +1013,31 @@ fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<W
         told.push(Warning::new(&warnings::DEBIAN_SUPPORT_ENDING, said));
     }
     told
+}
+
+/// What else is needed of the tree before it is packed: what the UKI is
+/// made of -- the early microcode where the machine takes it -- the Debian
+/// release, and every package installed, held to the project's consent.
+fn inventory(
+    config: &Config,
+    assembled: &Assembled,
+    kernel: &deliver::Kernel,
+    init: &[u8],
+) -> Result<(deliver::Ingredients, String, Vec<manifest::Package>), Error> {
+    let ingredients = deliver::ingredients(
+        &assembled.rootfs,
+        kernel,
+        init,
+        atomos_config::proprietary::parts(config).microcode_and_firmware,
+    )?;
+    let release = debian(&assembled.rootfs)?;
+    let packages = manifest::installed(
+        &assembled.rootfs,
+        &assembled.catalogue,
+        &assembled.report.built,
+    );
+    consent::held(config, &assembled.catalogue, &packages)?;
+    Ok((ingredients, release, packages))
 }
 
 /// The package tooling taken out of the assembled tree, after the inventory
@@ -1675,6 +1700,10 @@ fn assembled(
     let universe = crate::resolve::Universe::of(&supply.catalogue);
     let root = root_names(&universe);
     allowed(&plan, (&supply.catalogue, &root), progress, at.steps);
+    // What the steps would install, held to the project's consent before
+    // the first of them runs -- what they did install is held again once
+    // they have.
+    consent::ahead(config, &plan, (&supply.catalogue, &universe))?;
     let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
         Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &fetch))
     })?;
@@ -2026,6 +2055,7 @@ mod tests {
                  base-files\t13.8\tamd64\tbb\tpool/b.deb\t2097152\t0\t\t\t\tno\t\t\t\t\n\
                  vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1048576\t0\t\t\t\tno\t\t\t\t\n",
                 "http://archive/debian",
+                Some(crate::index::Component::Main),
             )
             .expect("a kept table");
             let root = ["zlib1g".to_owned(), "base-files".to_owned()];

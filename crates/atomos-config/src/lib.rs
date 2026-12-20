@@ -33,6 +33,7 @@ pub mod machine;
 pub mod near;
 pub mod openings;
 pub mod project;
+pub mod proprietary;
 #[cfg(any(test, feature = "recommended"))]
 pub mod recommended;
 pub mod requirements;
@@ -111,7 +112,11 @@ impl serde_saphyr::MessageFormatter for InTheFileSTerms {
             // Named by the type it was to become, which is this program's word.
             // Only the widths this file has: another falls back to the
             // library's words rather than to a line no file reaches.
-            Error::InvalidScalar { ty: "boolean", .. } => "expected true or false here".into(),
+            // And where YAML 1.2's rules refuse what YAML 1.1 took, `yes` or
+            // `on` (`project::read`).
+            Error::InvalidScalar { ty: "boolean", .. } | Error::InvalidBooleanStrict { .. } => {
+                "expected true or false here".into()
+            }
             // The library's words, but for the keys offered: a key that left
             // the language is read only to be refused, and offered nowhere;
             // a near miss of one its block refuses says why it went

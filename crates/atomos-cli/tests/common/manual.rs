@@ -322,7 +322,7 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
     std::fs::create_dir_all(&project).expect("the project's directory");
     let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, home)
         .args(["init", "--mail", "you@example.org"])
-        .stdin(format!("{PASSPHRASE}\n{PASSPHRASE}\n"))
+        .stdin(format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"))
         .timeout(Timeout::Start.duration())
         .output()
         .expect("atomos runs");

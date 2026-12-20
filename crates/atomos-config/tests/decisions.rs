@@ -374,6 +374,7 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
             "forwarding",
             "persistence",
             "journal",
+            "proprietary",
             "outputs"
         ]
     );

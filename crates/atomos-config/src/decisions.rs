@@ -42,6 +42,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(state(config));
     out.extend(filesystem(config));
     out.push(journal(config));
+    out.push(proprietary(config));
     out.extend(addresses_from_names(config));
     out.extend(addresses_derived(config));
     out.extend(way_out(config));
@@ -444,6 +445,68 @@ fn replaced_by_a_copy(config: &Config) -> impl Iterator<Item = Decision> + '_ {
                     .map_or(file.to.defined.line(), |replaces| replaces.defined.line())
             ),
         })
+}
+
+/// What the project's consent for everything proprietary takes on this
+/// machine (Q-521): its microcode and firmware on real hardware, each
+/// category's firmware and the video decoding of its graphics -- or
+/// nothing, but what Mesa carries where a graphics category is written.
+fn proprietary(config: &Config) -> Decision {
+    let line = config.proprietary.defined.line();
+    let categories = crate::schema::hardware::chosen(&config.hardware);
+    let graphics = categories.iter().any(|category| category.is_graphics());
+    if !crate::proprietary::taken(config) {
+        let because = format!("the project's `proprietary: false`, line {line} of its file");
+        return if graphics {
+            Decision {
+                about: "proprietary",
+                decided: "nothing proprietary but what Mesa carries: H.264 and H.265 decoded \
+                          through Vulkan Video"
+                    .to_owned(),
+                because: format!(
+                    "{because}; Debian builds no Mesa without those decoders, and a graphics \
+                     card has no other drivers"
+                ),
+            }
+        } else {
+            Decision {
+                about: "proprietary",
+                decided: "nothing proprietary".to_owned(),
+                because,
+            }
+        };
+    }
+    let parts = crate::proprietary::parts(config);
+    let mut taken = Vec::new();
+    if parts.microcode_and_firmware {
+        taken.push("both vendors' processor microcode, loaded early".to_owned());
+        taken.push("the general firmware".to_owned());
+    }
+    if parts.firmware && !categories.is_empty() {
+        let words: Vec<&str> = categories.iter().map(|category| category.word()).collect();
+        taken.push(format!("the firmware of {}", words.join(", ")));
+    }
+    if parts.codecs && graphics {
+        taken.push(
+            "hardware video decoding through VA-API and VDPAU, H.264 and HEVC among it".to_owned(),
+        );
+    }
+    let consent = format!("the project's `proprietary: true`, line {line} of its file");
+    if taken.is_empty() {
+        return Decision {
+            about: "proprietary",
+            decided: "nothing proprietary".to_owned(),
+            because: format!(
+                "a virtual machine's processor runs the microcode its host loads and its \
+                 hardware needs no firmware, so {consent}, takes nothing here"
+            ),
+        };
+    }
+    Decision {
+        about: "proprietary",
+        decided: taken.join("; "),
+        because: consent,
+    }
 }
 
 /// Which country a wireless card is told it is in, when there is one (Q-067).

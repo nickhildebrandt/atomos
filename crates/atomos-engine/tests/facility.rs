@@ -152,7 +152,12 @@ fn an_environment_is_debian_s_root_and_what_its_packages_need_from_the_lock_list
         line("unasked", "1", "amd64", "", OPTIONAL),
     ]
     .concat();
-    let catalogue = Catalogue::of(&table, "http://deb.debian.org/debian").expect("a table");
+    let catalogue = Catalogue::of(
+        &table,
+        "http://deb.debian.org/debian",
+        Some(atomos_engine::index::Component::Main),
+    )
+    .expect("a table");
     let universe = Universe::of(&catalogue);
     let names = ["gcc-14".to_owned(), "make".to_owned(), "tzdata".to_owned()];
     let packages = facility::packages(&catalogue, &universe, &names).expect("named");
@@ -624,7 +629,12 @@ fn bench() -> Bench {
         registry,
         plan,
         directory,
-        catalogue: Catalogue::of(&table, "http://deb.debian.org/debian").expect("a table"),
+        catalogue: Catalogue::of(
+            &table,
+            "http://deb.debian.org/debian",
+            Some(atomos_engine::index::Component::Main),
+        )
+        .expect("a table"),
     }
 }
 

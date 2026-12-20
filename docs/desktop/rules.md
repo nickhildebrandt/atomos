@@ -872,9 +872,12 @@ DQ-8.)*
 - **R22.19** [A] Each app's GStreamer plugin allow-list lives in its
   sandbox profile; no network source unless the app's purpose is network
   media (ME-2).
-- **R22.20** [A] `[pending DQ-2]` Apps record royalty-free by default.
-  Under `codecs: royalty_free` a patent-pool stream is refused at open
-  with its name, never a generic "missing plugin" (ME-3, ME-4).
+- **R22.20** [A] Apps record royalty-free by default. In a project that
+  takes nothing proprietary (`proprietary: false`, Q-521, decision 0118 --
+  the one consent for codecs, firmware and microcode in place of DQ-2's
+  `codecs:` choice) no patent-pool decoder or encoder is installed, and a
+  patent-pool stream is refused at open with its name, never a generic
+  "missing plugin" (ME-3, ME-4; roadmap M3.77).
 - **R22.21** [A] A player never requests a small PipeWire quantum;
   software decoders run with the fewest threads that keep real time;
   players report decoder, QoS drops and presented frames on their debug

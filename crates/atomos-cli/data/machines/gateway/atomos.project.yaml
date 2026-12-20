@@ -23,6 +23,8 @@ networks:
     vlan: 30
     dhcp: 10.30.0.100-10.30.0.150
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 machines:
   - name: gateway
     instances: one

@@ -78,6 +78,8 @@ acknowledge:
   - warning: clients-isolated-on-a-wire
     because: the switch keeps every port of the guests' VLAN apart
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 # Each machine once; its name is its host name. The desks are a class: any
 # number of PCs alike, given this image and told apart when they are
 # enrolled (Q-357) -- a class provides nothing and is named by nothing.
