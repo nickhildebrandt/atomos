@@ -6,6 +6,7 @@
 //! this directory is not named `qemu*`, which that stage takes for a test
 //! target of its own.
 
+pub(crate) mod alarms;
 pub(crate) mod atomos_test;
 pub(crate) mod booted;
 pub(crate) mod building;

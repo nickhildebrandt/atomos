@@ -20,6 +20,14 @@ bitflags! {
     pub struct PollFlags: u16 {
         /// `POLLIN`: there is something to read.
         const IN = libc::POLLIN as u16;
+        /// `POLLERR`: an error is pending; answered, never asked for.
+        const ERROR = libc::POLLERR as u16;
+        /// `POLLHUP`: hung up -- a pipe's writer gone, a socket shut down
+        /// both ways; answered, never asked for.
+        const HUP = libc::POLLHUP as u16;
+        /// `POLLNVAL`: the number is no open descriptor; answered, never
+        /// asked for.
+        const NVAL = libc::POLLNVAL as u16;
 
         // What the kernel answers keeps every bit it set (`POLLHUP`).
         const _ = !0;
@@ -106,11 +114,7 @@ mod tests {
         let mut buffer = [0_u8; 1];
         assert_eq!(crate::io::read(&reader, &mut buffer), Ok(1));
         assert_eq!(super::poll(&mut asked[..1], None), Ok(1));
-        assert!(
-            asked[0]
-                .revents()
-                .contains(PollFlags::from_bits_retain(libc::POLLHUP.cast_unsigned()))
-        );
+        assert!(asked[0].revents().contains(PollFlags::HUP));
         let wrong = Timespec {
             tv_sec: 0,
             tv_nsec: -1,
@@ -120,9 +124,29 @@ mod tests {
 
     #[test]
     fn the_flags_are_the_kernel_s() {
-        assert_eq!(
-            u32::from(PollFlags::IN.bits()),
-            linux_raw_sys::general::POLLIN
+        for (flag, kernel) in [
+            (PollFlags::IN, linux_raw_sys::general::POLLIN),
+            (PollFlags::ERROR, linux_raw_sys::general::POLLERR),
+            (PollFlags::HUP, linux_raw_sys::general::POLLHUP),
+            (PollFlags::NVAL, linux_raw_sys::general::POLLNVAL),
+        ] {
+            assert_eq!(u32::from(flag.bits()), kernel, "{flag:?}");
+        }
+    }
+
+    #[test]
+    fn a_socket_shut_down_both_ways_is_hung_up() {
+        let (socket, _peer) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        socket
+            .shutdown(std::net::Shutdown::Both)
+            .expect("shut down");
+        let mut asked = [PollFd::new(&socket, PollFlags::IN)];
+        assert_eq!(super::poll(&mut asked, None), Ok(1));
+        assert!(asked[0].revents().contains(PollFlags::HUP));
+        assert!(
+            !asked[0]
+                .revents()
+                .contains(PollFlags::NVAL | PollFlags::ERROR)
         );
     }
 }

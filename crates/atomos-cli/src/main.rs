@@ -421,6 +421,8 @@ fn tested(
         threats,
         ingress,
         manual,
+        wake,
+        alarms,
         keys,
         settings,
         peer,
@@ -449,6 +451,8 @@ fn tested(
             threats: threats.as_ref(),
             ingress: ingress.as_ref(),
             manual: manual.as_ref(),
+            wake: wake.as_ref(),
+            alarms: alarms.as_ref(),
             cache: cache.as_ref(),
             cache_size: *cache_size,
             keys: keys.as_ref(),
@@ -675,6 +679,8 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         threats,
         ingress,
         manual,
+        wake,
+        alarms,
         from_record,
         locked,
         new_pcr_policy_key,
@@ -713,6 +719,8 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
                 threats: threats.as_ref(),
                 ingress: ingress.as_ref(),
                 manual: manual.as_ref(),
+                wake: wake.as_ref(),
+                alarms: alarms.as_ref(),
                 cache: cache.as_ref(),
                 cache_size: *cache_size,
                 keys: keys.as_ref(),
@@ -760,6 +768,10 @@ struct Where<'a> {
     ingress: Option<&'a PathBuf>,
     /// The atomos Manual's HTML.
     manual: Option<&'a PathBuf>,
+    /// The broker that wakes the machine for a person's alarm.
+    wake: Option<&'a PathBuf>,
+    /// The service of each person's session that rings the alarms.
+    alarms: Option<&'a PathBuf>,
     /// The cache.
     cache: Option<&'a PathBuf>,
     /// How much it may keep, where `--cache-size` said.
@@ -904,6 +916,14 @@ const THREATS: &str = "atomos-feeds";
 /// And the one that loads, pins and attaches the XDP ingress program
 /// (decision 0086).
 const INGRESS: &str = "atomos-ingress";
+
+/// And the broker that wakes the machine for a person's alarm (decision
+/// 0138).
+const WAKE: &str = "atomos-wake";
+
+/// And the service of each person's session that rings the Clocks' alarms
+/// (decision 0138).
+const ALARMS: &str = "atomos-clocks-alarms";
 
 /// Where a release puts the atomos Manual's HTML beside this program: a
 /// link, in the Debian package, to the directory it is installed in.

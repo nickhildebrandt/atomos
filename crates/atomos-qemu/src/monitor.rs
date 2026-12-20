@@ -62,6 +62,22 @@ pub enum Error {
         /// Its answer, on one line.
         answer: String,
     },
+    /// An event waited for did not come: the time was over, or the
+    /// connection could not be read.
+    #[error("QMP, waiting for {event}: {why}")]
+    Unheard {
+        /// The event.
+        event: String,
+        /// What the system said: `WouldBlock` or `TimedOut` for the time
+        /// over.
+        why: std::io::Error,
+    },
+    /// QEMU closed the connection before the event came: the machine ended.
+    #[error("QMP closed before {event} came")]
+    Ended {
+        /// The event.
+        event: String,
+    },
     /// A network that is no name, which would be read as more JSON.
     #[error("{netdev:?} is not a network QEMU names")]
     Unnamed {
@@ -164,6 +180,65 @@ impl Qmp {
     }
 }
 
+impl Qmp {
+    /// Waits for the event `event` -- `SUSPEND`, `WAKEUP` -- for at most
+    /// `within`, passing over the others QEMU sends before it: the line
+    /// that says it. An event QEMU sent while a command was answered is
+    /// passed over with the answer; so a test connects before it does what
+    /// the event follows.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unheard`] when the time is over or the connection cannot be
+    /// read, [`Error::Ended`] when QEMU closes it first.
+    pub fn awaited(&mut self, event: &str, within: Duration) -> Result<String, Error> {
+        let deadline = Instant::now() + within;
+        let unheard = |why| Error::Unheard {
+            event: event.to_owned(),
+            why,
+        };
+        let heard = loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break Err(unheard(std::io::ErrorKind::TimedOut.into()));
+            }
+            let mut line = String::new();
+            let read = self
+                .reader
+                .get_ref()
+                .set_read_timeout(Some(left))
+                .and_then(|()| self.reader.read_line(&mut line));
+            match read {
+                Ok(0) => {
+                    break Err(Error::Ended {
+                        event: event.to_owned(),
+                    });
+                }
+                Ok(_) if named(&line) == Some(event) => break Ok(line.trim().to_owned()),
+                Ok(_) => {}
+                Err(why) => break Err(unheard(why)),
+            }
+        };
+        // Commands are answered within the half minute again.
+        let _ = self
+            .reader
+            .get_ref()
+            .set_read_timeout(Some(Duration::from_secs(30)));
+        heard
+    }
+}
+
+/// The name of the event a line of QMP says -- `{"timestamp": {...},
+/// "event": "SUSPEND"}` -- or none for an answer, a greeting or anything
+/// else.
+#[must_use]
+pub fn named(line: &str) -> Option<&str> {
+    let (_, after) = line.split_once("\"event\"")?;
+    let after = after.trim_start().strip_prefix(':')?.trim_start();
+    let (name, _) = after.strip_prefix('"')?.split_once('"')?;
+    Some(name)
+}
+
 /// Press the machine's power button: ACPI's, which a guest shuts down
 /// cleanly on -- its filesystems committed and unmounted.
 ///
@@ -225,8 +300,9 @@ pub fn cable(socket: &Path, netdev: &str, plugged: bool) -> Result<(), Error> {
 mod tests {
     use std::io::{BufRead as _, BufReader, Write as _};
     use std::os::unix::net::UnixListener;
+    use std::time::Duration;
 
-    use super::{Error, Qmp, cable, reset};
+    use super::{Error, Qmp, cable, named, reset};
 
     #[test]
     fn a_command_is_answered_past_the_events_between_or_refused_or_left_unanswered() {
@@ -284,6 +360,97 @@ mod tests {
             "{}",
             atomos_journal::said(&closed)
         );
+    }
+
+    #[test]
+    fn an_event_is_named_by_its_line_and_nothing_else_is_an_event() {
+        for (line, name) in [
+            (
+                r#"{"timestamp": {"seconds": 1, "microseconds": 2}, "event": "SUSPEND"}"#,
+                Some("SUSPEND"),
+            ),
+            (r#"{"event":"WAKEUP","timestamp":{}}"#, Some("WAKEUP")),
+            (r#"{"event" :  "RESUME"}"#, Some("RESUME")),
+            (r#"{"return": {"status": "suspended"}}"#, None),
+            (r#"{"QMP": {"version": {}}}"#, None),
+            (r#"{"event": 7}"#, None),
+            (r#"{"event" "SUSPEND"}"#, None),
+            (r#"{"event": "SUSPEND"#, None),
+            ("", None),
+        ] {
+            assert_eq!(named(line), name, "{line}");
+        }
+    }
+
+    /// QEMU's side, played: its greeting, the negotiation answered, and
+    /// then `said`, after which it closes the connection where `closes`, or
+    /// keeps it open until the test's side ends.
+    fn qemu_saying(
+        said: &'static str,
+        closes: bool,
+    ) -> (
+        tempfile::TempDir,
+        std::path::PathBuf,
+        std::thread::JoinHandle<()>,
+    ) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = directory.path().join("qmp.sock");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let qemu = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            let mut reader = BufReader::new(stream);
+            writer
+                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                .expect("greeted");
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("negotiated");
+            writer.write_all(b"{\"return\": {}}\n").expect("answered");
+            writer.write_all(said.as_bytes()).expect("said");
+            if !closes {
+                // Until the test's side closes.
+                let _ = reader.read_line(&mut line);
+            }
+        });
+        (directory, socket, qemu)
+    }
+
+    #[test]
+    fn a_suspend_and_a_wakeup_are_heard_in_turn_past_the_other_events() {
+        let (_directory, socket, qemu) = qemu_saying(
+            "{\"event\": \"RESUME\"}\n\
+             {\"timestamp\": {}, \"event\": \"SUSPEND\"}\n\
+             {\"timestamp\": {}, \"event\": \"WAKEUP\"}\n",
+            true,
+        );
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        let within = Duration::from_secs(30);
+        assert_eq!(
+            qmp.awaited("SUSPEND", within).expect("suspended"),
+            r#"{"timestamp": {}, "event": "SUSPEND"}"#
+        );
+        assert!(qmp.awaited("WAKEUP", within).is_ok());
+        // QEMU gone before the next: the machine ended.
+        let ended = qmp.awaited("SUSPEND", within).expect_err("ended");
+        assert_eq!(ended.to_string(), "QMP closed before SUSPEND came");
+        qemu.join().expect("QEMU's side");
+    }
+
+    #[test]
+    fn an_event_that_does_not_come_in_time_is_said_unheard() {
+        let (_directory, socket, qemu) = qemu_saying("{\"event\": \"RESUME\"}\n", false);
+        let mut qmp = Qmp::connect(&socket).expect("greeted and negotiated");
+        let unheard = qmp
+            .awaited("WAKEUP", Duration::from_millis(200))
+            .expect_err("not in time");
+        assert!(matches!(unheard, Error::Unheard { .. }), "{unheard:?}");
+        let said = atomos_journal::said(&unheard);
+        assert!(said.starts_with("QMP, waiting for WAKEUP: "), "{said}");
+        // No time at all: said so before anything is read.
+        let none = qmp.awaited("WAKEUP", Duration::ZERO).expect_err("no time");
+        assert_eq!(none.to_string(), "QMP, waiting for WAKEUP: timed out");
+        drop(qmp);
+        qemu.join().expect("QEMU's side");
     }
 
     #[test]

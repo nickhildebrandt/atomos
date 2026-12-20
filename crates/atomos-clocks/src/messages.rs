@@ -15,6 +15,7 @@
 //! A place's name is not a message of this domain: libgweather's catalogue
 //! translates it ([`place_name`], decision 0108).
 
+use atomos_clocks_interface::messages as service;
 use atomos_clocks_model::locations::{self, Name};
 use atomos_clocks_model::text::Text;
 use atomos_desktop_kit::translation;
@@ -48,19 +49,12 @@ pub const EDIT_ALARM: Message = Message::new("Edit Alarm");
 /// The alarm setup's confirmation where it edits an alarm.
 pub const DONE: Message = Message::new("_Done");
 
-/// The title of a ringing alarm's notification and of the ringing page.
-pub const ALARM: Message = Message::new("Alarm");
-/// The notification's button that stops a ringing alarm.
-pub const STOP: Message = Message::new("Stop");
-/// The notification's button that snoozes a ringing alarm.
-pub const SNOOZE: Message = Message::new("Snooze");
 /// The toast after an alarm is set, `%s` the time until it rings.
 pub const ALARM_SET: Message = Message::new("Alarm set for %s from now");
 
-/// The title of the notification of a timer that ended.
-pub const TIME_IS_UP: Message = Message::new("Time is up!");
-/// The body of the notification of a timer that ended.
-pub const TIMER_FINISHED: Message = Message::new("Timer countdown finished");
+/// The toast of a change of the alarms or timers the alarm service did
+/// not make: it refused it, or could not be reached.
+pub const NOT_CHANGED: Message = Message::new("Alarms and timers could not be changed");
 
 /// The stopwatch's start button while it runs.
 pub const PAUSE: Message = Message::new("_Pause");
@@ -72,6 +66,31 @@ pub const RESUME: Message = Message::new("R_esume");
 pub const START: Message = Message::new("St_art");
 /// The stopwatch's second button while it is paused.
 pub const CLEAR: Message = Message::new("_Clear");
+
+/// The stopwatches' "new" button: its tooltip and its accessible name.
+pub const NEW_STOPWATCH: Message = Message::new("New Stopwatch");
+/// The title of a stopwatch without a name.
+pub const STOPWATCH: Message = Message::new("Stopwatch");
+/// How many laps a stopwatch took, as its row says.
+pub const LAPS: Message = Message::counted("%s lap", "%s laps");
+/// The heading of the dialog that renames a stopwatch.
+pub const RENAME_STOPWATCH: Message = Message::new("Rename Stopwatch");
+/// The placeholder of a stopwatch's name.
+pub const NAME: Message = Message::new("Name");
+/// The dialog's answer that renames the stopwatch.
+pub const RENAME: Message = Message::new("_Rename");
+/// The dialog's answer that leaves it as it is.
+pub const CANCEL: Message = Message::new("_Cancel");
+/// The toast after a stopwatch is deleted.
+pub const STOPWATCH_DELETED: Message = Message::new("Stopwatch deleted");
+/// The toast's button that brings the deleted stopwatch back.
+pub const UNDO: Message = Message::new("_Undo");
+/// The toast after the laps are copied.
+pub const LAPS_COPIED: Message = Message::new("Laps copied");
+/// The title of the dialog that exports the laps.
+pub const EXPORT_LAPS: Message = Message::new("Export Laps");
+/// The toast where the laps could not be written to the file chosen.
+pub const LAPS_NOT_WRITTEN: Message = Message::new("The laps could not be written");
 
 /// The shortcuts dialog's first section.
 pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
@@ -109,9 +128,13 @@ pub const SECTION_ALARM: Message = Message::in_context(SHORTCUTS, "Alarm");
 pub const SHORTCUT_ADD_ALARM: Message = Message::in_context(SHORTCUTS, "Add an Alarm");
 /// The stopwatch's section.
 pub const SECTION_STOPWATCH: Message = Message::in_context(SHORTCUTS, "Stopwatch");
-/// The stopwatch's Escape: it stops a running stopwatch and clears a
-/// stopped one. Upstream listed it as "Pause All" (F27).
+/// Escape on a stopwatch's page: it stops a running stopwatch and clears
+/// a stopped one. Upstream listed it as "Pause All" (F27); on the list of
+/// stopwatches Escape does pause them all ([`SHORTCUT_TIMER_ESCAPE`]'s
+/// title).
 pub const SHORTCUT_STOPWATCH_ESCAPE: Message = Message::in_context(SHORTCUTS, "Reset");
+/// Adding a stopwatch.
+pub const SHORTCUT_NEW_STOPWATCH: Message = Message::in_context(SHORTCUTS, "New Stopwatch");
 /// The timers' section.
 pub const SECTION_TIMER: Message = Message::in_context(SHORTCUTS, "Timer");
 /// The timers' Escape: it pauses every running timer. Upstream listed it as
@@ -134,17 +157,32 @@ pub fn all() -> Vec<Message> {
         NEW_TIMER,
         EDIT_ALARM,
         DONE,
-        ALARM,
-        STOP,
-        SNOOZE,
+        // The alarm service's notifications' messages, whose domain is this
+        // program's (decision 0138).
+        service::ALARM,
+        service::STOP,
+        service::SNOOZE,
         ALARM_SET,
-        TIME_IS_UP,
-        TIMER_FINISHED,
+        service::TIME_IS_UP,
+        service::TIMER_FINISHED,
+        NOT_CHANGED,
         PAUSE,
         LAP,
         RESUME,
         START,
         CLEAR,
+        NEW_STOPWATCH,
+        STOPWATCH,
+        LAPS,
+        RENAME_STOPWATCH,
+        NAME,
+        RENAME,
+        CANCEL,
+        STOPWATCH_DELETED,
+        UNDO,
+        LAPS_COPIED,
+        EXPORT_LAPS,
+        LAPS_NOT_WRITTEN,
         SECTION_GENERAL,
         SHORTCUT_HELP,
         SHORTCUT_MENU,
@@ -163,6 +201,7 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_ADD_ALARM,
         SECTION_STOPWATCH,
         SHORTCUT_STOPWATCH_ESCAPE,
+        SHORTCUT_NEW_STOPWATCH,
         SECTION_TIMER,
         SHORTCUT_TIMER_ESCAPE,
         SHORTCUT_NEW_TIMER,
@@ -174,7 +213,8 @@ pub fn all() -> Vec<Message> {
 #[must_use]
 pub fn note(message: Message) -> Option<&'static str> {
     match message {
-        ADD_LOCATION | NEW_ALARM => Some("Translators: Tooltip for the + button"),
+        ADD_LOCATION | NEW_ALARM | NEW_STOPWATCH => Some("Translators: Tooltip for the + button"),
+        LAPS => Some("Translators: %s is how many laps a stopwatch took, such as 3."),
         ALARM_SET => {
             Some("Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.")
         }

@@ -38,7 +38,8 @@
 //!   call; one the kernel only writes starts all zero, which is a valid
 //!   value of every such type here (integers and arrays of them), and is
 //!   read only after the call succeeded.
-//! - **SC-5** A descriptor the kernel returns is owned by an
+//! - **SC-5** A descriptor the kernel returns, or writes as an option's
+//!   value (`SO_PEERPIDFD`), is owned by an
 //!   [`OwnedFd`](std::os::fd::OwnedFd) from the moment it is checked
 //!   non-negative, and by nothing else: the kernel made it for this call.
 //! - **SC-6** An address the kernel reads is a byte slice in its wire form,

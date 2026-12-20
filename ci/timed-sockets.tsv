@@ -8,5 +8,5 @@
 crates/atomos-dyndns/src/address.rs	5	atomos-syscall's netlink socket, which the standard library has no type for: its Socket, the one place its timeouts are set for Uninterrupted to read it through, and the test that reads them back
 crates/atomos-https/tests/interrupted.rs	1	the breaker: OpenSSL's handshake over a bare socket with a timeout, ended by a stop, on either side
 crates/atomos-keyring/src/early.rs	1	a listener, its accept bounded by atomos-syscall's receive timeout: the loop takes an interrupted accept as a wait gone by and waits again for what is left
-crates/atomos-qemu/src/monitor.rs	1	atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again
+crates/atomos-qemu/src/monitor.rs	3	atomos-qemu depends on nothing of this project; QMP is read by the standard library's read_line, which makes an interrupted read again -- a command's answer, and an event awaited within what is left of its time
 crates/atomos-syscall/src/net/sockopt.rs	9	the call itself, held by its own tests: a timeout set and read back, cleared, one too long and one of zero refused, one rounded up, and a receive that ends in it

@@ -253,6 +253,22 @@ pub const TOYS: Message = Message::new("Toys");
 /// A lap's number.
 pub const LAP: Message = Message::new("Lap %i");
 
+// The port's: the columns of the laps a stopwatch copies (decision 0138).
+
+/// The context of the columns of the laps copied.
+const LAPS_COPIED: &str = "Columns of the laps copied";
+
+/// The column of a lap's number.
+pub const LAP_COLUMN: Message = Message::in_context(LAPS_COPIED, "Lap");
+/// The column of a lap's duration.
+pub const LAP_TIME_COLUMN: Message = Message::in_context(LAPS_COPIED, "Lap time");
+/// The column of the time counted at the end of a lap.
+pub const TOTAL_COLUMN: Message = Message::in_context(LAPS_COPIED, "Total");
+
+/// The comment for translators of the columns of the laps copied.
+const COLUMN_NOTE: &str = "Translators: A column's heading of a stopwatch's laps, copied to\n\
+                           be pasted into a spreadsheet";
+
 /// The comment for translators of upstream's sounds.
 const SOUND_NOTE: &str = "Translators: An alarm sound name";
 
@@ -380,6 +396,9 @@ const CATALOGUE: &[(Message, Option<&str>)] = &[
     (TINGLING, Some(SOUND_NOTE)),
     (TOYS, Some(SOUND_NOTE)),
     (LAP, None),
+    (LAP_COLUMN, Some(COLUMN_NOTE)),
+    (LAP_TIME_COLUMN, Some(COLUMN_NOTE)),
+    (TOTAL_COLUMN, Some(COLUMN_NOTE)),
 ];
 
 /// Every message the crate can return, each once, in a stable order: the

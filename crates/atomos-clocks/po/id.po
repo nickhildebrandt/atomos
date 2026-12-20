@@ -89,20 +89,44 @@ msgstr "_Berhenti"
 msgid "S_nooze"
 msgstr "_Jeda"
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "Atur ulang"
+
+msgid "Start"
+msgstr "Mulai"
+
+msgid "Pause"
+msgstr "Jeda"
+
 msgid "St_art"
 msgstr "Mul_ai"
 
 msgid "Title…"
 msgstr "Judul…"
-
-msgid "Pause"
-msgstr "Jeda"
-
-msgid "Start"
-msgstr "Mulai"
-
-msgid "Reset"
-msgstr "Atur ulang"
 
 msgid "Quick Start"
 msgstr "Mulai Cepat"
@@ -203,6 +227,9 @@ msgstr "Pewak_tu"
 
 msgid "Clock"
 msgstr "Jam"
+
+msgid "Stopwatch"
+msgstr ""
 
 msgid "Alarm Ringing"
 msgstr "Dering Alarm"
@@ -458,6 +485,24 @@ msgstr "Mainan"
 msgid "Lap %i"
 msgstr "Putaran %i"
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -558,6 +603,9 @@ msgstr "Waktu habis!"
 msgid "Timer countdown finished"
 msgstr "Hitung mundur pewaktu selesai"
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr "_Jeda"
 
@@ -569,6 +617,36 @@ msgstr "La_njutkan"
 
 msgid "_Clear"
 msgstr "_Bersihkan"
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "General"
@@ -643,6 +721,10 @@ msgid "Reset"
 msgstr "Atur ulang"
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr "Pewaktu"
 
@@ -680,18 +762,6 @@ msgid "Configured world clocks"
 msgstr "Jam dunia yang telah disetel"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "Alarm yang telah disetel"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr "Pewaktu yang telah disetel"
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"

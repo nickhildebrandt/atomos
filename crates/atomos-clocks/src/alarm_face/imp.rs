@@ -10,6 +10,7 @@ use glib::subclass::Signal;
 use gtk::prelude::*;
 
 use crate::alarm_item::AlarmItem;
+use crate::alarm_service::AlarmService;
 use crate::clock::Clock;
 
 /// The alarm face's subclass.
@@ -26,12 +27,13 @@ pub struct AlarmFace {
     pub(super) alarms: OnceCell<gio::ListStore>,
     /// The order of the list: by the alarms' times.
     pub(super) sorter: OnceCell<gtk::CustomSorter>,
-    /// The clock they ring by.
+    /// The clock they are shown by.
     pub(super) clock: OnceCell<Clock>,
-    /// The settings that keep them.
-    pub(super) settings: OnceCell<gio::Settings>,
-    /// The toast that says when an alarm rings, and its alarm.
-    pub(super) toast: RefCell<Option<(adw::Toast, AlarmItem)>>,
+    /// The alarm service, which holds them.
+    pub(super) service: OnceCell<AlarmService>,
+    /// The toast that says when an alarm rings, and its alarm's
+    /// identifier.
+    pub(super) toast: RefCell<Option<(adw::Toast, String)>>,
 }
 
 #[glib::object_subclass]

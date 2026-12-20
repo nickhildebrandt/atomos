@@ -1,0 +1,465 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A desktop session's alarms on a machine that sleeps (decision 0138): a
+//! person logged in, a timer started through the alarm service's interface
+//! on the session bus, the machine suspended to memory and woken by its
+//! real-time clock at the instant the service asked the broker for -- and
+//! nobody else asking.
+//!
+//! Every wake is measured as well (measurement 0127, the wake's latency):
+//! the instant asked for on the boot clock, QEMU's `SUSPEND` and `WAKEUP`
+//! by QMP's own timestamps, the moment the guest says it returned from
+//! sleep, and when the timer ended -- each printed on a line of its own
+//! that starts with [`MEASURED`], with the guest's wall clock and boot
+//! clock read at one moment, so that its instants can be set beside the
+//! host's.
+
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_testkit::timeout::Timeout;
+
+use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
+use super::building::{built_with_its_manual, enrolled_firmware, started_from};
+use super::kept::with_ssh_forwarded;
+use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in_as};
+use super::vm::changed_in_its_project;
+use crate::common::fixtures::edited;
+
+/// What starts every line of a measurement.
+pub(crate) const MEASURED: &str = "MEASURED 0127";
+
+/// How the alarm service is asked, on `ada`'s session bus.
+pub(crate) const CALL: &str = "busctl --user call de.ts13.atomos.Clocks.Alarms \
+                               /de/ts13/atomos/Clocks/Alarms de.ts13.atomos.Clocks.Alarms";
+
+/// A desktop session's machine, booted, and `ada` logged in for as long as
+/// it lives.
+pub(crate) struct Desktop {
+    /// The machine.
+    pub(crate) machine: Machine,
+    /// The port its SSH is reached at.
+    port: u16,
+    /// `ada`'s key.
+    key: PathBuf,
+    /// root's key, which the build made.
+    root: PathBuf,
+    /// The login that keeps `ada`'s session, and so her service manager,
+    /// there: closed as the value is dropped.
+    session: Child,
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        let _ = self.session.kill();
+        let _ = self.session.wait();
+    }
+}
+
+impl Desktop {
+    /// What `script` says, run by `user`; the test fails where it fails.
+    fn run(&self, user: &str, script: &str) -> String {
+        let key = if user == "root" {
+            &self.root
+        } else {
+            &self.key
+        };
+        let (ran, said) = logged_in_as(user, self.port, key, script);
+        assert!(ran, "{user}: {script}:\n{said}");
+        said
+    }
+
+    /// Waits until `ada` logs in again, within `patience`: after a resume.
+    pub(crate) fn reachable(&self, patience: Duration) {
+        let until = std::time::Instant::now() + patience;
+        while !logged_in_as("ada", self.port, &self.key, "true").0 {
+            assert!(
+                std::time::Instant::now() < until,
+                "nobody logs in:\n{}",
+                tail(&plain(&self.machine.said()))
+            );
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    /// What `script` says, run by `ada`.
+    pub(crate) fn as_ada(&self, script: &str) -> String {
+        self.run("ada", script)
+    }
+
+    /// What `script` says, run by root.
+    pub(crate) fn as_root(&self, script: &str) -> String {
+        self.run("root", script)
+    }
+
+    /// The boot's journal lines `selected` selects, with the wall clock's
+    /// seconds before each (`short-unix`).
+    pub(crate) fn journal(&self, selected: &str) -> String {
+        self.as_root(&format!(
+            "journalctl -b -q --no-pager -o short-unix {selected}"
+        ))
+    }
+
+    /// The first journal line of `selected` that `matches`, waited for
+    /// within `patience`.
+    pub(crate) fn line_of(
+        &self,
+        selected: &str,
+        matches: impl Fn(&str) -> bool,
+        patience: Duration,
+    ) -> String {
+        let until = std::time::Instant::now() + patience;
+        loop {
+            let said = self.journal(selected);
+            if let Some(line) = said.lines().find(|line| matches(line)) {
+                return line.to_owned();
+            }
+            assert!(
+                std::time::Instant::now() < until,
+                "no such line of {selected}:\n{said}"
+            );
+            std::thread::sleep(Duration::from_secs(1));
+        }
+    }
+
+    /// The guest's wall clock and boot clock, read at one moment, in
+    /// seconds.
+    pub(crate) fn clocks(&self) -> (f64, f64) {
+        let said = self.as_root("date +%s.%N; cut -d ' ' -f 1 /proc/uptime");
+        let mut numbers = said
+            .split_whitespace()
+            .map(|word| word.parse::<f64>().expect("a number"));
+        (
+            numbers.next().expect("the wall clock"),
+            numbers.next().expect("the boot clock"),
+        )
+    }
+}
+
+/// A machine with a desktop session for `ada`, who logs in over SSH with a
+/// key the test makes, root by the key its build made; booted with every
+/// claim it makes held, and `ada` logged in for as long as the value lives.
+pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
+    let key = at.join("key");
+    let made = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "alarms@test", "-f"])
+        .arg(&key)
+        .status()
+        .expect("ssh-keygen runs; the effect stage checks that it is installed");
+    assert!(made.success(), "no key was made");
+    let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
+    let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
+        format!(
+            "{}\ndesktop:\n  users: [ada]\n",
+            edited(&fixture, EXAMPLE_KEY, public.trim())
+        )
+    });
+    built_with_its_manual(at, &configuration.display().to_string());
+    let (machine, port) = with_ssh_forwarded(|network| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), at),
+            at,
+            &machine::Machine {
+                memory: machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(at))],
+                cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
+                ports: vec![asked(at)],
+                ..described(at)
+            },
+        )
+    });
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    every_claim_it_makes_about_itself(&said, &[], 20);
+    let until = std::time::Instant::now() + Timeout::Boot.duration();
+    while !logged_in_as("ada", port, &key, "true").0 {
+        assert!(
+            std::time::Instant::now() < until,
+            "nobody could log in:\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    let session = Command::new("ssh")
+        .args(["-q", "-n", "-i"])
+        .arg(&key)
+        .args([
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "-o",
+            "BatchMode=yes",
+            "-p",
+            &port.to_string(),
+            "ada@127.0.0.1",
+            "exec sleep infinity",
+        ])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("ssh runs");
+    let desktop = Desktop {
+        machine,
+        port,
+        key,
+        root: at.join("keys/ssh-root"),
+        session,
+    };
+    // Her session there: logind says she is logged in, which is what the
+    // broker asks of it.
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    loop {
+        let state = desktop.as_root("loginctl show-user ada -p State --value || true");
+        if matches!(state.trim(), "online" | "active") {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "ada's session is {state}"
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    desktop
+}
+
+/// QMP's timestamp of an event's line, in seconds of the host's wall
+/// clock: `{"timestamp": {"seconds": 1, "microseconds": 2}, ...}`.
+pub(crate) fn stamped(line: &str) -> f64 {
+    let number = |field: &str| -> f64 {
+        let (_, after) = line
+            .split_once(&format!("\"{field}\":"))
+            .unwrap_or_else(|| panic!("no {field} in {line}"));
+        after
+            .trim_start()
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .and_then(|digits| digits.parse().ok())
+            .unwrap_or_else(|| panic!("no number of {field} in {line}"))
+    };
+    number("seconds") + number("microseconds") / 1e6
+}
+
+/// The seconds of the wall clock a `short-unix` journal line starts with.
+pub(crate) fn at_of(line: &str) -> f64 {
+    line.split_whitespace()
+        .next()
+        .and_then(|seconds| seconds.parse().ok())
+        .unwrap_or_else(|| panic!("no moment in {line}"))
+}
+
+/// The instant of the boot clock a broker's line says was asked for:
+/// `... asks to wake the machine at 1234.567 s of the boot clock, ...`.
+pub(crate) fn asked_for(line: &str) -> f64 {
+    line.split_once("asks to wake the machine at ")
+        .and_then(|(_, after)| after.split_whitespace().next())
+        .and_then(|seconds| seconds.parse().ok())
+        .unwrap_or_else(|| panic!("no instant in {line}"))
+}
+
+/// A timer of the alarm service's, `seconds` long, as its interface takes
+/// one: set, stopped, then started.
+pub(crate) fn timer_started(desktop: &Desktop, id: &str, seconds: u32) {
+    desktop.as_ada(&format!(
+        "{CALL} SetTimer 'a{{sv}}' 4 id s {id} duration x {seconds} name s '' state s stopped \
+         && {CALL} StartTimer s {id}"
+    ));
+}
+
+/// The guest's processors and kernel, and the host's with its QEMU, for
+/// the measurement's record.
+pub(crate) fn hardware_said(desktop: &Desktop) {
+    let hardware = desktop.as_root("nproc; uname -r");
+    println!(
+        "{MEASURED} guest {}",
+        hardware.split_whitespace().collect::<Vec<_>>().join(" ")
+    );
+    let version = desktop
+        .machine
+        .monitor()
+        .and_then(|mut qmp| qmp.asked(r#"{"execute": "query-version"}"#))
+        .unwrap_or_default();
+    println!(
+        "{MEASURED} host nproc={} kernel={} qemu={} cpu={:?}",
+        std::thread::available_parallelism().map_or(0, std::num::NonZero::get),
+        std::fs::read_to_string("/proc/sys/kernel/osrelease")
+            .unwrap_or_default()
+            .trim(),
+        version.trim(),
+        std::fs::read_to_string("/proc/cpuinfo")
+            .unwrap_or_default()
+            .lines()
+            .find_map(|line| line.strip_prefix("model name\t: "))
+            .unwrap_or("")
+    );
+}
+
+/// A timer of 90 seconds started, the machine suspended, woken by its
+/// real-time clock at the instant the service asked for, and the timer
+/// ended: each instant printed for measurement 0127.
+pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
+    // The timer, and the wake its service asks for: 90 seconds less the
+    // lead of 30, on the boot clock.
+    let id = "0123456789abcdef0123456789abcdef";
+    let started = desktop.clocks();
+    timer_started(desktop, id, 90);
+    let asked = desktop.line_of(
+        "-u atomos-wake",
+        |line| line.contains("alarm service asks to wake the machine at "),
+        Timeout::Answer.duration(),
+    );
+    let instant = asked_for(&asked);
+    let clocks = desktop.clocks();
+    let wall_of_instant = clocks.0 + (instant - clocks.1);
+    println!(
+        "{MEASURED} started wall={:.6} boot={:.6}",
+        started.0, started.1
+    );
+    println!("{MEASURED} asked line={asked:?}");
+    println!(
+        "{MEASURED} asked boot={instant:.3} wall={wall_of_instant:.3} (clocks read wall={:.6} \
+         boot={:.6})",
+        clocks.0, clocks.1
+    );
+    assert!(
+        (instant - (started.1 + 60.0)).abs() < 10.0,
+        "the wake asked for, {instant}, is not 60 s after the start, {}",
+        started.1
+    );
+
+    // Suspended to memory, with QMP listening first: an event nobody
+    // listened for is gone.
+    let mut qmp = desktop.machine.monitor().expect("QMP");
+    desktop.as_root("systemd-run -q --no-block --on-active=2 systemctl suspend");
+    let suspended = qmp
+        .awaited("SUSPEND", Timeout::Answer.duration())
+        .expect("the machine suspends");
+    let woken = qmp
+        .awaited("WAKEUP", Timeout::Scenario.duration())
+        .expect("the real-time clock wakes the machine");
+    println!("{MEASURED} qmp {suspended}");
+    println!("{MEASURED} qmp {woken}");
+    let (slept, woke) = (stamped(&suspended), stamped(&woken));
+    println!(
+        "{MEASURED} suspend={slept:.6} wakeup={woke:.6} wakeup-minus-asked={:.3}",
+        woke - wall_of_instant
+    );
+    assert!(
+        slept < wall_of_instant,
+        "suspended only after the wake was due"
+    );
+    // Woken by the clock at the instant asked for: not before it, and not
+    // by anything later.
+    assert!(
+        woke > wall_of_instant - 2.0 && woke < wall_of_instant + 20.0,
+        "woken at {woke}, the wake asked for at {wall_of_instant}"
+    );
+
+    // Back, and the timer ends: the broker's wake spent, the guest's word
+    // that it returned, and the timer stopped once its 90 seconds are over.
+    desktop.reachable(Timeout::Boot.duration());
+    let returned = desktop.line_of(
+        "-t systemd-sleep",
+        |line| line.contains("returned from sleep"),
+        Timeout::Answer.duration(),
+    );
+    println!(
+        "{MEASURED} returned {returned:?} at={:.6}",
+        at_of(&returned)
+    );
+    let due = desktop.line_of(
+        "-u atomos-wake",
+        |line| line.contains("wake is due"),
+        Timeout::Answer.duration(),
+    );
+    println!("{MEASURED} due {due:?} at={:.6}", at_of(&due));
+    for line in desktop
+        .journal("-k")
+        .lines()
+        .filter(|line| line.contains("PM: "))
+    {
+        println!("{MEASURED} kernel {line}");
+    }
+    let until = std::time::Instant::now() + Timeout::Scenario.duration();
+    loop {
+        let timers = desktop.as_ada(&format!("{CALL} Get"));
+        if !timers.contains("\"running\"") {
+            println!("{MEASURED} ended {timers:?}");
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "the timer never ended: {timers}"
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    let ended = desktop.clocks();
+    println!("{MEASURED} ended wall={:.6} boot={:.6}", ended.0, ended.1);
+    for line in desktop
+        .journal("_SYSTEMD_USER_UNIT=atomos-clocks-alarms.service")
+        .lines()
+    {
+        println!("{MEASURED} service {line}");
+    }
+    assert!(ended.1 >= started.1 + 90.0, "ended before its 90 seconds");
+}
+
+/// The breakers, each with its control: a transient unit under the
+/// service's name, and the service's own program in another unit. What
+/// they show is that systemd makes no transient unit of the service's name
+/// and that the broker answers no process outside the service's group --
+/// not a boundary within the person: a process of theirs may move itself
+/// into that group, which their delegated service manager lets it, and is
+/// then answered; the boundary is the user (decision 0138).
+pub(crate) fn only_the_service_asks(desktop: &Desktop) {
+    // The breakers. systemd makes no transient unit of the service's name
+    // while its unit is there; another name it makes (the control).
+    let refused = desktop
+        .as_ada("systemd-run --user -q --unit=atomos-clocks-alarms true 2>&1; echo status=$?");
+    assert!(!refused.contains("status=0"), "{refused}");
+    let control = desktop.as_ada(
+        "systemd-run --user -q --wait --unit=atomos-clocks-alarms-control true 2>&1; echo status=$?",
+    );
+    assert!(control.contains("status=0"), "{control}");
+
+    // The service's own program in another unit of the same slice is
+    // refused by the broker; the unit's own process asking the same was
+    // held (the control).
+    timer_started(desktop, "fedcba9876543210fedcba9876543210", 600);
+    let held = || {
+        desktop
+            .journal("-u atomos-wake")
+            .lines()
+            .filter(|line| line.contains("asks to wake the machine at "))
+            .count()
+    };
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    while held() < 2 {
+        assert!(
+            std::time::Instant::now() < until,
+            "the second wake was not held"
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    // What the service itself was held, before it stops and the impostor
+    // starts: nothing more is held after.
+    let before = held();
+    desktop.as_ada(
+        "systemctl --user stop atomos-clocks-alarms.service && systemd-run --user -q \
+         --unit=impostor --slice=session.slice /usr/lib/atomos/atomos-clocks-alarms",
+    );
+    let refusal = desktop.line_of(
+        "-u atomos-wake",
+        |line| line.contains("a connection is refused: ") && line.contains("is not in user"),
+        Timeout::Answer.duration(),
+    );
+    println!("{refusal}");
+    for line in desktop.journal("-u atomos-wake").lines() {
+        println!("{MEASURED} broker {line}");
+    }
+    assert_eq!(held(), before, "the impostor's wake was held");
+    desktop.as_ada("systemctl --user stop impostor.service");
+}

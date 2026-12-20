@@ -77,6 +77,10 @@ atomos-template = { workspace = true }
 # the epoch's length -- one format between the module and the program, as
 # the threats module's is with its fetcher.
 atomos-vault = { workspace = true }
+# The broker that wakes the machine for a person's alarm (decision 0138):
+# where its socket is and where its program lies, which the desktop's units
+# name -- one place, as the ingress module's are with its loader.
+atomos-wake = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key (decision 0053).
 hex = { workspace = true }
 # A signed kernel module compressed as Debian's are, by Debian's liblzma

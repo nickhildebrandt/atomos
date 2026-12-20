@@ -32,6 +32,39 @@ to `GtkUriLauncher`, which asks GIO what `text/html` opens in.
   every person of the machine; a person's own choice, in their
   `~/.config/mimeapps.list`, comes before it, as the specification has it,
   and so does an administrator's in `/etc/xdg/mimeapps.list`.
+- **The Clocks' alarms** ([decision 0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md)):
+  an alarm rings, and a timer ends, while the Clocks are closed and while
+  the machine is suspended.
+  - *The alarm service*, `atomos-clocks-alarms`, one per person: a user
+    unit, `/etc/systemd/user/atomos-clocks-alarms.service`, of the session's
+    infrastructure (`Slice=session.slice`), `Type=dbus` with the bus name
+    `de.ts13.atomos.Clocks.Alarms`, started with the graphical session
+    (`WantedBy=graphical-session.target`) and by its name -- the session
+    bus's file in `/usr/share/dbus-1/services` hands its activation to
+    systemd (`SystemdService=`). A hidden desktop entry,
+    `de.ts13.atomos.Clocks.Alarms.desktop` (`NoDisplay=true`), gives its
+    notifications the Clocks' name and icon. It links GLib, GIO and
+    GStreamer: the module installs `libglib2.0-0t64`, `libgstreamer1.0-0`,
+    `gstreamer1.0-plugins-base` and `gstreamer1.0-plugins-good` -- the bell
+    is Ogg Vorbis, played by `autoaudiosink` -- and `dbus-user-session`, the
+    bus a person's service manager starts.
+  - *The broker*, `atomos-wake`: the one process of the machine that holds
+    `CAP_WAKE_ALARM`. Its socket, `atomos-wake.socket`, listens at
+    `/run/atomos-wake/socket` (`SOCK_SEQPACKET`, mode 0666) and starts it at
+    the first connection, handing it the socket as its standard input. A
+    person's alarm service asks it for one instant on the boot clock, at
+    most eight days ahead, and holds it as long as its connection; the
+    broker keeps one `CLOCK_BOOTTIME_ALARM` timer for each person, which
+    the kernel sets the real-time clock to as the machine suspends. It
+    answers the alarm service of a person logged in and nobody else: the
+    process that connected, named by its pidfd, is one of
+    `user@<uid>.service/session.slice/atomos-clocks-alarms.service` as the
+    control group's `cgroup.procs` lists them, logind says the person is
+    `online` or `active`, and the process is still there once all of that
+    was read.
+  - Both programs are atomos's own, laid by the build beside the others in
+    `/usr/lib/atomos`, as the manual is: from beside `atomos`, or where
+    `--wake` and `--alarms` say.
 
 ## Parameters
 
@@ -51,9 +84,12 @@ What it takes from elsewhere:
 
 ## Prerequisites
 
-[`apt`](apt.md) installs `chromium`, always with `chromium-l10n`; [`system-file`](system-file.md) writes `mimeapps.list`. The manual is
-laid by the build itself as it lays atomos's programs, after every module,
-and needs no module.
+[`apt`](apt.md) installs `chromium`, always with `chromium-l10n`, and the
+alarm service's libraries and bus; [`system-file`](system-file.md) writes
+`mimeapps.list` and the alarm service's unit and files; the unit module
+writes the broker's service and socket. The manual and the alarms' two
+programs are laid by the build itself as it lays atomos's programs, after
+every module, and need no module.
 
 ## Declared ports
 
@@ -61,7 +97,35 @@ None.
 
 ## Hardening
 
-Nothing runs: the module installs a browser and writes one file. The manual
+**The broker** runs under the whole baseline but one directive: a user of
+the moment (`DynamicUser=yes`) whose one capability is `CAP_WAKE_ALARM`,
+ambient and bounding -- and so without `ProtectClock=`, which takes that
+capability out of the bounding set again (the wake was refused with
+`EPERM` under it, in QEMU); the clock stays closed to it all the same, its
+system calls outside `@system-service` and the real-time clock's device
+behind `DevicePolicy=closed`; no network (`PrivateNetwork=yes`, `AF_UNIX` alone, and only the
+socket systemd hands it); `ProtectProc=invisible` and `ProcSubset=pid` kept
+-- it learns which processes are the alarm service from the control
+group's own list, which everyone may read, never from another user's
+`/proc`; logind's records read-only; 32 MiB and two tasks. Its bounds hold
+every person to one instant at a time, 60 requests and 60 connections a
+minute, and the broker to 256 connections. Its answers never wait: each
+connection is non-blocking with the least send buffer, and one whose
+service leaves its answers unread until none fits is ended, its wake with
+it. It answers `Held` only once the kernel set the timer, and `Unset`
+(byte 5) where it would not, no wake held. The boundary is the user: no
+person sets, moves or ends another's wake. Within one user the group is
+a hurdle, not a boundary -- the person's service manager is delegated its
+subtree, and a process of theirs may move itself into the service's group
+and then ask; what it gains is a wake the person may ask for anyway.
+
+**The alarm service** runs as the person, as their session's other
+services do, with no new privileges, no realtime scheduling, no set-user
+programs and native system calls alone. It asks the broker for no more
+than the person may ask: a wake, of theirs, at most eight days ahead.
+
+Beyond the two, nothing runs: the module installs a browser and writes one
+file. The manual
 is static pages and scripts that run in the browser, loaded from the disk; it
 makes no request to a third party (decision 0070), so a page opens on a
 machine with no network as it does on one with a network. How the browser
@@ -81,6 +145,20 @@ back and breaks each; the module's own tests
 (`crates/atomos-modules/tests/desktop.rs`) hold what it plans: nothing without
 the block, the browser with its languages and the defaults with it.
 
+The alarms are held by `atomos-cli`'s QEMU test
+`a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end`: a
+person logged in starts a timer of 90 seconds through the alarm service's
+D-Bus interface, the machine suspends to memory, QEMU says `SUSPEND` and then
+`WAKEUP` with nothing of the host's asking -- the real-time clock woke it --
+and the timer has ended. Its breakers: a transient unit under the service's
+name is refused while the unit exists, and a process of the person's outside
+the unit is refused by the broker, while the same request from the service's
+own process is held (the control). The broker's own tests
+(`crates/atomos-wake/tests`) hold its caller check against real processes --
+another unit, another person, a person not logged in, a process that ended
+before it was judged -- each beside a control that shows the request held
+without the check (rulebook R22.52).
+
 ## Pitfalls
 
 **The manual is the build's, not the configuration's.** A desktop session's
@@ -99,6 +177,22 @@ from, `/etc/xdg` above all -- and F1 then opens the manual in it. The claim
 follows: where the project lays such a list, `desktop:opens/text/html` holds
 that the type opens in an application installed on the machine, whichever
 the list names, rather than in Chromium.
+
+**The alarms' programs are the build's.** A desktop session's image is
+built only where `atomos-wake` and `atomos-clocks-alarms` are found beside
+`atomos`, or where `--wake` and `--alarms` say; a release puts them there.
+
+**A wake needs the real-time clock's alarm.** The broker wakes a machine
+whose firmware programs the real-time clock's alarm and resumes from
+suspend to memory (S3) or from `s2idle`; a machine that does neither rings
+its alarm when it is woken, not before.
+
+**A socket-started service's output is its socket's.** systemd hands the
+broker its socket as standard input (`StandardInput=socket`), and left to
+itself sends standard output and standard error the same way -- into the
+socket, not the journal. The unit says `StandardOutput=journal` and
+`StandardError=journal`; without them the broker's lines were lost (found
+in QEMU).
 
 ## Example
 

@@ -14,7 +14,10 @@
 //!   [`MANUAL`], where every app's Help opens its page (the owner,
 //!   2026-12-20: no Help app, no online fallback);
 //! - **a browser** that opens it, Chromium, the default for `text/html` the
-//!   freedesktop way, so that a page handed to the desktop opens in it.
+//!   freedesktop way, so that a page handed to the desktop opens in it;
+//! - **the Clocks' alarms**: the service of each person's session that rings
+//!   them, [`ALARMS`], and the broker that wakes the suspended machine for
+//!   them, `atomos-wake` (decision 0138).
 //!
 //! The compositor, the login and the session's units are M12.1's, which
 //! grows this block; until then a desktop session is what Help needs of the
@@ -33,6 +36,26 @@ pub const MANUAL: &str = "/usr/share/doc/atomos/html";
 /// The browser's desktop entry, which a desktop session's `text/html` opens
 /// in: Chromium's, as Debian's package installs it.
 pub const BROWSER: &str = "chromium.desktop";
+
+/// Where the build puts the service of a person's session that rings the
+/// Clocks' alarms and timers while the Clocks are closed (decision 0138):
+/// beside atomos's other programs.
+pub const ALARMS: &str = "/usr/lib/atomos/atomos-clocks-alarms";
+
+/// The alarm service's user unit, the one unit the broker that wakes the
+/// machine answers (`atomos_wake::peer::SERVICE`).
+pub const ALARMS_UNIT: &str = "atomos-clocks-alarms.service";
+
+/// The name the alarm service owns on the person's session bus, and the
+/// identity its notifications are shown under: the GPL crate's
+/// `interface::NAME`, written here again because an Apache crate depends on
+/// none of the GPL's (CONTRIBUTING §11), and held equal to it by that
+/// crate's test.
+pub const ALARMS_BUS_NAME: &str = "de.ts13.atomos.Clocks.Alarms";
+
+/// The Clocks' icon, which the alarm service's notifications show: the
+/// app's identity.
+pub const CLOCKS_ICON: &str = "de.ts13.atomos.Clocks";
 
 /// The manual's table of contents, as the build that made this atomos read
 /// it: what [`pages`] reads the desktop's pages from, so that the pages a

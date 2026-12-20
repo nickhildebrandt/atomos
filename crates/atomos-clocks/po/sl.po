@@ -89,20 +89,44 @@ msgstr "_Ustavi"
 msgid "S_nooze"
 msgstr "_Dremež"
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "Počisti"
+
+msgid "Start"
+msgstr "Začni"
+
+msgid "Pause"
+msgstr "Premor"
+
 msgid "St_art"
 msgstr "_Začni"
 
 msgid "Title…"
 msgstr "Naziv …"
-
-msgid "Pause"
-msgstr "Premor"
-
-msgid "Start"
-msgstr "Začni"
-
-msgid "Reset"
-msgstr "Počisti"
 
 msgid "Quick Start"
 msgstr "Hitri začetek"
@@ -203,6 +227,9 @@ msgstr "_Časomer"
 
 msgid "Clock"
 msgstr "Ura"
+
+msgid "Stopwatch"
+msgstr ""
 
 msgid "Alarm Ringing"
 msgstr "Zvonjenje alarma"
@@ -473,6 +500,24 @@ msgstr "Igrače"
 msgid "Lap %i"
 msgstr "Krog %i"
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -571,6 +616,9 @@ msgstr "Čas je potekel!"
 msgid "Timer countdown finished"
 msgstr "Odštevanje je končano."
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr "_Premor"
 
@@ -582,6 +630,39 @@ msgstr "Na_daljuj"
 
 msgid "_Clear"
 msgstr "_Počisti"
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "General"
@@ -656,6 +737,10 @@ msgid "Reset"
 msgstr "Ponastavi"
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr "Časomer"
 
@@ -693,18 +778,6 @@ msgid "Configured world clocks"
 msgstr "Nastavljeni svetovni časi"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "Nastavljeni alarmi"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr "Nastavljeni časomeri"
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The application: what the Clocks are, their command line, the actions
-//! of a ringing alarm's notification, and the window (GNOME Clocks 51.0's
-//! `src/application.vala`).
+//! of the ringing page's Stop and Snooze, and the window (GNOME Clocks
+//! 51.0's `src/application.vala`).
 //!
 //! The application is unique, as upstream: a second launch shows the
-//! window of the first, and closing the window hides it, so that alarms and
-//! timers ring while the application runs (D31). The settings are opened
-//! before anything else, so that a missing schema is said on the command
-//! line and the program ends, rather than GLib aborting it. Upstream's
-//! search provider and its service for GNOME Shell's world clocks, both
-//! served on the session bus, are not ported (the porting specification's
-//! section 8).
+//! window of the first. Its alarms and timers are the alarm service's,
+//! which rings them, and sends their notifications, whether Clocks runs or
+//! not (D31, decision 0138). The settings are opened before anything
+//! else, so that a missing schema is said on the command line and the
+//! program ends, rather than GLib aborting it. Upstream's search provider
+//! and its service for GNOME Shell's world clocks, both served on the
+//! session bus, are not ported (the porting specification's section 8).
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
@@ -19,6 +19,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_clocks_interface::files;
 use atomos_desktop_kit::program::{self, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_journal::Priority;
@@ -29,6 +30,7 @@ use crate::locale;
 use crate::messages::{self, DOMAIN, translated};
 use crate::resources;
 use crate::settings::{SCHEMA, desktop_interface};
+use crate::stopwatches;
 use crate::window::Window;
 
 /// The Clocks.
@@ -131,7 +133,9 @@ pub fn application() -> adw::Application {
     application.connect_startup(|_| started(resources::register()));
     application.connect_shutdown(|application| {
         for window in windows_of(application) {
-            window.withdraw_notifications();
+            // The stopwatches' last change, which would wait half a second
+            // to settle, is written before the program ends.
+            window.stopwatch().flush();
         }
         gio::Settings::sync();
     });
@@ -191,7 +195,14 @@ pub fn opened(
     clock: Result<Clock, clock::Error>,
 ) {
     match clock {
-        Ok(clock) => Window::new(application, settings, &clock, desktop_interface()).present(),
+        Ok(clock) => {
+            let window = Window::new(application, settings, &clock, desktop_interface());
+            window.present();
+            // Read after the window is shown, so that it shows at once.
+            window
+                .stopwatch()
+                .keep_in(stopwatches::file(), gio::File::for_path(files::BOOT_ID));
+        }
         Err(error) => journal::failed(Priority::Error, "the clock could not be started", &error),
     }
 }

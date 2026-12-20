@@ -21,6 +21,9 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     if let Some(problem) = unsayable_session(service) {
         return Some(problem);
     }
+    if let Some(problem) = unsayable_listening(service) {
+        return Some(problem);
+    }
     if let Some(problem) = unsayable_user(service) {
         return Some(problem);
     }
@@ -105,6 +108,25 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str())),
     )
+}
+
+/// What in a service's socket ([`Service::listening`]) a socket unit
+/// cannot say as it was given, if anything: a path outside `/run` or one a
+/// unit file would read otherwise, a mode no socket has.
+fn unsayable_listening(service: &Service) -> Option<String> {
+    let listening = service.listening.as_ref()?;
+    if !listening.path.starts_with("/run/")
+        || listening
+            .path
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '%' || c == '\\')
+    {
+        return Some(format!(
+            "{:?} is not a path under /run a socket unit can listen on",
+            listening.path
+        ));
+    }
+    (listening.mode > 0o777).then(|| format!("{:o} is not a socket's mode", listening.mode))
 }
 
 /// What of what a service does beyond its process a unit may not say, if

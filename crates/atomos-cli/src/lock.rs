@@ -410,6 +410,8 @@ fn raise(
         threats,
         ingress,
         manual,
+        wake,
+        alarms,
         cache,
         cache_size,
     } = what;
@@ -441,6 +443,8 @@ fn raise(
                 threats: threats.as_ref(),
                 ingress: ingress.as_ref(),
                 manual: manual.as_ref(),
+                wake: wake.as_ref(),
+                alarms: alarms.as_ref(),
                 cache: Some(&root),
                 cache_size: *cache_size,
                 keys: None,
@@ -1047,6 +1051,26 @@ mod tests {
         assert!(matches!(Taken::of(false), Taken::Kept));
     }
 
+    /// `atomos lock update` of the project at `at`, its cache at `cache`
+    /// there, every program where it is by default.
+    fn pins(at: &Path, cache: &str) -> Pins {
+        Pins::Update {
+            config: Some(at.to_path_buf()),
+            init: None,
+            keyring: None,
+            dyndns: None,
+            pools: None,
+            update: None,
+            threats: None,
+            ingress: None,
+            manual: None,
+            wake: None,
+            alarms: None,
+            cache: Some(at.join(cache)),
+            cache_size: None,
+        }
+    }
+
     #[test]
     fn a_raise_builds_every_machine_and_writes_what_they_left() {
         let temporary = directory();
@@ -1062,19 +1086,7 @@ mod tests {
             "users:\n  - name: nick\n    service: false\n",
         )
         .expect("a machine");
-        let update = Pins::Update {
-            config: Some(at.to_path_buf()),
-            init: None,
-            keyring: None,
-            dyndns: None,
-            pools: None,
-            update: None,
-            threats: None,
-            ingress: None,
-            manual: None,
-            cache: Some(at.join("cache")),
-            cache_size: None,
-        };
+        let update = pins(at, "cache");
         let output = Output::new(false);
         let seen = std::cell::RefCell::new(Vec::new());
         let leaving = |left: Option<Lock>| {
@@ -1109,19 +1121,7 @@ mod tests {
         assert_eq!(code, ExitCode::from(UNCHANGED));
         // A cache its directory cannot be made in.
         std::fs::write(at.join("file"), "").expect("a file");
-        let blocked = Pins::Update {
-            config: Some(at.to_path_buf()),
-            init: None,
-            keyring: None,
-            dyndns: None,
-            pools: None,
-            update: None,
-            threats: None,
-            ingress: None,
-            manual: None,
-            cache: Some(at.join("file")),
-            cache_size: None,
-        };
+        let blocked = pins(at, "file");
         let refused = format!(
             "{:#}",
             raise(&blocked, true, &output, leaving(None)).expect_err("no directory")

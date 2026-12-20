@@ -31,7 +31,7 @@
         <condition>max-width: 400sp</condition>
         <setter object="switcher_bar" property="reveal">True</setter>
         <setter object="header_bar" property="title-widget"/>
-        <setter object="stopwatch" property="compact">True</setter>
+        <setter object="stopwatch_page" property="compact">True</setter>
       </object>
     </child>
     <child>
@@ -134,6 +134,14 @@
                 <property name="title" translatable="yes">Clock</property>
                 <child>
                   <object class="AtomosClocksWorldStandalone" id="world_standalone"/>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwNavigationPage" id="stopwatch_subpage">
+                <property name="title" translatable="yes">Stopwatch</property>
+                <child>
+                  <object class="AtomosClocksStopwatchPage" id="stopwatch_page"/>
                 </child>
               </object>
             </child>

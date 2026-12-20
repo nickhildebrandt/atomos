@@ -3,79 +3,64 @@
 //! The stopwatch face's subclass.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::sync::LazyLock;
 
-use atomos_clocks_model::stopwatch::Stopwatch;
+use adw::subclass::prelude::*;
 use glib::prelude::*;
+use glib::subclass::Signal;
 use gtk::prelude::*;
-use gtk::subclass::prelude::*;
 
 use crate::clock::Clock;
+use crate::stopwatch_item::StopwatchItem;
+
+/// Where the stopwatches are kept, once the boot's identity is read.
+#[derive(Debug)]
+pub(super) struct Keeping {
+    /// The file.
+    pub(super) file: gio::File,
+    /// The identity of the boot the clock's time since boot counts in.
+    pub(super) boot: String,
+}
 
 /// The stopwatch face's subclass.
-#[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
-#[properties(wrapper_type = super::StopwatchFace)]
+#[derive(Debug, Default, gtk::CompositeTemplate)]
 #[template(file = "../../data/ui/stopwatch_face.ui")]
 pub struct StopwatchFace {
-    /// The box of the time and the laps.
+    /// The list, or the page without stopwatches.
     #[template_child]
-    pub(super) container: TemplateChild<gtk::Box>,
-    /// The time's labels.
+    pub(super) stack: TemplateChild<adw::ViewStack>,
+    /// The list of stopwatches.
     #[template_child]
-    pub(super) time_container: TemplateChild<gtk::Box>,
-    /// The laps, revealed from the first.
+    pub(super) list: TemplateChild<gtk::ListBox>,
+    /// The button that adds the first stopwatch.
     #[template_child]
-    pub(super) laps_revealer: TemplateChild<gtk::Revealer>,
-    /// The list of laps.
-    #[template_child]
-    pub(super) laps_list: TemplateChild<gtk::ListBox>,
-    /// Start, Pause or Resume.
-    #[template_child]
-    pub(super) start_btn: TemplateChild<gtk::Button>,
-    /// Lap or Clear.
-    #[template_child]
-    pub(super) clear_btn: TemplateChild<gtk::Button>,
-    /// The stopwatch.
-    pub(super) stopwatch: RefCell<Stopwatch>,
-    /// The laps' items, the newest first.
-    pub(super) laps: OnceCell<gio::ListStore>,
-    /// The frame callback that redraws the time while it runs and shows.
-    pub(super) ticking: RefCell<Option<gtk::TickCallbackId>>,
-    /// The clock it counts by.
+    pub(super) first_button: TemplateChild<gtk::Button>,
+    /// The stopwatches, in the order they were added.
+    pub(super) stopwatches: OnceCell<gio::ListStore>,
+    /// The stopwatches deleted whose toast still offers Undo, each with
+    /// where it was: kept until the toast ends.
+    pub(super) deleted: RefCell<Vec<(u32, StopwatchItem)>>,
+    /// The clock they count by.
     pub(super) clock: OnceCell<Clock>,
-    /// The hours shown.
-    #[property(get)]
-    pub(super) hours: RefCell<String>,
-    /// The minutes shown.
-    #[property(get)]
-    pub(super) minutes: RefCell<String>,
-    /// The seconds shown.
-    #[property(get)]
-    pub(super) seconds: RefCell<String>,
-    /// The tenth shown.
-    #[property(get)]
-    pub(super) tenths: RefCell<String>,
-    /// The first button's label.
-    #[property(get)]
-    pub(super) primary_label: RefCell<String>,
-    /// The second button's label.
-    #[property(get)]
-    pub(super) secondary_label: RefCell<String>,
-    /// Whether the time is drawn smaller, as the window's compact
-    /// breakpoint sets it.
-    #[property(get, set)]
-    pub(super) compact: Cell<bool>,
+    /// Where they are kept, once known.
+    pub(super) keeping: RefCell<Option<Keeping>>,
+    /// The write waiting for the changes to settle.
+    pub(super) waiting: RefCell<Option<glib::SourceId>>,
+    /// Whether a write is under way.
+    pub(super) writing: Cell<bool>,
+    /// Whether they changed since the last write began.
+    pub(super) dirty: Cell<bool>,
 }
 
 #[glib::object_subclass]
 impl ObjectSubclass for StopwatchFace {
     const NAME: &'static str = "AtomosClocksStopwatchFace";
     type Type = super::StopwatchFace;
-    type ParentType = gtk::Box;
+    type ParentType = adw::Bin;
 
     fn class_init(class: &mut Self::Class) {
+        StopwatchItem::ensure_type();
         class.bind_template();
-        class.install_action("stopwatch.primary", None, |face, _, _| face.primary());
-        class.install_action("stopwatch.secondary", None, |face, _, _| face.secondary());
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
@@ -83,28 +68,46 @@ impl ObjectSubclass for StopwatchFace {
     }
 }
 
-#[glib::derived_properties]
 impl ObjectImpl for StopwatchFace {
+    fn signals() -> &'static [Signal] {
+        static SIGNALS: LazyLock<Vec<Signal>> = LazyLock::new(|| {
+            // A stopwatch's row was activated: its page is to be shown.
+            vec![
+                Signal::builder("show-stopwatch")
+                    .param_types([StopwatchItem::static_type()])
+                    .build(),
+            ]
+        });
+        SIGNALS.as_ref()
+    }
+
     fn constructed(&self) {
         self.parent_constructed();
         self.obj().wire();
     }
+
+    fn dispose(&self) {
+        if let Some(source) = self.waiting.take() {
+            source.remove();
+        }
+    }
+}
+
+impl StopwatchFace {
+    /// Moves the focus to the row at `index`; whether there is one and it
+    /// took the focus.
+    pub(super) fn focus_row(&self, index: i32) -> bool {
+        self.list
+            .row_at_index(index)
+            .is_some_and(|row| row.grab_focus())
+    }
 }
 
 impl WidgetImpl for StopwatchFace {
-    fn map(&self) {
-        self.parent_map();
-        self.obj().follow();
-    }
-
-    fn unmap(&self) {
-        self.parent_unmap();
-        self.obj().follow();
-    }
-
     fn grab_focus(&self) -> bool {
-        self.start_btn.grab_focus()
+        let listed = self.stack.visible_child_name().as_deref() == Some("list");
+        (listed && self.focus_row(0)) || self.first_button.grab_focus()
     }
 }
 
-impl BoxImpl for StopwatchFace {}
+impl BinImpl for StopwatchFace {}

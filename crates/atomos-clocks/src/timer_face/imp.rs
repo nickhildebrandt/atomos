@@ -8,6 +8,7 @@ use adw::subclass::prelude::*;
 use glib::prelude::*;
 use gtk::prelude::*;
 
+use crate::alarm_service::AlarmService;
 use crate::clock::Clock;
 use crate::timer_setup::TimerSetup;
 
@@ -34,8 +35,8 @@ pub struct TimerFace {
     pub(super) sorter: OnceCell<gtk::CustomSorter>,
     /// The clock they count by.
     pub(super) clock: OnceCell<Clock>,
-    /// The settings that keep them.
-    pub(super) settings: OnceCell<gio::Settings>,
+    /// The alarm service, which holds them.
+    pub(super) service: OnceCell<AlarmService>,
     /// Whether there are timers.
     #[property(get)]
     pub(super) has_timers: Cell<bool>,

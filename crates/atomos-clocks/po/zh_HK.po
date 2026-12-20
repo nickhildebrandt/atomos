@@ -89,20 +89,44 @@ msgstr ""
 msgid "S_nooze"
 msgstr ""
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "重設"
+
+msgid "Start"
+msgstr "開始"
+
+msgid "Pause"
+msgstr "暫停"
+
 msgid "St_art"
 msgstr ""
 
 msgid "Title…"
 msgstr ""
-
-msgid "Pause"
-msgstr "暫停"
-
-msgid "Start"
-msgstr "開始"
-
-msgid "Reset"
-msgstr "重設"
 
 msgid "Quick Start"
 msgstr ""
@@ -202,6 +226,9 @@ msgid "_Timer"
 msgstr ""
 
 msgid "Clock"
+msgstr ""
+
+msgid "Stopwatch"
 msgstr ""
 
 msgid "Alarm Ringing"
@@ -458,6 +485,24 @@ msgstr ""
 msgid "Lap %i"
 msgstr ""
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -554,6 +599,9 @@ msgstr "時間到！"
 msgid "Timer countdown finished"
 msgstr "計時器倒數截止"
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr ""
 
@@ -564,6 +612,36 @@ msgid "R_esume"
 msgstr ""
 
 msgid "_Clear"
+msgstr ""
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -639,6 +717,10 @@ msgid "Reset"
 msgstr ""
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr ""
 
@@ -676,18 +758,6 @@ msgid "Configured world clocks"
 msgstr "設定的世界時鐘"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "設定的鬧鐘"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr ""
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"

@@ -1,0 +1,61 @@
+[package]
+name = "atomos-clocks-alarms"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake"
+
+# The service on a bus of its own, its notifications answered by a server
+# the test plays: GLib on one thread, the desktop harness's (decision 0104).
+[[test]]
+name = "service"
+harness = false
+
+[dependencies]
+# The interface Clocks asks it over, the records' form and its file, one
+# definition for both programs (§5d rule 28).
+atomos-clocks-interface = { workspace = true }
+# The engine: the alarms, the timers, their records and the schedule that
+# says what a reading of the clocks brings about (decision 0138).
+atomos-clocks-model = { workspace = true }
+# The desktop's one message type, which the service names its
+# notifications' texts by (§5d rule 28).
+atomos-gettext = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39), and the
+# journal's priorities.
+atomos-journal = { workspace = true }
+# The kernel's clocks: the wall clock's timer that a setting of the time
+# cancels, the boot clock's, and the socket the wake is asked over.
+atomos-syscall = { workspace = true }
+# The C library's binding of the Clocks' message domain, which the
+# notifications are translated in (decision 0120).
+atomos-textdomain = { workspace = true }
+# The version `--version` prints (decision 0068).
+atomos-version = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+# The timers' descriptors, watched on GLib's main loop (decision 0110).
+glib-unix = { workspace = true }
+# The bell: an alarm's sound looped, a timer's once (decision 0138).
+gstreamer = { workspace = true }
+# The instants and zones the schedule is read in (decision 0107).
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The names the Apache side of the image writes the service under -- its
+# program, its unit, its bus name -- held to the service's own (§11: the
+# Apache crates depend on none of the GPL's, so they write them again).
+atomos-config = { workspace = true }
+# The harness of a GLib target, its private bus among it (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

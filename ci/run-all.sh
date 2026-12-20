@@ -485,7 +485,7 @@ check_toolchain() {
 # One list, so that adding one is a visible diff here; the deps stage holds
 # it to the manifests and to what links them (ci/licence-boundary.py).
 GPL_CRATES=(atomos-calculator atomos-calculator-model)
-GPL_CRATES+=(atomos-clocks atomos-clocks-model)
+GPL_CRATES+=(atomos-clocks atomos-clocks-model atomos-clocks-interface atomos-clocks-alarms)
 GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
 GPL_CRATES+=(atomos-compositor)
@@ -723,7 +723,7 @@ check_dependency_direction() {
         # carries and the proof signs (Q-318).
         # And where the updater's writer finds the brake's clock reading, and
         # the commands its unit reads it with (decision 0097).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-syscall"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-wake"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -740,7 +740,7 @@ check_dependency_direction() {
         # escrowed to, written as the keyring's escrow reads them (Q-439).
         # And the XDP program's sources, which the ingress module compiles,
         # and the names its unit and loader share (decision 0086).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-wake"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -803,6 +803,10 @@ check_dependency_direction() {
         # 0086): what each says, and its version; nothing from the build
         # side.
         "atomos-ingress: atomos-journal atomos-version atomos-syscall"
+        # The broker of a person's wake (decision 0138): what it says, its
+        # version, and the pidfds, timers and poll(2) it judges a caller and
+        # holds a wake by; nothing from the build side.
+        "atomos-wake: atomos-journal atomos-syscall atomos-version"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"
@@ -927,7 +931,9 @@ check_dependency_direction() {
         "atomos-calculator-model: atomos-gettext"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         "atomos-clocks-model: atomos-gettext"
-        "atomos-clocks: atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall"
+        "atomos-clocks-interface: atomos-clocks-model atomos-gettext"
+        "atomos-clocks-alarms: atomos-clocks-interface atomos-clocks-model atomos-gettext atomos-journal atomos-syscall atomos-textdomain atomos-version"
+        "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall"
         "atomos-sound-recorder-model: atomos-gettext"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version"
         "atomos-archive-manager-model: atomos-syscall"
@@ -4484,7 +4490,7 @@ check_one_way_of_speaking() {
     # that build says as a warning.
     # And the atomos Desktop's one journal line (§5d rule 27): every app
     # inside an image says it through the kit's `journal::say`, one file.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager)/|^crates/atomos-desktop-kit/src/journal\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|wake|clocks-alarms)/|^crates/atomos-desktop-kit/src/journal\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

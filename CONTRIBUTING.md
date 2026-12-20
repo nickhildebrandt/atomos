@@ -519,6 +519,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, and telling systemd when it holds it |
+| `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -550,6 +551,8 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
 | `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
 | `atomos-clocks-model` | The Clocks' engine, without a screen: GNOME Clocks' places, times, alarms, timers and stopwatch ported, the sun's elevation and every place's zone computed over the system's tz database |
+| `atomos-clocks-interface` | What the atomos Clocks and their alarm service share: the service's interface on the session bus, the engine's records as GVariants, and the files of a person's state |
+| `atomos-clocks-alarms` | The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake |
 | `atomos-clocks` | The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita |
 | `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
@@ -572,7 +575,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-testd`, `atomos-vault`, `atomos-keyring` and `atomos-dyndns` depend on
+  `atomos-wake`, `atomos-testd`, `atomos-vault`, `atomos-keyring` and
+  `atomos-dyndns` depend on
   nothing from the build side. They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
@@ -631,6 +635,18 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   budgets, the program's sources and the layout of its maps -- pure
   functions and data -- so that what the build derives, what it compiles,
   what the machine loads and what the daemon asks are one description.
+- `atomos-wake` depends on `atomos-journal`, `atomos-version` and
+  `atomos-syscall`, whose pidfds, timers and `poll(2)` it judges a caller
+  and holds a wake by (decision 0125). It runs on the target as the one
+  holder of `CAP_WAKE_ALARM`, started by its socket (decision 0138). Its
+  `protocol` -- a pure reader and writer of a request and an answer -- is
+  the format decision 0138 states; the alarm service writes the same eight
+  bytes by its own copy, held to the same vectors, as a program's library
+  is no other program's dependency (§5d rule 4). `atomos-modules` and
+  `atomos-engine` read where its socket and its program are
+  (`serving::SOCKET`, `serving::PROGRAM`) -- constants, no process -- so
+  that the units the desktop writes and the program the build lays are
+  where the broker is.
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager, and
@@ -809,6 +825,17 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `atomos-version`, `atomos-journal`, `atomos-textdomain` and
   `atomos-gettext` alone -- the last for the one message type every message
   of the desktop is named by (rule 28) -- and on GTK and libadwaita.
+  An app whose work goes on while its window is closed has a service of
+  its own beside it (decision 0138): the Clocks' alarm service,
+  `atomos-clocks-alarms`, a program on GLib, GIO and GStreamer without
+  GTK, which depends on the app's model, on `atomos-gettext`,
+  `atomos-textdomain`, `atomos-journal`, `atomos-version` and
+  `atomos-syscall`, whose clocks it watches. What the app and its service
+  share -- the service's interface on the bus, the records' form and the
+  files of a person's state -- is a library of its own,
+  `atomos-clocks-interface`, on the model and `atomos-gettext` alone,
+  which both programs depend on, as neither may depend on the other's
+  library (§5d rule 4).
   `atomos-textdomain` depends on nothing of this project: it is the C
   library's two calls that bind a domain, behind a safe interface, and
   nothing else (§3).

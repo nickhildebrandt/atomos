@@ -19,8 +19,8 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture, translations};
 
 use crate::{
-    MINUTE, act, clock, descendants, fresh_settings, golden, key_pressed, looks, registered, said,
-    settled, test, until, window, window_with,
+    MINUTE, act, advance, clock, descendants, fresh_settings, golden, key_pressed, looks,
+    registered, said, settled, test, until, window, window_with,
 };
 
 /// The places of the pictures' world clocks.
@@ -47,7 +47,6 @@ pub(crate) fn face_tests() -> Vec<Test> {
         test("the_window_speaks_german", german),
         test("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         test("the_mirrored_enumeration_is_the_schema_s", enumerations),
-        test("an_active_window_withdraws_the_notifications", withdrawn),
         Test::ignored(
             "the_compiled_schema_fixture_is_glib_s",
             "an oracle: needs glib-compile-schemas, and the mechanism stage runs it",
@@ -235,8 +234,8 @@ fn faces_switched() {
     next.destroy();
 }
 
-/// The header's button, its name the face's: none on the stopwatch, and
-/// on the timers only beside a timer; `win.new` opens each face's dialog.
+/// The header's button, its name the face's, on the timers only beside a
+/// timer; `win.new` opens each face's dialog, and adds a stopwatch.
 fn header() {
     let window = window("world");
     let button = header_button(&window);
@@ -260,24 +259,19 @@ fn header() {
         dialog.force_close();
     });
     settled();
-    assert_eq!(named("stopwatch"), None);
-    assert!(!window.is_action_enabled("win.new"));
+    assert_eq!(named("stopwatch"), Some(Some("New Stopwatch".to_owned())));
+    let before = window.stopwatch().stopwatches().len();
     window.activate_new();
     settled();
     assert!(
         window.visible_dialog().is_none(),
-        "the stopwatch adds nothing"
+        "a stopwatch has no dialog"
     );
+    assert_eq!(window.stopwatch().stopwatches().len(), before + 1);
     assert_eq!(named("timer"), None, "no timer, no button");
-    assert!(
-        window
-            .timer()
-            .start(Timer::new(60, String::new()))
-            .is_some(),
-        "the timer starts"
-    );
+    window.timer().start(&Timer::new(60, String::new()));
     settled();
-    assert!(window.timer().has_timers());
+    assert!(window.timer().has_timers(), "the timer starts");
     assert!(button.is_visible());
     assert_eq!(button.tooltip_text().as_deref(), Some("New Timer"));
     act(&window, "win.new", None);
@@ -340,21 +334,16 @@ fn escape() {
     until("the main page", || window.page() == "main");
     assert_eq!(window.title().as_deref(), Some("Clocks"));
     // An alarm a minute from now rings, and Escape keeps its page.
-    let alarm = atomos_clocks_model::alarm::Alarm::new("ring".to_owned(), 9, 42);
+    let alarm = atomos_clocks_model::alarm::Alarm::new(atomos_clocks_model::alarm::new_id(), 9, 42);
+    let identifier = alarm.id.clone();
     window.alarm().add(alarm);
-    window
-        .alarm()
-        .item("ring")
-        .iter()
-        .for_each(|item| item.set_active(true));
-    clock.advance(MINUTE);
-    settled();
+    advance(&clock, MINUTE);
     assert_eq!(window.page(), "ringing");
     assert_eq!(window.title().as_deref(), Some("Alarm"));
     assert!(!window.is_deletable());
     assert!(!escape_taken(&window));
     assert_eq!(window.page(), "ringing");
-    registered().activate_action("stop-alarm", Some(&"ring".to_variant()));
+    registered().activate_action("stop-alarm", Some(&identifier.to_variant()));
     settled();
     until("the main page", || window.page() == "main");
     assert!(window.is_deletable());
@@ -630,28 +619,6 @@ fn enumerations() {
         })
         .collect();
     assert_eq!(mirrored, nicks);
-}
-
-/// The window withdraws the notifications of the timers and of the
-/// alarms as it becomes active; without an application it has none to
-/// withdraw.
-fn withdrawn() {
-    let window = window("alarm");
-    window.alarm().add(atomos_clocks_model::alarm::Alarm::new(
-        "quiet".to_owned(),
-        7,
-        0,
-    ));
-    window.withdraw_notifications();
-    // The test's compositor activates no window: the change is said, and
-    // the window's answer asked of it.
-    window.notify("is-active");
-    window.activated(true);
-    window.activated(false);
-    window.set_application(None::<&gtk::Application>);
-    window.withdraw_notifications();
-    assert!(window.application().is_none());
-    window.destroy();
 }
 
 /// The committed compiled schema is what `glib-compile-schemas` makes of

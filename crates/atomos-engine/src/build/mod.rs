@@ -318,6 +318,21 @@ pub enum Error {
     )]
     Manual(bool),
 
+    /// The alarms' programs could not be laid where their units run them
+    /// (decision 0138).
+    #[error("laying the Clocks' alarms into the image, where their units run them: {0}")]
+    AlarmsLaid(Box<rootfs::Error>),
+
+    /// The configuration has a desktop session and the build was handed no
+    /// alarms' programs for it, or the build was handed them for a
+    /// configuration that has none (decision 0138).
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "has a desktop session" } else { "has no desktop session" },
+        if *.0 { "no atomos-wake and atomos-clocks-alarms for it" } else { "the alarms' programs for it" }
+    )]
+    Alarms(bool),
+
     /// The configuration keeps its domain by `DynDNS` and the build was handed
     /// no `atomos-dyndns` to keep it with, or the build was handed one for a
     /// configuration that does not.
@@ -388,6 +403,10 @@ pub struct Delivery<'a> {
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page (M12.16, Q-465).
     pub manual: Option<&'a crate::manual::Manual>,
+    /// The Clocks' alarms -- the broker that wakes the machine and the
+    /// service of each person's session -- for a machine with a desktop
+    /// session (decision 0138).
+    pub alarms: Option<crate::alarms::Alarms<'a>>,
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
@@ -444,6 +463,7 @@ impl std::fmt::Debug for Delivery<'_> {
                 &format_args!("{} bytes", self.ingress.map_or(0, <[u8]>::len)),
             )
             .field("manual", &self.manual)
+            .field("alarms", &self.alarms)
             .field("vault", &self.vault)
             .field("prover", &self.prover.is_some())
             .field("members", &self.members)
@@ -589,7 +609,7 @@ pub fn build(
                 (config, registry, sources),
                 (sandbox, cache),
                 (prepared, stages.at()),
-                delivery,
+                &delivery,
                 outputs,
             )
         },
@@ -625,7 +645,7 @@ fn held(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, cache): (&dyn Sandbox, &Cache),
     (prepared, at): (Prepared, &At),
-    delivery: Delivery<'_>,
+    delivery: &Delivery<'_>,
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
     let watching = delivery.progress;
@@ -644,7 +664,7 @@ fn held(
         deliver::take_the_kernel(&mut assembled.rootfs).map_err(Error::from)
     })?;
 
-    fit_out(config, &mut assembled.rootfs, &delivery, at)?;
+    fit_out(config, &mut assembled.rootfs, delivery, at)?;
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the vault is in, and nothing has been packed yet.
@@ -670,7 +690,7 @@ fn held(
     assembled.warnings.extend(told.into_iter().chain(moved));
     let entries = assembled.rootfs.len();
 
-    let (moment, booting) = booting(&delivery, &ingredients)?;
+    let (moment, booting) = booting(delivery, &ingredients)?;
     let (root, mut system) = progress::stage(watching, at.pack, || {
         packed(config, &mut assembled, cache, booting)
     })?;
@@ -679,13 +699,13 @@ fn held(
             config,
             &assembled,
             (ingredients, &kernel),
-            &delivery,
+            delivery,
             &system,
         )?;
         // Signed last, whole: the signature covers every byte the firmware
         // loads -- the command line with the system's root hash on it
         // (Q-137, decision 0061).
-        signed(&delivery, bootable)
+        signed(delivery, bootable)
     })?;
     // What it needs of a machine's hardware: recorded, and signed with it.
     let requirements = manifest::needed(config, &bootable);
@@ -728,7 +748,7 @@ fn held(
         (config, moment, &system.version),
         &assembled,
         &said,
-        &delivery,
+        delivery,
         (&bootable, &system.verity.verity),
         files.clone(),
         &release,
@@ -1172,7 +1192,8 @@ fn codename(rootfs: &Rootfs) -> String {
 /// `atomos-pools`, for a machine with a pool, `atomos-update`, for one an
 /// administrator pushes versions to, `atomos-feeds`, for one that fetches
 /// feeds, `atomos-ingress`, for one with an interface to attach the XDP program
-/// to, the atomos Manual, for one with a desktop session, and the vault and
+/// to, the atomos Manual and the Clocks' alarms, for one with a desktop
+/// session, and the vault and
 /// the keyring, for a vault that opens at boot.
 fn fit_out(
     config: &Config,
@@ -1185,6 +1206,7 @@ fn fit_out(
     crate::fetcher::written(config, rootfs, delivery.threats)?;
     crate::ingress::written(config, rootfs, delivery.ingress)?;
     crate::manual::written(config, rootfs, delivery.manual)?;
+    crate::alarms::written(config, rootfs, delivery.alarms.as_ref())?;
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
             fit_the_vault(config, rootfs, vaulted)

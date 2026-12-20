@@ -63,6 +63,13 @@
 	font-weight: bold;
 }
 
+/* A row of the list of stopwatches: its time, as large as a heading allows
+   at 360 px (new in the port). */
+.stopwatch-row-time {
+	font-size: 1.8em;
+	font-weight: 300;
+}
+
 .stopped-stopwatch label,
 .running-stopwatch label,
 .paused-stopwatch label {

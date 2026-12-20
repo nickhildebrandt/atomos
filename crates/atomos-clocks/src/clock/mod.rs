@@ -68,8 +68,18 @@ impl Clock {
         let _ = clock.imp().source.set(imp::Source::Fixed {
             wall: std::cell::Cell::new(wall),
             boot: std::cell::Cell::new(boot),
+            withheld: std::cell::Cell::new(false),
         });
         clock
+    }
+
+    /// Withholds a fixed clock's time since boot while `withheld`, as a
+    /// kernel that would not say it does: [`Clock::boot`] is then none. A
+    /// system clock is not changed.
+    pub fn withhold_boot(&self, withheld: bool) {
+        if let Some(imp::Source::Fixed { withheld: kept, .. }) = self.imp_source() {
+            kept.set(withheld);
+        }
     }
 
     /// The clock's source of time.
@@ -91,7 +101,9 @@ impl Clock {
     #[must_use]
     pub fn boot(&self) -> Option<Duration> {
         match self.imp_source() {
-            Some(imp::Source::Fixed { boot, .. }) => Some(boot.get()),
+            Some(imp::Source::Fixed { boot, withheld, .. }) => {
+                (!withheld.get()).then(|| boot.get())
+            }
             _ => system::since_boot(),
         }
     }
@@ -206,7 +218,7 @@ impl Clock {
     /// boot. Every deadline met on the way is called, the earliest first,
     /// then the clock ticks. A system clock does not move.
     pub fn advance(&self, by: Duration) {
-        let Some(imp::Source::Fixed { wall, boot }) = self.imp_source() else {
+        let Some(imp::Source::Fixed { wall, boot, .. }) = self.imp_source() else {
             return;
         };
         let signed = jiff::SignedDuration::try_from(by).unwrap_or(jiff::SignedDuration::MAX);
@@ -302,5 +314,20 @@ mod tests {
             said.contains("Pending { identifier: 0, at: 7s, .. }"),
             "{said}"
         );
+    }
+
+    #[test]
+    fn a_fixed_clock_s_time_since_boot_is_none_while_withheld() {
+        let clock = Clock::fixed(
+            Timestamp::UNIX_EPOCH,
+            TimeZone::UTC,
+            Duration::from_secs(5),
+            Words::english(),
+        );
+        clock.withhold_boot(true);
+        assert_eq!(clock.boot(), None);
+        clock.advance(Duration::from_secs(1));
+        clock.withhold_boot(false);
+        assert_eq!(clock.boot(), Some(Duration::from_secs(6)));
     }
 }
