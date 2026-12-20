@@ -353,6 +353,27 @@ msgstr "Επιλογή αριθμού ορισμάτων"
 msgid "Add function"
 msgstr "Προσθήκη συνάρτησης"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "Λειτουργία εκθέτη [Ctrl]"
 
@@ -2169,6 +2190,10 @@ msgid "Keyboard Shortcuts"
 msgstr "Συντομεύσεις Πληκτρολογίου"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Καθαρισμός Ιστορικού"
 
@@ -2304,6 +2329,12 @@ msgstr "Ταινία ιστορικού με μόνιμη καταγραφή"
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "Οι καταχωρήσεις του ιστορικού αποθηκεύονται από συνεδρία σε συνεδρία ως ζεύγη (εξίσωση, απάντηση). Καταγράφονται κατά το κλείσιμο του παραθύρου. Διαγράφονται όταν ο χρήστης διαγράψει το ιστορικό."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "Τιμή ακρίβειας"

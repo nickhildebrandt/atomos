@@ -353,6 +353,27 @@ msgstr "Alege nr. de argumente"
 msgid "Add function"
 msgstr "Adaugă funcția"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "Mod exponent [Ctrl]"
 
@@ -2169,6 +2190,10 @@ msgid "Keyboard Shortcuts"
 msgstr "Scurtături"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Șterge cronologia"
 
@@ -2304,6 +2329,12 @@ msgstr "Cronologie persistentă"
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "Calculele precedente sunt salvate la închiderea aplicației ca perechi (ecuație, rezultat). Sunt scrise la închiderea ferestrei și șterse cânt utilizatorul șterge cronologia."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "Numărul de zecimale"

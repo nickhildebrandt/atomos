@@ -1,14 +1,44 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- New in the port: the preferences the rulebook gives the settings a person changes
-     (R23.10), where upstream had them as its main menu's Format and Channel submenus
-     (data/ui/window.ui, Vocalis, main at 902c7ee), whose words they keep. The dialog's
-     title is libadwaita's own "Preferences". One page, one group per subject: a setting
-     is a row of its group. -->
+     (R23.10), where upstream had the format and the channels as its main menu's Format
+     and Channel submenus (data/ui/window.ui, Vocalis, main at 902c7ee), whose words
+     they keep. The dialog's title is libadwaita's own "Preferences". One page, one
+     group per subject: what is recorded from, how it is encoded, and where it is kept
+     (decision 0143). -->
 <interface domain="atomos-sound-recorder">
   <template class="AtomosSoundRecorderPreferences" parent="AdwPreferencesDialog">
     <child>
       <object class="AdwPreferencesPage">
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Microphone</property>
+            <child>
+              <!-- The items are the session's microphones, made in code. -->
+              <object class="AdwComboRow" id="microphone">
+                <property name="title" translatable="yes">Microphone</property>
+                <property name="model">
+                  <object class="GtkStringList" id="microphones"/>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwActionRow">
+                <property name="title" translatable="yes">Input Level</property>
+                <child type="suffix">
+                  <object class="GtkLevelBar" id="level">
+                    <property name="valign">center</property>
+                    <property name="hexpand">True</property>
+                    <property name="width-request">80</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Input Level</property>
+                    </accessibility>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
         <child>
           <object class="AdwPreferencesGroup" id="recording">
             <!-- The heading of a recording's settings. Its translations are those of
@@ -20,10 +50,24 @@
                 <property name="model">
                   <object class="GtkStringList">
                     <items>
-                      <item translatable="yes">Vorbis</item>
                       <item translatable="yes">Opus</item>
                       <item translatable="yes">FLAC</item>
+                      <item translatable="yes">Vorbis</item>
                       <item translatable="yes">MP3</item>
+                    </items>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwComboRow" id="quality">
+                <property name="title" translatable="yes">Quality</property>
+                <property name="model">
+                  <object class="GtkStringList">
+                    <items>
+                      <item translatable="yes">Speech</item>
+                      <item translatable="yes">Standard</item>
+                      <item translatable="yes">High</item>
                     </items>
                   </object>
                 </property>
@@ -35,11 +79,50 @@
                 <property name="model">
                   <object class="GtkStringList">
                     <items>
+                      <item translatable="yes">Automatic</item>
                       <item translatable="yes">Mono</item>
                       <item translatable="yes">Stereo</item>
                     </items>
                   </object>
                 </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title" translatable="yes">Location</property>
+            <child>
+              <object class="AdwActionRow" id="folder">
+                <property name="title" translatable="yes">Recordings Folder</property>
+                <property name="subtitle-selectable">True</property>
+                <property name="activatable-widget">choose_folder</property>
+                <child type="suffix">
+                  <object class="GtkButton" id="reset_folder">
+                    <property name="valign">center</property>
+                    <property name="icon-name">edit-undo-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Reset to Default</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Reset to Default</property>
+                    </accessibility>
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                  </object>
+                </child>
+                <child type="suffix">
+                  <object class="GtkButton" id="choose_folder">
+                    <property name="valign">center</property>
+                    <property name="icon-name">folder-open-symbolic</property>
+                    <property name="tooltip-text" translatable="yes">Choose Folder</property>
+                    <accessibility>
+                      <property name="label" translatable="yes">Choose Folder</property>
+                    </accessibility>
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                  </object>
+                </child>
               </object>
             </child>
           </object>

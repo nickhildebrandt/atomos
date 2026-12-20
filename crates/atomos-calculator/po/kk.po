@@ -353,6 +353,27 @@ msgstr "Аргументтер санын таңдау"
 msgid "Add function"
 msgstr "Функцияны қосу"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "Үстіңгі индекс режимі [Ctrl]"
 
@@ -2154,6 +2175,10 @@ msgid "Keyboard Shortcuts"
 msgstr "Пернетақта жарлықтары"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Тарихты тазарту"
 
@@ -2289,6 +2314,12 @@ msgstr "Тұрақты тарих таспасы"
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "Тарих жазбалары сеанстар арасында (өрнек, жауап) жұптары ретінде сақталады. Терезе жабылғанда жазылады. Пайдаланушы тарихты тазартқанда тазартылады."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "Дәлдігі"

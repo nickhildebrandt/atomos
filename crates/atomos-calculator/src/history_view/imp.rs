@@ -1,31 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The history's subclass.
-
-use std::cell::RefCell;
+//! The history pane's subclass: its search bar, its pages and its list.
 
 use adw::subclass::prelude::*;
 use gtk::prelude::*;
 
 use crate::history_entry::HistoryEntry;
-use crate::history_item::HistoryItem;
 
-/// The history's subclass.
+/// The history pane's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate)]
 #[template(file = "../../data/ui/history_view.ui")]
 pub struct HistoryView {
-    /// Scrolls the rows.
+    /// The search bar.
     #[template_child]
-    pub(super) scrolled_window: TemplateChild<gtk::ScrolledWindow>,
+    pub(super) search_bar: TemplateChild<gtk::SearchBar>,
+    /// The search's entry.
+    #[template_child]
+    pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
+    /// The list, the empty history, or no results.
+    #[template_child]
+    pub(super) pages: TemplateChild<gtk::Stack>,
     /// The rows.
     #[template_child]
-    pub(super) listbox: TemplateChild<gtk::ListBox>,
-    /// The solves, oldest first, which the rows are made from.
-    #[template_child]
-    pub(super) items: TemplateChild<gio::ListStore>,
-    /// The equation of the last row, which a repeated solve does not add
-    /// again, as upstream.
-    pub(super) last_equation: RefCell<Option<String>>,
+    pub(super) list: TemplateChild<gtk::ListView>,
 }
 
 #[glib::object_subclass]
@@ -36,7 +33,6 @@ impl ObjectSubclass for HistoryView {
 
     fn class_init(class: &mut Self::Class) {
         HistoryEntry::ensure_type();
-        HistoryItem::ensure_type();
         class.bind_template();
     }
 
@@ -48,7 +44,25 @@ impl ObjectSubclass for HistoryView {
 impl ObjectImpl for HistoryView {
     fn constructed(&self) {
         self.parent_constructed();
-        self.listbox.bind_model(Some(&*self.items), super::entry_of);
+        let view = self.obj();
+        let factory = gtk::SignalListItemFactory::new();
+        factory.connect_setup(|_, list_item| super::set_up(list_item));
+        self.list.set_factory(Some(&factory));
+        self.list.connect_activate(glib::clone!(
+            #[weak]
+            view,
+            move |_, position| view.activated(position)
+        ));
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(glib::clone!(
+            #[weak]
+            view,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, modifiers| view.list_key(key, modifiers)
+        ));
+        self.list.add_controller(keys);
     }
 }
 

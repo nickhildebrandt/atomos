@@ -13,13 +13,14 @@ use atomos_sound_recorder_model::recorder::Command;
 
 use crate::devices::Devices;
 use crate::keys;
+use crate::microphones::Microphones;
 use crate::player::Player;
 use crate::recorder::Recorder;
 use crate::recorder_page::RecorderPage;
 use crate::recording::Recording;
 use crate::recording_list::RecordingList;
 use crate::row::Row;
-use crate::settings::{AudioChannel, AudioProfile};
+use crate::settings::{AudioChannel, AudioProfile, AudioQuality};
 
 /// The window's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
@@ -32,6 +33,15 @@ pub struct Window {
     /// The main menu's button.
     #[template_child]
     pub(super) menu_button: TemplateChild<gtk::MenuButton>,
+    /// The search toggle.
+    #[template_child]
+    pub(super) search_button: TemplateChild<gtk::ToggleButton>,
+    /// The search bar.
+    #[template_child]
+    pub(super) search_bar: TemplateChild<gtk::SearchBar>,
+    /// What is searched.
+    #[template_child]
+    pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
     /// The list of recordings.
     #[template_child]
     pub(super) list: TemplateChild<gtk::ListBox>,
@@ -50,6 +60,9 @@ pub struct Window {
     /// The profile a recording is made in, bound to the settings.
     #[property(get, set, builder(AudioProfile::default()))]
     pub(super) audio_profile: Cell<AudioProfile>,
+    /// The step of the encoder's settings, bound to the settings.
+    #[property(get, set, builder(AudioQuality::default()))]
+    pub(super) audio_quality: Cell<AudioQuality>,
     /// The channels a recording keeps, bound to the settings.
     #[property(get, set, builder(AudioChannel::default()))]
     pub(super) audio_channel: Cell<AudioChannel>,
@@ -66,6 +79,13 @@ pub struct Window {
     pub(super) recordings: RefCell<RecordingList>,
     /// The devices recorded from.
     pub(super) devices: Cell<Devices>,
+    /// The microphones the session has.
+    pub(super) microphones: Microphones,
+    /// The search's filter of the recordings.
+    pub(super) filter: gtk::CustomFilter,
+    /// The handler of each listed recording's name, which the search
+    /// follows: one a recording, shown or not.
+    pub(super) named: RefCell<Vec<(Recording, glib::SignalHandlerId)>>,
     /// The deletions not yet carried out, each put back by time if undone.
     pub(super) deletions: RefCell<Deletions<Recording>>,
     /// The cookie of the suspend held off while a recording runs, asked
@@ -93,6 +113,7 @@ impl ObjectSubclass for Window {
                 },
             );
         }
+        class.install_action("win.search", None, |window, _, _| window.search());
         class.install_action(
             "win.undo",
             Some(glib::VariantTy::UINT64),
@@ -112,15 +133,18 @@ impl ObjectSubclass for Window {
 
 #[glib::derived_properties]
 impl ObjectImpl for Window {
-    /// Stops the list's work before the window goes.
+    /// Stops the list's work and the search for microphones before the
+    /// window goes.
     fn dispose(&self) {
         self.recordings.borrow().close();
+        self.microphones.stop();
     }
 
     fn constructed(&self) {
         self.parent_constructed();
         let window = self.obj();
         crate::accessible::name_toggle(&self.menu_button);
+        self.search_bar.connect_entry(&*self.search_entry);
         window.add_controller(keyed());
         self.list.connect_row_activated(glib::clone!(
             #[weak]
@@ -134,7 +158,15 @@ impl ObjectImpl for Window {
     }
 }
 
-impl WidgetImpl for Window {}
+impl WidgetImpl for Window {
+    /// Stops following the sound server as the window goes from the
+    /// screen: a window destroyed may live on a while, held by what still
+    /// refers to it.
+    fn unrealize(&self) {
+        self.microphones.stop();
+        self.parent_unrealize();
+    }
+}
 
 impl WindowImpl for Window {
     fn close_request(&self) -> glib::Propagation {

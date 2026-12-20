@@ -35,7 +35,7 @@ use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
 use crate::places::Places;
 use crate::preferences;
-use crate::settings::SCHEMA;
+use crate::settings::{self as recorder_settings, SCHEMA};
 use crate::window::{self, Window};
 
 /// The Sound Recorder.
@@ -156,7 +156,8 @@ fn activated(application: &adw::Application, launch: &Launch) {
         return;
     }
     if let Some(settings) = launch.borrow().as_ref() {
-        let window = Window::new(application, settings, &Places::of_user(), devices::SESSION);
+        let places = Places::of_user(recorder_settings::recordings_folder(settings));
+        let window = Window::new(application, settings, &places, devices::SESSION);
         window::remembered(&window, settings);
         window.present();
         glib::idle_add_local_once(glib::clone!(

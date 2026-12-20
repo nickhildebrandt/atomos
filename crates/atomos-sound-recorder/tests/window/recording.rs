@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Recording through the window: started, paused, resumed, stopped and
-//! named, cancelled after asking, failed, and finished as the window
-//! closes.
+//! Recording through the window: started from the microphone and in the
+//! format the preferences choose, paused, resumed, stopped and named,
+//! cancelled and undone, failed, and finished as the window closes.
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
@@ -10,11 +10,12 @@ use atomos_desktop_testkit::{accessibility, picture};
 use atomos_sound_recorder::devices::Devices;
 use atomos_sound_recorder::recorder::Status;
 use atomos_sound_recorder::recorder_page::RecorderPage;
+use atomos_sound_recorder::settings::keys;
 use atomos_sound_recorder::window::Window;
 
 use super::{
-    act, fresh_settings, golden, missing, names, part, places, registered, said, scratch, settled,
-    silence, toasted, until, window,
+    Plugged, act, asked, fresh_settings, golden, names, no_source, part, places, provider,
+    registered, said, scratch, settled, silence, toasted, until, window,
 };
 
 /// The tests of this module.
@@ -24,10 +25,8 @@ pub(crate) fn recording_tests() -> Vec<Test> {
             "a_recording_is_paused_resumed_kept_and_named",
             paused_kept_named,
         ),
-        Test::new(
-            "a_cancelled_recording_asks_and_resumes_or_is_deleted",
-            cancelled,
-        ),
+        Test::new("a_cancelled_recording_is_deleted_unless_undone", cancelled),
+        Test::new("a_recording_is_made_as_the_preferences_choose", as_chosen),
         Test::new("a_failed_recording_is_said", failed),
         Test::new(
             "a_window_closed_while_recording_keeps_the_recording",
@@ -78,9 +77,9 @@ pub(crate) fn finished(window: &Window) {
 }
 
 /// Ctrl+R starts; the header bar hides and the recorder's page shows; Space
-/// pauses, and the clock blinks; resumed and stopped, the recording is the
-/// list's first, its name being edited; typed and confirmed, the file is
-/// renamed.
+/// pauses, and the clock blinks, but not while the page is hidden; resumed
+/// and stopped, the recording is the list's first, its name being edited;
+/// typed and confirmed, the file is renamed, its extension kept.
 fn paused_kept_named() {
     let root = scratch("recorded-");
     let places = places(root.path());
@@ -90,14 +89,36 @@ fn paused_kept_named() {
     assert_eq!(window.page(), "recorder");
     assert!(!window.header_shown());
     assert_eq!(enabled(&window), ["pause", "stop", "cancel"]);
+    // The harness turns animations off, as "reduce motion" does: no blink.
+    let animations = gtk::Settings::default().unwrap_or_else(|| panic!("no settings"));
     act(&window, "recorder.pause", None);
     assert_eq!(window.recorder().status(), Status::Paused);
+    assert!(!page.blinking(), "no blink where animations are off");
+    act(&window, "recorder.resume", None);
+    animations.set_gtk_enable_animations(true);
+    act(&window, "recorder.pause", None);
     let bin = part::<adw::Bin>(&page, "time_bin");
     assert!(bin.has_css_class("paused"));
+    assert!(page.blinking());
     assert_eq!(enabled(&window), ["resume", "stop", "cancel"]);
+    window.set_page("recordings");
+    settled();
+    assert!(!page.blinking(), "a hidden page does not blink");
+    window.set_page("recorder");
+    settled();
+    assert!(page.blinking(), "and blinks on as it shows");
+    page.blink();
+    assert!(page.blinking(), "asked again, it blinks on");
     act(&window, "recorder.resume", None);
+    animations.set_gtk_enable_animations(false);
     assert_eq!(window.recorder().status(), Status::Recording);
     assert!(!bin.has_css_class("paused"));
+    assert!(!page.blinking());
+    let time = part::<gtk::Label>(&page, "time");
+    assert!(
+        (time.opacity() - 1.0).abs() < f64::EPSILON,
+        "held at full opacity"
+    );
     act(&window, "recorder.stop", None);
     finished(&window);
     until("the recording is listed", || names(&window).len() == 1);
@@ -116,8 +137,10 @@ fn paused_kept_named() {
     entry.emit_activate();
     until("the recording is renamed", || !row.editing());
     assert_eq!(names(&window), ["Meeting"]);
-    assert!(places.recordings().join("Meeting").exists());
-    until("its cache follows", || places.cache_of("Meeting").exists());
+    assert!(places.recordings().join("Meeting.opus").exists());
+    until("its cache follows", || {
+        places.cache_of("Meeting.opus").exists()
+    });
     // The next recording takes the next free number.
     started(&window);
     act(&window, "recorder.stop", None);
@@ -127,48 +150,83 @@ fn paused_kept_named() {
     window.destroy();
 }
 
-/// The alert dialog shown over `window`.
-fn alert(window: &Window) -> adw::AlertDialog {
-    window
-        .visible_dialog()
-        .and_downcast::<adw::AlertDialog>()
-        .unwrap_or_else(|| panic!("no alert dialog"))
-}
-
-/// Answers an alert dialog as a person does, by its button `label`.
-pub(crate) fn respond(dialog: &adw::AlertDialog, label: &str) {
-    super::descendants(dialog.upcast_ref())
+/// Clicks the Undo of the toast saying `words`.
+pub(crate) fn undo_clicked(window: &Window, words: &str) {
+    super::toasted(window, words);
+    super::descendants(window.toasts().upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
-        .find(|button| button.label().as_deref() == Some(label))
-        .unwrap_or_else(|| panic!("no button {label}"))
+        .find(|button| button.label().as_deref() == Some("Undo"))
+        .unwrap_or_else(|| panic!("no Undo button"))
         .emit_clicked();
     settled();
 }
 
-/// Delete pauses the recording and asks: Resume records on, Delete deletes
-/// it, and the empty page shows again.
+/// Delete ends the recording without asking, the empty page shows again
+/// and a toast's Undo lists it; deleted again, its file goes when the
+/// toast does.
 fn cancelled() {
     let root = scratch("cancelled-");
     let places = places(root.path());
     let window = window(&places);
     started(&window);
     act(&window, "recorder.cancel", None);
-    assert_eq!(window.recorder().status(), Status::Paused);
-    let dialog = alert(&window);
-    picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let tree = accessibility::tree(&dialog);
-    accessibility::compare(&tree, &golden("cancel", "tree.txt"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(accessibility::unnamed(&dialog), Vec::<String>::new());
-    respond(&dialog, "Resume");
-    assert_eq!(window.recorder().status(), Status::Recording);
-    act(&window, "recorder.cancel", None);
-    respond(&alert(&window), "Delete");
+    assert!(window.visible_dialog().is_none(), "nothing is asked");
     finished(&window);
-    let left = std::fs::read_dir(places.recordings()).map_or(0, Iterator::count);
-    assert_eq!(left, 0, "the cancelled recording is deleted");
+    settled();
     assert_eq!(window.page(), "empty");
+    assert_eq!(names(&window), Vec::<String>::new());
+    let made = places.recordings().join("Recording 1.opus");
+    assert!(made.exists(), "kept until its toast goes");
+    undo_clicked(&window, "deleted");
+    assert_eq!(names(&window), ["Recording 1"]);
+    assert_eq!(window.page(), "recordings");
+    started(&window);
+    act(&window, "recorder.cancel", None);
+    finished(&window);
+    let second = places.recordings().join("Recording 2.opus");
+    super::toasted(&window, "deleted");
+    window.set_content(None::<&gtk::Widget>);
+    until("the deletion is carried out", || !second.exists());
+    assert!(made.exists(), "the undone one stays");
+    window.destroy();
+}
+
+/// The microphone the preferences choose is recorded from; one not
+/// connected gives way to the default, said; the format chosen names the
+/// file.
+fn as_chosen() {
+    const HEADSET: Plugged = Plugged::microphone("alsa_input.usb.headset", "Headset", "2");
+    provider::plug(&[HEADSET]);
+    let root = scratch("chosen-");
+    let places = places(root.path());
+    let window = window(&places);
+    until("the microphones are found", || {
+        window.microphones().found().len() == 1
+    });
+    let settings = window.settings();
+    settings
+        .set(keys::MICROPHONE, (HEADSET.name, HEADSET.description))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    settings
+        .set_string(keys::AUDIO_PROFILE, "flac")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let _ = asked();
+    started(&window);
+    act(&window, "recorder.stop", None);
+    finished(&window);
+    assert_eq!(asked(), [Some(HEADSET.name.to_owned())]);
+    until("the recording is listed", || names(&window).len() == 1);
+    assert!(places.recordings().join("Recording 1.flac").exists());
+    provider::plug(&[]);
+    until("the headset is unplugged", || {
+        window.microphones().found().is_empty()
+    });
+    started(&window);
+    super::toasted(&window, "\"Headset\" is not connected");
+    act(&window, "recorder.stop", None);
+    finished(&window);
+    assert_eq!(asked(), [None], "the default instead");
     window.destroy();
 }
 
@@ -181,8 +239,9 @@ fn failed() {
         &fresh_settings(),
         &places,
         Devices {
-            source: missing,
+            source: no_source,
             sink: silence,
+            provider: provider::NAME,
         },
     );
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));

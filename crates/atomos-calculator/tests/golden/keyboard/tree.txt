@@ -4,19 +4,41 @@ Window AtomosCalculatorWindow [named]
       Generic AdwBreakpointBin
         Group AdwToastOverlay
           Group AdwToolbarView
-            Group AdwClamp
-              Generic GtkBox
-                Generic GtkBox
-                  Generic AtomosCalculatorHistoryView
-                    Generic GtkScrolledWindow
-                      Generic GtkViewport
-                        List GtkListBox
-                  Generic AtomosCalculatorDisplay
+            Group AdwOverlaySplitView
+              Generic AdwBin
+                Group AdwClamp
+                  Generic GtkBox
                     Generic GtkBox
-                      Generic GtkScrolledWindow
-                        TextBox GtkSourceView [named]
-                    Generic GtkBox
-                      Status GtkTextView
+                      Generic AtomosCalculatorDisplay
+                        Generic GtkBox
+                          Generic GtkScrolledWindow
+                            TextBox GtkSourceView [named]
+                        Generic GtkBox
+                          Status GtkTextView
+              Generic AdwBin
+                Generic AtomosCalculatorHistoryView
+                  Group AdwToolbarView
+                    Group GtkStack
+                      TabPanel GtkStackPage
+                      TabPanel GtkStackPage
+                        Group AdwStatusPage [named] [described]
+                          Generic GtkScrolledWindow
+                            Generic GtkViewport
+                              Generic GtkBox
+                                Group AdwClamp
+                                  Generic GtkBox
+                                    Presentation GtkImage
+                                    Label GtkLabel "No History" [named]
+                                    Label GtkLabel "Solved calculations appear here" [named]
+                      TabPanel GtkStackPage
+                    Group GtkRevealer
+                      Generic GtkWindowHandle
+                        Generic GtkBox
+                          Search GtkSearchBar
+                            Group GtkRevealer
+                    Group GtkRevealer
+                      Generic GtkWindowHandle
+                        Generic GtkBox
             Group GtkRevealer
               Generic GtkWindowHandle
                 Generic GtkBox
@@ -38,6 +60,9 @@ Window AtomosCalculatorWindow [named]
                                 Generic GtkBuiltinIcon
                         Generic AdwGizmo
                           Generic GtkBox
+                            Generic AdwBin
+                              ToggleButton GtkToggleButton [named]
+                                Presentation GtkImage
                             Button GtkMenuButton [named]
                               ToggleButton GtkToggleButton [named]
                                 Generic GtkBox

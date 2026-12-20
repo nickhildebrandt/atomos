@@ -353,6 +353,27 @@ msgstr "Брой аргументи"
 msgid "Add function"
 msgstr "Добавяне на функция"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "Режим за горен индекс [Ctrl]"
 
@@ -2168,6 +2189,10 @@ msgid "Keyboard Shortcuts"
 msgstr "Клавишни комбинации"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Изчистване на историята"
 
@@ -2303,6 +2328,12 @@ msgstr "Лентата с историята да се запазва"
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "Записите в историята се запазват между сесиите като двойки (уравнение, резултат). Запазват се при затваряне на прозореца. Изчистват се изрично, когато потребителят изчисти историята."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "Стойност на точността"

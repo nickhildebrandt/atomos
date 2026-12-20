@@ -25,7 +25,7 @@ pub(super) struct Capture {
     pub(super) path: PathBuf,
     /// Its peaks so far.
     pub(super) peaks: Vec<f32>,
-    /// Whether it is deleted when it ends.
+    /// Whether it was cancelled: kept marked discarded when it ends.
     pub(super) cancelled: bool,
     /// The bound on its end of stream, once it is stopped.
     pub(super) deadline: Option<glib::JoinHandle<()>>,

@@ -11,6 +11,7 @@ use adw::subclass::prelude::*;
 use crate::converter::Converter;
 use crate::display::Display;
 use crate::equation::Equation;
+use crate::history::History;
 use crate::history_view::HistoryView;
 use crate::preferences::Preferences;
 use crate::settings::Mode;
@@ -36,12 +37,20 @@ pub struct Window {
     /// compact width hides the button in it.
     #[template_child]
     pub(super) redo_slot: TemplateChild<adw::Bin>,
-    /// The card of the history and the display.
+    /// The history pane's toggle, which the mode shows or hides; the
+    /// compact width hides the slot it sits in.
+    #[template_child]
+    pub(super) history_button: TemplateChild<gtk::ToggleButton>,
+    /// The history pane beside the keys, and over them where the window is
+    /// narrower than the two-column width.
+    #[template_child]
+    pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
+    /// The history pane.
+    #[template_child]
+    pub(super) history_view: TemplateChild<HistoryView>,
+    /// The display's card.
     #[template_child]
     pub(super) display_box: TemplateChild<gtk::Box>,
-    /// The history.
-    #[template_child]
-    pub(super) history: TemplateChild<HistoryView>,
     /// The display.
     #[template_child]
     pub(super) display: TemplateChild<Display>,
@@ -71,10 +80,13 @@ pub struct Window {
     /// The equation the display edits.
     #[property(get, set, construct_only)]
     pub(super) equation: OnceCell<Equation>,
+    /// The window's history, which the pane shows.
+    pub(super) history: History,
     /// The panels made so far, by mode.
     pub(super) panels: RefCell<Vec<(Mode, gtk::Widget)>>,
-    /// The history row the previous-equation key goes back from.
-    pub(super) forked_row: Cell<i32>,
+    /// The calculation of the history the display shows while the history
+    /// is walked, newest first; none at the walk's start.
+    pub(super) walked: Cell<Option<usize>>,
     /// What the display held before the history was walked.
     pub(super) saved: RefCell<Option<String>>,
     /// Whether the history is being walked, so that the display's change
@@ -102,23 +114,12 @@ impl ObjectSubclass for Window {
         class.bind_template();
         class.install_property_action("win.mode", "mode");
         class.install_action("win.paste", None, |window, _, _| window.paste());
-        // The history's choices: an answer to insert, an equation to show.
+        // The history pane's choice: an answer to insert.
         class.install_action(
             "win.insert-answer",
             Some(glib::VariantTy::STRING),
             |window, _, answer| {
-                window
-                    .equation()
-                    .insert_selected(answer.and_then(glib::Variant::str).unwrap_or_default());
-            },
-        );
-        class.install_action(
-            "win.show-equation",
-            Some(glib::VariantTy::STRING),
-            |window, _, equation| {
-                window
-                    .equation()
-                    .set_text(equation.and_then(glib::Variant::str).unwrap_or_default());
+                window.insert_answer(answer.and_then(glib::Variant::str).unwrap_or_default());
             },
         );
     }

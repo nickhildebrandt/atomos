@@ -3,11 +3,11 @@
 //! A solve of the history, as the history's list model holds it: the
 //! equation, its answer as written, and the number a change of format
 //! writes anew (GNOME Calculator 51.1's `HistoryEntry` fields,
-//! `src/math-history.vala`). The history's rows are made from it and bound
-//! to it.
+//! `src/math-history.vala`). The history pane's rows are bound to it.
 
 mod imp;
 
+use atomos_calculator_model::history::Calculation;
 use atomos_calculator_model::number::Number;
 use gtk::subclass::prelude::*;
 
@@ -36,17 +36,24 @@ impl HistoryItem {
             .build()
     }
 
-    /// Writes the answer anew, as the equation now writes numbers; a saved
-    /// answer stays as it was written, as upstream.
-    pub fn rewrite(&self, equation: &Equation) {
+    /// The calculation the item shows: its equation and its answer.
+    #[must_use]
+    pub fn calculation(&self) -> Calculation {
+        Calculation::new(self.equation(), self.answer())
+    }
+
+    /// Writes the answer anew, as the equation now writes numbers, and
+    /// returns it; a saved answer stays as it was written, as upstream, and
+    /// is not returned.
+    #[must_use]
+    pub fn rewrite(&self, equation: &Equation) -> Option<String> {
         let written = self
             .imp()
             .number
             .borrow()
             .as_ref()
-            .map(|(number, base)| equation.written(number, *base));
-        if let Some(written) = written {
-            self.set_answer(written);
-        }
+            .map(|(number, base)| equation.written(number, *base))?;
+        self.set_answer(written.clone());
+        Some(written)
     }
 }

@@ -10,6 +10,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Microphone"
+msgstr ""
+
+msgid "Input Level"
+msgstr ""
+
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
 msgctxt "preferences"
@@ -19,26 +25,53 @@ msgstr "ჩანაწერი"
 msgid "Preferred Format"
 msgstr "სასურველი ფორნატი"
 
-msgid "Vorbis"
-msgstr "Vorbis"
-
 msgid "Opus"
 msgstr "Opus"
 
 msgid "FLAC"
 msgstr "FLAC"
 
+msgid "Vorbis"
+msgstr "Vorbis"
+
 msgid "MP3"
 msgstr "MP3"
 
+msgid "Quality"
+msgstr ""
+
+msgid "Speech"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
 msgid "Audio Channel"
 msgstr "აუდიოს ხმა"
+
+msgid "Automatic"
+msgstr ""
 
 msgid "Mono"
 msgstr "მონო"
 
 msgid "Stereo"
 msgstr "სტერეო"
+
+msgid "Location"
+msgstr ""
+
+msgid "Recordings Folder"
+msgstr ""
+
+msgid "Reset to Default"
+msgstr ""
+
+msgid "Choose Folder"
+msgstr ""
 
 msgid "Resume Recording"
 msgstr "ჩაწერის გაგრძელება"
@@ -88,11 +121,23 @@ msgstr "ჩაწერა"
 msgid "Main Menu"
 msgstr ""
 
+msgid "Search"
+msgstr ""
+
+msgid "Search recordings"
+msgstr ""
+
 msgid "Add Recordings"
 msgstr "ჩანაწერების დამატება"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "გამოიყენეთ <b>ჩაწერის</b> ღილაკი, თქვენი ხმოვანი ჩანაწერების შესაქმნელად"
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
 
 msgid "Yesterday"
 msgstr "გუშინ"
@@ -218,13 +263,8 @@ msgstr "\"%s\" წაიშალა"
 msgid "Undo"
 msgstr "დაბრუნება"
 
-msgid "Delete recording?"
-msgstr ""
-
-msgid "This recording will not be saved."
-msgstr "ჩანაწერი არ შეინახება."
-
-msgid "Resume"
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
 msgstr ""
 
 msgid "Export Recording"
@@ -324,6 +364,23 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "გატანა"
 
+msgctxt "shortcut window"
+msgid "Search"
+msgstr ""
+
+msgid "System Default"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+msgid "_Select"
+msgstr ""
+
+msgid "Only a folder on this computer can hold recordings"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr ""
@@ -346,11 +403,26 @@ msgstr "მედიის ტიპების ასახვა აუდი
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "ასახავს მედიის ტიპებს აუდო ენკოდერის პრესეტის სახელებზე. თუ ასახვა დაყენებული არაა, გამოყენებული იქნება ნაგულისხმევი ენკოდერის პარამეტრები."
 
+msgid "Recording quality"
+msgstr ""
+
+msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgstr ""
+
 msgid "Available channels"
 msgstr "ხელმისაწვდომი არხები"
 
-msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
-msgstr "ასახავს ხელმისაწვდომ არხებს. თუ ასახვა დაყენებული არაა, ნაგულისხმევად სტერეოარხი იქნება გამოყენებული."
+msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
+msgstr ""
+
+msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Recordings folder"
+msgstr ""
+
+msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

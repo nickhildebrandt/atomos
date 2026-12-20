@@ -24,7 +24,7 @@
 //!   formulas, [`constants`], [`functions`] and [`variables`] the names an
 //!   expression may use;
 //! - [`editor`] is the display's text and its editing, [`session`] what a
-//!   solve does with it.
+//!   solve does with it, and [`history`] the calculations a window keeps.
 //!
 //! The upstream files each module ports are named in its documentation and
 //! in `ATTRIBUTION.md` beside the manifest.
@@ -40,6 +40,7 @@ pub mod error;
 mod evaluation;
 pub mod financial;
 pub mod functions;
+pub mod history;
 pub mod lexer;
 pub mod number;
 pub mod parser;

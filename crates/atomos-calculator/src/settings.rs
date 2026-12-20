@@ -15,14 +15,14 @@ use atomos_calculator_model::number::AngleUnit;
 /// The schema's identifier: the application's.
 pub const SCHEMA: &str = "de.ts13.atomos.Calculator";
 
-/// The most entries the history tape keeps: upstream's grew without bound in
-/// the user's dconf database.
-pub const HISTORY_LIMIT: usize = 100;
-
 /// The keys of the schema.
 pub mod keys {
-    /// The history of (equation, answer) pairs, `a(ss)`.
+    /// The history of (equation, answer) pairs, oldest first, `a(ss)`: the
+    /// last closed window's, at most `atomos_calculator_model::history::LIMIT`.
     pub const HISTORY_TAPE: &str = "history-tape";
+    /// Whether the history pane is shown beside the keys where the window
+    /// is wide enough for both, `b`.
+    pub const SHOW_HISTORY: &str = "show-history";
     /// The digits after the radix, `i`.
     pub const ACCURACY: &str = "accuracy";
     /// The word size of bitwise operations, `i`.

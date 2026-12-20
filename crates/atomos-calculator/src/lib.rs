@@ -27,6 +27,7 @@ pub mod equation;
 pub mod financial_panel;
 pub mod function_popover;
 mod gap;
+pub mod history;
 pub mod history_entry;
 pub mod history_item;
 pub mod history_view;

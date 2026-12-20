@@ -15,14 +15,19 @@
 //! decoder runs, and written to a cache keyed by the recording's name and
 //! held to its size and time, which moves with a rename (#128) and is
 //! deleted with the recording rather than put in the person's trash.
+//!
+//! The directory is a folder of the person's music now (the owner's
+//! answer to Q10), which other files may share: only a regular file of
+//! sound that is not hidden is listed (the model's
+//! [`listing::listed`], the port's D9), where upstream listed every file.
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use atomos_sound_recorder_model::listing;
 use atomos_sound_recorder_model::peaks::{self, Cache, LONGEST, Origin, amplitude};
+use atomos_sound_recorder_model::{listing, naming};
 use gio::prelude::*;
 use gstreamer::prelude::*;
 
@@ -30,8 +35,8 @@ use crate::places::Places;
 use crate::recording::Recording;
 
 /// What a listing asks of each file.
-const ATTRIBUTES: &str =
-    "standard::name,standard::size,standard::content-type,time::modified,time::modified-usec";
+const ATTRIBUTES: &str = "standard::name,standard::type,standard::size,standard::content-type,\
+     time::modified,time::modified-usec";
 
 /// The pipeline a waveform is decoded by, after the decoder of its file: as
 /// fast as it runs, its level measured every tenth of a second.
@@ -116,9 +121,10 @@ pub struct RecordingList {
 }
 
 impl Default for RecordingList {
-    /// The list of the person's own recordings.
+    /// A list of no directory, which nothing loads: a window's until it is
+    /// given its own.
     fn default() -> Self {
-        Self::new(Places::of_user())
+        Self::new(Places::new(PathBuf::new(), PathBuf::new()))
     }
 }
 
@@ -223,9 +229,9 @@ impl RecordingList {
             if infos.is_empty() || self.shared.cancellable.is_cancelled() {
                 return Ok(());
             }
-            for info in infos {
+            for info in infos.iter().filter(|info| is_listed(info)) {
                 let path = self.shared.places.recordings().join(info.name());
-                self.add(&recording(&path, &info));
+                self.add(&recording(&path, info));
             }
         }
     }
@@ -245,6 +251,7 @@ impl RecordingList {
                             glib::Priority::LOW,
                         )
                         .await
+                        && is_listed(&info)
                         && list.find(&path).is_none()
                     {
                         list.add(&recording(&path, &info));
@@ -368,7 +375,7 @@ impl RecordingList {
         self.shared.reading.set(true);
         let list = self.clone();
         let task = glib::spawn_future_local(async move {
-            let cache = list.shared.places.cache_of(&recording.name());
+            let cache = list.shared.places.cache_of(&recording.file_name());
             let cached = gio::File::for_path(&cache)
                 .load_contents_future()
                 .await
@@ -509,7 +516,7 @@ impl RecordingList {
         let Ok(cache) = Cache::new(recording.origin(), peaks) else {
             return;
         };
-        let path = self.shared.places.cache_of(&recording.name());
+        let path = self.shared.places.cache_of(&recording.file_name());
         let directory = self.shared.places.cache().to_owned();
         glib::spawn_future_local(async move {
             let writing = move || written(&directory, &path, &cache.bytes()).map_err(Error::Cache);
@@ -523,13 +530,20 @@ impl RecordingList {
         });
     }
 
-    /// Lists the recording the recorder kept at `path`, with its `peaks`,
-    /// and keeps them in its cache: the recording, once its file is read.
+    /// The recording the recorder kept at `path`, with its `peaks`, kept
+    /// in its cache too, once its file is read; listed where it is not
+    /// `discarded` -- a recording cancelled is listed only if its
+    /// deletion is undone, by [`add`](Self::add).
     ///
     /// # Errors
     ///
     /// What GIO says where the kept file cannot be read.
-    pub async fn kept(&self, path: &Path, peaks: Vec<f32>) -> Result<Recording, glib::Error> {
+    pub async fn kept(
+        &self,
+        path: &Path,
+        peaks: Vec<f32>,
+        discarded: bool,
+    ) -> Result<Recording, glib::Error> {
         let info = gio::File::for_path(path)
             .query_info_future(
                 ATTRIBUTES,
@@ -545,23 +559,25 @@ impl RecordingList {
         if let Some(index) = self.find(path) {
             self.shared.store.remove(index);
         }
-        self.insert(0, &recording);
+        if !discarded {
+            self.insert(0, &recording);
+        }
         Ok(recording)
     }
 
-    /// Renames `recording` to `name`, and its cache with it.
+    /// Renames `recording`'s file to `file`, and its cache with it.
     ///
     /// # Errors
     ///
     /// What GIO says where the file cannot be renamed: `EXISTS` where the
     /// name is taken.
-    pub async fn rename(&self, recording: &Recording, name: &str) -> Result<(), glib::Error> {
-        let old = self.shared.places.cache_of(&recording.name());
+    pub async fn rename(&self, recording: &Recording, file: &str) -> Result<(), glib::Error> {
+        let old = self.shared.places.cache_of(&recording.file_name());
         gio::File::for_path(recording.path())
-            .set_display_name_future(name, glib::Priority::DEFAULT)
+            .set_display_name_future(file, glib::Priority::DEFAULT)
             .await?;
-        recording.moved_to(&recording.path().with_file_name(name));
-        let new = self.shared.places.cache_of(&recording.name());
+        recording.moved_to(&recording.path().with_file_name(file));
+        let new = self.shared.places.cache_of(&recording.file_name());
         // A cache that cannot move is decoded again.
         let moving = move || std::fs::rename(old, new).map_err(Error::Cache);
         tidied(
@@ -569,6 +585,18 @@ impl RecordingList {
             joined(gio::spawn_blocking(moving).await),
         );
         Ok(())
+    }
+
+    /// Whether a file of the folder other than `recording`'s is shown as
+    /// `name` -- another format's, or one whose deletion is still pending
+    /// -- read on a worker thread; one that panicked read nothing, and the
+    /// rename itself refuses a file of the same name.
+    pub async fn taken(&self, name: &str, recording: &Recording) -> bool {
+        let folder = self.shared.places.recordings().to_owned();
+        let files = gio::spawn_blocking(move || crate::places::files(&folder))
+            .await
+            .unwrap_or_default();
+        naming::taken(name, &recording.file_name(), &files)
     }
 
     /// Deletes `recording`'s file -- into the person's trash, or for good
@@ -585,7 +613,7 @@ impl RecordingList {
             }
             other => other?,
         }
-        let cache = self.shared.places.cache_of(&recording.name());
+        let cache = self.shared.places.cache_of(&recording.file_name());
         let removing = move || std::fs::remove_file(cache).map_err(Error::Cache);
         tidied(
             "a waveform's cache could not be deleted",
@@ -627,6 +655,16 @@ impl RecordingList {
         }
         self.stop_decoding();
     }
+}
+
+/// Whether the file `info` describes is a recording the list shows: a
+/// regular file of sound, not hidden (the model's [`listing::listed`]).
+fn is_listed(info: &gio::FileInfo) -> bool {
+    listing::listed(
+        &info.name().to_string_lossy(),
+        info.file_type() == gio::FileType::Regular,
+        info.content_type().as_deref(),
+    )
 }
 
 /// The recording at `path`, as `info` lists it.

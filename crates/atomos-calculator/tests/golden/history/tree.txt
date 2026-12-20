@@ -1,0 +1,28 @@
+Generic AtomosCalculatorHistoryView
+  Group AdwToolbarView
+    Group GtkStack
+      TabPanel GtkStackPage
+        Generic GtkScrolledWindow
+          List GtkListView [named]
+            ListItem GtkListItemWidget [named]
+              Generic AtomosCalculatorHistoryEntry
+                Label GtkLabel "1024" [named]
+                Label GtkLabel "2^10" [named]
+            ListItem GtkListItemWidget [named]
+              Generic AtomosCalculatorHistoryEntry
+                Label GtkLabel "42" [named]
+                Label GtkLabel "6\u{d7}7" [named]
+            ListItem GtkListItemWidget [named]
+              Generic AtomosCalculatorHistoryEntry
+                Label GtkLabel "2" [named]
+                Label GtkLabel "1+1" [named]
+      TabPanel GtkStackPage
+      TabPanel GtkStackPage
+    Group GtkRevealer
+      Generic GtkWindowHandle
+        Generic GtkBox
+          Search GtkSearchBar
+            Group GtkRevealer
+    Group GtkRevealer
+      Generic GtkWindowHandle
+        Generic GtkBox

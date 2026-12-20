@@ -36,14 +36,11 @@ pub const DELETED: Message = Message::new("\"%s\" deleted");
 /// The toast's button that takes a deletion back.
 pub const UNDO: Message = Message::new("Undo");
 
-/// The question before a recording in progress is deleted.
-pub const DELETE_QUESTION: Message = Message::new("Delete recording?");
-/// What deleting it means.
-pub const DELETE_EXPLANATION: Message = Message::new("This recording will not be saved.");
-/// Going on recording instead.
-pub const RESUME: Message = Message::new("Resume");
-/// Deleting it.
-pub const DELETE: Message = Message::new("Delete");
+/// The toast where the microphone the preferences choose is not
+/// connected, `%s` its description (new in the port: upstream recorded
+/// from the default only).
+pub const MICROPHONE_MISSING: Message =
+    Message::new("\"%s\" is not connected: recording from the default microphone");
 
 /// The export dialog's title.
 pub const EXPORT_TITLE: Message = Message::new("Export Recording");
@@ -109,6 +106,21 @@ pub const SHORTCUT_SEEK_FORWARD: Message = Message::in_context(SHORTCUTS, "Seek 
 pub const SHORTCUT_RENAME: Message = Message::in_context(SHORTCUTS, "Rename");
 /// `recording.export`.
 pub const SHORTCUT_EXPORT: Message = Message::in_context(SHORTCUTS, "Export");
+/// `win.search` (new in the port: upstream had no search).
+pub const SHORTCUT_SEARCH: Message = Message::in_context(SHORTCUTS, "Search");
+
+/// The preferences' row of the microphone's default (new in the port).
+pub const SYSTEM_DEFAULT: Message = Message::new("System Default");
+/// A microphone chosen and not connected, `%s` its description (new in
+/// the port).
+pub const NOT_CONNECTED: Message = Message::new("%s (not connected)");
+/// The folder dialog's title (new in the port).
+pub const FOLDER_TITLE: Message = Message::new("Recordings Folder");
+/// The folder dialog's button (new in the port).
+pub const FOLDER_SELECT: Message = Message::new("_Select");
+/// The toast where the folder chosen is not a local one (new in the port).
+pub const FOLDER_NOT_LOCAL: Message =
+    Message::new("Only a folder on this computer can hold recordings");
 
 /// Every message of the program's own code, in the order the template
 /// lists them.
@@ -120,10 +132,7 @@ pub fn all() -> Vec<Message> {
         ABOUT,
         DELETED,
         UNDO,
-        DELETE_QUESTION,
-        DELETE_EXPLANATION,
-        RESUME,
-        DELETE,
+        MICROPHONE_MISSING,
         EXPORT_TITLE,
         EXPORT,
         RECORDING_FAILED,
@@ -151,6 +160,12 @@ pub fn all() -> Vec<Message> {
         SHORTCUT_SEEK_FORWARD,
         SHORTCUT_RENAME,
         SHORTCUT_EXPORT,
+        SHORTCUT_SEARCH,
+        SYSTEM_DEFAULT,
+        NOT_CONNECTED,
+        FOLDER_TITLE,
+        FOLDER_SELECT,
+        FOLDER_NOT_LOCAL,
     ]
 }
 
@@ -178,6 +193,9 @@ pub fn text(text: &Text) -> String {
 pub fn note(message: Message) -> Option<&'static str> {
     match message {
         DELETED => Some("Translators: %s is the name of the recording that was deleted."),
+        MICROPHONE_MISSING | NOT_CONNECTED => {
+            Some("Translators: %s is the name of a microphone, such as \"Built-in Audio\".")
+        }
         naming::RECORDING => Some(
             "Translators: \"Recording %d\" is the default name assigned to a file created by the application (for example, \"Recording 1\").",
         ),

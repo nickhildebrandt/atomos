@@ -353,6 +353,27 @@ msgstr "Hautatu argumentu kopurua"
 msgid "Add function"
 msgstr "Gehitu funtzioa"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "Goi-indizeen modua [Ctrl]"
 
@@ -2156,6 +2177,10 @@ msgid "Keyboard Shortcuts"
 msgstr "Laster-teklak"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Garbitu historia"
 
@@ -2291,6 +2316,12 @@ msgstr "Historia iraunkorra"
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "Historia-sarrerak saio batetik bestera gordetzen dira (ekuazio, erantzun) bikote gisa. Leihoa ixtean idazten dira. Erabiltzaileak historia garbitzen duenean ezabatzen dira."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "Zehaztasun-balioa"

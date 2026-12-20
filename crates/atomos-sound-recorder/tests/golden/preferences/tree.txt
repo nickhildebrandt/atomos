@@ -23,6 +23,31 @@ Dialog AtomosSoundRecorderPreferences [named]
                                           Generic GtkBox
                                             Generic GtkBox
                                               Generic GtkBox
+                                                Label GtkLabel "Microphone" [named]
+                                            Generic GtkBox
+                                              List GtkListBox [named] [described]
+                                                ComboBox AdwComboRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Microphone" [named]
+                                                    Generic GtkBox
+                                                      List GtkListView
+                                                        ListItem GtkListItemWidget
+                                                          Generic GtkBox
+                                                            Label GtkLabel "System Default" [named]
+                                                ListItem AdwActionRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Input Level" [named]
+                                                    Generic GtkBox
+                                                      Meter GtkLevelBar [named]
+                                                        None GtkGizmo
+                                                          None GtkGizmo
+                                                          None GtkGizmo
+                                        Group AdwPreferencesGroup
+                                          Generic GtkBox
+                                            Generic GtkBox
+                                              Generic GtkBox
                                                 Label GtkLabel "Recording" [named]
                                             Generic GtkBox
                                               List GtkListBox [named] [described]
@@ -40,14 +65,46 @@ Dialog AtomosSoundRecorderPreferences [named]
                                                 ComboBox AdwComboRow [named] [described]
                                                   Generic GtkBox
                                                     Generic GtkBox
+                                                      Label GtkLabel "Quality" [named]
+                                                    Generic GtkBox
+                                                      List GtkListView
+                                                        ListItem GtkListItemWidget
+                                                          Generic GtkBox
+                                                            Label GtkLabel "Standard" [named]
+                                                      Generic GtkBox
+                                                        Presentation GtkImage
+                                                ComboBox AdwComboRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
                                                       Label GtkLabel "Audio Channel" [named]
                                                     Generic GtkBox
                                                       List GtkListView
                                                         ListItem GtkListItemWidget
                                                           Generic GtkBox
-                                                            Label GtkLabel "Stereo" [named]
+                                                            Label GtkLabel "Automatic" [named]
                                                       Generic GtkBox
                                                         Presentation GtkImage
+                                        Group AdwPreferencesGroup
+                                          Generic GtkBox
+                                            Generic GtkBox
+                                              Generic GtkBox
+                                                Label GtkLabel "Location" [named]
+                                            Generic GtkBox
+                                              List GtkListBox [named] [described]
+                                                ListItem AdwActionRow [named] [described]
+                                                  Generic GtkBox
+                                                    Generic GtkBox
+                                                      Label GtkLabel "Recordings Folder" [named]
+                                                      Label GtkLabel "/srv/atomos-test/Recordings" [named]
+                                                    Generic GtkBox
+                                                      Button GtkButton [named]
+                                                        Presentation GtkImage
+                                                      Button GtkButton [named] [described]
+                                                        Presentation GtkImage
+                                  Scrollbar GtkScrollbar
+                                    Generic GtkRange
+                                      None GtkGizmo
+                                        Generic GtkGizmo
                           Group GtkRevealer
                             Generic GtkWindowHandle
                               Generic GtkBox

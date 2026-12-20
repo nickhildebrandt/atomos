@@ -22,8 +22,19 @@
 //! - a failure reaches the journal whole and the person as a toast;
 //! - Space and Delete have one meaning each, which the window carries out
 //!   itself ([`Window::play_pause`], [`Window::delete_pressed`]) rather than
-//!   GTK trying each action that shares the key (the rulebook, R7.3);
-//! - its size and whether it is maximised are remembered ([`remembered`]).
+//!   GTK trying each action that shares the key (the rulebook, R7.3), and
+//!   neither takes a key typed into a text field;
+//! - its size and whether it is maximised are remembered ([`remembered`]);
+//! - a recording deleted while it is made is undone by a toast as any
+//!   other, where upstream asked first (the design's §2.8);
+//! - it records from the microphone the preferences choose, or from the
+//!   default with a toast where that one is not connected, into the folder
+//!   they choose, which the list follows when it changes;
+//! - the recordings are searched by name (R23.4): a search bar under the
+//!   header bar, opened by its toggle, `Ctrl+F` or typing, and a status
+//!   page where nothing matches;
+//! - a row being renamed leaves the others to be opened, which ends its
+//!   rename as Escape does (D1).
 
 mod imp;
 
@@ -32,15 +43,16 @@ use adw::subclass::prelude::*;
 use atomos_desktop_kit::{journal, window_state};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
-use atomos_sound_recorder_model::naming;
 use atomos_sound_recorder_model::recorder::Command;
 use atomos_sound_recorder_model::text::Text;
+use atomos_sound_recorder_model::{listing, naming};
 
 use crate::devices::Devices;
 use crate::messages::{self, translated};
+use crate::microphones::Microphones;
 use crate::places::Places;
 use crate::player::Player;
-use crate::recorder::{Recorder, Status};
+use crate::recorder::{Encoding, Recorder, Status};
 use crate::recording::Recording;
 use crate::recording_list::RecordingList;
 use crate::row::Row;
@@ -76,28 +88,114 @@ impl Window {
             .property("player", &player)
             .build();
         settings::bind(settings, &window);
-        let list = RecordingList::new(places.clone());
-        window.imp().recordings.replace(list.clone());
         window.imp().devices.set(devices);
-        window.imp().list.bind_model(
-            Some(&list.store()),
-            glib::clone!(
-                #[weak]
-                window,
-                #[upgrade_or_else]
-                || gtk::ListBoxRow::new().upcast(),
-                move |item| window.row_for(item)
-            ),
-        );
+        window.imp().filter.set_filter_func(glib::clone!(
+            #[weak]
+            window,
+            #[upgrade_or]
+            true,
+            move |item| {
+                item.downcast_ref::<Recording>()
+                    .is_none_or(|recording| window.found(recording))
+            }
+        ));
+        window.listed(RecordingList::new(places.clone()));
         window.imp().recorder_page.show(&recorder);
         window.watch();
         window
     }
 
-    /// Lists the recordings: after the first frame, as nothing but the
-    /// settings is read before it (the rulebook, R12.4).
+    /// Lists the recordings and looks for the microphones: after the first
+    /// frame, as nothing but the settings is read before it (the rulebook,
+    /// R12.4).
     pub fn load(&self) {
         self.recordings().load();
+        self.microphones().start(self.devices().provider);
+    }
+
+    /// Makes `list` the window's, the recordings the search finds the list
+    /// box's rows.
+    fn listed(&self, list: RecordingList) {
+        let store = list.store();
+        self.imp().recordings.replace(list);
+        let found = gtk::FilterListModel::new(Some(store.clone()), Some(self.imp().filter.clone()));
+        self.imp().list.bind_model(
+            Some(&found),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                #[upgrade_or_else]
+                || gtk::ListBoxRow::new().upcast(),
+                move |item| window.row_for(item)
+            ),
+        );
+        store.connect_items_changed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, _, _, _| {
+                window.named();
+                window.show_page();
+            }
+        ));
+        self.named();
+        self.show_page();
+    }
+
+    /// Follows the name of each recording listed, once, whether its row
+    /// shows or the search hides it: a name renamed into the search, or
+    /// out of it, is searched anew. A recording no longer listed is let
+    /// go.
+    fn named(&self) {
+        let recordings = self.recordings().recordings();
+        let (mut kept, gone): (Vec<_>, Vec<_>) = self
+            .imp()
+            .named
+            .take()
+            .into_iter()
+            .partition(|(recording, _)| recordings.contains(recording));
+        for (recording, handler) in gone {
+            recording.disconnect(handler);
+        }
+        for recording in recordings {
+            if kept.iter().all(|(named, _)| *named != recording) {
+                let handler = recording.connect_name_notify(glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    move |_| window.searched()
+                ));
+                kept.push((recording, handler));
+            }
+        }
+        self.imp().named.replace(kept);
+    }
+
+    /// Follows the folder the settings choose: where it changed, the list
+    /// is the new folder's, the recordings in the old one staying where
+    /// they are, and a recording playing from it stopped. A deletion still
+    /// pending is carried out or undone in the old folder.
+    pub fn relocate(&self) {
+        let folder = settings::recordings_folder(&self.settings());
+        let old = self.recordings();
+        if old.places().recordings() == folder {
+            return;
+        }
+        self.player().stop();
+        old.close();
+        let list = RecordingList::new(Places::new(folder, old.places().cache().to_owned()));
+        self.listed(list.clone());
+        list.load();
+    }
+
+    /// The microphones the preferences offer.
+    #[must_use]
+    pub fn microphones(&self) -> Microphones {
+        self.imp().microphones.clone()
+    }
+
+    /// The devices it records from and plays on.
+    #[must_use]
+    pub fn devices(&self) -> Devices {
+        self.imp().devices.get()
     }
 
     /// The list of recordings.
@@ -120,11 +218,15 @@ impl Window {
     /// Space, [`keys::PLAY_PAUSE`]: pauses or resumes the recording in
     /// progress, or else plays or pauses the recording the focus is in;
     /// whether it did, so that a key nothing takes goes on to the focused
-    /// widget -- a space typed into a name.
+    /// widget. A space typed into a text field -- a name, a search -- is
+    /// the field's.
     ///
     /// [`keys::PLAY_PAUSE`]: crate::keys::PLAY_PAUSE
     #[must_use]
     pub fn play_pause(&self) -> bool {
+        if self.typing() {
+            return false;
+        }
         let recorder = self.recorder();
         let command = [Command::Pause, Command::Resume]
             .into_iter()
@@ -142,19 +244,28 @@ impl Window {
         })
     }
 
-    /// Delete, [`keys::DELETE`]: asks before the recording in progress is
-    /// deleted, or else deletes the recording the focus is in; whether it
-    /// did, so that a key nothing takes goes on to the focused widget.
+    /// Delete, [`keys::DELETE`]: deletes the recording in progress, or
+    /// else the recording the focus is in, either undone by its toast;
+    /// whether it did, so that a key nothing takes goes on to the focused
+    /// widget. Delete in a text field is the field's.
     ///
     /// [`keys::DELETE`]: crate::keys::DELETE
     #[must_use]
     pub fn delete_pressed(&self) -> bool {
+        if self.typing() {
+            return false;
+        }
         if self.recorder().allows(Command::Cancel) {
             self.command(Command::Cancel);
             return true;
         }
         self.focused_row()
             .is_some_and(|row| row.act("recording.delete"))
+    }
+
+    /// Whether the focus is in a text field, which takes every key typed.
+    fn typing(&self) -> bool {
+        GtkWindowExt::focus(self).is_some_and(|focus| focus.is::<gtk::Editable>())
     }
 
     /// The row the focus is in, where it is in one.
@@ -201,9 +312,61 @@ impl Window {
         row.upcast()
     }
 
+    /// Opens the search and puts the focus in it, where there are
+    /// recordings to search: `win.search`, `Ctrl+F`.
+    pub fn search(&self) {
+        let imp = self.imp();
+        if self.searchable() {
+            imp.search_bar.set_search_mode(true);
+            imp.search_entry.grab_focus();
+        }
+    }
+
+    /// Whether there is something to search: recordings, and none being
+    /// made.
+    fn searchable(&self) -> bool {
+        !self.recorder().state().is_active() && !self.recordings().recordings().is_empty()
+    }
+
+    /// Whether `recording` is one the search finds: every one where
+    /// nothing is searched.
+    fn found(&self, recording: &Recording) -> bool {
+        let imp = self.imp();
+        !imp.search_bar.is_search_mode()
+            || listing::found(&recording.name(), &imp.search_entry.text())
+    }
+
+    /// Follows the search: the rows it finds shown, and the page.
+    fn searched(&self) {
+        self.imp().filter.changed(gtk::FilterChange::Different);
+        self.show_page();
+    }
+
     /// Follows the view models: the recorder's status, what it kept and
-    /// how it failed, the player's failures, and the list's length.
+    /// how it failed, the player's failures, the list's length, the
+    /// search, and the folder the settings choose.
     fn watch(&self) {
+        let imp = self.imp();
+        self.connect_narrow_notify(Self::show_page);
+        imp.search_entry.connect_search_changed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.searched()
+        ));
+        imp.search_bar
+            .connect_search_mode_enabled_notify(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_| window.searched()
+            ));
+        self.settings().connect_changed(
+            Some(settings::keys::RECORDINGS_FOLDER),
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, _| window.relocate()
+            ),
+        );
         let recorder = self.recorder();
         recorder.connect_status_notify(glib::clone!(
             #[weak(rename_to = window)]
@@ -237,13 +400,6 @@ impl Window {
                 }
             }
         ));
-        self.recordings()
-            .store()
-            .connect_items_changed(glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |_, _, _, _| window.show_page()
-            ));
         self.recorder_moved(recorder.status());
     }
 
@@ -255,7 +411,7 @@ impl Window {
             Command::Pause => recorder.pause(),
             Command::Resume => recorder.resume(),
             Command::Stop => recorder.stop(),
-            Command::Cancel => self.cancel(),
+            Command::Cancel => recorder.cancel(),
         }
     }
 
@@ -297,74 +453,91 @@ impl Window {
     }
 
     /// Shows the page the state asks for: the recorder while a recording
-    /// runs, else the list, or the empty page where there is none.
+    /// runs, else the list, the empty page where there is no recording, or
+    /// the search's status page where it finds none; and the search, only
+    /// where there are recordings and none is being made.
     fn show_page(&self) {
-        let page = if self.recorder().state().is_active() {
+        let imp = self.imp();
+        let active = self.recorder().state().is_active();
+        let recordings = self.recordings().recordings();
+        let searchable = self.searchable();
+        // At the compact width the toggle would cut the window's title
+        // (R23.7); typing and Ctrl+F search there.
+        imp.search_button
+            .set_visible(!recordings.is_empty() && !self.narrow());
+        if recordings.is_empty() {
+            imp.search_bar.set_search_mode(false);
+        }
+        imp.search_bar
+            .set_key_capture_widget(searchable.then_some(self.upcast_ref::<gtk::Widget>()));
+        self.action_set_enabled("win.search", searchable);
+        let page = if active {
             "recorder"
-        } else if self.recordings().store().n_items() == 0 {
+        } else if recordings.is_empty() {
             "empty"
+        } else if !recordings.iter().any(|recording| self.found(recording)) {
+            "no-results"
         } else {
             "recordings"
         };
         self.set_page(page);
     }
 
-    /// Starts a recording in the profile and channels the settings choose,
-    /// after stopping playback and leaving a rename (upstream's
-    /// `onRecorderStarted`).
+    /// Starts a recording in the profile, quality and channels the settings
+    /// choose, from the microphone they choose -- or from the default, said
+    /// in a toast, where that one is not connected -- after stopping
+    /// playback, leaving a rename (upstream's `onRecorderStarted`) and
+    /// closing the search.
     fn start(&self) {
         self.player().stop();
         for row in self.rows() {
             row.set_editing(false);
         }
-        let encoded = (self.audio_profile().into(), self.audio_channel().into());
-        let devices = self.imp().devices.get();
+        // The new recording is listed whatever its name, its row opened.
+        self.imp().search_bar.set_search_mode(false);
+        let (chosen, description) = settings::microphone(&self.settings());
+        let captured = self.microphones().capture(&chosen);
+        if captured.missing {
+            let toast = adw::Toast::builder()
+                .title(messages::text(&Text::with(
+                    messages::MICROPHONE_MISSING,
+                    &[&description],
+                )))
+                .use_markup(false)
+                .build();
+            self.imp().toasts.add_toast(toast);
+        }
+        let encoding = Encoding {
+            profile: self.audio_profile().into(),
+            quality: self.audio_quality().into(),
+            channels: self.audio_channel().resolved(captured.channels),
+        };
         self.recorder().start(
-            devices,
+            self.devices(),
+            captured.device,
             self.recordings().places().recordings(),
-            encoded,
+            encoding,
             &translated(naming::RECORDING),
         );
     }
 
-    /// Asks before a recording in progress is deleted, paused meanwhile:
-    /// Resume goes on recording, Delete deletes it (upstream's `onCancel`).
-    fn cancel(&self) {
-        let recorder = self.recorder();
-        recorder.pause();
-        let dialog = adw::AlertDialog::new(
-            Some(&translated(messages::DELETE_QUESTION)),
-            Some(&translated(messages::DELETE_EXPLANATION)),
-        );
-        dialog.add_responses(&[
-            ("close", &translated(messages::RESUME)),
-            ("delete", &translated(messages::DELETE)),
-        ]);
-        dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
-        dialog.set_default_response(Some("close"));
-        dialog.set_close_response("close");
-        dialog.connect_response(None, move |_, response| {
-            if response == "delete" {
-                recorder.cancel();
-            } else {
-                recorder.resume();
-            }
-        });
-        dialog.present(Some(self));
-    }
-
     /// Lists the recording the recorder kept, and opens its row to name it
-    /// (upstream's `onRecorderStopped`).
+    /// (upstream's `onRecorderStopped`); a recording deleted while it was
+    /// made is deleted as a row is, undone by its toast. One made in a
+    /// folder the settings have left since is kept there, unlisted.
     fn kept(&self, recorder: &Recorder) {
         let Some(kept) = recorder.take_kept() else {
             return;
         };
         let list = self.recordings();
+        let here = kept.path.parent() == Some(list.places().recordings());
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
             async move {
-                match list.kept(&kept.path, kept.peaks).await {
+                let discarded = kept.discarded;
+                match list.kept(&kept.path, kept.peaks, discarded || !here).await {
+                    Ok(recording) if discarded => window.deferred(&recording),
                     Ok(recording) => {
                         let rows = window.rows();
                         if let Some(row) = rows.iter().find(|row| row.recording() == recording) {
@@ -381,15 +554,19 @@ impl Window {
         ));
     }
 
-    /// Opens or closes `row`, the one open row closed first; nothing while
-    /// a row is renamed (upstream's `rowActivated`).
+    /// Opens or closes `row`, the one open row closed first (upstream's
+    /// `rowActivated`); a row being renamed stays open, and another row
+    /// opened ends its rename, as Escape does (D1: upstream let nothing
+    /// else be done until the name was confirmed).
     fn activated(&self, row: &Row) {
-        let open = self.rows().into_iter().find(Row::expanded);
-        if (row.editing() && row.expanded()) || open.as_ref().is_some_and(Row::editing) {
+        if row.editing() && row.expanded() {
             return;
         }
-        if let Some(open) = open.filter(|open| open != row) {
-            open.set_expanded(false);
+        for other in self.rows() {
+            if &other != row {
+                other.set_editing(false);
+                other.set_expanded(false);
+            }
         }
         row.set_expanded(!row.expanded());
     }
@@ -401,9 +578,15 @@ impl Window {
         if player.recording().as_ref() == Some(recording) {
             player.stop();
         }
-        if !self.recordings().remove(recording) {
-            return;
+        if self.recordings().remove(recording) {
+            self.deferred(recording);
         }
+    }
+
+    /// Defers the deletion of `recording`, which is not listed: carried
+    /// out when its toast is dismissed, and undone, the recording listed
+    /// in its place by time, by the toast's Undo.
+    fn deferred(&self, recording: &Recording) {
         let number = self.imp().deletions.borrow_mut().defer(recording.clone());
         let toast = adw::Toast::builder()
             .title(messages::text(&Text::with(
@@ -423,11 +606,16 @@ impl Window {
         self.imp().toasts.add_toast(toast);
     }
 
-    /// Puts deletion `number`'s recording back in its place by time.
+    /// Puts deletion `number`'s recording back in its place by time,
+    /// where it is in the folder listed: one of a folder the settings have
+    /// left since stays there, unlisted.
     fn undo(&self, number: u64) {
         let undone = self.imp().deletions.borrow_mut().undo(number);
-        if let Some(recording) = undone {
-            self.recordings().add(&recording);
+        let list = self.recordings();
+        if let Some(recording) = undone
+            && recording.path().parent() == Some(list.places().recordings())
+        {
+            list.add(&recording);
         }
     }
 

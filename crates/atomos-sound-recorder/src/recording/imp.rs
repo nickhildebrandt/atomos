@@ -15,7 +15,7 @@ use super::PeaksState;
 #[derive(Debug, Default, glib::Properties)]
 #[properties(wrapper_type = super::Recording)]
 pub struct Recording {
-    /// Its name: its file's.
+    /// Its name: its file's, without the extension its profile gave it.
     #[property(get, set = Self::set_name, explicit_notify)]
     pub(super) name: RefCell<String>,
     /// When its file was last modified, in microseconds since 1970.

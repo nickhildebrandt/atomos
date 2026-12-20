@@ -5,3 +5,4 @@
 
 pub(crate) mod elements;
 pub(crate) mod files;
+pub(crate) mod provider;

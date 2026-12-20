@@ -1,8 +1,0 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
-/* The Calculator's rules for the dark style, which GNOME Calculator 51.1 wrote as
-   media queries in src/ui/style.css; GTK 4.18 has none, so the program
-   loads this file while the style is on (src/style.rs). */
-
-.history-view {
-  background-color: alpha(white, .05);
-}

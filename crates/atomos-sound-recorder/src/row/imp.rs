@@ -29,6 +29,9 @@ pub struct Row {
     /// The age.
     #[template_child]
     pub(super) date: TemplateChild<gtk::Label>,
+    /// The position, while the player holds the recording (D4).
+    #[template_child]
+    pub(super) position: TemplateChild<gtk::Label>,
     /// The duration.
     #[template_child]
     pub(super) duration: TemplateChild<gtk::Label>,
@@ -84,6 +87,9 @@ pub struct Row {
     pub(super) list: RefCell<RecordingList>,
     /// The waveform's tick while the recording plays.
     pub(super) tick: RefCell<Option<gtk::TickCallbackId>>,
+    /// The handlers it holds on objects that outlive it -- its recording,
+    /// the player -- each with its object: disconnected as it goes.
+    pub(super) held: RefCell<Vec<(glib::Object, glib::SignalHandlerId)>>,
 }
 
 impl Row {
@@ -153,12 +159,16 @@ impl ObjectImpl for Row {
         self.parent_constructed();
         let row = self.obj();
         // Upstream's: forward, play and back stay in that order, and the
-        // clock reads left to right, in every language.
+        // clocks read left to right, in every language.
         self.playback_stack
             .parent()
             .iter()
             .for_each(|controls| controls.set_direction(gtk::TextDirection::Ltr));
-        self.duration.set_direction(gtk::TextDirection::Ltr);
+        // The position before the duration, as the clock reads.
+        self.duration
+            .parent()
+            .iter()
+            .for_each(|clocks| clocks.set_direction(gtk::TextDirection::Ltr));
         crate::accessible::name_toggle(&self.options_button);
         self.entry.connect_activate(glib::clone!(
             #[weak]
@@ -208,6 +218,9 @@ impl ObjectImpl for Row {
     fn dispose(&self) {
         if let Some(tick) = self.tick.take() {
             tick.remove();
+        }
+        for (source, handler) in self.held.take() {
+            source.disconnect(handler);
         }
     }
 }

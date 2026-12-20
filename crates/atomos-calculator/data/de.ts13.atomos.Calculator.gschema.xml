@@ -33,6 +33,16 @@
       </description>
     </key>
 
+    <key name="show-history" type="b">
+      <default>true</default>
+      <summary>Show the history</summary>
+      <description>
+        Whether the history pane is shown beside the keys where the window is
+        wide enough for both. Written when the history is shown or hidden in
+        such a window; a narrow window overlays the history and writes nothing.
+      </description>
+    </key>
+
     <key type="i" name="accuracy">
       <default>9</default>
       <range min="0" max="100"/>

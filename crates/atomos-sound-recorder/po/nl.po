@@ -10,6 +10,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+msgid "Microphone"
+msgstr ""
+
+msgid "Input Level"
+msgstr ""
+
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
 msgctxt "preferences"
@@ -19,26 +25,53 @@ msgstr "Opname"
 msgid "Preferred Format"
 msgstr "Voorkeursformaat"
 
-msgid "Vorbis"
-msgstr "Vorbis"
-
 msgid "Opus"
 msgstr "Opus"
 
 msgid "FLAC"
 msgstr "FLAC"
 
+msgid "Vorbis"
+msgstr "Vorbis"
+
 msgid "MP3"
 msgstr "MP3"
 
+msgid "Quality"
+msgstr ""
+
+msgid "Speech"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
 msgid "Audio Channel"
 msgstr "Audiokanaal"
+
+msgid "Automatic"
+msgstr ""
 
 msgid "Mono"
 msgstr "Mono"
 
 msgid "Stereo"
 msgstr "Stereo"
+
+msgid "Location"
+msgstr ""
+
+msgid "Recordings Folder"
+msgstr ""
+
+msgid "Reset to Default"
+msgstr ""
+
+msgid "Choose Folder"
+msgstr ""
 
 msgid "Resume Recording"
 msgstr "Opname hervatten"
@@ -88,11 +121,23 @@ msgstr "Opnemen"
 msgid "Main Menu"
 msgstr ""
 
+msgid "Search"
+msgstr ""
+
+msgid "Search recordings"
+msgstr ""
+
 msgid "Add Recordings"
 msgstr "Voeg opnames toe"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Gebruik de knop <b>Opnemen</b> om geluidsopnames te maken"
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
 
 msgid "Yesterday"
 msgstr "Gisteren"
@@ -223,14 +268,9 @@ msgstr "‘%s’ verwijderd"
 msgid "Undo"
 msgstr "Ongedaan maken"
 
-msgid "Delete recording?"
-msgstr "Opname verwijderen?"
-
-msgid "This recording will not be saved."
-msgstr "Deze opname wordt niet opgeslagen."
-
-msgid "Resume"
-msgstr "Hervatten"
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
 
 msgid "Export Recording"
 msgstr "Opname exporteren"
@@ -329,6 +369,23 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "Exporteren"
 
+msgctxt "shortcut window"
+msgid "Search"
+msgstr ""
+
+msgid "System Default"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+msgid "_Select"
+msgstr ""
+
+msgid "Only a folder on this computer can hold recordings"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Audio;Application;Toepassing;Record;Opnemen;Geluidsopname;Memo;"
@@ -351,11 +408,26 @@ msgstr "Verbindt mediatypes met vooraf ingestelde namen van audio-codeerder."
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "Verbindt mediatypes met vooraf ingestelde namen van audio-codeerder. Als een mediatype niet verbonden kan worden, zullen de standaard codeerinstellingen worden gebruikt."
 
+msgid "Recording quality"
+msgstr ""
+
+msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgstr ""
+
 msgid "Available channels"
 msgstr "Beschikbare kanalen"
 
-msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
-msgstr "Wijst beschikbare kanalen toe. Indien geen toewijzing is ingesteld wordt standaard het stereokanaal gebruikt."
+msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
+msgstr ""
+
+msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Recordings folder"
+msgstr ""
+
+msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

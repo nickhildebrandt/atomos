@@ -353,6 +353,27 @@ msgstr "함수의 인자 개수 선택"
 msgid "Add function"
 msgstr "함수 추가"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "위 첨자 모드 [Ctrl]"
 
@@ -2157,6 +2178,10 @@ msgid "Keyboard Shortcuts"
 msgstr "키보드 바로 가기"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "실행 기록 지우기"
 
@@ -2292,6 +2317,12 @@ msgstr "지속적인 기록 "
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "여러 세션에 걸쳐서 기록된 기록 항목, (수식, 답) 쌍 형식. 창을 닫을 때 기록됩니다. 사용자가 기록을 지우면 지워집니다."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "유효 숫자"

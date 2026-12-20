@@ -353,6 +353,27 @@ msgstr "Selecionar nº de argumentos"
 msgid "Add function"
 msgstr "Adicionar função"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "Modo de número sobrescrito [Ctrl]"
 
@@ -2162,6 +2183,10 @@ msgid "Keyboard Shortcuts"
 msgstr "Teclas de atalho"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Limpar histórico"
 
@@ -2299,6 +2324,12 @@ msgid "History entries saved across sessions as (equation, answer) pairs. Writte
 msgstr ""
 "Entradas do histórico guardadas entre sessões como pares (equação, resposta).\n"
 "Escritas no encerramento da janela. Limpas quando o utilizador limpa o histórico."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "Valor de precisão"

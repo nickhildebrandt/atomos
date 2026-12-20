@@ -19,6 +19,7 @@ use atomos_calculator::keys;
 use atomos_calculator::names::Names;
 use atomos_calculator::settings::{self, AngleUnits, Mode, NumberFormat, keys as setting};
 use atomos_calculator::window::Window;
+use atomos_calculator_model::history::Calculation;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, picture, translations};
@@ -36,6 +37,8 @@ mod converter;
 mod display;
 #[path = "window/editing.rs"]
 mod editing;
+#[path = "window/history.rs"]
+mod history;
 #[path = "window/names.rs"]
 mod names;
 #[path = "window/small.rs"]
@@ -103,7 +106,75 @@ fn part_tests() -> Vec<Test> {
     tests.extend(names_tests());
     tests.extend(conformance_tests());
     tests.extend(small_tests());
+    tests.extend(history_tests());
     tests
+}
+
+/// The tests of the history pane (`tests/window/history.rs`).
+fn history_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "a_solve_adds_its_row_at_the_top_answer_over_equation",
+            history::rows_shown,
+        ),
+        Test::new(
+            "a_row_inserts_its_answer_by_click_enter_and_space",
+            history::used,
+        ),
+        Test::new(
+            "a_row_s_menu_and_control_c_copy_its_result_or_calculation",
+            history::copied,
+        ),
+        Test::new(
+            "the_search_keeps_what_holds_its_query_or_says_no_results",
+            history::searched,
+        ),
+        Test::new(
+            "a_new_window_without_a_tape_says_no_history",
+            history::empty,
+        ),
+        Test::new(
+            "the_toggle_and_f9_show_and_hide_the_pane_and_keep_the_choice",
+            history::toggled,
+        ),
+        Test::new(
+            "below_the_two_column_width_the_pane_overlays_and_closes_after_use",
+            history::narrow,
+        ),
+        Test::new(
+            "the_tape_is_restored_newest_first_capped_and_cleared",
+            history::restored_and_cleared,
+        ),
+        Test::new("a_pane_in_no_window_inserts_nothing", history::alone),
+        Test::new(
+            "the_pane_is_drawn_beside_the_keys_and_over_them_at_the_smallest_size",
+            history::pictures,
+        ),
+        Test::new(
+            "the_keyboard_reaches_the_toggle_the_search_and_the_rows",
+            history::keyboard_reached,
+        ),
+        Test::new(
+            "the_search_showing_by_itself_leaves_the_focus_in_the_display",
+            history::focus_kept,
+        ),
+        Test::new(
+            "escape_clears_a_long_history_s_search_and_hides_a_short_one_s",
+            history::escaped,
+        ),
+        Test::new(
+            "the_conversion_mode_hides_the_pane_and_inserts_nothing",
+            history::hidden_while_converting,
+        ),
+        Test::new(
+            "the_editing_keys_act_on_the_search_while_it_has_the_focus",
+            history::search_edited,
+        ),
+        Test::new(
+            "a_pane_hidden_beside_the_keys_stays_hidden_after_narrowing",
+            history::hidden_kept,
+        ),
+    ]
 }
 
 /// The tests of the window at the smallest height (`tests/window/small.rs`).
@@ -376,10 +447,6 @@ fn names_tests() -> Vec<Test> {
         Test::new(
             "the_rows_read_right_to_left_in_such_a_language",
             names::right_to_left,
-        ),
-        Test::new(
-            "the_history_rows_are_chosen_and_kept_once",
-            names::history_rows,
         ),
         Test::new(
             "an_object_of_another_type_gets_an_empty_row",
@@ -717,12 +784,9 @@ fn solved_by_keys() {
     let window = window(Mode::Basic);
     keyed(&window, "2+3=");
     assert_eq!(window.equation().display(), "5");
-    let rows = window.history().entries();
-    assert_eq!(rows.len(), 1);
-    assert_eq!(
-        (rows[0].equation(), rows[0].answer()),
-        ("2+3".to_owned(), "5".to_owned())
-    );
+    let history = window.history();
+    assert_eq!(history.len(), 1);
+    assert_eq!(history.get(0), Some(Calculation::new("2+3", "5")));
     keyed(&window, "\u{d7}4=");
     assert_eq!(window.equation().display(), "20");
     press(&window, "cal.clear", None);
@@ -768,19 +832,14 @@ fn undo_redo() {
 }
 
 /// The answer as `ans`, and a history row's answer inserted by activating
-/// the row.
+/// the row: the older row is the second, newest first.
 fn answer_used() {
     let window = window(Mode::Basic);
     keyed(&window, "6\u{d7}7=");
     keyed(&window, "+1=");
     assert_eq!(window.equation().display(), "43");
     window.equation().clear();
-    let first = window
-        .history()
-        .entry(0)
-        .unwrap_or_else(|| panic!("no first row"));
-    first.activate();
-    settled();
+    history::activated(&window, 1);
     assert_eq!(window.equation().display(), "42");
     window.destroy();
 }
@@ -1171,7 +1230,7 @@ fn kept() {
     let next = Window::new(&application, &window.settings(), &Names::detached());
     settled();
     assert_eq!(next.mode(), Mode::Programming);
-    assert_eq!(next.history().entries().len(), 1);
+    assert_eq!(next.history().len(), 1);
     next.show_mode(Some(Mode::Financial));
     assert_eq!(next.settings().string(setting::BUTTON_MODE), "programming");
     next.destroy();

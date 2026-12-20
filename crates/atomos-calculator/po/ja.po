@@ -353,6 +353,27 @@ msgstr "引数の数を選択してください"
 msgid "Add function"
 msgstr "関数を追加"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "上付きモード [Ctrl]"
 
@@ -2169,6 +2190,10 @@ msgid "Keyboard Shortcuts"
 msgstr "キーボードショートカット"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "履歴を消去"
 
@@ -2303,6 +2328,12 @@ msgid "Persistent history tape"
 msgstr ""
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
+msgstr ""
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
 msgstr ""
 
 msgid "Accuracy value"

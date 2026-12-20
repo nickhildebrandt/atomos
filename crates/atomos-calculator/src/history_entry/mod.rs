@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A row of the history: an equation and its answer, bound to its item
-//! (GNOME Calculator 51.1's `HistoryEntry`, `src/math-history.vala`).
+//! A row of the history pane: an answer and its equation, bound to the
+//! item the list gives it (GNOME Calculator 51.1's `HistoryEntry`,
+//! `src/math-history.vala`).
 //!
-//! Clicking the equation puts it in the display, clicking the answer
-//! inserts it at the cursor, as upstream: each the window's action, which
-//! a row in no window has not. The row is also activatable: Enter on it
-//! inserts the answer, which upstream's rows, reachable by the keyboard but
-//! inert, did not do.
+//! Its menu -- a secondary click, a long press, or the Menu key and
+//! Shift+F10 through the pane -- copies the answer (Copy Result) or the
+//! whole calculation, `equation = answer` (Copy Calculation), the row's
+//! own actions. Upstream's rows had no menu: a click on the equation put
+//! it in the display and one on the answer inserted it. Here the row is
+//! used as a whole, its answer inserted by the pane, and the equation is
+//! reached by Alt+Left.
 
 mod imp;
 
@@ -16,86 +19,46 @@ use gtk::subclass::prelude::*;
 
 use crate::history_item::HistoryItem;
 
-/// The left-to-right mark upstream puts before a tooltip, so that an
-/// equation reads left to right in a right-to-left language.
-const LEFT_TO_RIGHT: &str = "\u{200e}";
-
 glib::wrapper! {
-    /// A row of the history.
+    /// A row of the history pane.
     pub struct HistoryEntry(ObjectSubclass<imp::HistoryEntry>)
-        @extends gtk::ListBoxRow, gtk::Widget,
-        @implements gtk::Accessible, gtk::Actionable, gtk::Buildable, gtk::ConstraintTarget;
+        @extends gtk::Box, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::Orientable;
 }
 
-#[gtk::template_callbacks]
+impl Default for HistoryEntry {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
 impl HistoryEntry {
-    /// The row of an item.
-    #[must_use]
-    pub fn new(item: &HistoryItem) -> Self {
-        glib::Object::builder().property("item", item).build()
-    }
-
-    /// Binds the labels, their tooltips and the row's action to the item.
-    fn bind(&self) {
-        let imp = self.imp();
-        let item = self.item();
-        for (property, label) in [
-            ("equation", &*imp.equation_label),
-            ("answer", &*imp.answer_label),
-        ] {
-            item.bind_property(property, label, "label")
-                .sync_create()
-                .build();
-            item.bind_property(property, label, "tooltip-text")
-                .transform_to(|_, text: String| Some(format!("{LEFT_TO_RIGHT}{text}")))
-                .sync_create()
-                .build();
+    /// Puts a text on the clipboard: the item's answer, or its whole
+    /// calculation; nothing where the row shows no item.
+    fn copy(&self, text: fn(&HistoryItem) -> String) {
+        if let Some(item) = self.item() {
+            self.clipboard().set_text(&text(&item));
         }
-        item.bind_property("answer", self, "action-target")
-            .transform_to(|_, answer: String| Some(answer.to_variant()))
-            .sync_create()
-            .build();
-        item.connect_answer_notify(glib::clone!(
-            #[weak(rename_to = entry)]
-            self,
-            move |_| entry.name()
-        ));
-        self.name();
     }
 
-    /// Names the row by both texts.
-    //
-    // A mirror, not a binding: an accessible name is an accessible
-    // property, which no GObject property carries.
-    fn name(&self) {
-        let item = self.item();
-        let name = format!("{} = {}", item.equation(), item.answer());
-        self.update_property(&[gtk::accessible::Property::Label(&name)]);
-    }
-
-    /// The equation.
-    #[must_use]
-    pub fn equation(&self) -> String {
-        self.item().equation()
-    }
-
-    /// The answer, as shown.
-    #[must_use]
-    pub fn answer(&self) -> String {
-        self.item().answer()
-    }
-
-    /// Puts the equation in the display, through the window's action.
-    #[template_callback]
-    fn equation_clicked_cb(&self, #[rest] _values: &[glib::Value]) {
-        // A row in no window has no action to run, and chooses nothing.
-        let _ = self.activate_action("win.show-equation", Some(&self.equation().to_variant()));
-    }
-
-    /// Inserts the answer at the cursor, through the window's action.
-    #[template_callback]
-    fn answer_clicked_cb(&self, #[rest] _values: &[glib::Value]) {
-        // A row in no window has no action to run, and chooses nothing.
-        let _ = self.activate_action("win.insert-answer", Some(&self.answer().to_variant()));
+    /// Opens the row's menu, at `point` in the row or under it.
+    pub fn show_menu(&self, point: Option<(f64, f64)>) {
+        let popover = gtk::PopoverMenu::from_model(Some(&*self.imp().menu));
+        popover.set_parent(self);
+        popover.set_has_arrow(false);
+        popover.set_halign(gtk::Align::Start);
+        if let Some((x, y)) = point {
+            // Truncated to the pixel the pointer is on.
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "a pointer's place in the row"
+            )]
+            popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        }
+        popover.connect_closed(|popover| {
+            let popover = popover.clone();
+            glib::idle_add_local_once(move || popover.unparent());
+        });
+        popover.popup();
     }
 }

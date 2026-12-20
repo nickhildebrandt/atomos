@@ -10,6 +10,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;\n"
 
+msgid "Microphone"
+msgstr ""
+
+msgid "Input Level"
+msgstr ""
+
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
 msgctxt "preferences"
@@ -19,25 +25,52 @@ msgstr ""
 msgid "Preferred Format"
 msgstr ""
 
-msgid "Vorbis"
-msgstr ""
-
 msgid "Opus"
 msgstr "Opseg"
 
 msgid "FLAC"
 msgstr "FLAC"
 
+msgid "Vorbis"
+msgstr ""
+
 msgid "MP3"
 msgstr "MP3"
 
+msgid "Quality"
+msgstr ""
+
+msgid "Speech"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
 msgid "Audio Channel"
+msgstr ""
+
+msgid "Automatic"
 msgstr ""
 
 msgid "Mono"
 msgstr ""
 
 msgid "Stereo"
+msgstr ""
+
+msgid "Location"
+msgstr ""
+
+msgid "Recordings Folder"
+msgstr ""
+
+msgid "Reset to Default"
+msgstr ""
+
+msgid "Choose Folder"
 msgstr ""
 
 msgid "Resume Recording"
@@ -88,11 +121,23 @@ msgstr "Snimaj"
 msgid "Main Menu"
 msgstr ""
 
+msgid "Search"
+msgstr ""
+
+msgid "Search recordings"
+msgstr ""
+
 msgid "Add Recordings"
 msgstr "Dodaj snimke"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Koristi <b>Snimi</b> dugme za zvučne zapise"
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
 
 msgid "Yesterday"
 msgstr "Jučer"
@@ -225,13 +270,8 @@ msgstr ""
 msgid "Undo"
 msgstr ""
 
-msgid "Delete recording?"
-msgstr ""
-
-msgid "This recording will not be saved."
-msgstr ""
-
-msgid "Resume"
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
 msgstr ""
 
 msgid "Export Recording"
@@ -331,6 +371,23 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr ""
 
+msgctxt "shortcut window"
+msgid "Search"
+msgstr ""
+
+msgid "System Default"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+msgid "_Select"
+msgstr ""
+
+msgid "Only a folder on this computer can hold recordings"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Zvuk;Aplikacija;Snimaj;"
@@ -353,10 +410,25 @@ msgstr "Mapiranje tipova medija za zvučno kodiranje podešenih imena."
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "Mape tipova medija  prema imenima zvučnih enkodera. Ako mapa nije postavljena, biti će korištene uobičajene postavke enkodera."
 
+msgid "Recording quality"
+msgstr ""
+
+msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgstr ""
+
 msgid "Available channels"
 msgstr ""
 
-msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
+msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
+msgstr ""
+
+msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Recordings folder"
+msgstr ""
+
+msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
 msgstr ""
 
 msgid "Window width"

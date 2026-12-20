@@ -10,6 +10,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
+msgid "Microphone"
+msgstr ""
+
+msgid "Input Level"
+msgstr ""
+
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
 msgctxt "preferences"
@@ -19,26 +25,53 @@ msgstr "Nagrywanie"
 msgid "Preferred Format"
 msgstr "Preferowany format"
 
-msgid "Vorbis"
-msgstr "Vorbis"
-
 msgid "Opus"
 msgstr "Opus"
 
 msgid "FLAC"
 msgstr "FLAC"
 
+msgid "Vorbis"
+msgstr "Vorbis"
+
 msgid "MP3"
 msgstr "MP3"
 
+msgid "Quality"
+msgstr ""
+
+msgid "Speech"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
 msgid "Audio Channel"
 msgstr "Kanał dźwięku"
+
+msgid "Automatic"
+msgstr ""
 
 msgid "Mono"
 msgstr "Mono"
 
 msgid "Stereo"
 msgstr "Stereo"
+
+msgid "Location"
+msgstr ""
+
+msgid "Recordings Folder"
+msgstr ""
+
+msgid "Reset to Default"
+msgstr ""
+
+msgid "Choose Folder"
+msgstr ""
 
 msgid "Resume Recording"
 msgstr "Wznawia nagrywanie"
@@ -88,11 +121,23 @@ msgstr "Nagraj"
 msgid "Main Menu"
 msgstr ""
 
+msgid "Search"
+msgstr ""
+
+msgid "Search recordings"
+msgstr ""
+
 msgid "Add Recordings"
 msgstr "Brak nagrań"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "Aby nagrywać dźwięk, należy kliknąć przycisk <b>Nagraj</b>"
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
 
 msgid "Yesterday"
 msgstr "Wczoraj"
@@ -224,14 +269,9 @@ msgstr "Usunięto „%s”"
 msgid "Undo"
 msgstr "Cofnij"
 
-msgid "Delete recording?"
-msgstr "Usunąć nagranie?"
-
-msgid "This recording will not be saved."
-msgstr "To nagranie nie zostanie zapisane."
-
-msgid "Resume"
-msgstr "Wznów"
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
 
 msgid "Export Recording"
 msgstr "Eksport nagrań"
@@ -330,6 +370,23 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "Wyeksportowanie"
 
+msgctxt "shortcut window"
+msgid "Search"
+msgstr ""
+
+msgid "System Default"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+msgid "_Select"
+msgstr ""
+
+msgid "Only a folder on this computer can hold recordings"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Dźwięk;Audio;Nagrywanie;Nagraj;Record;Mono;Stereo;"
@@ -352,11 +409,26 @@ msgstr "Mapuje typy multimediów do nazw ustawień kodera dźwięku."
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "Mapuje typy multimediów do nazw ustawień kodera dźwięku. Jeśli nie ma ustawionego mapowania, to zostaną użyte domyślne ustawienia kodera."
 
+msgid "Recording quality"
+msgstr ""
+
+msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgstr ""
+
 msgid "Available channels"
 msgstr "Dostępne kanały"
 
-msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
-msgstr "Mapuje dostępne kanały. Jeśli nie ustawiono mapowania, to domyślnie używany będzie kanał stereo."
+msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
+msgstr ""
+
+msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Recordings folder"
+msgstr ""
+
+msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
+msgstr ""
 
 msgid "Window width"
 msgstr ""

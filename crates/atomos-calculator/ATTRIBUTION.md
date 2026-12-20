@@ -44,7 +44,9 @@ Adwaita Icon Template's metadata naming CC-BY-SA-4.0.
   panels, the dialogs, the preferences, the popovers, the history, the
   converter, the display and the command line -- ported to Rust in `src/`.
 - **Interface definitions**: `src/ui/*.blp`, converted once to GtkBuilder
-  XML in `data/ui/`.
+  XML in `data/ui/`; the history's, `history-view.blp` and
+  `history-entry.blp`, were written anew for the history pane that
+  replaced the tape.
 - **Assets**: the stylesheet `src/ui/style.css` as `data/style.css`; the
   app icons `org.gnome.Calculator.svg` and `org.gnome.Calculator-symbolic.svg`
   under `data/icons/`.

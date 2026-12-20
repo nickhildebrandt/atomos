@@ -1,11 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The order of the list of recordings: the newest first, by modification
-//! time (upstream's `RecordingList.sortedInsert`, `src/recordingList.ts`).
+//! The list of recordings: which files of the recordings directory it
+//! lists, their order -- the newest first, by modification time
+//! (upstream's `RecordingList.sortedInsert`, `src/recordingList.ts`) --
+//! and which of them a search finds.
+//!
+//! Upstream listed every file of its directory, a text file or a
+//! directory too, each with an empty waveform (the port's D9). Here only a
+//! regular file whose content is sound is listed, and no hidden one: the
+//! recordings directory is a folder of the person's music now (the owner's
+//! answer to Q10, 2026-12-20), which a cover picture or a playlist may
+//! share.
 //!
 //! A recording goes before the first one that is not newer than it, so a
 //! recording with the time of one already listed goes before it, as
 //! upstream inserts.
+
+/// Whether a file of the recordings directory named `name`, `regular` or
+/// not, whose content is of `content_type` as shared-mime-info says it, is
+/// a recording the list shows: a regular file, not hidden, of an `audio/`
+/// type.
+#[must_use]
+pub fn listed(name: &str, regular: bool, content_type: Option<&str>) -> bool {
+    regular
+        && !name.starts_with('.')
+        && content_type.is_some_and(|content_type| content_type.starts_with("audio/"))
+}
 
 /// Where a recording modified at `time` goes in a list whose times, newest
 /// first, are `times`.
@@ -19,4 +39,13 @@ pub fn place(times: impl IntoIterator<Item = i64>, time: i64) -> u32 {
         place = place.saturating_add(1);
     }
     place
+}
+
+/// Whether a search for `query` finds the recording named `name`: the
+/// name holds the query, letters compared without their case; an empty
+/// query, or one of white space alone, finds every recording.
+#[must_use]
+pub fn found(name: &str, query: &str) -> bool {
+    let query = query.trim();
+    query.is_empty() || name.to_lowercase().contains(&query.to_lowercase())
 }

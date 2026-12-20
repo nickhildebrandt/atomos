@@ -22,7 +22,9 @@
 //! `win.open-primary-menu` changed a state that nothing read.
 //!
 //! The recording's keys act on the recording the focus is in: the row's
-//! actions are found from the focus.
+//! actions are found from the focus. A row being renamed leaves its seek
+//! keys, `b` and `n`, to its name (D1), and the window leaves Space and
+//! Delete to every text field.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 
@@ -37,8 +39,8 @@ pub const PLAY_PAUSE: Shortcut = Shortcut {
     title: messages::SHORTCUT_PLAY_PAUSE,
 };
 
-/// Delete: asks before the recording in progress is deleted, or deletes
-/// the recording the focus is in.
+/// Delete: deletes the recording in progress, or the recording the focus
+/// is in; a toast undoes either.
 pub const DELETE: Shortcut = Shortcut {
     action: None,
     keys: &["Delete"],
@@ -47,7 +49,7 @@ pub const DELETE: Shortcut = Shortcut {
 };
 
 /// Every key of the Sound Recorder, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 14] = [
+pub static TABLE: [Shortcut; 15] = [
     Shortcut {
         action: Some("recorder.start"),
         keys: &["<Control>r"],
@@ -62,6 +64,12 @@ pub static TABLE: [Shortcut; 14] = [
     },
     PLAY_PAUSE,
     DELETE,
+    Shortcut {
+        action: Some("win.search"),
+        keys: &["<Control>f"],
+        section: messages::SECTION_GENERAL,
+        title: messages::SHORTCUT_SEARCH,
+    },
     Shortcut {
         action: None,
         keys: &["F10"],

@@ -353,6 +353,27 @@ msgstr "Selecteer het aantal parameters"
 msgid "Add function"
 msgstr "Functie toevoegen"
 
+msgid "Copy _Result"
+msgstr ""
+
+msgid "Copy _Calculation"
+msgstr ""
+
+msgid "Search History"
+msgstr ""
+
+msgid "History"
+msgstr ""
+
+msgid "No History"
+msgstr ""
+
+msgid "Solved calculations appear here"
+msgstr ""
+
+msgid "No Results"
+msgstr ""
+
 msgid "Superscript Mode [Ctrl]"
 msgstr "Superscriptmodus [Ctrl]"
 
@@ -2196,6 +2217,10 @@ msgid "Keyboard Shortcuts"
 msgstr "Sneltoetsen"
 
 msgctxt "shortcuts dialog"
+msgid "Show History"
+msgstr ""
+
+msgctxt "shortcuts dialog"
 msgid "Clear History"
 msgstr "Geschiedenis wissen"
 
@@ -2331,6 +2356,12 @@ msgstr "Geschiedenisband bijhouden"
 
 msgid "History entries saved across sessions as (equation, answer) pairs. Written on window close. Cleared when the user clears history."
 msgstr "Geschiedenis wordt opgeslagen over sessies heen als paren (vergelijking, antwoord), en wordt geschreven wanneer het venster gesloten wordt. Wordt gewist wanneer de gebruiker de geschiedenis wist."
+
+msgid "Show the history"
+msgstr ""
+
+msgid "Whether the history pane is shown beside the keys where the window is wide enough for both. Written when the history is shown or hidden in such a window; a narrow window overlays the history and writes nothing."
+msgstr ""
 
 msgid "Accuracy value"
 msgstr "Nauwkeurigheidswaarde"

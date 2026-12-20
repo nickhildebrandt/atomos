@@ -10,6 +10,12 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Microphone"
+msgstr ""
+
+msgid "Input Level"
+msgstr ""
+
 #. The heading of a recording's settings. Its translations are those of
 #. upstream's heading of the shortcuts window's section of the same name.
 msgctxt "preferences"
@@ -19,26 +25,53 @@ msgstr "レコーディング"
 msgid "Preferred Format"
 msgstr "フォーマット"
 
-msgid "Vorbis"
-msgstr "Vorbis"
-
 msgid "Opus"
 msgstr "Opus"
 
 msgid "FLAC"
 msgstr "FLAC"
 
+msgid "Vorbis"
+msgstr "Vorbis"
+
 msgid "MP3"
 msgstr "MP3"
 
+msgid "Quality"
+msgstr ""
+
+msgid "Speech"
+msgstr ""
+
+msgid "Standard"
+msgstr ""
+
+msgid "High"
+msgstr ""
+
 msgid "Audio Channel"
 msgstr "音声チャンネル"
+
+msgid "Automatic"
+msgstr ""
 
 msgid "Mono"
 msgstr "モノラル"
 
 msgid "Stereo"
 msgstr "ステレオ"
+
+msgid "Location"
+msgstr ""
+
+msgid "Recordings Folder"
+msgstr ""
+
+msgid "Reset to Default"
+msgstr ""
+
+msgid "Choose Folder"
+msgstr ""
 
 msgid "Resume Recording"
 msgstr "録音を再開"
@@ -88,11 +121,23 @@ msgstr "録音"
 msgid "Main Menu"
 msgstr ""
 
+msgid "Search"
+msgstr ""
+
+msgid "Search recordings"
+msgstr ""
+
 msgid "Add Recordings"
 msgstr "録音してください"
 
 msgid "Use the <b>Record</b> button to make sound recordings"
 msgstr "<b>録音</b>ボタンを押すと音声を録音します"
+
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search"
+msgstr ""
 
 msgid "Yesterday"
 msgstr "昨日"
@@ -219,14 +264,9 @@ msgstr "\"%s\" を削除しました"
 msgid "Undo"
 msgstr "元に戻す"
 
-msgid "Delete recording?"
-msgstr "録音を削除しますか?"
-
-msgid "This recording will not be saved."
-msgstr "これは保存されません。"
-
-msgid "Resume"
-msgstr "再開"
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "\"%s\" is not connected: recording from the default microphone"
+msgstr ""
 
 msgid "Export Recording"
 msgstr "録音をエクスポート"
@@ -325,6 +365,23 @@ msgctxt "shortcut window"
 msgid "Export"
 msgstr "エクスポートする"
 
+msgctxt "shortcut window"
+msgid "Search"
+msgstr ""
+
+msgid "System Default"
+msgstr ""
+
+#. Translators: %s is the name of a microphone, such as "Built-in Audio".
+msgid "%s (not connected)"
+msgstr ""
+
+msgid "_Select"
+msgstr ""
+
+msgid "Only a folder on this computer can hold recordings"
+msgstr ""
+
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Audio;Application;Record;"
 msgstr "Audio;Application;Record;オーディオ;音声;アプリケーション;録音;soundrecorder;"
@@ -347,11 +404,26 @@ msgstr "メディアタイプを音声エンコーダーのプリセット名に
 msgid "Maps media types to audio encoder preset names. If there is no mapping set, the default encoder settings will be used."
 msgstr "メディアタイプを音声エンコーダーのプリセット名にマップします。もしマッピングセットがなければ、デフォルトのエンコーダー設定を使用します。"
 
+msgid "Recording quality"
+msgstr ""
+
+msgid "The step of the encoder's settings a recording is made with: speech, standard or high. FLAC, which is lossless, has none."
+msgstr ""
+
 msgid "Available channels"
 msgstr "利用可能なチャンネル"
 
-msgid "Maps available channels. If there is not no mapping set, stereo channel will be used by default."
-msgstr "利用可能なチャンネルをマップします。もしマッピングセットがなければ、デフォルトでステレオチャンネルを使用します。"
+msgid "The channels a recording keeps: automatic, stereo for a microphone of exactly two channels and mono for every other; or mono or stereo."
+msgstr ""
+
+msgid "The sound server's name of the source a recording captures from, and its description, which the preferences show while it is not connected; an empty name for the system's default microphone."
+msgstr ""
+
+msgid "Recordings folder"
+msgstr ""
+
+msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
+msgstr ""
 
 msgid "Window width"
 msgstr ""
