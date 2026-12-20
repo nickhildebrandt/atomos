@@ -1,7 +1,6 @@
 # A desk on the router's network: its address the router's to hand.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lan

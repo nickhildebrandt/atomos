@@ -3,7 +3,6 @@
 # name.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lan

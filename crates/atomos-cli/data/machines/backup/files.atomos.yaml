@@ -4,7 +4,6 @@
 # keyring from a vault the hypervisor opens.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lab

@@ -192,6 +192,39 @@ pub(crate) struct Described {
     pub(crate) certificate: Option<Vec<u8>>,
 }
 
+impl Described {
+    /// Its system for slot A of the disk of the build at `path`, read
+    /// through what was opened when it was verified and held to it as it is
+    /// read -- in memory, as a disk image's formats write it from there --
+    /// with the root hash its UKI's command line names.
+    ///
+    /// # Errors
+    ///
+    /// A file that changed since it was verified, or a command line that
+    /// does not say how its system is held.
+    pub(crate) fn slot(&self, path: &Path) -> Result<Slot> {
+        let (image, verity) = (self.image.read()?, self.verity.read()?);
+        let cmdline = atomos_image::uki::carried(&self.uki, atomos_image::uki::Section::Cmdline)
+            .with_context(|| format!("reading the command line of {}", path.display()))?;
+        let held = atomos_image::verity::named(&String::from_utf8_lossy(cmdline), &verity)
+            .ok_or_else(|| {
+                anyhow!(
+                    "{}: its command line does not say how its system is held, as a build of \
+                     atomos writes it",
+                    path.display()
+                )
+            })?;
+        Ok(Slot {
+            image,
+            verity,
+            held,
+            version: self.version.clone(),
+            loader: self.loader.clone(),
+            proof: self.proof.clone(),
+        })
+    }
+}
+
 /// The finished build at `path`, `built` -- held to its record and the db
 /// certificate ([`Build`]) -- described ([`Described`]) from what was
 /// verified alone: nothing of it read by its name again. The manifest that
@@ -486,6 +519,21 @@ pub(crate) mod tests {
         assert!(said.contains("reading the command line of"), "{said}");
         let said = refused(built(uki.clone(), "{}"));
         assert!(said.contains("names no version"), "{said}");
+        // Its slot, read through what was opened (decision 0141); refused
+        // where the UKI holds no command line, or one that does not say how
+        // its system is held.
+        let mut slotted = described(&path, built(uki.clone(), &record)).expect("described");
+        let slot = slotted.slot(&path).expect("its slot");
+        assert_eq!(slot.in_its_slot().image, image.as_slice());
+        slotted.uki = b"not a UKI".to_vec();
+        let said = format!("{:#}", slotted.slot(&path).err().expect("refused"));
+        assert!(said.contains("reading the command line of"), "{said}");
+        slotted.uki = a_uki_of(Section::Cmdline, "quiet");
+        let said = format!("{:#}", slotted.slot(&path).err().expect("refused"));
+        assert!(
+            said.contains("does not say how its system is held"),
+            "{said}"
+        );
         // What was verified, though other files are at its names now: none
         // of them is read.
         std::fs::write(&path, b"another UKI").expect("written");

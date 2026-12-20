@@ -9,7 +9,6 @@
 # trunk, which the prober stands on as it stands on any other.
 
 target: vm
-outputs: [qcow2]
 
 # Never asleep, as a machine that provides a network: the claims that say
 # so are broken and mended as every other.

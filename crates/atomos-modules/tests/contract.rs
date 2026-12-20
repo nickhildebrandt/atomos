@@ -395,9 +395,9 @@ const ROWS: &[Row] = &[
         oracle: Tests(&["the_browser_s_policy_is_json_and_takes_away_what_a_kiosk_has_no_use_for"]),
         scenario: Tests(&[
             "a_kiosk_starts_from_its_disk_into_the_page_it_shows",
-            "a_virtual_machine_boots_from_the_disk_it_was_built_as",
+            "a_virtual_machine_boots_from_the_disk_the_installer_wrote",
         ]),
-        faults: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
+        faults: Tests(&["a_virtual_machine_boots_from_the_disk_the_installer_wrote"]),
     },
     Row {
         id: "desktop",
@@ -413,7 +413,7 @@ const ROWS: &[Row] = &[
         id: "storage",
         claims: Claimed::Ids(&["storage:", "mounts:", "state:"]),
         oracle: Tests(&["systemd_verifies_every_mount_under_the_name_it_insists_on"]),
-        scenario: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
+        scenario: Tests(&["a_virtual_machine_boots_from_the_disk_the_installer_wrote"]),
         // Its power lost with the pool mounted -- the reset button -- and
         // every claim of the pool's asked again.
         faults: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
@@ -458,10 +458,10 @@ const ROWS: &[Row] = &[
         // the configuration is read by smartd itself on the machine, which
         // says each disk it took from it.
         oracle: Tests(&["systemd_analyze_scores_every_hardened_daemon_under_its_ceiling"]),
-        scenario: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
+        scenario: Tests(&["a_virtual_machine_boots_from_the_disk_the_installer_wrote"]),
         // smartd stopped in the breaking run of a machine with a SATA and an
         // NVMe disk, and asked again whether it watches them.
-        faults: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
+        faults: Tests(&["a_virtual_machine_boots_from_the_disk_the_installer_wrote"]),
     },
     Row {
         id: "journal",

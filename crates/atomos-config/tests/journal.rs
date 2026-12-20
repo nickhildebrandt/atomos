@@ -68,7 +68,7 @@ fn recipient() -> atomos_vault::administrator::PublicKey {
 }
 
 /// A machine with one pool, the first, called `data`: a virtual machine's.
-const WITH_A_POOL: &str = "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    \
+const WITH_A_POOL: &str = "target: vm\npools:\n  - name: data\n    disks: 1\n    \
                            mirrored: false\n    capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
 
 /// What a claim on journald's configuration asks of the value in effect --
@@ -214,7 +214,7 @@ fn what_is_written_is_what_is_asked_and_where_it_was_written() {
         "test \"$value\" = '30d'"
     );
     assert_eq!(keep.origin.field, "journal.keep");
-    assert_eq!(keep.origin.line, Some(12));
+    assert_eq!(keep.origin.line, Some(11));
     // How much it keeps is no field: nothing claimed of a size.
     assert!(!claims.iter().any(|claim| claim.id == "journal:size"));
 }

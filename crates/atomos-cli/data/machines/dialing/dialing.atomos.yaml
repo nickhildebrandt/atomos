@@ -5,7 +5,6 @@
 # prober beyond it: the world, and its name server.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: uplink

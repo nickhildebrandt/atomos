@@ -35,8 +35,15 @@ which lays a disk out in the disk's own logical sectors, 512 bytes or 4096
 writes the project's installer medium -- every machine whose target is an
 installation, as Q-324 decided -- onto a device or into a file. The
 ESP-only `raw` of an installation and `live_installer` are refused in a
-configuration; `raw` stays a virtual machine's format. What follows is the
-record of 2026-10.
+configuration; `raw` stays a virtual machine's format.
+
+**Changed again (2026-12-20):** a build writes no disk, and the
+configuration names no format: a virtual machine's disk is the installer's,
+`atomos installer write <file> <machine>`, written in the format the file's
+ending names -- `.qcow2`, `.vmdk`, `.vhd`, `.img` or `.raw` -- and in the
+logical sectors `--sector-size` says its hypervisor presents
+([decision 0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)).
+What follows is the record of 2026-10.
 
 **The formats:** `uki`, `qcow2`, `vmdk`, `vhd`, `live_installer`, `raw`. The
 system is built once and wrapped in every format the `output:` list names.

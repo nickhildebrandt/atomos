@@ -23,11 +23,6 @@ use super::{
     report, stand_in, summary, traffic,
 };
 
-/// Boot the image at `path` beside the prober and ask every claim it
-/// carries; the files of `written` are there. What both machines said is kept
-/// in `run`, which is removed when every claim held. What is tested is called
-/// `display`: the image, or the configuration it was built from. Asked to,
-/// it is booted once more to break every claim that held (Q-239).
 /// Whether the image is booted again to break what it claims (Q-239): as
 /// asked -- unless it is an image made for a test already, which is booted
 /// as it is and cannot be made into one that breaks: tested without, and
@@ -68,7 +63,6 @@ fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<()> {
 pub(super) fn tested(
     (path, display): (&Path, &str),
     carried: &Carried,
-    written: &[&str],
     run: &Path,
     asked: &Asked<'_>,
     output: &Output,
@@ -135,7 +129,7 @@ pub(super) fn tested(
         })?;
     let said = (image_said.as_str(), prober_said.as_str());
     let here = answered_here(carried, run, capture)?;
-    let claims = report::answers(&carried.claims, said, written, (&left, &here));
+    let claims = report::answers(&carried.claims, said, (&left, &here));
     let failed = claims
         .iter()
         .filter(|claim| matches!(claim.answer, Answer::Failed(_)))

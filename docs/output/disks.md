@@ -1,74 +1,100 @@
-# The disks a build writes
+# The disks atomos writes
 
-One system, written in every format the configuration's `outputs` names (Q-085):
-the build lays the disk out once — the [partition table](gpt.md), the
-[ESP](fat.md) of 1 GiB with systemd-boot at the fallback path and the
-[UKI](uki.md) under its version, `EFI/Linux/atomos_<version>.efi` -- and,
-for a machine that takes updates, beside it the manifest that proves its
-version, `EFI/Linux/atomos_<version>.manifest` -- the
-system's two slots --
-system A holding the system image, named `atomos_<version>`, verity A its
-hash tree and parity, `atomos_<version>_verity`, system B and verity B
-`_empty` ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)) --
-and for a virtual machine a partition per pool, empty and marked as the
-pool's member, which the machine creates the pool on at its first start
-(Q-370) — and each format is another way of writing that one disk
-down. The system image and its verity partition are also written beside the
-disks, as `<name>.root.raw` and `<name>.root-verity.raw`, with systemd-boot,
-signed, as `<name>.loader.efi`: what an installer and an update write. The
-version is the build's moment, UTC to the minute, in its record (Q-325); it is
-in the names on the disk, never in the bytes of the UKI or the system -- a
-machine that takes updates holds the name to the manifest an administrator
-signed for it ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)).
+**A build writes no disk.** For an installation and a virtual machine alike,
+`atomos build` writes the [UKI](uki.md), the system image and its verity
+partition, `<name>.root.raw` and `<name>.root-verity.raw`, systemd-boot,
+signed, as `<name>.loader.efi`, and the record and bill of materials beside
+them. Every disk is laid out by the installer from those files, for where it
+goes, in that disk's own logical sectors
+([decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
+[decision 0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)):
+an installed machine's disks by `atomos install`, the project's medium by
+`atomos installer write`, and a virtual machine's disk by
+`atomos installer write <file> <machine>`.
+
+Every disk of a machine is one layout (`atomos_engine::disks`,
+`atomos_image::disk`): the [partition table](gpt.md), the [ESP](fat.md) of
+1 GiB with systemd-boot at the fallback path and the UKI under its version,
+`EFI/Linux/atomos_<version>.efi` -- and, for a machine that takes updates,
+beside it the manifest that proves its version,
+`EFI/Linux/atomos_<version>.manifest` -- the system's two slots -- system A
+holding the system image, named `atomos_<version>`, verity A its hash tree
+and parity, `atomos_<version>_verity`, system B and verity B `_empty`
+([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md))
+-- and a partition for each pool's member, empty and marked by its GUID,
+which the machine creates the pool on at its first start (Q-370). The
+version is the build's moment, UTC to the minute, in its record (Q-325); it
+is in the names on the disk, never in the bytes of the UKI or the system --
+a machine that takes updates holds the name to the manifest an
+administrator signed for it
+([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)).
 The build signs it, with the administrator key of the person who builds,
-once the UKI is signed; it lies on every disk the build writes and beside
-the images as `<name>.update-manifest`, which `atomos install` copies onto
-every disk it writes -- a proof of the version, signed as one
-(`atomos-proof 1`), never taken as an update. Ed25519 signs
-deterministically, so a disk of such a machine is the same again for the
-same signer on the same day -- the manifest expires the day it is signed
--- and the UKI and the system are
-the same whoever builds. The
-disk is described as the few pieces of it that hold anything, so no format ever
-holds its zeroes in memory, and most do not store them at all.
+once the UKI is signed, and writes it beside the images as
+`<name>.update-manifest`, which the installer lays onto every disk it
+writes -- a proof of the version, signed as one (`atomos-proof 1`), never
+taken as an update. The disk is described as the few pieces of it that hold
+anything, so no format ever holds its zeroes in memory, and most do not
+store them at all.
 
-| Format | File | For | What is stored |
+## A virtual machine's disk
+
+The installer writes a virtual machine's disk into a file, in the format the
+file's ending names and in the logical sectors `--sector-size` says the
+hypervisor presents the disk in: 512 bytes where it is not given, as a
+hypervisor presents a virtual disk unless it is told otherwise, or 4096 for
+one told to present it in them (QEMU's `logical_block_size=4096`). The disk
+is laid out once and written in that one format; another format is another
+`write` of the same build. Every writer is atomos's own
+(`atomos_image::format`), and each is another way of writing one disk down:
+
+| Format | Ending | For | What is stored |
 | --- | --- | --- | --- |
 | [`qcow2`](qcow2.md) | `.qcow2` | QEMU, libvirt, Proxmox | Only the 64 KiB clusters that hold anything |
 | `vmdk` | `.vmdk` | VMware, VirtualBox, and the clouds that import a VMware disk | Only the 64 KiB grains that hold anything, each compressed with deflate |
 | `vhd` | `.vhd` | Hyper-V, and Azure, which takes no other | The disk byte for byte and a 512-byte footer; written sparse |
-| `raw` | `.img` | Every hypervisor's import | The disk byte for byte; written sparse |
+| `raw` | `.img`, `.raw` | Every hypervisor's import | The disk byte for byte; written sparse |
 
-All four are a virtual machine's disks and nothing else's, laid out in
-512-byte logical sectors, as a hypervisor presents a virtual disk unless it
-is told otherwise (`VIRTUAL_DISK_SECTOR`). A machine that is installed is
-delivered through the installer, never as a disk the build lays out: its
-build writes the UKI and the system beside it, and `atomos install` or
-`atomos installer write` lays the disk out for the disk it goes onto, in
-that disk's own logical sectors, 512 bytes or 4096
-([decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)).
-`raw` asked of such a machine is refused at its line, and `live_installer`
-names no format.
+None of the four records a logical sector size: a hypervisor is told that
+apart from the file, and a disk laid out in 4096-byte sectors is a table it
+finds only where it presents them. The disk is as large as a disk of
+atomos's is held to be, at least 20 GB
+([decision 0099](../decisions/0099-hardware-requirements-per-image.md)),
+larger where its pools' partitions need it, in whole mebibytes, as Azure
+takes a VHD of no other size; a pool's partition is the
+`capacity` the configuration gives it. The pools' members are marked by
+GUIDs the installer draws as it writes the disk, as `atomos install` draws an
+installed machine's (Q-543); the list of them lies on the ESP beside the
+UKI, and the machine takes a member only by the GUID it names
+([storage](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
+The disk is laid out in memory before its format's writer lays it into the
+file -- the system and its verity partition, a few hundred megabytes --
+since the writers take extents, not a stream.
 
-**Every identifier on a disk is derived from the configuration** — the table's,
-the partitions', a pool's filesystem's, a VHD's, a VMDK's content identifier —
-so two builds of one machine are the same files (§13).
+**Every identifier on a disk is derived but the members'**: the table's and
+the ESP's from the machine's name, a VHD's unique identifier and a VMDK's
+content identifier likewise; the members' GUIDs are drawn, since one
+anybody could work out is one anybody could write on a stick
+([storage](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
+A VMDK's descriptor names the file it is written as, so a `.vmdk`'s bytes
+follow its name as well.
 
-**Written together.** Once the UKI exists the formats do not depend on each
-other, so each is written on a thread of its own, the UKI itself among them
-(Q-110). For the `runner` example, measured on warm builds: `qcow2` alone 0.14 s,
-`vmdk` 0.28 s, `vhd` 2.7 s, `raw` 2.7 s — all four together 2.7 s rather than the
-5.8 s of one after another. A `raw` or `vhd` file is recorded by the hash
-`sha256sum` gives it, holes included, which is most of that time: 6.5 GB, nearly
-all of it the ESP's empty space — measured when the ESP was 4 GiB. Since the
-slots (decision 0061) a disk is 17.5 GiB and more, nearly all of it slot B and
-the empty rest of slot A, about three times as much to hash.
+**Builds are reproducible; a disk is a delivery** (Q-543: "Installations
+need no reproducibility; builds keep it"). A disk's hash is in no record:
+a disk is a delivery of a build, not a second product of it. The build's
+files are the same whoever builds (§13): Ed25519 signs deterministically, so
+the proof of a machine that takes updates is the same again for the same
+signer on the same day -- the manifest expires the day it is signed -- and
+the UKI and the system are the same bytes. The same build written with the
+same command line -- the format, the sectors, the file's name -- is the
+same file, byte for byte, for a machine without pools; with pools, the
+disks differ in their members' GUIDs alone, sixteen bytes a member and the
+checksums of the tables that hold them.
 
 ## The installer medium
 
 `atomos installer write` lays out the project's medium (Q-324,
 [decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
-`atomos_image::installer`): no disk a build writes, but laid out by the
+`atomos_image::installer`): laid out by the
 installer for the disk it goes onto, in its own logical sectors, from the
 finished builds of every machine of the project whose target is an
 installation.
@@ -117,9 +143,9 @@ gigabytes to anybody who reads it.
 
 ## Read back
 
-`atomos test <image>` is handed whatever a build wrote, on whatever machine, and
-reads the claims out of the UKI on it (`atomos_image::read`): a `.efi` is the
-UKI; a disk is read in its format as a hypervisor reads it -- the disk a guest
+`atomos test <image>` is handed the UKI a build wrote or a disk the installer
+wrote, on whatever machine, and reads the claims out of the UKI on it
+(`atomos_image::read`): a `.efi` is the UKI; a disk is read in its format as a hypervisor reads it -- the disk a guest
 sees, wherever the format keeps each part of it -- then the partition table, in
 the logical sectors the disk is laid out in, found where its header is, byte
 512 or byte 4096 (decision 0133), for the partition of the ESP's type, then FAT32 for the UKI the disk starts: the
@@ -157,10 +183,22 @@ held to being a UKI whose sections parse, which a damaged table does not give.
 ## What checks them
 
 Each format is read back, by a reader in the tests and by `qemu-img` in the
-`mechanism` stage, as the disk that was written, byte for byte (§7). The disk
-reader is held to the UKI each format was written with, to what `qemu-img`
-writes in each format, and to refusing, by name, every kind of file above it
-does not read and every hostile size and loop. The
-acceptance test builds the `runner` example in all four, boots the qcow2, and
-has `qemu-img compare` hold every other format to it; the gateway boots from its
-UKI. Every file's hash is `sha256sum`'s, and is what the record says.
+`mechanism` stage, as the disk that was written, byte for byte (§7); the
+installer reads every disk it wrote back through the file it wrote it to:
+the UKI its ESP holds is the build's, systemd-boot starts it, and the list of
+members is the build's. The disk reader is held to the UKI each format was
+written with, to what `qemu-img` writes in each format, and to refusing, by
+name, every kind of file above it does not read and every hostile size and
+loop. The acceptance tests have the installer write the `runner` example's
+disk in all four formats, in 512- and 4096-byte sectors, hold each with
+`qemu-img check` where the format has tables to check and by `qemu-img
+convert` to a raw disk that atomos reads as it reads the file, and start a
+machine from each, its pool created
+on the partition the installer marked
+(`a_virtual_machine_s_disk_the_installer_wrote_in_each_format_boots`,
+`a_virtual_machine_s_disk_of_4096_byte_sectors_in_each_format_boots`); a
+version pushed onto such a disk starts and is marked good in both sizes
+(`a_version_pushed_onto_a_virtual_machine_s_disk_the_installer_wrote_is_marked_good`,
+`a_version_pushed_onto_a_vm_disk_of_4096_byte_sectors_the_installer_wrote_is_marked_good`).
+The gateway boots from its UKI. Every file a build wrote is recorded by the
+hash `sha256sum` gives it.

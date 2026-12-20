@@ -79,7 +79,7 @@ fn what_is_missing_of_storage_is_an_encrypted_pool_whose_vault_a_tpm_opens() {
     let sized = |encrypted: bool| {
         pool(encrypted).replace("mirrored: false\n", "mirrored: false\n    capacity: 1GiB\n")
     };
-    let vm = "target: vm\noutputs: [qcow2]\n";
+    let vm = "target: vm\n";
     for rest in [
         format!("{}vault:\n  unlock: passphrase\n", pool(true)),
         format!("{}vault:\n  unlock: hypervisor\n{vm}", sized(true)),
@@ -160,7 +160,7 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
             ),
         )
     };
-    let virtual_machine = "target: vm\noutputs: [qcow2]\n";
+    let virtual_machine = "target: vm\n";
     // The network is bound to no socket, which is said either way; the
     // pool, plain, is the machine's to create, which is built. Its journal
     // is kept unsealed either way: the project admits nobody to escrow its

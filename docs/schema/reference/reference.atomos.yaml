@@ -32,9 +32,9 @@ variables:
 description: "Reference gateway {{ release }} ({{ revision }}), its intranet on port {{ listen.port }}"
 
 # The machine's own -- its host name is its entry's, its clock and country its
-# site's. What a build makes of it: an installation, laid onto the machine's
-# own disks, or a vm's disk. A choice, written on every machine; installation
-# is recommended.
+# site's. How it reaches the machine: an installation, laid onto the machine's
+# own disks, or a vm, whose disk the installer writes in its hypervisor's
+# format. A choice, written on every machine; installation is recommended.
 target: installation
 # The console's and the display's keyboard layout. A choice, written on
 # every machine; us is recommended.
@@ -475,9 +475,4 @@ acknowledge:
   - warning: pool-on-external-disks
     because: the archive is a disk that leaves the building for the night, and is encrypted
 
-# `outputs` -- what a build writes besides what follows from the target --
-# is a virtual machine's: its disk in the formats its hypervisor takes
-# (branch.atomos.yaml). An installation writes none: its UKI follows from
-# the target, its disks are written by `atomos install` and its installer
-# medium by `atomos installer write` (decision 0133).
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone

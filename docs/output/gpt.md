@@ -3,13 +3,15 @@
 A disk image is a partition table, some partitions, and a second copy of the
 table at the other end. This is the table: one function from a list of partitions
 to the bytes at the front and the bytes at the back, with nothing between them —
-what goes between them is the partitions, and a build does not hold a disk in
-memory twice.
+what goes between them is the partitions, and the installer does not hold a
+disk in memory twice.
 
-It is needed by the [VM target](../planning/the-vm-target.md), which produces a
-qcow2 disk with an ESP and — where the configuration asks for them — one or more
-data partitions. The installer needs the same table for a real disk, so this is
-shared work rather than one target's detour.
+The installer lays it out on every disk it writes: a virtual machine's disk,
+an ESP and the slots and -- where the configuration asks for them -- one
+partition per pool, in the format its hypervisor takes; an installed
+machine's disks; the project's medium
+([the disks](disks.md)). One table serves them all, in the logical sectors
+of the disk it goes onto.
 
 ## What a GPT is
 

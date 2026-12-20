@@ -124,7 +124,7 @@ fn a_machine_whose_file_is_not_there_is_given_none() {
 
 #[test]
 fn a_machine_s_file_alone_is_the_one_machine_of_a_project_of_nothing_else() {
-    let directory = a_directory_with(&[("prober.atomos.yaml", "target: vm\noutputs: [qcow2]\n")]);
+    let directory = a_directory_with(&[("prober.atomos.yaml", "target: vm\n")]);
     let file = directory.path().join("prober.atomos.yaml");
     atomos_config::recommended::write(&file).expect("its choices written");
     let config = project::alone(

@@ -39,13 +39,14 @@
 //! ## Why the identifiers are derived and never random
 //!
 //! A GPT needs a GUID for the disk and one for every partition. The obvious way
-//! to make one is randomly, and that would put a fresh identifier in every image
-//! — so two builds of one configuration would differ, which is the §13 defect
+//! to make one is randomly, and that would put a fresh identifier on every
+//! disk -- so one disk written twice would differ, which is the §13 defect
 //! this project is built to avoid.
 //!
-//! So a [`Guid`] arrives here as **data**. Deriving it is the caller's business
-//! and it is derived from the configuration, which makes it stable across builds
-//! and different between two configurations. This crate's job is the bytes.
+//! So a [`Guid`] arrives here as **data**. Choosing it is the caller's
+//! business: the disk's and the ESP's are derived from the machine
+//! (`atomos_engine::disks`), a pool member's is the installer's or the
+//! build's list's (Q-370, decision 0141). This crate's job is the bytes.
 //!
 //! ## The mixed endianness, which is the one real trap
 //!

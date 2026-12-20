@@ -387,7 +387,7 @@ fn a_pool_is_the_machine_s_to_create_and_its_claims_say_so() {
                 path: /srv
     "};
     let vm = source
-        .replace("target: installation", "target: vm\noutputs: [qcow2]")
+        .replace("target: installation", "target: vm")
         .replace("mirrored: false\n", "mirrored: false\n    capacity: 8GiB\n");
     let sealed = source.replace(
         "    mirrored: false\n",

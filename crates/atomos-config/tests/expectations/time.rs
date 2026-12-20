@@ -255,7 +255,7 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
     // Round 16, M5.7: the hypervisor's clock is a reference clock, which
     // proves nothing over NTS and stays selectable under `authselectmode
     // require`; where the unit handed it to chrony, it alone is spared.
-    let guest = claims("target: vm\noutputs: [qcow2]\n");
+    let guest = claims("target: vm\n");
     let Check::CommandSucceeds { argv } = check_of(&guest, "time:authenticated") else {
         panic!("a script");
     };
@@ -282,7 +282,7 @@ fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven
     ));
 
     // The clock it follows may be the hypervisor's, where it was handed it.
-    let joined = claims_on(HOME, &format!("{COHERENT}target: vm\noutputs: [qcow2]\n"));
+    let joined = claims_on(HOME, &format!("{COHERENT}target: vm\n"));
     let synchronised = joined
         .iter()
         .find(|claim| claim.id == "time:synchronised")
@@ -329,7 +329,7 @@ fn a_virtual_machine_reads_its_hypervisor_s_clock_where_that_is_kvm() {
             .iter()
             .any(|claim| claim.id == "time:hypervisor_clock")
     );
-    let guest = claims("target: vm\noutputs: [qcow2]\n");
+    let guest = claims("target: vm\n");
     let claim = guest
         .iter()
         .find(|claim| claim.id == "time:hypervisor_clock")
@@ -423,7 +423,7 @@ fn the_clock_can_be_set_where_a_server_is_reached_or_a_hypervisor_reads_it() {
     assert_eq!(settable(HOME, COHERENT), (true, true));
     // A virtual machine with no server: its hypervisor's clock may.
     assert_eq!(
-        settable(LAN, &format!("{LAN_ROUTER}target: vm\noutputs: [qcow2]\n")),
+        settable(LAN, &format!("{LAN_ROUTER}target: vm\n")),
         (true, false)
     );
 }

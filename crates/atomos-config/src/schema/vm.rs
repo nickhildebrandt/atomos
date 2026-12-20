@@ -4,8 +4,9 @@
 //!
 //! A real machine's pools are sized by its disks, which a build does not know
 //! and the installer finds out; there, a pool says how many disks it needs and
-//! nothing more. A virtual machine's disk is **made** by the build, so somebody
-//! has to say how large each pool's partition is: its `size` (Q-070).
+//! nothing more. A virtual machine's disk is **laid out** by the installer,
+//! whole (decision 0141), so somebody has to say how large each pool's
+//! partition is: its `capacity` (Q-070).
 //!
 //! ```yaml
 //! target: vm
@@ -22,6 +23,32 @@
 
 use super::at;
 use crate::error::Error;
+use crate::expectations::wire::Partition;
+
+impl super::Config {
+    /// A virtual machine's pools as the partitions of its one disk, in the
+    /// order `pools` declares them: each pool's one member, of its
+    /// `capacity`, or the least a pool is ([`MINIMUM_POOL`]) -- none for a
+    /// machine that is not virtual, whose pools are on disks the installer
+    /// finds. What the installer lays out, a test lays around the image,
+    /// and the image's requirements count (decision 0141).
+    #[must_use]
+    pub fn virtual_partitions(&self) -> Vec<Partition> {
+        if self.target.value != super::Target::Vm {
+            return Vec::new();
+        }
+        self.pools
+            .iter()
+            .map(|pool| Partition {
+                pool: pool.name.value.clone(),
+                bytes: pool
+                    .capacity
+                    .as_ref()
+                    .map_or(MINIMUM_POOL, |size| size.value.bytes()),
+            })
+            .collect()
+    }
+}
 
 /// The smallest partition a pool may be given: 512 MiB.
 ///
@@ -36,8 +63,10 @@ use crate::error::Error;
 pub const MINIMUM_POOL: u64 = 512 * 1024 * 1024;
 
 /// The most the pools of one virtual machine may come to together: a
-/// pebibyte. The disk they are on is a qcow2 file, and QEMU opens none past two
-/// pebibytes; the rest is room for the EFI System Partition and the table.
+/// pebibyte. The disk they are on is the largest in a qcow2 file, which QEMU
+/// opens to two pebibytes; the rest is room for the EFI System Partition and
+/// the table. A format of a smaller bound -- a VHD's 2040 GiB -- is refused
+/// by the installer as it writes the disk in it (decision 0141).
 pub const LARGEST_DISK: u64 = 1 << 50;
 
 /// Check every pool's capacity: none too small, and all of them together not
@@ -63,8 +92,8 @@ pub(super) fn validate(path: &str, pools: &[super::storage::Pool]) -> Result<(),
             }
             (
                 "with the pools before it, larger than a virtual machine's disk can be",
-                "a pebibyte for all the pools together is the most: the disk is a qcow2 \
-                 file, and QEMU opens none past two",
+                "a pebibyte for all the pools together is the most: QEMU opens no qcow2 \
+                 disk past two",
             )
         };
         return Err(crate::error::Invalid {

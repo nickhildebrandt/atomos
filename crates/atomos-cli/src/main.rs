@@ -351,8 +351,7 @@ fn build_and_test(
     };
     let tested = match wanted {
         Wanted::ATest(testd) => testing::after_a_build(
-            made.first.as_deref(),
-            &made.written,
+            &made.uki,
             &testing::Asked {
                 memory: None,
                 testd,

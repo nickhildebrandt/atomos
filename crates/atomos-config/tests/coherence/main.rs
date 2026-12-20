@@ -79,7 +79,6 @@ fn pool(body: &str) -> String {
 /// A virtual machine with one pool, sized at the level of the image (Q-070).
 const VM: &str = "\
 target: vm
-outputs: [qcow2]
 pools:
   - name: data
     capacity: 8GiB

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the build delivers: the id a machine keeps and the outputs.
+//! What the build delivers: the id a machine keeps and the UKI.
 
 use std::process::Command;
 
@@ -21,7 +21,7 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
     // Decisions 0061 and 0063: every machine reads its system from its slot
     // through dm-verity -- that it does, the root hash the signed command
     // line's, the parity in use, a slot by the names it was laid out with.
-    for source in ["", "target: vm\noutputs: [qcow2]\n"] {
+    for source in ["", "target: vm\n"] {
         let claims = of_the_root(source);
         let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
         assert_eq!(
@@ -161,11 +161,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
 fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
     // Q-149: whatever the pools, a machine booted from a disk runs with the
     // ID atomos-init kept on its ESP -- asked at L3, of what atomos-init said.
-    for source in [
-        "",
-        "target: installation\n",
-        "target: vm\noutputs: [qcow2]\n",
-    ] {
+    for source in ["", "target: installation\n", "target: vm\n"] {
         let claims = claims(source);
         let claim = claims
             .iter()
@@ -184,29 +180,27 @@ fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
 }
 
 #[test]
-fn the_default_output_is_claimed_as_a_default() {
-    let expectations = claims("");
-    let claim = expectations
-        .iter()
-        .find(|expectation| expectation.id == "output:built/uki")
-        .expect("the uki claim");
-    assert_eq!(claim.origin.line, None, "nothing was written");
-    assert!(matches!(claim.check, Check::ArtefactExists { .. }));
-
-    assert!(
-        !expectations
+fn every_target_s_uki_is_claimed_at_its_target_and_no_disk_is() {
+    // The build writes the UKI and its system of every target; a virtual
+    // machine's disk is the installer's, written later, which no claim of
+    // the build's is about (decision 0141).
+    for target in ["installation", "vm"] {
+        let expectations = claims(&format!("target: {target}\n"));
+        let claim = expectations
             .iter()
-            .any(|expectation| expectation.id == "output:built/qcow2"),
-        "a claim must follow from a declaration"
-    );
-}
-
-#[test]
-fn a_declared_output_carries_its_line() {
-    let expectations = claims("target: vm\noutputs:\n  - qcow2\n");
-    let claim = expectations
-        .iter()
-        .find(|expectation| expectation.id == "output:built/qcow2")
-        .expect("the qcow2 claim");
-    assert_eq!(claim.origin.line, Some(3));
+            .find(|expectation| expectation.id == "output:built/uki")
+            .expect("the uki claim");
+        assert_eq!(claim.origin.field, "target");
+        assert!(claim.origin.line.is_some(), "{:?}", claim.origin);
+        assert!(matches!(
+            &claim.check,
+            Check::ArtefactExists { kind } if kind == "uki"
+        ));
+        let built: Vec<&str> = expectations
+            .iter()
+            .filter(|expectation| expectation.id.starts_with("output:"))
+            .map(|expectation| expectation.id.as_str())
+            .collect();
+        assert_eq!(built, ["output:built/uki"], "{target}");
+    }
 }

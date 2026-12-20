@@ -4,7 +4,6 @@
 # system. Built and tested by one command.
 
 target: vm
-outputs: [qcow2, uki]
 
 mounts:
   - path: /srv/work

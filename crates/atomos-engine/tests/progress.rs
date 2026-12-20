@@ -199,7 +199,7 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
 fn every_stage_is_known_before_the_first_begins() {
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
-    let config = common::config("target: vm\noutputs: [uki, raw]\n");
+    let config = common::config("target: vm\n");
     let prepared = atomos_engine::build::prepare(
         &config,
         &registry,
@@ -223,10 +223,9 @@ fn every_stage_is_known_before_the_first_begins() {
             "Compress root filesystem (squashfs, zstd)",
             "Assemble initramfs and unified kernel image",
             "Write unified kernel image",
-            "Write raw disk image",
         ],
-        "every output a stage of its own, in the order named; and no build fits a test image \
-         out (Q-185)"
+        "the UKI written, of a virtual machine too, whose disk is the installer's (decision \
+         0141); and no build fits a test image out (Q-185)"
     );
     assert_eq!(prepared.plan().len(), 1);
 }
@@ -251,13 +250,8 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
         let config = common::on(
             "networks:\n  - name: wan\n    internet: exposed\n",
             &format!(
-                "target: {target}\n{outputs}networks:\n  - network: wan\n    pppoe:\n      \
-                 username: u\n      password: vault:isp\nvault:\n  unlock: {unlock}\n",
-                outputs = if target == "vm" {
-                    "outputs: [qcow2]\n"
-                } else {
-                    ""
-                }
+                "target: {target}\nnetworks:\n  - network: wan\n    pppoe:\n      \
+                 username: u\n      password: vault:isp\nvault:\n  unlock: {unlock}\n"
             ),
         );
         let prepared = atomos_engine::build::prepare(

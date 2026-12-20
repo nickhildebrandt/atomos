@@ -50,7 +50,7 @@ it for a test (Q-184), and no build makes one (Q-185).
 
 ### How the two machines are put together
 
-- **The image is never written to.** A disk image is the backing file of
+- **The image is never written to.** A disk the installer wrote is the backing file of
   a qcow2 overlay in the run's directory, which holds its ESP written again
   around the test image (`atomos_image::overlay`) and which QEMU attaches
   with `snapshot=on`: the image is opened read-only, and what the machine

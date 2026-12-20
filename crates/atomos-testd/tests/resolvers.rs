@@ -67,7 +67,7 @@ fn the_machine() -> (String, Reaches) {
     let config = atomos_config::recommended::on(
         "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
          private\n    range: 192.168.10.0/24\n    vlan: 10\n",
-        "target: vm\noutputs: [qcow2]\nnetworks:\n  - network: uplink\n  - network: \
+        "target: vm\nnetworks:\n  - network: uplink\n  - network: \
          private\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
          unlock: hypervisor\n",
     )

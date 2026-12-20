@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The virtual machine target, its formats and its pools' sizes.
+//! The virtual machine target and its pools' sizes.
 
 use super::VM;
 use crate::common::projects::alone;
 
 #[test]
 fn a_virtual_machine_whose_pools_are_sized_is_valid() {
-    let config = alone(VM).expect("a valid vm");
-    assert_eq!(
-        config.artefacts(),
-        [atomos_config::schema::Artefact::Qcow2],
-        "built as the disk its file names"
-    );
+    alone(VM).expect("a valid vm");
     // And the stateless one, with no storage at all.
-    alone("target: vm\noutputs: [qcow2]\n").expect("a VM needs no data partition");
+    alone("target: vm\n").expect("a VM needs no data partition");
     // And one whose pool is encrypted, its keys reaching it as its vault
     // does, from the hypervisor: the machine makes the pool and its keys,
     // never the build (Q-370, Q-399).
@@ -26,58 +21,21 @@ fn a_virtual_machine_whose_pools_are_sized_is_valid() {
 }
 
 #[test]
-fn each_target_takes_every_format_that_fits_it_at_once() {
-    // A virtual machine as every disk a hypervisor takes, and the bare UKI
-    // beside them (Q-085).
-    let config = alone(&VM.replace("outputs: [qcow2]", "outputs: [qcow2, vmdk, vhd, raw, uki]"))
-        .expect("a vm built as every disk");
-    assert_eq!(config.artefacts().len(), 5);
-    // A real machine as its UKI alone, which follows from its target: its
-    // disks and its medium are the installer's (decision 0133).
-    let config = alone("").unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    assert_eq!(config.artefacts(), [atomos_config::schema::Artefact::Uki]);
-}
-
-#[test]
 fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
-    use std::fmt::Write as _;
-
     use atomos_config::error::Error;
-
-    // Sixteen more beside the one there is.
-    let seventeen = (0..16).fold("    datasets:\n".to_owned(), |mut out, i| {
-        let _ = write!(out, "      - name: extra{i}\n        path: /srv/extra{i}\n");
-        out
-    });
 
     for (source, says) in [
         (
-            VM.replace("target: vm\noutputs: [qcow2]\n", ""),
+            VM.replace("target: vm\n", ""),
             "sizes for a virtual machine's disk",
         ),
         (VM.replace("    capacity: 8GiB\n", ""), "has no capacity"),
         (VM.replace("disks: 1", "disks: 2"), "more than one disk"),
-        // What the build cannot make of the pool it makes (Q-118).
-        (
-            VM.replace("    datasets:\n", &seventeen),
-            "more datasets than a virtual machine's pool",
-        ),
-        // Its disk is the build's, attached as one of the machine's own: it
-        // is never on one anybody can take out (Q-370).
+        // Its disk is the installer's, attached as one of the machine's own:
+        // it is never on one anybody can take out (Q-370).
         (
             VM.replace("disks: 1", "disks: 1\n    external: true"),
             "the hypervisor attaches as one of the machine's own",
-        ),
-        (
-            VM.replace("outputs: [qcow2]", "outputs: [uki]"),
-            "disk's format is not written",
-        ),
-        ("outputs: [qcow2]\n".to_owned(), "not virtual"),
-        ("outputs: [raw, vmdk]\n".to_owned(), "not virtual"),
-        ("outputs: [raw]\n".to_owned(), "not virtual"),
-        (
-            "target: installation\noutputs: [vhd]\n".to_owned(),
-            "not virtual",
         ),
     ] {
         let error = match alone(&source) {

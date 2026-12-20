@@ -2,11 +2,10 @@
 
 //! Where a build's files go, and how they get there whole.
 //!
-//! One build writes a file per format the configuration names (Q-085), the
-//! system image and its verity partition (decision 0061), and a record and a
-//! bill of materials beside them, all named after one stem: `gw.efi`,
-//! `gw.qcow2`, `gw.root.raw`, `gw.root-verity.raw`, `gw.manifest.json`,
-//! `gw.cdx.json`. The files a build
+//! One build writes the UKI, the system image and its verity partition
+//! (decision 0061), and a record and a bill of materials beside them, all
+//! named after one stem: `gw.efi`, `gw.root.raw`, `gw.root-verity.raw`,
+//! `gw.manifest.json`, `gw.cdx.json`. The files a build
 //! replaces are somebody's last working ones: truncating them before the build
 //! has succeeded would leave nothing at all when it fails. So each is written
 //! as `<file>.partial` in the same directory -- the same filesystem, so the
@@ -16,8 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
-use atomos_config::schema::{Artefact, Config};
-use atomos_image::sparse::Sink;
+use atomos_config::schema::Config;
 
 /// What the name of the manifest that proves a build's version ends with,
 /// beside its UKI: `gw.update-manifest`, as `gw.efi` is the UKI's.
@@ -30,9 +28,9 @@ pub(crate) struct Named {
 }
 
 impl Named {
-    /// From `--output`, or the configuration's name in this directory. An
-    /// ending of one of the formats is taken off, so that `-o gw.efi` and
-    /// `-o gw` name the same files.
+    /// From `--output`, or the configuration's name in this directory. The
+    /// UKI's ending is taken off, so that `-o gw.efi` and `-o gw` name the
+    /// same files.
     pub(crate) fn new(output: Option<&Path>, config: &Config) -> Self {
         let Some(output) = output else {
             return Self {
@@ -40,17 +38,15 @@ impl Named {
             };
         };
         let text = output.as_os_str().to_string_lossy();
-        let stem = config
-            .artefacts()
-            .iter()
-            .find_map(|artefact| text.strip_suffix(&format!(".{}", artefact.extension())))
+        let stem = text
+            .strip_suffix(".efi")
             .map_or_else(|| output.to_path_buf(), PathBuf::from);
         Self { stem }
     }
 
-    /// The file of one format.
-    pub(crate) fn file(&self, artefact: Artefact) -> PathBuf {
-        self.ending(artefact.extension())
+    /// The UKI.
+    pub(crate) fn uki(&self) -> PathBuf {
+        self.ending("efi")
     }
 
     /// The system image, for a slot: named for the Discoverable Partitions
@@ -137,18 +133,15 @@ impl Named {
                 atomos_journal::said(&error)
             ),
         }
-        for target in config
-            .artefacts()
-            .into_iter()
-            .map(|artefact| self.file(artefact))
-            .chain([
-                self.system(),
-                self.verity(),
-                self.proof(),
-                self.record(),
-                self.sbom(),
-            ])
-        {
+        for target in [
+            self.uki(),
+            self.system(),
+            self.verity(),
+            self.loader(),
+            self.proof(),
+            self.record(),
+            self.sbom(),
+        ] {
             if std::fs::symlink_metadata(&target).is_ok_and(|found| found.is_dir()) {
                 anyhow::bail!(
                     "{} is a directory, and what goes there is a file: name the files with \
@@ -248,10 +241,10 @@ pub(crate) struct Opening<'a> {
 }
 
 impl atomos_engine::outputs::Outputs for Opening<'_> {
-    fn open(&mut self, artefact: Artefact) -> std::io::Result<Box<dyn Sink + Send>> {
+    fn open(&mut self) -> std::io::Result<Box<dyn std::io::Write + Send>> {
         let file = self
             .placing
-            .begin(&self.named.file(artefact))
+            .begin(&self.named.uki())
             .map_err(std::io::Error::other)?;
         Ok(Box::new(file))
     }
@@ -296,23 +289,18 @@ mod tests {
 
     #[test]
     fn the_files_of_a_build_are_named_after_one_stem() {
-        let several = config("target: vm\noutputs: [uki, raw]\n");
+        let several = config("target: vm\n");
         let named = Named::new(Some(Path::new("out/gw.efi")), &several);
-        assert_eq!(
-            named.file(atomos_config::schema::Artefact::Uki),
-            Path::new("out/gw.efi")
-        );
-        assert_eq!(
-            named.file(atomos_config::schema::Artefact::Raw),
-            Path::new("out/gw.img")
-        );
+        assert_eq!(named.uki(), Path::new("out/gw.efi"));
+        assert_eq!(named.loader(), Path::new("out/gw.loader.efi"));
+        assert_eq!(named.proof(), Path::new("out/gw.update-manifest"));
         assert_eq!(named.record(), Path::new("out/gw.manifest.json"));
         assert_eq!(named.system(), Path::new("out/gw.root.raw"));
         assert_eq!(named.verity(), Path::new("out/gw.root-verity.raw"));
         assert_eq!(named.sbom(), Path::new("out/gw.cdx.json"));
         assert_eq!(Named::new(Some(Path::new("out/gw")), &several), named);
-        // An ending that is not one of this build's formats is part of the
-        // name.
+        // An ending that is not the UKI's is part of the name: a disk's is
+        // no file a build writes (decision 0141).
         assert_eq!(
             Named::new(Some(Path::new("gw.qcow2")), &several).record(),
             Path::new("gw.qcow2.manifest.json")
@@ -330,8 +318,8 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let directory = temporary.path();
-        std::fs::create_dir_all(directory.join("gw.img")).expect("made");
-        let several = config("target: vm\noutputs: [uki, raw]\n");
+        std::fs::create_dir_all(directory.join("gw.loader.efi")).expect("made");
+        let several = config("target: vm\n");
         let said = Named::new(Some(&directory.join("gw")), &several)
             .can_go(&several)
             .map_err(|error| atomos_journal::said(error.as_ref()));
@@ -496,7 +484,7 @@ mod tests {
     }
 
     #[test]
-    fn what_a_build_opens_by_its_format_is_placed_with_the_rest_under_its_name() {
+    fn the_uki_a_build_opens_is_placed_with_the_rest_under_its_name() {
         use std::io::Write as _;
 
         use atomos_engine::outputs::Outputs as _;
@@ -514,17 +502,14 @@ mod tests {
                 named: &named,
                 placing: &mut placing,
             };
-            let mut image = opening
-                .open(atomos_config::schema::Artefact::Uki)
-                .expect("opened");
+            let mut image = opening.open().expect("opened");
             image.write_all(b"an image").expect("written");
-            image.set_len(16).expect("as long as it is");
         }
         assert!(!directory.join("gw.efi").exists(), "not before the rest");
         placing.place().expect("placed");
         assert_eq!(
             std::fs::read(directory.join("gw.efi")).expect("there"),
-            b"an image\0\0\0\0\0\0\0\0"
+            b"an image"
         );
     }
 

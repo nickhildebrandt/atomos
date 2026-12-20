@@ -2,7 +2,6 @@
 # itself at boot, answered by the lease it asked for.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lan

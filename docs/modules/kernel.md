@@ -178,8 +178,8 @@ at the project's consent:
 
 And the one claim nothing else can make: the acceptance tests in
 `crates/atomos-cli/tests/qemu.rs` build the office gateway example and boot it
-under UEFI firmware in QEMU, and the virtual machine example from its own
-`qcow2` disk. The firmware starts the stub, the stub starts this kernel and the
+under UEFI firmware in QEMU, and the virtual machine example from the disk
+the installer wrote for it, in each format a hypervisor takes. The firmware starts the stub, the stub starts this kernel and the
 kernel hands over to `atomos-init` — and, for the office gateway, systemd reaches
 `multi-user.target`. That is L4, for everything this module installed. The
 record the build writes beside the image lists `linux-image-amd64` among the
@@ -230,7 +230,6 @@ blobs:
 # runner.atomos.yaml
 description: A pipeline runner
 target: vm
-outputs: [qcow2]
 ```
 
 ### Refused
@@ -251,5 +250,5 @@ kernel: linux-image-rt-amd64
 - [The Unified Kernel Image](../output/uki.md) — what the kernel becomes part of
 - [The initramfs](../output/initramfs.md) — the one this system boots instead of
   Debian's
-- [The schema](../schema/README.md#a-virtual-machine-is-built-as-its-disk) —
+- [The schema](../schema/README.md#a-virtual-machines-disk-is-the-installers) —
   the `vm` target

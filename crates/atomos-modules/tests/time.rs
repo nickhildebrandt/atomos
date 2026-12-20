@@ -291,7 +291,7 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
 // --- a virtual machine -------------------------------------------------
 
 /// A virtual machine and nothing else to it.
-const GUEST: common::Case<'static> = ("", "target: vm\noutputs: [qcow2]\n");
+const GUEST: common::Case<'static> = ("", "target: vm\n");
 
 /// The unit that hands chrony the hypervisor's clock, where systemd reads it.
 const HANDING: &str = "/etc/systemd/system/atomos-ptp-kvm.service";

@@ -1,7 +1,9 @@
 # 0027 — Every disk format from one layout, written at once
 
 **Date:** 2026-10-07
-**Status:** accepted (Q-085, Q-110)
+**Status:** accepted (Q-085, Q-110); the disks a build wrote are the
+installer's since [0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md),
+the one layout and the formats' writers kept
 **Paragraphs:** §4, §7, §13, §14
 
 ## Context

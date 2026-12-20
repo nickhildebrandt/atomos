@@ -88,7 +88,6 @@ accident — which is how ports get left open.
 | `target` | `installation` \| `vm` | How the image reaches its machine, which is always an x86-64 PC that boots by UEFI from its disks (decision 0063). Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)). `network_boot` is refused, naming Q-404: no machine boots over the network |
 | `updates` | block | How a new version reaches the machine, where its project admits an administrator: `reachable_from`, the networks the machine's receiver answers on, where the administrator's `atomos publish` pushes it over mutual TLS -- the receiver needs a vault that opens at boot (`unbuilt-receiver` where there is none). Left out, derived: the networks the project runs that the machine is on, but one the internet reaches into or whose clients are kept apart. `reachable_from: []`: by its installer stick alone, nothing listening for a push -- the warning `updates-by-stick-alone`, acknowledged with why, as where nothing is derived. A class runs no receiver (`unbuilt-receiver`) and refuses the field; so does a project with no administrator ([updates](../modules/updates.md#parameters)) |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
-| `outputs` | list | What is written, as many at once as listed, from one build: `uki`, and a virtual machine's disks -- `qcow2`, `vmdk`, `vhd` and `raw`, the disk byte for byte -- for `vm` and nothing else. A choice on `vm`, which writes one of them at least; an installation writes none: its UKI is built whatever is written, and `uki` written for one is refused, its disks are written by `atomos install` and its installer medium by `atomos installer write`, each laid out in the sectors of the disk it goes onto ([decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)). Last in the file ([the formats](../output/disks.md)) |
 
 Every block of a machine's file is optional. An empty one builds a minimal,
 hardened Debian system that boots to a console.
@@ -369,12 +368,11 @@ the answer, it is printed when the machine is built, with what it was derived
 from, and the running machine is asked which country its regulatory core is
 actually using.
 
-## A virtual machine is built as its disk
+## A virtual machine's disk is the installer's
 
 ```yaml
 # runner.atomos.yaml
 target: vm
-outputs: [qcow2]
 pools:
   - name: data
     capacity: 8GiB
@@ -388,36 +386,41 @@ acknowledge:
     because: the hypervisor keeps the virtual disk on redundant storage
 ```
 
-`target: vm` builds one `qcow2` file: a partition table, an EFI System Partition
-with the UKI on it, and **one partition per pool**, in the order `pools`
-declares them, **each made a btrfs filesystem by the build** — the pool's name
-as its label, its datasets in it as subvolumes — so that the machine finds and mounts it at
-its first boot as an installed machine finds its pools (Q-114,
-[the pool's filesystem](../output/btrfs.md)). The ESP is at least 5 GiB — room
-for the largest UKI FAT32 can hold and a gibibyte — and three times half again
-the UKI where that is more (Q-138); the disk is the sum.
+`target: vm` is built as every machine is: its UKI, its system for a slot
+and the boot loader. Its disk is written by the installer,
+`atomos installer write runner.qcow2 runner.atomos.yaml`, in the format the
+file's ending names -- `.qcow2`, `.vmdk`, `.vhd`, `.img` or `.raw` -- and in
+the logical sectors `--sector-size` says its hypervisor presents
+([decision 0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md),
+[the command](../cli.md#a-virtual-machines-disk)): a partition table, an EFI
+System Partition of a gibibyte with the UKI on it, the system's two slots,
+and **one partition per pool**, in the order `pools` declares them, empty and
+marked by a GUID drawn as the disk is written and listed on the ESP, which
+the machine creates the pool
+on at its first start, as an installed machine creates its pools (Q-370,
+[storage](../modules/storage.md#created-at-the-first-start-never-forced-never-degraded)).
+The disk is at least 20 GB, as every boot disk is, and larger where its
+pools need it. Which hypervisor it is for is said when it is written, not
+when it is built: a second format is a second `write` of one build.
 
-What the build cannot make is refused: a VM's pool is not `encrypted` — a key
-the build encrypted it with would be a key the build keeps, and the hypervisor
-encrypts the disk instead — and it has at most sixteen datasets, which is what
-the filesystem the build writes holds in one block per tree: fifteen of its own
-on the first pool where the machine keeps the vault's runtime half there
-([decision 0033](../decisions/0033-the-runtime-vault.md)).
+A virtual machine's pool has as many datasets as an installed machine's:
+the machine creates them with the pool, and nothing about them is laid out
+on the disk.
 
 The capacity is the pool's own, **written on the pool and on a virtual
 machine's alone** (Q-070, placed on the pool by the owner on 2026-12-14): a real
 machine's pools are sized by disks the build never sees, so there a pool says
 how many disks it needs and nothing more, and a `capacity` is refused; a virtual
-machine's disk is made by the build, and every one of its pools says how large
-its partition is. A capacity is a whole number and a binary unit — `512MiB`, `8GiB` — and at
+machine's disk is laid out whole by the installer, and every one of its pools
+says how large its partition is. A capacity is a whole number and a binary unit — `512MiB`, `8GiB` — and at
 least 512 MiB, because ZFS keeps back up to half of a small pool and the first
 pool keeps room for the journal, the runtime vault and what the services keep
 (Q-287, decision 0094); all the pools
-together are a pebibyte at most, because the disk is a qcow2 file and QEMU opens
-none past two. `8G` and `8GB` are refused: one of them means a power of ten and
+together are a pebibyte at most, because QEMU opens no qcow2 file past two
+pebibytes. `8G` and `8GB` are refused: one of them means a power of ten and
 the other might.
 
-A VM with no pools is a disk with only the ESP — stateless, for a pipeline runner
+A VM with no pools is a disk with only the ESP and its slots — stateless, for a pipeline runner
 that is thrown away — and **repeats its first-boot work every time**; with a pool
 it has somewhere to remember it (Q-071) -- and what its services keep, a
 DHCP server's leases and the threat feeds' zones, which without one are lost
@@ -656,7 +659,7 @@ code cannot drift.
 | --- | --- |
 | [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gw01.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
 | [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk01.atomos.yaml) | The other end of the range: installed, no pools, no SSH, one network it does not run, and one page on its screen |
-| [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A pipeline runner: a virtual machine, built as one `qcow2` disk with a partition per pool |
+| [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A pipeline runner: a virtual machine, whose disk the installer writes in its hypervisor's format, with a partition per pool |
 | [`studio/`](../../examples/studio/atomos.project.yaml) | How machines refer to each other: a router that runs four networks, a [file server](../../examples/studio/files.atomos.yaml) and an [intranet](../../examples/studio/intranet.atomos.yaml) on a network of their own, each at the address its name leads to, and a class of [desks](../../examples/studio/desk.atomos.yaml) that names none of them -- the router's routes, the project's backup target and a test one machine asks of another ([its validation](../cli.md#a-project-its-machines-told-of-each-other)) |
 
 Several rather than one because the interesting rules are the ones that apply to

@@ -5,9 +5,10 @@
 //!
 //! What the installer's screens will do, without them: the image built bound
 //! to the one machine its settings describe, its disks found by their serials,
-//! each held to what it must hold and said by name, each written as a
-//! virtual machine's disk is -- the partition table, an ESP with the UKI, the
-//! machine's ID and the copy of its settings, and the pool's partition,
+//! each held to what it must hold and said by name, each laid out by the one
+//! layout every disk of atomos's is ([`atomos_engine::disks`]) -- the
+//! partition table, an ESP with the UKI, the machine's ID and the copy of
+//! its settings, the system in slot A, and the pool's partition,
 //! empty and marked as its member by its number among the pool's disks,
 //! which the machine creates the pool on at its first start (Q-370) -- and
 //! read back.
@@ -175,8 +176,7 @@ pub(crate) fn image(
         (output, &vault::Asking::new(yes)),
         build::Afterwards::Told,
     )?;
-    made.first
-        .context("the build placed no file of the machine's image")
+    Ok(made.uki)
 }
 
 /// Install the machine `place` describes, bound by the settings at
@@ -203,6 +203,17 @@ pub(crate) fn install(
             place.file().display()
         );
     };
+    let (config, _) = reading::assembled(project, name)?;
+    // A virtual machine's disk is written into a file by the installer,
+    // never installed onto disks (decision 0141): one way for each.
+    if config.target.value == atomos_config::schema::Target::Vm {
+        anyhow::bail!(
+            "{name} is a virtual machine, which is installed onto no disk: its disk is written \
+             into a file in its hypervisor's format -- `atomos installer write {name}.qcow2 {}` \
+             -- and nothing has been built or written",
+            place.file().display()
+        );
+    }
     let settings_at = asked
         .settings
         .context("an installation is of one machine: --settings names its file")?;
@@ -227,7 +238,6 @@ pub(crate) fn install(
     // And the system for every disk's slot A, which the build wrote beside
     // the UKI and its command line names (decision 0061).
     let (uki, slot) = crate::slot::read(&built)?;
-    let (config, _) = reading::assembled(project, name)?;
     // The machine held to what the image needs before anything is written.
     let here = Machine::this();
     let devices = Path::new(DEVICES);
@@ -622,7 +632,7 @@ fn listed(
                 target.pool
             );
         }
-        out.push_str(&atomos_engine::outputs::listed(layout, carried));
+        out.push_str(&atomos_engine::disks::listed(&layout.data, carried));
     }
     Ok(out)
 }
@@ -742,7 +752,7 @@ fn laid_out<'a>(
     targets
         .iter()
         .map(|target| {
-            atomos_engine::outputs::installed_disk(
+            atomos_engine::disks::installed_disk(
                 config,
                 (uki, beside),
                 system,
@@ -900,7 +910,8 @@ fn disks_of(
             targets.push(Target {
                 pool: pool.pool.clone(),
                 member,
-                partition: atomos_image::gpt::Guid::from_bytes(drawn()?),
+                partition: atomos_engine::disks::drawn()
+                    .context("the GUIDs of the pools' members")?,
                 serial: serial.clone(),
                 path,
                 bytes: disk.bytes,
@@ -1137,7 +1148,7 @@ fn fresh_machine_id() -> Result<String> {
     Ok(id)
 }
 
-/// Sixteen bytes of randomness, for an identifier: the policy's (decision
+/// Sixteen bytes of randomness, for the machine's ID: the policy's (decision
 /// 0074).
 fn drawn() -> Result<[u8; 16]> {
     Ok(atomos_cryptography::random::public_array::<16>()?)
@@ -1830,7 +1841,7 @@ mod tests {
         .expect("a project");
         let image = at.join("image.qcow2");
         std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
-        let asked = atomos_cli::arguments::Command::Install {
+        let mut asked = atomos_cli::arguments::Command::Install {
             config: Some(image.clone()),
             settings: at.join("machine.yaml"),
             disks: Vec::new(),
@@ -1860,6 +1871,26 @@ mod tests {
             "{}",
             atomos_journal::said(refused.as_ref())
         );
+        // A virtual machine of a project: its disk is the installer's to
+        // write into a file, and nothing is built (decision 0141).
+        std::fs::write(at.join("gw.atomos.yaml"), "target: vm\n").expect("a machine");
+        atomos_config::recommended::write(at).expect("its choices written");
+        let atomos_cli::arguments::Command::Install { config, .. } = &mut asked else {
+            unreachable!("an installation asked");
+        };
+        *config = Some(at.join("gw.atomos.yaml"));
+        let refused = atomos_journal::said(
+            super::command(&asked, true, &atomos_output::Output::new(false))
+                .expect_err("a virtual machine")
+                .as_ref(),
+        );
+        assert!(
+            refused.contains("gw is a virtual machine, which is installed onto no disk")
+                && refused.contains("atomos installer write gw.qcow2")
+                && refused.contains("nothing has been built or written"),
+            "{refused}"
+        );
+        assert!(!at.join("gw.efi").exists(), "nothing built");
         // Asked for another command, it says so.
         let other = atomos_cli::arguments::Command::Completions {
             shell: atomos_cli::arguments::ShellName::Bash,

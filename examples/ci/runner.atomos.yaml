@@ -1,4 +1,7 @@
-# A pipeline runner: a virtual machine, built as one qcow2 disk.
+# A pipeline runner: a virtual machine. Its build is the UKI and its system;
+# its disk is written from them by the installer, in the format the file's
+# ending names -- `atomos installer write runner.qcow2 runner.atomos.yaml`,
+# or .vmdk, .vhd, .img (decision 0141).
 #
 # The disk holds the image on its EFI System Partition and one partition per
 # pool below. With the pool it remembers its first boot; without one it would be
@@ -21,10 +24,6 @@ acknowledge:
   - warning: pool-without-integrity
     because: the hypervisor keeps the virtual disk on redundant storage
 
-# The disk in every format a hypervisor takes (Q-085): qcow2 for QEMU and
-# Proxmox, vmdk for VMware and VirtualBox, vhd for Hyper-V and Azure, and the
-# raw disk, which every one of them imports. One system, written four times.
-outputs: [qcow2, vmdk, vhd, raw]
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed

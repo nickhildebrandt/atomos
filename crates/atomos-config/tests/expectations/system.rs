@@ -402,7 +402,6 @@ fn found_wherever_it_is(check: &Check) {
 fn a_virtual_machine_claims_its_console_and_its_disk() {
     let vm = claims(indoc! {"
         target: vm
-        outputs: [qcow2]
         pools:
           - name: data
             capacity: 8GiB
@@ -417,8 +416,8 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
     };
 
     assert!(matches!(
-        &find("output:built/qcow2").check,
-        Check::ArtefactExists { kind } if kind == "qcow2"
+        &find("output:built/uki").check,
+        Check::ArtefactExists { kind } if kind == "uki"
     ));
     let Check::FileContains { path, needle } = &find("target:vm/serial_console").check else {
         panic!("a file claim");
@@ -428,13 +427,14 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
         ("/proc/cmdline", "console=ttyS0")
     );
 
-    // The pool's partition is the one the build named its first member,
-    // wherever the table puts it -- after the ESP and the two slots, vda6,
-    // today -- at the size the image gave it, in the kernel's 512-byte
-    // sectors; and the claim points at the line the size was written on.
+    // The pool's partition is the one the installer named its first
+    // member, wherever the table puts it -- after the ESP and the two slots,
+    // vda6, today -- at the size the configuration gave it, in the kernel's
+    // 512-byte units whatever the disk's own sectors; and the claim points
+    // at the line the size was written on.
     let partition = find("target:vm/partition/data");
     assert_eq!(partition.origin.field, "pools.capacity");
-    assert_eq!(partition.origin.line, Some(5));
+    assert_eq!(partition.origin.line, Some(4));
     found_wherever_it_is(&partition.check);
 
     // And it claims neither firmware blobs nor microcode, which a virtual
@@ -462,7 +462,7 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
     );
 
     // A stateless one has no partitions to claim.
-    let stateless = claims("target: vm\noutputs: [qcow2]\n");
+    let stateless = claims("target: vm\n");
     assert!(
         !stateless
             .iter()

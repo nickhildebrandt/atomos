@@ -7,8 +7,9 @@ coordinator the same day, Q-534), the typed device name as confirmation,
 the destination opened once, by the coordinator; the command's name, the
 one parametric path and the build PC's warning the builder's, within it.
 Built but for (2): every delivery goes through the installer only once
-atomos Setup installs from the medium (M8.24) and a virtual machine's disk
-is laid out by it (M8.28) ·
+atomos Setup installs from the medium (M8.24); a virtual machine's disk is
+laid out by it since [decision 0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md)
+(M8.28), which removes `VIRTUAL_DISK_SECTOR` and the build's disks ·
 **Amends:** [0027](0027-every-disk-from-one-layout.md)'s `raw` of a machine
 that is not virtual and `atomos write-image`, [0028](0028-one-way-of-speaking.md)'s
 example of `write-image`, [the requirements](../requirements.md)' boot disk

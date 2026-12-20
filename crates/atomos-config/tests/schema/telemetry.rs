@@ -143,7 +143,7 @@ fn a_machine_ships_its_journal_where_its_vault_opens_at_boot() {
     // shipper the certificate from the vault it opens.
     for source in [
         POOLED.to_owned(),
-        "target: vm\noutputs: [qcow2]\nvault:\n  unlock: hypervisor\n".to_owned(),
+        "target: vm\nvault:\n  unlock: hypervisor\n".to_owned(),
     ] {
         let config = shipping(&source);
         assert!(config.ships_its_journal(), "{source}");

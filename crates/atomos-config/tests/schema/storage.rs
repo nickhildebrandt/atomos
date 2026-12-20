@@ -239,3 +239,33 @@ fn a_pool_s_members_are_on_the_machine_s_own_disks_unless_it_says_external() {
         Err(atomos_config::error::Error::Parse { .. })
     ));
 }
+
+#[test]
+fn a_virtual_machine_s_pools_are_partitions_of_its_disk_and_no_other_machine_s_are() {
+    // Decision 0141: the partitions the installer lays out on a virtual
+    // machine's one disk, and a test around its image -- each pool's one
+    // member, of its capacity, in the order `pools` declares them. A machine
+    // that is not virtual has its pools on the disks the installer finds,
+    // and no partition of a disk of its own.
+    let pools = "pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
+                 mirrored: false\n    datasets: [{ name: work, path: /srv/work }]\n  - name: \
+                 cache\n    capacity: 1GiB\n    disks: 1\n    mirrored: false\n    datasets: \
+                 [{ name: cache, path: /var/cache/runner }]\n";
+    let vm = alone(&format!("target: vm\n{pools}")).expect("a virtual machine");
+    let laid: Vec<(String, u64)> = vm
+        .virtual_partitions()
+        .into_iter()
+        .map(|partition| (partition.pool, partition.bytes))
+        .collect();
+    assert_eq!(
+        laid,
+        [("data".to_owned(), 8 << 30), ("cache".to_owned(), 1 << 30)]
+    );
+    let installed = alone(
+        "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets: [{ name: \
+         work, path: /srv/work }]\n",
+    )
+    .expect("an installed machine");
+    assert!(!installed.pools.is_empty());
+    assert_eq!(installed.virtual_partitions(), []);
+}

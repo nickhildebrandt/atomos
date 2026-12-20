@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos installer write`: the project's installer medium, onto a stick or
-//! a disk, or into a file standing for one ([decision 0133], Q-324).
+//! a disk, or into a file standing for one ([decision 0133], Q-324) -- or a
+//! virtual machine's disk, into a file in the format its hypervisor takes
+//! ([`virtual_disk`], decision 0141).
 //!
 //! Every delivery goes through the installer, which lays a disk out for the
-//! disk it is written onto: an installation's disks (`atomos install`), and
-//! the medium a machine is installed from, this. The medium is the
+//! disk it is written onto: an installation's disks (`atomos install`), the
+//! medium a machine is installed from, and a virtual machine's disk, this.
+//! The medium is the
 //! project's: every machine of it whose target is an installation, each its
 //! finished build -- held to its record, and its UKI to the project's db
 //! certificate, before a byte is written -- its system on partitions of its
@@ -45,6 +48,8 @@ use crate::device::{Laid, Onto};
 use crate::install::{finished, proof_beside};
 use crate::reading::{self, Place};
 
+mod virtual_disk;
+
 /// `atomos installer <verb>`, as the command line asks it; `yes`, whether
 /// nobody is there, and the device's name `--yes` was given.
 ///
@@ -83,7 +88,8 @@ struct Read {
 
 /// The installer medium of the project `config` names, every machine of it
 /// installed from a medium, from the finished builds in `images`, written
-/// onto `destination`.
+/// onto `destination` -- or, where `config` names a virtual machine, its
+/// disk ([`virtual_disk::write`]).
 ///
 /// # Errors
 ///
@@ -99,7 +105,24 @@ fn write(
     yes: (bool, Option<&str>),
     output: &Output,
 ) -> Result<()> {
-    let (project, machines) = installed(config)?;
+    let (project, machines) = match delivered(config)? {
+        Delivered::Medium(project, machines) => (project, machines),
+        Delivered::Virtual(machine) => {
+            // The format its ending names, before the destination is opened:
+            // a device's name -- which ends in none -- is refused as no file
+            // of a disk image, never asked root for.
+            let format = virtual_disk::format_of(destination, &machine.name)?;
+            let onto = Onto::opened(destination, files)?;
+            return virtual_disk::write(
+                (onto, destination, format),
+                &machine,
+                (images.unwrap_or(Path::new(".")), keys),
+                yes,
+                output,
+            );
+        }
+    };
+    raw_or_none(destination)?;
     let onto = Onto::opened(destination, files)?;
     asked(
         (onto.device(), destination),
@@ -233,37 +256,76 @@ struct Installed {
     config: atomos_config::schema::Config,
 }
 
-/// The project `config` names -- or the project of the machine it names --
-/// and every machine of it installed from a medium, in its order, each with
-/// its configuration as assembled.
-fn installed(config: Option<&Path>) -> Result<(PathBuf, Vec<Installed>)> {
-    let Some(Place::Machine { project, .. }) = reading::places(config)?.into_iter().next() else {
+/// A medium's destination, `destination`, held to its ending: a medium is a
+/// raw disk, so a file named for a disk image's format is `.img` or `.raw`
+/// -- or ends in none of theirs, as a device's name does (decision 0141).
+///
+/// # Errors
+///
+/// A file named for another format, said before anything is opened.
+fn raw_or_none(destination: &Path) -> Result<()> {
+    use atomos_image::format::Format;
+    match Format::of(destination) {
+        Some(format) if format != Format::Raw => anyhow::bail!(
+            "{} ends as a {format}'s file, and a medium is a raw disk: a hypervisor or qemu-img \
+             would read it as no {format} -- name it with .img or .raw, or name a virtual \
+             machine to write its disk in that format -- nothing has been written",
+            destination.display()
+        ),
+        _ => Ok(()),
+    }
+}
+
+/// What `atomos installer write` delivers.
+enum Delivered {
+    /// The installer medium of the project, its file, of the machines it
+    /// installs from a medium, in its order.
+    Medium(PathBuf, Vec<Installed>),
+    /// A virtual machine's disk (decision 0141).
+    Virtual(Box<Installed>),
+}
+
+/// What `config` names delivered: a virtual machine named alone -- or the
+/// one machine of its project -- its disk; otherwise the project's medium,
+/// every machine of it installed from a medium, in its order, each with its
+/// configuration as assembled.
+fn delivered(config: Option<&Path>) -> Result<Delivered> {
+    let named = reading::places(config)?;
+    let Some(Place::Machine { project, .. }) = named.first() else {
         anyhow::bail!(
             "{} is no machine of a project: an installer medium is a project's, carrying every \
-             machine it installs",
+             machine it installs, and a virtual machine's disk a machine's of one",
             config.unwrap_or(Path::new(".")).display()
         );
     };
     // The project's places and its machines assembled are both its list of
     // machines, in its order: every one, assembled once with the others.
-    let machines: Vec<Installed> = reading::places(Some(&project))?
+    let mut machines: Vec<Installed> = reading::places(Some(project))?
         .into_iter()
-        .zip(reading::every_machine(&project)?)
-        .filter(|(_, (_, config))| config.target.value != Target::Vm)
+        .zip(reading::every_machine(project)?)
         .map(|(place, (name, config))| Installed {
             place,
             name,
             config,
         })
         .collect();
+    if let [Place::Machine { name, .. }] = &named[..]
+        && let Some(at) = machines
+            .iter()
+            .position(|machine| machine.name == *name && machine.config.target.value == Target::Vm)
+    {
+        return Ok(Delivered::Virtual(Box::new(machines.swap_remove(at))));
+    }
+    machines.retain(|machine| machine.config.target.value != Target::Vm);
     if machines.is_empty() {
         anyhow::bail!(
             "{} installs no machine from a medium: each of its machines is a virtual machine, \
-             delivered as the disk image its hypervisor starts (M8.28)",
+             whose disk is written by naming it -- `atomos installer write <file>.qcow2 \
+             <machine>`, the file's ending its hypervisor's format (decision 0141)",
             project.display()
         );
     }
-    Ok((project, machines))
+    Ok(Delivered::Medium(project.clone(), machines))
 }
 
 /// The machine `installed`, read from its finished build in `images` --
@@ -323,10 +385,11 @@ fn one_db_certificate(read: &[Read]) -> Result<()> {
     Ok(())
 }
 
-/// Refused where what the medium is written over, `onto` at `destination`,
-/// is a file of the finished build at `built` -- its UKI, its system, its
-/// verity partition, its boot loader or its record -- which writing the
-/// medium would destroy as it reads it.
+/// Refused where what the medium -- or a virtual machine's disk -- is
+/// written over, `onto` at `destination`, is a file of the finished build at
+/// `built` -- its UKI, its system, its verity partition, its boot loader,
+/// its record, the manifest that proves its version or its list of members
+/// -- which writing over it would destroy as it is read.
 fn not_the_build(onto: &Onto, destination: &Path, built: &Path) -> Result<()> {
     use std::os::unix::fs::MetadataExt as _;
     let Some(there) = onto.identity()? else {
@@ -345,8 +408,8 @@ fn not_the_build(onto: &Onto, destination: &Path, built: &Path) -> Result<()> {
         .find(|file| std::fs::metadata(file).is_ok_and(|file| (file.dev(), file.ino()) == there))
     {
         anyhow::bail!(
-            "{} is {}, of a build the medium is written from, and nothing has been written: \
-             name another file",
+            "{} is {}, of a build it is written from, and nothing has been written: name \
+             another file",
             destination.display(),
             file.display()
         );
@@ -477,7 +540,7 @@ mod tests {
         for (machine, target) in [
             ("laptop", "target: installation\n"),
             ("desk", "target: installation\n"),
-            ("runner", "target: vm\noutputs: [qcow2]\n"),
+            ("runner", "target: vm\n"),
         ] {
             std::fs::write(
                 at.join(format!("{machine}.atomos.yaml")),
@@ -556,7 +619,11 @@ mod tests {
         // The office read -- every build verified and opened -- then
         // `replaced`, then the medium laid out and written.
         let replaced_then_written = |replaced: &dyn Fn()| -> anyhow::Result<()> {
-            let (project, machines) = super::installed(Some(&at.join("atomos.project.yaml")))?;
+            let super::Delivered::Medium(project, machines) =
+                super::delivered(Some(&at.join("atomos.project.yaml")))?
+            else {
+                panic!("the office's medium");
+            };
             let onto = super::Onto::opened(&medium, None)?;
             let read = machines
                 .iter()
@@ -885,19 +952,22 @@ mod tests {
             said.contains("is no machine of a project: an installer medium is a project's"),
             "{said}"
         );
-        // A project of virtual machines alone: nothing a medium carries.
+        // A project of virtual machines alone: nothing a medium carries, and
+        // each one's disk written by naming it.
         std::fs::write(
             at.join("atomos.project.yaml"),
             "name: lab\nproprietary: false\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
-             name: runner\n    instances: one\n",
+             name: runner\n    instances: one\n  - name: builder\n    instances: one\n",
         )
         .expect("a project");
-        std::fs::write(
-            at.join("runner.atomos.yaml"),
-            "target: vm\noutputs: [qcow2]\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d \
-             }\nsleep: allowed\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n",
-        )
-        .expect("a machine");
+        for machine in ["runner", "builder"] {
+            std::fs::write(
+                at.join(format!("{machine}.atomos.yaml")),
+                "target: vm\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d \
+                 }\nsleep: allowed\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n",
+            )
+            .expect("a machine");
+        }
         let said = refused(command(
             &Medium::Write {
                 destination: medium.clone(),
@@ -910,7 +980,11 @@ mod tests {
             (true, None),
             &Output::new(false),
         ));
-        assert!(said.contains("installs no machine from a medium"), "{said}");
+        assert!(
+            said.contains("installs no machine from a medium")
+                && said.contains("`atomos installer write <file>.qcow2 <machine>`"),
+            "{said}"
+        );
         assert!(!medium.exists(), "nothing written");
 
         // Machines signed by two db keys: no one boot loader starts both.
@@ -1017,6 +1091,30 @@ mod tests {
     }
 
     #[test]
+    fn a_medium_is_never_written_into_a_file_named_for_another_format() {
+        // Decision 0141: the ending names a disk image's format, and a
+        // medium is a raw disk -- a `.qcow2` holding one is read as no qcow2.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        an_office_built(at);
+        for ending in ["qcow2", "vmdk", "vhd", "QCOW2"] {
+            let file = at.join(format!("medium.{ending}"));
+            let said = refused(written_into(at, &file, None, Some(at.join("keys"))));
+            assert!(
+                said.contains("a medium is a raw disk")
+                    && said.contains(".img or .raw")
+                    && said.contains("nothing has been written"),
+                "{said}"
+            );
+            assert!(!file.exists(), "{ending}");
+        }
+        // A raw disk's endings, and a name of no format's, are written.
+        for name in ["medium.img", "medium.raw", "medium"] {
+            written_into(at, &at.join(name), None, Some(at.join("keys"))).expect(name);
+        }
+    }
+
+    #[test]
     fn a_medium_that_cannot_be_written_says_where() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
@@ -1042,10 +1140,7 @@ mod tests {
                 None,
                 Some(at.join("keys")),
             ));
-            assert!(
-                said.contains("of a build the medium is written from"),
-                "{said}"
-            );
+            assert!(said.contains("of a build it is written from"), "{said}");
             assert_eq!(
                 std::fs::read(at.join(file)).expect("there"),
                 before,

@@ -26,7 +26,7 @@ const SENTINEL: &str = "__sandbox";
 
 /// A machine with PostgreSQL's server as a plain package, and nothing else
 /// that knows it: no module runs it.
-const PLAIN: &str = "target: vm\noutputs: [qcow2]\npackages:\n  - postgresql-17\n";
+const PLAIN: &str = "target: vm\npackages:\n  - postgresql-17\n";
 
 /// Where the server's programs are, by Debian's layout for its major.
 const PROGRAMS: &str = "/usr/lib/postgresql/17/bin";

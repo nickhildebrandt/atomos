@@ -5,7 +5,6 @@
 # Its addresses on them are the ranges' first hosts.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: uplink

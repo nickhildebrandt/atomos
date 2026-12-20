@@ -81,10 +81,7 @@ fn a_dyndns_secret_s_vault_says_how_it_opens() {
         "{unsaid:?}"
     );
     let keyed = DYNDNS
-        .replace(
-            "vault:\n  unlock: passphrase\n",
-            "target: vm\noutputs: [qcow2]\n",
-        )
+        .replace("vault:\n  unlock: passphrase\n", "target: vm\n")
         .replace("dyndns2: ", "rfc2136: ")
         .replace("https://dyndns.example.net/nic/update", "ns1.example.net")
         .replace(

@@ -97,7 +97,7 @@ const SEALABLE_PROJECT: &str = "networks:\n  - name: lan\n    internet: none\n";
 
 /// A virtual machine with a pool and SSH, whose host key the vault keeps --
 /// a vault opened at boot, and so a keyring in its image.
-const SEALABLE: &str = "target: vm\noutputs: [qcow2]\nnetworks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
+const SEALABLE: &str = "target: vm\nnetworks:\n  - network: lan\nusers:\n  - name: ada\n    service: false\nssh:\n  \
                         reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        - \
                         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
                         vault:\n  unlock: hypervisor\npools:\n  - name: data\n    disks: 1\n    \

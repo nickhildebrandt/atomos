@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Expectations derived from `target` and `outputs`.
+//! Expectations derived from `target`.
 //!
 //! `target` is observable in the running system: the image records it, and a
-//! virtual machine's console and disk are what the target made them. `outputs`
-//! is not: the running system cannot see which files came out of the build
-//! that made it, so those claims are checked offline against what the build
-//! wrote. Whether first-boot work is remembered is not the target's but the
+//! virtual machine's console and disk are what the target made them. What the
+//! build wrote is not: the running system cannot see which files came out of
+//! the build that made it, so that claim is checked offline against what the
+//! build wrote -- its UKI, of every target alike (decision 0141). Whether first-boot work is remembered is not the target's but the
 //! pools' (Q-114), and claimed with the storage.
 //!
 //! Every machine reads its system from its slot, through dm-verity
@@ -17,47 +17,25 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::storage::member;
-use crate::schema::{Artefact, Config, Target};
+use crate::schema::{Config, Target};
 
-/// One claim per artefact, the recorded target, and a virtual machine's
-/// console and partitions.
+/// The UKI built, the recorded target, and a virtual machine's console and
+/// partitions.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
-
-    // What was written, each from its own line; or what the target makes
-    // when nothing was.
-    let asked: Vec<(Artefact, Origin)> = if config.outputs.is_empty() {
-        config
-            .artefacts()
-            .into_iter()
-            .map(|artefact| (artefact, Origin::defaulted("outputs")))
-            .collect()
-    } else {
-        config
-            .outputs
-            .iter()
-            .map(|written| {
-                (
-                    written.value,
-                    Origin::declared("outputs", written.defined.line()),
-                )
-            })
-            .collect()
-    };
-    for (artefact, origin) in asked {
-        out.push(Expectation {
-            breaker: Breaker::OfItsKind,
-            id: format!("output:built/{}", artefact.word()),
-            level: Level::One,
-            origin,
-            check: Check::ArtefactExists {
-                kind: artefact.word().to_owned(),
-            },
-        });
-    }
-
     let target = config.target.value;
     let origin = Origin::declared("target", config.target.defined.line());
+
+    // What every build writes, whatever the target: the UKI.
+    out.push(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "output:built/uki".to_owned(),
+        level: Level::One,
+        origin: origin.clone(),
+        check: Check::ArtefactExists {
+            kind: "uki".to_owned(),
+        },
+    });
 
     out.push(Expectation {
         breaker: Breaker::OfItsKind,

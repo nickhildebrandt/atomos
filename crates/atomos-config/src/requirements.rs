@@ -121,8 +121,8 @@ pub static CONTRIBUTORS: &[Contributor] = &[
                 it carries -- the journal's, the runtime vault's and the services' state \
                 reserved on the state pool's (Q-287) -- and never less than 20 GB (Q-405, \
                 decision 0063); without a pool, one such disk; with pools, each pool's disks; a \
-                virtual machine's one disk carrying a member of each pool, laid out by its \
-                build at that size, sparse",
+                virtual machine's one disk carrying a member of each pool, laid out by the \
+                installer at that size, sparse",
         waits: Waits::Nothing,
         contributes: storage,
     },
@@ -425,13 +425,14 @@ fn system(_: &Config, image: &Image) -> Contribution {
 /// What the machine's disks hold: one rule for every disk ([`disk`]).
 fn storage(config: &Config, image: &Image) -> Contribution {
     let disks = if config.target.value == Target::Vm {
-        // The one disk the build makes, a member of each pool on it.
-        let members = config.pools.iter().map(|pool| {
-            pool.capacity
-                .as_ref()
-                .map_or(crate::schema::vm::MINIMUM_POOL, |size| size.value.bytes())
-        });
-        vec![disk(image.fixed, members.fold(0, u64::saturating_add))]
+        // The one disk the installer writes, a member of each pool on it.
+        let members = config.virtual_partitions().into_iter();
+        vec![disk(
+            image.fixed,
+            members
+                .map(|partition| partition.bytes)
+                .fold(0, u64::saturating_add),
+        )]
     } else if config.pools.is_empty() {
         vec![disk(image.fixed, 0)]
     } else {
@@ -563,7 +564,7 @@ mod tests {
     #[test]
     fn a_virtual_machine_needs_the_one_disk_its_build_makes() {
         let vm = config(
-            "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
              capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n  - name: \
              logs\n    disks: 1\n    mirrored: false\n    capacity: 1GiB\n    datasets:\n      - name: more\n        \
              path: /more\n",
@@ -573,14 +574,12 @@ mod tests {
         // One with a small pool is held to 20 GB like every disk, which its
         // build lays it out at.
         let small = config(
-            "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
              capacity: 1GiB\n    datasets:\n      - name: srv\n        path: /srv\n",
         );
         assert_eq!(derived(&small, &image()).minimum.disks, [BOOT_DISK]);
         assert_eq!(
-            derived(&config("target: vm\noutputs: [qcow2]\n"), &image())
-                .minimum
-                .disks,
+            derived(&config("target: vm\n"), &image()).minimum.disks,
             [BOOT_DISK]
         );
     }

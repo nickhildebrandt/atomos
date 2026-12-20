@@ -185,7 +185,7 @@ pub(crate) fn built_answering(
 ) -> Vec<u8> {
     built_by(
         atomos_build(at, configuration, settings),
-        at,
+        (at, configuration),
         test,
         passphrase_typed(configuration, typed),
     )
@@ -205,7 +205,12 @@ pub(crate) fn built_with_its_manual(at: &Path, configuration: &str) -> Vec<u8> {
     );
     let build =
         atomos_build(at, configuration, None).args(["--manual".as_ref(), manual.as_os_str()]);
-    built_by(build, at, true, passphrase_typed(configuration, &[]))
+    built_by(
+        build,
+        (at, configuration),
+        true,
+        passphrase_typed(configuration, &[]),
+    )
 }
 
 /// [`built`] as the version `version` (`ATOMOS_BUILD_VERSION`), never the
@@ -213,7 +218,12 @@ pub(crate) fn built_with_its_manual(at: &Path, configuration: &str) -> Vec<u8> {
 /// the version it updates -- are, however fast both are.
 pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8> {
     let build = atomos_build(at, configuration, None).env("ATOMOS_BUILD_VERSION", version);
-    built_by(build, at, false, passphrase_typed(configuration, &[]))
+    built_by(
+        build,
+        (at, configuration),
+        false,
+        passphrase_typed(configuration, &[]),
+    )
 }
 
 /// What a build of `configuration` is typed: `typed`, or -- where nothing
@@ -237,9 +247,12 @@ fn takes_updates(source: &Path) -> bool {
         .is_ok_and(|text| text.contains("\nadministrators:"))
 }
 
-/// What `build`, an `atomos build` into `at`, made: with `typed` on its
-/// standard input, held to its record, and `test` as [`built`] says.
-fn built_by(build: Run, at: &Path, test: bool, typed: &[&str]) -> Vec<u8> {
+/// What `build`, an `atomos build` of `configuration` into `at`, made:
+/// with `typed` on its standard input, held to its record, and `test` as
+/// [`built`] says. A virtual machine's disk written from it by the
+/// installer, as its operator writes it ([`installer_written`], decision
+/// 0141): what is answered for one is its disk, `image.qcow2`.
+fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &[&str]) -> Vec<u8> {
     let build = if typed.is_empty() {
         build
     } else {
@@ -260,14 +273,8 @@ fn built_by(build: Run, at: &Path, test: bool, typed: &[&str]) -> Vec<u8> {
     );
     assert!(out.status.success(), "the build failed:\n{said}");
 
-    // The first format the configuration names, which is the one a machine is
-    // started from here: the UKI, or a virtual machine's qcow2.
-    let first = if said.contains("image.qcow2") {
-        "qcow2"
-    } else {
-        "efi"
-    };
-    let bytes = std::fs::read(output(at, first)).expect("the image is where it was asked to be");
+    // The UKI, which a build writes of every target.
+    let bytes = std::fs::read(output(at, "efi")).expect("the image is where it was asked to be");
     let record = std::fs::read_to_string(at.join("image.manifest.json"))
         .expect("the record is beside the image");
     every_file_is_the_one_the_record_names(&record, at, &said);
@@ -275,37 +282,133 @@ fn built_by(build: Run, at: &Path, test: bool, typed: &[&str]) -> Vec<u8> {
     let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record);
-    // Out of the UKI, which a virtual machine's disk holds where no search
-    // through its file can be sure to find it whole.
-    if first == "efi" {
-        the_build_said_what_it_built(&said, &bytes);
-        the_rescue_shell_runs(&bytes, at);
-    }
+    the_build_said_what_it_built(&said, &bytes);
+    the_rescue_shell_runs(&bytes, at);
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
+    let disk = a_virtual_machine(&source).map(|machine| {
+        let disk = output(at, "qcow2");
+        installer_written(
+            at,
+            (&source, &machine),
+            (&disk, atomos_image::sector::Size::Bytes512),
+        );
+        disk
+    });
+    let read = |disk: &Path| std::fs::read(disk).expect("the disk the installer wrote");
     if !test {
-        return bytes;
+        return disk.as_deref().map_or(bytes, read);
     }
-    let shipped_uki = atomos_image::read::image(&output(at, first))
-        .unwrap_or_else(|why| panic!("the image the build wrote: {why}"))
-        .uki;
     let fitted = signed_as_built(
         at,
         atomos_engine::deliver::tested(
-            &shipped_uki,
+            &bytes,
             &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
             atomos_engine::deliver::TestParts::default(),
         )
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );
-    if first == "efi" {
+    let Some(disk) = disk else {
         return fitted;
-    }
+    };
     around(
         &started_from(at),
         &fitted,
-        &listed_on(&output(at, first)),
-        Starting::Disk(&output(at, first)),
+        &listed_on(&disk),
+        Starting::Disk(&disk),
     );
-    bytes
+    read(&disk)
+}
+
+/// The name of the machine of the configuration at `source`, where it is a
+/// virtual machine, as its project names it: by its file's name.
+pub(crate) fn a_virtual_machine(source: &Path) -> Option<String> {
+    let text =
+        std::fs::read_to_string(source).unwrap_or_else(|why| panic!("{}: {why}", source.display()));
+    let file = atomos_config::project::machine(&source.display().to_string(), &text)
+        .unwrap_or_else(|why| panic!("{}: {why}", source.display()));
+    let vm = file
+        .target
+        .is_some_and(|target| target.value == atomos_config::schema::Target::Vm);
+    vm.then(|| {
+        source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".atomos.yaml"))
+            .unwrap_or_else(|| panic!("{} is no machine's file", source.display()))
+            .to_owned()
+    })
+}
+
+/// `atomos installer write` of the virtual machine `machine`, of the file
+/// `source`, from its build in `at` -- signed with the db key in `at/keys`
+/// -- into `disk`, in the format its ending names and laid out in `sector`
+/// sectors, `--sector-size` given only where they are not 512 (decision
+/// 0141): what it said, once it wrote the disk. The build is handed over
+/// under the machine's name, as `atomos build` names its files where no
+/// `--output` is given: each file of it linked as `<machine>.<ending>` in
+/// `at/built`.
+pub(crate) fn installer_written(
+    at: &Path,
+    (source, machine): (&Path, &str),
+    (disk, sector): (&Path, atomos_image::sector::Size),
+) -> String {
+    let built = at.join("built");
+    std::fs::create_dir_all(&built).expect("a directory for the build");
+    for ending in [
+        "efi",
+        "root.raw",
+        "root-verity.raw",
+        "loader.efi",
+        "update-manifest",
+        "manifest.json",
+        "cdx.json",
+    ] {
+        let (file, linked) = (
+            output(at, ending),
+            built.join(format!("{machine}.{ending}")),
+        );
+        if linked.exists() {
+            std::fs::remove_file(&linked).expect("the link of an earlier build removed");
+        }
+        if file.exists() {
+            std::fs::hard_link(&file, &linked)
+                .unwrap_or_else(|why| panic!("{} linked: {why}", file.display()));
+        }
+    }
+    // Under a second a disk, in every format and sector size (measurement
+    // 0130): a minute is the bound.
+    let write = Run::new(released::alone())
+        .args([
+            "installer".as_ref(),
+            "write".as_ref(),
+            disk.as_os_str(),
+            source.as_os_str(),
+            "--images".as_ref(),
+            built.as_os_str(),
+            "--keys".as_ref(),
+            at.join("keys").as_os_str(),
+        ])
+        .timeout(Timeout::Start);
+    let write = if sector == atomos_image::sector::Size::Bytes512 {
+        write
+    } else {
+        write.args(["--sector-size".to_owned(), sector.bytes().to_string()])
+    };
+    let out = write
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success(),
+        "the installer did not write {}:\n{said}",
+        disk.display()
+    );
+    assert!(said.contains("Virtual machine's disk written"), "{said}");
+    said
 }
 
 /// The test image `fitted`, signed with the db key the build in `at` signed
@@ -363,13 +466,15 @@ pub(crate) enum Starting<'a> {
 /// as its member (Q-370), named as the machine names it: `device` and the
 /// number of its entry in the table, which Linux numbers partitions by.
 /// Found by its type, never by a number of the layout, which grows with
-/// what a disk carries.
+/// what a disk carries; in the sectors the disk is laid out in, 512 bytes or
+/// 4096, whichever its table's header is found in (decision 0133).
 pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device: &str) {
-    const SECTOR: usize = 512;
-    // The table alone, its first 34 sectors, read through QEMU's own reader.
+    use atomos_image::sector::Size;
+    // The table alone, as far as a table of 4096-byte sectors reaches -- 48
+    // sectors of 512 bytes -- read through QEMU's own reader.
     let table = disk.with_extension("table");
     let read = Command::new("qemu-img")
-        .args(["dd", "-O", "raw", "bs=512", "count=34"])
+        .args(["dd", "-O", "raw", "bs=512", "count=48"])
         .arg(format!("if={}", disk.display()))
         .arg(format!("of={}", table.display()))
         .output()
@@ -382,10 +487,13 @@ pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device:
     );
     let front = std::fs::read(&table).expect("the table read");
     std::fs::remove_file(&table).expect("the table's copy removed");
-    atomos_image::gpt::read(&front, atomos_image::sector::Size::Bytes512)
-        .unwrap_or_else(|why| panic!("the table of {}: {why:?}", disk.display()));
+    let sector = [Size::Bytes512, Size::Bytes4096]
+        .into_iter()
+        .find(|&sector| atomos_image::gpt::read(&front, sector).is_ok())
+        .unwrap_or_else(|| panic!("{} holds no table in either sectors", disk.display()));
     let member = atomos_image::gpt::Kind::PoolMember.guid().bytes();
-    let members: Vec<usize> = front[2 * SECTOR..]
+    let entries = 2 * usize::try_from(sector.bytes()).expect("a sector's bytes");
+    let members: Vec<usize> = front[entries..atomos_image::gpt::front_bytes(sector)]
         .as_chunks::<128>()
         .0
         .iter()
@@ -415,7 +523,7 @@ pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device:
 /// on.
 pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<'_>) {
     around_in(
-        (disk, atomos_engine::outputs::VIRTUAL_DISK_SECTOR),
+        (disk, atomos_image::sector::Size::Bytes512),
         uki,
         listed,
         starting,
@@ -496,7 +604,7 @@ pub(crate) fn around_in(
             }),
             data: Vec::new(),
             // As large as a disk of atomos's is held to be (decision 0099).
-            whole: Some(atomos_engine::outputs::held_whole(&[], sector)),
+            whole: Some(atomos_engine::disks::held_whole(&[], sector)),
         },
         &mut file,
     )

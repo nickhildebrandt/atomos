@@ -3,11 +3,12 @@
 //! A disk as what is on it: how large it is, and the few pieces of it that hold
 //! anything.
 //!
-//! Every disk format a build writes (Q-085) describes the same disk -- the GUID
-//! partition table, the ESP with the UKI on it, and empty partitions -- and
-//! most of that disk is nothing: an ESP five gibibytes large holds a UKI and
-//! its tables, a data partition holds nothing at all until a first boot makes
-//! a filesystem on it. So the disk is described as its pieces, and each format
+//! Every disk format the installer writes (Q-085, decision 0141) describes
+//! the same disk -- the GUID partition table, the ESP with the UKI on it, the
+//! slots, and empty partitions -- and most of that disk is nothing: an ESP
+//! of a gibibyte holds a UKI and its tables, a pool's partition holds
+//! nothing at all until the machine creates its pool on it at its first
+//! start. So the disk is described as its pieces, and each format
 //! decides how to say that the rest is zeroes: `qcow2` and `vmdk` do not store
 //! it, a `raw` or `vhd` file leaves it as a hole the filesystem does not store
 //! either.
@@ -123,21 +124,6 @@ impl Sink for std::io::Cursor<Vec<u8>> {
     }
 }
 
-impl<S: Sink + ?Sized> Sink for Box<S> {
-    fn set_len(&mut self, bytes: u64) -> std::io::Result<()> {
-        (**self).set_len(bytes)
-    }
-}
-
-/// One stretch of a disk, in order: what an extent holds, or zeroes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stretch<'a> {
-    /// Bytes an extent holds.
-    Bytes(&'a [u8]),
-    /// This many zeroes.
-    Zeroes(u64),
-}
-
 impl<'a> Disk<'a> {
     /// How large the disk is in bytes, once it is shown to be one: extents in
     /// order, none on another, none past the end.
@@ -179,26 +165,6 @@ impl<'a> Disk<'a> {
             previous = Some((extent.at, extent.at + length));
         }
         Ok(bytes)
-    }
-
-    /// The whole disk, start to end, as what its extents hold and the zeroes
-    /// between them: what a reader of any format sees.
-    #[must_use]
-    pub fn stretches(&self) -> Vec<Stretch<'a>> {
-        let mut stretches = Vec::with_capacity(self.extents.len() * 2 + 1);
-        let mut at = 0;
-        for extent in self.extents {
-            if extent.at > at {
-                stretches.push(Stretch::Zeroes(extent.at - at));
-            }
-            stretches.push(Stretch::Bytes(extent.bytes));
-            at = extent.at + u64::try_from(extent.bytes.len()).unwrap_or(0);
-        }
-        let end = self.sectors * SECTOR;
-        if end > at {
-            stretches.push(Stretch::Zeroes(end - at));
-        }
-        stretches
     }
 
     /// Which chunks of this size hold a byte that is not zero, by index.

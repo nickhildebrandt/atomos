@@ -307,9 +307,6 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
         ingress: None,
         manual: None,
         vault: None,
-        members: Some(&atomos_engine::outputs::MembersKey::new(
-            zeroize::Zeroizing::new([7; 32]),
-        )),
         variables: &[],
         commit: None,
         version: None,
@@ -321,9 +318,6 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
     let printed = format!("{delivery:?}");
     assert!(printed.contains("4096 bytes"), "{printed}");
     assert!(!printed.contains("0, 0, 0"), "{printed}");
-    // And the key of the members' GUIDs by its name alone.
-    assert!(printed.contains("members: Some(MembersKey)"), "{printed}");
-    assert!(!printed.contains("7, 7"), "{printed}");
     // And the PCR policy key by its name alone.
     assert!(printed.contains("policy: PolicyKey { .. }"), "{printed}");
 }

@@ -6,7 +6,6 @@
 # `lan`'s on the fibre are asked from the networks (measurement 0097).
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: fibre

@@ -216,7 +216,7 @@ fn no_example_writes_a_default() {
     assert_eq!(
         defaults_written(
             "networks:\n  - network: lan\n    role: consumer\n  - network: wan\n    role: \
-             provider\ntarget: vm\noutputs: [qcow2]\n",
+             provider\ntarget: vm\n",
             &machine
         ),
         ["networks.role: consumer"]

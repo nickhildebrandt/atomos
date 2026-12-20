@@ -3,7 +3,6 @@
 # is dialled.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lan-ham
