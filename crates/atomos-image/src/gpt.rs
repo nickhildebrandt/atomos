@@ -19,9 +19,18 @@
 //! | --- | --- |
 //! | LBA 0 | A **protective MBR**: one partition of type `0xEE` covering the disk, so that a tool which only understands MBR sees "something owns all of this" rather than free space |
 //! | LBA 1 | The **primary header**: where the entries are, how many, how big, and two CRCs |
-//! | LBA 2 onwards | The **entry array**: 128 bytes per partition, 128 entries by convention |
-//! | The 32 sectors before the last | The **backup entry array** |
+//! | LBA 2 onwards | The **entry array**: 128 bytes per partition, 128 entries by convention -- 16 KiB, 32 sectors of 512 bytes or 4 of 4096 |
+//! | The sectors before the last | The **backup entry array** |
 //! | Last LBA | The **backup header**: the primary with where it is and where the other is swapped, and pointing at the backup entries |
+//!
+//! ## Counted in the disk's own sectors
+//!
+//! Every address is a logical block address: a number of the disk's logical
+//! sectors, 512 bytes or 4096 ([`sector::Size`]). The same table on a disk
+//! of 4096-byte sectors has its header at byte 4096, not 512, its entries in
+//! four sectors rather than thirty-two, and its first usable sector the
+//! sixth -- which is why a table is written for the sector size of the disk
+//! it goes on, and read in it: a table of the other size is no table there.
 //!
 //! The backup is not optional. A disk with only a primary header is one that
 //! `sfdisk` and the kernel both complain about, and firmware is entitled to
@@ -47,27 +56,41 @@
 //! place (`Guid::from_written`) and the tests check it against the bytes a real
 //! ESP has on disk.
 
-/// What a sector is, everywhere firmware is concerned.
-const SECTOR: usize = 512;
+use crate::sector;
 
 /// How many entries the array holds.
 ///
 /// A hundred and twenty-eight, which is what every tool writes and what the
-/// specification's own minimum works out to: 16 KiB of entries, or 32 sectors.
+/// specification's own minimum works out to: 16 KiB of entries.
 const ENTRIES: usize = 128;
 
 /// How large one entry is.
 const ENTRY: usize = 128;
 
-/// Where the entry array starts, and therefore where a partition may.
-///
-/// Thirty-four sectors: the protective MBR, the header, and the thirty-two the
-/// entry array takes. Written twice, as the number and as the length, because one
-/// is what a header says and the other is how long a buffer is.
-const FIRST_USABLE: u64 = 34;
+/// How many bytes the entry array takes: a whole number of sectors of
+/// either size.
+const ARRAY: usize = ENTRIES * ENTRY;
 
-/// The same number, as a length.
-const FRONT: usize = 34 * SECTOR;
+/// The first sector a partition may start on, on a disk of `sector`-byte
+/// sectors: past the protective MBR, the header, and the sectors the entry
+/// array takes -- 34 of 512 bytes, 6 of 4096.
+#[must_use]
+pub fn first_usable(sector: sector::Size) -> u64 {
+    2 + ARRAY as u64 / sector.bytes()
+}
+
+/// How many bytes the front of a disk of `sector`-byte sectors holds for its
+/// table, up to its first usable sector: what [`Written::front`] is, and
+/// what [`read`] is given.
+#[must_use]
+pub fn front_bytes(sector: sector::Size) -> usize {
+    usize::try_from(first_usable(sector) * sector.bytes()).unwrap_or(usize::MAX)
+}
+
+/// One sector of `sector`'s size, as a length.
+fn length(sector: sector::Size) -> usize {
+    usize::try_from(sector.bytes()).unwrap_or(usize::MAX)
+}
 
 /// The signature a header begins with: `EFI PART`.
 const SIGNATURE: &[u8; 8] = b"EFI PART";
@@ -254,6 +277,9 @@ pub struct Partition {
 pub struct Table {
     /// The disk's own identifier.
     pub guid: Guid,
+    /// The size of the disk's logical sector, which every number here
+    /// counts in.
+    pub sector: sector::Size,
     /// How many sectors the disk holds, including the two copies of the table.
     pub sectors: u64,
     /// What is on it, in the order the entries are written.
@@ -340,17 +366,20 @@ pub enum Error {
 /// (§14 — a build assembles in memory, and an image is large).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Written {
-    /// LBA 0 to 33: the protective MBR, the primary header and the entry array.
+    /// LBA 0 to the last before the first usable: the protective MBR, the
+    /// primary header and the entry array.
     pub front: Vec<u8>,
-    /// The last 33 sectors: the backup entry array and the backup header.
+    /// The sectors at the end: the backup entry array and the backup
+    /// header, the disk's last sector.
     pub back: Vec<u8>,
 }
 
 impl Written {
-    /// How many sectors the back takes.
+    /// How many sectors the back takes on a disk of `sector`-byte sectors:
+    /// 33 of 512 bytes, 5 of 4096.
     #[must_use]
-    pub fn reserved_at_the_end() -> u64 {
-        FIRST_USABLE - 1
+    pub fn reserved_at_the_end(sector: sector::Size) -> u64 {
+        first_usable(sector) - 1
     }
 }
 
@@ -362,7 +391,8 @@ impl Written {
 /// about a table that would be *well-formed and wrong*: a partition outside the
 /// disk, two on the same sectors, a name that would have to be cut.
 pub fn write(table: &Table) -> Result<Written, Error> {
-    let needed = FIRST_USABLE * 2;
+    let sector = table.sector;
+    let needed = first_usable(sector) * 2;
     if table.sectors < needed {
         return Err(Error::TooSmall {
             sectors: table.sectors,
@@ -378,15 +408,15 @@ pub fn write(table: &Table) -> Result<Written, Error> {
     // The last sector the disk has is the backup header's, and the one before
     // that is where the backup array ends.
     let last = table.sectors - 1;
-    let last_usable = last - Written::reserved_at_the_end();
-    checked(table, last_usable)?;
+    let last_usable = last - Written::reserved_at_the_end(sector);
+    checked(table, first_usable(sector), last_usable)?;
 
     let entries = entry_array(&table.partitions)?;
     let entries_crc = crc32(&entries);
 
     // LBA 2 for the primary, and the array's own length back from the backup
     // header for the other copy.
-    let backup_array = last - Written::reserved_at_the_end() + 1;
+    let backup_array = last - Written::reserved_at_the_end(sector) + 1;
     let primary = header(
         table,
         &Layout {
@@ -408,10 +438,10 @@ pub fn write(table: &Table) -> Result<Written, Error> {
         },
     );
 
-    let mut front = protective_mbr(table.sectors);
+    let mut front = protective_mbr(sector, table.sectors);
     front.extend_from_slice(&primary);
     front.extend_from_slice(&entries);
-    debug_assert_eq!(front.len(), FRONT);
+    debug_assert_eq!(front.len(), front_bytes(sector));
 
     let mut back = entries;
     back.extend_from_slice(&backup);
@@ -434,8 +464,9 @@ struct Layout {
     entries_crc: u32,
 }
 
-/// Every reason a table would be well-formed and wrong.
-fn checked(table: &Table, last_usable: u64) -> Result<(), Error> {
+/// Every reason a table would be well-formed and wrong, of a table whose
+/// partitions may lie from `first_usable` to `last_usable`.
+fn checked(table: &Table, first_usable: u64, last_usable: u64) -> Result<(), Error> {
     let mut placed: Vec<(u64, u64, &str)> = Vec::with_capacity(table.partitions.len());
 
     for partition in &table.partitions {
@@ -445,7 +476,7 @@ fn checked(table: &Table, last_usable: u64) -> Result<(), Error> {
                 why: "has no sectors, and a partition of no size is one nothing can be put in",
             });
         }
-        if partition.first < FIRST_USABLE {
+        if partition.first < first_usable {
             return Err(Error::Impossible {
                 name: partition.name.clone(),
                 why: "starts inside the partition table itself",
@@ -475,7 +506,7 @@ fn checked(table: &Table, last_usable: u64) -> Result<(), Error> {
 
 /// One header, ninety-two bytes of meaning in a sector of zeroes.
 fn header(table: &Table, layout: &Layout) -> Vec<u8> {
-    let mut sector = vec![0u8; SECTOR];
+    let mut sector = vec![0u8; length(table.sector)];
     sector[0..8].copy_from_slice(SIGNATURE);
     sector[8..12].copy_from_slice(&REVISION.to_le_bytes());
     sector[12..16].copy_from_slice(&HEADER.to_le_bytes());
@@ -483,7 +514,7 @@ fn header(table: &Table, layout: &Layout) -> Vec<u8> {
     // zero -- which is why it is written after everything else.
     sector[24..32].copy_from_slice(&layout.self_lba.to_le_bytes());
     sector[32..40].copy_from_slice(&layout.other_lba.to_le_bytes());
-    sector[40..48].copy_from_slice(&FIRST_USABLE.to_le_bytes());
+    sector[40..48].copy_from_slice(&first_usable(table.sector).to_le_bytes());
     sector[48..56].copy_from_slice(&layout.last_usable.to_le_bytes());
     sector[56..72].copy_from_slice(&table.guid.bytes());
     sector[72..80].copy_from_slice(&layout.entries_lba.to_le_bytes());
@@ -500,7 +531,7 @@ fn header(table: &Table, layout: &Layout) -> Vec<u8> {
 
 /// The entry array: one entry per partition, then zeroes to the end.
 fn entry_array(partitions: &[Partition]) -> Result<Vec<u8>, Error> {
-    let mut array = vec![0u8; ENTRIES * ENTRY];
+    let mut array = vec![0u8; ARRAY];
 
     for (index, partition) in partitions.iter().enumerate() {
         let at = index * ENTRY;
@@ -532,14 +563,16 @@ fn entry_array(partitions: &[Partition]) -> Result<Vec<u8>, Error> {
     Ok(array)
 }
 
-/// The protective MBR: one entry of type `0xEE` covering the whole disk.
+/// The protective MBR: one entry of type `0xEE` covering the whole disk, in
+/// the first 512 bytes of its first sector -- where an MBR is on a disk of
+/// any sector size -- and noughts in the rest of it.
 ///
 /// Its purpose is entirely defensive. A tool that understands only MBR sees a
 /// partition of an unknown type filling the disk, and therefore sees no free
 /// space to offer somebody — which is the difference between a disk that is left
 /// alone and one that gets helpfully repartitioned.
-fn protective_mbr(sectors: u64) -> Vec<u8> {
-    let mut sector = vec![0u8; SECTOR];
+fn protective_mbr(size: sector::Size, sectors: u64) -> Vec<u8> {
+    let mut sector = vec![0u8; length(size)];
 
     // The first entry, at the usual offset.
     let entry = &mut sector[446..462];
@@ -559,8 +592,8 @@ fn protective_mbr(sectors: u64) -> Vec<u8> {
     entry[7] = 0xFF;
     entry[8..12].copy_from_slice(&1u32.to_le_bytes());
     // Everything after LBA 0, or as much of it as thirty-two bits can hold: a
-    // disk larger than two tebibytes says 0xFFFFFFFF here, which is what the
-    // specification asks for.
+    // disk of more sectors -- two tebibytes of 512 bytes, sixteen of 4096 --
+    // says 0xFFFFFFFF here, which is what the specification asks for.
     let covered = u32::try_from(sectors - 1).unwrap_or(u32::MAX);
     sector[458..462].copy_from_slice(&covered.to_le_bytes());
 
@@ -620,6 +653,7 @@ pub enum Malformed {
 /// those it holds, which stay byte for byte as they were (decision 0061).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
+    sector: sector::Size,
     mbr: Vec<u8>,
     header: Vec<u8>,
     entries: Vec<u8>,
@@ -643,19 +677,20 @@ pub struct Held {
     pub name: String,
 }
 
-/// The table at the front of a disk -- its first 34 sectors: the protective
-/// MBR, the primary header and the entry array -- as every common tool
-/// writes one: 128 entries of 128 bytes from the third sector, both
-/// checksums holding.
+/// The table at the front of a disk of `sector`-byte sectors -- its first
+/// [`front_bytes`]: the protective MBR, the primary header and the entry
+/// array -- as every common tool writes one: 128 entries of 128 bytes from
+/// the third sector, both checksums holding.
 ///
 /// # Errors
 ///
 /// [`Malformed`], naming what is not as it should be.
-pub fn read(front: &[u8]) -> Result<Found, Malformed> {
+pub fn read(front: &[u8], sector: sector::Size) -> Result<Found, Malformed> {
+    let one = length(sector);
     let (Some(mbr), Some(header), Some(entries)) = (
-        front.get(..SECTOR),
-        front.get(SECTOR..SECTOR + HEADER as usize),
-        front.get(2 * SECTOR..FRONT),
+        front.get(..one),
+        front.get(one..one + HEADER as usize),
+        front.get(2 * one..front_bytes(sector)),
     ) else {
         return Err(Malformed::Unpartitioned);
     };
@@ -685,6 +720,7 @@ pub fn read(front: &[u8]) -> Result<Found, Malformed> {
         });
     }
     Ok(Found {
+        sector,
         mbr: mbr.to_vec(),
         header: header.to_vec(),
         entries: entries.to_vec(),
@@ -752,13 +788,20 @@ impl Found {
             .collect()
     }
 
-    /// Whether the backup at the disk's end, its last 33 sectors, is this
-    /// table's: the same entries, and a header that says so.
+    /// The size of the sectors it was read in, and counts in.
+    #[must_use]
+    pub fn sector(&self) -> sector::Size {
+        self.sector
+    }
+
+    /// Whether the backup at the disk's end, its last
+    /// [`Written::reserved_at_the_end`] sectors, is this table's: the same
+    /// entries, and a header that says so.
     #[must_use]
     pub fn backed_by(&self, back: &[u8]) -> bool {
-        back.len() == FRONT - SECTOR
-            && back[..ENTRIES * ENTRY] == self.entries
-            && back[ENTRIES * ENTRY..ENTRIES * ENTRY + HEADER as usize]
+        back.len() == front_bytes(self.sector) - length(self.sector)
+            && back[..ARRAY] == self.entries
+            && back[ARRAY..ARRAY + HEADER as usize]
                 == self.backup_header(&self.entries)[..HEADER as usize]
     }
 
@@ -789,9 +832,11 @@ impl Found {
         checked(
             &Table {
                 guid: Guid([0; 16]),
+                sector: self.sector,
                 sectors: 0,
                 partitions: all,
             },
+            first_usable(self.sector),
             self.last_usable(),
         )?;
         let written = entry_array(added)?;
@@ -824,7 +869,7 @@ impl Found {
 
     /// The primary header, over `entries`.
     fn primary_header(&self, entries: &[u8]) -> Vec<u8> {
-        let mut sector = vec![0u8; SECTOR];
+        let mut sector = vec![0u8; length(self.sector)];
         sector[..HEADER as usize].copy_from_slice(&self.header);
         sealed(sector, entries)
     }
@@ -832,12 +877,12 @@ impl Found {
     /// The backup header, over `entries`: the primary with where it is and
     /// where the other is swapped, and its entries just before it.
     fn backup_header(&self, entries: &[u8]) -> Vec<u8> {
-        let mut sector = vec![0u8; SECTOR];
+        let mut sector = vec![0u8; length(self.sector)];
         sector[..HEADER as usize].copy_from_slice(&self.header);
         let at = self.backup();
         sector[24..32].copy_from_slice(&at.to_le_bytes());
         sector[32..40].copy_from_slice(&1u64.to_le_bytes());
-        let array = at.saturating_sub(FIRST_USABLE - 2);
+        let array = at.saturating_sub(first_usable(self.sector) - 2);
         sector[72..80].copy_from_slice(&array.to_le_bytes());
         sealed(sector, entries)
     }

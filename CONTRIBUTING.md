@@ -689,7 +689,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-qemu` depends on nothing of this project. It is the machine
   a test starts an image on -- QEMU and its firmware, at the paths Debian
   installs them, the machine described once (`machine`: its processors,
-  memory, disks, cards, slots and identity) and told to QEMU by one
+  memory, disks -- each in the logical block it answers in, in bytes, as
+  QEMU's `logical_block_size` takes it, no type of the image crate's --
+  cards, slots and identity) and told to QEMU by one
   function, the variables that firmware starts with, a project's db
   certificate enrolled in them (roadmap M0.47), and QMP, which a machine's
   buttons and cables are worked over -- and two sides start one: `atomos
@@ -725,8 +727,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `cargo xtask` among them, says its last word and every test a failure
   (rule 39) -- and so every crate that makes an error text may reach it;
   the other is the one reader of the
-  mount table that `atomos write-image`, the build sandbox and the test
-  daemon read.
+  mount table that `atomos installer write`, `atomos install`, the build
+  sandbox and the test daemon read.
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091). It is a store and its collector, and knows
@@ -4118,8 +4120,9 @@ Each gain is measured before and after — a change made for speed that nobody
 measured is a change made for a feeling.
 
 **Without compromise, and all of it** (the owner, 2026-10-10). The whole
-process is optimised continuously — `write-image` above all, which is held to
-being at least as fast as `dd`, and every other part as well. The execution plan
+process is optimised continuously — writing a disk above all (`atomos
+installer write`, `atomos install`), which is held to being at least as fast
+as `dd`, and every other part as well. The execution plan
 (Q-106) keeps being sharpened: when, how, where and what runs, the order of the
 steps, their dependencies and their shape. At **every** process somebody comes
 across, the question is whether more can be had — within every principle here.

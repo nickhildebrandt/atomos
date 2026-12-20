@@ -60,3 +60,9 @@ four.
 built is. *(Since dropped as a format by Q-324; the installer medium is an
 atomos system of its own, slots, verity, TPM and Secure Boot --
 [decision 0063](0063-one-machine-type.md).)* `atomos write-image` puts a `raw` disk onto a device (Q-085).
+
+*(2026-12-20: `atomos write-image` and the ESP-only `raw` of a machine that
+is not virtual are removed, and `live_installer` is refused: every delivery
+goes through the installer, which lays a disk out in its own logical sectors,
+and `atomos installer write` writes the medium --
+[decision 0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md).)*

@@ -889,11 +889,7 @@ impl Made {
         named: &placing::Named,
         (built, cached): (atomos_engine::build::Built, BTreeSet<Reference>),
     ) -> Self {
-        let written: Vec<Artefact> = config
-            .artefacts()
-            .into_iter()
-            .filter(|artefact| *artefact != Artefact::LiveInstaller)
-            .collect();
+        let written: Vec<Artefact> = config.artefacts();
         // Not a failure -- the image is there -- but not silence either: a
         // build that caches nothing looks exactly like one that is slow for a
         // reason nobody can see. And an image whose packages are older than
@@ -1257,7 +1253,6 @@ fn files_said(
     named: &placing::Named,
     built: &atomos_engine::build::Built,
 ) -> Vec<[String; 3]> {
-    let installed = config.target.value != atomos_config::schema::Target::Vm;
     let mut rows = Vec::new();
     for artefact in config.artefacts() {
         let Some(written) = built
@@ -1267,15 +1262,9 @@ fn files_said(
         else {
             continue;
         };
-        let mut about = sized(written.bytes);
-        if installed && artefact == atomos_config::schema::Artefact::Raw {
-            about.push_str(
-                " -- ONLY THE ESP AND THE SYSTEM, NO POOL: a boot stick, not an installed system",
-            );
-        }
         rows.push([
             artefact.word().to_owned(),
-            about,
+            sized(written.bytes),
             named.file(artefact).display().to_string(),
         ]);
     }
@@ -1992,8 +1981,12 @@ mod tests {
 
     #[test]
     fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
-        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "outputs: [raw]\n")
-            .expect("a configuration");
+        let config = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "target: vm\noutputs: [uki, raw]\n",
+        )
+        .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
         let made = Made::of(
             &config,
@@ -2032,12 +2025,16 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_names_every_file_and_what_a_raw_disk_of_an_installed_machine_is() {
-        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "outputs: [raw]\n")
-            .expect("a configuration");
-        let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
+    fn the_summary_names_every_file_a_build_wrote_by_its_format_and_its_size() {
+        let config = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "target: vm\noutputs: [qcow2, raw]\n",
+        )
+        .expect("a configuration");
+        let named = placing::Named::new(Some(std::path::Path::new("out/gw.qcow2")), &config);
         let mut built = built();
-        built.outputs = ["uki", "raw"]
+        built.outputs = ["qcow2", "raw"]
             .map(|format| manifest::Output {
                 format,
                 bytes: 4096,
@@ -2052,7 +2049,7 @@ mod tests {
         assert_eq!(
             said,
             [
-                ("uki", "out/gw.efi"),
+                ("qcow2", "out/gw.qcow2"),
                 ("raw", "out/gw.img"),
                 ("system", "out/gw.root.raw"),
                 ("verity", "out/gw.root-verity.raw"),
@@ -2061,7 +2058,11 @@ mod tests {
                 ("sbom", "out/gw.cdx.json"),
             ]
         );
-        assert!(rows[1][1].ends_with("NO POOL: a boot stick, not an installed system"));
+        assert_eq!(
+            rows[1][1],
+            sized(4096),
+            "a raw disk is a disk, no more said"
+        );
         assert_eq!(rows[2][1], sized(atomos_image::verity::BLOCK as u64));
     }
 

@@ -562,15 +562,24 @@ pub(crate) fn built_using(field: &str) -> Vec<Source> {
 }
 
 /// A writer that hashes what goes through it, so that the image's digest is
-/// known without reading the image back.
-pub(crate) struct Hashing<'w, W: Write> {
+/// known without reading the image back -- and what was written is known to
+/// be what was hashed.
+pub struct Hashing<'w, W: Write> {
     inner: &'w mut W,
     hasher: Sha256,
 }
 
+impl<W: Write> std::fmt::Debug for Hashing<'_, W> {
+    /// Said by its name alone: what it has hashed so far is no one's to read
+    /// before [`Hashing::sha256`].
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Hashing").finish_non_exhaustive()
+    }
+}
+
 impl<'w, W: Write> Hashing<'w, W> {
     /// A writer that hashes what it passes on to `inner`.
-    pub(crate) fn new(inner: &'w mut W) -> Self {
+    pub fn new(inner: &'w mut W) -> Self {
         Self {
             inner,
             hasher: Sha256::new(),
@@ -578,7 +587,8 @@ impl<'w, W: Write> Hashing<'w, W> {
     }
 
     /// The SHA-256 of everything written, as hexadecimal.
-    pub(crate) fn sha256(self) -> String {
+    #[must_use]
+    pub fn sha256(self) -> String {
         hex::encode(self.hasher.finish())
     }
 }
@@ -710,6 +720,14 @@ pub(crate) mod tests {
             (b"MZ, the UKI", &held.verity),
             Vec::new(),
         )
+    }
+
+    #[test]
+    fn a_hashing_writer_says_its_name_and_nothing_of_what_it_hashed() {
+        let mut out = Vec::new();
+        let mut hashing = Hashing::new(&mut out);
+        hashing.write_all(b"a secret").expect("written");
+        assert_eq!(format!("{hashing:?}"), "Hashing { .. }");
     }
 
     #[test]

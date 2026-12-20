@@ -199,7 +199,7 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
 fn every_stage_is_known_before_the_first_begins() {
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
-    let config = common::config("outputs: [raw, live_installer]\n");
+    let config = common::config("target: vm\noutputs: [uki, raw]\n");
     let prepared = atomos_engine::build::prepare(
         &config,
         &registry,
@@ -225,8 +225,8 @@ fn every_stage_is_known_before_the_first_begins() {
             "Write unified kernel image",
             "Write raw disk image",
         ],
-        "the installer medium is not built yet, and not a stage; and no build fits a test \
-         image out (Q-185)"
+        "every output a stage of its own, in the order named; and no build fits a test image \
+         out (Q-185)"
     );
     assert_eq!(prepared.plan().len(), 1);
 }

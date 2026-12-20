@@ -37,6 +37,7 @@ use std::time::Duration;
 
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_image::sector::Size;
 use atomos_qemu::machine::{self, Forward, Network};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{
@@ -47,7 +48,7 @@ use atomos_testkit::timeout::Timeout;
 use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
-    Starting, around, built_as, enrolled_firmware, every_machine_keyed, every_program,
+    Starting, around, around_in, built_as, enrolled_firmware, every_machine_keyed, every_program,
     machine_keys, output, shipped, signed_as_built, the_keys_of,
 };
 use super::kept::vault_secret;
@@ -112,6 +113,8 @@ pub(crate) struct Updated {
     pub(crate) before: String,
     /// The version pushed.
     pub(crate) after: String,
+    /// The logical sector the disk is laid out in, and presented in.
+    pub(crate) sector: Size,
 }
 
 /// A machine started, and the port of the loopback QEMU forwards to its
@@ -149,7 +152,10 @@ impl Updated {
                 at,
                 &machine::Machine {
                     clock: clock.cloned(),
-                    disks: vec![booted_from(&self.disk)],
+                    disks: vec![machine::Disk {
+                        block: self.sector.block(),
+                        ..booted_from(&self.disk)
+                    }],
                     cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
                     credentials: std::iter::once(credential("atomos.vault", &own))
                         .chain(qemu::failing(failing))
@@ -571,12 +577,22 @@ pub(crate) fn updated(at: &Path, update: Update) -> Updated {
 /// [`updated`], the first version's daemon and the second's breaking each
 /// claim once it asked them all, as `breaking` says of each.
 pub(crate) fn updated_breaking(at: &Path, update: Update, breaking: [bool; 2]) -> Updated {
-    updated_from(at, (update, breaking), &versions()[1])
+    updated_from(at, (update, breaking), (&versions()[1], Size::Bytes512))
+}
+
+/// [`updated`], on a disk of `sector` sectors, laid out in them as the
+/// installer lays such a disk out (decision 0133) and presented in them.
+pub(crate) fn updated_on(at: &Path, update: Update, sector: Size) -> Updated {
+    updated_from(at, (update, [false, false]), (&versions()[1], sector))
 }
 
 /// [`updated_breaking`], the version on the disk `earlier`: a build of that
-/// moment, its proof signed today.
-fn updated_from(at: &Path, (update, breaking): (Update, [bool; 2]), earlier: &str) -> Updated {
+/// moment, its proof signed today, on a disk of `sector` sectors.
+fn updated_from(
+    at: &Path,
+    (update, breaking): (Update, [bool; 2]),
+    (earlier, sector): (&str, Size),
+) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, _, later] = versions();
     let fitted_as = |breaking| Fitted {
@@ -591,7 +607,7 @@ fn updated_from(at: &Path, (update, breaking): (Update, [bool; 2]), earlier: &st
         (earlier, later.as_str()),
         "the versions asked for"
     );
-    let disk = laid(at, &first, (&fitted, &before));
+    let disk = laid(at, &first, (&fitted, &before), sector);
     let image = publishable(&second, &tested, None);
     if update == Update::Spoiled {
         let system_at = image.with_extension("root.raw");
@@ -608,6 +624,7 @@ fn updated_from(at: &Path, (update, breaking): (Update, [bool; 2]), earlier: &st
         image,
         before,
         after,
+        sector,
     }
 }
 
@@ -639,7 +656,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
         [&earliest, &earlier, &later],
         "the versions asked for"
     );
-    let disk = laid(at, &first, (&fitted, &before));
+    let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
     let barrier_at = publishable(&second, &barrier_image, None);
     kept_as_published(&third.join("keys"), &barrier_at, &barrier);
     let image = publishable(&third, &tested, Some("the next"));
@@ -650,6 +667,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
             image,
             before,
             after,
+            sector: Size::Bytes512,
         },
         barrier,
     )
@@ -863,6 +881,7 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
         image,
         before: lowered,
         after,
+        sector: Size::Bytes512,
     }
 }
 
@@ -877,7 +896,7 @@ fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
     let (fitted, built) = version_built(&first, "", pushed, version);
     assert_eq!(built, version, "the version asked for");
     one_project(&first, &second);
-    laid(at, &first, (&fitted, version))
+    laid(at, &first, (&fitted, version), Size::Bytes512)
 }
 
 /// The disk of `at` the build in `first` is started from, its UKI `fitted`
@@ -885,9 +904,14 @@ fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
 /// in slot A, and beside the UKI on the ESP the manifest that proves its
 /// version, signed for that UKI, as every disk a build lays carries one
 /// (decision 0078). The disk.
-fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str)) -> PathBuf {
+fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size) -> PathBuf {
     let disk = at.join("disk.qcow2");
-    around(&disk, fitted, b"", Starting::Built(&output(first, "efi")));
+    around_in(
+        (&disk, sector),
+        fitted,
+        b"",
+        Starting::Built(&output(first, "efi")),
+    );
     let kept = at.join("kept.manifest");
     std::fs::write(&kept, signed_for(first, version, fitted)).expect("the manifest");
     on_the_esp(
@@ -1394,17 +1418,19 @@ fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
         );
     };
     converted(disk, ("raw", &raw));
-    let mut front = vec![0; 34 * 512];
+    // In the sectors the disk is laid out in, 512 bytes or 4096.
+    let sector = atomos_image::read::sector(&raw).expect("a disk laid out in its sectors");
+    let mut front = vec![0; gpt::front_bytes(sector)];
     std::fs::File::open(&raw)
         .and_then(|mut file| file.read_exact(&mut front))
         .expect("the disk's table");
-    let esp = gpt::read(&front)
+    let esp = gpt::read(&front, sector)
         .expect("a partition table")
         .held()
         .into_iter()
         .find(|partition| partition.kind == Kind::EfiSystem.guid())
         .expect("an ESP");
-    let esp = format!("{}@@{}", raw.display(), esp.first * 512);
+    let esp = format!("{}@@{}", raw.display(), esp.first * sector.bytes());
     for (tool, arguments) in steps {
         let out = std::process::Command::new(tool)
             .arg("-i")
@@ -1784,7 +1810,7 @@ fn recorded_by_a_start(at: &Path, version: &str) {
     };
     let (fitted, made) = version_built(&build, "", quiet, version);
     assert_eq!(made, version, "the version asked for");
-    let disk = laid(&recording, &build, (&fitted, version));
+    let disk = laid(&recording, &build, (&fitted, version), Size::Bytes512);
     let own = its_vault_s_passphrase(at);
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("first/keys"), at),
@@ -1872,7 +1898,7 @@ pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
     let update = updated_from(
         at,
         (Update::AsBuilt, [false, false]),
-        &days_before(&versions()[0], 2),
+        (&days_before(&versions()[0], 2), Size::Bytes512),
     );
     minimum_kept(at, &days_before(&update.before, -31));
     record_written_elsewhere(at, &update.before);
@@ -2004,6 +2030,7 @@ fn another_system(at: &Path, bytes: u64) -> (Vec<u8>, u64) {
     file.set_len(bytes).expect("its size");
     let table = gpt::write(&Table {
         guid: Guid::from_bytes(*b"another system's"),
+        sector: Size::Bytes512,
         sectors,
         partitions: vec![
             Partition {
@@ -2030,8 +2057,15 @@ fn another_system(at: &Path, bytes: u64) -> (Vec<u8>, u64) {
         path: "EFI/BOOT/BOOTX64.EFI",
         contents: b"MZ, the other system's boot loader",
     };
-    let volume =
-        atomos_image::fat::write(&[loader], u32::try_from(esp).expect("small")).expect("their ESP");
+    let volume = atomos_image::fat::write(
+        &[loader],
+        (
+            u32::try_from(FIRST).expect("small"),
+            u32::try_from(esp).expect("small"),
+        ),
+        Size::Bytes512,
+    )
+    .expect("their ESP");
     for piece in &volume.pieces {
         file.write_all_at(&piece.bytes, FIRST * SECTOR + piece.at)
             .expect("written");
@@ -2204,7 +2238,7 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
     let (fitted, before) = version_built_braked(&first, "", (quiet, &earlier), &installed);
     one_project(&first, &second);
     let (tested, after) = version_built_braked(&second, AFTER, (quiet, &later), braking);
-    let disk = laid(at, &first, (&fitted, &before));
+    let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
     let image = publishable(&second, &tested, None);
     Updated {
         disk,
@@ -2212,6 +2246,7 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
         image,
         before,
         after,
+        sector: Size::Bytes512,
     }
 }
 

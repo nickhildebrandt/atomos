@@ -1,0 +1,302 @@
+# 0133 -- The installer lays a disk out in the disk's own sectors, and every delivery goes through it
+
+**Date:** 2026-12-20 · **Status:** accepted 2026-12-20: 4Kn disks supported,
+every delivery through the installer and `write-image` removed with no
+alias, by the owner's voice; the project's medium (Q-324, held to by the
+coordinator the same day, Q-534), the typed device name as confirmation,
+the destination opened once, by the coordinator; the command's name, the
+one parametric path and the build PC's warning the builder's, within it.
+Built but for (2): every delivery goes through the installer only once
+atomos Setup installs from the medium (M8.24) and a virtual machine's disk
+is laid out by it (M8.28) ·
+**Amends:** [0027](0027-every-disk-from-one-layout.md)'s `raw` of a machine
+that is not virtual and `atomos write-image`, [0028](0028-one-way-of-speaking.md)'s
+example of `write-image`, [the requirements](../requirements.md)' boot disk
+of 512-byte sectors · **Paragraphs:** §6a, §6b, §7 · roadmap M8.27, M8.11,
+M3.44, M8.28 · [the CLI](../cli.md#atomos-installer-write-destination-config)
+
+## Context
+
+A disk answers the kernel in a logical sector size: 512 bytes for nearly
+every disk sold, including those whose physical sectors are 4096 bytes
+(512e), and 4096 bytes for a disk of native 4096-byte sectors (4Kn) --
+enterprise SAS and NVMe drives formatted so, and some laptops' NVMe drives
+as they ship. UEFI and the GUID partition table count in that sector: the
+firmware looks for the table's header at the second logical block, byte
+512 or byte 4096, and the FAT of an EFI System Partition states its own
+bytes per sector, which has to be the disk's for the firmware and the
+kernel to read it.
+
+Every disk atomos laid out was counted in 512-byte sectors, and
+`atomos write-image` and `atomos install` refused a 4Kn disk before a byte,
+by the sectors the kernel said of the opened device (`BLKSSZGET`). Whether
+to keep that refusal for 1.0 or to lay out a 4Kn disk was the owner's open
+question (M8.27).
+
+`atomos write-image` copied a `raw` disk image a build had written onto a
+device. That image was laid out when it was built, for no disk in
+particular: in 512-byte sectors, the size of no disk it would be written
+onto, and without the device's size. A delivery whose layout is decided
+before the disk is known is a delivery that cannot follow the disk.
+
+## Decision
+
+The owner's three decisions of 2026-12-20, by voice:
+
+1. **4Kn disks are supported.** The build stays sector-neutral; the
+   installer lays the GPT out in the target disk's own logical block size
+   and builds the ESP's FAT in that sector size, from one parametric path
+   in which 512 is just the other value. The refusal goes, in
+   `write-image` and in `atomos install` alike. Updates are unaffected,
+   which is to be proved.
+2. **Every delivery goes through the installer.** Tests and `atomos run`
+   boot the image directly, as they do; every delivery to a machine is laid
+   out by the installer for its target: a real PC, an image handed to a
+   hypervisor, a disk attached to the build PC. `write-image` goes; in its
+   place comes a command that writes an installer medium. Installing
+   straight from the build PC onto a disk stays possible through the same
+   installer, and says plainly, guiding the person, that the hardware
+   selection is the configured machine's and was not detected on the PC
+   that installs it.
+3. **No compatibility before 1.0**: `write-image` is removed whole, with no
+   alias and no former spelling.
+
+### One parametric path
+
+`atomos_image::sector::Size` is the logical sector a disk is laid out in,
+`Bytes512` or `Bytes4096` and nothing else: the two sizes a disk that boots
+answers in, and the largest sector a FAT holds. Every writer and reader of
+a layout takes it:
+
+| | 512-byte sectors | 4096-byte sectors |
+| --- | --- | --- |
+| The protective MBR | the first 512 bytes of LBA 0 | the first 512 bytes of LBA 0, the rest of the sector zero |
+| The GPT header | LBA 1, byte 512 | LBA 1, byte 4096 |
+| The entry array, 128 entries of 128 bytes (16 KiB) | LBA 2 to 33 | LBA 2 to 5 |
+| The first usable LBA | 34 | 6 |
+| The backup at the end | 33 sectors | 5 sectors |
+| A FAT32 cluster, 4096 bytes | 8 sectors | 1 sector |
+| The FAT's reserved sectors, its FSInfo and backup boot sector | 32; sectors 1 and 6 | 32; sectors 1 and 6 |
+
+Everything else is counted in bytes and the same on either size: the 1 MiB
+alignment (2048 sectors or 256), the ESP of 1 GiB, the slots and their
+verity ([decision 0061](0061-the-system-on-partitions-of-its-own.md)), a
+boot disk's least size, every partition's start and length. A table is read
+in the size it is said to be in; a table of the other size is no table
+there, as the firmware finds none. A disk image's size is read from where
+its header lies, byte 512 or byte 4096 (`atomos_image::read::sector`).
+
+A FAT's boot sector says the sectors of its disk before it
+(`BPB_HiddSec`, fatgen103): the partition's first sector, in the disk's own
+sectors -- 2048 for an ESP a mebibyte in on a disk of 512-byte sectors, 256
+on one of 4096. Firmware ignores it; a reader that holds a volume to its
+partition finds it where it is.
+
+The build stays sector-neutral: the squashfs system, its verity tree and
+the UKI are the same bytes for every disk, aligned to 4096 already. A
+virtual machine's disk the build writes (`qcow2`, `vmdk`, `vhd`, `raw` of
+the `vm` target) and every disk a test lays out are in 512-byte sectors,
+`atomos_engine::outputs::VIRTUAL_DISK_SECTOR`, as every hypervisor presents
+a virtual disk unless it is told otherwise. `atomos test` starts a disk
+image presented in the sectors it is laid out in.
+
+### `atomos installer write`
+
+```text
+atomos installer write <destination> [config] [--images <dir>] [--keys <dir>] [--cache <dir>] [--sector-size <bytes>]
+```
+
+writes the project's installer medium (Q-324): every machine of the project
+whose target is an installation, each its finished build -- `<machine>.efi`
+in `--images`, the working directory where none is named -- held to its
+record and its UKI to the db certificate before a byte is written, laid
+out in the logical sectors of what it is written onto
+(`atomos_image::installer`):
+
+| On the medium | |
+| --- | --- |
+| The ESP | A gibibyte, larger where the machines' UKIs need it: systemd-boot at the fallback path; `loader/loader.conf`, `timeout 10` and the project's first machine the default; one entry a machine, `loader/entries/<machine>.conf`, titled by the machine and sorted by its place in the project (`sort-key atomos-001` onwards, as systemd-boot otherwise orders entries by their file names), which starts its UKI as an EFI program; each machine's UKI and the manifest that proves its version under `EFI/atomos/<machine>/` |
+| `medium-<n>`, `medium-<n>-verity` | Each machine's system and its verity partition, in the project's order, as large as what they hold to the mebibyte, the verity partition where its system ends |
+
+A medium holds one version of each machine and no second slot: the
+versions a machine keeps are an installed machine's, never a medium's
+(Q-324). `atomos-init` finds the chosen machine's system as it finds a slot,
+by the verity partition whose top block the UKI's root hash is the digest
+of, among any number. An update never takes two of a medium's systems for
+slots A and B: `atomos_image::disk::slots` holds a disk's two slots to the
+names they are given (`SLOT_NAMES`, `atomos-a` to `atomos-b-verity`), and a medium's
+are named for their place. A system larger than a slot is refused, as the
+machine it installs could not hold it. The systems are copied from their
+build files onto the medium as it is written, one after another, and never
+held in memory: a project of many machines needs no more memory than one.
+
+**What is written is what was verified.** Each file of a build is opened
+once -- never through a link (`O_NOFOLLOW`), and only a regular file --
+held to its record through that descriptor, and kept open until the medium
+is written: the UKI and the boot loader are written as the bytes that were
+hashed and held to the db key, and each system and verity partition is read
+through the descriptor it was verified through and hashed as it is written,
+a SHA-256 other than the verified one refused. A file put at a build's name
+after it was verified is never read; one written to in place is refused,
+saying so; a disk image's UKI is read out of what was opened and the disk
+hashed again after. A device is written from the image laid out for it
+through the descriptor it was made by, never by its name again. (The
+coordinator, 2026-12-20, on a finding of the security review: the files
+were opened by name again after they were verified.)
+
+A device says its sectors itself (`BLKSSZGET`) and is refused
+`--sector-size`; a file is a disk of 512-byte sectors, or of 4096 where
+`--sector-size 4096` says the disk it stands for has them. A device is
+written as `write-image` wrote one, past the page cache, every range the
+medium leaves empty within its partitions and the device's last mebibyte
+zeroed by the device -- between the two, on a stick larger than the medium,
+what was there is left, as nothing reads it and a stick that cannot zero a
+range itself would take minutes to have every byte written; the last
+mebibyte, where an md superblock or a ZFS label of what the disk was lies,
+is zeroed -- after the same checks -- root, a whole disk, in use by nothing,
+large enough -- and the disk named and confirmed. A file is laid out for a
+disk of exactly its size, its table's backup at its end, which the summary
+says: a stick is written by naming its device.
+
+**What is written to is opened once, by its own name.** The destination is
+opened as a path (`O_PATH`), never through a link (`O_NOFOLLOW`), and what
+was opened is asked what it is (`fstat`): a block device, a regular file,
+or neither, which is refused -- a link among them, said with where it
+leads. A device is opened for this program alone through that descriptor
+(`/proc/self/fd`, `O_EXCL`), and a file is written through it, so that
+nothing put at the name meanwhile -- the node of a stick the kernel makes a
+moment later, a link -- is ever written. Under `/dev` only a device is
+written: a name there the kernel made nothing of is refused, never made a
+file in memory, and a regular file there is refused as no disk. What lies
+under `/dev` is known by the device number of its file system, so a link to
+`/dev` or a mount of it elsewhere is `/dev` as well; a name that does not
+exist yet is made in the directory opened for it, never through a link
+(`openat`, `O_CREAT|O_EXCL|O_NOFOLLOW`). What was written is read back
+through the descriptor it was written through, and said as the medium it
+is.
+
+**Confirmed by the device's name.** The disk is said by its name as the
+kernel gives it, `sdc`, with its maker, model, size, serial -- the disk's
+own, its controller's or the USB device's above it, as the kernel shows it
+-- and whether it comes out, and writing over it is confirmed by typing that
+name. Under `--yes` the name is `--yes`'s value, `--yes=sdc`: given for
+another disk, or not given, nothing is written; given where a file is
+written, which has no name to confirm, or given empty, it is refused; every
+other command refuses `--yes` given a name, which it would not read. The
+serial is looked for on the disk, then upwards, and no further than the USB
+device, so that a hub's serial is never said as the stick's. `atomos
+install` confirms as before, by typing the name of the machine it
+installs after every disk it writes over is said: it writes one machine
+onto the disks that machine's configuration names, where the medium is
+written onto whatever stick is named.
+
+atomos Setup, which every image carries (M8.24), will install the chosen
+machine from the medium; until Setup is built, the medium starts the chosen
+machine's system and installs nothing.
+
+**The name.** The command-line standard (Q-501, M3.39) is noun-verb under a
+closed list of nouns and verbs. The noun is `installer`, as the medium is
+the installer's: what is written is no image as the build left it, but a
+disk laid out for the destination it is written onto, so M3.44's planned
+`image write` would name the wrong thing. The verb is `write`, as M3.44
+planned it and as the standard's vocabulary has it. `atomos write-installer`,
+the working name of the owner's decision, is a verb-noun compound the
+standard does not take.
+
+**One boot loader every machine trusts.** The firmware starts one
+systemd-boot from the medium, and each machine's firmware trusts what the
+project's db key signed (Q-405, "every project with its keys"): `atomos
+init` makes the pair once, in the first machine's keys, and every other
+machine of the project takes a copy of it -- the db key is the project's,
+which its machines share, where the PCR policy key is each machine's
+([decision 0065](0065-the-signed-pcr-policy.md)). A project whose machines'
+db certificates differ has no loader all of them start, and is refused,
+naming the machines; nothing is decided for it.
+
+**`atomos install --sector-size`** takes the same option for the disks it
+is given as files (`--disk <serial>=<file>`), each laid out in it; a device
+answers for itself and is refused it.
+
+### What goes with `write-image`
+
+The `raw` output of an installation -- the ESP alone, which
+[0027](0027-every-disk-from-one-layout.md) wrote for `write-image` -- is
+refused in a configuration, at its line, as a virtual machine's disk asked of
+a machine that is not virtual, naming the commands that deliver instead;
+`raw` stays a virtual machine's format. `live_installer` names no format any
+more and is read as any other unknown word -- no former spelling is kept
+before 1.0. The warnings `raw-image-is-only-the-esp` and
+`unbuilt-live-installer` are removed with them.
+
+### Installed from the build PC
+
+The installer reads the hardware selection -- which socket each network is
+on, which disk each pool is -- from the settings, never from the machine
+that runs it. Where that machine is not the one the disks are for (a disk
+that is a file, one carried by what anybody takes out, or
+`--for-another-machine`, [decision 0099](0099-hardware-requirements-per-image.md)),
+or where a socket the settings name is not on it, `atomos install` says so
+before anything is written, as the warning
+[`hardware-selection-not-detected`](../warnings/hardware-selection-not-detected.md):
+the selection is the configured machine's and was NOT DETECTED here, why,
+and what to check on that machine before it first starts -- each socket by
+name and each pool's disk by its serial -- and that `atomos doctor` there
+says whether it carries the image.
+
+### Updates read the disk in its own sectors
+
+Updates were not unaffected as the code stood: `atomos-update` refused a
+disk whose logical sector was not 512 and read the table from a fixed front
+of 34 sectors of 512 bytes. It now reads the sector size the kernel states
+for the disk, `/sys/class/block/<disk>/queue/logical_block_size`, refuses
+any other than 512 and 4096 by name, and reads the table in it. It writes a
+version through the slot's partition, by its link, and the ESP through the
+kernel's own FAT, so neither write counts sectors of its own.
+
+## Consequences
+
+- One code path lays out every disk in either size; no 4Kn variant of the
+  writers exists. Proved by `sfdisk --sector-size 4096`, `fsck.fat` and
+  `mtools` on 4096-byte volumes, the init's shared ESP editor, and breakers
+  for both: a table read in the wrong size is none, a partition before
+  sector 6, a disagreeing backup, a boot sector that says 512 or 8192. The
+  fuzz target `read_partition_table` reads every input in both sizes.
+- QEMU tests on disks presented in 512 and in 4096-byte sectors:
+  `atomos install` writes a disk in each and `atomos test` boots it with
+  every claim holding
+  (`atomos_install_lays_a_disk_of_4096_byte_sectors_out_in_its_own_and_the_disk_boots`);
+  a version pushed into the other slot starts and is marked good on each
+  (`a_version_pushed_onto_a_disk_of_4096_byte_sectors_starts_and_is_marked_good`);
+  and the shipped `atomos`, as root in a guest, writes the medium of a
+  project of two machines onto a block device of each size -- refusing it
+  first under `--yes` given another disk's name -- and each medium then
+  starts a machine: the first where nobody chooses, the other chosen
+  through systemd-boot's `LoaderEntryOneShot`
+  (`atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts`).
+  `atomos-qemu` presents a disk in the logical block it is said to answer
+  in, in bytes (`Disk::block`, QEMU's `logical_block_size`), not in a type
+  of its own beside `atomos_image::sector::Size`: it depends on nothing of
+  this project ([CONTRIBUTING](../../CONTRIBUTING.md)).
+- A medium is the ESP and each machine's system: a gibibyte and a little
+  more than each system, a stick of 8 GB for a project of a few machines.
+- **Every delivery goes through the installer only in part.** The 4Kn
+  layout, the project's medium and the installation from the build PC are
+  built; the medium installs nothing until atomos Setup does (M8.24), and a
+  virtual machine's disk is still its build's output (M8.28). Decision (2)
+  is not delivered until both are.
+- **Caveats.** A hypervisor told to present a 4Kn virtual disk gets the
+  build's 512-byte image, which it cannot start; the `vm` target has no
+  sector option, and gets none: a virtual machine's sectors follow from its
+  disk being laid out by the installer (M8.28). A virtual machine's disk is
+  still delivered as the build's output, not through the installer: a
+  medium carries no `vm` machine -- a departure from the owner's decision
+  this block leaves open, as moving the disk formats out of the build and
+  its record is a change of its own (roadmap M8.28). A system started from
+  a medium does not know its version -- systemd-boot names the entry,
+  `laptop.conf`, not a version's UKI, which `atomos-init` says as a warning
+  -- and what it writes to the medium's ESP as it starts is Setup's to
+  settle (M8.24). `atomos install
+  --beside` on a 4Kn disk goes the same path, read and written in the
+  disk's sectors, and has no QEMU test of its own yet. `atomos install`
+  confirms writing over its disks by the machine's name, as decided for it
+  (Q-139); `--yes` there takes no name.

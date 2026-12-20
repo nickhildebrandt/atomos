@@ -32,9 +32,10 @@ fn each_target_takes_every_format_that_fits_it_at_once() {
     let config = alone(&VM.replace("outputs: [qcow2]", "outputs: [qcow2, vmdk, vhd, raw, uki]"))
         .expect("a vm built as every disk");
     assert_eq!(config.artefacts().len(), 5);
-    // A real machine as its installer and a boot stick, its UKI always.
-    alone("outputs: [live_installer, raw]\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    // A real machine as its UKI alone, which follows from its target: its
+    // disks and its medium are the installer's (decision 0133).
+    let config = alone("").unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(config.artefacts(), [atomos_config::schema::Artefact::Uki]);
 }
 
 #[test]
@@ -71,12 +72,9 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
             VM.replace("outputs: [qcow2]", "outputs: [uki]"),
             "disk's format is not written",
         ),
-        (
-            VM.replace("outputs: [qcow2]", "outputs: [qcow2, live_installer]"),
-            "asked for an installer",
-        ),
         ("outputs: [qcow2]\n".to_owned(), "not virtual"),
         ("outputs: [raw, vmdk]\n".to_owned(), "not virtual"),
+        ("outputs: [raw]\n".to_owned(), "not virtual"),
         (
             "target: installation\noutputs: [vhd]\n".to_owned(),
             "not virtual",

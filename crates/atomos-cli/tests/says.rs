@@ -70,11 +70,39 @@ fn every_command() -> Vec<Vec<String>> {
 }
 
 #[test]
+fn a_sector_size_is_512_or_4096_bytes_and_anything_else_is_said_why_not() {
+    // Decision 0133: a disk is laid out in its own logical sectors, of the
+    // two sizes a disk that boots answers in -- given in bytes, as a person
+    // reads them off `lsblk -o LOG-SEC`.
+    use atomos_cli::arguments::a_sector_size;
+    use atomos_image::sector::Size;
+    assert_eq!(a_sector_size("512"), Ok(Size::Bytes512));
+    assert_eq!(a_sector_size("4096"), Ok(Size::Bytes4096));
+    let why = a_sector_size("1024").expect_err("no such disk");
+    assert!(
+        why.contains("a disk of 1024-byte logical sectors") && why.contains("512 bytes or of 4096"),
+        "{why}"
+    );
+    assert_eq!(
+        a_sector_size("4k"),
+        Err("\"4k\" is no number of bytes: 512 or 4096".to_owned())
+    );
+    // And as the command line says it, before anything else is read.
+    let said = ran(&["install", "gw.atomos.yaml", "--sector-size", "2048"]);
+    assert!(!said.status.success());
+    assert!(
+        stderr(&said).contains("invalid value '2048' for '--sector-size <BYTES>'"),
+        "{}",
+        stderr(&said)
+    );
+}
+
+#[test]
 fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
     let every = every_command();
     assert!(
         every.len() >= 10,
-        "validate, write-image, render, build, four vault commands, completions, settings \
+        "validate, installer write, render, build, four vault commands, completions, settings \
          check: {every:?}"
     );
     for words in &every {
@@ -84,6 +112,30 @@ fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
         assert!(help.contains("-v, --verbose"), "{words:?}:\n{help}");
         assert!(help.contains("-y, --yes"), "{words:?}:\n{help}");
     }
+}
+
+#[test]
+fn a_name_given_to_yes_is_read_only_where_a_device_is_written_over() {
+    // `--yes=<name>` confirms writing over the device of that name, which
+    // only `installer write` does; anywhere else it is refused, not
+    // ignored. Without `=`, `--yes` takes no value: the command after it
+    // is the command.
+    let named = ran(&["--yes=sdc", "validate", EXAMPLE]);
+    assert!(!named.status.success(), "{}", stderr(&named));
+    assert!(
+        stderr(&named)
+            .contains("--yes=sdc names a device to write over, and this command writes over none"),
+        "{}",
+        stderr(&named)
+    );
+    let plain = ran(&["--yes", "validate", EXAMPLE]);
+    assert!(
+        !stderr(&plain).contains("names a device to write over"),
+        "{}",
+        stderr(&plain)
+    );
+    let help = String::from_utf8_lossy(&ran(&["installer", "write", "--help"]).stdout).into_owned();
+    assert!(help.contains("-y, --yes[=<NAME>]"), "{help}");
 }
 
 #[test]
@@ -248,7 +300,7 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
             )),
             "{name} is the page of its command"
         );
-        // Listed as roff writes a hyphen: `atomos\-write\-image(1)`.
+        // Listed as roff writes a hyphen, where a command's name has one.
         let listed = format!("atomos\\-{}(1)", command[0].replace('-', "\\-"));
         assert!(root.contains(&listed), "atomos.1 lists {listed}");
     }
@@ -484,7 +536,15 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
                 .iter()
                 .take(
                     if [
-                        "vault", "admin", "settings", "lock", "dns", "cache", "journal", "brake",
+                        "vault",
+                        "admin",
+                        "settings",
+                        "lock",
+                        "dns",
+                        "cache",
+                        "journal",
+                        "brake",
+                        "installer",
                     ]
                     .contains(&words[0])
                     {
@@ -505,7 +565,9 @@ fn by_their_words(commands: &[&[&str]]) -> Vec<String> {
 const UNATTENDED: &[&[&str]] = &[
     &["validate", "gw.atomos.yaml"],
     &["render", "gw.atomos.yaml"],
-    &["write-image", "gw.img", "copy.img"],
+    // Ends at the configuration, a machine of no project, before a build
+    // is read or a byte written.
+    &["installer", "write", "medium.img", "gw.atomos.yaml"],
     // Ends at the first thing it cannot have, which is all that is asked
     // here: a build without its init stops before it fetches anything.
     &["build", "gw.atomos.yaml", "--init", "missing"],
@@ -630,8 +692,8 @@ fn every_command_runs_to_its_end_without_a_person() {
         );
     }
     assert!(
-        std::fs::read(at.join("copy.img")).is_ok_and(|copy| copy == image),
-        "and what could run did"
+        !at.join("medium.img").exists(),
+        "and nothing was written past a refusal"
     );
 }
 

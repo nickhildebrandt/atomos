@@ -35,9 +35,35 @@ pub struct Cli {
 
     /// Nobody is there to ask: every confirmation counts as given, and every
     /// answer comes from an argument, a file or standard input. What a run
-    /// without a person would lack is said before the first step.
-    #[arg(short, long, global = true)]
-    pub yes: bool,
+    /// without a person would lack is said before the first step. Writing
+    /// over a device a person would confirm by typing its name takes that
+    /// name as the value, `--yes=sdc`: given for another disk, or not given,
+    /// nothing is written.
+    #[arg(
+        short,
+        long,
+        global = true,
+        value_name = "NAME",
+        num_args = 0..=1,
+        require_equals = true,
+        value_parser = clap::builder::NonEmptyStringValueParser::new()
+    )]
+    pub yes: Option<Option<String>>,
+}
+
+impl Cli {
+    /// Whether nobody is there to ask: `--yes`, with a name or without.
+    #[must_use]
+    pub const fn unattended(&self) -> bool {
+        self.yes.is_some()
+    }
+
+    /// The name `--yes` was given, which confirms writing over the device of
+    /// that name.
+    #[must_use]
+    pub fn yes_to(&self) -> Option<&str> {
+        self.yes.as_ref().and_then(Option::as_deref)
+    }
 }
 
 /// The commands, each with what it is told.
@@ -59,21 +85,13 @@ pub enum Command {
         plan: bool,
     },
 
-    /// Write a raw disk image onto a device, with the progress on the screen:
-    /// a boot stick from `outputs: [raw]` (Q-085).
-    ///
-    /// Everything that would stop it is asked first: whether the image is a
-    /// disk image, whether the device is a whole disk, large enough and in use
-    /// by nothing, and whether this is root, which writing to a device needs.
-    /// Then the disk is named -- vendor, model, size -- and writing over it
-    /// has to be confirmed, by typing `yes` or with `--yes` (Q-111).
-    WriteImage {
-        /// The image: a `raw` one, which ends in `.img`.
-        source: PathBuf,
-
-        /// The disk to write it onto -- `/dev/sdb`, never a partition of it --
-        /// or a file.
-        destination: PathBuf,
+    /// Make the project's installer medium: a stick or a disk carrying
+    /// every machine the project installs, or a file standing for one
+    /// (decision 0133, Q-324).
+    Installer {
+        /// What to do.
+        #[command(subcommand)]
+        what: Medium,
     },
 
     /// Install a machine whose wiring is known in advance onto its disks
@@ -188,6 +206,15 @@ pub enum Command {
         /// root, an installation takes one: root never builds.
         #[arg(long, value_name = "UKI")]
         image: Option<PathBuf>,
+
+        /// The logical sector size, in bytes, of the disks given as files:
+        /// 512 -- where it is not given, as every hypervisor's virtual disk
+        /// answers -- or 4096 for a disk of native 4096-byte sectors (4Kn)
+        /// the file is written onto later. Each disk is laid out in it. A
+        /// device answers for itself, as the kernel says it, is laid out in
+        /// its own, and is refused this.
+        #[arg(long, value_name = "BYTES", value_parser = a_sector_size)]
+        sector_size: Option<atomos_image::sector::Size>,
     },
 
     /// Make a project's first configuration (Q-223): named after the
@@ -1315,6 +1342,80 @@ pub fn a_cache_size(text: &str) -> Result<u64, String> {
     text.parse::<Size>()
         .map(|size| size.bytes())
         .map_err(|error| atomos_journal::said(&error))
+}
+
+/// A logical sector size, in bytes, as `--sector-size` takes it: 512 or
+/// 4096.
+///
+/// # Errors
+///
+/// What the disk layout says of a size no disk it lays out has, which clap
+/// shows beside the option.
+pub fn a_sector_size(text: &str) -> Result<atomos_image::sector::Size, String> {
+    let bytes: u64 = text
+        .parse()
+        .map_err(|_| format!("{text:?} is no number of bytes: 512 or 4096"))?;
+    atomos_image::sector::Size::try_from(bytes).map_err(|error| atomos_journal::said(&error))
+}
+
+/// What can be done with an installer medium.
+#[derive(Debug, Subcommand)]
+pub enum Medium {
+    /// Write the project's installer medium onto a stick or a disk, or
+    /// into a file standing for one: every machine of the project whose
+    /// target is an installation, each its finished build -- its system on
+    /// partitions of its own beside the ESP, its UKI and an entry for it in
+    /// systemd-boot's menu, which starts the one chosen -- laid out in the
+    /// logical sectors of the disk it is written onto, 512 bytes or 4096
+    /// (decision 0133, Q-324). atomos Setup, which every image carries
+    /// (M8.24), is to install the chosen machine from it; until Setup is
+    /// built, the medium starts the chosen machine's system and installs
+    /// nothing. A virtual machine is no machine a medium carries: its disk
+    /// image is its build's output until the installer lays it out (M8.28).
+    /// Everything that would stop it is asked first: whether this is root,
+    /// which a device needs, whether the device is a whole disk, large
+    /// enough and in use by nothing. Then the disk is named -- its name,
+    /// maker, model, size and serial -- and writing over it has to be
+    /// confirmed by typing its name, or with `--yes=<name>`.
+    Write {
+        /// The disk to write it onto, by the name the kernel gives it --
+        /// `/dev/sdb`, never a partition of it nor a link to it -- or a file,
+        /// which is made or written over: a file is laid out for a disk of
+        /// exactly its size, so a stick is written by naming its device.
+        destination: PathBuf,
+
+        /// The project, its directory, or one of its machines, whose project
+        /// is meant -- by its file, or in the project's directory by its
+        /// name; the project in the working directory where none is named.
+        config: Option<PathBuf>,
+
+        /// Where the machines' finished builds are: each machine's UKI
+        /// `atomos build` wrote, `<machine>.efi`, with the system and the
+        /// record it wrote beside it, each held to the record -- and the UKI
+        /// to the project's db certificate -- before anything is written.
+        /// Defaults to the working directory, where `atomos build` writes
+        /// them.
+        #[arg(long, value_name = "DIRECTORY")]
+        images: Option<PathBuf>,
+
+        /// Where the machines' cryptographic material is kept, as `atomos
+        /// build` keeps it: where the project's db certificate is found.
+        /// Defaults to each machine's, `atomos.project.keys/<machine>/`.
+        #[arg(long)]
+        keys: Option<PathBuf>,
+
+        /// Where the image written onto a device is laid out first. Defaults
+        /// to the user cache.
+        #[arg(long)]
+        cache: Option<PathBuf>,
+
+        /// The logical sector size, in bytes, of a file it is written into:
+        /// 512 -- where it is not given -- or 4096 for a disk of native
+        /// 4096-byte sectors (4Kn) the file is written onto later. A device
+        /// answers for itself, as the kernel says it, and is refused this.
+        #[arg(long, value_name = "BYTES", value_parser = a_sector_size)]
+        sector_size: Option<atomos_image::sector::Size>,
+    },
 }
 
 /// The things that can be done with the build machine's cache.

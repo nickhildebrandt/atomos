@@ -38,7 +38,7 @@ use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::dns::RESILIENT;
 use crate::schema::networks::{Role, mask, parse_cidr, parse_octets};
 use crate::schema::storage::{Mounted, hides_the_system};
-use crate::schema::{Artefact, Config, Target, at as location};
+use crate::schema::{Config, Target, at as location};
 
 pub(crate) use networks::a_subdomain_hides;
 
@@ -1308,49 +1308,39 @@ fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Erro
     Ok(())
 }
 
-/// What each target is built as (Q-085). A virtual machine is built as its
-/// disk -- in any of the formats a hypervisor takes, as many as are listed,
-/// one at least ([`crate::schema::delivery::validate`]) -- and has no
-/// installer; a machine that is not virtual has no use for a hypervisor's
-/// disk. `raw` fits every target: a disk any machine boots.
+/// What each target is built as (Q-085, decision 0133). A virtual machine
+/// is built as its disk -- in any of the formats a hypervisor takes, as many
+/// as are listed, one at least ([`crate::schema::delivery::validate`]); a
+/// machine that is not virtual has no use for a disk a build writes: its
+/// disks are laid out by the installer, in the sectors of each, and so is
+/// its installer medium.
 fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), Error> {
-    let is_vm = config.target.value == Target::Vm;
-    for artefact in &config.outputs {
-        let wrong = if is_vm {
-            artefact.value == Artefact::LiveInstaller
-        } else {
-            artefact.value.is_virtual_disk()
-        };
-        if !wrong {
-            continue;
-        }
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: if is_vm {
-                "a virtual machine asked for an installer".to_owned()
-            } else {
-                "a virtual machine's disk asked for a machine that is not virtual".to_owned()
-            },
-            primary: Anchor {
-                location: location(artefact),
-                field: "outputs".to_owned(),
-                note: artefact.value.word().to_owned(),
-            },
-            related: target_anchor(config, config.target.value.word()),
-            remedy: if is_vm {
-                "a virtual machine is built as its disk, which needs no installer: list qcow2, \
-                 vmdk, vhd or raw, and uki beside them if the bare file is wanted"
-                    .to_owned()
-            } else {
-                "qcow2, vmdk and vhd are a virtual machine's disks; a real machine is built as \
-                 its UKI, and beside it as an installer medium or raw -- a boot stick"
-                    .to_owned()
-            },
-        }
-        .at());
+    if config.target.value == Target::Vm {
+        return Ok(());
     }
-
-    Ok(())
+    let Some(artefact) = config
+        .outputs
+        .iter()
+        .find(|artefact| artefact.value.is_disk())
+    else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: "a virtual machine's disk asked for a machine that is not virtual".to_owned(),
+        primary: Anchor {
+            location: location(artefact),
+            field: "outputs".to_owned(),
+            note: artefact.value.word().to_owned(),
+        },
+        related: target_anchor(config, config.target.value.word()),
+        remedy: "qcow2, vmdk, vhd and raw are a virtual machine's disks; a real machine is built \
+                 as its UKI, its disks are written by `atomos install` and its installer medium \
+                 by `atomos installer write`, each laid out in the sectors of the disk it goes \
+                 onto (decision 0133): take it out of `outputs`"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// One partition per pool, each with a capacity, and no capacity without a pool.

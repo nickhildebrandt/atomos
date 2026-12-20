@@ -334,7 +334,7 @@ impl Boot<'_> {
         // UKI on its ESP -- one fitted for a test already starting its own
         // -- and the disks stood in for its pools listed there (Q-370).
         let uki = fitted.as_deref().unwrap_or(&carried.image.uki);
-        let disk = carried.disk(at, "image", (self.path, uki))?;
+        let (disk, sector) = carried.disk(at, "image", (self.path, uki))?;
         // And the prober the same way: its own disk, its test image's UKI
         // on its ESP, started by its systemd-boot.
         let prober = self
@@ -384,7 +384,7 @@ impl Boot<'_> {
         let (mut image, prober) = machines(
             carried,
             (at, self.enrolled.firmware()),
-            (&disk, opened, credentials),
+            ((&disk, sector), opened, credentials),
             prober.as_ref().map(|(prober, disk)| {
                 (
                     disk.as_path(),
@@ -468,7 +468,7 @@ impl Boot<'_> {
                     self.testd,
                 )?)?
             };
-            let disk = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
+            let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
             let credential = at.join(format!("{}.vault.credential", neighbour.name));
             let vault = match (carried.vault, &neighbour.passphrase) {
                 (Some(Unlock::Hypervisor), Some(passphrase)) => {
@@ -500,6 +500,7 @@ impl Boot<'_> {
             let machine = qemu::Machine {
                 name: &neighbour.name,
                 disk: &disk,
+                sector,
                 memory: carried.memory,
                 clock: qemu::Clock::under_test(),
                 firmware: neighbour.enrolled.firmware(),
@@ -644,7 +645,11 @@ fn address(written: &str) -> Result<HardwareAddress> {
 fn machines<'a>(
     carried: &'a Carried,
     (run, firmware): (&Path, &'a qemu::Firmware),
-    (disk, vault, credentials): (&'a Path, Option<qemu::Opened<'a>>, Vec<PathBuf>),
+    ((disk, sector), vault, credentials): (
+        (&'a Path, atomos_image::sector::Size),
+        Option<qemu::Opened<'a>>,
+        Vec<PathBuf>,
+    ),
     prober: Option<(&'a Path, &'a qemu::Firmware, &str, Beside<'_>)>,
     (
         Wiring {
@@ -669,6 +674,7 @@ fn machines<'a>(
     let image = qemu::Machine {
         name: "image",
         disk,
+        sector,
         memory: memory.unwrap_or(carried.memory),
         clock: qemu::Clock::under_test(),
         firmware,
@@ -713,6 +719,8 @@ fn machines<'a>(
         Some((disk, firmware, asking, keys)) => Some(qemu::Machine {
             name: "prober",
             disk,
+            // The prober's own disk, a virtual machine's the build wrote.
+            sector: atomos_engine::outputs::VIRTUAL_DISK_SECTOR,
             memory: PROBER_MEMORY,
             clock: qemu::Clock::Real,
             firmware,
@@ -1033,6 +1041,43 @@ mod tests {
     }
 
     #[test]
+    fn the_image_alone_is_started_from_its_disk_in_the_sectors_it_is_laid_out_in() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let run = temporary.path();
+        let carried = wired("", "", vec![wire("52:54:00:a1:00:00", "wan")]);
+        let overrides = BTreeMap::new();
+        let firmware = super::qemu::Firmware {
+            variables: Vec::new(),
+        };
+        let image_disk = run.join("image.disk.qcow2");
+        // Without a prober, the image alone, from a disk laid out in
+        // 4096-byte sectors and presented in them (decision 0133).
+        let (alone, none) = super::machines(
+            &carried,
+            (run, &firmware),
+            (
+                (&image_disk, atomos_image::sector::Size::Bytes4096),
+                None,
+                Vec::new(),
+            ),
+            None,
+            (
+                super::Wiring {
+                    providers: &[],
+                    overrides: &overrides,
+                    beyond: &[],
+                },
+                None,
+                false,
+                false,
+            ),
+        )
+        .expect("the image alone");
+        assert!(none.is_none(), "no prober");
+        assert_eq!(alone.sector, atomos_image::sector::Size::Bytes4096);
+    }
+
+    #[test]
     fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
         // As a run describes them: the image on a wire it is bound to by
         // its card's address and one bound to a slot, which another machine
@@ -1075,7 +1120,7 @@ mod tests {
             &carried,
             (run, &firmware),
             (
-                &image_disk,
+                (&image_disk, atomos_image::sector::Size::Bytes512),
                 Some(super::qemu::Opened::Credential(&credential)),
                 vec![run.join("left-out.credential")],
             ),

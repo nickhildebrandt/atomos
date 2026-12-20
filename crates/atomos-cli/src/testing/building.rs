@@ -390,18 +390,35 @@ pub(super) fn around(
         .collect();
     disk::write(
         &Layout {
+            sector: atomos_engine::outputs::VIRTUAL_DISK_SECTOR,
             guid: Guid::from_bytes(*b"atomos test disk"),
             esp: Guid::from_bytes(*b"atomos test esp "),
             uki,
             beside: &beside,
             system: Some(system),
             data: Vec::new(),
-            whole: Some(atomos_engine::outputs::held_whole(&[])),
+            whole: Some(atomos_engine::outputs::held_whole(
+                &[],
+                atomos_engine::outputs::VIRTUAL_DISK_SECTOR,
+            )),
         },
         &mut file,
     )
     .with_context(|| format!("writing a disk around the UKI to {}", path.display()))?;
     Ok(path)
+}
+
+/// The logical sector the disk image at `image` is laid out in, which the
+/// machine started from it is given its disk in: the installer lays a disk
+/// out in the sectors of the disk it is written onto (decision 0133), and a
+/// table of 4096-byte sectors on a disk QEMU presents in 512 is no table.
+///
+/// # Errors
+///
+/// An image that is no disk with a partition table this reads.
+pub(super) fn laid_in(image: &Path) -> Result<atomos_image::sector::Size> {
+    atomos_image::read::sector(image)
+        .with_context(|| format!("reading the sectors {} is laid out in", image.display()))
 }
 
 /// The disk the disk image at `image` is started from in a test, named
@@ -542,7 +559,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{around, kept_for_a_test, over, shared_with, taken, whole, workspace};
+    use super::{around, kept_for_a_test, laid_in, over, shared_with, taken, whole, workspace};
 
     /// The system a build writes beside a UKI of version
     /// `20261214T0900Z`, and its systemd-boot: what a disk holds in slot A.
@@ -558,6 +575,23 @@ mod tests {
             loader: b"MZ, systemd-boot",
             proof: None,
         }
+    }
+
+    #[test]
+    fn a_disk_image_s_sectors_are_where_its_table_is_and_what_has_none_is_said() {
+        // Decision 0133: the machine started from a disk image is given its
+        // disk in the sectors the image is laid out in.
+        let directory = tempfile::tempdir().expect("a directory");
+        let uki = directory.path().join("gw.efi");
+        std::fs::write(&uki, crate::testing::enrolling::tests::an_image()).expect("written");
+        let refused = atomos_journal::said(laid_in(&uki).expect_err("a UKI has no table").as_ref());
+        assert!(
+            refused.starts_with(&format!(
+                "reading the sectors {} is laid out in",
+                uki.display()
+            )),
+            "{refused}"
+        );
     }
 
     #[test]
@@ -617,6 +651,7 @@ mod tests {
         let disk = temporary.path().join("prober.qcow2");
         atomos_image::disk::write(
             &atomos_image::disk::Layout {
+                sector: atomos_image::sector::Size::Bytes512,
                 guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
                 esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
                 uki: b"MZ, the UKI the build wrote",

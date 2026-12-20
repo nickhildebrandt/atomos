@@ -3,6 +3,13 @@
 **Date:** 2026-10-10 · **Question:** Q-111's condition — `atomos write-image`
 at least as fast as `dd`, and as fast as it can be made.
 
+*(2026-12-20: `atomos write-image` is removed; `atomos installer write`
+writes a device the same way, past the page cache and its holes zeroed by
+the device, and writes a medium into a file by laying it out there rather
+than copying an image --
+[decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md).
+The measurement stands as taken.)*
+
 ## What is written
 
 A `raw` image is mostly holes: the runner example's is 6.1 GiB of which 210 MiB

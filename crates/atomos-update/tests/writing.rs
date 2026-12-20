@@ -146,63 +146,70 @@ fn a_writer_started_for_the_slot_that_runs_writes_nothing() {
 }
 
 #[test]
-fn a_newer_version_an_administrator_signed_is_written_into_the_free_slot() {
-    let machine = Machine::new(Some(BEFORE));
-    // The version before's manifest beside its UKI, as the writer kept it.
-    let mut before = common::running_manifest(&machine.key);
-    before.version = BEFORE.to_owned();
-    machine.proven_by(&before);
-    let update = Update::of(NEWER, &machine.key);
-    let slot_a = machine.slot_a();
-    let disk = std::fs::read(machine.path("dev/vda")).expect("the disk");
-    let handing = Handing::of(update.served(&machine.key));
-    let written = written::written(
-        &machine.updater(),
-        &handing,
-        common::pass(Delivery::Fetched),
-        SlotName::B,
-    )
-    .expect("written");
-    assert_eq!(written.version, NEWER);
-    assert_eq!(written.signer, "nick");
-    assert!(written.untidy.is_empty(), "{:?}", written.untidy);
-    assert!(written.system.ends_with("dev/disk/atomos/b"));
-    assert!(
-        written
-            .uki
-            .ends_with(format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"))
-    );
-    // The parts, each at the start of its partition.
-    let (system, verity) = machine.slot_b();
-    assert_eq!(system[..update.system.len()], update.system[..]);
-    assert_eq!(verity[..update.verity.len()], update.verity[..]);
-    // The UKI in place with three tries, the version before's taken away
-    // with its manifest, the running one's left -- given its fallback boot
-    // to count, so that systemd-boot ranks it below the new one
-    // (`esp::Esp::ranked_below`) -- nothing staged; and the new version's
-    // manifest beside its UKI, as it was signed: what proves it once it
-    // runs (decision 0078).
-    assert_eq!(std::fs::read(&written.uki).expect("the UKI"), update.uki);
-    assert_eq!(
-        on_the_esp(&machine),
-        [
-            format!("atomos_{RUNNING}+1.efi"),
-            format!("atomos_{RUNNING}.manifest"),
-            format!("atomos_{NEWER}+3-0.efi"),
-            format!("atomos_{NEWER}.manifest"),
-        ]
-    );
-    assert_eq!(
-        std::fs::read(machine.path(&format!("efi/{}", atomos_image::disk::boot_manifest(NEWER))))
+fn a_signed_newer_version_is_written_into_the_free_slot_on_either_sector_size() {
+    // A disk of 4096-byte sectors is updated as one of 512: the parts go
+    // into the slots' partitions, which udev links whatever the disk's
+    // sectors, and the table read in the disk's own (decision 0133).
+    for sector in atomos_image::sector::Size::ALL {
+        let machine = Machine::on(Some(BEFORE), sector);
+        // The version before's manifest beside its UKI, as the writer kept it.
+        let mut before = common::running_manifest(&machine.key);
+        before.version = BEFORE.to_owned();
+        machine.proven_by(&before);
+        let update = Update::of(NEWER, &machine.key);
+        let slot_a = machine.slot_a();
+        let disk = std::fs::read(machine.path("dev/vda")).expect("the disk");
+        let handing = Handing::of(update.served(&machine.key));
+        let written = written::written(
+            &machine.updater(),
+            &handing,
+            common::pass(Delivery::Fetched),
+            SlotName::B,
+        )
+        .expect("written");
+        assert_eq!(written.version, NEWER);
+        assert_eq!(written.signer, "nick");
+        assert!(written.untidy.is_empty(), "{:?}", written.untidy);
+        assert!(written.system.ends_with("dev/disk/atomos/b"));
+        assert!(
+            written
+                .uki
+                .ends_with(format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"))
+        );
+        // The parts, each at the start of its partition.
+        let (system, verity) = machine.slot_b();
+        assert_eq!(system[..update.system.len()], update.system[..]);
+        assert_eq!(verity[..update.verity.len()], update.verity[..]);
+        // The UKI in place with three tries, the version before's taken away
+        // with its manifest, the running one's left -- given its fallback boot
+        // to count, so that systemd-boot ranks it below the new one
+        // (`esp::Esp::ranked_below`) -- nothing staged; and the new version's
+        // manifest beside its UKI, as it was signed: what proves it once it
+        // runs (decision 0078).
+        assert_eq!(std::fs::read(&written.uki).expect("the UKI"), update.uki);
+        assert_eq!(
+            on_the_esp(&machine),
+            [
+                format!("atomos_{RUNNING}+1.efi"),
+                format!("atomos_{RUNNING}.manifest"),
+                format!("atomos_{NEWER}+3-0.efi"),
+                format!("atomos_{NEWER}.manifest"),
+            ]
+        );
+        assert_eq!(
+            std::fs::read(
+                machine.path(&format!("efi/{}", atomos_image::disk::boot_manifest(NEWER)))
+            )
             .expect("kept"),
-        update.served(&machine.key)["manifest"]
-    );
-    assert!(machine.slot_a() == slot_a, "slot A changed");
-    // The disk's table, not a byte of it written.
-    assert!(
-        std::fs::read(machine.path("dev/vda")).expect("the disk") == disk,
-        "the table changed"
-    );
+            update.served(&machine.key)["manifest"]
+        );
+        assert!(machine.slot_a() == slot_a, "slot A changed");
+        // The disk's table, not a byte of it written.
+        assert!(
+            std::fs::read(machine.path("dev/vda")).expect("the disk") == disk,
+            "the table changed"
+        );
+    }
 }
 
 #[test]

@@ -20,6 +20,7 @@ use std::process::Command;
 
 use atomos_image::disk::{self, Data, Layout};
 use atomos_image::read::Format;
+use atomos_image::sector::Size;
 use atomos_image::sparse::Disk;
 use atomos_image::{qcow2, raw, read, vhd, vmdk};
 
@@ -67,7 +68,18 @@ fn disk_beside(
     uki: &[u8],
     beside: &[atomos_image::fat::File<'_>],
 ) -> PathBuf {
+    disk_in(at, (format, Size::Bytes512), uki, beside)
+}
+
+/// [`disk_beside`], laid out in sectors of `sector`'s size.
+fn disk_in(
+    at: &Path,
+    (format, sector): (Format, Size),
+    uki: &[u8],
+    beside: &[atomos_image::fat::File<'_>],
+) -> PathBuf {
     let layout = Layout {
+        sector,
         guid: guid(0),
         esp: guid(1),
         uki,
@@ -83,10 +95,10 @@ fn disk_beside(
     let laid = disk::lay_out(&layout).expect("laid out");
     let extents = laid.extents();
     let disk = Disk {
-        sectors: laid.sectors(),
+        sectors: laid.bytes() / 512,
         extents: &extents,
     };
-    let path = at.join(format!("disk.{format:?}").to_ascii_lowercase());
+    let path = at.join(format!("disk-{}.{format:?}", sector.bytes()).to_ascii_lowercase());
     let mut file = File::create(&path).expect("a writable file");
     match format {
         Format::Qcow2 => drop(qcow2::write(&disk, &mut file).expect("written")),
@@ -225,6 +237,7 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
         },
     ];
     let mut layout = Layout {
+        sector: Size::Bytes512,
         guid: guid(0),
         esp: guid(1),
         uki: &first,
@@ -313,7 +326,7 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     let temporary = place("beside");
     let theirs = b"MZ, the other system's boot loader";
     let path = disk_file(temporary.path(), Format::Raw, theirs);
-    let (esp, sectors) = disk::place(&[]).esp;
+    let (esp, sectors) = disk::place(&[], Size::Bytes512).esp;
     let file = File::options()
         .read(true)
         .write(true)
@@ -344,7 +357,9 @@ fn on_an_esp_shared_with_another_system_the_version_atomos_put_there_is_read() {
     // this disk in.
     let mut front = vec![0u8; 34 * 512];
     std::os::unix::fs::FileExt::read_exact_at(&file, &mut front, 0).expect("its table");
-    let held = atomos_image::gpt::read(&front).expect("a table").held();
+    let held = atomos_image::gpt::read(&front, Size::Bytes512)
+        .expect("a table")
+        .held();
     let partition = held
         .iter()
         .find(|held| held.kind == atomos_image::gpt::Kind::EfiSystem.guid())
@@ -399,7 +414,7 @@ fn what_is_no_image_is_refused_by_what_it_lacks() {
 
     // A disk whose ESP holds no boot file.
     let raw = disk_file(at, Format::Raw, &uki());
-    let (esp, _) = disk::place(&[]).esp;
+    let (esp, _) = disk::place(&[], Size::Bytes512).esp;
     let boot: [u8; 512] = peek(&raw, esp * 512);
     let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
     let tables =
@@ -487,7 +502,7 @@ fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
 
     // A root directory whose chain leads back to itself.
     let raw = disk_file(at, Format::Raw, &uki);
-    let (esp, _) = disk::place(&[]).esp;
+    let (esp, _) = disk::place(&[], Size::Bytes512).esp;
     let boot: [u8; 512] = peek(&raw, esp * 512);
     let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
     let root = u32::from_le_bytes(boot[44..48].try_into().expect("four"));
@@ -663,7 +678,7 @@ fn a_volume_that_is_no_fat32_or_leads_past_itself_is_said_to_be() {
     // directory or of a table in the fields FAT16 has them in; of sectors and
     // clusters of sizes no volume has; a chain that leads past the volume; a
     // file longer than its clusters.
-    let (esp, _) = disk::place(&[]).esp;
+    let (esp, _) = disk::place(&[], Size::Bytes512).esp;
     let boot_at = esp * 512;
     for (offset, bytes, why) in [
         (510, &[0u8, 0][..], "not FAT32"),
@@ -718,6 +733,7 @@ fn small_disks() -> &'static [(Format, Vec<u8>)] {
         let at = temporary.path();
         let uki = small_uki();
         let layout = Layout {
+            sector: Size::Bytes512,
             guid: guid(0),
             esp: guid(1),
             uki: &uki,
@@ -733,7 +749,7 @@ fn small_disks() -> &'static [(Format, Vec<u8>)] {
         let laid = disk::lay_out(&layout).expect("laid out");
         let extents = laid.extents();
         let disk = Disk {
-            sectors: laid.sectors(),
+            sectors: laid.bytes() / 512,
             extents: &extents,
         };
         let written: Vec<(Format, Vec<u8>)> = [Format::Qcow2, Format::Vmdk]
@@ -1341,4 +1357,123 @@ fn what_qemu_img_writes_in_each_format_is_read_the_same() {
     // What qemu-img compresses, this refuses by name.
     let compressed = converted("theirs-compressed.qcow2", &["-O", "qcow2", "-c"]);
     says(&refused(&compressed), "compressed qcow2 cluster");
+}
+
+// --- a disk of 4096-byte sectors (decision 0133) -------------------------
+
+#[test]
+fn a_disk_of_4096_byte_sectors_is_read_out_of_every_format_in_its_own_sectors() {
+    // The table is found where it is: its header at byte 4096 on a disk laid
+    // out in 4096-byte sectors, and the ESP where its entry says in those.
+    let temporary = place("large");
+    let at = temporary.path();
+    let uki = uki();
+    for format in FORMATS {
+        let path = disk_in(at, (format, Size::Bytes4096), &uki, &[]);
+        let read = read::image(&path)
+            .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_journal::said(&error)));
+        assert_eq!(read.format, format);
+        assert_eq!(differs(&read.uki, &uki), None, "{format:?}");
+        let esp = read::esp(&path)
+            .unwrap_or_else(|error| panic!("{format:?}: {}", atomos_journal::said(&error)));
+        assert_eq!(esp.sector, Size::Bytes4096, "{format:?}");
+        assert_eq!((esp.at, esp.size), (1 << 20, disk::ESP), "{format:?}");
+    }
+    let small = read::esp(&disk_file(at, Format::Raw, &uki)).expect("read");
+    assert_eq!(small.sector, Size::Bytes512);
+    assert_eq!((small.at, small.size), (1 << 20, disk::ESP));
+}
+
+#[test]
+fn on_a_shared_esp_of_4096_byte_sectors_the_entry_counts_in_them() {
+    // The boot entry the firmware is given names the ESP by its first
+    // sector and its size in the disk's own sectors -- 256 and 262 144 of
+    // 4096 bytes, where a disk of 512 says 2048 and 2 097 152.
+    let temporary = place("large-beside");
+    let path = disk_in(
+        temporary.path(),
+        (Format::Raw, Size::Bytes4096),
+        b"MZ, the other system's boot loader",
+        &[],
+    );
+    let (esp, sectors) = disk::place(&[], Size::Bytes4096).esp;
+    assert_eq!((esp, sectors), (256, 262_144));
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .open(&path)
+        .expect("the disk");
+    let mut shared = atomos_init::esp::shared::Shared::open(&file, esp * 4096, sectors * 4096)
+        .expect("their ESP");
+    let ours = uki();
+    shared
+        .put(&disk::boot_image("20261209T0130Z"), &ours)
+        .expect("the version's UKI");
+    shared
+        .put(disk::BESIDE_LOADER, b"MZ, atomos's systemd-boot")
+        .expect("atomos's loader");
+    let read = read::image(&path).expect("read");
+    assert_eq!(differs(&read.uki, &ours), None);
+    let Some(entry) = read.entry else {
+        panic!("no entry for a disk whose fallback path is another's");
+    };
+    assert_eq!(
+        entry,
+        atomos_image::load_option::LoadOption::atomos(
+            &[],
+            atomos_image::load_option::HardDrive::of_a_gpt(1, guid(1), 256, 262_144),
+            atomos_image::load_option::LOADER,
+        )
+    );
+}
+
+#[test]
+fn a_disk_whose_header_is_at_neither_sector_is_no_partitioned_disk() {
+    // Noughts at byte 512 and at byte 4096: no table in either size.
+    let temporary = place("neither");
+    let path = disk_in(temporary.path(), (Format::Raw, Size::Bytes4096), b"MZ", &[]);
+    patch(&path, 4096, &[0; 8]);
+    let error = refused(&path);
+    assert!(
+        matches!(
+            error,
+            read::Error::Unreadable {
+                why: read::Unreadable::Unpartitioned,
+                ..
+            }
+        ),
+        "{}",
+        atomos_journal::said(&error)
+    );
+}
+
+#[test]
+fn a_disk_s_sectors_are_read_off_where_its_table_s_header_is_in_every_format() {
+    // Decision 0133: the header at byte 512 or at byte 4096, in whatever
+    // container holds the disk; a UKI, and a disk with no table, have none.
+    let temporary = place("sectors");
+    let at = temporary.path();
+    let uki = uki();
+    for format in FORMATS {
+        for sector in Size::ALL {
+            let disk = disk_in(at, (format, sector), &uki, &[]);
+            assert_eq!(
+                read::sector(&disk).expect("a table"),
+                sector,
+                "{format:?} of {sector}"
+            );
+        }
+    }
+    let alone = at.join("alone.efi");
+    std::fs::write(&alone, &uki).expect("written");
+    says(
+        &read::sector(&alone).expect_err("a UKI has no table"),
+        "no GPT partition table",
+    );
+    let blank = disk_file(at, Format::Raw, &uki);
+    patch(&blank, 512, b"NOT PART");
+    says(
+        &read::sector(&blank).expect_err("no header at either"),
+        "no GPT partition table",
+    );
 }

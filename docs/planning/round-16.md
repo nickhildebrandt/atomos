@@ -157,7 +157,7 @@ These stand above the topics and are checked against every design.
 | `atomos restore` | Restores data from a backup (Q-300) | new |
 | `atomos docs` | Generates the project's complete documentation as a PDF | new |
 | `atomos vault ...` | `init`, `set`, `generate`, `rename`, `show`, `remove`, `list`, `check`, `passphrase`, and rotation | the three special verbs go |
-| `atomos write-image` | Writes an image to a stick | as is |
+| `atomos write-image` | Writes an image to a stick | as is; since 2026-12-20 `atomos installer write`, which lays the medium out for the disk ([decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)) |
 | `atomos install` | Installs onto a machine's disks | grows with the installer |
 | `atomos completions` | Shell completion | as is |
 

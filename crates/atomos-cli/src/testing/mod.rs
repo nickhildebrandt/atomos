@@ -224,13 +224,27 @@ impl Carried {
     /// boots from as it does on a machine ([`building::around`], decision
     /// 0061). An image that is a disk, at `image`, is started from itself,
     /// beneath an overlay that holds its ESP again ([`building::over`]):
-    /// one disk, its own, as the machine has once installed.
-    fn disk(&self, run: &Path, machine: &str, (image, uki): (&Path, &[u8])) -> Result<PathBuf> {
+    /// one disk, its own, as the machine has once installed. With the
+    /// logical sector it is laid out in, which QEMU presents it in: a
+    /// virtual machine's for a disk written around, the image's own for a
+    /// disk image (decision 0133).
+    fn disk(
+        &self,
+        run: &Path,
+        machine: &str,
+        (image, uki): (&Path, &[u8]),
+    ) -> Result<(PathBuf, atomos_image::sector::Size)> {
         let mut members = self.image.members.clone().unwrap_or_default();
         members.extend(stand_in::listed(&self.members).into_bytes());
         match &self.system {
-            Some(system) => building::around(run, machine, uki, (&members, system.in_its_slot())),
-            None => building::over(run, machine, image, (uki, &members)),
+            Some(system) => Ok((
+                building::around(run, machine, uki, (&members, system.in_its_slot()))?,
+                atomos_engine::outputs::VIRTUAL_DISK_SECTOR,
+            )),
+            None => Ok((
+                building::over(run, machine, image, (uki, &members))?,
+                building::laid_in(image)?,
+            )),
         }
     }
 
@@ -1310,9 +1324,10 @@ mod tests {
         assert!(carried.mounts.is_empty() && carried.radios.is_empty());
         // The disk it starts from lists the disks the test stands in for
         // its pools.
-        let started = carried
+        let (started, sector) = carried
             .disk(directory.path(), "image", (&path, &uki))
             .expect("written");
+        assert_eq!(sector, atomos_engine::outputs::VIRTUAL_DISK_SECTOR);
         let read = atomos_image::read::image(&started).expect("read back");
         assert_eq!(read.uki, uki);
         assert_eq!(
@@ -1342,9 +1357,14 @@ mod tests {
         );
         // And that disk starts the test's UKI from itself as it starts its
         // own: by its systemd-boot, under the version's name.
-        let again = disk
+        let (again, sector) = disk
             .disk(directory.path(), "again", (&started, b"MZ, the test's UKI"))
             .expect("written");
+        assert_eq!(
+            sector,
+            atomos_image::sector::Size::Bytes512,
+            "the disk's own"
+        );
         let read = started_over(&again, &started);
         assert!(disk.image.started.is_some(), "started by systemd-boot");
         assert_eq!(read.started, disk.image.started);
@@ -1377,6 +1397,7 @@ mod tests {
         let mut file = std::fs::File::create(&path).expect("created");
         disk::write(
             &Layout {
+                sector: atomos_image::sector::Size::Bytes512,
                 guid: Guid::from_bytes([0x33; 16]),
                 esp: Guid::from_bytes([0x44; 16]),
                 uki,
@@ -1419,7 +1440,7 @@ mod tests {
         // number, and whether each is under a GUID `listed` gives it.
         let relisted =
             |(carried, image): (&super::Carried, &Path), name: &str, listed: &[[u8; 16]]| {
-                let start = carried
+                let (start, _) = carried
                     .disk(directory, name, (image, uki))
                     .expect("written");
                 let list = started_over(&start, image).members.expect("a list");
@@ -1484,6 +1505,7 @@ mod tests {
             let path = directory.join(format!("{name}.qcow2"));
             atomos_image::disk::write(
                 &atomos_image::disk::Layout {
+                    sector: atomos_image::sector::Size::Bytes512,
                     guid: Guid::from_bytes([0x33; 16]),
                     esp: Guid::from_bytes([0x44; 16]),
                     uki,

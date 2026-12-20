@@ -94,11 +94,7 @@ pub fn write(
     outputs: &mut dyn Outputs,
     progress: &dyn Progress,
 ) -> Result<Vec<manifest::Output>, Error> {
-    let artefacts: Vec<Artefact> = config
-        .artefacts()
-        .into_iter()
-        .filter(|artefact| *artefact != Artefact::LiveInstaller)
-        .collect();
+    let artefacts: Vec<Artefact> = config.artefacts();
     let mut files = Vec::with_capacity(artefacts.len());
     for artefact in &artefacts {
         let file = outputs.open(*artefact).map_err(|source| Error::Open {
@@ -134,7 +130,7 @@ pub fn write(
         _ => Vec::new(),
     };
     let disk = laid.as_ref().map(|laid| Disk {
-        sectors: laid.sectors(),
+        sectors: laid.bytes() / atomos_image::sparse::SECTOR,
         extents: &extents,
     });
     let identity = Identity::of(config);
@@ -313,26 +309,34 @@ fn layout<'a>(
         }
     }
     Ok(disk::Layout {
+        sector: VIRTUAL_DISK_SECTOR,
         guid: named.guid("disk"),
         esp: named.guid("esp"),
         uki,
         beside: &[],
         system: Some(system),
-        whole: virtual_machine.then(|| held_whole(&data)),
+        whole: virtual_machine.then(|| held_whole(&data, VIRTUAL_DISK_SECTOR)),
         data,
     })
 }
 
-/// How many sectors a disk laid out with `data` is made, where nobody's
-/// disk decides it -- a virtual machine's, a test's: what is laid out on
-/// it, and never less than a disk of atomos's is held to be (decision
-/// 0099), so that the machine started from it carries its image. The rest
-/// is a hole in the file, as every format keeps it.
+/// The logical sector of a virtual machine's disk, which the build lays its
+/// disk images out in -- as the installer lays a disk out in the sectors of
+/// the disk it writes (decision 0133): 512 bytes, as every hypervisor's
+/// virtual disk answers unless it is told otherwise, which none of qcow2,
+/// VMDK, VHD and a raw file records.
+pub const VIRTUAL_DISK_SECTOR: atomos_image::sector::Size = atomos_image::sector::Size::Bytes512;
+
+/// How many sectors of `sector`'s size a disk laid out with `data` is made,
+/// where nobody's disk decides it -- a virtual machine's, a test's: what is
+/// laid out on it, and never less than a disk of atomos's is held to be
+/// (decision 0099), so that the machine started from it carries its image.
+/// The rest is a hole in the file, as every format keeps it.
 #[must_use]
-pub fn held_whole(data: &[disk::Data]) -> u64 {
-    disk::place(data)
+pub fn held_whole(data: &[disk::Data], sector: atomos_image::sector::Size) -> u64 {
+    disk::place(data, sector)
         .sectors
-        .max(atomos_config::requirements::BOOT_DISK.div_ceil(atomos_image::sparse::SECTOR))
+        .max(atomos_config::requirements::BOOT_DISK.div_ceil(sector.bytes()))
 }
 
 /// The key the GUIDs of a virtual machine's members are derived with
@@ -401,7 +405,9 @@ pub fn listed(layout: &disk::Layout<'_>, transport: disk::Transport) -> String {
 /// partition of the pool called `pool` the disk is the `member`th member of,
 /// counted from one: the rest of the disk, empty and marked, which the
 /// machine creates the pool on at its first start (Q-370), its GUID
-/// `partition`. A disk of `bytes` that does not hold that, with the least a
+/// `partition`. The disk is laid out in its own logical sectors, `sector`
+/// -- the kernel's word for the disk it is written onto (decision 0133). A
+/// disk of `bytes` that does not hold that, with the least a
 /// member of the pool is -- of the first pool, its share of the room it
 /// reserves for the journal, the runtime vault and what the services keep
 /// (Q-287, decision 0094) -- is refused (Q-070). `system` in slot A, as every boot disk carries it, B empty
@@ -421,7 +427,8 @@ pub fn installed_disk<'a>(
     config: &Config,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
     system: Option<disk::System<'a>>,
-    (pool, member, bytes, partition): (&str, u32, u64, atomos_image::gpt::Guid),
+    (pool, member, partition): (&str, u32, atomos_image::gpt::Guid),
+    (bytes, sector): (u64, atomos_image::sector::Size),
     (machine, serial): (&str, &str),
 ) -> Result<disk::Layout<'a>, Error> {
     let declared = config
@@ -432,11 +439,12 @@ pub fn installed_disk<'a>(
     // The least the pool's partition is: on the first pool, room for what
     // it reserves for the journal, the runtime vault and what the services
     // keep (Q-287).
-    disk::fits(bytes, config.least_member(&declared.name.value))?;
+    disk::fits(bytes, config.least_member(&declared.name.value), sector)?;
     // What is left once the tables, the ESP and the slots are placed, to a
     // whole mebibyte: the pool's.
-    let around = disk::fits(0, 0).err().map_or(0, |none| none.needs);
-    let rest = (bytes / 512 * 512 - around) / (1 << 20) * (1 << 20);
+    let one = sector.bytes();
+    let around = disk::fits(0, 0, sector).err().map_or(0, |none| none.needs);
+    let rest = (bytes / one * one - around) / (1 << 20) * (1 << 20);
     let named = Named(format!("{machine}:{serial}"));
     let data = vec![member_partition(
         &declared.name.value,
@@ -445,6 +453,7 @@ pub fn installed_disk<'a>(
         partition,
     )];
     Ok(disk::Layout {
+        sector,
         guid: named.guid("disk"),
         esp: named.guid("esp"),
         uki,
@@ -453,7 +462,7 @@ pub fn installed_disk<'a>(
         data,
         // The backup table at the disk's own last sector, as firmware looks
         // for it there: a real disk is seldom whole mebibytes.
-        whole: Some(bytes / 512),
+        whole: Some(bytes / one),
     })
 }
 
@@ -592,7 +601,8 @@ pools:
             &config,
             (b"a uki", &beside),
             Some(system()),
-            ("data", 1, bytes, drawn(1)),
+            ("data", 1, drawn(1)),
+            (bytes, atomos_image::sector::Size::Bytes512),
             ("gw", "S1"),
         )
         .expect("laid out");
@@ -611,14 +621,18 @@ pools:
             pool > bytes - atomos_image::disk::BOOT_DISK - (4 << 20),
             "{pool}"
         );
-        assert_eq!(atomos_image::disk::fits(bytes, pool), Ok(()));
+        assert_eq!(
+            atomos_image::disk::fits(bytes, pool, atomos_image::sector::Size::Bytes512),
+            Ok(())
+        );
         assert_eq!(disk.beside.len(), 1);
         // Another disk of another machine: other identifiers.
         let other = installed_disk(
             &config,
             (b"a uki", &beside),
             None,
-            ("data", 2, bytes, drawn(2)),
+            ("data", 2, drawn(2)),
+            (bytes, atomos_image::sector::Size::Bytes512),
             ("gw", "S2"),
         )
         .expect("laid out");
@@ -631,7 +645,8 @@ pools:
                 &config,
                 (b"a uki", &beside),
                 None,
-                ("data", 1, 16 << 30, drawn(1)),
+                ("data", 1, drawn(1)),
+                (16 << 30, atomos_image::sector::Size::Bytes512),
                 ("gw", "S1")
             ),
             Err(Error::TooSmall(_))
@@ -641,7 +656,8 @@ pools:
                 &config,
                 (b"a uki", &beside),
                 None,
-                ("cache", 1, bytes, drawn(1)),
+                ("cache", 1, drawn(1)),
+            (bytes, atomos_image::sector::Size::Bytes512),
                 ("gw", "S1")
             ),
             Err(Error::NoPool(name)) if name == "cache"
@@ -664,7 +680,8 @@ pools:
                     &kept,
                     (b"a uki", &[]),
                     None,
-                    ("data", 1, bytes, drawn(1)),
+                    ("data", 1, drawn(1)),
+                    (bytes, atomos_image::sector::Size::Bytes512),
                     ("gw", "S1"),
                 )
             };
@@ -709,7 +726,7 @@ pools:
         // More than 20 GB laid out: the disk is as large as its layout.
         assert_eq!(
             layout.whole,
-            Some(atomos_image::disk::place(&layout.data).sectors)
+            Some(atomos_image::disk::place(&layout.data, layout.sector).sectors)
         );
         assert!(layout.whole > Some(20_000_000_000 / 512));
         // Each listed for the ESP, by its name and its partition's GUID, on a
@@ -810,7 +827,7 @@ pools:
         // machine finds it empty by.
         let layout = layout(&config(TWO_POOLS), b"a uki", system());
         let laid = atomos_image::disk::lay_out(&layout).expect("laid out");
-        let placed = atomos_image::disk::place(&layout.data);
+        let placed = atomos_image::disk::place(&layout.data, layout.sector);
         for (first, sectors) in placed.data {
             let (start, end) = (first * 512, (first + sectors) * 512);
             assert!(
@@ -939,7 +956,8 @@ pools:
         // GB, its slots and its ESP a part of it, the rest a hole.
         assert_eq!(layout.whole, Some(20_000_000_000 / 512));
         let laid = atomos_image::disk::lay_out(&layout).expect("laid out");
-        assert_eq!(laid.sectors(), 20_000_000_000 / 512);
+        assert_eq!(laid.bytes(), 20_000_000_000);
+        assert_eq!(layout.sector, super::VIRTUAL_DISK_SECTOR);
         let system = layout.system.expect("the system in slot A");
         assert_eq!(system.held, self::system().held);
     }

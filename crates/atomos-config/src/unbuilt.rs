@@ -13,7 +13,7 @@
 //! An entry goes when the part it names is built; the acceptance test's list
 //! of claims that may fail for the same reason goes with it.
 
-use crate::schema::{Artefact, Config, artefacts};
+use crate::schema::Config;
 use crate::warnings::{self, Entry, Warning};
 
 /// One part of a configuration that nothing builds yet.
@@ -43,14 +43,6 @@ impl Unbuilt {
 #[must_use]
 pub fn derive(config: &Config) -> Vec<Unbuilt> {
     let mut out = Vec::new();
-    if artefacts(&config.outputs, config.target.value).contains(&Artefact::LiveInstaller) {
-        out.push(Unbuilt {
-            entry: &warnings::UNBUILT_LIVE_INSTALLER,
-            about: "outputs: live_installer",
-            instead: "this build writes the other formats it names and no installer medium: \
-                      the installer that would be on it is the installer phase",
-        });
-    }
     // Bound to a machine, its networks have their profiles; otherwise the
     // sockets are the machine's settings', which only the installer writes --
     // or, on a machine nothing installs, the build's to be given (Q-119).

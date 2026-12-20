@@ -25,6 +25,7 @@ use std::sync::Mutex;
 
 use atomos_image::disk;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
+use atomos_image::sector;
 use atomos_update::fetch::Request;
 use atomos_update::machine::SlotName;
 use atomos_update::manifest::{Declared, Held, Manifest, Purpose};
@@ -121,22 +122,27 @@ pub(crate) fn pass(delivery: atomos_update::written::Delivery) -> atomos_update:
 pub(crate) struct Machine {
     pub(crate) directory: tempfile::TempDir,
     pub(crate) key: PrivateKey,
+    /// The size of its disk's logical sector, which the disk is laid out in.
+    pub(crate) sector: sector::Size,
 }
 
-/// Where each partition starts, in sectors: the ESP, system A, verity A,
-/// system B, verity B.
-fn placed() -> [(u64, u64); 5] {
-    let esp = (2048, 2048);
+/// Where each partition starts and how many sectors it holds, in sectors of
+/// `sector`'s size: the ESP, system A, verity A, system B, verity B -- the
+/// same bytes on a disk of either size.
+fn placed(sector: sector::Size) -> [(u64, u64); 5] {
+    let in_sectors = |sectors_of_512: u64| sectors_of_512 * 512 / sector.bytes();
+    let esp = (in_sectors(2048), in_sectors(2048));
+    let (system, verity) = (in_sectors(SYSTEM_SECTORS), in_sectors(VERITY_SECTORS));
     let a = esp.0 + esp.1;
-    let a_verity = a + SYSTEM_SECTORS;
-    let b = a_verity + VERITY_SECTORS;
-    let b_verity = b + SYSTEM_SECTORS;
+    let a_verity = a + system;
+    let b = a_verity + verity;
+    let b_verity = b + system;
     [
         esp,
-        (a, SYSTEM_SECTORS),
-        (a_verity, VERITY_SECTORS),
-        (b, SYSTEM_SECTORS),
-        (b_verity, VERITY_SECTORS),
+        (a, system),
+        (a_verity, verity),
+        (b, system),
+        (b_verity, verity),
     ]
 }
 
@@ -432,12 +438,22 @@ impl Machine {
     /// UKI of `b` on the ESP, where a version is given -- its administrator
     /// `nick` with a key of the test's own.
     pub(crate) fn new(b: Option<&str>) -> Self {
+        Self::on(b, sector::Size::Bytes512)
+    }
+
+    /// As [`Machine::new`], on a disk of `sector`-byte sectors, laid out in
+    /// them as the installer lays such a disk out (decision 0133).
+    pub(crate) fn on(b: Option<&str>, sector: sector::Size) -> Self {
         let directory = tempfile::Builder::new()
             .prefix("atomos-update-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory of the test's own");
         let key = PrivateKey::generate().expect("a key");
-        let machine = Self { directory, key };
+        let machine = Self {
+            directory,
+            key,
+            sector,
+        };
         machine.lay_out(b);
         // chrony set the clock, as the unit a push's writer starts after
         // says (decision 0098).
@@ -470,9 +486,10 @@ impl Machine {
     /// The disk: its table, each slot's partitions named and identified as
     /// the disk was laid out with them.
     fn lay_out(&self, b: Option<&str>) {
-        let placed = placed();
+        let placed = placed(self.sector);
+        let one = self.sector.bytes();
         let last = placed[4].0 + placed[4].1;
-        let sectors = last + 2048;
+        let sectors = last + (1 << 20) / one;
         let slots = [placed[1], placed[2], placed[3], placed[4]];
         let mut partitions = vec![Partition {
             kind: Kind::EfiSystem,
@@ -484,16 +501,17 @@ impl Machine {
         partitions.extend(disk::slot_partitions(disk_guid(), slots));
         let table = gpt::write(&Table {
             guid: disk_guid(),
+            sector: self.sector,
             sectors,
             partitions,
         })
         .expect("a table");
         std::fs::create_dir_all(self.path("dev")).expect("dev");
         let disk = std::fs::File::create(self.path("dev/vda")).expect("the disk");
-        disk.set_len(sectors * 512).expect("its size");
+        disk.set_len(sectors * one).expect("its size");
         disk.write_all_at(&table.front, 0).expect("written");
-        disk.write_all_at(&table.back, (sectors - 33) * 512)
-            .expect("written");
+        let back = sectors - gpt::Written::reserved_at_the_end(self.sector);
+        disk.write_all_at(&table.back, back * one).expect("written");
         self.kernel_s_view();
         self.told(b);
     }
@@ -517,8 +535,11 @@ impl Machine {
     /// partition a file under `dev` holding what a slot held before.
     fn kernel_s_view(&self) {
         self.write("sys/class/block/vda/dev", "254:0\n");
-        self.write("sys/class/block/vda/queue/logical_block_size", "512\n");
-        for (number, (_, sectors)) in (1..).zip(placed()) {
+        self.write(
+            "sys/class/block/vda/queue/logical_block_size",
+            format!("{}\n", self.sector.bytes()),
+        );
+        for (number, (_, sectors)) in (1..).zip(placed(self.sector)) {
             let name = format!("vda{number}");
             for under in [
                 format!("sys/class/block/{name}"),
@@ -530,7 +551,7 @@ impl Machine {
             // What a slot held before: bytes the writer writes over.
             self.write(
                 &format!("dev/{name}"),
-                vec![0xee; usize::try_from(sectors * 512).expect("small")],
+                vec![0xee; usize::try_from(sectors * self.sector.bytes()).expect("small")],
             );
         }
     }

@@ -15,7 +15,6 @@ crates/atomos-cli/src/testing/building.rs	Duration::from_millis(300)	a window: t
 crates/atomos-cli/src/testing/report.rs	Duration::from_millis(61_250)	how long a run took, which the report says
 crates/atomos-cli/src/testing/report.rs	Duration::from_secs(3)	how long a run took, which the report says
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	a window: no frame is to arrive within it
-crates/atomos-cli/src/write_image.rs	Duration::from_secs(1)	the time a progress line is said for
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	a window: the screen is never to show the colour within it
 crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	the claim: a build whose every step is kept takes less
 crates/atomos-cli/tests/qemu/braked.rs	Duration::from_hours(48)	the claim: the wall clock set two days forward at a restart, past each window the brake counts in

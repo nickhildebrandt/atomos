@@ -15,7 +15,9 @@ fn an_artefact_asked_for_twice_is_refused() {
 }
 
 #[test]
-fn an_installation_with_pools_and_a_live_medium_is_accepted() {
+fn an_installation_with_pools_and_no_outputs_is_accepted() {
+    // Its UKI follows from the target; its disks and its installer medium
+    // are the installer's (decision 0133).
     accepts(indoc! {"
         target: installation
         pools:
@@ -24,7 +26,13 @@ fn an_installation_with_pools_and_a_live_medium_is_accepted() {
             datasets:
               - name: srv
                 path: /srv
-        outputs:
-          - live_installer
     "});
+}
+
+#[test]
+fn an_installation_asked_for_a_raw_disk_is_refused_as_a_virtual_machine_s() {
+    let c = expect_contradiction("outputs: [raw]\n");
+    assert!(c.problem.contains("not virtual"), "{}", c.problem);
+    assert!(c.remedy.contains("atomos installer write"), "{}", c.remedy);
+    assert!(c.remedy.contains("decision 0133"), "{}", c.remedy);
 }

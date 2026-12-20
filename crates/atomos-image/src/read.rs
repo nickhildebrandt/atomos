@@ -32,6 +32,7 @@ use std::path::{Path, PathBuf};
 
 use crate::gpt::{Guid, Kind};
 use crate::load_option::{HardDrive, LoadOption};
+use crate::sector;
 
 /// What could not be read, and of which file.
 #[derive(Debug, thiserror::Error)]
@@ -340,6 +341,9 @@ pub struct Esp {
     pub format: Format,
     /// How large the disk is, in bytes, as a guest sees it.
     pub disk: u64,
+    /// The size of the logical sector the disk is laid out in: where its
+    /// partition table's header is, at the second.
+    pub sector: sector::Size,
     /// Where the partition starts on the disk, in bytes.
     pub at: u64,
     /// How large it is, in bytes.
@@ -463,6 +467,24 @@ pub fn overlay_from_reader<'r, R: Read + Seek + 'r, B: Read + Seek + 'r>(
     on_the_disk(Format::Qcow2, &mut disk).map_err(|why| unreadable(path, why))
 }
 
+/// The logical sector the disk at `path` is laid out in: where its
+/// partition table's header is, at the second sector of 512 bytes or of
+/// 4096 -- what a hypervisor is to present the disk in, for its firmware to
+/// find the table where it is (decision 0133).
+///
+/// # Errors
+///
+/// As [`image`]; a UKI, which is no disk, has no table.
+pub fn sector(path: &Path) -> Result<sector::Size, Error> {
+    let (file, length) = opened(path)?;
+    let Held::Disk(_, mut disk) = held(file, length, path)? else {
+        return Err(unreadable(path, Unreadable::Unpartitioned));
+    };
+    header_of(disk.as_mut())
+        .map(|(sector, _)| sector)
+        .map_err(|why| unreadable(path, why))
+}
+
 /// Read the ESP of the disk at `path`: every file on it, and where it lies.
 ///
 /// # Errors
@@ -495,12 +517,13 @@ pub fn esp_from_reader<'r, R: Read + Seek + 'r>(
 fn esp_on(format: Format, disk: &mut dyn Disk) -> Result<Esp, Unreadable> {
     let size = disk.size();
     let (esp, _) = esp_of(disk)?;
-    let (at, partition) = (esp.at, esp.size);
+    let (at, partition, sector) = (esp.at, esp.size, esp.sector);
     let mut fat = Fat::open(esp)?;
     let (_, started) = fat.boot_file()?;
     Ok(Esp {
         format,
         disk: size,
+        sector,
         at,
         size: partition,
         files: fat.files()?,
@@ -511,14 +534,18 @@ fn esp_on(format: Format, disk: &mut dyn Disk) -> Result<Esp, Unreadable> {
     })
 }
 
-/// The file at `path`, opened, and its length.
+/// The file at `path`, opened, and its length: where its end is, which a
+/// block device -- a medium read back where it was written -- says as a file
+/// does, and its metadata, whose length is nought for a device, does not.
 fn opened(path: &Path) -> Result<(std::fs::File, u64), Error> {
+    use std::io::Seek as _;
     let io = |source| Error::Io {
         path: path.to_owned(),
         source,
     };
-    let file = std::fs::File::open(path).map_err(io)?;
-    let length = file.metadata().map_err(io)?.len();
+    let mut file = std::fs::File::open(path).map_err(io)?;
+    let length = file.seek(std::io::SeekFrom::End(0)).map_err(io)?;
+    file.rewind().map_err(io)?;
     Ok((file, length))
 }
 
@@ -595,8 +622,8 @@ fn on_the_disk(format: Format, disk: &mut dyn Disk) -> Result<Image, Unreadable>
     let partition = HardDrive::of_a_gpt(
         esp.named.0,
         Guid::stored(esp.named.1),
-        esp.at / SECTOR,
-        esp.size / SECTOR,
+        esp.at / esp.sector.bytes(),
+        esp.size / esp.sector.bytes(),
     );
     let mut fat = Fat::open(esp)?;
     let (uki, started) = fat.boot_file()?;
@@ -1115,6 +1142,8 @@ impl<R: Read + Seek> Disk for Vmdk<R> {
 /// The EFI System Partition of a disk, read as a disk of its own.
 struct Partition<'a> {
     disk: &'a mut dyn Disk,
+    /// The size of the disk's logical sector, which its table counts in.
+    sector: sector::Size,
     at: u64,
     size: u64,
     /// Its number in the table, counted from one, and its unique GUID: what
@@ -1134,13 +1163,11 @@ impl Partition<'_> {
 /// The disk's EFI System Partition, by its type in the GPT -- the first
 /// the table lists -- and the unique GUID of every partition the table
 /// holds, an entry of type nought being none.
+///
+/// The table is read in the sectors it was laid out in ([`header_of`]).
 fn esp_of(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreadable> {
-    let mut header = [0u8; 92];
-    disk.read_at(SECTOR, &mut header)?;
-    if header[..8] != *b"EFI PART" {
-        return Err(Unreadable::Unpartitioned);
-    }
-    let entries_at = u64::from_le_bytes(field(&header, 72)).saturating_mul(SECTOR);
+    let (sector, header) = header_of(disk)?;
+    let entries_at = u64::from_le_bytes(field(&header, 72)).saturating_mul(sector.bytes());
     let count = u32::from_le_bytes(field(&header, 80));
     let size = u32::from_le_bytes(field(&header, 84));
     // An entry is 128 bytes times a power of two; a table holds 128 of them
@@ -1174,12 +1201,33 @@ fn esp_of(disk: &mut dyn Disk) -> Result<(Partition<'_>, Vec<[u8; 16]>), Unreada
     Ok((
         Partition {
             disk,
-            at: first.saturating_mul(SECTOR),
-            size: (last - first).saturating_add(1).saturating_mul(SECTOR),
+            sector,
+            at: first.saturating_mul(sector.bytes()),
+            size: (last - first)
+                .saturating_add(1)
+                .saturating_mul(sector.bytes()),
             named,
         },
         partitions,
     ))
+}
+
+/// The disk's partition table's header, and the sector it was found in --
+/// the second of 512 bytes or of 4096, where a table of the other size holds
+/// noughts: the rest of the protective MBR's sector, or a part of its
+/// entries, and never the header's signature.
+fn header_of(disk: &mut dyn Disk) -> Result<(sector::Size, [u8; 92]), Unreadable> {
+    let mut header = [0u8; 92];
+    disk.read_at(sector::Size::Bytes512.bytes(), &mut header)?;
+    let mut sector = sector::Size::Bytes512;
+    if header[..8] != *b"EFI PART" && disk.size() >= sector::Size::Bytes4096.bytes() + 92 {
+        disk.read_at(sector::Size::Bytes4096.bytes(), &mut header)?;
+        sector = sector::Size::Bytes4096;
+    }
+    if header[..8] != *b"EFI PART" {
+        return Err(Unreadable::Unpartitioned);
+    }
+    Ok((sector, header))
 }
 
 /// The highest cluster number FAT32 has: its entries are 28 bits.
