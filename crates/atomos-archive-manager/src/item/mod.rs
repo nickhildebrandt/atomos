@@ -13,6 +13,24 @@ use glib::prelude::*;
 use crate::clock;
 use crate::messages::{self, translated};
 
+/// Which of the list's columns show: those a narrow list writes under each
+/// name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one field for each column the settings show or hide"
+)]
+pub struct Columns {
+    /// The location, where files of many folders are listed.
+    pub location: bool,
+    /// The size.
+    pub size: bool,
+    /// The type.
+    pub kind: bool,
+    /// The modification time.
+    pub time: bool,
+}
+
 glib::wrapper! {
     /// A file or a folder of the archive, as a row shows it.
     pub struct Item(ObjectSubclass<imp::Item>);
@@ -49,6 +67,26 @@ impl Item {
             .build();
         item.imp().path.replace(path.clone());
         item
+    }
+
+    /// Writes the narrow list's line under its name: what the columns
+    /// `shown` would show -- its folder where files of many folders are
+    /// listed, its size, its type, its time -- what is unknown left out,
+    /// the rest joined by a middle dot, as GNOME Files's narrow list joins
+    /// them.
+    pub fn describe(&self, shown: Columns) {
+        let parts = [
+            (shown.location, self.location()),
+            (shown.size, self.size_text()),
+            (shown.kind, self.kind()),
+            (shown.time, self.modified()),
+        ];
+        let details: Vec<String> = parts
+            .into_iter()
+            .filter(|(shown, part)| *shown && !part.is_empty())
+            .map(|(_, part)| part)
+            .collect();
+        self.set_details(details.join(" \u{b7} "));
     }
 
     /// Its path in the archive.

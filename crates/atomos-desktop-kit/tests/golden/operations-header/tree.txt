@@ -1,0 +1,59 @@
+Generic GtkPopover
+  Generic GtkPopoverContent
+    Generic GtkScrolledWindow
+      Generic GtkViewport
+        List GtkListBox
+          ListItem GtkListBoxRow
+            Generic AtomosKitOperationRow
+              Generic GtkBox
+                Group GtkStack
+                  TabPanel GtkStackPage
+                    ProgressBar AtomosKitPie [named]
+                  TabPanel GtkStackPage
+                Generic GtkBox
+                  Label GtkLabel "Extracting \u{201c}archive-0.tar.xz\u{201d}" [named]
+                  Label GtkLabel "10 MB of 40 MB" [named]
+                Button GtkButton [named] [described]
+                  Presentation GtkImage
+          ListItem GtkListBoxRow
+            Generic AtomosKitOperationRow
+              Generic GtkBox
+                Group GtkStack
+                  TabPanel GtkStackPage
+                    ProgressBar AtomosKitPie [named]
+                  TabPanel GtkStackPage
+                Generic GtkBox
+                  Label GtkLabel "Extracting \u{201c}archive-1.tar.xz\u{201d}" [named]
+                  Label GtkLabel "20 MB of 40 MB" [named]
+                Button GtkButton [named] [described]
+                  Presentation GtkImage
+          ListItem GtkListBoxRow
+            Generic AtomosKitOperationRow
+              Generic GtkBox
+                Group GtkStack
+                  TabPanel GtkStackPage
+                    ProgressBar AtomosKitPie [named]
+                  TabPanel GtkStackPage
+                Generic GtkBox
+                  Label GtkLabel "Extracting \u{201c}archive-2.tar.xz\u{201d}" [named]
+                  Label GtkLabel "30 MB of 40 MB" [named]
+                Button GtkButton [named] [described]
+                  Presentation GtkImage
+          ListItem GtkListBoxRow
+            Generic AtomosKitOperationRow
+              Generic GtkBox
+                Group GtkStack
+                  TabPanel GtkStackPage
+                  TabPanel GtkStackPage
+                    Presentation GtkImage
+                Generic GtkBox
+                  Label GtkLabel "Extracting \u{201c}archive-3.tar.xz\u{201d}" [named]
+                  Label GtkLabel "Finished" [named]
+      Scrollbar GtkScrollbar
+        Generic GtkRange
+          None GtkGizmo
+            Generic GtkGizmo
+      Scrollbar GtkScrollbar
+        Generic GtkRange
+          None GtkGizmo
+            Generic GtkGizmo

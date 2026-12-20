@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The kit's sidebar (src/sidebar/), drawn as libadwaita 1.9 draws
+ * AdwSidebar, whose node it shares (`sidebar`): libadwaita 1.7 has neither
+ * the widget nor its style. The selectors and values are 1.9's own, from
+ * its stylesheet's widgets/_sidebars.scss, where $menu_margin is 6px. */
+
+/* A row has the context menu: its padding moves onto its content, so that
+ * its edges are its own and the menu points where the row is. */
+sidebar .navigation-sidebar > row {
+  padding: 0;
+}
+
+sidebar .navigation-sidebar > row > box {
+  padding: 3px 14px;
+  min-height: 36px;
+  border-spacing: 12px;
+}
+
+sidebar .navigation-sidebar > row > box > .icon:disabled,
+sidebar .boxed-list .icon:disabled,
+sidebar .boxed-list .arrow:disabled {
+  opacity: var(--disabled-opacity);
+}
+
+/* A section's header: its title, or the separator before an untitled
+ * section; no space above the first. */
+sidebar .navigation-sidebar > .header > separator {
+  margin: 6px;
+}
+
+sidebar .navigation-sidebar > .header > box {
+  margin: 6px;
+}
+
+sidebar .navigation-sidebar > .header > box > .heading {
+  margin: 6px;
+}
+
+sidebar .navigation-sidebar > .header.first > box,
+sidebar .navigation-sidebar > .header.first > box > .heading {
+  margin-top: 0;
+}

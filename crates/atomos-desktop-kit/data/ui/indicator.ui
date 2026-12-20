@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The operations indicator (operations/indicator): a flat button, a pie of all the work -->
+<!-- in a header bar, the first three operations in a sidebar's bottom, and a popover of -->
+<!-- every operation with its Cancel. It holds no text of its own: the kit says its words in -->
+<!-- the app's domain when it is in an app's window. -->
+<interface>
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosKitIndicator" parent="GtkWidget">
+    <property name="visible">false</property>
+    <child>
+      <object class="GtkMenuButton" id="button">
+        <property name="hexpand">true</property>
+        <style>
+          <class name="flat"/>
+        </style>
+        <property name="popover">
+          <object class="GtkPopover" id="popover">
+            <style>
+              <class name="operations-popover"/>
+            </style>
+            <property name="child">
+              <object class="GtkScrolledWindow">
+                <property name="hscrollbar-policy">never</property>
+                <property name="propagate-natural-height">true</property>
+                <property name="max-content-height">360</property>
+                <property name="child">
+                  <object class="GtkListBox" id="list">
+                    <property name="selection-mode">none</property>
+                    <style>
+                      <class name="operations-list"/>
+                    </style>
+                  </object>
+                </property>
+              </object>
+            </property>
+          </object>
+        </property>
+        <property name="child">
+          <object class="GtkStack" id="face">
+            <property name="hhomogeneous">false</property>
+            <property name="vhomogeneous">false</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">header</property>
+                <property name="child">
+                  <object class="AtomosKitPie" id="aggregate">
+                    <property name="halign">center</property>
+                    <property name="valign">center</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">sidebar</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <child>
+                      <object class="GtkListBox" id="summary">
+                        <property name="selection-mode">none</property>
+                        <property name="can-target">false</property>
+                        <property name="can-focus">false</property>
+                        <style>
+                          <class name="operations-summary"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="overflow">
+                        <!-- Drawn, not told: the popover lists every operation. -->
+                        <property name="accessible-role">presentation</property>
+                        <property name="label">…</property>
+                        <property name="xalign">0</property>
+                        <property name="visible">false</property>
+                        <style>
+                          <class name="dim-label"/>
+                          <class name="operations-overflow"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </child>
+  </template>
+</interface>

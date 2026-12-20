@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- One operation in the indicator (operations/operation_row): its pie while it runs, the -->
+<!-- icon of how it ended after, its title, and (in the popover, not in a sidebar's face) -->
+<!-- its status and its Cancel. It holds no text of its own: the kit names the button in the -->
+<!-- app's words once the row is in an app's window. -->
+<interface>
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosKitOperationRow" parent="GtkWidget">
+    <child>
+      <object class="GtkBox">
+        <property name="spacing">10</property>
+        <child>
+          <object class="GtkStack" id="mark">
+            <property name="valign">center</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">running</property>
+                <property name="child">
+                  <object class="AtomosKitPie" id="pie">
+                    <!-- The operation's progress bar, named by its title. -->
+                    <property name="told">true</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">ended</property>
+                <property name="child">
+                  <object class="GtkImage" id="icon">
+                <!-- The status beside it says how the work ended. -->
+                <property name="accessible-role">presentation</property>
+              </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="hexpand">true</property>
+            <property name="valign">center</property>
+            <child>
+              <object class="GtkLabel" id="title">
+                <property name="xalign">0</property>
+                <property name="ellipsize">middle</property>
+                <property name="max-width-chars">32</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="status">
+                <property name="xalign">0</property>
+                <property name="ellipsize">end</property>
+                <property name="max-width-chars">32</property>
+                <style>
+                  <class name="caption"/>
+                  <class name="dim-label"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="cancel">
+            <property name="icon-name">process-stop-symbolic</property>
+            <property name="action-name">operation.cancel</property>
+            <property name="valign">center</property>
+            <style>
+              <class name="flat"/>
+              <class name="circular"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

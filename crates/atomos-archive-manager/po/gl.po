@@ -97,14 +97,32 @@ msgstr "_Verificar a integridade"
 msgid "_Properties"
 msgstr "_Propiedades"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Ver todos os _ficheiros"
 
 msgid "View as a F_older"
 msgstr "Ver como un cartaf_ol"
 
-msgid "Side_bar"
-msgstr "Barra _lateral"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Extraer…"
 msgid "_Rename…"
 msgstr "_Renomear…"
 
-msgid "Extract Files"
-msgstr "Extraer ficheiros"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extraer…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Engadir ficheiros"
-
 msgid "Main Menu"
 msgstr "Menú principal"
-
-msgid "Search"
-msgstr "Buscar"
-
-msgid "Back"
-msgstr "Atrás"
-
-msgid "Forward"
-msgstr "Adiante"
-
-msgid "Up"
-msgstr "Arriba"
-
-msgid "Home"
-msgstr "Cartafol persoal"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Localización:"
 
 msgid "No Archive Opened"
 msgstr "Non hai un arquivo aberto"
@@ -170,8 +158,25 @@ msgstr "Abrir un arquivo ou crear un novo."
 msgid "New Archive"
 msgstr "Novo _arquivo"
 
-msgid "Folders"
-msgstr "Cartafoles"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Atrás"
+
+msgid "Forward"
+msgstr "Adiante"
+
+msgid "Extract Files"
+msgstr "Extraer ficheiros"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Extraer…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Engadir ficheiros"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Localización"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Deter a operación"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -273,6 +280,33 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -605,6 +639,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Cartafoles"
+
 msgid "An error occurred."
 msgstr "Produciuse un erro."
 
@@ -687,12 +724,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Ver o contido dun ficheiro como unha estrutura de cartafoles"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Actualizar"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Enfocar na localización"
+
+msgid "Up"
+msgstr "Arriba"
+
+msgid "Home"
+msgstr "Cartafol persoal"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -783,6 +830,12 @@ msgstr "Mostrar ruta"
 
 msgid "Display the path column in the main window."
 msgstr "Mostrar a columna de ruta na xanela principal."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Ancho da columna «nome»"

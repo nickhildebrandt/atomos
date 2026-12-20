@@ -19,7 +19,7 @@ use atomos_archive_manager_model::reading;
 use crate::extract_dialog::{ExtractChoice, ExtractDialog, Selection};
 use crate::messages::{self, filled, translated};
 use crate::new_archive::NewArchive;
-use crate::session::probe;
+use crate::session::{Scope, probe};
 use crate::window::Window;
 use crate::window::operations::{self, Which, alert, failed};
 
@@ -236,7 +236,8 @@ async fn extract(window: &Window, batch: &Batch, paths: &[PathBuf]) -> Ended {
         let request = operations::requested(window, &archive, &choice);
         let extracted = match request {
             Some(request) => {
-                operations::extract_into(window, request, &choice.destination, force).await
+                operations::extract_into(window, request, &choice.destination, force, Scope::Write)
+                    .await
             }
             None => true,
         };

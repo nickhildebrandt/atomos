@@ -6,8 +6,10 @@
 //! each as a person and a screen reader meet them.
 
 mod common;
+#[path = "common/pictures.rs"]
+mod pictures;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
@@ -21,6 +23,7 @@ use atomos_gettext::Message;
 use atomos_testkit::timeout::Timeout;
 
 use common::fixture;
+use pictures::golden;
 
 /// The sections of the test app's shortcuts dialog.
 const GENERAL: Message = Message::new("General");
@@ -184,14 +187,6 @@ fn main() -> ExitCode {
         .data(fixture("help/broken"))
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
-}
-
-/// A golden of this target's.
-fn golden(id: &str, file: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden")
-        .join(id)
-        .join(file)
 }
 
 thread_local! {

@@ -139,6 +139,13 @@ Dialog AdwDialog [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox
+                                    Label GtkLabel "Show or hide hidden files" [named]
+                                  Generic GtkBox
+                                    Generic GtkBox
+                                      Label GtkLabel "Ctrl+H" [named]
+                              ListItem AdwActionRow [named] [described]
+                                Generic GtkBox
+                                  Generic GtkBox
                                     Label GtkLabel "Refresh" [named]
                                   Generic GtkBox
                                     Generic GtkBox
@@ -213,13 +220,6 @@ Dialog AdwDialog [named]
                                   Generic GtkBox
                                     Generic GtkBox
                                       Label GtkLabel "Delete" [named]
-                              ListItem AdwActionRow [named] [described]
-                                Generic GtkBox
-                                  Generic GtkBox
-                                    Label GtkLabel "Stop the operation" [named]
-                                  Generic GtkBox
-                                    Generic GtkBox
-                                      Label GtkLabel "Escape" [named]
                 Scrollbar GtkScrollbar
                   Generic GtkRange
                     None GtkGizmo

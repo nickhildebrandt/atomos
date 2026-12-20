@@ -10,10 +10,15 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::location::PathBar;
+use atomos_desktop_kit::operations::{Indicator, Placement};
 use atomos_desktop_kit::program::{self, Licence, Origin, Program};
 use atomos_desktop_kit::shortcuts::Shortcut;
+use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::{conformance, keys, layout, manual, menu, picture, warnings};
+use atomos_desktop_testkit::{
+    conformance, keys, layout, location, manual, menu, operations, picture, sidebar, warnings,
+};
 use atomos_gettext::Message;
 
 fn main() -> ExitCode {
@@ -48,6 +53,12 @@ fn main() -> ExitCode {
         Test::new("a_page_unwritten_or_unlisted_is_said", manual_missing),
         Test::new("warnings_are_kept_and_taken_once", warnings_taken),
         Test::new("breakpoints_made_in_code_are_said", coded),
+        Test::new("long_work_outside_the_indicator_is_said", long_work),
+        Test::new(
+            "a_sidebar_without_the_menu_or_uncollapsed_is_said",
+            sidebars,
+        ),
+        Test::new("a_path_bar_beside_a_search_of_its_own_is_said", path_bars),
         Test::new("an_app_that_keeps_every_rule_is_passed", conforming),
         Test::new("an_app_is_held_to_every_rule_at_once", departing),
     ];
@@ -178,16 +189,19 @@ fn standard(preferences: bool) -> gtk::gio::Menu {
     group(&items)
 }
 
-/// An application window of the test app whose header holds `button`.
+/// An application window of the test app whose header holds `button`,
+/// presented: the menu's check reads the buttons a person sees.
 fn window_with(button: &gtk::MenuButton) -> adw::ApplicationWindow {
     let header = adw::HeaderBar::new();
     header.pack_end(button);
     let view = adw::ToolbarView::new();
     view.add_top_bar(&header);
-    adw::ApplicationWindow::builder()
+    let window = adw::ApplicationWindow::builder()
         .application(&application())
         .content(&view)
-        .build()
+        .build();
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    window
 }
 
 /// A primary menu button as the rulebook draws it, showing `menu`.
@@ -223,7 +237,7 @@ fn menu_counted() {
     let window = window_with(&gtk::MenuButton::new());
     assert_eq!(
         menu::violations(&window),
-        ["the window has 0 primary menu buttons, and has one"]
+        ["the window shows 0 primary menu buttons, and shows one"]
     );
     let header = adw::HeaderBar::new();
     header.pack_start(&primary(&gtk::gio::Menu::new()));
@@ -231,7 +245,26 @@ fn menu_counted() {
     window.set_content(Some(&header));
     assert_eq!(
         menu::violations(&window),
-        ["the window has 2 primary menu buttons, and has one"]
+        ["the window shows 2 primary menu buttons, and shows one"]
+    );
+    // One in each view's header, one view shown at a time: the one menu
+    // in both passes, two menus do not.
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(None, &standard(false));
+    let stack = gtk::Stack::new();
+    for name in ["empty", "archive"] {
+        let header = adw::HeaderBar::new();
+        header.pack_end(&primary(&menu));
+        stack.add_named(&header, Some(name));
+    }
+    window.set_content(Some(&stack));
+    assert_eq!(menu::violations(&window), Vec::<String>::new());
+    let other = adw::HeaderBar::new();
+    other.pack_end(&primary(&gtk::gio::Menu::new()));
+    stack.add_named(&other, Some("other"));
+    assert_eq!(
+        menu::violations(&window),
+        ["the window's primary menu buttons hold different menus"]
     );
     window.destroy();
 }
@@ -708,6 +741,200 @@ fn departing() {
             "the manual has no page desktop/departing.md",
             "the manual's SUMMARY.md does not list desktop/departing.md",
             "the window is drawn 420 by 294, larger than 360 by 294: its content asks for more",
+        ]
+    );
+    window.destroy();
+}
+
+/// A window of the test app showing `content`, presented, `width` wide.
+fn showing(content: &impl IsA<gtk::Widget>, width: i32) -> adw::ApplicationWindow {
+    let window = adw::ApplicationWindow::builder()
+        .application(&application())
+        .default_width(width)
+        .default_height(400)
+        .content(content)
+        .build();
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    window
+}
+
+/// A `T` of the class `class`, made by GtkBuilder with the identifier
+/// `identifier`, which a check names it by.
+fn identified<T: IsA<gtk::Widget> + IsA<gtk::glib::Object>>(class: &str, identifier: &str) -> T {
+    gtk::Builder::from_string(&format!(
+        "<interface><object class=\"{class}\" id=\"{identifier}\"/></interface>"
+    ))
+    .object::<T>(identifier)
+    .unwrap_or_else(|| panic!("no {class} {identifier}"))
+}
+
+/// A header bar holding `widget` at its end.
+fn header_with(widget: &impl IsA<gtk::Widget>) -> adw::HeaderBar {
+    let header = adw::HeaderBar::new();
+    header.pack_end(widget);
+    header
+}
+
+fn long_work() {
+    // The indicator in its places, and a view's overlay bar: nothing said.
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&header_with(&Indicator::new(Placement::Header)));
+    let overlay = gtk::ProgressBar::new();
+    overlay.add_css_class("osd");
+    content.append(&overlay);
+    let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    sidebar.append(&Indicator::new(Placement::Sidebar));
+    let split = adw::OverlaySplitView::builder()
+        .sidebar(&sidebar)
+        .content(&content)
+        .build();
+    let window = showing(&split, 800);
+    assert_eq!(operations::violations(&window), Vec::<String>::new());
+    // A bar of its own, and indicators out of their places.
+    content.append(&identified::<gtk::ProgressBar>(
+        "GtkProgressBar",
+        "progress",
+    ));
+    content.append(&gtk::ProgressBar::new());
+    content.append(&Indicator::new(Placement::Header));
+    content.append(&header_with(&Indicator::new(Placement::Sidebar)));
+    assert_eq!(
+        operations::violations(&window),
+        [
+            "a progress bar (GtkProgressBar progress) is the window's own: long work is the operations indicator's, and the view shows it as an overlay (.osd)",
+            "a progress bar (GtkProgressBar) is the window's own: long work is the operations indicator's, and the view shows it as an overlay (.osd)",
+            "an operations indicator placed in a header bar is in none",
+            "an operations indicator placed at a sidebar's bottom is not in a split view's sidebar",
+        ]
+    );
+    window.destroy();
+    let alone = showing(&Indicator::new(Placement::Sidebar), 400);
+    assert_eq!(
+        operations::violations(&alone),
+        ["an operations indicator placed at a sidebar's bottom is not in a split view's sidebar"]
+    );
+    alone.destroy();
+}
+
+/// `split` given a sidebar whose header bar holds `button` above a kit
+/// sidebar in `mode`, which it returns, and content.
+fn split_with(
+    split: &adw::OverlaySplitView,
+    button: &gtk::MenuButton,
+    mode: SidebarMode,
+) -> Sidebar {
+    let list = Sidebar::new();
+    list.set_mode(mode);
+    let pane = adw::ToolbarView::new();
+    pane.add_top_bar(&header_with(button));
+    pane.set_content(Some(&list));
+    split.set_sidebar(Some(&pane));
+    split.set_content(Some(&gtk::Label::new(Some("Content"))));
+    list
+}
+
+fn sidebars() {
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(None, &standard(false));
+    // Wide, with the menu above the sidebar: nothing said.
+    let split = identified::<adw::OverlaySplitView>("AdwOverlaySplitView", "split");
+    let list = split_with(&split, &primary(&menu), SidebarMode::Sidebar);
+    let window = showing(&split, 1024);
+    assert_eq!(sidebar::violations(&window, false), Vec::<String>::new());
+    // Narrow and not collapsed: said.
+    assert_eq!(
+        sidebar::violations(&window, true),
+        [
+            "AdwOverlaySplitView split is not collapsed at the narrow width, where a window shows one pane"
+        ]
+    );
+    // Collapsed, with the list still a sidebar's: said; in page mode, not.
+    split.set_collapsed(true);
+    assert_eq!(
+        sidebar::violations(&window, true),
+        ["AtomosKitSidebar in the collapsed AdwOverlaySplitView split is not in its page mode"]
+    );
+    list.set_mode(SidebarMode::Page);
+    assert_eq!(sidebar::violations(&window, true), Vec::<String>::new());
+    window.destroy();
+    // A sidebar's header without the menu, which sits in the content's.
+    let split = adw::OverlaySplitView::new();
+    split_with(&split, &gtk::MenuButton::new(), SidebarMode::Sidebar);
+    let window = showing(&split, 1024);
+    assert_eq!(
+        sidebar::violations(&window, false),
+        [
+            "the sidebar of AdwOverlaySplitView has a header bar without the primary menu, which sits above a sidebar"
+        ]
+    );
+    window.destroy();
+    // A navigation split view is read alike; a hidden one not at all.
+    let navigation = adw::NavigationSplitView::builder()
+        .sidebar(&adw::NavigationPage::new(
+            &gtk::Label::new(Some("Sidebar")),
+            "Sidebar",
+        ))
+        .content(&adw::NavigationPage::new(
+            &gtk::Label::new(Some("Content")),
+            "Content",
+        ))
+        .build();
+    let hidden = adw::OverlaySplitView::builder()
+        .sidebar(&gtk::Label::new(Some("Hidden")))
+        .visible(false)
+        .build();
+    let both = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    both.append(&navigation);
+    both.append(&hidden);
+    let window = showing(&both, 1024);
+    assert_eq!(
+        sidebar::violations(&window, true),
+        [
+            "AdwNavigationSplitView is not collapsed at the narrow width, where a window shows one pane"
+        ]
+    );
+    navigation.set_collapsed(true);
+    assert_eq!(sidebar::violations(&window, true), Vec::<String>::new());
+    window.destroy();
+}
+
+fn path_bars() {
+    let application = application();
+    // No path bar: nothing to say.
+    let plain = showing(&gtk::Label::new(Some("Plain")), 600);
+    assert_eq!(
+        location::violations(&application, &plain),
+        Vec::<String>::new()
+    );
+    plain.destroy();
+    // A path bar in the header, its keys given: nothing said.
+    let header = adw::HeaderBar::new();
+    header.set_title_widget(Some(&PathBar::new()));
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&header);
+    let window = showing(&content, 600);
+    application.set_accels_for_action("app.dark", &location::KEYS);
+    assert_eq!(
+        location::violations(&application, &window),
+        Vec::<String>::new()
+    );
+    // A search of its own beside it, a path bar outside a header, and one
+    // in a header's end rather than its centre.
+    content.append(&gtk::SearchBar::new());
+    content.append(&gtk::SearchEntry::new());
+    content.append(&PathBar::new());
+    let ended = adw::HeaderBar::new();
+    ended.pack_end(&PathBar::new());
+    content.append(&ended);
+    application.set_accels_for_action("app.dark", &[]);
+    assert_eq!(
+        location::violations(&application, &window),
+        [
+            "the path bar is not in a header bar's centre",
+            "the window has a search bar beside its path bar, whose search it is",
+            "the window has a search entry beside its path bar, whose search it is",
+            "no action has the path bar's key <Control>f",
+            "no action has the path bar's key <Control>l",
         ]
     );
     window.destroy();

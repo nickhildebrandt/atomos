@@ -97,14 +97,32 @@ msgstr "परिक्षण शुद्धता"
 msgid "_Properties"
 msgstr "गुण"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "सबै फाइलहरू हेर्नुहोस्"
 
 msgid "View as a F_older"
 msgstr "फोल्डरको रूपमा हेर्नुहोस्"
 
-msgid "Side_bar"
-msgstr "छेउपट्टी"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "झिक्नुहोस्…"
 msgid "_Rename…"
 msgstr "पुन: नामाकरण…"
 
-msgid "Extract Files"
-msgstr ""
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr ""
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "फाइलहरू थप्नुहोस्"
-
 msgid "Main Menu"
 msgstr ""
-
-msgid "Search"
-msgstr ""
-
-msgid "Back"
-msgstr ""
-
-msgid "Forward"
-msgstr ""
-
-msgid "Up"
-msgstr ""
-
-msgid "Home"
-msgstr ""
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "स्थान:"
 
 msgid "No Archive Opened"
 msgstr ""
@@ -170,8 +158,25 @@ msgstr ""
 msgid "New Archive"
 msgstr "नयाँ सङ्ग्रह"
 
-msgid "Folders"
-msgstr "फोल्डरहरू"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "फाइलहरू थप्नुहोस्"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "स्थान"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "सञ्चालन रोक्नुहोस्"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr "कुञ्जीपाटी सर्टकट"
@@ -253,6 +260,33 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -585,6 +619,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "फोल्डरहरू"
+
 msgid "An error occurred."
 msgstr "एउटा त्रुटि देखा पर्यो"
 
@@ -667,11 +704,21 @@ msgid "View the content of an archive as a folder structure"
 msgstr "फोल्डर संरचनाको रूपमा एउटा सङ्ग्रहको सामाग्री हेर्नुहोस्"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "ताजा पार्नुहोस्"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -763,6 +810,12 @@ msgstr "मार्ग प्रदर्शन"
 
 msgid "Display the path column in the main window."
 msgstr "मुख्य सञ्झ्यालमा मार्ग स्तम्भ प्रदर्शन गर्नुहोस् ।"
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "स्तम्भको चौडाई नाम"

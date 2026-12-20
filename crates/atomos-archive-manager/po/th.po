@@ -97,14 +97,32 @@ msgstr "_ทดสอบความสมบูรณ์"
 msgid "_Properties"
 msgstr "_คุณสมบัติ"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "แสดงไฟล์_ทั้งหมด"
 
 msgid "View as a F_older"
 msgstr "แสดงเป็นโฟ_ลเดอร์"
 
-msgid "Side_bar"
-msgstr "แ_ถบด้านข้าง"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "แ_ตกออก…"
 msgid "_Rename…"
 msgstr "เ_ปลี่ยนชื่อ…"
 
-msgid "Extract Files"
-msgstr "แตกไฟล์"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "แ_ตกออก…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "เพิ่มไฟล์"
-
 msgid "Main Menu"
 msgstr "เมนูหลัก"
-
-msgid "Search"
-msgstr "ค้นหา"
-
-msgid "Back"
-msgstr "ถอยกลับ"
-
-msgid "Forward"
-msgstr "เดินหน้า"
-
-msgid "Up"
-msgstr "ขึ้นไป"
-
-msgid "Home"
-msgstr "บ้าน"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_ตำแหน่ง:"
 
 msgid "No Archive Opened"
 msgstr "ไม่ได้เปิดไฟล์จัดเก็บใด"
@@ -170,8 +158,25 @@ msgstr "เปิดไฟล์จัดเก็บหรือสร้าง
 msgid "New Archive"
 msgstr "ไฟล์จัดเก็บใหม่"
 
-msgid "Folders"
-msgstr "โฟลเดอร์"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "ถอยกลับ"
+
+msgid "Forward"
+msgstr "เดินหน้า"
+
+msgid "Extract Files"
+msgstr "แตกไฟล์"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "แ_ตกออก…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "เพิ่มไฟล์"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "ตำแหน่ง"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "หยุดการทำงาน"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -260,6 +267,32 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "ค้นหา"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -590,6 +623,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "โฟลเดอร์"
+
 msgid "An error occurred."
 msgstr "เกิดข้อผิดพลาด"
 
@@ -672,12 +708,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "ดูเนื้อหาของไฟล์จัดเก็บแบบเป็นโครงสร้างโฟลเดอร์"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "เรียกข้อมูลใหม่"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "โฟกัสตำแหน่ง"
+
+msgid "Up"
+msgstr "ขึ้นไป"
+
+msgid "Home"
+msgstr "บ้าน"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -768,6 +814,12 @@ msgstr "แสดงพาธ"
 
 msgid "Display the path column in the main window."
 msgstr "แสดงคอลัมน์พาธในหน้าต่างหลัก"
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "ความกว้างของคอลัมน์ชื่อ"

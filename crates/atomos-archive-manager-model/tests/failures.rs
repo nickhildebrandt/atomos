@@ -21,11 +21,12 @@ use std::path::{Path, PathBuf};
 use atomos_archive::{tar, zip};
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
-use atomos_archive_manager_model::destination::Destination;
+use atomos_archive_manager_model::destination::{Batch, Destination};
 use atomos_archive_manager_model::entry::EntryKind;
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{self, Replace, Request, Skip};
 use atomos_archive_manager_model::format::{Compression, Container, Format};
+use atomos_archive_manager_model::ledger::{Ledger, Partial};
 use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::sources::{self, AdditionKind};
@@ -195,20 +196,38 @@ fn the_destination_s_own_calls_refuse_what_they_must() {
     );
     let destination =
         Destination::open(root.path()).unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert!(
-        destination
-            .file(&entry_path("folder"), 0o644, true)
-            .is_err()
-    );
-    let linked = destination.hard_link(&entry_path("again"), &entry_path("pointer"), false);
+    // A file replaces no folder: it is refused as it takes the name, and
+    // its hidden name goes with its batch.
+    let mut batch = destination.batch(None);
+    batch
+        .add(
+            destination
+                .file(&entry_path("folder"), 0o644, true, None)
+                .unwrap_or_else(|error| panic!("{}", said(&error))),
+        )
+        .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
+    let refused = batch
+        .publish()
+        .err()
+        .unwrap_or_else(|| panic!("a folder replaced"));
+    assert_eq!(refused.path, entry_path("folder"));
+    drop(batch);
+    assert!(root.path().join("folder").is_dir());
+    assert_eq!(partials(root.path()), Vec::<PathBuf>::new());
+    let mut batch = destination.batch(None);
+    let linked = batch.hard_link(&entry_path("again"), &entry_path("pointer"), false);
     assert_eq!(
-        linked.map_err(|error| error.kind()),
+        linked.map_err(|unpublished| unpublished.source.kind()),
         Err(std::io::ErrorKind::InvalidInput)
     );
-    destination
+    // A file linked over itself stays, and nothing hidden with it.
+    batch
         .hard_link(&entry_path("data"), &entry_path("data"), true)
-        .err()
-        .unwrap_or_else(|| panic!("a file linked to itself after its removal"));
+        .and_then(|()| batch.publish())
+        .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
+    drop(batch);
+    assert_eq!(fs::read(root.path().join("data")).ok(), Some(b"x".to_vec()));
+    assert_eq!(partials(root.path()), Vec::<PathBuf>::new());
     assert!(destination.available().is_some());
 }
 
@@ -240,7 +259,297 @@ fn retyped(block: &mut [u8], flag: u8) {
 fn damaged_data_is_said_and_its_half_written_file_removed() {
     let root = scratch();
     let path = root.path().join("damaged.zip");
-    let mut bytes = stored_zip(&path, &vec![b'x'; 100_000]);
+    damaged_zip(&path);
+    let out = root.path().join("out");
+    fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let result = extract(&path, &out, &everything());
+    assert!(matches!(result, Err(Error::Damaged { .. })), "{result:?}");
+    assert_eq!(tree(&out), BTreeMap::new());
+    let tested = reading::test(&opened(&path), &Control::new());
+    assert!(matches!(tested, Err(Error::Damaged { .. })), "{tested:?}");
+}
+
+/// A ZIP archive at `path` of one stored file, `a.txt`, whose data is
+/// damaged half-way.
+fn damaged_zip(path: &Path) {
+    let mut bytes = stored_zip(path, &vec![b'x'; 100_000]);
+    let at = bytes
+        .windows(8)
+        .position(|window| window == [b'x'; 8])
+        .unwrap_or_else(|| panic!("no data"));
+    bytes[at + 50_000] = b'y';
+    fs::write(path, &bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+#[test]
+fn a_file_replaced_by_damaged_data_stays_as_it_was() {
+    let root = scratch();
+    let path = root.path().join("damaged.zip");
+    damaged_zip(&path);
+    let out = root.path().join("out");
+    lay_out(&out, &[("a.txt", "old")]);
+    let result = extract(
+        &path,
+        &out,
+        &Request {
+            replace: Replace::All,
+            ..everything()
+        },
+    );
+    assert!(matches!(result, Err(Error::Damaged { .. })), "{result:?}");
+    assert_eq!(
+        tree(&out),
+        BTreeMap::from([("a.txt".to_owned(), Node::File(b"old".to_vec()))])
+    );
+}
+
+/// The names in the ledger folder `folder`: its marks.
+fn marks(folder: &Path) -> Vec<String> {
+    // No folder yet is no mark.
+    let mut marks: Vec<String> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    marks.sort();
+    marks
+}
+
+/// The hidden files in `folder` an extraction writes until they are whole.
+fn partials(folder: &Path) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = fs::read_dir(folder)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(std::ffi::OsStr::to_str)
+                .is_some_and(|name| {
+                    name.starts_with(".atomos-extract-") && name.ends_with(".partial")
+                })
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_file_takes_its_name_only_once_whole_and_a_killed_one_is_swept() {
+    let root = scratch();
+    let out = root.path().join("out");
+    lay_out(&out, &[("in/kept.txt", "old")]);
+    let folder = out.join("in");
+    let ledger_folder = root.path().join("ledger");
+    let ledger = Ledger::at(&ledger_folder);
+    let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let staged = |name: &str, replace: bool, data: &[u8]| {
+        let mut staged = destination
+            .file(&entry_path(name), 0o644, replace, Some(&ledger))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::io::Write::write_all(staged.file(), data)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        staged
+    };
+    let added = |batch: &mut Batch<'_>, staged| {
+        batch
+            .add(staged)
+            .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
+    };
+    // Written, it is under a hidden name of the ledger's token, its folder
+    // marked before; its own name is not there, and not in its batch either.
+    let mut batch = destination.batch(Some(&ledger));
+    added(&mut batch, staged("in/new.txt", false, b"new"));
+    let token = marks(&ledger_folder)
+        .pop()
+        .unwrap_or_else(|| panic!("no mark"));
+    let hidden = partials(&folder);
+    assert_eq!(hidden.len(), 1, "{hidden:?}");
+    let name = hidden[0]
+        .file_name()
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    assert!(
+        name.starts_with(&Partial::Extracted.prefix(&token)),
+        "{name}"
+    );
+    let mut listed = vec![0];
+    listed.extend_from_slice(folder.as_os_str().as_bytes());
+    listed.push(0);
+    assert_eq!(
+        fs::read(ledger_folder.join(&token)).ok(),
+        Some(listed.clone())
+    );
+    assert!(!folder.join("new.txt").exists());
+    // What it replaces is there until the batch gives the new file its
+    // place.
+    added(&mut batch, staged("in/kept.txt", true, b"newer"));
+    assert_eq!(
+        fs::read(folder.join("kept.txt")).ok(),
+        Some(b"old".to_vec())
+    );
+    batch
+        .publish()
+        .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
+    assert_eq!(fs::read(folder.join("new.txt")).ok(), Some(b"new".to_vec()));
+    assert_eq!(
+        fs::read(folder.join("kept.txt")).ok(),
+        Some(b"newer".to_vec())
+    );
+    assert_eq!(partials(&folder), Vec::<PathBuf>::new());
+    // A file that appeared at the name meanwhile is not replaced: the
+    // batch stops there, and what it did not name goes with it.
+    added(&mut batch, staged("in/late.txt", false, b"mine"));
+    added(&mut batch, staged("in/after.txt", false, b"after"));
+    fs::write(folder.join("late.txt"), "theirs").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let stopped = batch
+        .publish()
+        .err()
+        .unwrap_or_else(|| panic!("a file replaced"));
+    assert_eq!(stopped.path, entry_path("in/late.txt"));
+    assert_eq!(stopped.source.kind(), std::io::ErrorKind::AlreadyExists);
+    drop(batch);
+    assert_eq!(
+        fs::read(folder.join("late.txt")).ok(),
+        Some(b"theirs".to_vec())
+    );
+    assert!(!folder.join("after.txt").exists());
+    assert_eq!(partials(&folder), Vec::<PathBuf>::new());
+    // One stopped before it is whole is removed.
+    drop(staged("in/stopped.txt", false, b"half"));
+    assert_eq!(partials(&folder), Vec::<PathBuf>::new());
+    // One whose process is killed stays hidden, and its mark with it,
+    // which a living holder's lock keeps from any sweep.
+    std::mem::forget(staged("in/killed.txt", false, b"half"));
+    let left = partials(&folder);
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert!(!folder.join("killed.txt").exists());
+    assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(Vec::new()));
+    // Killed, the holder leaves its mark unlocked: what the next start
+    // finds, and sweeps.
+    let mark =
+        fs::read(ledger_folder.join(&token)).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(mark, listed);
+    drop(ledger);
+    assert_eq!(marks(&ledger_folder), Vec::<String>::new());
+    fs::write(ledger_folder.join(&token), &mark).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(left));
+    assert_eq!(partials(&folder), Vec::<PathBuf>::new());
+    assert_eq!(marks(&ledger_folder), Vec::<String>::new());
+    assert_eq!(
+        tree(&out).keys().collect::<Vec<_>>(),
+        ["in", "in/kept.txt", "in/late.txt", "in/new.txt"]
+    );
+}
+
+#[test]
+fn a_batch_names_its_files_the_moment_it_is_full() {
+    let root = scratch();
+    let destination =
+        Destination::open(root.path()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mut batch = destination.batch(None);
+    let names: Vec<String> = (0..256).map(|index| format!("{index:03}.txt")).collect();
+    for (index, name) in names.iter().enumerate() {
+        let mut staged = destination
+            .file(&entry_path(name), 0o644, false, None)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::io::Write::write_all(staged.file(), name.as_bytes())
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        batch
+            .add(staged)
+            .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
+        // Before its 256th file, none is named; with it, every one is.
+        let first_shown = root.path().join(&names[0]).exists();
+        assert_eq!(first_shown, index == 255, "after {} files", index + 1);
+    }
+    assert_eq!(partials(root.path()), Vec::<PathBuf>::new());
+    for name in &names {
+        assert_eq!(
+            fs::read(root.path().join(name)).ok(),
+            Some(name.clone().into_bytes())
+        );
+    }
+}
+
+#[test]
+fn a_batch_names_its_files_of_an_extraction_however_many() {
+    let root = scratch();
+    let nodes: Vec<(String, String)> = (0..300)
+        .map(|index| (format!("many/{index:03}.txt"), index.to_string()))
+        .collect();
+    let borrowed: Vec<(&str, &str)> = nodes
+        .iter()
+        .map(|(name, content)| (name.as_str(), content.as_str()))
+        .collect();
+    let path = archive_of(root.path(), "many.tar", TAR, &borrowed);
+    let out = root.path().join("out");
+    fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let report =
+        extract(&path, &out, &everything()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(report.made, 300);
+    assert_eq!(partials(&out.join("many")), Vec::<PathBuf>::new());
+    let found = tree(&out);
+    for (name, content) in &nodes {
+        assert_eq!(
+            found.get(name),
+            Some(&Node::File(content.clone().into_bytes())),
+            "{name}"
+        );
+    }
+}
+
+/// A tar archive at `path` of the file `x`, then the file `x/y`, then
+/// `more` files beside them.
+fn file_then_folder_of_its_name(path: &Path, more: usize) {
+    let names: Vec<String> = ["x".to_owned(), "x/y".to_owned()]
+        .into_iter()
+        .chain((0..more).map(|index| format!("z{index}")))
+        .collect();
+    let members: Vec<(tar::Header<'_>, &[u8])> = names
+        .iter()
+        .map(|name| (tar::Header::file(name.as_bytes(), 1), &b"d"[..]))
+        .collect();
+    tar_at(path, &members);
+}
+
+#[test]
+fn a_file_whose_name_a_later_entry_made_a_folder_is_said_and_nothing_hidden_left() {
+    let root = scratch();
+    // Said when the files are named at the end, and when a full batch is
+    // named on the way.
+    for more in [0, 300] {
+        let path = root.path().join(format!("clash-{more}.tar"));
+        file_then_folder_of_its_name(&path, more);
+        let out = root.path().join(format!("out-{more}"));
+        fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let result = extract(&path, &out, &everything());
+        let Err(Error::Write { path: said_of, .. }) = &result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(said_of, &out.join("x"));
+        assert_eq!(partials(&out), Vec::<PathBuf>::new());
+        assert_eq!(partials(&out.join("x")), Vec::<PathBuf>::new());
+        assert!(!out.join("x/y").exists());
+    }
+}
+
+#[test]
+fn the_whole_files_before_a_damaged_entry_are_kept_as_they_were_written() {
+    let root = scratch();
+    let path = root.path().join("second-damaged.zip");
+    let second = vec![b'x'; 100_000];
+    let stored = |name| zip::Header {
+        method: zip::Method::Stored,
+        ..zip::Header::file(name)
+    };
+    zip_at(
+        &path,
+        &[
+            (stored("a.txt"), &b"first"[..]),
+            (stored("b.txt"), &second[..]),
+        ],
+    );
+    // The second file's data damaged half-way: its checksum fails.
+    let mut bytes = fs::read(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let at = bytes
         .windows(8)
         .position(|window| window == [b'x'; 8])
@@ -251,9 +560,141 @@ fn damaged_data_is_said_and_its_half_written_file_removed() {
     fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let result = extract(&path, &out, &everything());
     assert!(matches!(result, Err(Error::Damaged { .. })), "{result:?}");
+    assert_eq!(
+        tree(&out),
+        BTreeMap::from([("a.txt".to_owned(), Node::File(b"first".to_vec()))])
+    );
+}
+
+#[test]
+fn a_hidden_file_that_cannot_be_removed_keeps_its_mark_for_the_next_start() {
+    let root = scratch();
+    let ledger_folder = root.path().join("ledger");
+    let out = root.path().join("out");
+    lay_out(&out, &[("in/", "")]);
+    let folder = out.join("in");
+    let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // With no ledger, nothing is kept: the hidden file stays, unrecorded.
+    let mut unrecorded = destination
+        .file(&entry_path("in/a.txt"), 0o644, false, None)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::io::Write::write_all(unrecorded.file(), b"half")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    chmod(&folder, 0o555);
+    drop(unrecorded);
+    chmod(&folder, 0o755);
+    for left in partials(&folder) {
+        fs::remove_file(left).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    assert_eq!(marks(&ledger_folder), Vec::<String>::new());
+    // Dropped alone, and dropped in a batch: the folder may not be written
+    // meanwhile, so the hidden file stays, and so does the mark naming it.
+    for batched in [false, true] {
+        let ledger = Ledger::at(&ledger_folder);
+        let mut staged = destination
+            .file(&entry_path("in/a.txt"), 0o644, false, Some(&ledger))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::io::Write::write_all(staged.file(), b"half")
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let mut batch = destination.batch(Some(&ledger));
+        if batched {
+            batch
+                .add(staged)
+                .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
+            chmod(&folder, 0o555);
+            drop(batch);
+        } else {
+            chmod(&folder, 0o555);
+            drop(staged);
+            drop(batch);
+        }
+        chmod(&folder, 0o755);
+        let left = partials(&folder);
+        assert_eq!(left.len(), 1, "{left:?}");
+        drop(ledger);
+        assert_eq!(marks(&ledger_folder).len(), 1);
+        assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(left));
+        assert_eq!(marks(&ledger_folder), Vec::<String>::new());
+    }
+}
+
+#[test]
+fn a_mark_another_process_holds_is_left_to_it() {
+    let root = scratch();
+    let ledger_folder = root.path().join("ledger");
+    fs::create_dir_all(&ledger_folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let token = "4294967295.00000000000000e1";
+    let writing = root
+        .path()
+        .join(format!("{}0.partial", Partial::Extracted.prefix(token)));
+    fs::write(&writing, "half").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let mut listed = vec![0];
+    listed.extend_from_slice(root.path().as_os_str().as_bytes());
+    listed.push(0);
+    fs::write(ledger_folder.join(token), &listed)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // Its lock, as another process holds it: on a descriptor of its own.
+    let held = atomos_syscall::fs::Locked::try_exclusive(
+        fs::File::open(ledger_folder.join(token))
+            .unwrap_or_else(|error| panic!("{}", said(&error))),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(Vec::new()));
+    assert!(writing.exists());
+    drop(held);
+    assert_eq!(Ledger::at(&ledger_folder).swept().ok(), Some(vec![writing]));
+}
+
+#[test]
+fn an_extraction_stopped_part_way_leaves_no_file_and_no_record() {
+    let root = scratch();
+    let path = root.path().join("damaged.zip");
+    damaged_zip(&path);
+    let out = root.path().join("out");
+    fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let ledger = root.path().join("ledger");
+    let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let result = extraction::extract(
+        &opened(&path),
+        &everything(),
+        &destination,
+        &Utc,
+        &Control::new().recorded_in(Ledger::at(&ledger)),
+    );
+    assert!(matches!(result, Err(Error::Damaged { .. })), "{result:?}");
     assert_eq!(tree(&out), BTreeMap::new());
-    let tested = reading::test(&opened(&path), &Control::new());
-    assert!(matches!(tested, Err(Error::Damaged { .. })), "{tested:?}");
+    assert_eq!(marks(&ledger), Vec::<String>::new());
+}
+
+#[test]
+fn a_link_that_cannot_replace_what_is_there_leaves_nothing_hidden() {
+    let root = scratch();
+    lay_out(root.path(), &[("folder/inner", "x"), ("data", "x")]);
+    let destination =
+        Destination::open(root.path()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    // Each waits under a hidden name until its batch names it, and goes
+    // with the batch where the name is a folder's.
+    for linked in [true, false] {
+        let mut batch = destination.batch(None);
+        if linked {
+            batch.link(&entry_path("folder"), b"data", true)
+        } else {
+            batch.hard_link(&entry_path("folder"), &entry_path("data"), true)
+        }
+        .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
+        assert_eq!(partials(root.path()).len(), 1);
+        let refused = batch
+            .publish()
+            .err()
+            .unwrap_or_else(|| panic!("a folder replaced"));
+        assert_eq!(refused.path, entry_path("folder"));
+        drop(batch);
+        assert_eq!(partials(root.path()), Vec::<PathBuf>::new());
+    }
+    assert_eq!(
+        tree(root.path()).keys().collect::<Vec<_>>(),
+        ["data", "folder", "folder/inner"]
+    );
 }
 
 #[test]

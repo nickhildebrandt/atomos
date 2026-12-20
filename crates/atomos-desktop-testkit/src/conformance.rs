@@ -11,8 +11,10 @@
 //! - the widths its templates' breakpoints name, and no breakpoint made in
 //!   its code ([`layout`]);
 //! - its page of the [`manual`];
+//! - its long work's [`operations`] indicator, and in an app of locations
+//!   its path bar ([`location`]);
 //! - and, last, its window at the smallest size, 360 by 294, with nothing
-//!   GTK warns of.
+//!   GTK warns of, and its [`sidebar`] there, collapsed.
 //!
 //! An app whose departure waits for a later step asserts the exact list
 //! this returns, and says why beside it.
@@ -23,7 +25,7 @@ use atomos_desktop_kit::layout::{CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::program::Program;
 use gtk::prelude::*;
 
-use crate::{keys, layout, manual, menu};
+use crate::{keys, layout, location, manual, menu, operations, sidebar};
 
 /// What breaks the rulebook in the app `program` describes: `application`
 /// made of it, `window` its main window as it first opens, and
@@ -58,6 +60,9 @@ pub fn violations(
         &crate_directory.join("../../manual/src"),
         program.manual,
     ));
+    found.extend(operations::violations(window));
+    found.extend(location::violations(application, window));
     found.extend(layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT));
+    found.extend(sidebar::violations(window, true));
     found
 }

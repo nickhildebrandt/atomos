@@ -7,11 +7,12 @@
 //! `src/fr-archive.c`.
 //!
 //! Every operation of the engine runs off the main thread
-//! ([`gio::spawn_blocking`]) with a [`Control`] the window's Stop cancels,
-//! and its progress is read from the control while it runs; nothing blocks
-//! the window (the porting specification, F39). An operation that changes
-//! the archive opens it again on the same thread, so that the list is the
-//! archive's as written.
+//! ([`gio::spawn_blocking`]) with a [`Control`], as one of the kit's
+//! [`Operation`]s: the operations indicator shows it and its progress, read
+//! from the control while it runs, and its Cancel cancels the control;
+//! nothing blocks the window (the porting specification, F39; the
+//! rulebook, R23.5). An operation that changes the archive opens it again
+//! on the same thread, so that the list is the archive's as written.
 
 mod imp;
 
@@ -27,10 +28,12 @@ use atomos_archive_manager_model::listing::Listing;
 use atomos_archive_manager_model::naming;
 use atomos_archive_manager_model::path::{EntryPath, Refusal};
 use atomos_archive_manager_model::reading::{self, Archive};
+use atomos_desktop_kit::operations::{Operation, Operations};
 use gio::prelude::*;
 
 use crate::clock::Local;
 use crate::item::Item;
+use crate::messages::{self, translated};
 
 /// How often the progress is read while an operation runs.
 const PROGRESS: Duration = Duration::from_millis(100);
@@ -44,6 +47,24 @@ pub enum Failure {
     /// The operation's thread ended in a panic: a fault of the program.
     #[error("the operation's thread ended in a panic")]
     Panicked,
+    /// The window closed before the work started or while it ran: its end
+    /// is said by the operations indicator's notification, and the window
+    /// shows nothing of it.
+    #[error("the window closed while the operation ran")]
+    Closed,
+}
+
+/// What an operation's work is to its window: whether it ends with it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// A look at the archive for the window -- reading it, testing it,
+    /// opening a member, finding what an extraction would replace -- which
+    /// the window's closing stops: nobody is left to see it.
+    View,
+    /// A change written -- extracting, adding, deleting, renaming, saving
+    /// -- which runs on after the window closed, the application held until
+    /// it ends, as GNOME Files's operations do (the rulebook, R23.5).
+    Write,
 }
 
 glib::wrapper! {
@@ -68,6 +89,13 @@ impl Session {
     #[must_use]
     pub fn roots(&self) -> gio::ListStore {
         self.imp().roots.clone()
+    }
+
+    /// The folders at the archive's top, hidden ones too: the sidebar's
+    /// folders.
+    #[must_use]
+    pub fn folders(&self) -> gio::ListStore {
+        self.imp().folders.clone()
     }
 
     /// The archive, once opened.
@@ -102,14 +130,18 @@ impl Session {
         self.imp().folder.borrow().clone()
     }
 
-    /// Runs `work` off the main thread with a control of its own, saying
-    /// `message` and its progress while it runs; Stop cancels it.
+    /// Runs `work` off the main thread with a control of its own, as an
+    /// operation titled `message` of the application's operations
+    /// indicator, which shows its progress and whose Cancel cancels it.
     ///
     /// # Errors
     ///
-    /// What `work` returns, or [`Failure::Panicked`] where it panicked.
+    /// What `work` returns, [`Failure::Panicked`] where it panicked, or
+    /// [`Failure::Closed`] where the window closed before it started or
+    /// while it ran.
     pub async fn run<T: Send + 'static>(
         &self,
+        scope: Scope,
         message: &str,
         work: impl FnOnce(&Control) -> Result<T, Error> + Send + 'static,
     ) -> Result<T, Failure> {
@@ -117,75 +149,86 @@ impl Session {
         // Work asked once the window closed -- a question answered as it
         // went -- never starts.
         if imp.closed.get() {
-            return Err(Failure::Engine(Error::Cancelled));
+            return Err(Failure::Closed);
         }
-        let control = Arc::new(Control::new());
-        imp.controls.borrow_mut().push(control.clone());
-        imp.message.replace(message.to_owned());
-        imp.fraction.set(0.0);
+        // Its partial files are recorded, so that a later start removes
+        // what a killed process left.
+        let control = Arc::new(Control::new().recorded_in(crate::application::ledger(
+            &glib::user_cache_dir().join(messages::DOMAIN),
+        )));
+        imp.controls.borrow_mut().push((control.clone(), scope));
         imp.busy.set(true);
-        self.notify_message();
-        self.notify_fraction();
         self.notify_busy();
+        // The kit's operation holds the application while the work runs,
+        // so that it ends -- its temporary files removed -- before the
+        // process does (the porting specification, F24).
+        let operation = gio::Application::default()
+            .and_then(|application| Operations::of(&application))
+            .map(|operations| operations.start(message));
+        if let Some(operation) = &operation {
+            // The operation's Cancel stops the work. The handler stays
+            // with the operation once the work has ended: its Cancel is
+            // gone then, and a control cancelled late is read by nobody.
+            let control = control.clone();
+            let _ = operation
+                .cancellable()
+                .connect_cancelled(move |_| control.cancel());
+        }
         let watched = control.clone();
-        let progress = glib::timeout_add_local(
-            PROGRESS,
-            glib::clone!(
-                #[weak(rename_to = session)]
-                self,
-                #[upgrade_or]
-                glib::ControlFlow::Break,
-                move || {
-                    session.progressed(&watched);
-                    glib::ControlFlow::Continue
-                }
-            ),
-        );
+        let shown = operation.clone();
+        let progress = glib::timeout_add_local(PROGRESS, move || {
+            if let (Some(operation), Some(fraction)) = (&shown, watched.fraction()) {
+                operation.progress(fraction);
+            }
+            glib::ControlFlow::Continue
+        });
         let worker = control.clone();
-        // The application waits for the work: a window closed or quit
-        // while it runs stops it, and it ends -- its temporary files
-        // removed -- before the process does (the porting specification,
-        // F24).
-        let held = gio::Application::default().map(|application| application.hold());
-        let result = gio::spawn_blocking(move || work(&worker)).await;
-        drop(held);
+        let outcome = gio::spawn_blocking(move || work(&worker)).await;
         progress.remove();
+        if let Some(operation) = &operation {
+            ended(operation, &outcome);
+        }
+        let result = outcome
+            .map_err(|_| Failure::Panicked)
+            .and_then(|result| result.map_err(Failure::from));
         imp.controls
             .borrow_mut()
-            .retain(|running| !Arc::ptr_eq(running, &control));
+            .retain(|(running, _)| !Arc::ptr_eq(running, &control));
         imp.busy.set(!imp.controls.borrow().is_empty());
         self.notify_busy();
+        if imp.closed.get() {
+            // Nobody is left to read an alert: a failure is the journal's,
+            // as the notification says it in words.
+            if let Err(failure) = &result
+                && !matches!(failure, Failure::Engine(Error::Cancelled))
+            {
+                atomos_desktop_kit::journal::failed(
+                    atomos_journal::Priority::Warning,
+                    message,
+                    failure,
+                );
+            }
+            return Err(Failure::Closed);
+        }
         result
-            .map_err(|_| Failure::Panicked)?
-            .map_err(Failure::from)
     }
 
-    /// Shows how far the running operation is.
-    fn progressed(&self, control: &Control) {
-        self.imp().fraction.set(control.fraction().unwrap_or(0.0));
-        self.notify_fraction();
-    }
-
-    /// Ends the session as its window closes: what runs is stopped, and
-    /// nothing starts after.
+    /// Ends the session as its window closes: the views' work is stopped,
+    /// changes being written run on ([`Scope`]), and nothing starts after.
     pub fn close(&self) {
-        self.imp().closed.set(true);
-        self.stop();
+        let imp = self.imp();
+        imp.closed.set(true);
+        imp.controls
+            .borrow()
+            .iter()
+            .filter(|(_, scope)| *scope == Scope::View)
+            .for_each(|(control, _)| control.cancel());
     }
 
     /// Whether the session's window closed.
     #[must_use]
     pub fn is_closed(&self) -> bool {
         self.imp().closed.get()
-    }
-
-    /// Stops every operation running, if any.
-    pub fn stop(&self) {
-        self.imp()
-            .controls
-            .borrow()
-            .iter()
-            .for_each(|control| control.cancel());
     }
 
     /// Opens the archive at `path`, saying `message` while it reads it, and
@@ -202,7 +245,7 @@ impl Session {
     ) -> Result<Arc<Archive>, Failure> {
         let path = path.to_owned();
         let archive = self
-            .run(message, move |control| {
+            .run(Scope::View, message, move |control| {
                 reading::open(&path, &Limits::default(), control)
             })
             .await?;
@@ -248,6 +291,12 @@ impl Session {
         self.shown();
     }
 
+    /// Shows `archive` as a write left it, in the folder shown now: the
+    /// person may have gone on to another while the write ran.
+    pub fn rewritten(&self, archive: impl Into<Arc<Archive>>) {
+        self.show(archive, &self.folder());
+    }
+
     /// Says what the session holds.
     fn described(&self, path: &Path, modifiable: bool, refused: u32) {
         let imp = self.imp();
@@ -262,38 +311,75 @@ impl Session {
         self.notify_loaded();
         self.notify_modifiable();
         self.notify_refused();
+        self.rooted();
+    }
+
+    /// Makes the sidebar's rows anew: the archive, and the folders at its
+    /// top.
+    fn rooted(&self) {
+        let imp = self.imp();
         let root = Item::new(&EntryPath::root(), true, 0, None);
         root.set_name(self.title());
-        imp.roots.remove_all();
-        imp.roots.append(&root);
+        imp.roots.splice(0, imp.roots.n_items(), &[root]);
+        let folders: Vec<Item> = self.archive().map_or_default(|archive| {
+            archive
+                .listing
+                .subfolders(&EntryPath::root())
+                .iter()
+                .filter_map(|path| archive.listing.item(path))
+                .map(|item| row(&archive.listing, &item))
+                .collect()
+        });
+        imp.folders.splice(0, imp.folders.n_items(), &folders);
     }
 
     /// Fills the list with what is shown now: the folder, every file, or
-    /// the files the search finds.
+    /// the files the search finds in the folder and below it -- each
+    /// without what is hidden below the folder, unless hidden files are
+    /// shown.
     fn shown(&self) {
         let imp = self.imp();
         let folder = self.folder();
+        let query = self.query();
+        let searched = !query.is_empty();
+        // Every file is listed from the archive's top, and searched there.
+        let top = if self.all_files() {
+            EntryPath::root()
+        } else {
+            folder.clone()
+        };
+        let hidden = self.show_hidden();
         let rows: Vec<Item> = self.archive().map_or_default(|archive| {
             let listing = &archive.listing;
-            let query = self.query();
-            let items = if !query.is_empty() {
+            let items = if searched {
                 listing
                     .files()
                     .into_iter()
-                    .filter(|item| naming::matches(&item.path.file_name(), &query))
+                    .filter(|item| {
+                        item.path.starts_with(&top)
+                            && naming::matches(&item.path.file_name(), &query)
+                    })
                     .collect()
             } else if self.all_files() {
                 listing.files()
             } else {
                 listing.children(&folder)
             };
-            items.iter().map(|item| row(listing, item)).collect()
+            items
+                .iter()
+                .filter(|item| hidden || !is_hidden(&item.path, &top))
+                .map(|item| row(listing, item))
+                .collect()
         });
         imp.items.splice(0, imp.items.n_items(), &rows);
-        imp.location.replace(format!("/{folder}"));
-        imp.can_go_back.set(!imp.back.borrow().is_empty());
-        imp.can_go_forward.set(!imp.forward.borrow().is_empty());
-        imp.can_go_up.set(!folder.is_root());
+        imp.location.replace(format!("/{top}"));
+        // Every file's list shows no folder to move from.
+        let folders = !self.all_files();
+        imp.can_go_back
+            .set(folders && !imp.back.borrow().is_empty());
+        imp.can_go_forward
+            .set(folders && !imp.forward.borrow().is_empty());
+        imp.can_go_up.set(folders && !folder.is_root());
         self.notify_location();
         self.notify_can_go_back();
         self.notify_can_go_forward();
@@ -373,20 +459,26 @@ impl Session {
         self.archive()
             .map_or_default(|archive| archive.listing.contents(paths))
     }
+}
 
-    /// The subfolders of `folder`, as rows of the sidebar.
-    #[must_use]
-    pub fn subfolders(&self, folder: &EntryPath) -> Vec<Item> {
-        self.archive().map_or_default(|archive| {
-            archive
-                .listing
-                .subfolders(folder)
-                .iter()
-                .filter_map(|path| archive.listing.item(path))
-                .map(|item| row(&archive.listing, &item))
-                .collect()
-        })
+/// Ends `operation` as the work ended: done, stopped, or failed with the
+/// failure in words, which the indicator and, with no window shown, the
+/// notification say.
+fn ended<T>(operation: &Operation, outcome: &std::thread::Result<Result<T, Error>>) {
+    match outcome {
+        Ok(Ok(_)) => operation.finish(),
+        Ok(Err(Error::Cancelled)) => operation.cancelled(),
+        Ok(Err(error)) => operation.fail(&messages::failure(error)),
+        Err(_) => operation.fail(&translated(messages::OPERATION_FAILED)),
     }
+}
+
+/// Whether `path` is hidden below `top`: one of its names under `top`
+/// starts with a dot, as a hidden file's does on the systems archives
+/// come from. A folder entered is shown, hidden or not.
+fn is_hidden(path: &EntryPath, top: &EntryPath) -> bool {
+    path.below(top)
+        .is_some_and(|below| below.components().any(|name| name.first() == Some(&b'.')))
 }
 
 /// The row of one of the listing's items.
@@ -439,13 +531,28 @@ const UNPROBED: &str = "the file system's work panicked";
 
 #[cfg(test)]
 mod tests {
-    use super::{UNPROBED, probe, probe_io};
+    use super::{Scope, Session, UNPROBED, probe, probe_io};
 
     #[test]
     fn a_panic_of_work_on_the_file_system_is_an_error() {
         let done = glib::MainContext::new()
             .block_on(probe_io(|| -> std::io::Result<()> { panic!("on purpose") }));
         assert!(done.is_err_and(|error| atomos_journal::said(&error) == UNPROBED));
+    }
+
+    /// A session outside an app the kit made runs its work all the same,
+    /// with no operation to show it; what is hidden is chosen before an
+    /// archive is read.
+    #[test]
+    fn work_outside_a_kit_app_runs_unshown() {
+        assert!(gio::Application::default().is_none(), "a kit app");
+        let session = Session::default();
+        session.set_show_hidden(true);
+        assert!(session.show_hidden());
+        let ran =
+            glib::MainContext::new().block_on(session.run(Scope::View, "Counting", |_| Ok(5)));
+        assert_eq!(ran.ok(), Some(5));
+        assert!(!session.busy());
     }
 
     #[test]

@@ -9,14 +9,14 @@
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 
-use super::{Window, imp, operations};
-use crate::settings::{self, ListMode, keys};
+use super::{Window, imp, operations, sort_of};
+use crate::settings::{self, ListMode, SortMethod, SortType, keys};
 
 /// What one of the window's actions does.
 type Command = fn(&Window);
 
 /// The window's actions without a state or a parameter.
-const COMMANDS: [(&str, Command); 24] = [
+const COMMANDS: [(&str, Command); 23] = [
     ("win.extract-files", |window| {
         operations::extract(window, false);
     }),
@@ -31,13 +31,10 @@ const COMMANDS: [(&str, Command); 24] = [
     ("win.test-archive", operations::test),
     ("win.view-properties", operations::properties),
     ("win.reload", operations::reload),
-    ("win.find", |window| {
-        let button = &window.imp().search_button;
-        button.set_active(!button.is_active());
-    }),
+    ("win.find", |window| window.imp().path_bar.search()),
     ("win.focus-location", |window| {
-        window.session().set_all_files(false);
-        window.imp().location_entry.grab_focus();
+        window.folders();
+        window.imp().path_bar.edit_location();
     }),
     ("win.go-back", |window| window.session().go_back()),
     ("win.go-forward", |window| window.session().go_forward()),
@@ -50,7 +47,6 @@ const COMMANDS: [(&str, Command); 24] = [
     ("win.deselect-all", |window| {
         window.imp().selection.0.unselect_all();
     }),
-    ("win.stop", |window| window.session().stop()),
     ("win.view-selection", |window| open_selected(window, false)),
     ("win.open-with", |window| open_selected(window, true)),
     ("win.open-folder", |window| {
@@ -73,8 +69,10 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
     }
 }
 
-/// The stateful actions, on the window itself: the sidebar shown, and the
-/// list's mode, each written to the settings as it changes.
+/// The stateful actions, on the window itself: the sidebar shown, the
+/// list's mode, the sort and whether hidden files are listed -- the View
+/// Options' items -- each but the sidebar written to the settings as it
+/// changes.
 pub(super) fn stateful(window: &Window) {
     let imp = window.imp();
     window.add_action(&gio::PropertyAction::new(
@@ -83,6 +81,8 @@ pub(super) fn stateful(window: &Window) {
         "show-sidebar",
     ));
     let settings = window.settings();
+    window.add_action(&settings.create_action(keys::SHOW_HIDDEN));
+    sorting(window);
     let mode = settings::enumerated::<ListMode>(&settings, keys::LIST_MODE);
     let list_mode = gio::SimpleAction::new_stateful(
         "list-mode",
@@ -105,6 +105,91 @@ pub(super) fn stateful(window: &Window) {
     window.add_action(&list_mode);
 }
 
+/// The sort's actions: `sort-by`, the column's name, and `sort-reversed`,
+/// whether the largest come first; each sorts the list, whose sort then
+/// sets their states ([`sorted`]).
+fn sorting(window: &Window) {
+    let (method, order) = window
+        .imp()
+        .list
+        .sorter()
+        .and_downcast::<gtk::ColumnViewSorter>()
+        .map_or((SortMethod::Name, SortType::Ascending), |sorter| {
+            sort_of(&sorter)
+        });
+    let by = gio::SimpleAction::new_stateful(
+        "sort-by",
+        Some(glib::VariantTy::STRING),
+        &settings::nick_of(method).to_variant(),
+    );
+    by.connect_change_state(glib::clone!(
+        #[weak]
+        window,
+        move |_, state| {
+            let method = state
+                .and_then(glib::Variant::str)
+                .map_or_default(settings::by_nick::<SortMethod>);
+            let reversed = window
+                .lookup_action("sort-reversed")
+                .and_then(|reversed| reversed.state())
+                .and_then(|state| state.get::<bool>())
+                .unwrap_or_default();
+            window.sort(method, order_of(reversed));
+        }
+    ));
+    window.add_action(&by);
+    let reversed = gio::SimpleAction::new_stateful(
+        "sort-reversed",
+        None,
+        &(order == SortType::Descending).to_variant(),
+    );
+    reversed.connect_change_state(glib::clone!(
+        #[weak]
+        window,
+        move |_, state| {
+            let reversed = state
+                .and_then(glib::Variant::get::<bool>)
+                .unwrap_or_default();
+            let method = window
+                .lookup_action("sort-by")
+                .and_then(|by| by.state())
+                .and_then(|state| state.str().map(settings::by_nick::<SortMethod>))
+                .unwrap_or_default();
+            window.sort(method, order_of(reversed));
+        }
+    ));
+    window.add_action(&reversed);
+}
+
+/// The order Reversed stands for.
+const fn order_of(reversed: bool) -> SortType {
+    if reversed {
+        SortType::Descending
+    } else {
+        SortType::Ascending
+    }
+}
+
+/// Has the sort's actions show the list's sort, `method` as `order` says.
+pub(super) fn sorted(window: &Window, method: SortMethod, order: SortType) {
+    let states = [
+        ("sort-by", settings::nick_of(method).to_variant()),
+        (
+            "sort-reversed",
+            (order == SortType::Descending).to_variant(),
+        ),
+    ];
+    for (name, state) in states {
+        // Both are made with the window ([`sorting`]), before its list
+        // can sort.
+        window
+            .lookup_action(name)
+            .and_downcast::<gio::SimpleAction>()
+            .iter()
+            .for_each(|action| action.set_state(&state));
+    }
+}
+
 /// Opens the selected file, in its application or in one the person
 /// chooses.
 fn open_selected(window: &Window, choose: bool) {
@@ -116,7 +201,11 @@ fn open_selected(window: &Window, choose: bool) {
 /// Turns each action on where it can act now.
 pub(super) fn update(window: &Window) {
     let session = window.session();
-    let archive = session.archive().is_some() && !session.busy();
+    // Moving through the archive and choosing in it go on while work runs
+    // in the operations indicator; what reads or changes the archive
+    // waits for it.
+    let shown = session.archive().is_some();
+    let archive = shown && !session.busy();
     let changeable = session.loaded() && session.modifiable() && !session.busy();
     let selected = window.selected();
     let one = selected.len() == 1;
@@ -133,20 +222,19 @@ pub(super) fn update(window: &Window) {
         ("win.test-archive", archive),
         ("win.view-properties", archive),
         ("win.reload", archive),
-        ("win.find", archive),
-        ("win.focus-location", archive),
-        ("win.go-back", archive && session.can_go_back()),
-        ("win.go-forward", archive && session.can_go_forward()),
-        ("win.go-up", archive && session.can_go_up()),
-        ("win.go-home", archive && session.can_go_up()),
-        ("win.select-all", archive),
-        ("win.deselect-all", archive),
-        ("win.stop", session.busy()),
+        ("win.find", shown),
+        ("win.focus-location", shown),
+        ("win.go-back", shown && session.can_go_back()),
+        ("win.go-forward", shown && session.can_go_forward()),
+        ("win.go-up", shown && session.can_go_up()),
+        ("win.go-home", shown && session.can_go_up()),
+        ("win.select-all", shown),
+        ("win.deselect-all", shown),
         ("win.view-selection", archive && file),
         ("win.open-with", archive && file),
-        ("win.open-folder", archive && folder),
-        ("win.navigate-to", archive && one && session.all_files()),
-        ("win.show-menu", archive && !selected.is_empty()),
+        ("win.open-folder", shown && folder),
+        ("win.navigate-to", shown && one && session.all_files()),
+        ("win.show-menu", shown && !selected.is_empty()),
     ];
     for (name, enabled) in states {
         window.action_set_enabled(name, enabled);

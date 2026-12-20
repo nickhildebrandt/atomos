@@ -8,6 +8,8 @@
 
 use adw::prelude::*;
 
+use crate::application::{self, Application};
+use crate::operations::Operations;
 use crate::shortcuts::{self, Shortcut};
 use crate::{about, help, menu, translation};
 
@@ -100,7 +102,8 @@ pub struct Origin {
     pub licence: Licence,
 }
 
-/// A library an app links beyond those every app links ([`TOOLKIT`]), named in its about dialog's legal notices.
+/// A library an app links beyond those every app links ([`TOOLKIT`]),
+/// named in its about dialog's legal notices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Library {
     /// Its name: `MPFR`.
@@ -173,6 +176,14 @@ pub struct Program {
     pub keys: &'static [Shortcut],
 }
 
+/// The program of the app `widget` is shown in: its window's
+/// application's, where the kit made it ([`application`]); nothing for a
+/// widget in no window yet, or in another's.
+#[must_use]
+pub fn of(widget: &impl IsA<gtk::Widget>) -> Option<&'static Program> {
+    application::of(widget).and_then(|application| application.program())
+}
+
 /// Where the C library finds an app's translations in an image: its default
 /// directory, said so that a test can name another.
 pub const LOCALE_DIRECTORY: &str = "/usr/share/locale";
@@ -215,14 +226,12 @@ impl Program {
 /// `app.quit`, `app.about`, `app.shortcuts`, `app.help`, `app.preferences`
 /// where it has preferences, and the program's close action -- and their keys,
 /// the keys of its table, the standard group of its primary menu added to
-/// every window it opens before the window is first drawn, and its stylesheet put on the display when it
-/// starts. The program's window is its own to make, in `activate`.
+/// every window it opens before the window is first drawn, and its
+/// stylesheet put on the display when it starts. The program's window is
+/// its own to make, in `activate`.
 #[must_use]
 pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> adw::Application {
-    let application = adw::Application::builder()
-        .application_id(program.identifier)
-        .flags(flags)
-        .build();
+    let application: adw::Application = Application::new(program, flags).upcast();
     let quit = gio::ActionEntry::builder("quit")
         .activate(|application: &adw::Application, _, _| quit(application))
         .build();
@@ -278,6 +287,10 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
 /// and the application ends where none is left shown (the desktop's
 /// rulebook, R7.1). A window that refuses to close keeps it running.
 ///
+/// Work that still runs once no window is left is cancelled, and the
+/// application ends when the last of it has ended (R23.5): closing a
+/// window never stops its work, quitting does.
+///
 /// The dialogs over a window are closed first, the top one first:
 /// libadwaita hands a window's close request to the dialog over it, which
 /// would keep the window, and a question a window asks before it closes is
@@ -294,15 +307,30 @@ pub fn quit(application: &adw::Application) {
     if application
         .windows()
         .iter()
-        .all(|window| !window.is_visible())
+        .any(gtk::prelude::WidgetExt::is_visible)
     {
-        application.quit();
+        return;
+    }
+    // No window is left: the work still running is cancelled, and the
+    // application ends as the last of it does, its hold let go -- at once
+    // where none runs (the rulebook, R23.5).
+    match Operations::of(application) {
+        Some(operations) if operations.count() > 0 => operations.cancel_all(),
+        _ => application.quit(),
     }
 }
 
 /// The kit's own stylesheet: what the widgets it draws need of libadwaita
-/// 1.7 that libadwaita styles only inside a deprecated widget.
-pub const STYLESHEET: &str = include_str!("../data/kit.css");
+/// 1.7 -- the shortcuts dialog's key caps, which libadwaita styles only
+/// inside a deprecated widget; the operations indicator, the sidebar and
+/// the path bar, which are newer than 1.7 or GNOME apps' own -- one file
+/// per component.
+pub const STYLESHEET: &str = concat!(
+    include_str!("../data/kit.css"),
+    include_str!("../data/operations.css"),
+    include_str!("../data/sidebar.css"),
+    include_str!("../data/location.css"),
+);
 
 /// The kit's stylesheet and then the program's put on every display the
 /// program has open -- the one GTK opened when it started -- above

@@ -36,7 +36,7 @@ use crate::extract_dialog::{ExtractChoice, ExtractDialog, Selection};
 use crate::item::Item;
 use crate::messages::{self, counted, filled, translated};
 use crate::properties::Properties;
-use crate::session::{Failure, probe, probe_io};
+use crate::session::{Failure, Scope, probe, probe_io};
 use crate::settings::{self, CompressionLevel, keys};
 
 /// Which entries a dialog chose.
@@ -87,18 +87,16 @@ fn level(window: &Window) -> atomos_archive_manager_model::codec::Level {
 /// Says a failure: whole in the journal, in words to the person under
 /// `heading`, filled with `arguments`. A stopped operation is no failure.
 pub fn failed(window: &Window, heading: Message, arguments: &[&str], failure: &Failure) {
-    if matches!(failure, Failure::Engine(Error::Cancelled)) {
-        return;
-    }
+    let body = match failure {
+        Failure::Engine(Error::Cancelled) | Failure::Closed => return,
+        Failure::Engine(error) => messages::failure(error),
+        Failure::Panicked => translated(messages::OPERATION_FAILED),
+    };
     journal::failed(
         Priority::Warning,
         &atomos_gettext::filled(heading.identifier, arguments),
         failure,
     );
-    let body = match failure {
-        Failure::Engine(error) => messages::failure(error),
-        Failure::Panicked => translated(messages::OPERATION_FAILED),
-    };
     alert(window, &filled(heading, arguments), &body);
 }
 
@@ -190,7 +188,7 @@ pub fn extract(window: &Window, all_by_default: bool) {
         let Some(request) = requested(&window, &archive, &choice) else {
             return;
         };
-        if extract_into(&window, request, &choice.destination, false).await {
+        if extract_into(&window, request, &choice.destination, false, Scope::Write).await {
             extracted(&window, &choice.destination);
         }
     });
@@ -219,25 +217,19 @@ pub fn requested(window: &Window, archive: &Archive, choice: &ExtractChoice) -> 
     })
 }
 
-/// The end of an extraction from the window: said, with the files a click
-/// away.
+/// The end of an extraction from the window: said in a toast, with the
+/// files a click away.
 fn extracted(window: &Window, destination: &Path) {
-    let dialog = adw::AlertDialog::new(Some(&translated(messages::EXTRACTED)), None);
-    dialog.add_responses(&[
-        ("close", &translated(messages::CLOSE)),
-        ("show", &translated(messages::SHOW_FILES)),
-    ]);
-    dialog.set_default_response(Some("close"));
     let folder = gio::File::for_path(destination);
-    dialog.connect_response(
-        Some("show"),
+    window.toast_with(
+        &translated(messages::EXTRACTED),
+        &translated(messages::SHOW_FILES),
         glib::clone!(
             #[weak]
             window,
-            move |_, _| launch(&window, &folder, false)
+            move || launch(&window, &folder, false)
         ),
     );
-    dialog.present(Some(window));
 }
 
 /// Opens `file` in its application, or in one the person chooses; a
@@ -346,12 +338,14 @@ async fn made(window: &Window, destination: &Path, force: bool) -> bool {
 
 /// Extracts what `request` says into `destination`: the folder made where
 /// missing -- asked first, unless `force` -- every file already there
-/// asked about, then the files written. Whether it ended.
+/// asked about, then the files written, which run on after the window
+/// closed or end with it, as `scope` says. Whether it ended.
 pub async fn extract_into(
     window: &Window,
     mut request: Request,
     destination: &Path,
     force: bool,
+    scope: Scope,
 ) -> bool {
     let session = window.session();
     let Some(archive) = session.archive() else {
@@ -373,7 +367,7 @@ pub async fn extract_into(
     }
     let place = destination.to_owned();
     let report = session
-        .run(&message, move |control| {
+        .run(scope, &message, move |control| {
             let destination = Destination::open(&place)?;
             extraction::extract(&archive, &request, &destination, &Local, control)
         })
@@ -408,7 +402,7 @@ async fn asked_replacements(
     let place = destination.to_owned();
     let asked = request.clone();
     let conflicts = session
-        .run(message, move |control| {
+        .run(Scope::View, message, move |control| {
             let destination = Destination::open(&place)?;
             let found = extraction::conflicts(&archive, &asked, &destination, &Local)?;
             // Stopped, or its window closed, while it looked: nothing is
@@ -498,12 +492,11 @@ pub fn add_chosen(window: &Window, chosen: Result<gio::ListModel, glib::Error>) 
 pub async fn add_paths(window: &Window, paths: Vec<PathBuf>) -> bool {
     let session = window.session();
     let level = level(window);
-    let folder = session.folder();
-    let into = folder.clone();
+    let into = session.folder();
     let (result, heading) = if let Some((target, format)) = session.pending() {
         let message = filled(messages::CREATING, &[&display_name(&target)]);
         let result = session
-            .run(&message, move |control| {
+            .run(Scope::Write, &message, move |control| {
                 let additions = sources::gathered(&paths, &into, &Limits::default(), control)?;
                 writing::create(&target, format, level, &additions, &Local, control)?;
                 reading::open(&target, &Limits::default(), control)
@@ -513,7 +506,7 @@ pub async fn add_paths(window: &Window, paths: Vec<PathBuf>) -> bool {
     } else if let Some(archive) = session.archive() {
         let message = filled(messages::ADDING, &[&display_name(&archive.path)]);
         let result = session
-            .run(&message, move |control| {
+            .run(Scope::Write, &message, move |control| {
                 // An archive the window would not change -- a type read
                 // alone, one the person may not write -- is not changed
                 // when the command line asks either (D1, F18).
@@ -534,7 +527,7 @@ pub async fn add_paths(window: &Window, paths: Vec<PathBuf>) -> bool {
     window.update_actions();
     match result {
         Ok(archive) => {
-            session.show(archive, &folder);
+            session.rewritten(archive);
             true
         }
         Err(failure) => {
@@ -567,17 +560,16 @@ pub fn delete(window: &Window) {
 async fn delete_positions(window: &Window, archive: Arc<Archive>, positions: Vec<usize>) {
     let session = window.session();
     let level = level(window);
-    let folder = session.folder();
     let message = filled(messages::DELETING, &[&display_name(&archive.path)]);
     let result = session
-        .run(&message, move |control| {
+        .run(Scope::Write, &message, move |control| {
             writing::delete(&archive, &positions, level, &Local, control)?;
             reading::open(&archive.path, &Limits::default(), control)
         })
         .await;
     window.update_actions();
     match result {
-        Ok(archive) => session.show(archive, &folder),
+        Ok(archive) => session.rewritten(archive),
         Err(failure) => failed(window, messages::DELETING_FAILED, &[], &failure),
     }
 }
@@ -689,19 +681,18 @@ async fn renamed(window: &Window, archive: Arc<Archive>, item: &Item, name: &str
     }
     let session = window.session();
     let level = level(window);
-    let folder = session.folder();
     let from = item.path();
     let new_name = name.to_owned();
     let message = filled(messages::RENAMING, &[&display_name(&archive.path)]);
     let result = session
-        .run(&message, move |control| {
+        .run(Scope::Write, &message, move |control| {
             writing::rename(&archive, &from, &new_name, level, &Local, control)?;
             reading::open(&archive.path, &Limits::default(), control)
         })
         .await;
     window.update_actions();
     match result {
-        Ok(archive) => session.show(archive, &folder),
+        Ok(archive) => session.rewritten(archive),
         Err(Failure::Engine(Error::NameTaken { path })) => {
             let taken = if session
                 .archive()
@@ -776,9 +767,11 @@ pub async fn saved_as(window: &Window, target: &Path) -> bool {
     let place = target.to_owned();
     let format = found.format;
     let result = session
-        .run(&filled(messages::SAVING, &[&name]), move |control| {
-            writing::convert(&archive, &place, format, level, &Local, control)
-        })
+        .run(
+            Scope::Write,
+            &filled(messages::SAVING, &[&name]),
+            move |control| writing::convert(&archive, &place, format, level, &Local, control),
+        )
         .await;
     window.update_actions();
     match result {
@@ -793,27 +786,18 @@ pub async fn saved_as(window: &Window, target: &Path) -> bool {
     }
 }
 
-/// Says a new archive was written, with it a click away.
+/// Says a new archive was written in a toast, with it a click away.
 fn created(window: &Window, target: &Path) {
-    let dialog = adw::AlertDialog::new(
-        Some(&filled(messages::CREATED, &[&display_name(target)])),
-        None,
-    );
-    dialog.add_responses(&[
-        ("close", &translated(messages::CLOSE)),
-        ("open", &translated(messages::OPEN_ARCHIVE)),
-    ]);
-    dialog.set_default_response(Some("close"));
     let target = target.to_owned();
-    dialog.connect_response(
-        Some("open"),
+    window.toast_with(
+        &filled(messages::CREATED, &[&display_name(&target)]),
+        &translated(messages::OPEN_ARCHIVE),
         glib::clone!(
             #[weak]
             window,
-            move |_, _| open(&window, &target)
+            move || open(&window, &target)
         ),
     );
-    dialog.present(Some(window));
 }
 
 /// Reads every entry through and says what was found.
@@ -826,9 +810,11 @@ pub fn test(window: &Window) {
         };
         let name = display_name(&archive.path);
         let result = session
-            .run(&filled(messages::TESTING, &[&name]), move |control| {
-                reading::test(&archive, control)
-            })
+            .run(
+                Scope::View,
+                &filled(messages::TESTING, &[&name]),
+                move |control| reading::test(&archive, control),
+            )
             .await;
         window.update_actions();
         match result {
@@ -876,7 +862,8 @@ pub fn open_member(window: &Window, item: &Item, choose: bool) {
         let Some(folder) = window.member_folder().await else {
             return;
         };
-        if !extract_into(&window, request, &folder, true).await {
+        // The member is the window's, in its folder removed with it.
+        if !extract_into(&window, request, &folder, true, Scope::View).await {
             return;
         }
         let (looked, member) = (folder.clone(), path.clone());

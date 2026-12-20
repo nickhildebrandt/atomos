@@ -97,13 +97,31 @@ msgstr "Dearbhaich an _treibhdhireas"
 msgid "_Properties"
 msgstr ""
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Seall na h-uile _faidhle"
 
 msgid "View as a F_older"
 msgstr "Seall na phas_gan"
 
-msgid "Side_bar"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
 msgstr ""
 
 msgid "Add _Files…"
@@ -128,38 +146,8 @@ msgstr "Dì-dhù_mhlaich…"
 msgid "_Rename…"
 msgstr "Thoi_r ainm ùr air…"
 
-msgid "Extract Files"
-msgstr ""
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr ""
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Cuir faidhlichean ris"
-
 msgid "Main Menu"
 msgstr ""
-
-msgid "Search"
-msgstr ""
-
-msgid "Back"
-msgstr ""
-
-msgid "Forward"
-msgstr ""
-
-msgid "Up"
-msgstr ""
-
-msgid "Home"
-msgstr ""
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Ionad:"
 
 msgid "No Archive Opened"
 msgstr ""
@@ -170,8 +158,25 @@ msgstr ""
 msgid "New Archive"
 msgstr "Tasglann ùr"
 
-msgid "Folders"
-msgstr "Pasganan"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Cuir faidhlichean ris"
 
 msgctxt "File"
 msgid "Name"
@@ -193,8 +198,10 @@ msgctxt "File"
 msgid "Location"
 msgstr "Ionad"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
 msgstr ""
 
 msgid "Keyboard Shortcuts"
@@ -253,6 +260,35 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -589,6 +625,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Pasganan"
+
 msgid "An error occurred."
 msgstr "Thachair mearachd."
 
@@ -671,11 +710,21 @@ msgid "View the content of an archive as a folder structure"
 msgstr ""
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
 msgctxt "shortcut window"
 msgid "Focus the location"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -767,6 +816,12 @@ msgstr "Seall an t-slighe"
 
 msgid "Display the path column in the main window."
 msgstr "Seall colbh na slighe sa phrìomh uinneag."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Leud aig colbh an ainm"

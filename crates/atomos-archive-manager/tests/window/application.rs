@@ -16,6 +16,7 @@ use atomos_archive_manager::extract_dialog::ExtractDialog;
 use atomos_archive_manager::new_archive::NewArchive;
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
+use atomos_archive_manager_model::ledger::{Partial, SUFFIX};
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use atomos_testkit::timeout::Timeout;
@@ -670,9 +671,10 @@ fn quit() {
     assert_eq!(first.settings().int(window_state::WIDTH), 700);
 }
 
-/// The folders members were opened into by a process that ended are
-/// removed as the next starts; those of a running one, and every other
-/// folder, are left, and one that cannot be removed is said.
+/// The folders members were opened into by a process that ended, and the
+/// partial files its ledger names, are removed as the next starts; those
+/// of a running one, and every other folder, are left, and one that cannot
+/// be removed, or a ledger that cannot be read, is said.
 fn sweep() {
     let cache = scratch("cache-");
     let made = |name: &str| {
@@ -694,13 +696,44 @@ fn sweep() {
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     };
     permitted(&stuck, 0o555);
+    // A partial file a killed holder left wherever it wrote, its folder
+    // listed in its mark, which no lock holds; and one a living holder
+    // writes in the same folder.
+    let written = made("written");
+    let abandoned = written.join(format!(
+        "{}0{SUFFIX}",
+        Partial::Extracted.prefix("4294967295.00000000000000d1")
+    ));
+    std::fs::write(&abandoned, b"half").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let marks = made("partials");
+    let mut listed = written.as_os_str().as_encoded_bytes().to_vec();
+    listed.push(0);
+    std::fs::write(marks.join("4294967295.00000000000000d1"), &listed)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let living = application::ledger(cache.path());
+    let token = living
+        .marked(&written)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let writing = written.join(format!("{}x{SUFFIX}", Partial::Archive.prefix(&token)));
+    std::fs::write(&writing, b"half").unwrap_or_else(|error| panic!("{}", said(&error)));
     application::swept(cache.path());
     permitted(&stuck, 0o755);
     assert!(!ended.exists());
-    for kept in [&running, &other, &unnumbered, &undashed, &stuck] {
+    assert!(!abandoned.exists());
+    assert!(!marks.join("4294967295.00000000000000d1").exists());
+    assert!(marks.join(&token).exists());
+    for kept in [&running, &other, &unnumbered, &undashed, &stuck, &writing] {
         assert!(kept.exists(), "{}", kept.display());
     }
     application::swept(&cache.path().join("absent"));
+    // A ledger that cannot be read is said, and the rest swept all the same.
+    let blocked = scratch("cache-");
+    std::fs::write(blocked.path().join("partials"), b"")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let left = blocked.path().join("opened-4294967295-left");
+    std::fs::create_dir_all(&left).unwrap_or_else(|error| panic!("{}", said(&error)));
+    application::swept(blocked.path());
+    assert!(!left.exists());
 }
 
 /// A directory the C library cannot take leaves the messages as written.

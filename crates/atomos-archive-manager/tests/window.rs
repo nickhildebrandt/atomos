@@ -67,6 +67,11 @@ fn main() -> ExitCode {
         Test::new("every_dialog_is_drawn_in_english_and_german", dialogs_drawn),
         Test::new("the_high_contrast_style_is_drawn", high_contrast),
         Test::new("the_mirrored_enumerations_are_the_schema_s", enumerations),
+        Test::new("every_template_is_indented_by_its_depth", indented),
+        Test::new(
+            "the_documentation_is_wrapped_at_80_columns",
+            documentation_wrapped,
+        ),
         Test::new("the_command_line_answers_alone", command_line),
         Test::ignored(
             "the_compiled_schema_fixture_is_glib_s",
@@ -223,10 +228,12 @@ fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
 /// A part of a widget's template, by its identifier.
 #[track_caller]
 fn part<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>, identifier: &str) -> T {
+    // The kit's widgets have parts of their own, which may share an
+    // identifier: the first of the type asked is the one.
     let found = descendants(root.upcast_ref())
         .into_iter()
-        .find(|widget| widget.buildable_id().as_deref() == Some(identifier))
-        .and_then(|widget| widget.downcast::<T>().ok());
+        .filter(|widget| widget.buildable_id().as_deref() == Some(identifier))
+        .find_map(|widget| widget.downcast::<T>().ok());
     let Some(found) = found else {
         panic!("no {identifier}");
     };
@@ -334,16 +341,16 @@ fn act(window: &Window, action: &str, target: Option<&glib::Variant>) {
 }
 
 /// Whether one of the window's actions is on: a button of the action,
-/// put in the window's action bar for the question, is sensitive as the
+/// put in the content's header for the question, is sensitive as the
 /// action is enabled.
 #[track_caller]
 fn enabled(window: &Window, action: &str) -> bool {
-    let bar: gtk::ActionBar = part(window, "progress_bar");
+    let header: gtk::Box = part(window, "unsided");
     let probe = gtk::Button::builder().action_name(action).build();
-    bar.pack_end(&probe);
+    header.append(&probe);
     settled();
     let on = probe.is_sensitive();
-    bar.remove(&probe);
+    header.remove(&probe);
     on
 }
 
@@ -510,11 +517,11 @@ fn empty() {
     let window = window();
     assert!(!window.session().loaded());
     assert_eq!(window.title().as_deref(), Some("Archive Manager"));
+    compared(&window, "empty");
     assert!(
-        !part::<gtk::Box>(&window, "location_bar").is_visible(),
+        !part::<gtk::Widget>(&window, "path_bar").is_mapped(),
         "no location without an archive"
     );
-    compared(&window, "empty");
     window.destroy();
 }
 
@@ -567,11 +574,22 @@ fn controls(root: &gtk::Widget, found: &mut Vec<gtk::Widget>) {
     }
 }
 
+/// The widgets directly under `parent`.
+fn children(parent: &gtk::Widget) -> Vec<gtk::Widget> {
+    std::iter::successors(parent.first_child(), gtk::Widget::next_sibling).collect()
+}
+
 /// Tabs around `window` once: every control is reached.
 fn walked(window: &Window, what: &str) {
     let mut wanted = Vec::new();
     controls(window.upcast_ref(), &mut wanted);
     let mut reached: Vec<gtk::Widget> = Vec::new();
+    // A list box's row Tab leaves in an active window, but a test's window
+    // has no seat's focus, and GTK's row, asking whether it has the focus,
+    // takes it again: once Tab stays on a row, its list's rows are left out
+    // of the walk, as Tab leaves them, until the walk ends.
+    let mut passed: Vec<gtk::Widget> = Vec::new();
+    let mut before: Option<gtk::Widget> = None;
     for _ in 0..2000 {
         if !window.child_focus(gtk::DirectionType::TabForward) {
             GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
@@ -581,6 +599,16 @@ fn walked(window: &Window, what: &str) {
         let Some(focused) = GtkWindowExt::focus(window) else {
             continue;
         };
+        if before.as_ref() == Some(&focused) && focused.is::<gtk::ListBoxRow>() {
+            let rows = focused
+                .parent()
+                .map_or_else(Vec::new, |list| children(&list));
+            for row in &rows {
+                row.set_focusable(false);
+            }
+            passed.extend(rows);
+        }
+        before = Some(focused.clone());
         let control = std::iter::successors(Some(focused), gtk::Widget::parent)
             .find(|widget| wanted.contains(widget));
         if let Some(control) = control.filter(|control| !reached.contains(control)) {
@@ -589,6 +617,9 @@ fn walked(window: &Window, what: &str) {
         if reached.len() == wanted.len() {
             break;
         }
+    }
+    for row in &passed {
+        row.set_focusable(true);
     }
     let missed: Vec<String> = wanted
         .iter()
@@ -826,6 +857,134 @@ fn schema_enumeration(schema: &str, identifier: &str) -> Vec<(String, i32)> {
 }
 
 /// The nicks and values of a mirrored enumeration.
+/// The lines of the template `text` whose tag is not indented two spaces
+/// for each element it is in, by number; a `CDATA` section's lines, which
+/// are another document's, are left as they are.
+fn misindented(text: &str) -> Vec<usize> {
+    let mut depth = 0_usize;
+    let mut quoted = false;
+    let mut found = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        let tag = line.trim_start();
+        if quoted {
+            if let Some((_, after)) = line.split_once("]]>") {
+                quoted = false;
+                if after.trim_start().starts_with("</") {
+                    depth = depth.saturating_sub(1);
+                }
+            }
+            continue;
+        }
+        if !tag.starts_with('<') || tag.starts_with("<?") {
+            continue;
+        }
+        let closing = tag.starts_with("</");
+        if closing {
+            depth = depth.saturating_sub(1);
+        }
+        if line.len() - tag.len() != 2 * depth {
+            found.push(number + 1);
+        }
+        if closing || tag.starts_with("<!--") {
+            continue;
+        }
+        quoted = tag.contains("<![CDATA[") && !tag.contains("]]>");
+        let name: String = tag[1..]
+            .chars()
+            .take_while(|character| character.is_alphanumeric() || *character == '-')
+            .collect();
+        if !tag.ends_with("/>") && !tag.contains(&format!("</{name}>")) {
+            depth += 1;
+        }
+    }
+    found
+}
+
+/// Every template of the app is indented two spaces for each element a tag
+/// is in, so that its nesting reads as it is.
+fn indented() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/ui");
+    let mut templates: Vec<PathBuf> = std::fs::read_dir(&folder)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "ui"))
+        .collect();
+    templates.sort();
+    assert!(templates.len() >= 5, "{templates:?}");
+    for template in &templates {
+        let text = std::fs::read_to_string(template)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert_eq!(
+            misindented(&text),
+            Vec::<usize>::new(),
+            "{}",
+            template.display()
+        );
+    }
+    // A tag out of its place is found, a quoted document's lines are not.
+    assert_eq!(
+        misindented("<a>\n<b/>\n  <c><![CDATA[\n<x>\n]]></c>\n    <d/>\n</a>\n"),
+        [2, 6]
+    );
+}
+
+/// The documentation lines of the crate's sources wider than 80 columns,
+/// each as `file:line`, for `rustfmt` wraps code and not prose.
+fn wide_documentation(folder: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut folders = vec![folder.to_owned()];
+    while let Some(folder) = folders.pop() {
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(&folder)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "rs") {
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+                found.extend(
+                    text.lines()
+                        .enumerate()
+                        .filter(|(_, line)| {
+                            let prose = line.trim_start();
+                            (prose.starts_with("///") || prose.starts_with("//!"))
+                                && line.chars().count() > 80
+                        })
+                        .map(|(number, _)| format!("{}:{}", path.display(), number + 1)),
+                );
+            }
+        }
+    }
+    found
+}
+
+/// The crate's documentation is wrapped at 80 columns, as `rustfmt` leaves
+/// it to the writer.
+fn documentation_wrapped() {
+    let crate_root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for folder in ["src", "tests"] {
+        assert_eq!(
+            wide_documentation(&crate_root.join(folder)),
+            Vec::<String>::new()
+        );
+    }
+    let scratch = scratch("wide-");
+    std::fs::write(
+        scratch.path().join("wide.rs"),
+        format!("/// {}\n// {}\n", "x".repeat(80), "y".repeat(90)),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(
+        wide_documentation(scratch.path()),
+        [format!("{}:1", scratch.path().join("wide.rs").display())]
+    );
+}
+
 fn mirrored<T: glib::prelude::StaticType>() -> Vec<(String, i32)> {
     let class =
         glib::EnumClass::with_type(T::static_type()).unwrap_or_else(|| panic!("no enumeration"));

@@ -97,14 +97,32 @@ msgstr "Preveri celovi_tost"
 msgid "_Properties"
 msgstr "_Lastnosti"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Pokaži vse _datoteke"
 
 msgid "View as a F_older"
 msgstr "Pokaži kot _mapo"
 
-msgid "Side_bar"
-msgstr "_Stranska vrstica"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Odpakiraj ..."
 msgid "_Rename…"
 msgstr "P_reimenuj ..."
 
-msgid "Extract Files"
-msgstr "Odpakiraj datoteke"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Odpakiraj ..."
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Dodaj datoteke"
-
 msgid "Main Menu"
 msgstr "Glavni meni"
-
-msgid "Search"
-msgstr "Išči"
-
-msgid "Back"
-msgstr "Nazaj"
-
-msgid "Forward"
-msgstr "Naprej"
-
-msgid "Up"
-msgstr "Navzgor"
-
-msgid "Home"
-msgstr "Domov"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Mesto:"
 
 msgid "No Archive Opened"
 msgstr "Noben arhiv ni odprt"
@@ -170,8 +158,25 @@ msgstr "Odprite arhiv ali ustvarite novega."
 msgid "New Archive"
 msgstr "Nov arhiv"
 
-msgid "Folders"
-msgstr "Mape"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Nazaj"
+
+msgid "Forward"
+msgstr "Naprej"
+
+msgid "Extract Files"
+msgstr "Odpakiraj datoteke"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Odpakiraj ..."
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Dodaj datoteke"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Mesto"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Zaustavi opravilo"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -257,6 +264,35 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Išči"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -593,6 +629,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Mape"
+
 msgid "An error occurred."
 msgstr "Prišlo je do napake."
 
@@ -675,12 +714,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Pokaže vsebino arhiva kot strukturo map"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Osveži"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Pozornost na mesto"
+
+msgid "Up"
+msgstr "Navzgor"
+
+msgid "Home"
+msgstr "Domov"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -771,6 +820,12 @@ msgstr "Pokaži pot"
 
 msgid "Display the path column in the main window."
 msgstr "Pokaži stolpec poti v glavnem oknu."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Širina stolpca z imenom"

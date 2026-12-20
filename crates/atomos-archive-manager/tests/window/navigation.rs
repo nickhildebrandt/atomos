@@ -1,33 +1,47 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The folders of an archive walked: rows entered, the way back, forward,
-//! up and home, the location bar, the sidebar, every file listed, the
-//! search, the selection and the actions it turns on, the context menu,
-//! and the sort and layout kept across windows.
+//! up and home, the path bar, the sidebar, every file listed, the search
+//! in the path bar, the View Options -- the sort, hidden files -- the
+//! narrow list, the selection and the actions it turns on, the context
+//! menu, and the sort and layout kept across windows.
+
+use std::path::PathBuf;
 
 use adw::prelude::*;
 use atomos_archive_manager::settings::{self, ListMode, SortMethod, SortType, keys as setting};
 use atomos_archive_manager::window::Window;
+use atomos_desktop_kit::location::{Mode, PathBar};
+use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::harness::Test;
 use gtk::gdk::{Key, ModifierType};
 
 use super::{
-    act, activate_row, dialog, dismissed, enabled, made, names, opened, part, registered, scratch,
-    select, settled, window, window_with,
+    act, activate_row, dialog, dismissed, enabled, laid_out, made, made_of, names, opened, part,
+    registered, said, scratch, select, settled, window, window_with,
 };
 
 /// The tests of this module.
 pub(crate) fn navigation_tests() -> Vec<Test> {
     vec![
         Test::new("folders_are_entered_and_left_every_way", folders_walked),
-        Test::new("the_location_bar_goes_to_the_folder_it_names", location_bar),
+        Test::new("the_path_bar_goes_to_the_folder_it_names", location_bar),
         Test::new("the_sidebar_shows_and_enters_the_folders", sidebar),
         Test::new(
             "every_file_is_listed_and_its_folder_reached",
             every_file_listed,
         ),
-        Test::new("the_search_finds_files_by_name", searched),
+        Test::new(
+            "the_path_bar_s_search_finds_files_below_the_folder",
+            searched,
+        ),
+        Test::new("the_view_options_sort_the_list", view_options_sort),
+        Test::new("hidden_files_are_listed_only_when_asked", hidden_files),
+        Test::new(
+            "the_narrow_list_shows_its_columns_under_each_name",
+            narrow_list,
+        ),
         Test::new(
             "the_selection_turns_the_actions_on_and_off",
             selection_actions,
@@ -91,30 +105,37 @@ fn folders_walked() {
     window.destroy();
 }
 
-/// The location bar: a folder written with or without its slashes is
-/// gone to, nothing goes to the top, and a folder the archive lacks or a
-/// name that is none marks the entry until it changes.
+/// The path bar: its root crumb names the archive, and its location is the
+/// folder shown; Ctrl+L edits the location, where a folder written with
+/// or without its slashes is gone to, nothing goes to the top, and a
+/// folder the archive lacks or a name that is none marks the entry until
+/// it changes. A crumb's location is gone to as well.
 fn location_bar() {
     let (window, _root) = project_shown();
     let session = window.session();
+    let bar: PathBar = part(&window, "path_bar");
+    assert_eq!(bar.root_label(), "project.tar.gz");
     let entry: gtk::Entry = part(&window, "location_entry");
-    act(&window, "win.focus-location", None);
-    assert!(
-        GtkWindowExt::focus(&window).is_some_and(|focused| focused.is_ancestor(&entry)),
-        "the entry takes the focus"
-    );
     for (written, location) in [
         ("docs/guide", "/docs/guide"),
         ("/src/", "/src"),
         ("", "/"),
         ("/", "/"),
     ] {
+        act(&window, "win.focus-location", None);
+        assert_eq!(bar.mode(), Mode::Location);
+        assert!(
+            GtkWindowExt::focus(&window).is_some_and(|focused| focused.is_ancestor(&entry)),
+            "the entry takes the focus"
+        );
         entry.set_text(written);
         entry.emit_activate();
         settled();
         assert_eq!(session.location(), location, "{written:?}");
-        assert!(!entry.has_css_class("error"), "{written:?}");
+        assert_eq!(bar.location(), location, "{written:?}");
+        assert_eq!(bar.mode(), Mode::Path, "{written:?}");
     }
+    act(&window, "win.focus-location", None);
     for refused in ["missing", "docs/../src", "notes.txt"] {
         entry.set_text(refused);
         entry.emit_activate();
@@ -124,60 +145,111 @@ fn location_bar() {
     }
     entry.set_text("docs");
     assert!(!entry.has_css_class("error"));
+    bar.leave();
+    // A crumb asks for its location; in every file's list it lists the
+    // folder again.
+    act(&window, "win.list-mode", Some(&"all-files".to_variant()));
+    assert!(!bar.emit_by_name::<bool>("navigate", &[&"/missing"]));
+    assert!(session.all_files(), "a location refused leaves the list");
+    assert!(bar.emit_by_name::<bool>("navigate", &[&"/docs"]));
+    assert!(!session.all_files());
+    assert_eq!(session.location(), "/docs");
+    assert_eq!(
+        window
+            .lookup_action("list-mode")
+            .and_then(|mode| mode.state())
+            .and_then(|state| state.str().map(String::from))
+            .as_deref(),
+        Some("as-folder"),
+        "the View Options say so"
+    );
+    assert_eq!(
+        settings::enumerated::<ListMode>(&window.settings(), setting::LIST_MODE),
+        ListMode::AsFolder
+    );
     window.destroy();
 }
 
-/// The sidebar's top is the archive; expanding it shows the folders, and
-/// activating one shows it.
+/// The titles of the sidebar's items its filter keeps, in order.
+fn sidebar_titles(window: &Window) -> Vec<String> {
+    let sidebar: Sidebar = part(window, "sidebar");
+    let filter = sidebar.filter();
+    (0..sidebar.items().n_items())
+        .filter_map(|index| sidebar.item(index))
+        .filter(|item| filter.as_ref().is_none_or(|filter| filter.match_(item)))
+        .filter_map(|item| item.title())
+        .collect()
+}
+
+/// The sidebar, the kit's: the archive, then its folders under their
+/// title; choosing one shows it, the item of the folder shown is the one
+/// selected, and where the sidebar lies over the list it gives way.
 fn sidebar() {
     let (window, _root) = project_shown();
-    act(&window, "win.view-sidebar", None);
     let split: adw::OverlaySplitView = part(&window, "split_view");
-    assert!(split.shows_sidebar());
-    let view: gtk::ListView = part(&window, "sidebar_view");
-    let model = view.model().unwrap_or_else(|| panic!("no sidebar model"));
-    let row = |position: u32| {
-        model
-            .item(position)
-            .and_downcast::<gtk::TreeListRow>()
-            .unwrap_or_else(|| panic!("no row {position}"))
-    };
-    let top = row(0);
-    assert_eq!(
-        top.item()
-            .and_downcast::<atomos_archive_manager::item::Item>()
-            .map(|item| item.name()),
-        Some("project.tar.gz".to_owned())
+    let unsided: gtk::Box = part(&window, "unsided");
+    assert!(split.shows_sidebar(), "shown at first");
+    assert!(
+        !unsided.is_visible(),
+        "the menu and the indicator are the sidebar's"
     );
-    top.set_expanded(true);
-    settled();
-    let shown: Vec<String> = (0..model.n_items())
-        .filter_map(|position| row(position).item())
-        .filter_map(|item| item.downcast::<atomos_archive_manager::item::Item>().ok())
-        .map(|item| item.name())
+    let sidebar: Sidebar = part(&window, "sidebar");
+    assert_eq!(
+        sidebar_titles(&window),
+        ["project.tar.gz", "docs", "src"].map(String::from)
+    );
+    let icons: Vec<Option<String>> = (0..3)
+        .map(|index| sidebar.item(index).and_then(|item| item.icon_name()))
         .collect();
-    assert_eq!(shown, ["project.tar.gz", "docs", "src"].map(String::from));
-    row(1).set_expanded(true);
-    settled();
-    // `src` holds no folder, so it cannot be expanded.
-    let src = (0..model.n_items())
-        .map(row)
-        .find(|row| {
-            row.item()
-                .and_downcast::<atomos_archive_manager::item::Item>()
-                .is_some_and(|item| item.name() == "src")
-        })
-        .unwrap_or_else(|| panic!("no src"));
-    assert!(!src.is_expandable());
-    view.emit_by_name::<()>("activate", &[&1_u32]);
+    assert_eq!(
+        icons,
+        [
+            Some("package-x-generic-symbolic".to_owned()),
+            Some("folder-symbolic".to_owned()),
+            Some("folder-symbolic".to_owned())
+        ]
+    );
+    assert_eq!(
+        sidebar
+            .section(1)
+            .and_then(|section| section.title())
+            .as_deref(),
+        Some("Folders")
+    );
+    assert_eq!(sidebar.selected(), 0, "the archive's top is shown");
+    sidebar.emit_by_name::<()>("activated", &[&1_u32]);
     settled();
     assert_eq!(window.session().location(), "/docs");
-    // A row of no folder, beyond the model's end, does nothing.
-    view.emit_by_name::<()>("activate", &[&100_u32]);
+    assert_eq!(sidebar.selected(), 1);
+    // A folder below one at the top selects that one; the top, the archive.
+    assert!(window.session().go_to_location("/docs/guide"));
+    assert_eq!(sidebar.selected(), 1);
+    act(&window, "win.go-up", None);
+    act(&window, "win.go-up", None);
+    assert_eq!(window.session().location(), "/");
+    assert_eq!(sidebar.selected(), 0);
+    assert!(window.session().go_to_location("/src"));
+    assert_eq!(sidebar.selected(), 2);
+    // An item beyond the last does nothing; the archive's shows its top.
+    sidebar.emit_by_name::<()>("activated", &[&100_u32]);
     settled();
-    assert_eq!(window.session().location(), "/docs");
+    assert_eq!(window.session().location(), "/src");
+    sidebar.emit_by_name::<()>("activated", &[&0_u32]);
+    settled();
+    assert_eq!(window.session().location(), "/");
+    // Over the list, collapsed, the sidebar gives the list its place back
+    // once a folder is chosen.
+    split.set_collapsed(true);
+    split.set_show_sidebar(true);
+    sidebar.emit_by_name::<()>("activated", &[&2_u32]);
+    settled();
+    assert_eq!(window.session().location(), "/src");
+    assert!(!split.shows_sidebar(), "the sidebar stays over the list");
+    split.set_collapsed(false);
+    split.set_show_sidebar(true);
     act(&window, "win.view-sidebar", None);
     assert!(!split.shows_sidebar());
+    assert!(unsided.is_visible(), "the content's header takes them");
     window.destroy();
 }
 
@@ -192,18 +264,20 @@ fn column(window: &Window, id: &str) -> gtk::ColumnViewColumn {
         .unwrap_or_else(|| panic!("no {id} column"))
 }
 
-/// Every file listed, without the location bar; a file's folder reached
-/// from it, which lists the folder again; the mode written to the settings.
+/// Every file listed, the path bar at the archive's top; a file's folder
+/// reached from it, which lists the folder again; the mode written to the
+/// settings.
 fn every_file_listed() {
     let (window, _root) = project_shown();
-    let location: gtk::Box = part(&window, "location_bar");
+    let bar: PathBar = part(&window, "path_bar");
+    activate_row(&window, "docs");
     assert!(
         !column(&window, "path").is_visible(),
         "a folder's rows share theirs"
     );
     act(&window, "win.list-mode", Some(&"all-files".to_variant()));
     assert!(window.session().all_files());
-    assert!(!location.is_visible());
+    assert_eq!(bar.location(), "/");
     let path = column(&window, "path");
     assert!(path.is_visible());
     let _ = window.settings().set_boolean(setting::SHOW_PATH, false);
@@ -232,7 +306,7 @@ fn every_file_listed() {
     assert_eq!(window.session().location(), "/docs/guide");
     act(&window, "win.list-mode", Some(&"all-files".to_variant()));
     act(&window, "win.list-mode", Some(&"as-folder".to_variant()));
-    assert!(location.is_visible());
+    assert_eq!(bar.location(), "/docs/guide");
     assert_eq!(
         settings::enumerated::<ListMode>(&window.settings(), setting::LIST_MODE),
         ListMode::AsFolder
@@ -246,26 +320,283 @@ fn every_file_listed() {
     window.destroy();
 }
 
-/// The search lists the files whose names hold the words, case aside, and
-/// closing it lists the folder again.
+/// Ctrl+F turns the path bar into the search, which lists the files of the
+/// folder shown and below it whose names hold the words, case aside, each
+/// with its location; Escape -- the path bar's leave -- lists the folder
+/// again. Every file's list is searched from the archive's top.
 fn searched() {
     let (window, _root) = project_shown();
-    let bar: gtk::SearchBar = part(&window, "search_bar");
+    let bar: PathBar = part(&window, "path_bar");
     let entry: gtk::SearchEntry = part(&window, "search_entry");
+    let searched_for = |words: &str| {
+        entry.set_text(words);
+        entry.emit_by_name::<()>("search-changed", &[]);
+        settled();
+    };
     act(&window, "win.find", None);
-    assert!(bar.is_search_mode());
-    entry.set_text("TXT");
-    entry.emit_by_name::<()>("search-changed", &[]);
-    settled();
+    assert_eq!(bar.mode(), Mode::Search);
+    searched_for("TXT");
     assert_eq!(window.session().query(), "TXT");
     assert_eq!(
         names(&window),
         ["intro.txt", "notes.txt", "readme.txt"].map(String::from)
     );
-    act(&window, "win.find", None);
-    assert!(!bar.is_search_mode());
+    assert!(column(&window, "path").is_visible());
+    bar.leave();
+    settled();
     assert_eq!(window.session().query(), "");
     assert_eq!(names(&window).len(), 4);
+    assert!(!column(&window, "path").is_visible());
+    // Below the folder shown alone.
+    activate_row(&window, "docs");
+    act(&window, "win.find", None);
+    searched_for("txt");
+    assert_eq!(
+        names(&window),
+        ["intro.txt", "readme.txt"].map(String::from)
+    );
+    // A search that finds nothing says so.
+    let found: gtk::Stack = part(&window, "found");
+    assert_eq!(found.visible_child_name().as_deref(), Some("list"));
+    searched_for("nothing of the kind");
+    assert_eq!(names(&window), Vec::<String>::new());
+    assert_eq!(found.visible_child_name().as_deref(), Some("none"));
+    searched_for("txt");
+    assert_eq!(found.visible_child_name().as_deref(), Some("list"));
+    // Every file's list is searched whole.
+    act(&window, "win.list-mode", Some(&"all-files".to_variant()));
+    assert_eq!(names(&window).len(), 3);
+    bar.leave();
+    settled();
+    assert_eq!(names(&window).len(), 5);
+    window.destroy();
+}
+
+/// The View Options sort the list by a column, reversed or not; a column's
+/// header clicked sorts it too, and the View Options show it; every sort
+/// is written as it changes.
+fn view_options_sort() {
+    let (window, _root) = project_shown();
+    let written = window.settings();
+    let sort_of = || {
+        (
+            settings::enumerated::<SortMethod>(&written, setting::SORT_METHOD),
+            settings::enumerated::<SortType>(&written, setting::SORT_TYPE),
+        )
+    };
+    let state = |name: &str| {
+        window
+            .lookup_action(name)
+            .and_then(|action| action.state())
+            .unwrap_or_else(|| panic!("no {name}"))
+    };
+    act(&window, "win.sort-by", Some(&"size".to_variant()));
+    assert_eq!(sort_of(), (SortMethod::Size, SortType::Ascending));
+    assert_eq!(state("sort-by").str(), Some("size"));
+    // Folders first, each by what it holds.
+    assert_eq!(
+        names(&window),
+        ["src", "docs", "data.bin", "notes.txt"].map(String::from)
+    );
+    act(&window, "win.sort-reversed", None);
+    assert_eq!(sort_of(), (SortMethod::Size, SortType::Descending));
+    assert_eq!(state("sort-reversed").get::<bool>(), Some(true));
+    assert_eq!(
+        names(&window),
+        ["docs", "src", "notes.txt", "data.bin"].map(String::from)
+    );
+    // Narrow, the size column is hidden, and still sorts: neither the order
+    // nor the sort written changes, and sorting by it from the View
+    // Options keeps working.
+    window.set_narrow(true);
+    settled();
+    assert!(!column(&window, "size").is_visible());
+    assert_eq!(sort_of(), (SortMethod::Size, SortType::Descending));
+    assert_eq!(
+        names(&window),
+        ["docs", "src", "notes.txt", "data.bin"].map(String::from)
+    );
+    act(&window, "win.sort-reversed", None);
+    assert_eq!(sort_of(), (SortMethod::Size, SortType::Ascending));
+    assert_eq!(
+        names(&window),
+        ["src", "docs", "data.bin", "notes.txt"].map(String::from)
+    );
+    act(&window, "win.sort-reversed", None);
+    window.set_narrow(false);
+    settled();
+    assert_eq!(sort_of(), (SortMethod::Size, SortType::Descending));
+    // A header clicked: the list's own sort.
+    part::<gtk::ColumnView>(&window, "list")
+        .sort_by_column(Some(&column(&window, "type")), gtk::SortType::Ascending);
+    settled();
+    assert_eq!(sort_of(), (SortMethod::Type, SortType::Ascending));
+    assert_eq!(state("sort-by").str(), Some("type"));
+    assert_eq!(state("sort-reversed").get::<bool>(), Some(false));
+    // Taking the window apart writes no sort, though its list drops its
+    // columns as it goes.
+    let gone = window.downgrade();
+    window.destroy();
+    drop(window);
+    settled();
+    assert!(gone.upgrade().is_none(), "the window lives on");
+    assert_eq!(sort_of(), (SortMethod::Type, SortType::Ascending));
+    // A setting one of its actions followed, changed once it is gone,
+    // reaches nothing of it: GIO says nothing went to a group gone.
+    let complaints = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let counted = std::sync::Arc::clone(&complaints);
+    let handler = glib::log_set_handler(
+        Some("GLib-GIO"),
+        glib::LogLevels::LEVEL_CRITICAL,
+        false,
+        false,
+        move |_, _, _| {
+            counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        },
+    );
+    for shown in [true, false] {
+        written
+            .set_boolean(setting::SHOW_HIDDEN, shown)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        settled();
+    }
+    glib::log_remove_handler(Some("GLib-GIO"), handler);
+    assert_eq!(
+        complaints.load(std::sync::atomic::Ordering::Relaxed),
+        0,
+        "GIO's complaints"
+    );
+}
+
+/// Files and folders whose names start with a dot are left out of the
+/// list, the sidebar and the search, unless Show Hidden Files is on; a
+/// hidden folder entered shows what it holds.
+fn hidden_files() {
+    let root = scratch("hidden-");
+    let project = laid_out(root.path());
+    for (path, text) in [
+        (".hidden.txt", "hidden\n"),
+        (".config/settings.txt", "set\n"),
+    ] {
+        let file = project.join(path);
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent).unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        std::fs::write(&file, text).unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    std::fs::create_dir(project.join("empty")).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let paths: Vec<PathBuf> = ["docs", ".config", ".hidden.txt", "notes.txt", "empty"]
+        .iter()
+        .map(|name| project.join(name))
+        .collect();
+    let path = made_of(root.path(), "hidden.tar.gz", &paths);
+    let window = window();
+    opened(&window, &path);
+    // Shown at first (Q-542): whatever is extracted is seen.
+    assert!(window.settings().boolean(setting::SHOW_HIDDEN));
+    assert_eq!(
+        names(&window),
+        [".config", "docs", "empty", ".hidden.txt", "notes.txt"].map(String::from)
+    );
+    assert_eq!(
+        sidebar_titles(&window),
+        ["hidden.tar.gz", ".config", "docs", "empty"].map(String::from)
+    );
+    // Turned off, the list, the sidebar and the search leave them out. The
+    // sidebar keeps its items and the one selected: it filters, and reads
+    // the archive no further.
+    assert!(window.session().go_to_location("/docs"));
+    let sidebar: Sidebar = part(&window, "sidebar");
+    let docs = sidebar.selected_item();
+    assert_eq!(
+        docs.as_ref().and_then(SidebarItem::title).as_deref(),
+        Some("docs")
+    );
+    act(&window, "win.show-hidden", None);
+    assert!(!window.settings().boolean(setting::SHOW_HIDDEN));
+    assert_eq!(sidebar.selected_item(), docs, "the selection moved");
+    assert!(window.session().go_to_location("/"));
+    assert_eq!(
+        names(&window),
+        ["docs", "empty", "notes.txt"].map(String::from)
+    );
+    assert_eq!(
+        sidebar_titles(&window),
+        ["hidden.tar.gz", "docs", "empty"].map(String::from)
+    );
+    act(&window, "win.find", None);
+    part::<gtk::SearchEntry>(&window, "search_entry").set_text("t");
+    part::<gtk::SearchEntry>(&window, "search_entry").emit_by_name::<()>("search-changed", &[]);
+    settled();
+    assert!(!names(&window).contains(&"settings.txt".to_owned()));
+    part::<PathBar>(&window, "path_bar").leave();
+    // A hidden folder entered shows what it holds.
+    assert!(window.session().go_to_location(".config"));
+    assert_eq!(names(&window), ["settings.txt"].map(String::from));
+    // A search in an empty folder that finds nothing says so, and the
+    // folder is an empty list again once the search ends, though the list
+    // changes neither time.
+    let found: gtk::Stack = part(&window, "found");
+    assert!(window.session().go_to_location("/empty"));
+    assert_eq!(found.visible_child_name().as_deref(), Some("list"));
+    act(&window, "win.find", None);
+    let entry: gtk::SearchEntry = part(&window, "search_entry");
+    entry.set_text("x");
+    entry.emit_by_name::<()>("search-changed", &[]);
+    settled();
+    assert_eq!(found.visible_child_name().as_deref(), Some("none"));
+    part::<PathBar>(&window, "path_bar").leave();
+    settled();
+    assert_eq!(found.visible_child_name().as_deref(), Some("list"));
+    window.destroy();
+}
+
+/// The narrow list: the name column alone, what the others show in a line
+/// under each name -- size, type and time, or the location where files of
+/// many folders are listed -- and every column back when wide again.
+fn narrow_list() {
+    let (window, _root) = project_shown();
+    let details = || {
+        super::descendants(window.upcast_ref())
+            .into_iter()
+            .filter(|widget| widget.buildable_id().as_deref() == Some("details"))
+            .filter(gtk::prelude::WidgetExt::is_visible)
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .map(|label| label.label().to_string())
+            .collect::<Vec<String>>()
+    };
+    assert_eq!(details(), Vec::<String>::new(), "wide, the columns show it");
+    // Each narrower breakpoint says narrow again: the list folds once.
+    let folds = std::rc::Rc::new(std::cell::Cell::new(0_u32));
+    let counted = folds.clone();
+    let handler = window.connect_narrow_notify(move |_| counted.set(counted.get() + 1));
+    window.set_narrow(true);
+    window.set_narrow(true);
+    window.disconnect(handler);
+    assert_eq!(folds.get(), 1, "folded once");
+    settled();
+    for id in ["size", "type", "time", "path"] {
+        assert!(!column(&window, id).is_visible(), "{id}");
+    }
+    let lines = details();
+    assert!(
+        lines.iter().any(|line| line.starts_with("7 bytes \u{b7} ")),
+        "{lines:?}"
+    );
+    act(&window, "win.list-mode", Some(&"all-files".to_variant()));
+    let lines = details();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("/docs/guide \u{b7} ")),
+        "{lines:?}"
+    );
+    act(&window, "win.list-mode", Some(&"as-folder".to_variant()));
+    window.set_narrow(false);
+    settled();
+    for id in ["size", "type", "time"] {
+        assert!(column(&window, id).is_visible(), "{id}");
+    }
     window.destroy();
 }
 
@@ -430,10 +761,31 @@ fn sort_kept() {
         ),
         (700, 500, false)
     );
-    assert!(settings.boolean(setting::VIEW_SIDEBAR));
+    assert!(
+        !settings.boolean(setting::VIEW_SIDEBAR),
+        "hidden, where it showed at first"
+    );
     let reopened = Window::new(&registered(), &settings);
     assert_eq!(reopened.default_size(), (700, 500));
     reopened.destroy();
+    // A window narrow enough to fold its sidebar away leaves the setting as
+    // it was: the sidebar hidden there is the width's, not the person's.
+    let _ = settings.set_boolean(setting::VIEW_SIDEBAR, true);
+    let narrow = Window::new(&registered(), &settings);
+    // A window is saved as it closes once it was shown.
+    narrow.present();
+    settled();
+    let split: adw::OverlaySplitView = part(&narrow, "split_view");
+    split.set_collapsed(true);
+    split.set_show_sidebar(false);
+    let _ = settings.set_int(setting::NAME_COLUMN_WIDTH, 0);
+    narrow.close();
+    settled();
+    assert_ne!(settings.int(setting::NAME_COLUMN_WIDTH), 0, "not saved");
+    assert!(
+        settings.boolean(setting::VIEW_SIDEBAR),
+        "the width's choice"
+    );
     let root = scratch("sorted-");
     let path = made(root.path(), "project.zip");
     for method in [

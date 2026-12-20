@@ -97,13 +97,31 @@ msgstr "_Uji Integriti"
 msgid "_Properties"
 msgstr ""
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Lihat Semua _Fail"
 
 msgid "View as a F_older"
 msgstr "Lihat sebagai satu F_older"
 
-msgid "Side_bar"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
 msgstr ""
 
 msgid "Add _Files…"
@@ -128,38 +146,8 @@ msgstr "_Ekstrak…"
 msgid "_Rename…"
 msgstr "_Nama Semula…"
 
-msgid "Extract Files"
-msgstr ""
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr ""
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Tambah Fail"
-
 msgid "Main Menu"
 msgstr ""
-
-msgid "Search"
-msgstr ""
-
-msgid "Back"
-msgstr ""
-
-msgid "Forward"
-msgstr ""
-
-msgid "Up"
-msgstr ""
-
-msgid "Home"
-msgstr ""
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Lokasi:"
 
 msgid "No Archive Opened"
 msgstr ""
@@ -170,8 +158,25 @@ msgstr ""
 msgid "New Archive"
 msgstr "Arkib Baharu"
 
-msgid "Folders"
-msgstr "Folder"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Tambah Fail"
 
 msgctxt "File"
 msgid "Name"
@@ -193,8 +198,10 @@ msgctxt "File"
 msgid "Location"
 msgstr "Lokasi"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
 msgstr ""
 
 msgid "Keyboard Shortcuts"
@@ -256,6 +263,33 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -588,6 +622,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Folder"
+
 msgid "An error occurred."
 msgstr "Satu ralat berlaku."
 
@@ -670,11 +707,21 @@ msgid "View the content of an archive as a folder structure"
 msgstr ""
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr ""
 
 msgctxt "shortcut window"
 msgid "Focus the location"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -766,6 +813,12 @@ msgstr "Papar laluan"
 
 msgid "Display the path column in the main window."
 msgstr "Papar lajur laluan dalam tetingkap utama."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Lebar lajur nama"

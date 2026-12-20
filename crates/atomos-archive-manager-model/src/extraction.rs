@@ -20,7 +20,7 @@ use std::io::{self, Write};
 use std::time::{Duration, UNIX_EPOCH};
 
 use crate::control::{Control, copied};
-use crate::destination::Destination;
+use crate::destination::{Batch, Destination, Unpublished};
 use crate::entry::{Entry, EntryKind};
 use crate::error::Error;
 use crate::path::EntryPath;
@@ -200,7 +200,10 @@ pub fn extract(
     }
     let mut made: HashSet<EntryPath> = HashSet::new();
     let mut made_files: HashSet<EntryPath> = HashSet::new();
-    reading::visit(archive, &files, control, &mut |entry, target, data| {
+    let mut batch = destination.batch(control.ledger());
+    let said =
+        |unpublished: Unpublished| written(destination, &unpublished.path, unpublished.source);
+    let visited = reading::visit(archive, &files, control, &mut |entry, target, data| {
         let replace = match decided(destination, target, entry, request, &made, clock)? {
             Ok(replace) => replace,
             Err(skip) => {
@@ -218,20 +221,25 @@ pub fn extract(
             entry.size.map_or(spare, |_| u64::MAX),
             clock,
             control,
+            &mut batch,
         )?;
         made.insert(target.clone());
         made_files.insert(target.clone());
         report.made += 1;
         Ok(())
-    })?;
+    });
+    // Every whole file named, and its data on the disk -- where a later
+    // entry failed too, as each was before it -- and before a link to it is
+    // made: a hard link that replaces a file links data that is there.
+    let published = batch.publish().map_err(said);
+    visited?;
+    published?;
     for (entry, target) in &planned {
         control.checked()?;
         if let EntryKind::SymbolicLink(link) = &entry.kind {
             match decided(destination, target, entry, request, &made, clock)? {
                 Ok(replace) => {
-                    destination
-                        .link(target, link, replace)
-                        .map_err(|source| written(destination, target, source))?;
+                    batch.link(target, link, replace).map_err(said)?;
                     made.insert(target.clone());
                     report.made += 1;
                 }
@@ -247,9 +255,7 @@ pub fn extract(
             };
             match decided(destination, target, entry, request, &made, clock)? {
                 Ok(replace) => {
-                    destination
-                        .hard_link(target, original, replace)
-                        .map_err(|source| written(destination, target, source))?;
+                    batch.hard_link(target, original, replace).map_err(said)?;
                     made.insert(target.clone());
                     report.made += 1;
                 }
@@ -257,6 +263,8 @@ pub fn extract(
             }
         }
     }
+    batch.publish().map_err(said)?;
+    drop(batch);
     timed_folders(destination, &planned, clock);
     Ok(report)
 }
@@ -403,8 +411,9 @@ fn decided(
     Ok(if replace { Ok(true) } else { Err(Skip::Exists) })
 }
 
-/// Writes one file's data, at most `room` bytes of it, and removes it
-/// again where that fails.
+/// Writes one file's data, at most `room` bytes of it, under a hidden name,
+/// and hands it to `batch` to take its own; removes it again where that
+/// fails.
 #[expect(
     clippy::too_many_arguments,
     reason = "one file's extraction: where from, where to, and its bounds"
@@ -419,16 +428,25 @@ fn write_file(
     room: u64,
     clock: &dyn Clock,
     control: &Control,
+    batch: &mut Batch<'_>,
 ) -> Result<(), Error> {
     let unwritable = |source| written(destination, target, source);
     let unreadable = |source| damaged(&archive.path, source);
-    let mut file = destination
-        .file(target, entry.mode.unwrap_or(DEFAULT_MODE), replace)
+    // Written under a hidden name, the file takes its own once whole, in
+    // its batch; a failure drops it, and the half-written file goes with
+    // it, what was at its name before untouched.
+    let mut staged = destination
+        .file(
+            target,
+            entry.mode.unwrap_or(DEFAULT_MODE),
+            replace,
+            control.ledger(),
+        )
         .map_err(&unwritable)?;
-    let result = copied(
+    copied(
         data,
         &mut Room {
-            file: &mut file,
+            file: staged.file(),
             limit: room,
             left: room,
         },
@@ -436,22 +454,19 @@ fn write_file(
         control,
         &unreadable,
         &unwritable,
-    );
-    if let Err(error) = result {
-        drop(file);
-        // The half-written file goes; where even that fails, what failed
-        // first is what the person needs to know.
-        let _ = destination.remove(target);
-        return Err(error);
-    }
+    )?;
     if let Some(seconds) = entry
         .modified
         .and_then(|modified| modified.unix(clock))
         .and_then(|seconds| u64::try_from(seconds).ok())
     {
-        let _ = file.set_modified(UNIX_EPOCH + Duration::from_secs(seconds));
+        let _ = staged
+            .file()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(seconds));
     }
-    Ok(())
+    batch
+        .add(staged)
+        .map_err(|unpublished| written(destination, &unpublished.path, unpublished.source))
 }
 
 /// Whether a file modified at `existing` is newer than `entry`.

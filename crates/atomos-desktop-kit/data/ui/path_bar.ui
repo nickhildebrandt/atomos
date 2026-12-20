@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The path bar of an app of locations (src/location/path_bar): its
+     crumbs, the location as text, and the search of the location, one at a
+     time, then the search's toggle, as GNOME Files's header has them. No
+     text is written here: the kit has no domain of its own, and the code
+     says every text in the app's. -->
+<interface>
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosKitPathBar" parent="GtkWidget">
+    <child>
+      <object class="GtkBox">
+        <property name="spacing">6</property>
+        <child>
+          <object class="GtkStack" id="stack">
+            <property name="hhomogeneous">False</property>
+            <property name="hexpand">True</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">path</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow" id="scroller">
+                    <property name="hscrollbar-policy">external</property>
+                    <property name="vscrollbar-policy">never</property>
+                    <property name="propagate-natural-width">True</property>
+                    <property name="min-content-width">56</property>
+                    <style>
+                      <class name="crumbs"/>
+                    </style>
+                    <property name="child">
+                      <object class="GtkViewport">
+                        <property name="hscroll-policy">natural</property>
+                        <property name="child">
+                          <object class="GtkBox" id="crumbs">
+                            <property name="accessible-role">group</property>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">location</property>
+                <property name="child">
+                  <object class="GtkEntry" id="location_entry">
+                    <property name="hexpand">True</property>
+                    <property name="width-chars">4</property>
+                    <property name="max-width-chars">40</property>
+                    <property name="input-purpose">url</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">search</property>
+                <property name="child">
+                  <object class="GtkSearchEntry" id="search_entry">
+                    <property name="hexpand">True</property>
+                    <property name="width-chars">1</property>
+                    <property name="max-width-chars">40</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkToggleButton" id="search_button">
+            <property name="icon-name">edit-find-symbolic</property>
+            <property name="valign">center</property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

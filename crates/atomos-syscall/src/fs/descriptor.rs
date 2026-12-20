@@ -151,6 +151,18 @@ pub fn ioctl_ficlone(to: impl AsFd, from: impl AsFd) -> Result<(), Errno> {
     raw::fs::ioctl_ficlone(to.as_fd(), from.as_fd())
 }
 
+/// `syncfs(2)`: everything written to the file system an open file is on
+/// -- every file's data and every folder's names -- on its disk: one call
+/// for many files, where an `fsync(2)` each would wait for the disk once a
+/// file.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::IO`] where writing failed.
+pub fn syncfs(file: impl AsFd) -> Result<(), Errno> {
+    raw::fs::syncfs(file.as_fd())
+}
+
 /// `memfd_create(2)`: a file in memory, named for what `/proc` shows.
 ///
 /// # Errors
@@ -181,6 +193,18 @@ mod tests {
             .expect("made"),
         );
         (directory, file)
+    }
+
+    #[test]
+    fn a_file_system_is_synced_through_any_open_file_on_it() {
+        let (directory, file) = temporary();
+        super::syncfs(&file).expect("synced through the file");
+        let folder = std::fs::File::open(directory.path()).expect("the folder");
+        super::syncfs(&folder).expect("synced through its folder");
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        // A pipe is on the kernel's own file system of pipes, which has
+        // nothing to write.
+        super::syncfs(&reader).expect("synced through a pipe");
     }
 
     #[test]

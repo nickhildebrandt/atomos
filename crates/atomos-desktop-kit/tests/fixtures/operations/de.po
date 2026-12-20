@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# The German catalogue of the operations' tests: the indicator's name, a
+# row's Cancel, and what a finished and a cancelled operation say.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Operations"
+msgstr "Aufgaben"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Cancelled"
+msgstr "Abgebrochen"
+
+msgid "Finished"
+msgstr "Fertig"

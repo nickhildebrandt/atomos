@@ -7,10 +7,11 @@
 //! Roller 44.8's five schemas in `data/org.gnome.FileRoller.gschema.xml`).
 //!
 //! A choice made in a dialog is written the moment the dialog is answered,
-//! the list's mode the moment it changes; whether the window's sidebar
-//! shows, its name column's width and the sort when the window closes, as
-//! upstream. The window's size and whether it is maximised are the kit's to
-//! keep (`window-width`, `window-height`, `window-maximized`;
+//! the View Options' -- the list's mode, the sort, hidden files -- the
+//! moment they change; whether the window's sidebar shows and its name
+//! column's width when the window closes, as upstream. The window's size
+//! and whether it is maximised are the kit's to keep (`window-width`,
+//! `window-height`, `window-maximized`;
 //! `atomos_desktop_kit::window_state`). The sidebar's width is read alone:
 //! the split view is not resized by hand, so it never changes.
 
@@ -35,6 +36,9 @@ pub mod keys {
     pub const SHOW_TIME: &str = "show-time";
     /// Whether the location column is shown, `b`.
     pub const SHOW_PATH: &str = "show-path";
+    /// Whether files and folders whose names start with a dot are listed,
+    /// `b`.
+    pub const SHOW_HIDDEN: &str = "show-hidden";
     /// The name column's width, `i`.
     pub const NAME_COLUMN_WIDTH: &str = "name-column-width";
     /// The sidebar's width, `i`.

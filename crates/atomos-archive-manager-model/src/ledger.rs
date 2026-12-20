@@ -1,0 +1,598 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What a process leaves half-written until it is done, recorded so that
+//! the next start removes what a killed process left.
+//!
+//! A new archive is written under a hidden name beside its own and renamed
+//! over it once whole; an extracted file under a hidden name in its folder
+//! and renamed to its own once whole. A process that ends in between --
+//! killed, out of memory -- leaves the hidden file, and nothing else knows
+//! where it is. So every hidden name carries a token
+//! (`.atomos-extract-<token>-<n>.partial`,
+//! `.atomos-archive-<token>-*.partial`), and the [`Ledger`] keeps one mark a
+//! token: a file named by it that lists every folder its holder writes
+//! hidden files in, each written to the mark before the first hidden file
+//! is made there. A token is the process's ID and 64 random bits, made
+//! with the mark that holds it, which no other mark has: two processes --
+//! of one cache or of two, in one PID namespace or in two -- never share
+//! one.
+//!
+//! A mark is held under a lock (`flock(2)`, [`Locked`]) for as long as its
+//! holder lives: the kernel lets the lock go the moment the process ends,
+//! however it ends, so a mark that can be locked is a dead holder's. The
+//! next start ([`Ledger::swept`]) removes, in each folder such a mark
+//! lists, the hidden files of its token's form and no other name, and then
+//! the mark. A process never opens a mark of its own living holders: on NFS
+//! a lock is a POSIX lock, which never stops its own process and which any
+//! close of the file lets go.
+//!
+//! A mark is written to the page cache, not synced: a kill leaves it whole,
+//! and a power loss may leave a folder unlisted, its hidden files then
+//! left in place -- hidden, never under a name that looks complete. A sync
+//! a folder would wait for the disk once a folder (15 ms on the btrfs this
+//! was measured on, 75 seconds for 5,000 folders).
+
+use std::collections::HashSet;
+use std::collections::hash_map::RandomState;
+use std::ffi::OsStr;
+use std::fs::{self, File, OpenOptions};
+use std::hash::{BuildHasher, Hasher};
+use std::io::{self, Read, Write};
+use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use atomos_syscall::fs::{AtFlags, Dir, Locked, Mode, OFlags, Untaken};
+
+/// How the name of every partial file ends.
+pub const SUFFIX: &str = ".partial";
+
+/// The tokens of this process's living holders, which no sweep of its own
+/// opens.
+static LIVING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// What a partial file becomes once whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Partial {
+    /// A file extracted from an archive.
+    Extracted,
+    /// A new archive.
+    Archive,
+}
+
+impl Partial {
+    /// Every kind.
+    const ALL: [Self; 2] = [Self::Extracted, Self::Archive];
+
+    /// How the name of every partial file of this kind whose holder has
+    /// `token` starts: what is after it is the holder's own.
+    #[must_use]
+    pub fn prefix(self, token: &str) -> String {
+        let kind = match self {
+            Self::Extracted => "extract",
+            Self::Archive => "archive",
+        };
+        format!(".atomos-{kind}-{token}-")
+    }
+}
+
+/// The token of partial files no ledger records: never a mark's, so that no
+/// sweep takes them.
+#[must_use]
+pub fn unrecorded() -> String {
+    format!("u{}", std::process::id())
+}
+
+/// The marks' folder, and this holder's mark once it has one.
+#[derive(Debug)]
+pub struct Ledger {
+    /// The folder.
+    folder: PathBuf,
+    /// This holder's mark, made with the first folder it records.
+    mark: Mutex<Option<Mark>>,
+}
+
+/// One holder's mark: its file, locked, and the folders written to it.
+#[derive(Debug)]
+struct Mark {
+    /// The token, the file's name.
+    token: String,
+    /// The file's path.
+    path: PathBuf,
+    /// The file, locked for as long as the holder lives.
+    held: Locked,
+    /// The folders it lists.
+    folders: HashSet<PathBuf>,
+    /// Whether a partial file could not be removed: the mark is then kept
+    /// for the next start to sweep.
+    kept: bool,
+}
+
+impl Drop for Mark {
+    fn drop(&mut self) {
+        // Removed while still locked, so that no sweep takes it between,
+        // unless a partial file it names may be left; then it is only let
+        // go, and the next start sweeps it.
+        if !self.kept {
+            let _ = fs::remove_file(&self.path);
+        }
+        living(|tokens| tokens.remove(&self.token));
+    }
+}
+
+impl Ledger {
+    /// The ledger whose marks are in `folder`, made when the first mark is.
+    #[must_use]
+    pub fn at(folder: impl Into<PathBuf>) -> Self {
+        Self {
+            folder: folder.into(),
+            mark: Mutex::new(None),
+        }
+    }
+
+    /// The token this holder's partial files carry, with `folder` -- where
+    /// one is about to be made -- written to its mark first, by its path
+    /// from the root.
+    ///
+    /// # Errors
+    ///
+    /// What the system says where the mark cannot be made or written: the
+    /// caller makes its partial file [`unrecorded`] then.
+    pub fn marked(&self, folder: &Path) -> io::Result<String> {
+        let folder = std::path::absolute(folder)?;
+        let mut mark = self.mark.lock().unwrap_or_else(PoisonError::into_inner);
+        let mark = match &mut *mark {
+            Some(mark) => mark,
+            empty => empty.insert(self.made()?),
+        };
+        if !mark.folders.contains(&folder) {
+            // Between two NULs: one cut short by a full disk is a name of
+            // its own, never the start of the next.
+            let mut listed = vec![0];
+            listed.extend_from_slice(folder.as_os_str().as_bytes());
+            listed.push(0);
+            let mut file = mark.held.file();
+            file.write_all(&listed)?;
+            mark.folders.insert(folder);
+        }
+        Ok(mark.token.clone())
+    }
+
+    /// Keeps this holder's mark when it goes, for the next start to sweep:
+    /// a partial file it names could not be removed.
+    pub fn keep(&self) {
+        if let Some(mark) = &mut *self.mark.lock().unwrap_or_else(PoisonError::into_inner) {
+            mark.kept = true;
+        }
+    }
+
+    /// A new mark of this holder's, under a new token, locked.
+    ///
+    /// # Errors
+    ///
+    /// What the system says where it cannot be made; `NotFound` where a
+    /// sweep took it before its lock -- the holder's partial files are
+    /// made [`unrecorded`] then.
+    fn made(&self) -> io::Result<Mark> {
+        fs::create_dir_all(&self.folder)?;
+        let token = format!("{}.{:016x}", std::process::id(), random());
+        // Living before its file exists, so that no sweep of this process
+        // ever opens it.
+        living(|tokens| tokens.insert(token.clone()));
+        let made = self.held(&token);
+        if made.is_err() {
+            living(|tokens| tokens.remove(&token));
+        }
+        made.map(|(path, held)| Mark {
+            token,
+            path,
+            held,
+            folders: HashSet::new(),
+            kept: false,
+        })
+    }
+
+    /// The new mark of `token`, made and locked.
+    fn held(&self, token: &str) -> io::Result<(PathBuf, Locked)> {
+        let path = self.folder.join(token);
+        let file = OpenOptions::new()
+            .read(true)
+            .append(true)
+            .create_new(true)
+            .open(&path)?;
+        let held = locked(file, &path)?.ok_or(io::ErrorKind::NotFound)?;
+        Ok((path, held))
+    }
+
+    /// Removes the partial files of every holder that has ended, and their
+    /// marks; leaves those of a holder that lives. Only a name of a dead
+    /// mark's own form ([`Partial::prefix`], [`SUFFIX`]) in a folder it
+    /// lists is removed, and never a folder.
+    ///
+    /// # Errors
+    ///
+    /// What the system says where the ledger cannot be read; a mark or a
+    /// partial file that cannot be removed is left for the next start.
+    pub fn swept(&self) -> io::Result<Vec<PathBuf>> {
+        let entries = match fs::read_dir(&self.folder) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(error),
+        };
+        let mut removed = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(token) = entry
+                .file_name()
+                .to_str()
+                .filter(|name| is_token(name) && !living(|tokens| tokens.contains(*name)))
+                .map(str::to_owned)
+            else {
+                continue;
+            };
+            let Ok(Some(held)) = File::open(&path).and_then(|file| locked(file, &path)) else {
+                continue;
+            };
+            if sweep_mark(&held, &token, &mut removed).is_ok() {
+                let _ = fs::remove_file(&path);
+            }
+        }
+        removed.sort();
+        Ok(removed)
+    }
+}
+
+/// What `with` makes of the tokens of this process's living holders.
+fn living<T>(with: impl FnOnce(&mut HashSet<String>) -> T) -> T {
+    with(
+        LIVING
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get_or_insert_with(HashSet::new),
+    )
+}
+
+/// 64 bits under the random keys of a new [`RandomState`], which the
+/// standard library draws from the operating system's randomness once per
+/// thread and steps for each state: a token tells one mark from another
+/// and guards nothing, so it need not be unpredictable, only unique -- the
+/// reason no cryptographic generator is asked, as for an alarm's
+/// identifier (`atomos_clocks_model::alarm::new_id`).
+fn random() -> u64 {
+    let mut hasher = RandomState::new().build_hasher();
+    hasher.write_u32(std::process::id());
+    hasher.finish()
+}
+
+/// `file`, open at `path`, locked where no living holder has it and it is
+/// still `path`'s: nothing where a holder has it, or where a sweep removed
+/// it before it was locked here.
+fn locked(file: File, path: &Path) -> io::Result<Option<Locked>> {
+    let held = match Locked::try_exclusive(file) {
+        Ok(held) => held,
+        Err(Untaken::Held(_)) => return Ok(None),
+        Err(Untaken::Failed(error)) => return Err(error),
+    };
+    let opened = held.file().metadata()?;
+    Ok(fs::symlink_metadata(path)
+        .is_ok_and(|named| named.dev() == opened.dev() && named.ino() == opened.ino())
+        .then_some(held))
+}
+
+/// Removes, in every folder the mark `held` lists, the partial files of
+/// `token`, each said in `removed`.
+///
+/// # Errors
+///
+/// What the system says where the mark cannot be read.
+fn sweep_mark(held: &Locked, token: &str, removed: &mut Vec<PathBuf>) -> io::Result<()> {
+    let mut listed = Vec::new();
+    let mut file = held.file();
+    file.read_to_end(&mut listed)?;
+    for folder in listed
+        .split(|byte| *byte == 0)
+        .filter(|folder| !folder.is_empty())
+    {
+        sweep_folder(Path::new(OsStr::from_bytes(folder)), token, removed);
+    }
+    Ok(())
+}
+
+/// Removes in `folder` every name of a partial file of `token`: a link
+/// itself and never what it names, and never a folder.
+fn sweep_folder(folder: &Path, token: &str, removed: &mut Vec<PathBuf>) {
+    // A folder that is gone, or is none, has nothing to sweep.
+    let Ok((opened, entries)) = listing(folder) else {
+        return;
+    };
+    let prefixes = Partial::ALL.map(|kind| kind.prefix(token));
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_bytes();
+        let ours = str::from_utf8(name).is_ok_and(|name| {
+            name.ends_with(SUFFIX) && prefixes.iter().any(|prefix| name.starts_with(prefix))
+        });
+        if ours && atomos_syscall::fs::unlinkat(&opened, name, AtFlags::empty()).is_ok() {
+            removed.push(folder.join(OsStr::from_bytes(name)));
+        }
+    }
+}
+
+/// `folder`, open, and its entries, read through the same descriptor the
+/// names are removed through.
+fn listing(folder: &Path) -> Result<(OwnedFd, Dir), atomos_syscall::Errno> {
+    let opened = atomos_syscall::fs::open(
+        folder,
+        OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC,
+        Mode::empty(),
+    )?;
+    let entries = Dir::read_from(&opened)?;
+    Ok((opened, entries))
+}
+
+/// Whether `name` is a mark's: a process ID, a dot and 16 hexadecimal
+/// digits.
+fn is_token(name: &str) -> bool {
+    name.split_once('.').is_some_and(|(process, bits)| {
+        !process.is_empty()
+            && process.bytes().all(|byte| byte.is_ascii_digit())
+            && bits.len() == 16
+            && bits.bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    use super::{Ledger, Partial, SUFFIX, is_token, living, unrecorded};
+
+    /// A dead holder's token.
+    const DEAD: &str = "7.00000000000000a1";
+
+    /// A scratch folder of the test's own.
+    fn scratch() -> tempfile::TempDir {
+        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    }
+
+    /// The names in `folder`, sorted.
+    fn names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// Writes `content` to `path`.
+    fn written(path: &Path, content: &[u8]) {
+        fs::write(path, content).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    }
+
+    /// `paths` as a mark lists folders, each between two NULs.
+    fn listed(paths: &[&Path]) -> Vec<u8> {
+        let mut listed = Vec::new();
+        for path in paths {
+            listed.push(0);
+            listed.extend_from_slice(path.as_os_str().as_encoded_bytes());
+            listed.push(0);
+        }
+        listed
+    }
+
+    /// `ledger`'s token for `folder`.
+    fn token(ledger: &Ledger, folder: &Path) -> String {
+        ledger
+            .marked(folder)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    }
+
+    #[test]
+    fn a_mark_lists_each_folder_once_and_goes_with_its_holder() {
+        let folder = scratch();
+        let ledger = Ledger::at(folder.path().join("ledger"));
+        let first = token(&ledger, folder.path());
+        assert!(is_token(&first), "{first}");
+        assert!(first.starts_with(&format!("{}.", std::process::id())));
+        for again in [folder.path(), Path::new("elsewhere"), folder.path()] {
+            assert_eq!(token(&ledger, again), first);
+        }
+        let elsewhere = std::env::current_dir()
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .join("elsewhere");
+        assert_eq!(
+            fs::read(folder.path().join("ledger").join(&first)).ok(),
+            Some(listed(&[folder.path(), &elsewhere]))
+        );
+        // A second holder has a token of its own, and a sweep leaves both:
+        // their holders live.
+        let second = Ledger::at(folder.path().join("ledger"));
+        assert_ne!(token(&second, folder.path()), first);
+        assert_eq!(ledger.swept().ok(), Some(Vec::new()));
+        assert_eq!(names(&folder.path().join("ledger")).len(), 2);
+        drop(ledger);
+        drop(second);
+        assert_eq!(names(&folder.path().join("ledger")), Vec::<String>::new());
+        // No path cannot be recorded, nor anything in a ledger that is no
+        // folder.
+        assert!(
+            Ledger::at(folder.path().join("ledger"))
+                .marked(Path::new(""))
+                .is_err()
+        );
+        written(&folder.path().join("file"), b"");
+        assert!(
+            Ledger::at(folder.path().join("file"))
+                .marked(folder.path())
+                .is_err()
+        );
+        // A ledger folder that may not be written makes no mark.
+        let shut = folder.path().join("shut");
+        fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let permitted = |mode| {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&shut, fs::Permissions::from_mode(mode))
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        };
+        permitted(0o555);
+        assert!(Ledger::at(&shut).marked(folder.path()).is_err());
+        permitted(0o755);
+    }
+
+    #[test]
+    fn a_mark_whose_partial_file_could_not_be_removed_is_kept_for_the_next_start() {
+        let folder = scratch();
+        let marks = folder.path().join("ledger");
+        let ledger = Ledger::at(&marks);
+        // Kept before a mark is made: there is none to keep.
+        ledger.keep();
+        let held = token(&ledger, folder.path());
+        let left = folder
+            .path()
+            .join(format!("{}0{SUFFIX}", Partial::Extracted.prefix(&held)));
+        written(&left, b"x");
+        ledger.keep();
+        drop(ledger);
+        assert_eq!(names(&marks), [held]);
+        assert_eq!(Ledger::at(&marks).swept().ok(), Some(vec![left]));
+        assert_eq!(names(&marks), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_partial_files_of_ended_holders_are_swept_and_no_other() {
+        let folder = scratch();
+        let ledger = folder.path().join("ledger");
+        let out = folder.path().join("out");
+        let named = |kind: Partial, token: &str, rest: &str| {
+            out.join(format!("{}{rest}", kind.prefix(token)))
+        };
+        // A folder of a partial file's name is never removed.
+        let inner = named(Partial::Extracted, DEAD, SUFFIX);
+        fs::create_dir_all(&inner)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        fs::create_dir_all(&ledger)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let dead = [
+            named(Partial::Extracted, DEAD, &format!("0{SUFFIX}")),
+            named(Partial::Archive, DEAD, &format!("x1{SUFFIX}")),
+        ];
+        let kept = [
+            named(
+                Partial::Extracted,
+                "7.00000000000000a2",
+                &format!("0{SUFFIX}"),
+            ),
+            named(Partial::Extracted, "7", &format!("0{SUFFIX}")),
+            named(Partial::Extracted, DEAD, "0.txt"),
+            out.join(format!(".atomos-edit-{DEAD}-0{SUFFIX}")),
+            out.join("notes.txt"),
+        ];
+        for path in dead.iter().chain(&kept) {
+            written(path, b"x");
+        }
+        // A hidden link is removed as itself, never what it names.
+        let link = named(Partial::Extracted, DEAD, &format!("1{SUFFIX}"));
+        std::os::unix::fs::symlink(&kept[4], &link)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        // The dead holder's mark lists the folder after an entry a full
+        // disk cut short, a folder that is gone, and one that is no folder;
+        // other names in the ledger are no marks, and one that cannot be
+        // read is left.
+        let mut mark = vec![0];
+        mark.extend_from_slice(folder.path().join("cut").as_os_str().as_encoded_bytes());
+        mark.extend(listed(&[&out, &folder.path().join("gone"), &kept[4]]));
+        written(&ledger.join(DEAD), &mark);
+        written(&ledger.join("notes"), b"");
+        written(&ledger.join("8.x"), b"");
+        fs::create_dir(ledger.join("9.00000000000000b1"))
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        // A living holder's mark of the same folder.
+        let living_holder = Ledger::at(&ledger);
+        let alive = token(&living_holder, &out);
+        let writing = named(Partial::Extracted, &alive, &format!("0{SUFFIX}"));
+        written(&writing, b"x");
+        let mut expected: Vec<PathBuf> = dead.to_vec();
+        expected.push(link.clone());
+        expected.sort();
+        assert_eq!(Ledger::at(&ledger).swept().ok(), Some(expected));
+        for path in kept.iter().chain([&writing]) {
+            assert!(path.exists(), "{}", path.display());
+        }
+        assert!(link.symlink_metadata().is_err());
+        assert!(inner.is_dir());
+        let mut left = vec![alive, "8.x".to_owned(), "9.00000000000000b1".to_owned()];
+        left.push("notes".to_owned());
+        left.sort();
+        assert_eq!(names(&ledger), left);
+        // No ledger yet is nothing to sweep; one that is no folder cannot be
+        // read.
+        assert_eq!(
+            Ledger::at(folder.path().join("none")).swept().ok(),
+            Some(Vec::new())
+        );
+        assert!(Ledger::at(&kept[4]).swept().is_err());
+    }
+
+    #[test]
+    fn a_sweep_never_opens_a_mark_of_its_own_process_s_living_holders() {
+        // On NFS a lock is a POSIX lock, which never stops its own process:
+        // the mark of a holder this process says lives is left, locked or
+        // not.
+        let folder = scratch();
+        let ledger = folder.path().join("ledger");
+        fs::create_dir_all(&ledger)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let token = format!("{}.00000000000000c1", std::process::id());
+        let writing = folder
+            .path()
+            .join(format!("{}0{SUFFIX}", Partial::Extracted.prefix(&token)));
+        written(&writing, b"x");
+        written(&ledger.join(&token), &listed(&[folder.path()]));
+        living(|tokens| tokens.insert(token.clone()));
+        assert_eq!(Ledger::at(&ledger).swept().ok(), Some(Vec::new()));
+        assert!(writing.exists());
+        living(|tokens| tokens.remove(&token));
+        assert_eq!(Ledger::at(&ledger).swept().ok(), Some(vec![writing]));
+    }
+
+    #[test]
+    fn a_token_is_a_process_and_64_bits() {
+        for token in ["41.0123456789abcdef", DEAD] {
+            assert!(is_token(token), "{token}");
+        }
+        for name in [
+            "41",
+            "41.",
+            ".0123456789abcdef",
+            "x.0123456789abcdef",
+            "41.0123456789abcdeg",
+            "41.0123456789abcde",
+            "",
+        ] {
+            assert!(!is_token(name), "{name}");
+        }
+        assert_eq!(unrecorded(), format!("u{}", std::process::id()));
+        assert!(!is_token(&unrecorded()));
+    }
+
+    #[test]
+    fn a_lock_the_kernel_refuses_is_said() {
+        let folder = scratch();
+        let path = folder.path().join(DEAD);
+        written(&path, b"");
+        // A file opened only for its path takes no lock: EBADF.
+        let file = std::os::unix::fs::OpenOptionsExt::custom_flags(
+            &mut fs::OpenOptions::new(),
+            atomos_syscall::fs::OFlags::PATH.bits().cast_signed(),
+        )
+        .read(true)
+        .open(&path)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert!(super::locked(file, &path).is_err());
+    }
+}

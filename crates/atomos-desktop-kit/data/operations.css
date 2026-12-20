@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The operations indicator (operations/indicator.rs). A pie is as large as
+ * a symbolic icon; at a sidebar's bottom the indicator lists the first
+ * operations in the sidebar's own weight and spacing, as GNOME Files does,
+ * not in a button's bold. */
+pie {
+  min-width: 16px;
+  min-height: 16px;
+}
+
+operations-indicator.sidebar > menubutton > button {
+  margin: 6px;
+  padding: 6px;
+}
+
+operations-indicator.sidebar label {
+  font-weight: normal;
+}
+
+.operations-summary,
+.operations-list {
+  background: none;
+}
+
+.operations-summary > row {
+  padding: 3px 0;
+}
+
+.operations-list > row {
+  padding: 6px;
+}

@@ -4,10 +4,13 @@
 //! actions (File Roller 44.8's `FrWindow`, `src/fr-window.c`, and its
 //! actions, `src/fr-window-actions-entries.h`).
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::location::{PathBar, ViewOptions};
+use atomos_desktop_kit::operations::Indicator;
+use atomos_desktop_kit::sidebar::Sidebar;
 
 use crate::item::Item;
 use crate::session::Session;
@@ -20,27 +23,26 @@ pub struct Window {
     /// Where results and small failures are said.
     #[template_child]
     pub(super) toasts: TemplateChild<adw::ToastOverlay>,
-    /// The main menu's button.
+    /// The primary menu's button above the sidebar.
     #[template_child]
     pub(super) menu_button: TemplateChild<gtk::MenuButton>,
+    /// The primary menu's button of the empty page.
+    #[template_child]
+    pub(super) empty_menu_button: TemplateChild<gtk::MenuButton>,
+    /// The primary menu's button above the content, while the sidebar is
+    /// not shown.
+    #[template_child]
+    pub(super) content_menu_button: TemplateChild<gtk::MenuButton>,
+    /// What sits above the content while the sidebar is not shown: the
+    /// primary menu and the operations indicator.
+    #[template_child]
+    pub(super) unsided: TemplateChild<gtk::Box>,
     /// The add button.
     #[template_child]
     pub(super) add_button: TemplateChild<gtk::MenuButton>,
-    /// The search's toggle.
+    /// Where the archive's folders are, and what is searched.
     #[template_child]
-    pub(super) search_button: TemplateChild<gtk::ToggleButton>,
-    /// The search bar.
-    #[template_child]
-    pub(super) search_bar: TemplateChild<gtk::SearchBar>,
-    /// What the search looks for.
-    #[template_child]
-    pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
-    /// The location bar.
-    #[template_child]
-    pub(super) location_bar: TemplateChild<gtk::Box>,
-    /// The folder shown, as a person types it.
-    #[template_child]
-    pub(super) location_entry: TemplateChild<gtk::Entry>,
+    pub(super) path_bar: TemplateChild<PathBar>,
     /// The entries left out for their names.
     #[template_child]
     pub(super) refused_banner: TemplateChild<adw::Banner>,
@@ -50,9 +52,12 @@ pub struct Window {
     /// The sidebar and the list.
     #[template_child]
     pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
-    /// The sidebar's folders.
+    /// The sidebar: the archive, and its folders.
     #[template_child]
-    pub(super) sidebar_view: TemplateChild<gtk::ListView>,
+    pub(super) sidebar: TemplateChild<Sidebar>,
+    /// The list, or what a search that finds nothing says.
+    #[template_child]
+    pub(super) found: TemplateChild<gtk::Stack>,
     /// The list.
     #[template_child]
     pub(super) list: TemplateChild<gtk::ColumnView>,
@@ -71,21 +76,16 @@ pub struct Window {
     /// The location column.
     #[template_child]
     pub(super) path_column: TemplateChild<gtk::ColumnViewColumn>,
-    /// The bar shown while an operation runs.
-    #[template_child]
-    pub(super) progress_bar: TemplateChild<gtk::ActionBar>,
-    /// What the operation does.
-    #[template_child]
-    pub(super) progress_message: TemplateChild<gtk::Label>,
-    /// How far it is.
-    #[template_child]
-    pub(super) progress: TemplateChild<gtk::ProgressBar>,
     /// The context menu of a file.
     #[template_child]
     pub(super) file_menu: TemplateChild<gio::MenuModel>,
     /// The context menu of a folder.
     #[template_child]
     pub(super) folder_menu: TemplateChild<gio::MenuModel>,
+    /// Whether the window is narrow: the list shows its name column alone,
+    /// with what the others show in a line under each name.
+    #[property(get, set = Self::set_narrow, explicit_notify)]
+    pub(super) narrow: Cell<bool>,
     /// The window's settings.
     #[property(get, set, construct_only)]
     pub(super) settings: OnceCell<gio::Settings>,
@@ -94,6 +94,12 @@ pub struct Window {
     pub(super) session: Session,
     /// The list's selection.
     pub(super) selection: Rows,
+    /// The list's sorter and the handler that writes its sort, which goes
+    /// before the list does: a list taken apart drops its columns from its
+    /// sort, which is no sort a person chose.
+    pub(super) sorting: RefCell<Option<(gtk::ColumnViewSorter, glib::SignalHandlerId)>>,
+    /// The toast shown last.
+    pub(super) toast: RefCell<Option<adw::Toast>>,
     /// The folder members are opened from, made when first needed and
     /// removed with the window.
     pub(super) opened: RefCell<Option<tempfile::TempDir>>,
@@ -117,6 +123,10 @@ impl ObjectSubclass for Window {
 
     fn class_init(class: &mut Self::Class) {
         Item::ensure_type();
+        Indicator::ensure_type();
+        PathBar::ensure_type();
+        Sidebar::ensure_type();
+        ViewOptions::ensure_type();
         class.bind_template();
         super::actions::install(class);
     }
@@ -127,7 +137,34 @@ impl ObjectSubclass for Window {
 }
 
 #[glib::derived_properties]
-impl ObjectImpl for Window {}
+impl ObjectImpl for Window {
+    fn dispose(&self) {
+        // The sort is watched from the window's making on (`made`).
+        self.sorting
+            .take()
+            .into_iter()
+            .for_each(|(sorter, handler)| sorter.disconnect(handler));
+        // GTK's window forwards its actions' changes from a group that can
+        // outlive it: an action that follows a setting would tell a window
+        // already gone of the setting's change. The window lets its actions
+        // go as it goes.
+        let window = self.obj();
+        for name in window.list_actions() {
+            window.remove_action(&name);
+        }
+    }
+}
+
+impl Window {
+    /// Folds the list's columns into the line under each name, or unfolds
+    /// them.
+    fn set_narrow(&self, narrow: bool) {
+        if self.narrow.replace(narrow) != narrow {
+            self.obj().notify_narrow();
+            self.obj().arranged();
+        }
+    }
+}
 
 impl WidgetImpl for Window {}
 
@@ -136,7 +173,8 @@ impl WindowImpl for Window {
         // A dialog over the window takes the request before it comes here:
         // libadwaita's handler of the signal closes the dialog and stops
         // it, so the window, its work and its members stay (the window
-        // tests hold this).
+        // tests hold this). Changes being written run on after it closed;
+        // the view's work stops with it.
         self.obj().save();
         self.session.close();
         // The members opened from the window go with it.

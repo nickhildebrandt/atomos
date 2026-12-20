@@ -97,14 +97,32 @@ msgstr "Pārbaudī_t integritāti..."
 msgid "_Properties"
 msgstr "Ī_pašības"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Skatīt visas _datnes"
 
 msgid "View as a F_older"
 msgstr "Skatīt kā _mapi"
 
-msgid "Side_bar"
-msgstr "Sānu _josla"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Atspiest..."
 msgid "_Rename…"
 msgstr "Pā_rsaukt…"
 
-msgid "Extract Files"
-msgstr "Atspiest datnes"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Atspiest..."
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Pievienot datnes"
-
 msgid "Main Menu"
 msgstr "Galvenā izvēlne"
-
-msgid "Search"
-msgstr "Meklēt"
-
-msgid "Back"
-msgstr "Atpakaļ"
-
-msgid "Forward"
-msgstr "Uz priekšu"
-
-msgid "Up"
-msgstr "Uz augšu"
-
-msgid "Home"
-msgstr "Mājas"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Vieta:"
 
 msgid "No Archive Opened"
 msgstr "Nav atvērtu arhīvu"
@@ -170,8 +158,25 @@ msgstr "Atvērt arhīvu vai izveidot jaunu."
 msgid "New Archive"
 msgstr "Jauns arhīvs"
 
-msgid "Folders"
-msgstr "Mapes"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Atpakaļ"
+
+msgid "Forward"
+msgstr "Uz priekšu"
+
+msgid "Extract Files"
+msgstr "Atspiest datnes"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Atspiest..."
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Pievienot datnes"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Vieta"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Apturēt darbību"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -257,6 +264,34 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Meklēt"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -591,6 +626,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Mapes"
+
 msgid "An error occurred."
 msgstr "Gadījās kļūda."
 
@@ -673,12 +711,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Skatīt arhīva saturu kā mapju struktūru"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Atsvaidzināt"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Fokusēties uz atrašanās vietu"
+
+msgid "Up"
+msgstr "Uz augšu"
+
+msgid "Home"
+msgstr "Mājas"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -769,6 +817,12 @@ msgstr "Rādīt ceļu"
 
 msgid "Display the path column in the main window."
 msgstr "Rādīt ceļa kolonnu galvenajā logā."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Nosaukuma kolonnas platums"

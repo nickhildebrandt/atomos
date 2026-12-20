@@ -103,9 +103,24 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   up to GTK 4.18 and libadwaita 1.7 compiles. Interface definitions are
   held to the same standard by review against the table in §5, and by the
   construct test of each template.
-- **R2.3** A libadwaita 1.8 widget does not exist here. Where upstream needs
-  one, the kit provides its replacement in the 1.8 widget's shape, so that
-  moving to 1.8 swaps one for the other (the shortcuts dialog, §7).
+- **R2.3** A libadwaita widget newer than 1.7 does not exist here. Where
+  upstream or this rulebook needs one, the kit provides a stand-in in the
+  newer widget's shape -- its types, properties, methods, signals and
+  enumeration nicks as far as that libadwaita has them, under the kit's
+  GType names (§17) -- so that moving to the libadwaita that has it swaps
+  one for the other. The stand-in's module documentation lists what the
+  newer widget has that it does not. The cases:
+  - the shortcuts dialog, libadwaita 1.8's `AdwShortcutsDialog` (§7);
+  - the sidebar, libadwaita 1.9's `AdwSidebar`, `AdwSidebarSection`,
+    `AdwSidebarItem` and `AdwSidebarMode` (`atomos_desktop_kit::sidebar`,
+    drawn of 1.7's `GtkListBox` with `.navigation-sidebar` in its sidebar
+    mode and of `AdwPreferencesPage` with boxed lists in its page mode).
+    Its departures from 1.9: no dragging onto an item (`setup_drop_target`
+    and its signals), no icon given as a paintable, none of libadwaita
+    1.10's prefix and suffix widgets; an item is final, where libadwaita's
+    may be subclassed (R6.3); page mode builds its groups anew when the
+    sections change; and an item that is not `enabled` can be neither
+    selected, activated nor focused, even where code asks.
 
 ## 3. The workspace and the crates
 
@@ -252,9 +267,23 @@ Model-View-ViewModel.)*
   are not in a GResource, and there is no build script (decision 0104);
   the one GResource an app may have holds its own icons and sounds, compiled
   as a developer's step (R10.3, decision 0109).
-- **R5.3** Every interface opens `<interface domain="atomos-<app>">`, so
-  that GtkBuilder translates it in the app's own domain, whatever another
-  crate in the process binds.
+- **R5.3** Every interface of an app opens
+  `<interface domain="atomos-<app>">`, so that GtkBuilder translates it in
+  the app's own domain, whatever another crate in the process binds.
+  - The kit's templates (`atomos-desktop-kit/data/ui/`) name no domain and
+    hold no translatable string: the kit has no domain of its own and is
+    shown in every app's. A kit widget sets its texts -- a tooltip, an
+    accessible name, a button's label -- in code, in the domain of the app
+    whose window it is in (`translation::in_app_of`, which finds the
+    program through the window's application, `program::of`), and in
+    English while it is in no app's window. The kit's messages are in
+    every app's template and catalogues (`translation::MESSAGES`, R9.3,
+    R9.4).
+  - A window made of a template roots its widgets while the template is
+    built, before its `application` is set, so a kit widget that looked for
+    its app only as it is rooted would find none. Each watches its window's
+    `application` and, when it is set, says its texts again and binds the
+    app's operations again (the kit's `application::Watch`).
 - **R5.4** A translatable string keeps upstream's exact text, context and
   comments, so that upstream's translations apply (§9).
 - **R5.5 Nothing deprecated**, as of GTK 4.18 and libadwaita 1.7:
@@ -322,7 +351,9 @@ Model-View-ViewModel.)*
 *(extends §6b.)*
 
 - **R7.1** `atomos_desktop_kit::program::application` makes an app's
-  `adw::Application` with `app.quit`, `app.about`, `app.shortcuts` and
+  `adw::Application` -- the kit's own subclass of it, `AtomosKitApplication`,
+  which carries the `Program` and the app's operations (R23.5) -- with
+  `app.quit`, `app.about`, `app.shortcuts` and
   `app.help`, `app.preferences` where the app has preferences (§23), and
   the keys the GNOME HIG gives them -- `Ctrl+Q`, `Ctrl+?`, `F1`, `Ctrl+,`,
   and `Ctrl+W` for the program's close action -- which
@@ -342,6 +373,9 @@ Model-View-ViewModel.)*
   - `app.quit` closes every window through its close request, so that a
     window saves what it keeps and may ask first, and the app ends where
     none is left shown. A window that refuses to close keeps it running.
+    Work still running once no window is left is cancelled, and the app
+    ends when the last of it has ended: closing a window lets work that
+    writes run on, quitting does not (R23.5).
 - **R7.2** An action of a window or a widget is installed on its class:
   `install_action`, `install_action_async`, `install_property_action`. An
   `app.*` action beyond the kit's is a `gio::ActionEntry`. Action names are
@@ -521,7 +555,9 @@ reader integration.)*
   value, the error, and the panic, which becomes an error. It is never
   unwrapped.
 - **R12.3** Every task is cancelled when what it serves goes away: on a new
-  input, on Clear, on the window's close. It is cancelled through the
+  input, on Clear, on the window's close -- but for work that writes, which
+  serves the person's files rather than the window and runs to its end as
+  an operation of the app (R23.5). It is cancelled through the
   model's cancel flag, a `gio::Cancellable` or `JoinHandle::abort`. A task
   holds widgets by `#[weak]`.
 - **R12.4** No synchronous file, D-Bus or network call is made on the main
@@ -616,9 +652,9 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
 - **R15.3 What a window test covers**, for every window and dialog:
   - it is constructed;
   - it keeps §23: the test kit's `conformance::violations` on the main
-    window is empty -- its menu, keys, breakpoints, smallest size and
-    manual page -- and every main view and mode fits and has a reference
-    picture at 360×294;
+    window is empty -- its menu, keys, breakpoints, manual page, long
+    work's indicator, path bar, smallest size and sidebars there -- and
+    every main view and mode fits and has a reference picture at 360×294;
   - its actions are activated and the model's state asserted;
   - its keys are pressed;
   - its reference picture is compared;
@@ -680,7 +716,8 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
 | Schema id and path | the app id; `/de/ts13/atomos/<App>/` | |
 | Desktop entry, metainfo, icon | the app id | `de.ts13.atomos.Calculator.desktop` |
 | GType name | `Atomos<App><Type>` | `AtomosCalculatorWindow` |
-| Rust type | the GType name without `Atomos<App>` | `Window` |
+| The kit's GType name | `AtomosKit<Type>`; an enumeration that belongs to a type, `AtomosKit<Type><Enum>` | `AtomosKitIndicator`, `AtomosKitSidebarItem`, `AtomosKitPathBarMode` |
+| Rust type | the GType name without `Atomos<App>`, or `AtomosKit` and the type an enumeration belongs to | `Window`; `Indicator`, `SidebarItem`, `location::Mode` |
 | Action | kebab-case, under `app.`, `win.` or the widget's group | `win.undo`, `app.shortcuts` |
 | Style class | kebab-case, Adwaita's first | `keycap`, `math-display` |
 
@@ -1189,17 +1226,22 @@ test can hold it, so that a template that breaks a rule fails a test:
 
 | Check (`atomos_desktop_testkit::`) | Rules | What it says is broken |
 |---|---|---|
-| `menu::violations(&window)` | R23.2 | the primary menu's button, groups, items, access keys, settings in it, its standard group |
+| `menu::violations(&window)` | R23.1, R23.2 | not exactly one primary menu button shown; primary buttons of the window (one per header that carries the menu, one shown at a time) that hold different menus; the primary menu's button, groups, items, access keys, settings in it, its standard group |
 | `keys::violations(&application, &table, &common)` | R7.3, R23.9 | a common key missing from the table, a table key the application does not have, an unreadable, reserved or doubled key |
 | `layout::conditions(&ui, &CONDITIONS)` | R23.7 | a breakpoint at a width of its own |
 | `layout::coded(&src)` | R23.7 | a breakpoint made in code, where the templates' check cannot read it |
 | `layout::fits(&window, 360, 294)` | R23.7 | a window drawn larger than the smallest size, and every warning GLib, GTK or libadwaita logs while it is laid out there |
 | `manual::missing(&manual, page)` | R23.11 | the app's page of the manual unwritten or not listed |
+| `operations::violations(&window)` | R23.1, R23.5 | a progress bar of the window's own, outside the operations indicator and without `.osd`; an indicator placed in a header bar that is in none; an indicator placed at a sidebar's bottom that is not in a split view's sidebar |
+| `location::violations(&application, &window)` | R23.1, R23.4 | where the window has the kit's path bar: a path bar outside a header bar; a search bar, or a search entry outside the path bar, beside it; no action with `Ctrl+F` or with `Ctrl+L` |
+| `sidebar::violations(&window, narrow)` | R23.1, R23.7 | for each split view the window shows: a sidebar header bar without the primary menu; at the narrow width, a split view not collapsed; a kit sidebar in a collapsed split view not in its page mode |
 
 An app makes them all in one call,
 `conformance::violations(&PROGRAM, &application, &window, crate_directory)`,
 which takes the common keys, the page and the table from the app's
-`Program`, and its templates, code and manual from its crate's directory.
+`Program`, and its templates, code and manual from its crate's directory;
+it makes the sidebars' check last, with the window at 360×294, where every
+split view is collapsed by R23.7.
 Every app's window tests make that call on its main window and assert the
 list empty (R15.3); the contract stage of `ci/run-all.sh` fails an app on
 the kit whose tests do not. A departure a later step removes is asserted
@@ -1212,19 +1254,31 @@ own test.
     (the kit shows its toasts there), then `AdwToolbarView`. In a tabbed
     app the `AdwTabOverview` is the window's content, as libadwaita asks,
     and the toast overlay the root of what it shows closed.
-  - Header bar, start: back (only inside a hierarchy), then at most two
-    creation or main actions, icon buttons with tooltips. A label only for
-    the app's single defining action (Record, Extract, Open): a named
-    departure from the HIG, as upstream keeps it.
-  - Header bar, centre: an `AdwWindowTitle`, the view switcher, or a path
-    bar.
+  - Header bar, start: the toggle of a sidebar that can be hidden
+    (`sidebar-show-symbolic`, `F9`, the content's header), then back and
+    forward (only inside a hierarchy), then at most two creation or main
+    actions, icon buttons with tooltips. A label only for the app's single
+    defining action (Record, Extract, Open): a named departure from the
+    HIG, as upstream keeps it.
+  - Header bar, centre: an `AdwWindowTitle`, the view switcher, or, in an
+    app of locations, the kit's path bar (R23.4).
   - Header bar, end, from the outside in: the primary menu, the operations
-    indicator, at most two toggles (search, a utility pane).
+    indicator in its header placement (R23.5), then at most two toggles or
+    menu buttons of the view: search, a utility pane, the View Options
+    (R23.4).
   - The window's controls follow the system's `button-layout`, never the
     app.
-  - With a sidebar, the primary menu sits in the sidebar's header and the
-    operations indicator at its bottom, as Files has them; a utility pane
-    moves neither.
+  - With a sidebar, the primary menu sits in the sidebar's header bar and
+    the operations indicator, in its sidebar placement, at the sidebar's
+    bottom, as Files has them. While the sidebar is hidden -- toggled off,
+    or collapsed at the narrow width and not shown over the content -- the
+    content's header bar shows the primary menu and a header-placed
+    indicator at its end, and hides them again when the sidebar shows, so
+    that one primary menu button is shown at a time and the work is shown
+    in one place. A view with a header bar of its own (an empty page)
+    carries its own primary menu button and header indicator. Every primary
+    button of a window holds the same menu. A utility pane moves neither
+    the menu nor the indicator.
 - **R23.2 The primary menu.** One `GtkMenuButton` per window is
   `primary` (F10), with `open-menu-symbolic` and the tooltip and accessible
   name "Main Menu". Its menu is at most five groups, 3 to 12 items, in this
@@ -1268,7 +1322,19 @@ own test.
   - Search filters, find moves and highlights.
   - In an app of locations (Files, the Archive Manager), search is the path
     bar's: `Ctrl+F` or typing turns it into a search of the location and
-    below, Escape returns it, `Ctrl+L` edits the location as text.
+    below, its results listing where each is, Escape returns it, `Ctrl+L`
+    edits the location as text. The kit's `location::PathBar` is that path
+    bar, in the content header's centre: the location's crumbs -- the root
+    crumb named and drawn as the app sets it (an archive's name and
+    icon) -- the location entry and the search entry, one at a time, the
+    search's toggle at its end. A crumb clicked or a location typed is
+    asked of the app through its `navigate` signal, and a location the app
+    does not have keeps the entry, marked as an error. The app's `Ctrl+F`
+    and `Ctrl+L` actions call `search` and `edit_location`; typing in the
+    content starts the search through the search entry's key capture
+    (`set_key_capture_widget`); Escape in either entry returns the crumbs
+    and empties the query. The path bar sets no key: the app's table owns
+    them (R7.3).
   - In an app of lists, a `GtkSearchBar` under the header bar, `Ctrl+F` and
     an `edit-find-symbolic` toggle once the list can hold more than a
     screenful, and type-to-search through `key-capture-widget` always.
@@ -1276,19 +1342,68 @@ own test.
     `Shift+Ctrl+G`, `Ctrl+H` to replace.
   - View options -- sort, a flat or folder view, hidden files, the size of
     icons -- have their own control beside the content, as Files's View
-    Options, and are remembered without a Preferences entry.
+    Options, and are remembered without a Preferences entry, each written
+    when it changes (R8.3). The kit's `location::ViewOptions` is that
+    control: a menu button at the content header's end whose menu is the
+    app's, each item a stateful action of the app's (radio items for the
+    sort, toggles for the rest).
 - **R23.5 Long work** (the owner: "one central, Nautilus-like operations
-  indicator, everywhere"). Work that can outlast a second -- loading,
-  saving, extracting, printing -- is an operation of the kit's indicator,
-  which shows after one second and leaves three seconds after the last
-  operation ends, each with Cancel; the view the work is for shows where it
-  happens as well. A result is a toast with one action; a destructive
-  action that can be undone is an Undo toast, not a confirmation. Closing a
-  window never stops its operations. No modal progress dialog, ever. The
-  indicator is the kit's `operations` (step 3 of the unification), and the
-  dock shows each app's progress through `com.canonical.Unity.LauncherEntry`
-  once the shell exists (the owner, Q4). `[pending: the kit's operations
-  indicator]`
+  indicator, everywhere";
+  [decision 0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md)).
+  Work that can outlast a second -- opening, loading, saving, extracting,
+  testing, printing -- is an operation of the kit's
+  `atomos_desktop_kit::operations`, and shown in one place, the kit's
+  operations indicator. No modal progress dialog, no progress window and no
+  progress bar of a window's own, ever.
+  - **The model.** The application `program::application` makes is the
+    kit's (R7.1); it carries the app's one `Operations`, a `gio::ListModel`
+    of the operations shown, so that every window of the app shows all of
+    its work. The app starts an `Operation` with `Operations::start` and
+    its title (`Extracting “photos.zip”`), says how far it is
+    (`progress`, a fraction; none said is indeterminate) and what it does
+    (`say`), and ends it whatever happens -- `finish`, `fail` with the
+    reason in words, or `cancelled`. The person's Cancel cancels the
+    operation's `gio::Cancellable`, which the work listens to.
+  - **The indicator** (`operations::Indicator`) has two placements
+    (R23.1): `header`, a button at a header bar's end that shows one pie of
+    all the work -- the mean of the fractions known, a spinner where none
+    is -- and `sidebar`, at a sidebar's bottom, which lists the first three
+    operations with their pies and titles and an ellipsis where there are
+    more. Either opens a popover of every operation shown, each with its
+    pie, title, status and Cancel; an operation that has ended shows the
+    icon of how it ended and says "Finished", "Cancelled" or why it failed.
+    An operation is shown once it has run for one second (`DELAY`) and
+    stays three seconds after it ends (`LINGER`), so that work under a
+    second never flashes and a result can be read; the indicator shows
+    while any operation is shown, and finds its app's operations from its
+    window by itself. A named departure from the HIG, which shows a spinner
+    only after about three seconds: one second tells the person sooner that
+    something long runs, and nothing shorter is ever shown.
+  - **The work outlives its window.** While any operation runs the
+    application is held, and once one is shown the session's logout is
+    inhibited ("Operations are running"), as Files does; work under a
+    second never asks the session to wait. Closing a window stops only
+    the work of its view -- reading, testing, opening something to show
+    it, finding what an extraction would replace -- whose result nobody is
+    left to see, and never work that writes: an extraction, an addition, a
+    deletion, a rename, a save runs to its end. Work that ends while no
+    window of the app is shown is told in one notification once the last
+    operation has ended: one by its title and how it ended, several by
+    their count; cancelled work is not told. Quitting is not closing:
+    `program::quit` (`Ctrl+Q`) cancels every operation still running once
+    no window is left, and the app ends when the last has ended (R7.1).
+  - **Results** are toasts with one action ("Show the Files", "Open the
+    Archive"), a newer result's toast in place of the one shown; a
+    destructive action that can be undone is an Undo toast, not a
+    confirmation; a failure is said as R13.2 says it, and in the indicator.
+    The view the work is for may show where it happens as an overlay on
+    itself, a progress bar with `.osd`, beside the indicator.
+  - **The dock**: the model's aggregate -- `count`, `fraction`,
+    `determinate`, `active` -- is what the dock shows under the app's
+    icon, emitted by the kit through `com.canonical.Unity.LauncherEntry`
+    (the owner, Q4; roadmap M12.33), once the shell has its dock and R14.2's
+    amendment is recorded as a decision; until then the kit says nothing on
+    the bus.
 - **R23.6 Empty, loading and error states.** An empty view is an
   `AdwStatusPage` with a symbolic icon, a heading in title case and a hint
   that names the first action; a search without results says "No Results"
@@ -1394,7 +1509,7 @@ own test.
 | R1.5-R1.7 | §7, §8 | accessibility as GTK and libadwaita give it; digital wellbeing, parental controls and night light out; the shell's acceptance criteria and fluidity bind |
 | R3.1-R3.5 | §5, §5d rules 4 and 7 | an app is a model crate and a program crate; a widget is one module, `mod.rs` and `imp.rs` |
 | R4.1-R4.7 | §5, §6b, §14 | MVVM: the model crate, GObject ViewModels with properties, list models and actions, views bound in their templates; a mirror function only with its reason; bounded work; no Relm4 |
-| R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, no GResource; nothing deprecated; every template built by a test |
+| R5.1-R5.6 | §3, §5d rule 7 | GtkBuilder XML in `data/ui/`, embedded; no Blueprint, no GResource; the kit's templates without a domain or a translatable string, their texts said in the app's; nothing deprecated; every template built by a test |
 | R6.1-R6.5 | §3 | GObject types only where GTK must see one; the three idioms that need `unsafe` replaced by composition |
 | R7.1-R7.4 | §6b | the common actions and keys of the kit, quitting through each window's close request; one key table per app, of the kit's type; the kit's shortcuts dialog |
 | R8.1-R8.4 | §6, §5d rule 32 | the schema's id and path; settings opened without GLib's abort; written at once, a window's state on close; the compiled fixture and its oracle |
@@ -1407,10 +1522,10 @@ own test.
 | R14.2 | decision 0041 | proposed: the amendment that allows it |
 | R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target; `Test::ignored`; reference pictures looked at, then three unblessed runs; coverage by restructuring |
 | R16.1-R16.3 | §14 | start-up and memory budgets against upstream and absolute; what makes the first frame fast |
-| R17 | §5d rules 14, 15, 18 | the desktop's names: ids, domain, GType, actions, style classes |
+| R17 | §5d rules 14, 15, 18 | the desktop's names: ids, domain, GType (the kit's `AtomosKit<Type>`), actions, style classes |
 | R18.1-R18.8 | §6, §15 | no root, bounded input, no network unless the app's function is one; the terminal unconfined; which layer confines what; trusted prompts without a secure attention key; PipeWire the one sound stack; an app's network declared |
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
 | R21.1-R21.5 | §7 | the shell's and Settings' acceptance criteria: top bar, notifications, Do Not Disturb, power, screenshots and recording |
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number |
-| R23.1-R23.14 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search, long work, states, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |
+| R23.1-R23.14 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), states, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, the interaction review; the test kit's checks that hold them |

@@ -236,6 +236,12 @@ pub(crate) fn fstatvfs(file: BorrowedFd<'_>) -> Result<libc::statvfs, Errno> {
     Ok(status)
 }
 
+/// `syncfs(2)`.
+pub(crate) fn syncfs(file: BorrowedFd<'_>) -> Result<(), Errno> {
+    // SAFETY: SC-2; no other argument.
+    checked(unsafe { libc::syncfs(file.as_raw_fd()) }).map(drop)
+}
+
 /// `fcntl(2)` with a command that takes no argument or an integer: the
 /// status flags, the seals, the descriptor flags.
 pub(crate) fn fcntl(
