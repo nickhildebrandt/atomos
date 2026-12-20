@@ -151,11 +151,13 @@ The hostname is one of the things it always asks for, and there is deliberately
 no option to take it from DHCP: only a PXE-booted machine, which has no
 installer, gets its name that way.
 
-**It refuses a disk of other sectors than 512 bytes** as it opens it, before it
-writes anything: the image's table and its ESP's FAT are laid out in 512-byte
-sectors, which firmware does not find on a disk of native 4096-byte sectors
-(4Kn). The size is what the kernel says of the opened device (`BLKSSZGET`),
-and a disk whose sectors it does not say is refused too ([the
+**It lays a disk out in the disk's own sectors**, 512 bytes or 4096 (4Kn):
+the table counted in them and the ESP's FAT built in them, from one path
+([decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)).
+The size is what the kernel says of the opened device (`BLKSSZGET`); a disk
+that is a file is a disk of 512-byte sectors, or of what `--sector-size`
+says. A disk of other sectors, or whose sectors the kernel does not say, is
+refused as it is opened, before anything is written ([the
 requirements](../requirements.md)).
 
 **It refuses a disk that is too small** (Q-070), before it writes anything. Every
@@ -211,9 +213,9 @@ atomos install <machine> --settings <file> --beside <disk> --image dist/<machine
 
 1. **Before the build**, every refusal: a configuration with a pool (its
    members are disks of its own: install it with `--disk`); a partition
-   rather than the disk, or a disk of sectors other than 512 bytes, as the
-   kernel says of the opened device (`BLKSSZGET`), or whose sectors it does
-   not say; a table
+   rather than the disk, or a disk of sectors other than 512 or 4096 bytes,
+   as the kernel says of the opened device (`BLKSSZGET`), or whose sectors it
+   does not say; a table read in the disk's own sectors
    that is no GPT, fails a checksum, is laid out as no common tool lays one
    out, or whose backup at the disk's end does not agree with it
    (`atomos_image::gpt::read`, `Found::backed_by`); no ESP of 1 GiB or more;
@@ -419,7 +421,8 @@ atomos install <configuration> --settings <file> --image dist/<name>.efi [--yes]
    it does not have, and the files the tests write.
 3. **Each disk held to what it must hold** ([`fits`](#5-the-installer-itself--install),
    Q-070) and **said by name** -- vendor, model, size, serial -- and the
-   machine's name typed out, or `--yes`, as `atomos write-image` asks.
+   machine's name typed out, or `--yes` (`atomos installer write` asks the
+   device's own name instead, `--yes=<name>` under `--yes`).
 4. **Each disk written as a virtual machine's disk is**, by atomos's own
    writers: the partition table, an ESP with the UKI, a copy of the settings
    and the machine's ID -- the same on every disk, as the firmware may start

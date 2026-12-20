@@ -4,24 +4,31 @@
 //! (§7: every parser boundary; decision 0061): the front of its GUID
 //! partition table, its partitions, its backup held to it, and the table
 //! with the slots added. Whatever another system's tool wrote there, each
-//! reading ends in a table or an error, never in a panic.
+//! reading ends in a table or an error, never in a panic -- read in sectors
+//! of 512 bytes and of 4096 alike.
 
 use atomos_image::gpt::{self, Kind, Partition};
+use atomos_image::sector;
 
-/// One run: the bytes as a disk's first 34 sectors and its last 33.
+/// One run: the bytes as the front of a disk and its end, read in each
+/// sector size a disk is laid out in (decision 0133) -- the same bytes a
+/// table of 512-byte sectors in one reading, of 4096 in the other.
 fn exercise(data: &[u8]) {
-    let Ok(found) = gpt::read(data) else {
-        return;
-    };
-    let _ = found.held();
-    let _ = found.backed_by(data.get(512..).unwrap_or_default());
-    let _ = found.with(&[Partition {
-        kind: Kind::Root,
-        guid: found.guid(),
-        first: 2048,
-        sectors: 2048,
-        name: "atomos".to_owned(),
-    }]);
+    for size in sector::Size::ALL {
+        let Ok(found) = gpt::read(data, size) else {
+            continue;
+        };
+        let one = usize::try_from(size.bytes()).unwrap_or(usize::MAX);
+        let _ = found.held();
+        let _ = found.backed_by(data.get(one..).unwrap_or_default());
+        let _ = found.with(&[Partition {
+            kind: Kind::Root,
+            guid: found.guid(),
+            first: 2048,
+            sectors: 2048,
+            name: "atomos".to_owned(),
+        }]);
+    }
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

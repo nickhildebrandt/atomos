@@ -7,7 +7,7 @@
 //! and `build` both say it as a warning, and the record of every build keeps
 //! it.
 
-use crate::schema::{Artefact, Config, Target};
+use crate::schema::Config;
 use crate::warnings::{self, Warning};
 
 /// Every caveat this configuration carries, in a settled order.
@@ -77,17 +77,6 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         ));
     }
     out.extend(state_in_memory(config));
-    // A raw disk of a machine that is not virtual holds its ESP and the
-    // system's slots alone, and nobody may take it for an installed system
-    // (Q-085, decision 0061).
-    if config.target.value != Target::Vm && config.artefacts().contains(&Artefact::Raw) {
-        out.push(Warning::new(
-            &warnings::RAW_IMAGE_IS_ONLY_THE_ESP,
-            "the raw image holds ONLY THE EFI SYSTEM PARTITION, with this system's UKI on it, and \
-             the system's slots: a boot stick, NOT AN INSTALLED SYSTEM. The installer, which lays \
-             out the pools on the machine's own disks, is not on it",
-        ));
-    }
     out
 }
 
@@ -717,33 +706,6 @@ mod tests {
         );
         assert!(said[0].text.contains("\"svcaai\" comes before it by name"));
         assert_eq!(said[0].id(), "account-id-displaced");
-    }
-
-    #[test]
-    fn a_raw_disk_of_a_machine_that_is_not_virtual_is_said_to_be_only_its_esp() {
-        let said = |source: &str| {
-            super::derive(
-                &crate::recommended::alone("gw.atomos.yaml", "gw", source).expect("parses"),
-            )
-        };
-        let raw = said("outputs: [raw]\n");
-        assert_eq!(raw.len(), 1, "{raw:?}");
-        assert_eq!(raw[0].id(), "raw-image-is-only-the-esp");
-        assert!(
-            raw[0].text.contains("ONLY THE EFI SYSTEM PARTITION"),
-            "{}",
-            raw[0].text
-        );
-        assert!(
-            raw[0].text.contains("NOT AN INSTALLED SYSTEM"),
-            "{}",
-            raw[0].text
-        );
-        // A virtual machine's raw disk is the whole machine, and an
-        // installation's UKI alone says nothing.
-        for quiet in ["target: vm\noutputs: [qcow2, raw]\n", ""] {
-            assert_eq!(said(quiet), Vec::new(), "{quiet}");
-        }
     }
 
     #[test]

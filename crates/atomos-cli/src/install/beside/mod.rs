@@ -84,19 +84,11 @@ use super::device_path;
 use super::firmware::{self, Firmware, SecureBoot};
 use crate::direct::{self, Alignment, Direct};
 use crate::{Where, reading};
+use kernel::{esp_device, unmounted, whole_disk};
 use starting::{Entry, Starting};
 
+mod kernel;
 mod starting;
-
-/// A sector, as every table this edits counts them.
-const SECTOR: u64 = 512;
-
-/// The table at the front of a disk: the protective MBR, the header, the
-/// entries.
-const FRONT: usize = 34 * 512;
-
-/// The backup at its end: the entries and the header.
-const BACK: u64 = 33;
 
 /// Where atomos's own files go on a shared ESP: eight and three, as the
 /// firmware and `atomos-init` find them in whichever case -- systemd-boot,
@@ -146,6 +138,10 @@ pub(super) struct Prepared {
     /// is a device fixed in it; another's where it is a file, carried by
     /// what anybody takes out, or the command says so.
     hardware: super::Destination,
+    /// The hardware selection, the settings', said not detected where the
+    /// disk is another machine's or its sockets are not on this one
+    /// (decision 0133).
+    selected: atomos_settings::Settings,
 }
 
 /// The machine `atomos install --beside` runs on, as it stands to the disk:
@@ -187,7 +183,7 @@ impl Machine {
 pub(super) fn prepared(
     place: &reading::Place,
     asked: &Where<'_>,
-    at: &Path,
+    (at, files): (&Path, Option<atomos_image::sector::Size>),
     (yes, machine_here): (bool, &Machine),
 ) -> Result<Prepared> {
     let reading::Place::Machine { project, name, .. } = place else {
@@ -199,17 +195,21 @@ pub(super) fn prepared(
     let settings_at = asked
         .settings
         .context("an installation is of one machine: --settings names its file")?;
-    let (_, machine) = crate::machine::installed(settings_at, name)?;
+    let (selected, machine) = crate::machine::installed(settings_at, name)?;
     let (config, _) = reading::assembled(project, name)?;
     poolless(&config, at)?;
     // Every fact of the disk is the opened device's, by its numbers: a link
     // in /dev/disk/by-id is named for a serial, not for the device.
-    let opened = super::opened(at, true)?;
+    let opened = super::opened(at, true, files)?;
     let devices = Path::new(super::DEVICES);
     whole_disk(at, opened.numbers, devices)?;
     let alignment = direct::device_past_the_cache(&opened.file, opened.device, at)?;
-    let plan = Plan::of(&Direct::new(&opened.file, alignment), opened.bytes)
-        .with_context(|| format!("{}", at.display()))?;
+    let plan = Plan::of(
+        &Direct::new(&opened.file, alignment),
+        opened.bytes,
+        opened.sector,
+    )
+    .with_context(|| format!("{}", at.display()))?;
     let esp = unmounted(
         at,
         (opened.numbers, &plan),
@@ -233,6 +233,17 @@ pub(super) fn prepared(
     told(device, yes, &machine, at)?;
     let settings =
         std::fs::read(settings_at).with_context(|| format!("reading {}", settings_at.display()))?;
+    let hardware = super::destination(
+        machine_here.another,
+        [(
+            device,
+            super::external(
+                &atomos_pools::Machine::this(),
+                (device, opened.numbers),
+                devices,
+            ),
+        )],
+    );
     Ok(Prepared {
         machine,
         at: at.to_path_buf(),
@@ -245,17 +256,8 @@ pub(super) fn prepared(
         config,
         ours,
         starting,
-        hardware: super::destination(
-            machine_here.another,
-            [(
-                device,
-                super::external(
-                    &atomos_pools::Machine::this(),
-                    (device, opened.numbers),
-                    devices,
-                ),
-            )],
-        ),
+        hardware,
+        selected,
     })
 }
 
@@ -275,49 +277,8 @@ fn esp_medium<'a>(
 ) -> (&'a dyn Medium, u64) {
     match partition {
         Some(partition) => (partition, 0),
-        None => (disk, plan.esp.0 * SECTOR),
+        None => (disk, plan.bytes(plan.esp.0)),
     }
-}
-
-/// The ESP's own partition, by its `numbers` under `nodes`, opened for
-/// this alone -- `O_EXCL`, which the kernel refuses where it is mounted or
-/// another program holds it so -- and past the cache as every device is
-/// ([`direct::device_past_the_cache`]), with how that is aligned; nothing
-/// where the kernel has no device for it, and the ESP is written through
-/// the whole disk, past its cache too.
-fn esp_device(numbers: Option<&str>, nodes: &Path) -> Result<Option<(File, Alignment)>> {
-    use std::os::unix::fs::{FileTypeExt as _, OpenOptionsExt as _};
-    let Some(node) = numbers.map(|numbers| nodes.join(numbers)) else {
-        return Ok(None);
-    };
-    // What the node is, as `Path::exists` asks it: none, where it cannot
-    // be looked at.
-    let Ok(found) = std::fs::metadata(&node) else {
-        return Ok(None);
-    };
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(atomos_syscall::fs::OFlags::EXCL.bits().cast_signed())
-        .open(&node)
-        .map_err(|error| held(&node, error))?;
-    let alignment =
-        direct::device_past_the_cache(&file, found.file_type().is_block_device(), &node)?;
-    Ok(Some((file, alignment)))
-}
-
-/// Why the ESP's partition at `node` could not be opened for this alone:
-/// held, where the kernel says it is busy.
-fn held(node: &Path, error: std::io::Error) -> anyhow::Error {
-    if error.raw_os_error() == Some(atomos_syscall::Errno::BUSY.raw_os_error()) {
-        return anyhow::anyhow!(
-            "the ESP, {}, is mounted or held by another program, and nothing has been written: \
-             what is written beneath a filesystem in use its driver writes over again -- \
-             unmount it, or close what holds it",
-            node.display()
-        );
-    }
-    anyhow::Error::new(error).context(format!("opening the ESP, {}", node.display()))
 }
 
 /// A run that would stop to ask, with nobody there to answer, refused
@@ -362,11 +323,13 @@ pub(super) fn finished(
         ours,
         starting,
         hardware,
+        selected,
     } = prepared;
     let (uki, slot) = crate::slot::read(built)?;
     super::hardware_held(&config, built, (&hardware, super::this_machine()), output)?;
+    super::selection_said(output, &selected, &hardware, Path::new("/"));
     let system = slot.in_its_slot();
-    let proof = super::proof_beside(&config, built, &uki, &system)?;
+    let proof = super::proof_beside(&config, built, &uki, (system.version, system.proof))?;
     let disk = Direct::new(&file, alignment);
     let esp_disk = esp_direct(esp.as_ref());
     let esp_at = esp_medium(&disk, esp_disk.as_ref(), &plan);
@@ -516,7 +479,7 @@ fn committed(
 /// and every cluster a directory grows by among them.
 fn fits(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<()> {
     let (medium, at) = esp;
-    let bytes = plan.esp.1 * SECTOR;
+    let bytes = plan.bytes(plan.esp.1);
     let volume = Shared::open(medium, at, bytes)?;
     let cluster = volume.cluster();
     let own = volume.clusters();
@@ -569,12 +532,12 @@ fn written(
     );
     let mut done: Vec<&str> = Vec::new();
     let result = (|| {
-        let slot = |slot: usize| plan.beside.slots[slot].0 * SECTOR;
+        let slot = |slot: usize| plan.bytes(plan.beside.slots[slot].0);
         journals.0.store(system.image, slot(0))?;
         journals.0.store(system.verity, slot(1))?;
         done.push("slot A's system and verity partition");
         slots_read_back(disk, plan, system)?;
-        let bytes = plan.esp.1 * SECTOR;
+        let bytes = plan.bytes(plan.esp.1);
         let mut volume = Shared::open(&journals.1, esp.1, bytes)?;
         staged(&mut volume, files)?;
         done.push("atomos's files on the ESP, under names of their own");
@@ -585,7 +548,7 @@ fn written(
         // checksum and every reader takes the backup, which holds the slots.
         journals
             .0
-            .store(&table.back, (plan.sectors - BACK) * SECTOR)?;
+            .store(&table.back, plan.bytes(plan.sectors - plan.back()))?;
         journals.0.settled()?;
         journals.0.store(&table.front, 0)?;
         journals.0.settled()?;
@@ -660,7 +623,7 @@ struct Ours {
 impl Ours {
     /// Looked for on the ESP at `esp` of `plan`.
     fn found(esp: (&dyn Medium, u64), plan: &Plan) -> Result<Self> {
-        let volume = Shared::open(esp.0, esp.1, plan.esp.1 * SECTOR)?;
+        let volume = Shared::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
         let id = volume.file(super::ID_ON_THE_ESP)?;
         let loader = volume.file(LOADER_ON_THE_ESP)?;
         let fallback =
@@ -673,7 +636,7 @@ impl Ours {
 fn slots_read_back(disk: &dyn Medium, plan: &Plan, system: disk::System<'_>) -> Result<()> {
     for (bytes, slot) in [(system.image, 0), (system.verity, 1)] {
         let mut read = vec![0u8; bytes.len()];
-        disk.load(&mut read, plan.beside.slots[slot].0 * SECTOR)?;
+        disk.load(&mut read, plan.bytes(plan.beside.slots[slot].0))?;
         if read != bytes {
             anyhow::bail!("slot A read back is not what was written");
         }
@@ -684,9 +647,9 @@ fn slots_read_back(disk: &dyn Medium, plan: &Plan, system: disk::System<'_>) -> 
 /// The table read back from `disk`: every entry it held before as it was,
 /// and the four added.
 fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<()> {
-    let mut front = vec![0u8; FRONT];
+    let mut front = vec![0u8; gpt::front_bytes(plan.sector)];
     disk.load(&mut front, 0)?;
-    let now = gpt::read(&front)?.held();
+    let now = gpt::read(&front, plan.sector)?.held();
     let added = plan.partitions();
     if now[..plan.held.len()] != plan.held[..] || now.len() != plan.held.len() + added.len() {
         anyhow::bail!("the partition table read back is not the one written");
@@ -696,7 +659,7 @@ fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<()> {
 
 /// The UKI and the boot loader of `files` read back from the ESP at `esp`.
 fn esp_read_back(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<()> {
-    let volume = Shared::open(esp.0, esp.1, plan.esp.1 * SECTOR)?;
+    let volume = Shared::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
     if volume.file(files.uki.0)?.as_deref() != Some(files.uki.1) {
         anyhow::bail!("the UKI read back from the ESP is not the one built");
     }
@@ -727,80 +690,6 @@ fn poolless(config: &atomos_config::schema::Config, at: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A disk that is a whole one: for the device opened at `at`, what the
-/// kernel says of it under `devices` by its `numbers`; a file has neither.
-/// Its sectors were held to the image's as it was opened
-/// ([`super::opened`]).
-fn whole_disk(at: &Path, (major, minor): (u32, u32), devices: &Path) -> Result<()> {
-    if devices
-        .join(format!("{major}:{minor}"))
-        .join("partition")
-        .exists()
-    {
-        anyhow::bail!(
-            "{} is a partition, and an installation beside another system is onto the whole \
-             disk that holds it: name the disk",
-            at.display()
-        );
-    }
-    Ok(())
-}
-
-/// The partitions the kernel knows of the disk of these `numbers` at `at`,
-/// as `devices` names them, held to `plan`: refused where the ESP is
-/// mounted, as `mounts` says -- what is written beneath a mounted filesystem
-/// is what its driver writes over again -- or where one lies where the
-/// slots go, a table the kernel has not read again. Another partition of
-/// the disk may be mounted: nothing of it is written. The ESP's numbers,
-/// where the kernel has a partition for it.
-fn unmounted(
-    at: &Path,
-    ((major, minor), plan): ((u32, u32), &Plan),
-    devices: &Path,
-    mounts: &[atomos_mounts::Mount],
-) -> Result<Option<String>> {
-    let disk = devices.join(format!("{major}:{minor}"));
-    let number = |entry: &std::fs::DirEntry, name: &str| {
-        std::fs::read_to_string(entry.path().join(name))
-            .ok()
-            .and_then(|text| text.trim().parse::<u64>().ok())
-    };
-    let (first, last) = (
-        plan.beside.slots[0].0,
-        plan.beside.slots[3].0 + plan.beside.slots[3].1,
-    );
-    let mut numbers = Vec::new();
-    for entry in std::fs::read_dir(disk).into_iter().flatten().flatten() {
-        let (Some(start), Some(size)) = (number(&entry, "start"), number(&entry, "size")) else {
-            continue;
-        };
-        if start < last && first < start + size {
-            anyhow::bail!(
-                "the kernel knows a partition, {}, from sector {start} where the slots go on \
-                 {}, which the table no longer holds, and nothing has been written: let it read \
-                 the table again -- start the machine again -- first",
-                entry.file_name().display(),
-                at.display()
-            );
-        }
-        if start == plan.esp.0
-            && let Ok(dev) = std::fs::read_to_string(entry.path().join("dev"))
-        {
-            numbers.push(dev.trim().to_owned());
-        }
-    }
-    let mounted = crate::write_image::mounted(&numbers, mounts);
-    if !mounted.is_empty() {
-        anyhow::bail!(
-            "the ESP of {} is mounted at {}, and nothing has been written: unmount it first, as \
-             what is written beneath a mounted filesystem its driver writes over again",
-            at.display(),
-            mounted.join(", ")
-        );
-    }
-    Ok(numbers.pop())
-}
-
 /// Where everything goes, from the table found on the disk.
 #[derive(Debug)]
 struct Plan {
@@ -811,20 +700,29 @@ struct Plan {
     esp: (u64, u64),
     /// The disk, in sectors.
     sectors: u64,
+    /// The size of its sectors, which its table counts in and is read in
+    /// (decision 0133).
+    sector: atomos_image::sector::Size,
 }
 
 impl Plan {
-    /// The plan for the disk `disk` of `bytes`: its table read and held to
-    /// its backup, the ESP to share, the free stretch the slots go into.
-    fn of(disk: &dyn Medium, bytes: u64) -> Result<Self> {
-        let sectors = bytes / SECTOR;
-        let mut front = vec![0u8; FRONT];
+    /// The plan for the disk `disk` of `bytes`, of `sector`-byte sectors:
+    /// its table read in them and held to its backup, the ESP to share, the
+    /// free stretch the slots go into.
+    fn of(disk: &dyn Medium, bytes: u64, sector: atomos_image::sector::Size) -> Result<Self> {
+        let sectors = bytes / sector.bytes();
+        let back_sectors = gpt::Written::reserved_at_the_end(sector);
+        let mut front = vec![0u8; gpt::front_bytes(sector)];
         disk.load(&mut front, 0)
             .context("reading its partition table")?;
-        let found = gpt::read(&front)?;
-        let mut back = vec![0u8; usize::try_from(BACK * SECTOR).unwrap_or(usize::MAX)];
-        disk.load(&mut back, (sectors.saturating_sub(BACK)) * SECTOR)
-            .context("reading the backup of its partition table")?;
+        let found = gpt::read(&front, sector)?;
+        let mut back =
+            vec![0u8; usize::try_from(back_sectors * sector.bytes()).unwrap_or(usize::MAX)];
+        disk.load(
+            &mut back,
+            sectors.saturating_sub(back_sectors) * sector.bytes(),
+        )
+        .context("reading the backup of its partition table")?;
         if found.backup() + 1 != sectors || !found.backed_by(&back) {
             anyhow::bail!(
                 "its partition table's backup is not at its end or does not agree with it -- a \
@@ -846,7 +744,7 @@ impl Plan {
                 },
             })
             .collect();
-        let beside = disk::beside(&present, sectors)?;
+        let beside = disk::beside(&present, sectors, sector)?;
         let shared = &held[beside.esp];
         Ok(Self {
             esp: (shared.first, shared.sectors),
@@ -854,7 +752,24 @@ impl Plan {
             held,
             beside,
             sectors,
+            sector,
         })
+    }
+
+    /// How many bytes `sectors` of the disk are: where a sector starts, or
+    /// how large a stretch of them is.
+    fn bytes(&self, sectors: u64) -> u64 {
+        sectors * self.sector.bytes()
+    }
+
+    /// How many sectors the table's backup at the disk's end takes.
+    fn back(&self) -> u64 {
+        gpt::Written::reserved_at_the_end(self.sector)
+    }
+
+    /// The mebibyte sector `sector` is in, as a size is said.
+    fn mebibyte(&self, sector: u64) -> u64 {
+        self.bytes(sector) >> 20
     }
 
     /// The partitions the slots are: named and identified for where they
@@ -896,9 +811,9 @@ impl Plan {
             "Slots".to_owned(),
             format!(
                 "system A, verity A, system B, verity B: {} in free space, from {} MiB to {} MiB",
-                atomos_output::size((last - first) * SECTOR),
-                mebibyte(first),
-                mebibyte(last)
+                atomos_output::size(self.bytes(last - first)),
+                self.mebibyte(first),
+                self.mebibyte(last)
             ),
         ]);
         let (image, proof) = (disk::boot_image(version), disk::boot_manifest(version));
@@ -920,7 +835,7 @@ impl Plan {
             "ESP".to_owned(),
             format!(
                 "shared, at {} MiB: {}",
-                mebibyte(self.esp.0),
+                self.mebibyte(self.esp.0),
                 written.join(", ")
             ),
         ]);
@@ -980,8 +895,8 @@ impl Plan {
                     } else {
                         &other.name
                     },
-                    atomos_output::size(other.sectors * SECTOR),
-                    mebibyte(other.first)
+                    atomos_output::size(self.bytes(other.sectors)),
+                    self.mebibyte(other.first)
                 ),
             ]);
         }
@@ -1038,11 +953,6 @@ fn installed(
     summary
 }
 
-/// The mebibyte sector `sector` is in, as a size is said.
-fn mebibyte(sector: u64) -> u64 {
-    (sector * SECTOR) >> 20
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use std::fs::File;
@@ -1056,18 +966,18 @@ pub(crate) mod tests {
     use atomos_output::Output;
 
     use super::{
-        Entry, Files, Ours, Plan, Starting, esp_device, esp_read_back, finished, held, installed,
-        prepared, slots_read_back, table_read_back, told, unmounted, whole_disk, written,
+        Entry, Files, Ours, Plan, Starting, esp_read_back, finished, installed, prepared,
+        slots_read_back, table_read_back, told, written,
     };
     use crate::direct::Alignment;
     use crate::slot::tests::{a_uki_of, stub};
     use crate::{Where, reading};
 
     /// The ESP's first sector and size: a gibibyte, a mebibyte in.
-    const ESP: (u64, u64) = (2048, 2_097_152);
+    pub(crate) const ESP: (u64, u64) = (2048, 2_097_152);
 
     /// The other system's partition: a mebibyte after the ESP.
-    const THEIRS: (u64, u64) = (2_099_200, 2048);
+    pub(crate) const THEIRS: (u64, u64) = (2_099_200, 2048);
 
     /// The disk: room after the other system's partition for the slots, and
     /// a little more.
@@ -1108,34 +1018,53 @@ pub(crate) mod tests {
         files: &[atomos_image::fat::File<'_>],
         name: &str,
     ) {
+        a_disk_beside_another_system_in(at, (files, name), atomos_image::sector::Size::Bytes512);
+    }
+
+    /// [`a_disk_beside_another_system`], laid out in `sector` sectors: every
+    /// partition at the same byte, of the same size, counted in them.
+    pub(crate) fn a_disk_beside_another_system_in(
+        at: &Path,
+        (files, name): (&[atomos_image::fat::File<'_>], &str),
+        sector: atomos_image::sector::Size,
+    ) {
+        let per = sector.bytes() / 512;
         let file = File::create(at).expect("made");
         file.set_len(SECTORS * 512).expect("sized");
         let table = gpt::write(&Table {
             guid: Guid::from_bytes([9; 16]),
-            sectors: SECTORS,
+            sector,
+            sectors: SECTORS / per,
             partitions: vec![
                 Partition {
                     kind: Kind::EfiSystem,
                     guid: Guid::from_bytes([1; 16]),
-                    first: ESP.0,
-                    sectors: ESP.1,
+                    first: ESP.0 / per,
+                    sectors: ESP.1 / per,
                     name: "EFI system partition".to_owned(),
                 },
                 Partition {
                     kind: Kind::PoolMember,
                     guid: Guid::from_bytes([2; 16]),
-                    first: THEIRS.0,
-                    sectors: THEIRS.1,
+                    first: THEIRS.0 / per,
+                    sectors: THEIRS.1 / per,
                     name: name.to_owned(),
                 },
             ],
         })
         .expect("a table");
         file.write_all_at(&table.front, 0).expect("written");
-        file.write_all_at(&table.back, (SECTORS - 33) * 512)
+        file.write_all_at(&table.back, SECTORS * 512 - table.back.len() as u64)
             .expect("written");
-        let volume = atomos_image::fat::write(files, u32::try_from(ESP.1).expect("small"))
-            .expect("a volume");
+        let volume = atomos_image::fat::write(
+            files,
+            (
+                u32::try_from(ESP.0 / per).expect("small"),
+                u32::try_from(ESP.1 / per).expect("small"),
+            ),
+            sector,
+        )
+        .expect("a volume");
         for piece in &volume.pieces {
             file.write_all_at(&piece.bytes, ESP.0 * 512 + piece.at)
                 .expect("written");
@@ -1171,6 +1100,19 @@ pub(crate) mod tests {
         (path, uki, image, written)
     }
 
+    /// [`prepared`] of `place` onto the disk that is the file `disk`, of
+    /// 512-byte sectors, the settings `settings`, on a machine whose firmware
+    /// names no disk: confirmed, and ready.
+    fn prepared_here(place: &reading::Place, settings: &PathBuf, disk: &Path) -> super::Prepared {
+        prepared(
+            place,
+            &asked(settings),
+            (disk, None),
+            (true, &no_firmware()),
+        )
+        .expect("prepared")
+    }
+
     /// What `atomos install --beside` is asked, with `settings`.
     fn asked(settings: &PathBuf) -> Where<'_> {
         Where {
@@ -1202,6 +1144,96 @@ pub(crate) mod tests {
             "not atomos's to write"
         );
         assert_eq!(read("EFI/ATOMOS/PREVIOUS.EFI"), None);
+    }
+
+    #[test]
+    fn beside_another_system_on_a_disk_of_4096_byte_sectors_everything_is_counted_in_them() {
+        // Decision 0133: the same path on a disk of native 4096-byte
+        // sectors (4Kn) -- its table read and written in them, the slots in
+        // free space counted in them, the shared ESP's FAT edited in them --
+        // and the other system's partition and files as they were.
+        let directory = tempfile::tempdir().expect("a directory");
+        let (place, settings) = laptop(
+            directory.path(),
+            "users:\n  - name: ada\n    service: false\n",
+        );
+        let disk = directory.path().join("disk.raw");
+        let windows = b"the other system's boot manager".to_vec();
+        let large = atomos_image::sector::Size::Bytes4096;
+        a_disk_beside_another_system_in(
+            &disk,
+            (
+                &[atomos_image::fat::File {
+                    path: "EFI/BOOT/BOOTX64.EFI",
+                    contents: &windows,
+                }],
+                "Basic data partition",
+            ),
+            large,
+        );
+        let (uki_at, uki, image, _) = built(directory.path());
+        let ready = prepared(
+            &place,
+            &asked(&settings),
+            (&disk, Some(large)),
+            (true, &no_firmware()),
+        )
+        .expect("prepared");
+        // A disk that is a file is another machine's: its hardware selection
+        // said not detected here (decision 0133).
+        assert!(
+            super::super::selection_not_detected(&ready.selected, &ready.hardware, Path::new("/"))
+                .is_some_and(|warning| warning.entry.id == "hardware-selection-not-detected"),
+        );
+        finished(
+            ready,
+            &uki_at,
+            (true, directory.path()),
+            &Output::new(false),
+        )
+        .expect("installed");
+        let file = File::open(&disk).expect("opened");
+        let mut front = vec![0u8; gpt::front_bytes(large)];
+        file.read_exact_at(&mut front, 0).expect("read");
+        assert!(
+            gpt::read(
+                &front[..gpt::front_bytes(atomos_image::sector::Size::Bytes512)],
+                atomos_image::sector::Size::Bytes512
+            )
+            .is_err(),
+            "no table in 512-byte sectors"
+        );
+        let held = gpt::read(&front, large).expect("a table in 4096").held();
+        let names: Vec<&str> = held.iter().map(|held| held.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "EFI system partition",
+                "Basic data partition",
+                "atomos-a",
+                "atomos-a-verity",
+                "atomos-b",
+                "atomos-b-verity"
+            ]
+        );
+        assert_eq!(
+            held[2].first,
+            2_101_248 / 8,
+            "the first free mebibyte, in 4096"
+        );
+        let mut slot = vec![0u8; image.len()];
+        file.read_exact_at(&mut slot, held[2].first * 4096)
+            .expect("read");
+        assert_eq!(slot, image);
+        let mut theirs_now = vec![0u8; theirs().len()];
+        file.read_exact_at(&mut theirs_now, THEIRS.0 * 512)
+            .expect("read");
+        assert_eq!(
+            theirs_now,
+            theirs(),
+            "the other system's partition as it was"
+        );
+        atomos_s_files_and_no_others(&file, uki, windows);
     }
 
     #[test]
@@ -1254,8 +1286,7 @@ pub(crate) mod tests {
         let disk = at.join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         let (uki_at, uki, image, written) = built(at);
-        let ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let ready = prepared_here(&place, &settings, &disk);
         let refused = finished(ready, &uki_at, (true, at), &Output::new(false))
             .expect_err("no manifest beside the build");
         assert!(
@@ -1285,8 +1316,7 @@ pub(crate) mod tests {
         .signed(&key)
         .expect("signed");
         std::fs::write(at.join("laptop.update-manifest"), &signed).expect("written");
-        let ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let ready = prepared_here(&place, &settings, &disk);
         finished(ready, &uki_at, (true, at), &Output::new(false)).expect("installed");
         let file = File::open(&disk).expect("opened");
         let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
@@ -1366,8 +1396,7 @@ pub(crate) mod tests {
             .read_exact_at(&mut before, 0)
             .expect("read");
         let (uki_at, uki, image, written) = built(directory.path());
-        let ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let ready = prepared_here(&place, &settings, &disk);
         let plan_said = ready.plan.said(
             &disk,
             (&ready.ours, &ready.starting),
@@ -1398,7 +1427,8 @@ pub(crate) mod tests {
             before[1024..1280],
             "both entries as they were"
         );
-        let held = gpt::read(&front).expect("a table").held();
+        let table = gpt::read(&front, atomos_image::sector::Size::Bytes512).expect("a table");
+        let held = table.held();
         let names: Vec<&str> = held.iter().map(|held| held.name.as_str()).collect();
         assert_eq!(
             names,
@@ -1413,11 +1443,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             held[2].guid,
-            atomos_image::disk::slot_partitions(
-                gpt::read(&front).expect("a table").guid(),
-                [(1, 1); 4]
-            )[0]
-            .guid,
+            atomos_image::disk::slot_partitions(table.guid(), [(1, 1); 4])[0].guid,
             "identified by the disk's own and its name"
         );
         assert_eq!(held[2].first, 2_101_248, "on the first free mebibyte");
@@ -1442,7 +1468,7 @@ pub(crate) mod tests {
         assert_eq!(plan_said, said);
 
         // Read back against what was not written, it says so.
-        let plan = Plan::of(&file, SECTORS * 512).err();
+        let plan = Plan::of(&file, SECTORS * 512, atomos_image::sector::Size::Bytes512).err();
         assert!(
             plan.is_some_and(|error| error.to_string().contains("slots need")),
             "no room left for another pair"
@@ -1473,8 +1499,7 @@ pub(crate) mod tests {
             "",
         );
         let (uki_at, uki, _, _) = built(directory.path());
-        let ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let ready = prepared_here(&place, &settings, &disk);
         let ours = super::Ours::found((&ready.file, ESP.0 * 512), &ready.plan).expect("found");
         let said = ready.plan.said(
             &disk,
@@ -1560,7 +1585,8 @@ pub(crate) mod tests {
                 "",
             );
             let file = File::open(&disk).expect("opened");
-            let plan = Plan::of(&file, SECTORS * 512).expect("a plan");
+            let plan = Plan::of(&file, SECTORS * 512, atomos_image::sector::Size::Bytes512)
+                .expect("a plan");
             let found = super::Ours::found((&file, ESP.0 * 512), &plan).expect("found");
             assert_eq!(found.fallback, ours, "{under_atomos:?}");
             std::fs::remove_file(&disk).expect("removed");
@@ -1578,7 +1604,8 @@ pub(crate) mod tests {
             .write(true)
             .open(&disk)
             .expect("opened");
-        let plan = Plan::of(&file, SECTORS * 512).expect("a plan");
+        let plan =
+            Plan::of(&file, SECTORS * 512, atomos_image::sector::Size::Bytes512).expect("a plan");
         let system = atomos_image::disk::System {
             image: &image,
             verity: &written_system.partition,
@@ -1689,6 +1716,7 @@ pub(crate) mod tests {
         file.set_len(LAPTOP * 512).expect("sized");
         let table = gpt::write(&Table {
             guid: Guid::from_bytes([9; 16]),
+            sector: atomos_image::sector::Size::Bytes512,
             sectors: LAPTOP,
             partitions: vec![
                 Partition {
@@ -1725,7 +1753,11 @@ pub(crate) mod tests {
                     contents: &previous,
                 },
             ],
-            u32::try_from(LAPTOP_ESP.1).expect("small"),
+            (
+                u32::try_from(LAPTOP_ESP.0).expect("small"),
+                u32::try_from(LAPTOP_ESP.1).expect("small"),
+            ),
+            atomos_image::sector::Size::Bytes512,
         )
         .expect("a volume");
         for piece in &volume.pieces {
@@ -1807,8 +1839,7 @@ pub(crate) mod tests {
         let disk = directory.path().join("disk.raw");
         let earlier = a_laptop_s_disk(&disk, 1143);
         let (uki_at, uki, _, _) = built_as_the_laptop_s(directory.path());
-        let ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let ready = prepared_here(&place, &settings, &disk);
         assert_eq!(ready.plan.esp, LAPTOP_ESP);
         let file = File::open(&disk).expect("opened");
         let before = Shared::open(&file, LAPTOP_ESP.0 * 512, LAPTOP_ESP.1 * 512).expect("FAT32");
@@ -1876,8 +1907,7 @@ pub(crate) mod tests {
         let partition = directory.path().join("esp.part");
         taken_out(&disk, &partition);
         let (uki_at, uki, _, _) = built(directory.path());
-        let mut ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let mut ready = prepared_here(&place, &settings, &disk);
         ready.esp = Some((
             std::fs::OpenOptions::new()
                 .read(true)
@@ -1948,8 +1978,7 @@ pub(crate) mod tests {
             .and_then(|file| file.write_all_at(b"NO NAME    ", LAPTOP_ESP.0 * 512 + 71))
             .expect("labelled");
         let (uki_at, uki, _, _) = built(directory.path());
-        let ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let ready = prepared_here(&place, &settings, &disk);
         let spools = directory.path().join("spools");
         finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
         let esp = directory.path().join("esp.img");
@@ -2006,8 +2035,7 @@ pub(crate) mod tests {
             a_laptop_s_disk(&disk, left);
             let (uki_at, ..) = built_as_the_laptop_s(directory.path());
             let before = fingerprint(&disk);
-            let ready = prepared(&place, &asked(&settings), &disk, (true, &no_firmware()))
-                .expect("prepared");
+            let ready = prepared_here(&place, &settings, &disk);
             let done = finished(
                 ready,
                 &uki_at,
@@ -2101,7 +2129,8 @@ pub(crate) mod tests {
                 .write(true)
                 .open(&disk)
                 .expect("opened");
-            let plan = Plan::of(&file, SECTORS * 512).expect("a plan");
+            let plan = Plan::of(&file, SECTORS * 512, atomos_image::sector::Size::Bytes512)
+                .expect("a plan");
             let failing = Failing {
                 file: &file,
                 writes: std::cell::Cell::new(0),
@@ -2158,7 +2187,8 @@ pub(crate) mod tests {
             .write(true)
             .open(&disk)
             .expect("opened");
-        let plan = Plan::of(&file, LAPTOP * 512).expect("a plan");
+        let plan =
+            Plan::of(&file, LAPTOP * 512, atomos_image::sector::Size::Bytes512).expect("a plan");
         let system = atomos_image::disk::System {
             image: &image,
             verity: &held.partition,
@@ -2254,7 +2284,7 @@ pub(crate) mod tests {
         let refused = |place: &reading::Place, asked: &Where<'_>| {
             format!(
                 "{:#}",
-                prepared(place, asked, &disk, (true, &no_firmware())).expect_err("refused")
+                prepared(place, asked, (&disk, None), (true, &no_firmware())).expect_err("refused")
             )
         };
         let pool = refused(&place, &asked(&settings));
@@ -2291,6 +2321,7 @@ pub(crate) mod tests {
         opened.set_len((SECTORS - 8192) * 512).expect("shrunk");
         let table = gpt::write(&Table {
             guid: Guid::from_bytes([9; 16]),
+            sector: atomos_image::sector::Size::Bytes512,
             sectors: SECTORS - 8192,
             partitions: vec![Partition {
                 kind: Kind::EfiSystem,
@@ -2317,16 +2348,26 @@ pub(crate) mod tests {
             .expect("read-only");
         let unwritable = format!(
             "{:#}",
-            prepared(&place, &asked(&settings), &fixed, (true, &no_firmware()))
-                .expect_err("read-only")
+            prepared(
+                &place,
+                &asked(&settings),
+                (&fixed, None),
+                (true, &no_firmware())
+            )
+            .expect_err("read-only")
         );
         assert!(unwritable.contains("cannot open"), "{unwritable}");
         let missing = directory.path().join("missing.raw");
         assert!(
-            prepared(&place, &asked(&settings), &missing, (true, &no_firmware()))
-                .expect_err("no disk")
-                .to_string()
-                .contains("is not there")
+            prepared(
+                &place,
+                &asked(&settings),
+                (&missing, None),
+                (true, &no_firmware())
+            )
+            .expect_err("no disk")
+            .to_string()
+            .contains("is not there")
         );
     }
 
@@ -2345,8 +2386,7 @@ pub(crate) mod tests {
         );
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
         let (uki_at, ..) = built(directory.path());
-        let mut ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let mut ready = prepared_here(&place, &settings, &disk);
         ready.device = true;
         let unconfirmed = finished(
             ready,
@@ -2360,8 +2400,7 @@ pub(crate) mod tests {
             "{}",
             atomos_journal::said(unconfirmed.as_ref())
         );
-        let ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let ready = prepared_here(&place, &settings, &disk);
         let carrying = directory.path().join("carrying.efi");
         let (mut uki, opened) = open(
             &stub(),
@@ -2473,8 +2512,7 @@ pub(crate) mod tests {
         variable_written(&efivars, "Boot0000", &their_entry());
         variable_written(&efivars, "BootOrder", &[0, 0]);
         let (uki_at, uki, ..) = built(directory.path());
-        let mut ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let mut ready = prepared_here(&place, &settings, &disk);
         ready.device = true;
         ready.starting = super::starting::of(
             (&ready.plan, &ready.ours),
@@ -2563,8 +2601,7 @@ pub(crate) mod tests {
         );
         let disk = directory.path().join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
-        let ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let ready = prepared_here(&place, &settings, &disk);
         // Under Secure Boot, the certificate its db holds said.
         let trusted = Starting {
             entry: None,
@@ -2602,8 +2639,7 @@ pub(crate) mod tests {
         variable_written(&efivars, "BootOrder", &[0, 0, 1]);
         let before = fingerprint(&disk);
         let (uki_at, ..) = built(directory.path());
-        let mut ready =
-            prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
+        let mut ready = prepared_here(&place, &settings, &disk);
         ready.device = true;
         ready.starting.entry = Some(Entry::Here(
             atomos_s_entry(),
@@ -2639,7 +2675,12 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let disk = directory.path().join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
-        let plan = Plan::of(&File::open(&disk).expect("opened"), SECTORS * 512).expect("a plan");
+        let plan = Plan::of(
+            &File::open(&disk).expect("opened"),
+            SECTORS * 512,
+            atomos_image::sector::Size::Bytes512,
+        )
+        .expect("a plan");
         let owned = Ours {
             fallback: true,
             ..Ours::default()
@@ -2737,114 +2778,5 @@ pub(crate) mod tests {
             installed("laptop", (&Ours::default(), file.as_ref(), None), disk),
             expected
         );
-    }
-
-    #[test]
-    fn a_partition_and_a_mounted_esp_are_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let disk = directory.path().join("disk.raw");
-        std::fs::write(&disk, b"").expect("written");
-        let devices = directory.path().join("devices");
-        // A file's numbers are nought: what the kernel would say of a device
-        // of those, written by hand.
-        let sys = devices.join("0:0");
-        whole_disk(&disk, (0, 0), &devices).expect("a file is a whole disk");
-        std::fs::create_dir_all(&sys).expect("made");
-        std::fs::write(sys.join("partition"), "1\n").expect("written");
-        let partition = whole_disk(&disk, (0, 0), &devices).expect_err("a partition");
-        assert!(
-            partition.to_string().contains("is a partition"),
-            "{}",
-            atomos_journal::said(partition.as_ref())
-        );
-        // The disk's partitions under its numbers, as /sys/dev/block links
-        // a device's numbers to its directory -- whatever the path it was
-        // reached by is named.
-        let laid = directory.path().join("laid.raw");
-        a_disk_beside_another_system(&laid, &[], "Basic data partition");
-        let plan = Plan::of(&File::open(&laid).expect("opened"), SECTORS * 512).expect("a plan");
-        let block = directory.path().join("block");
-        let partition = |name: &str, (start, size): (u64, u64), dev: &str| {
-            let at = block.join("8:0").join(name);
-            std::fs::create_dir_all(&at).expect("made");
-            std::fs::write(at.join("start"), format!("{start}\n")).expect("written");
-            std::fs::write(at.join("size"), format!("{size}\n")).expect("written");
-            std::fs::write(at.join("dev"), format!("{dev}\n")).expect("written");
-        };
-        partition("sda1", ESP, "8:1");
-        partition("sda2", THEIRS, "8:2");
-        std::fs::create_dir_all(block.join("8:0/queue")).expect("not a partition");
-        let mounts = [
-            atomos_mounts::Mount {
-                device: "8:1".to_owned(),
-                point: PathBuf::from("/boot/efi"),
-                options: Vec::new(),
-                kind: "vfat".to_owned(),
-            },
-            atomos_mounts::Mount {
-                device: "8:2".to_owned(),
-                point: PathBuf::from("/srv/work"),
-                options: Vec::new(),
-                kind: "btrfs".to_owned(),
-            },
-        ];
-        assert_eq!(
-            unmounted(&disk, ((8, 0), &plan), &block, &mounts[1..]).expect("not the ESP"),
-            Some("8:1".to_owned()),
-            "another partition mounted, and the ESP's numbers"
-        );
-        assert_eq!(
-            unmounted(&disk, ((8, 16), &plan), &block, &mounts).expect("another disk's"),
-            None
-        );
-        let mounted = unmounted(&disk, ((8, 0), &plan), &block, &mounts).expect_err("mounted");
-        assert!(
-            mounted.to_string().contains("mounted at /boot/efi"),
-            "{}",
-            atomos_journal::said(mounted.as_ref())
-        );
-        // A partition the kernel still knows where the slots go.
-        partition("sda3", (plan.beside.slots[2].0, 8), "8:3");
-        let stale = unmounted(&disk, ((8, 0), &plan), &block, &[]).expect_err("stale");
-        assert!(
-            stale
-                .to_string()
-                .starts_with("the kernel knows a partition, sda3, from sector"),
-            "{}",
-            atomos_journal::said(stale.as_ref())
-        );
-    }
-
-    #[test]
-    fn the_esp_s_own_device_is_opened_for_this_alone_and_one_in_use_is_refused() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let nodes = directory.path();
-        assert!(esp_device(None, nodes).expect("none").is_none());
-        assert!(esp_device(Some("8:1"), nodes).expect("no node").is_none());
-        std::fs::write(nodes.join("8:1"), [0u8; 4096]).expect("a node");
-        // A file where a device is: through the cache, aligned to nothing;
-        // a device goes past it as `direct::device_past_the_cache` says.
-        let (opened, alignment) = esp_device(Some("8:1"), nodes)
-            .expect("opened")
-            .expect("a device");
-        assert_eq!(alignment, Alignment::CACHED);
-        let flags = atomos_syscall::fs::fcntl_getfl(&opened).expect("its flags");
-        assert!(
-            !flags.contains(atomos_syscall::fs::OFlags::DIRECT),
-            "{flags:?}"
-        );
-        std::fs::create_dir(nodes.join("8:2")).expect("no device");
-        assert!(esp_device(Some("8:2"), nodes).is_err());
-        let busy = held(
-            &nodes.join("8:1"),
-            std::io::Error::from_raw_os_error(atomos_syscall::Errno::BUSY.raw_os_error()),
-        );
-        assert!(
-            busy.to_string()
-                .contains("is mounted or held by another program"),
-            "{busy}"
-        );
-        let other = held(&nodes.join("8:1"), std::io::Error::other("refused"));
-        assert!(format!("{other:#}").ends_with("8:1: refused"), "{other:#}");
     }
 }

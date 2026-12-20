@@ -41,9 +41,11 @@ use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
 
-/// The machine most builds here are of: it asks for an installer medium
-/// besides its UKI, which nothing builds yet and every build says.
-const MACHINE: &str = "outputs:\n  - live_installer\n";
+/// The machine most builds here are of: it acknowledges a warning nothing
+/// raises, which every build says once it knows every warning the image
+/// raises.
+const MACHINE: &str = "acknowledge:\n  - warning: account-id-displaced\n    because: a test's \
+                       acknowledgement nothing answers\n";
 
 /// The project [`VAULTED`] is a machine of: the network it dials.
 const DIALLED: &str = "networks:\n  - name: wan\n    internet: exposed\n";
@@ -517,9 +519,9 @@ fn installs_and_says(work: &Path) {
         "every package named by an index"
     );
 
-    // What it says: the installer medium it does not build -- in the record
+    // What it says: the acknowledgement nothing answers -- in the record
     // too, as said.
-    assert_eq!(said_ids(built), ["unbuilt-live-installer"]);
+    assert_eq!(said_ids(built), ["acknowledged-but-not-raised"]);
     let recorded: Vec<&str> = built.manifest.warnings.iter().map(|one| one.id).collect();
     assert_eq!(
         recorded
@@ -721,9 +723,9 @@ fn without_a_rescue_shell(work: &Path) {
     );
     assert_eq!(
         said_ids(built),
-        ["unbuilt-live-installer", "no-rescue-shell"]
+        ["no-rescue-shell", "acknowledged-but-not-raised"]
     );
-    let none = &built.warnings[1].warning.text;
+    let none = &built.warnings[0].warning.text;
     assert!(
         none.contains("`atomos.rescue` on this image's command line would find nothing"),
         "{none}"
@@ -763,9 +765,9 @@ fn archive_unreachable(work: &Path) {
     assert_eq!(Some(*state), first.upstream.state());
     assert_eq!(
         said_ids(built),
-        ["unbuilt-live-installer", "archive-not-asked"]
+        ["archive-not-asked", "acknowledged-but-not-raised"]
     );
-    let text = &built.warnings[1].warning.text;
+    let text = &built.warnings[0].warning.text;
     assert!(
         text.starts_with("the test archive could not be asked")
             && text.contains("security updates published since then are not in this image"),

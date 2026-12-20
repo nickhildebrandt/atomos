@@ -93,9 +93,17 @@ fn written(
     started: Started<'_>,
     out: &mut impl Write,
 ) -> Result<Packed, Error> {
-    let sectors =
-        u32::try_from(esp.size / SECTOR).map_err(|_| Error::EspOversized { bytes: esp.size })?;
-    let volume = crate::fat::written(self::esp(esp, started).into_iter(), sectors)?;
+    // In the disk's own sectors, as the image was laid out (decision 0133).
+    let sectors = u32::try_from(esp.size / esp.sector.bytes())
+        .map_err(|_| Error::EspOversized { bytes: esp.size })?;
+    // Where it begins, which its boot sector says: past what FAT32 counts,
+    // the most it does, as nothing reads it to find the partition.
+    let first = u32::try_from(esp.at / esp.sector.bytes()).unwrap_or(u32::MAX);
+    let volume = crate::fat::written(
+        self::esp(esp, started).into_iter(),
+        (first, sectors),
+        esp.sector,
+    )?;
     let extents: Vec<Extent<'_>> = volume
         .pieces
         .iter()
@@ -154,6 +162,7 @@ mod tests {
         Esp {
             format: Format::Raw,
             disk: 4 << 30,
+            sector: crate::sector::Size::Bytes512,
             at: 1 << 20,
             size: 1 << 30,
             files: vec![

@@ -15,7 +15,6 @@ crates/atomos-cli/src/testing/building.rs	Duration::from_millis(300)	a window: t
 crates/atomos-cli/src/testing/report.rs	Duration::from_millis(61_250)	how long a run took, which the report says
 crates/atomos-cli/src/testing/report.rs	Duration::from_secs(3)	how long a run took, which the report says
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	a window: no frame is to arrive within it
-crates/atomos-cli/src/write_image.rs	Duration::from_secs(1)	the time a progress line is said for
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	a window: the screen is never to show the colour within it
 crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	the claim: a build whose every step is kept takes less
 crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(10)	the outage's first part: how long the receiver is away before the machine's cable is pulled

@@ -267,9 +267,13 @@ fn members(run: &Path, machine: &str, members: &[Member]) -> Result<Vec<PathBuf>
         bytes,
     } in members
     {
-        let written =
-            atomos_image::disk::member_disk((*table, *partition), (pool, *number), bytes / 512)
-                .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
+        let sector = atomos_engine::outputs::VIRTUAL_DISK_SECTOR;
+        let written = atomos_image::disk::member_disk(
+            (*table, *partition),
+            (pool, *number),
+            (bytes / sector.bytes(), sector),
+        )
+        .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
         let path = run.join(format!("{machine}.member-{pool}-{number}.raw"));
         member_placed(&path, &written, *bytes)
             .with_context(|| format!("writing {}", path.display()))?;

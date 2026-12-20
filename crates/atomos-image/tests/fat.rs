@@ -14,10 +14,15 @@ use std::path::Path;
 use std::process::Command;
 
 use atomos_image::fat::{self, Error, File};
+use atomos_image::sector::Size;
 
 /// Big enough to be FAT32 at all: the specification's floor is 65 525 clusters,
 /// which at four kilobytes each is a little over 256 MiB.
 const SECTORS: u32 = 768 * 1024 * 2;
+
+/// Where the volumes here begin on their disk, in its sectors: a mebibyte
+/// in, as every disk atomos lays out places its ESP.
+const FIRST: u32 = 2048;
 
 /// An image on disk, for the tools that read one, removed when it goes out of
 /// scope — including when an assertion fails, because a volume is 768 MiB and
@@ -61,7 +66,12 @@ fn mtools(arguments: &[&str]) -> String {
 /// The volume as one image, the way a disk holds it: every piece in its place
 /// and zeros between them.
 fn write(files: &[File<'_>], sectors: u32) -> Result<Vec<u8>, Error> {
-    let volume = fat::write(files, sectors)?;
+    write_in(files, sectors, Size::Bytes512)
+}
+
+/// [`write`], in sectors of `sector`'s size.
+fn write_in(files: &[File<'_>], sectors: u32, sector: Size) -> Result<Vec<u8>, Error> {
+    let volume = fat::write(files, (FIRST, sectors), sector)?;
     let mut image = vec![0u8; usize::try_from(volume.bytes).expect("in memory")];
     for piece in &volume.pieces {
         let at = usize::try_from(piece.at).expect("in memory");
@@ -150,7 +160,8 @@ fn an_empty_file_has_no_cluster() {
                 contents: b"",
             },
         ],
-        SECTORS,
+        (FIRST, SECTORS),
+        Size::Bytes512,
     )
     .expect("a filesystem");
     // The table is in the piece the volume starts with.
@@ -193,7 +204,8 @@ fn a_file_is_handed_on_rather_than_copied_and_the_rest_is_left_out() {
             path: "EFI/BOOT/BOOTX64.EFI",
             contents: &uki,
         }],
-        SECTORS,
+        (FIRST, SECTORS),
+        Size::Bytes512,
     )
     .expect("a filesystem");
 
@@ -918,7 +930,7 @@ fn a_volume_holds_exactly_as_much_as_it_has_clusters_for() {
                 path,
                 contents: b"",
             }));
-            fat::write(&files, smallest).map(|_| ())
+            fat::write(&files, (FIRST, smallest), Size::Bytes512).map(|_| ())
         };
         let Err(Error::Full { clusters, .. }) = written(&probe) else {
             panic!("three hundred megabytes do not fit");
@@ -929,5 +941,263 @@ fn a_volume_holds_exactly_as_much_as_it_has_clusters_for() {
             panic!("a byte more does not fit");
         };
         assert_eq!(needed, clusters + 1);
+    }
+}
+
+// --- in sectors of 4096 bytes (decision 0133) ---------------------------
+
+/// [`SECTORS`] in sectors of 4096 bytes: the same 768 MiB.
+const LARGE_SECTORS: u32 = SECTORS / 8;
+
+/// An ESP holding `uki` at the fallback path, in sectors of 4096 bytes.
+fn large_esp(uki: &[u8]) -> Vec<u8> {
+    write_in(
+        &[File {
+            path: "EFI/BOOT/BOOTX64.EFI",
+            contents: uki,
+        }],
+        LARGE_SECTORS,
+        Size::Bytes4096,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+}
+
+#[test]
+fn a_volume_of_4096_byte_sectors_counts_in_them_a_cluster_one_sector() {
+    // A FAT whose sector is the disk's own: 4096 bytes, one to a cluster of
+    // the same four kibibytes, 32 reserved sectors, the boot sector's backup
+    // at sector six and the information sector at the second -- each a
+    // sector of 4096, its fields where the specification places them.
+    let image = large_esp(b"MZ");
+    assert_eq!(image.len(), 768 << 20, "the same bytes as in 512");
+    let u16_at = |at: usize| u16::from_le_bytes([image[at], image[at + 1]]);
+    let u32_at = |at: usize| u32::from_le_bytes(image[at..at + 4].try_into().expect("four"));
+    assert_eq!(u16_at(11), 4096, "bytes per sector");
+    assert_eq!(image[13], 1, "sectors per cluster");
+    assert_eq!(u16_at(14), 32, "reserved sectors");
+    assert_eq!(u32_at(32), LARGE_SECTORS, "the volume's sectors");
+    assert_eq!(&image[82..90], b"FAT32   ");
+    assert_eq!(&image[510..512], &[0x55, 0xAA], "the signature at 510");
+    assert_eq!(
+        &image[6 * 4096..7 * 4096],
+        &image[..4096],
+        "the backup boot sector, whole, at sector six"
+    );
+    assert_eq!(
+        (u32_at(4096), u32_at(4096 + 484), u32_at(4096 + 508)),
+        (0x4161_5252, 0x6141_7272, 0xAA55_0000),
+        "the information sector at the second sector of 4096"
+    );
+    // The first table after the reserved sectors, at byte 32 * 4096.
+    assert_eq!(u32_at(32 * 4096), 0x0FFF_FFF8, "the media descriptor");
+}
+
+#[test]
+fn a_volume_says_the_sectors_of_its_disk_before_it_in_each_sector_size() {
+    // BPB_HiddSec (fatgen103): the partition's first sector on its disk, in
+    // the disk's own sectors, in the boot sector and in its backup at sector
+    // six -- a mebibyte in, 2048 sectors of 512 bytes and 256 of 4096.
+    for (sector, first, sectors) in [
+        (Size::Bytes512, 2048, SECTORS),
+        (Size::Bytes4096, 256, LARGE_SECTORS),
+    ] {
+        let volume = fat::write(
+            &[File {
+                path: "EFI/BOOT/BOOTX64.EFI",
+                contents: b"MZ",
+            }],
+            (first, sectors),
+            sector,
+        )
+        .expect("a filesystem");
+        let head = &volume
+            .pieces
+            .iter()
+            .find(|piece| piece.at == 0)
+            .expect("the reserved sectors")
+            .bytes;
+        let one = usize::try_from(sector.bytes()).expect("small");
+        for at in [0, 6 * one] {
+            assert_eq!(
+                u32::from_le_bytes(head[at + 28..at + 32].try_into().expect("four")),
+                first,
+                "the sectors before the volume, in {sector} sectors, at byte {at}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_tree_in_4096_byte_sectors_reads_back_as_in_512() {
+    // The same files in the same clusters, read back by the reader written
+    // from the specification, which takes the sector the boot sector says.
+    let deep: Vec<u8> = (0..9000u32).map(|at| (at % 251) as u8).collect();
+    let files = [
+        File {
+            path: "EFI/BOOT/BOOTX64.EFI",
+            contents: b"the loader",
+        },
+        File {
+            path: "EFI/ATOMOS/EMPTY",
+            contents: b"",
+        },
+        File {
+            path: "EFI/ATOMOS/DEEP/ER/FILE.BIN",
+            contents: &deep,
+        },
+        File {
+            path: "EFI/LINUX/UKI.EFI",
+            contents: &deep[..5000],
+        },
+    ];
+    let small = write(&files, SECTORS).expect("a filesystem");
+    let large = write_in(&files, LARGE_SECTORS, Size::Bytes4096).expect("a filesystem");
+    let (small, large) = (Reading::of(&small), Reading::of(&large));
+    assert_eq!((small.sector, large.sector), (512, 4096));
+    assert_eq!(large.per_cluster, small.per_cluster, "four kibibytes each");
+    for file in &files {
+        assert_eq!(large.file(file.path), file.contents, "{}", file.path);
+    }
+    assert_eq!(large.walked(), small.walked(), "the same clusters taken");
+}
+
+#[test]
+fn a_volume_of_4096_byte_sectors_is_read_and_written_by_atomos_s_own_reader() {
+    // What an installation beside another system and atomos-init edit an
+    // ESP in place with: the shared reader, which takes the sector the boot
+    // sector says -- a file read, a file written and read again.
+    let image = large_esp(b"MZ, the loader");
+    let at = image_file("shared-4096", &image);
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&*at)
+        .expect("opened");
+    let mut volume =
+        atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20).expect("FAT32 in 4096");
+    assert_eq!(volume.cluster(), 4096);
+    assert_eq!(
+        volume.file("EFI/BOOT/BOOTX64.EFI").expect("read"),
+        Some(b"MZ, the loader".to_vec())
+    );
+    volume
+        .put(
+            "EFI/ATOMOS/MACHINE.ID",
+            b"0123456789abcdef0123456789abcdef\n",
+        )
+        .expect("written");
+    let again = atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20).expect("again");
+    assert_eq!(
+        again.file("EFI/ATOMOS/MACHINE.ID").expect("read"),
+        Some(b"0123456789abcdef0123456789abcdef\n".to_vec())
+    );
+    let written = std::fs::read(&*at).expect("read");
+    assert_eq!(
+        Reading::of(&written).file("EFI/ATOMOS/MACHINE.ID"),
+        b"0123456789abcdef0123456789abcdef\n"
+    );
+}
+
+#[test]
+fn a_volume_whose_boot_sector_says_another_sector_than_it_was_laid_out_in_is_not_read_as_it() {
+    // A FAT of 4096-byte sectors whose boot sector is made to say 512: its
+    // tables and its data are then where they are not, and the shared
+    // reader finds no root it can read as the volume's.
+    let mut image = large_esp(b"MZ, the loader");
+    image[11..13].copy_from_slice(&512u16.to_le_bytes());
+    let at = image_file("misread-4096", &image);
+    let file = std::fs::File::open(&*at).expect("opened");
+    let read = atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20)
+        .and_then(|volume| volume.file("EFI/BOOT/BOOTX64.EFI"));
+    assert!(
+        !matches!(read, Ok(Some(ref contents)) if contents == b"MZ, the loader"),
+        "{read:?}"
+    );
+    // And one that says a sector no FAT has is refused outright.
+    image[11..13].copy_from_slice(&8192u16.to_le_bytes());
+    let at = image_file("refused-8192", &image);
+    let file = std::fs::File::open(&*at).expect("opened");
+    assert!(atomos_init::esp::shared::Shared::open(&file, 0, 768 << 20).is_err());
+}
+
+#[test]
+fn a_volume_of_4096_byte_sectors_below_fat32_s_floor_is_refused() {
+    // The floor is clusters, not sectors: 65 525 clusters of four kibibytes,
+    // whatever counts them -- one sector short of it is refused.
+    let smallest = 32 + 2 * 64 + 65_525;
+    let files = [File {
+        path: "EFI/BOOT/BOOTX64.EFI",
+        contents: b"MZ",
+    }];
+    write_in(&files, smallest, Size::Bytes4096)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert!(matches!(
+        write_in(&files, smallest - 1, Size::Bytes4096),
+        Err(Error::BelowFat32 { .. })
+    ));
+}
+
+#[test]
+#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
+fn mtools_reads_a_volume_of_4096_byte_sectors() {
+    let uki = b"MZ, and then two hundred megabytes of kernel in the real thing";
+    let at = image_file("mdir-4096", &large_esp(uki));
+    let path = at.to_string_lossy().into_owned();
+    let information = mtools(&["minfo", "-i", &path]);
+    assert!(information.contains("FAT32"), "{information}");
+    assert!(information.contains("sector size: 4096"), "{information}");
+    let listing = mtools(&["mdir", "-i", &path, "::/EFI/BOOT"]);
+    assert!(listing.contains("BOOTX64  EFI"), "{listing}");
+    let produced = Command::new("mtype")
+        .args(["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"])
+        .env("MTOOLS_SKIP_CHECK", "1")
+        .output()
+        .expect("mtype");
+    assert!(produced.status.success());
+    assert_eq!(produced.stdout, uki);
+}
+
+#[test]
+#[ignore = "an oracle: needs fsck.fat, and the mechanism stage runs it"]
+fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
+    // Another's checker of the whole volume -- boot sector, its backup,
+    // the information sector, both tables and every chain -- reading, never
+    // mending (`-n`), on a volume of each sector size.
+    for (sector, sectors) in [(Size::Bytes512, SECTORS), (Size::Bytes4096, LARGE_SECTORS)] {
+        let mut image = write_in(
+            &[
+                File {
+                    path: "EFI/BOOT/BOOTX64.EFI",
+                    contents: &vec![b'U'; 3 * 4096 + 1],
+                },
+                File {
+                    path: "EFI/ATOMOS/EMPTY",
+                    contents: b"",
+                },
+            ],
+            sectors,
+            sector,
+        )
+        .expect("a filesystem");
+        // Labelled as mkfs.fat labels a volume it names nothing: this
+        // writer names one in its boot sector alone, which fsck.fat takes
+        // for a fault of its own kind, not of the sector size.
+        image[71..82].copy_from_slice(b"NO NAME    ");
+        let at = image_file("fsck", &image);
+        let checked = Command::new("/usr/sbin/fsck.fat")
+            .args(["-n", "-v"])
+            .arg(&*at)
+            .output()
+            .expect("fsck.fat runs");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&checked.stdout),
+            String::from_utf8_lossy(&checked.stderr)
+        );
+        assert!(checked.status.success(), "{sector}: {said}");
+        assert!(
+            said.contains(&format!("{} bytes per logical sector", sector.bytes())),
+            "{sector}: {said}"
+        );
     }
 }

@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::disk::{self, Slot};
 use atomos_image::gpt;
+use atomos_image::sector;
 use atomos_vault::administrator::{Administrator, Day, PublicKey};
 
 use crate::floor::{Lost, Proven};
@@ -50,13 +51,6 @@ pub const EFIVARS: &str = "sys/firmware/efi/efivars";
 /// Where udev links each slot's partitions of the disk the machine started
 /// from: `a`, `a-verity`, `b` and `b-verity`.
 pub const LINKS: &str = "/dev/disk/atomos";
-
-/// A sector, as every table atomos reads counts them.
-pub const SECTOR: u64 = 512;
-
-/// The table at the front of a disk: the protective MBR, the header and the
-/// entries.
-const FRONT: usize = 34 * 512;
 
 /// The velocity brake's ledger anchor in the TPM, as its unit read it
 /// ([`Machine::anchor`]).
@@ -923,20 +917,22 @@ impl Machine {
     pub fn disk(&self) -> Result<Disk, Error> {
         let slotless = |why: String| Error::Slotless { why };
         let running = self.running()?;
-        let (disk_name, number) = self.partition_of(&running[0].0)?;
+        let (disk_name, number, sector) = self.partition_of(&running[0].0)?;
         let device = self.path("dev").join(&disk_name);
         let opened = std::fs::File::open(&device).map_err(|source| Error::Read {
             path: device.clone(),
             source,
         })?;
-        let mut front = vec![0u8; FRONT];
+        // In the disk's own sectors, which the installer laid it out in
+        // (decision 0133): 512 bytes or 4096.
+        let mut front = vec![0u8; gpt::front_bytes(sector)];
         opened
             .read_exact_at(&mut front, 0)
             .map_err(|source| Error::Read {
                 path: device.clone(),
                 source,
             })?;
-        let table = gpt::read(&front).map_err(|source| Error::Table {
+        let table = gpt::read(&front, sector).map_err(|source| Error::Table {
             disk: device.clone(),
             source,
         })?;
@@ -1022,8 +1018,9 @@ impl Machine {
     }
 
     /// The disk the partition the kernel names `partition` is on, by its
-    /// name, and the partition's number on it.
-    fn partition_of(&self, partition: &str) -> Result<(String, u32), Error> {
+    /// name, the partition's number on it, and the size of the disk's
+    /// logical sector, which its table counts in.
+    fn partition_of(&self, partition: &str) -> Result<(String, u32, sector::Size), Error> {
         let block = self.path(BLOCK);
         let names = self.block_devices()?;
         let read = |path: PathBuf| std::fs::read_to_string(path).unwrap_or_default();
@@ -1047,15 +1044,19 @@ impl Machine {
                     atomos_journal::said(&source)
                 ),
             })?;
-        if size.trim() != SECTOR.to_string() {
-            return Err(Error::Slotless {
+        let sector = size
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .and_then(|bytes| sector::Size::try_from(bytes).ok())
+            .ok_or_else(|| Error::Slotless {
                 why: format!(
-                    "{disk} has sectors of {} bytes, and a slot is written on disks of {SECTOR}",
+                    "the kernel says {disk} has sectors of {} bytes, which no disk atomos lays \
+                     out has",
                     size.trim()
                 ),
-            });
-        }
-        Ok((disk.clone(), number))
+            })?;
+        Ok((disk.clone(), number, sector))
     }
 }
 

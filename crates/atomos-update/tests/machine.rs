@@ -20,6 +20,30 @@ fn said(changed: impl Fn(&Machine)) -> String {
 }
 
 #[test]
+fn a_disk_of_either_sector_size_is_read_in_its_own_and_its_slots_found() {
+    // The installer lays a disk out in the sectors the kernel says of it
+    // (decision 0133), and the updater reads its table in those: on a disk
+    // of 4096-byte sectors the header is at byte 4096, and a table read in
+    // 512 would be no table.
+    for sector in atomos_image::sector::Size::ALL {
+        let machine = Machine::on(None, sector);
+        let updater = machine.updater();
+        let disk = updater.disk().expect("found");
+        assert_eq!(disk.table.sector(), sector);
+        assert_eq!(
+            disk.slots.each_ref().map(|slot| slot.system.number),
+            [2, 4],
+            "{sector}"
+        );
+        assert_eq!(updater.free_slot().expect("found"), SlotName::B, "{sector}");
+        assert_eq!(
+            updater.linked("vda4").expect("linked").as_deref(),
+            Some("b")
+        );
+    }
+}
+
+#[test]
 fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they_lie() {
     let machine = Machine::new(None);
     let updater = machine.updater();
@@ -140,11 +164,27 @@ fn a_root_read_from_no_slot_of_a_disk_is_said_by_what_was_found() {
         })
         .contains("no disk vda2 is a partition of")
     );
+    // Sectors of a size no disk atomos lays out has, or none the kernel
+    // says in a number: the table is read in no size that is guessed.
+    for size in ["1024\n", "520\n", "a lot\n"] {
+        let why = said(|machine| {
+            machine.write("sys/class/block/vda/queue/logical_block_size", size);
+        });
+        assert!(
+            why.contains(&format!(
+                "the kernel says vda has sectors of {} bytes",
+                size.trim()
+            )),
+            "{why}"
+        );
+    }
+    // A disk the kernel says is of 4096-byte sectors whose table was laid
+    // out in 512: read in its own size, no table is there.
     assert!(
         said(|machine| {
             machine.write("sys/class/block/vda/queue/logical_block_size", "4096\n");
         })
-        .contains("sectors of 4096 bytes")
+        .starts_with("the table of")
     );
     assert!(
         said(|machine| {
@@ -211,11 +251,14 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
     use atomos_image::gpt::{Kind, Partition, Table};
     // The table written again with slot B's two partitions left out.
     let why = said(|machine| {
-        let mut front = vec![0u8; 34 * 512];
+        let sector = atomos_image::sector::Size::Bytes512;
+        let mut front = vec![0u8; atomos_image::gpt::front_bytes(sector)];
         std::fs::File::open(machine.path("dev/vda"))
             .and_then(|disk| disk.read_exact_at(&mut front, 0))
             .expect("read");
-        let held = atomos_image::gpt::read(&front).expect("a table").held();
+        let held = atomos_image::gpt::read(&front, sector)
+            .expect("a table")
+            .held();
         let kinds = [Kind::EfiSystem, Kind::Root, Kind::RootVerity];
         let partitions = held
             .iter()
@@ -234,6 +277,7 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
             / 512;
         let written = atomos_image::gpt::write(&Table {
             guid: common::disk_guid(),
+            sector,
             sectors,
             partitions,
         })

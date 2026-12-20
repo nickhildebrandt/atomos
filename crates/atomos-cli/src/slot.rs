@@ -4,21 +4,30 @@
 //! test` boots a UKI with and what `atomos install` writes onto every disk
 //! (decision 0061).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use anyhow::{Context as _, Result, anyhow};
+
+use crate::install::finished::{Build, Held};
 
 /// The UKI at `path` -- the file itself, or what the disk around it holds
 /// where the firmware looks -- and the system its build wrote beside it, for
 /// a disk's slot A, as its command line names it ([`Slot::beside`]).
 pub(crate) fn read(path: &Path) -> Result<(Vec<u8>, Slot)> {
+    let (uki, cmdline) = uki_of(path)?;
+    let system = Slot::beside(path, &cmdline)?;
+    Ok((uki, system))
+}
+
+/// The UKI at `path`, as [`read`] finds it, and its command line.
+fn uki_of(path: &Path) -> Result<(Vec<u8>, String)> {
     let uki = atomos_image::read::image(path)
         .with_context(|| format!("reading the UKI out of {}", path.display()))?
         .uki;
     let cmdline = atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline)
         .with_context(|| format!("reading the command line of {}", path.display()))?;
-    let system = Slot::beside(path, &String::from_utf8_lossy(cmdline))?;
-    Ok((uki, system))
+    let cmdline = String::from_utf8_lossy(cmdline).into_owned();
+    Ok((uki, cmdline))
 }
 
 /// A system image and its verity partition, as a build wrote them beside its
@@ -49,53 +58,14 @@ impl Slot {
     /// file beside it that is not there or says no version, and a manifest
     /// that is there and does not read.
     pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<Self> {
-        if !cmdline
-            .split_ascii_whitespace()
-            .any(|word| word.starts_with("roothash="))
-        {
-            anyhow::bail!(
-                "{}: its command line names no slot, and every machine reads its system from \
-                 one (decision 0063): it is no UKI a build of atomos writes",
-                path.display()
-            );
+        if !names_a_slot(cmdline) {
+            return Err(no_slot(path));
         }
-        let read = |file: PathBuf| {
-            std::fs::read(&file).with_context(|| {
-                format!(
-                    "reading {}, the system the UKI {} names, which its build wrote beside it",
-                    file.display(),
-                    path.display()
-                )
-            })
-        };
-        let (image, verity, loader, record) = (
-            read(path.with_extension("root.raw"))?,
-            read(path.with_extension("root-verity.raw"))?,
-            read(path.with_extension("loader.efi"))?,
-            read(path.with_extension("manifest.json"))?,
+        let (image, verity) = (
+            read_beside(path, &path.with_extension("root.raw"))?,
+            read_beside(path, &path.with_extension("root-verity.raw"))?,
         );
-        let version = atomos_engine::manifest::version(&String::from_utf8_lossy(&record))
-            .ok_or_else(|| {
-                anyhow!(
-                    "{}: the record beside it names no version, as a build of atomos writes one \
-                     (Q-325)",
-                    path.with_extension("manifest.json").display()
-                )
-            })?;
-        let proven = path.with_extension(crate::placing::PROOF);
-        let proof = match std::fs::read(&proven) {
-            Ok(bytes) => Some(bytes),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(error) => {
-                return Err(error).with_context(|| {
-                    format!(
-                        "reading {}, the manifest that proves the version of {}",
-                        proven.display(),
-                        path.display()
-                    )
-                });
-            }
-        };
+        let (loader, version, proof) = beside_the_system(path)?;
         let held = atomos_image::verity::named(cmdline, &verity).ok_or_else(|| {
             anyhow!(
                 "{}: its command line does not say how its system is held, as a build of atomos \
@@ -139,11 +109,145 @@ impl Slot {
     }
 }
 
+/// The file `file` beside the UKI at `path`, read.
+fn read_beside(path: &Path, file: &Path) -> Result<Vec<u8>> {
+    std::fs::read(file).with_context(|| {
+        format!(
+            "reading {}, the system the UKI {} names, which its build wrote beside it",
+            file.display(),
+            path.display()
+        )
+    })
+}
+
+/// Whether the command line `cmdline` names a slot, by its root hash.
+fn names_a_slot(cmdline: &str) -> bool {
+    cmdline
+        .split_ascii_whitespace()
+        .any(|word| word.starts_with("roothash="))
+}
+
+/// Why the UKI at `path` is refused where its command line names no slot.
+fn no_slot(path: &Path) -> anyhow::Error {
+    anyhow!(
+        "{}: its command line names no slot, and every machine reads its system from one \
+         (decision 0063): it is no UKI a build of atomos writes",
+        path.display()
+    )
+}
+
+/// What a build wrote beside the UKI at `path` but the system: the boot
+/// loader, the version its record names, and the manifest that proves the
+/// version, where it wrote one.
+fn beside_the_system(path: &Path) -> Result<(Vec<u8>, String, Option<Vec<u8>>)> {
+    let (loader, record) = (
+        read_beside(path, &path.with_extension("loader.efi"))?,
+        read_beside(path, &path.with_extension("manifest.json"))?,
+    );
+    let version =
+        atomos_engine::manifest::version(&String::from_utf8_lossy(&record)).ok_or_else(|| {
+            anyhow!(
+                "{}: the record beside it names no version, as a build of atomos writes one \
+                 (Q-325)",
+                path.with_extension("manifest.json").display()
+            )
+        })?;
+    let proven = path.with_extension(crate::placing::PROOF);
+    let proof = match std::fs::read(&proven) {
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => {
+            return Err(error).with_context(|| {
+                format!(
+                    "reading {}, the manifest that proves the version of {}",
+                    proven.display(),
+                    path.display()
+                )
+            });
+        }
+    };
+    Ok((loader, version, proof))
+}
+
+/// A finished build's machine as an installer medium carries it: its UKI,
+/// version, boot loader and proof as they were verified, its system and
+/// verity partition held open ([`Held`]) -- written later through what was
+/// opened, one machine at a time, so that a medium of many machines is
+/// never in memory whole.
+#[derive(Debug)]
+pub(crate) struct Described {
+    /// The UKI.
+    pub(crate) uki: Vec<u8>,
+    /// The version its record names.
+    pub(crate) version: String,
+    /// The boot loader its build wrote beside it.
+    pub(crate) loader: Vec<u8>,
+    /// The manifest that proves the version, where its build wrote one.
+    pub(crate) proof: Option<Vec<u8>>,
+    /// The system image, opened.
+    pub(crate) image: Held,
+    /// Its verity partition, opened.
+    pub(crate) verity: Held,
+    /// The db certificate the UKI was held to, where there is one.
+    pub(crate) certificate: Option<Vec<u8>>,
+}
+
+/// The finished build at `path`, `built` -- held to its record and the db
+/// certificate ([`Build`]) -- described ([`Described`]) from what was
+/// verified alone: nothing of it read by its name again. The manifest that
+/// proves its version, which nothing verified before, is opened once, as a
+/// file of the build is ([`Held`]).
+///
+/// # Errors
+///
+/// A UKI whose command line names no slot; a record that names no version;
+/// a manifest that is there and does not read.
+pub(crate) fn described(path: &Path, built: Build) -> Result<Described> {
+    let cmdline = atomos_image::uki::carried(&built.uki, atomos_image::uki::Section::Cmdline)
+        .with_context(|| format!("reading the command line of {}", path.display()))?;
+    if !names_a_slot(&String::from_utf8_lossy(cmdline)) {
+        return Err(no_slot(path));
+    }
+    let version = atomos_engine::manifest::version(&built.record).ok_or_else(|| {
+        anyhow!(
+            "{}: the record beside it names no version, as a build of atomos writes one (Q-325)",
+            path.with_extension("manifest.json").display()
+        )
+    })?;
+    let proven = path.with_extension(crate::placing::PROOF);
+    let proof = match Held::opened(&proven) {
+        Ok(held) => Some(held.read()?),
+        Err(error)
+            if error
+                .root_cause()
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|error| error.kind() == std::io::ErrorKind::NotFound) =>
+        {
+            None
+        }
+        Err(error) => {
+            return Err(error.context(format!(
+                "the manifest that proves the version of {}",
+                path.display()
+            )));
+        }
+    };
+    Ok(Described {
+        uki: built.uki,
+        version,
+        loader: built.loader,
+        proof,
+        image: built.image,
+        verity: built.verity,
+        certificate: built.certificate,
+    })
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use atomos_image::uki::{Payload, Section, open};
 
-    use super::{Slot, read};
+    use super::{Slot, described, read};
 
     /// A stub of systemd's at its least, with room in its headers for the
     /// four sections a UKI's tests add.
@@ -347,6 +451,72 @@ pub(crate) mod tests {
             a_record(name, RECORDED, uki, Vec::new()).json(),
         )
         .expect("written");
+    }
+
+    #[test]
+    fn a_build_is_described_from_what_was_verified_and_nothing_is_read_by_its_name_again() {
+        use crate::install::finished::{Build, Held};
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("gw.efi");
+        let image = vec![7; 3 * atomos_image::verity::BLOCK];
+        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let line = format!("quiet {}", written.verity.cmdline());
+        let uki = a_uki_of(Section::Cmdline, &line);
+        let root = directory.path().join("gw.root.raw");
+        let verity = directory.path().join("gw.root-verity.raw");
+        std::fs::write(&root, &image).expect("written");
+        std::fs::write(&verity, &written.partition).expect("written");
+        booted_beside(directory.path(), "gw", (&uki, &written.verity));
+        let record =
+            std::fs::read_to_string(path.with_extension("manifest.json")).expect("its record");
+        let built = |uki: Vec<u8>, record: &str| Build {
+            uki,
+            loader: b"MZ, systemd-boot".to_vec(),
+            record: record.to_owned(),
+            image: Held::opened(&root).expect("opened"),
+            verity: Held::opened(&verity).expect("opened"),
+            certificate: None,
+        };
+        let refused = |built: Build| format!("{:#}", described(&path, built).expect_err("refused"));
+        // A UKI whose line names no slot; no UKI at all; a record that
+        // names no version.
+        let said = refused(built(a_uki_of(Section::Cmdline, "quiet"), &record));
+        assert!(said.contains("names no slot"), "{said}");
+        let said = refused(built(b"not a UKI".to_vec(), &record));
+        assert!(said.contains("reading the command line of"), "{said}");
+        let said = refused(built(uki.clone(), "{}"));
+        assert!(said.contains("names no version"), "{said}");
+        // What was verified, though other files are at its names now: none
+        // of them is read.
+        std::fs::write(&path, b"another UKI").expect("written");
+        std::fs::write(path.with_extension("loader.efi"), b"another").expect("written");
+        std::fs::write(path.with_extension("manifest.json"), b"{}").expect("written");
+        let described_ = described(&path, built(uki.clone(), &record)).expect("described");
+        assert_eq!(described_.uki, uki);
+        assert_eq!(described_.version, "20261209T0130Z");
+        assert_eq!(described_.loader, b"MZ, systemd-boot");
+        assert_eq!(described_.proof, None);
+        assert_eq!(
+            (described_.image.path, described_.image.bytes),
+            (root.clone(), image.len() as u64)
+        );
+        assert_eq!(
+            (described_.verity.path, described_.verity.bytes),
+            (verity.clone(), written.partition.len() as u64)
+        );
+        // The manifest that proves its version, opened once; and one that
+        // is no file, refused.
+        let proven = path.with_extension(crate::placing::PROOF);
+        std::fs::write(&proven, b"a proof").expect("written");
+        let with_proof = described(&path, built(uki.clone(), &record)).expect("described");
+        assert_eq!(with_proof.proof.as_deref(), Some(&b"a proof"[..]));
+        std::fs::remove_file(&proven).expect("removed");
+        std::fs::create_dir(&proven).expect("no file");
+        let said = refused(built(uki, &record));
+        assert!(
+            said.contains("the manifest that proves the version of"),
+            "{said}"
+        );
     }
 
     #[test]

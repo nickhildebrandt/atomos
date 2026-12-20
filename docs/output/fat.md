@@ -19,6 +19,20 @@ work rather than one target's detour.
 | **Only what holds anything** | The volume comes back as its pieces — the reserved sectors and both tables, each directory, each file — with everything between them zero. A file's contents are the caller's own bytes, not a copy: the ESP of a `vm` disk is five gibibytes around one UKI of a few hundred megabytes, and neither the zeros nor a second UKI is held ([measurement 0016](../measurements/0016-the-esp-as-pieces.md)) |
 | **No free-space bookkeeping** | Clusters are handed out in order, once — and none to a file of no bytes, whose entry says cluster zero as the specification has it |
 
+**In the disk's own sectors.** The boot sector states its bytes per sector,
+and firmware and kernel read the volume only where that is the disk's
+logical sector. The volume is built in either size from one function
+(`atomos_image::fat::write`, decision 0133): a cluster is 4096 bytes, eight
+sectors of 512 or one of 4096; the 32 reserved sectors, the information
+sector at sector 1 and the backup boot sector at sector 6 are the same in
+either, counted in the volume's own sectors.
+
+**Where it lies on its disk.** The boot sector says how many of the disk's
+sectors come before the volume (`BPB_HiddSec`, fatgen103): the partition's
+first sector, as the table places it -- 2048 for an ESP a mebibyte into a
+disk of 512-byte sectors, 256 on one of 4096. Firmware ignores it; a reader
+that holds a volume to its partition finds it where it is.
+
 What is *not* optional is the arithmetic. A boot sector whose numbers disagree
 with each other is a filesystem some firmware mounts and others do not — the
 worst class of fault this project can ship, because it works on the machine it

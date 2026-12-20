@@ -386,7 +386,7 @@ pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device:
     );
     let front = std::fs::read(&table).expect("the table read");
     std::fs::remove_file(&table).expect("the table's copy removed");
-    atomos_image::gpt::read(&front)
+    atomos_image::gpt::read(&front, atomos_image::sector::Size::Bytes512)
         .unwrap_or_else(|why| panic!("the table of {}: {why:?}", disk.display()));
     let member = atomos_image::gpt::Kind::PoolMember.guid().bytes();
     let members: Vec<usize> = front[2 * SECTOR..]
@@ -418,6 +418,23 @@ pub(crate) fn created_on_its_member(said: &str, pool: &str, disk: &Path, device:
 /// way, as on a machine: the ESP the firmware names is the one its slot is
 /// on.
 pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<'_>) {
+    around_in(
+        (disk, atomos_engine::outputs::VIRTUAL_DISK_SECTOR),
+        uki,
+        listed,
+        starting,
+    );
+}
+
+/// [`around`], a disk of the build laid out in `sector` sectors -- as the
+/// installer lays out a disk of that logical sector (decision 0133); an
+/// overlay of a disk keeps the disk's own.
+pub(crate) fn around_in(
+    (disk, sector): (&Path, atomos_image::sector::Size),
+    uki: &[u8],
+    listed: &[u8],
+    starting: Starting<'_>,
+) {
     use atomos_image::disk::{Layout, MEMBERS_FILE, System, write};
     use atomos_image::gpt::Guid;
     let mut file = std::fs::File::create(disk).expect("a writable disk file");
@@ -462,6 +479,7 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<
     .into_owned();
     write(
         &Layout {
+            sector,
             guid: Guid::from_bytes(*b"atomos test disk"),
             esp: Guid::from_bytes(*b"atomos test esp "),
             uki,
@@ -482,7 +500,7 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<
             }),
             data: Vec::new(),
             // As large as a disk of atomos's is held to be (decision 0099).
-            whole: Some(atomos_engine::outputs::held_whole(&[])),
+            whole: Some(atomos_engine::outputs::held_whole(&[], sector)),
         },
         &mut file,
     )

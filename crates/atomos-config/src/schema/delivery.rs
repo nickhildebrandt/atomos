@@ -58,18 +58,16 @@ impl<'de> Deserialize<'de> for Target {
     }
 }
 
-/// An artefact a build run produces.
+/// An artefact a build run produces: the UKI, and a virtual machine's disk
+/// in the formats its hypervisor takes. Every other delivery is the
+/// installer's (decision 0133): an installation's disks are written by
+/// `atomos install`, its installer medium by `atomos installer write`, each
+/// laid out in the sectors of the disk it goes onto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Artefact {
     /// The Unified Kernel Image: the system itself, in one file.
     Uki,
-
-    /// A bootable medium carrying the installer and this system's UKI.
-    ///
-    /// The UKI inside it is bit-identical to the one shipped on its own: one
-    /// build run, one cache tree, not two builds of the same thing.
-    LiveInstaller,
 
     /// A virtual machine's disk: a qcow2 file with the UKI on its ESP and a
     /// partition per storage pool. QEMU's, libvirt's and Proxmox's format.
@@ -83,20 +81,21 @@ pub enum Artefact {
     /// takes.
     Vhd,
 
-    /// The disk byte for byte, written sparse: what every hypervisor imports,
-    /// and what `atomos write-image` puts onto a stick or a disk. For a target
-    /// that is installed, it holds only the ESP: a boot stick, not an installed
-    /// system -- the installer is what lays out the pools (Q-085).
+    /// The same disk byte for byte, written sparse: what every hypervisor
+    /// imports.
     Raw,
 }
 
 impl Artefact {
+    /// Every artefact, in the order a configuration's documentation lists
+    /// them.
+    pub const ALL: [Self; 5] = [Self::Uki, Self::Qcow2, Self::Vmdk, Self::Vhd, Self::Raw];
+
     /// The name as the configuration spells it.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
             Self::Uki => "uki",
-            Self::LiveInstaller => "live_installer",
             Self::Qcow2 => "qcow2",
             Self::Vmdk => "vmdk",
             Self::Vhd => "vhd",
@@ -109,7 +108,6 @@ impl Artefact {
     pub fn extension(self) -> &'static str {
         match self {
             Self::Uki => "efi",
-            Self::LiveInstaller => "live.img",
             Self::Qcow2 => "qcow2",
             Self::Vmdk => "vmdk",
             Self::Vhd => "vhd",
@@ -117,17 +115,13 @@ impl Artefact {
         }
     }
 
-    /// Whether it is a disk for a hypervisor -- a virtual machine's formats,
-    /// which a machine that is not virtual has no use for.
-    #[must_use]
-    pub fn is_virtual_disk(self) -> bool {
-        matches!(self, Self::Qcow2 | Self::Vmdk | Self::Vhd)
-    }
-
-    /// Whether it is a disk at all, with the UKI on an ESP of its own.
+    /// Whether it is a disk, with the UKI on an ESP of its own: a virtual
+    /// machine's, in a format its hypervisor takes, which a machine that is
+    /// not virtual has no use for -- its disks are the installer's
+    /// (decision 0133).
     #[must_use]
     pub fn is_disk(self) -> bool {
-        self.is_virtual_disk() || self == Self::Raw
+        self != Self::Uki
     }
 }
 
@@ -136,7 +130,6 @@ impl std::fmt::Display for Artefact {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
             Self::Uki => "unified kernel image",
-            Self::LiveInstaller => "live installer medium",
             Self::Qcow2 => "qcow2 disk image",
             Self::Vmdk => "VMDK disk image",
             Self::Vhd => "VHD disk image",
@@ -147,10 +140,10 @@ impl std::fmt::Display for Artefact {
 
 /// The artefacts a build of `target` produces, `outputs` the ones the file
 /// writes (Q-518, decision 0100): an installation's UKI, which is what the
-/// machine boots and follows from the target, and what the file adds -- a
-/// live installer, a boot stick; a virtual machine's disks, in the formats
-/// its hypervisor takes, which only the file can say, and the check of the
-/// file refuses it left out.
+/// machine boots and follows from the target -- its disks and its installer
+/// medium the installer's (decision 0133); a virtual machine's disks, in the
+/// formats its hypervisor takes, which only the file can say, and the check
+/// of the file refuses it left out.
 #[must_use]
 pub fn artefacts(outputs: &[Spanned<Artefact>], target: Target) -> Vec<Artefact> {
     let follows = match target {
@@ -210,7 +203,8 @@ pub(crate) fn validate(
             Some(uki) => refuse(
                 super::at(uki),
                 "the UKI written for an installation, which boots it whatever is written",
-                "the artefacts an installation adds, live_installer or raw, or no outputs",
+                "no outputs: an installation's disks are written by `atomos install`, its \
+                 installer medium by `atomos installer write` (decision 0133)",
                 "uki".to_owned(),
                 "take it out: an installation's UKI follows from `target: installation`, and a \
                  consequence written is refused (Q-518, decision 0100)",
@@ -227,14 +221,7 @@ mod tests {
 
     #[test]
     fn every_format_has_a_name_and_an_ending_of_its_own_and_says_what_it_is() {
-        let every = [
-            Artefact::Uki,
-            Artefact::LiveInstaller,
-            Artefact::Qcow2,
-            Artefact::Vmdk,
-            Artefact::Vhd,
-            Artefact::Raw,
-        ];
+        let every = Artefact::ALL;
         let mut names: Vec<&str> = every.iter().map(|format| format.word()).collect();
         let mut endings: Vec<&str> = every.iter().map(|format| format.extension()).collect();
         let mut described: Vec<String> = every.iter().map(ToString::to_string).collect();
@@ -246,7 +233,7 @@ mod tests {
         described.dedup();
         assert_eq!(
             (names.len(), endings.len(), described.len()),
-            (6, 6, 6),
+            (5, 5, 5),
             "two files of one name, or two formats one description"
         );
         let disks: Vec<&str> = every
@@ -254,10 +241,29 @@ mod tests {
             .filter(|format| format.is_disk())
             .map(|format| format.word())
             .collect();
-        assert_eq!(disks, ["qcow2", "vmdk", "vhd", "raw"]);
-        assert!(
-            !Artefact::Raw.is_virtual_disk(),
-            "a raw disk fits every target"
+        assert_eq!(
+            disks,
+            ["qcow2", "vmdk", "vhd", "raw"],
+            "every disk a build writes is a virtual machine's (decision 0133)"
         );
+    }
+
+    #[test]
+    fn each_format_is_read_by_its_word_and_no_other() {
+        let read = |word: &str| atomos_yaml::read::<Artefact>(word);
+        for artefact in Artefact::ALL {
+            assert_eq!(read(artefact.word()).expect("its word"), artefact);
+        }
+        // No former spelling before 1.0: `live_installer` is a word like any
+        // other that names no format.
+        for word in ["iso", "live_installer"] {
+            let unknown = atomos_journal::said(&read(word).expect_err("no such format"));
+            assert!(
+                unknown.contains(
+                    "expected one of uki, qcow2, vmdk, vhd, raw here, and found another word"
+                ),
+                "{unknown}"
+            );
+        }
     }
 }

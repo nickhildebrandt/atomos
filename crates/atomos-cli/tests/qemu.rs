@@ -34,6 +34,10 @@ mod braked;
 // goes away and comes back (decision 0122).
 #[path = "qemu/shipping.rs"]
 mod shipping;
+// `atomos install` onto a disk of its own, in 512 and 4096-byte sectors,
+// and beside another system (decisions 0061, 0133).
+#[path = "qemu/installed.rs"]
+mod installed;
 
 use std::path::Path;
 use std::process::Command;
@@ -52,7 +56,7 @@ use acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
     atomos_test_run, atomos_test_told, broke_as_it_should, broken_and_mended, declined_for,
     held_when_first_told, hung_up, its_mounts_held, names_in, provider_saw, release_tier,
-    shared_with_every_test, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
     zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
@@ -62,8 +66,8 @@ use acceptance::booted::{
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from, build_the_image,
     built, built_answering, built_with_its_manual, created_on_its_member, enrolled_firmware,
-    every_machine_keyed, every_program, flagship_in, listed_on, machine_keys, output, shipped,
-    signed_as_built, signing_keys, started_from, the_flagship_is_as_checked_out, the_keys_of, wire,
+    flagship_in, listed_on, output, shipped, signed_as_built, signing_keys, started_from,
+    the_flagship_is_as_checked_out, the_keys_of, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -85,8 +89,8 @@ use acceptance::prober::{
     handed_to_the_prober, the_prober_asked_every_one,
 };
 use acceptance::projects::{
-    BACKED_UP, BEHIND, INSTALLED, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS,
-    UPLINKS_CLAIMS, with_its_vault, with_its_vault_one_named_again,
+    BACKED_UP, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
+    with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::reproducible::{
@@ -100,16 +104,15 @@ use acceptance::router::{
 };
 use acceptance::slots::{
     Started, Update, after_the_last, fell_back_after_three_tries, held_with_the_updater,
-    installed_beside_another_system, read_at, until_said, updated, with_its_system_spoiled,
-    writes_said,
+    until_said, updated, updated_on, with_its_system_spoiled, writes_said,
 };
 use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
-    VAULTED_CLAIMS, admitted, atomos_installed, atomos_typed, its_provider, named,
-    the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it, vaulted,
-    vaulted_built, vaulted_card, vaulted_office,
+    VAULTED_CLAIMS, admitted, atomos_typed, its_provider, named, the_sensor_is_handed_its_file,
+    the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
+    vaulted_office,
 };
 use acceptance::vm::{
     ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, alone_in_a_project, assembled,
@@ -2202,8 +2205,24 @@ fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
     // Decisions 0061, 0067 and 0098, stage 3: a newer version pushed with
     // `atomos publish`, written, started by systemd-boot after the restart,
     // marked good, kept -- and the publication waits for it.
-    let at = workspace("slot-update");
-    let update = updated(&at, Update::AsBuilt);
+    pushed_started_and_marked_good("slot-update", atomos_image::sector::Size::Bytes512);
+}
+
+#[test]
+fn a_version_pushed_onto_a_disk_of_4096_byte_sectors_starts_and_is_marked_good() {
+    // Decision 0133: an update is unaffected by the disk's sectors -- the
+    // daemon reads the table in the disk's own, writes the free slot through
+    // its partition and its ESP through the kernel's FAT -- on a disk laid
+    // out in 4096-byte sectors and presented to the machine in them.
+    pushed_started_and_marked_good("slot-update-4kn", atomos_image::sector::Size::Bytes4096);
+}
+
+/// A newer version pushed onto a machine whose disk is laid out in, and
+/// presented in, `sector` sectors: written, started after the restart,
+/// marked good and kept, the publication waiting for it.
+fn pushed_started_and_marked_good(name: &str, sector: atomos_image::sector::Size) {
+    let at = workspace(name);
+    let update = updated_on(&at, Update::AsBuilt, sector);
     let Started { machine, port } = update.started(&at);
     let line = |version: &str| format!("atomos-init: the version is {version}");
     let (before, started) = (line(&update.before), line(&update.after));
@@ -2276,46 +2295,6 @@ fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     assert!(
         publication.contains(&format!("flipped fell back to {}", update.before)),
         "{publication}"
-    );
-}
-
-#[test]
-fn atomos_install_beside_another_system_leaves_its_partition_as_it_was_and_starts() {
-    // Decision 0061, stage 3: a disk holding another system -- its ESP, its
-    // own filesystem -- and atomos installed beside it, a machine without a
-    // pool: the other system's partition is the same bytes after, and the
-    // disk starts atomos, every claim holding.
-    let at = workspace("atomos-install-beside");
-    let (disk, keys, theirs, theirs_at) = installed_beside_another_system(&at);
-    assert!(
-        read_at(&disk, theirs_at, &theirs) == theirs,
-        "their partition changed"
-    );
-    // Under the keys it was installed with, whose db certificate signed its
-    // boot loader (commit 91718bcc).
-    let keys = keys.display().to_string();
-    let (said, passed) = atomos_test_told(
-        &disk,
-        &at,
-        &[
-            "--keys",
-            &keys,
-            "--yes",
-            "--leave-out",
-            "breaking",
-            "--leave-out",
-            "disturbing",
-        ],
-        &[],
-    );
-    assert!(passed, "the claims did not all hold:\n{said}");
-    // Its disk, which the run starts from beneath an overlay, never written
-    // to; and the prober, started from its own disk the same way, holding
-    // its own claims.
-    the_prober_held_its_own_claims(&said);
-    assert!(
-        read_at(&disk, theirs_at, &theirs) == theirs,
-        "their partition changed"
     );
 }
 
@@ -2618,72 +2597,6 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         1,
         "the desk's way out, the router's network:\n{said}"
     );
-}
-
-#[test]
-fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
-    // V4, the installer's command-line path (docs/planning/the-installer.md's
-    // 5a): the machine built bound to its settings, its pool's disk -- a file
-    // standing for it, named by its serial -- written as a disk of its own,
-    // the system in slot A, and booted as `atomos test` boots a disk image:
-    // every claim holds on what was installed.
-    let at = workspace("atomos-install");
-    let project = at.join("box");
-    std::fs::create_dir_all(&project).expect("a directory for the project");
-    for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
-        std::fs::copy(Path::new(INSTALLED).join(file), project.join(file)).expect("the fixture");
-    }
-    // Its db key where the project keeps it, which the install signs with.
-    every_machine_keyed(&project);
-    shared_with_every_test(&at.join("cache"));
-    // A boot disk holds the ESP and both slots before its pool (decision
-    // 0061): sparse, so it takes on the host what was written.
-    let disk = at.join("disk.raw");
-    std::fs::File::create(&disk)
-        .and_then(|file| file.set_len(24 << 30))
-        .expect("a disk of twenty-four gibibytes");
-    let named = format!("TEST-DISK-1={}", disk.display());
-    let (machine, settings) = (
-        project.join("box.atomos.yaml"),
-        project.join("settings.yaml"),
-    );
-    let (cache, programs) = (at.join("cache"), every_program("install"));
-    let mut arguments: Vec<&std::ffi::OsStr> = vec![
-        "install".as_ref(),
-        machine.as_os_str(),
-        "--settings".as_ref(),
-        settings.as_os_str(),
-        "--disk".as_ref(),
-        named.as_ref(),
-        "--cache".as_ref(),
-        cache.as_os_str(),
-    ];
-    arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
-    let said = atomos_installed(&arguments);
-    assert!(said.contains("Installed"), "{said}");
-    assert!(said.contains("Read every disk back"), "{said}");
-    // What was installed is what the firmware starts: the UKI on the disk's
-    // ESP, the machine's ID beside it.
-    let read = atomos_image::read::image(&disk).expect("a disk image with a UKI");
-    assert_eq!(read.format, atomos_image::read::Format::Raw);
-    // Under the keys it was installed with, whose db certificate signed its
-    // boot loader (commit 91718bcc).
-    let keys = machine_keys(&project, "box").display().to_string();
-    let (said, passed) = atomos_test_told(
-        &disk,
-        &at,
-        &[
-            "--keys",
-            &keys,
-            "--yes",
-            "--leave-out",
-            "breaking",
-            "--leave-out",
-            "disturbing",
-        ],
-        &[],
-    );
-    assert!(passed, "the claims did not all hold:\n{said}");
 }
 
 #[test]

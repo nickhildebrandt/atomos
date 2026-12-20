@@ -45,6 +45,13 @@
 //! partitions a disk does and what keeps a partition aligned to whatever the
 //! storage underneath considers a block.
 //!
+//! **A disk is laid out in its own logical sectors** ([`sector::Size`],
+//! [decision 0133]): the table counts in them and the ESP's FAT is made of
+//! them, 512 bytes or 4096, by this one path. The sizes here are bytes and
+//! the same on either -- a mebibyte is 2048 sectors of the one and 256 of the
+//! other -- so a disk of either holds the same partitions at the same bytes,
+//! and what a build writes into a slot holds on both.
+//!
 //! **A disk that holds another system** is never laid out whole: [`beside`]
 //! places the slots in its free space, or in room an installer takes from the
 //! end of a partition of atomos's own, and keeps the ESP it finds. A foreign
@@ -52,6 +59,7 @@
 //!
 //! [decision 0027]: ../../../docs/decisions/0027-every-disk-from-one-layout.md
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
+//! [decision 0133]: ../../../docs/decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md
 
 use std::io::Write;
 
@@ -60,11 +68,17 @@ use atomos_cryptography::digest::Sha256;
 use crate::fat::{self, File};
 use crate::gpt::{self, Guid, Kind, Partition, Table};
 use crate::qcow2::{self, Packed};
-use crate::sparse::{Disk, Extent, SECTOR};
+use crate::sector;
+use crate::sparse::{Disk, Extent};
 use crate::verity::Verity;
 
-/// Where everything is aligned: one mebibyte, in sectors.
-const ALIGNMENT: u64 = 2048;
+/// Where everything is aligned: one mebibyte.
+pub(crate) const ALIGNMENT: u64 = 1 << 20;
+
+/// A mebibyte in sectors of `sector`'s size: where everything is aligned.
+pub(crate) fn aligned(sector: sector::Size) -> u64 {
+    ALIGNMENT / sector.bytes()
+}
 
 /// The EFI System Partition: one gibibyte, on every disk (Q-403). Two UKIs
 /// of a kernel, a small initramfs and a command line -- about a hundred
@@ -87,9 +101,9 @@ pub const SYSTEM: u64 = 8 << 30;
 pub const VERITY: u64 = 256 << 20;
 
 /// The least a boot disk of atomos's is, without a pool: the table and its
-/// backup, the ESP and both slots, each on a mebibyte.
-pub const BOOT_DISK: u64 =
-    (ALIGNMENT + (ESP + 2 * (SYSTEM + VERITY)) / SECTOR + ALIGNMENT) * SECTOR;
+/// backup, the ESP and both slots, each on a mebibyte -- the same in sectors
+/// of either size.
+pub const BOOT_DISK: u64 = ALIGNMENT + ESP + 2 * (SYSTEM + VERITY) + ALIGNMENT;
 
 /// The names of the slots' partitions in the table, in the order they lie
 /// on the disk: slot A's system and verity partition, then slot B's. Set
@@ -169,23 +183,23 @@ pub struct TooSmall {
     pub needs: u64,
 }
 
-/// Whether a disk of `bytes` holds what every boot disk with a pool does
-/// (Q-070, decision 0003): its partition table, the ESP, both slots, and a
-/// partition of at least `pool` bytes -- laid out as [`place`] lays a disk
-/// out. Refused before anything is written to it, by whoever has the disk in
-/// front of it; a pure function of the sizes, so that a disk is not needed to
-/// know.
+/// Whether a disk of `bytes`, of `sector`-byte sectors, holds what every
+/// boot disk with a pool does (Q-070, decision 0003): its partition table,
+/// the ESP, both slots, and a partition of at least `pool` bytes -- laid out
+/// as [`place`] lays a disk out. Refused before anything is written to it, by
+/// whoever has the disk in front of it; a pure function of the sizes, so that
+/// a disk is not needed to know.
 ///
 /// # Errors
 ///
 /// [`TooSmall`], where it is.
-pub fn fits(bytes: u64, pool: u64) -> Result<(), TooSmall> {
+pub fn fits(bytes: u64, pool: u64, sector: sector::Size) -> Result<(), TooSmall> {
     let partition = Data {
         name: String::new(),
         bytes: pool,
         guid: Guid::from_bytes([0; 16]),
     };
-    let needs = place(&[partition]).sectors * SECTOR;
+    let needs = place(&[partition], sector).bytes();
     if bytes >= needs {
         Ok(())
     } else {
@@ -289,7 +303,8 @@ pub fn member(pool: &str, number: u32) -> String {
 
 /// A disk that is one member of a pool and nothing else (Q-370): its table,
 /// identified by `guid`, holding one partition from the first mebibyte to
-/// the end of the disk's `sectors`, identified by `partition`, of the type
+/// the end of the disk's `sectors` of `sector`'s size, identified by
+/// `partition`, of the type
 /// [`Kind::PoolMember`] and named the `number`th member of `pool` --
 /// [`member`] -- and empty, which the machine creates the pool on. What a
 /// disk of a pool beside the one that boots is: the installer's, and the
@@ -302,17 +317,18 @@ pub fn member(pool: &str, number: u32) -> String {
 pub fn member_disk(
     (guid, partition): (Guid, Guid),
     (pool, number): (&str, u32),
-    sectors: u64,
+    (sectors, sector): (u64, sector::Size),
 ) -> Result<gpt::Written, gpt::Error> {
-    let last = sectors.saturating_sub(gpt::Written::reserved_at_the_end() + 1);
+    let last = sectors.saturating_sub(gpt::Written::reserved_at_the_end(sector) + 1);
     gpt::write(&Table {
         guid,
+        sector,
         sectors,
         partitions: vec![Partition {
             kind: Kind::PoolMember,
             guid: partition,
-            first: ALIGNMENT,
-            sectors: (last + 1).saturating_sub(ALIGNMENT),
+            first: aligned(sector),
+            sectors: (last + 1).saturating_sub(aligned(sector)),
             name: member(pool, number),
         }],
     })
@@ -359,6 +375,10 @@ pub struct System<'a> {
 /// What goes on the disk.
 #[derive(Debug, Clone)]
 pub struct Layout<'a> {
+    /// The size of the disk's logical sector, which the table counts in and
+    /// the ESP's FAT is made of: the one the kernel says of the disk it is
+    /// written onto, and 512 for a hypervisor's virtual disk.
+    pub sector: sector::Size,
     /// The disk's identifier, derived by the caller.
     pub guid: Guid,
     /// The ESP's identifier.
@@ -379,7 +399,7 @@ pub struct Layout<'a> {
     pub system: Option<System<'a>>,
     /// The data partitions, in the order they go on the disk.
     pub data: Vec<Data>,
-    /// The whole disk, in sectors, where it is larger than what is laid out
+    /// The whole disk, in its sectors, where it is larger than what is laid out
     /// on it -- a real one, or a virtual machine's made as large as a disk
     /// of atomos's is held to be: the backup table goes at its last sector,
     /// as firmware looks for it there. Nothing where the disk is as large as
@@ -416,6 +436,10 @@ pub enum Error {
         /// What its slot holds.
         room: u64,
     },
+
+    /// An installer medium of no machine ([`crate::installer`]).
+    #[error("an installer medium carries at least one machine, and this none")]
+    Unmachined,
 
     /// The ESP could not be written: a name that does not fit FAT, or a UKI
     /// it cannot hold.
@@ -455,6 +479,8 @@ pub fn holds(image: u64, verity: u64) -> Result<(), Error> {
 /// Where each partition starts, in sectors, and how large the disk is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed {
+    /// The size of the sectors every number here counts.
+    pub sector: sector::Size,
     /// The ESP's first sector and its size.
     pub esp: (u64, u64),
     /// System A, verity A, system B and verity B: each one's first sector and
@@ -466,27 +492,38 @@ pub struct Placed {
     pub sectors: u64,
 }
 
-/// Work out where everything goes.
+impl Placed {
+    /// How large the disk is, in bytes.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.sectors * self.sector.bytes()
+    }
+}
+
+/// Work out where everything goes, in sectors of `sector`'s size.
 #[must_use]
-pub fn place(data: &[Data]) -> Placed {
-    let esp = (ALIGNMENT, ESP / SECTOR);
+pub fn place(data: &[Data], sector: sector::Size) -> Placed {
+    let one = sector.bytes();
+    let alignment = aligned(sector);
+    let esp = (alignment, ESP / one);
     let mut next = esp.0 + esp.1;
     let mut slots = [(0, 0); 4];
     for (slot, bytes) in slots.iter_mut().zip([SYSTEM, VERITY, SYSTEM, VERITY]) {
-        *slot = (next, bytes / SECTOR);
-        next += bytes / SECTOR;
+        *slot = (next, bytes / one);
+        next += bytes / one;
     }
     let mut placed = Vec::with_capacity(data.len());
     for partition in data {
-        let first = next.next_multiple_of(ALIGNMENT);
-        let sectors = partition.bytes.div_ceil(SECTOR);
+        let first = next.next_multiple_of(alignment);
+        let sectors = partition.bytes.div_ceil(one);
         placed.push((first, sectors));
         next = first + sectors;
     }
     // Room for the backup table after the last partition, and the whole disk a
     // whole number of mebibytes.
-    let sectors = (next + gpt::Written::reserved_at_the_end()).next_multiple_of(ALIGNMENT);
+    let sectors = (next + gpt::Written::reserved_at_the_end(sector)).next_multiple_of(alignment);
     Placed {
+        sector,
         esp,
         slots,
         data: placed,
@@ -516,7 +553,7 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     if let Some(system) = layout.system {
         holds(system.image.len() as u64, system.verity.len() as u64)?;
     }
-    let mut placed = place(&layout.data);
+    let mut placed = place(&layout.data, layout.sector);
     if let Some(whole) = layout.whole {
         if whole < placed.sectors {
             return Err(Error::Smaller {
@@ -531,6 +568,7 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     // it. A gibibyte is far below the two tebibytes a count of sectors stops
     // fitting at.
     let esp_sectors = u32::try_from(placed.esp.1).unwrap_or(u32::MAX);
+    let esp_first = u32::try_from(placed.esp.0).unwrap_or(u32::MAX);
     let named = layout
         .system
         .map(|system| (boot_image(system.version), boot_manifest(system.version)));
@@ -545,7 +583,7 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     let files = booting
         .into_iter()
         .chain(layout.beside.iter().map(|file| (file.path, file.contents)));
-    let esp = fat::written(files, esp_sectors)?;
+    let esp = fat::written(files, (esp_first, esp_sectors), layout.sector)?;
 
     let mut partitions = vec![Partition {
         kind: Kind::EfiSystem,
@@ -566,6 +604,7 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
     }
     let table = gpt::write(&Table {
         guid: layout.guid,
+        sector: layout.sector,
         sectors: placed.sectors,
         partitions,
     })?;
@@ -609,9 +648,11 @@ pub struct Slot {
 
 /// The two slots of the table `found`, in the order they lie on the disk --
 /// A, then B -- each a partition of the root's type and one of its verity's
-/// that begins where it ends, as every disk atomos writes lays them out and
-/// `install --beside` places them. Nothing for a table that does not hold
-/// exactly two.
+/// that begins where it ends, named as [`SLOT_NAMES`] names them, as every
+/// disk atomos writes lays them out and `install --beside` places them.
+/// Nothing for a table that does not hold exactly two so named: an
+/// installer medium's systems are no slots, though two of them lie as two
+/// would ([`crate::installer`]), and an update never writes one.
 #[must_use]
 pub fn slots(found: &gpt::Found) -> Option<[Slot; 2]> {
     let held = found.held();
@@ -630,12 +671,18 @@ pub fn slots(found: &gpt::Found) -> Option<[Slot; 2]> {
         })
         .collect();
     slots.sort_by_key(|slot| slot.system.first);
+    let named = slots
+        .iter()
+        .flat_map(|slot| [slot.system.name.as_str(), slot.verity.name.as_str()]);
+    if !named.eq(SLOT_NAMES) {
+        return None;
+    }
     slots.try_into().ok()
 }
 
 /// An identifier derived from the disk's and what it is for: the same for
 /// the same disk in every build (§13), another for every disk.
-fn derived(disk: Guid, role: &str) -> Guid {
+pub(crate) fn derived(disk: Guid, role: &str) -> Guid {
     let mut hasher = Sha256::new();
     hasher.update(&disk.bytes());
     hasher.update(role.as_bytes());
@@ -646,10 +693,10 @@ fn derived(disk: Guid, role: &str) -> Guid {
 }
 
 impl Laid<'_> {
-    /// How large the disk is, in sectors.
+    /// How large the disk is, in bytes.
     #[must_use]
-    pub fn sectors(&self) -> u64 {
-        self.placed.sectors
+    pub fn bytes(&self) -> u64 {
+        self.placed.bytes()
     }
 
     /// What is on the disk, in order: the table at the front, the ESP's
@@ -665,22 +712,24 @@ impl Laid<'_> {
     /// without storing it.
     #[must_use]
     pub fn extents(&self) -> Vec<Extent<'_>> {
-        let back = (self.placed.sectors - gpt::Written::reserved_at_the_end()) * SECTOR;
+        let sector = self.placed.sector;
+        let one = sector.bytes();
+        let back = (self.placed.sectors - gpt::Written::reserved_at_the_end(sector)) * one;
         let mut extents = vec![Extent {
             at: 0,
             bytes: &self.table.front,
         }];
         extents.extend(self.esp.pieces.iter().map(|piece| Extent {
-            at: self.placed.esp.0 * SECTOR + piece.at,
+            at: self.placed.esp.0 * one + piece.at,
             bytes: &piece.bytes,
         }));
         if let Some(system) = &self.system {
             extents.push(Extent {
-                at: self.placed.slots[0].0 * SECTOR,
+                at: self.placed.slots[0].0 * one,
                 bytes: system.image,
             });
             extents.push(Extent {
-                at: self.placed.slots[1].0 * SECTOR,
+                at: self.placed.slots[1].0 * one,
                 bytes: system.verity,
             });
         }
@@ -704,7 +753,7 @@ pub fn write(layout: &Layout<'_>, out: &mut impl Write) -> Result<Packed, Error>
     let extents = laid.extents();
     Ok(qcow2::write(
         &Disk {
-            sectors: laid.sectors(),
+            sectors: laid.bytes() / crate::sparse::SECTOR,
             extents: &extents,
         },
         out,
@@ -787,8 +836,8 @@ pub fn margin(used: u64) -> u64 {
     (used / 10).max(4 << 30)
 }
 
-/// Where the slots go on a disk of `sectors` that holds `present`, sorted
-/// or not: in the first free stretch that holds them all, or else at the end
+/// Where the slots go on a disk of `sectors` of `sector`'s size that holds
+/// `present`, sorted or not: in the first free stretch that holds them all, or else at the end
 /// of the partition of atomos's own that can give the room up -- never in or
 /// over a foreign partition. The ESP is the one found, of [`ESP`] or more.
 ///
@@ -799,18 +848,20 @@ pub fn margin(used: u64) -> u64 {
 /// # Errors
 ///
 /// [`NoRoom`], naming what is missing.
-pub fn beside(present: &[Present], sectors: u64) -> Result<Beside, NoRoom> {
+pub fn beside(present: &[Present], sectors: u64, sector: sector::Size) -> Result<Beside, NoRoom> {
+    let one = sector.bytes();
+    let alignment = aligned(sector);
     let esp = present
         .iter()
-        .position(|found| found.owner == Owner::Esp && found.sectors * SECTOR >= ESP)
+        .position(|found| found.owner == Owner::Esp && found.sectors * one >= ESP)
         .ok_or(NoRoom::Esp)?;
-    let needs = 2 * (SYSTEM + VERITY) / SECTOR;
+    let needs = 2 * (SYSTEM + VERITY) / one;
     let placed = |first: u64| {
         let mut slots = [(0, 0); 4];
         let mut next = first;
         for (slot, bytes) in slots.iter_mut().zip([SYSTEM, VERITY, SYSTEM, VERITY]) {
-            *slot = (next, bytes / SECTOR);
-            next += bytes / SECTOR;
+            *slot = (next, bytes / one);
+            next += bytes / one;
         }
         slots
     };
@@ -822,11 +873,11 @@ pub fn beside(present: &[Present], sectors: u64) -> Result<Beside, NoRoom> {
         .map(|found| (found.first, found.first + found.sectors))
         .collect();
     taken.sort_unstable();
-    let last_usable = sectors.saturating_sub(gpt::Written::reserved_at_the_end());
-    let mut from = ALIGNMENT;
+    let last_usable = sectors.saturating_sub(gpt::Written::reserved_at_the_end(sector));
+    let mut from = alignment;
     let mut free = 0;
     for (start, end) in taken.iter().copied().chain([(last_usable, last_usable)]) {
-        let first = from.next_multiple_of(ALIGNMENT);
+        let first = from.next_multiple_of(alignment);
         free = free.max(start.saturating_sub(first));
         if start >= first + needs {
             return Ok(Beside {
@@ -847,12 +898,12 @@ pub fn beside(present: &[Present], sectors: u64) -> Result<Beside, NoRoom> {
         let end = found.first + found.sectors;
         let Some(first) = end
             .checked_sub(needs)
-            .map(|first| first / ALIGNMENT * ALIGNMENT)
+            .map(|first| first / alignment * alignment)
         else {
             continue;
         };
         let keeps = first.saturating_sub(found.first);
-        if first > found.first && keeps * SECTOR >= used + margin(used) {
+        if first > found.first && keeps * one >= used + margin(used) {
             return Ok(Beside {
                 esp,
                 shrunk: Some((index, keeps)),
@@ -861,7 +912,7 @@ pub fn beside(present: &[Present], sectors: u64) -> Result<Beside, NoRoom> {
         }
     }
     Err(NoRoom::Slots {
-        needs: needs * SECTOR,
-        free: free * SECTOR,
+        needs: needs * one,
+        free: free * one,
     })
 }

@@ -296,15 +296,9 @@ entries! {
     /// A declared account whose id the image already held (Q-125).
     ACCOUNT_ID_HELD_BY_THE_IMAGE = "account-id-held-by-the-image", Sense, true, false,
         "An account's id is held by one the image already had";
-    /// A raw disk of a machine that is not virtual: a boot stick.
-    RAW_IMAGE_IS_ONLY_THE_ESP = "raw-image-is-only-the-esp", Sense, true, false,
-        "The raw image is a boot stick, not an installed system";
     /// An acknowledgement of a warning this configuration does not raise.
     ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false, false,
         "A warning is acknowledged that nothing raises";
-    /// `output: live_installer`, which nothing builds yet.
-    UNBUILT_LIVE_INSTALLER = "unbuilt-live-installer", Unbuilt, true, false,
-        "The live installer is not built yet";
     /// An encrypted pool whose keys are in a vault a TPM opens, which only
     /// the installer seals (M8.4).
     UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, true, false,
@@ -375,6 +369,13 @@ entries! {
     /// A machine with fewer network ports than its image recommends.
     BELOW_RECOMMENDED_PORTS = "below-recommended-ports", Hardware, true, true,
         "The machine has fewer network ports than its image recommends";
+    /// `atomos install` onto disks whose machine is not the one installing
+    /// them -- from the build PC onto a disk it carries to the machine, a
+    /// file, or `--for-another-machine` -- or whose settings name sockets
+    /// this machine does not have: the settings' hardware selection is the
+    /// configured machine's and was not detected here (decision 0133).
+    HARDWARE_SELECTION_NOT_DETECTED = "hardware-selection-not-detected", Hardware, false, false,
+        "The hardware selection was not detected on the machine that installs it";
     /// `build --test` built the image and could not test it (Q-185).
     NOT_TESTED = "not-tested", Test, false, false,
         "The image was built and not tested";

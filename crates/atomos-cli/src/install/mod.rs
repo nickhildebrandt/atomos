@@ -52,6 +52,8 @@ struct Target {
     serial: String,
     path: PathBuf,
     bytes: u64,
+    /// The size of its logical sector, which it is laid out in.
+    sector: atomos_image::sector::Size,
     device: bool,
     /// The kernel's numbers for what was opened at `path`: nought for a
     /// file.
@@ -83,6 +85,7 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
         beside,
         for_another_machine,
         image: given,
+        sector_size,
     } = asked
     else {
         anyhow::bail!("atomos install was not asked for");
@@ -133,7 +136,8 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
     match beside {
         Some(disk) => {
             let machine = self::beside::Machine::this(*for_another_machine);
-            let prepared = self::beside::prepared(place, &asked, disk, (yes, &machine))?;
+            let prepared =
+                self::beside::prepared(place, &asked, (disk, *sector_size), (yes, &machine))?;
             let built = match given {
                 Some(uki) => uki,
                 None => image(place, &asked, yes, output)?,
@@ -144,7 +148,7 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
         None => install(
             place,
             &asked,
-            (disks, yes, *for_another_machine),
+            (disks, yes, *for_another_machine, *sector_size),
             given.as_deref(),
             output,
         ),
@@ -189,7 +193,7 @@ pub(crate) fn image(
 pub(crate) fn install(
     place: &reading::Place,
     asked: &Where<'_>,
-    (named, yes, another): (&[String], bool, bool),
+    (named, yes, another, files): (&[String], bool, bool, Option<atomos_image::sector::Size>),
     given: Option<&Path>,
     output: &Output,
 ) -> Result<()> {
@@ -205,7 +209,7 @@ pub(crate) fn install(
     // Read again by the build, held there to who names the machine.
     let (settings, machine) = crate::machine::installed(settings_at, name)?;
     let named = named_disks(named)?;
-    let targets = disks_of(&settings, &named)?;
+    let targets = disks_of(&settings, &named, files)?;
     // Before the build, which takes minutes: a run that would stop to ask,
     // with nobody there to answer, is refused now (§6b).
     if targets.iter().any(|target| target.device) && !yes && !atomos_tui::attended() {
@@ -235,11 +239,15 @@ pub(crate) fn install(
     });
     let whose = destination(another, carried);
     hardware_held(&config, &built, (&whose, this_machine()), output)?;
+    // The hardware the settings select, said where it is not this
+    // machine's: installed from the build PC onto a disk it carries to the
+    // machine, nothing of the selection was found here (decision 0133).
+    selection_said(output, &settings, &whose, Path::new("/"));
     // With the manifest that proves its version, for a machine that takes
     // updates: copied onto every disk, never signed here (decision 0078).
     let system = slot.in_its_slot();
     let system = atomos_image::disk::System {
-        proof: proof_beside(&config, &built, &uki, &system)?,
+        proof: proof_beside(&config, &built, &uki, (system.version, system.proof))?,
         ..system
     };
     let id = fresh_machine_id()?;
@@ -319,7 +327,7 @@ fn entries_first(
     let mut options = Vec::new();
     let mut named = Vec::new();
     for (layout, target) in layouts.iter().zip(targets) {
-        let (first, sectors) = atomos_image::disk::place(&layout.data).esp;
+        let (first, sectors) = atomos_image::disk::place(&layout.data, layout.sector).esp;
         let (disk, how) = device_path::confirmed(&efivars, devices, target.numbers);
         options.push((
             LoadOption::atomos(
@@ -466,6 +474,126 @@ fn hardware_held(
     Ok(())
 }
 
+/// The warning that the hardware the settings select was not detected on
+/// the machine that installs it (decision 0133), where it was not: the
+/// disks are another machine's (`whose`) -- installed from the build PC
+/// onto a disk it carries to the machine, a file, or said to be for
+/// another -- or a socket a network is bound to, by its hardware address or
+/// its PCI slot, is none of this machine's, read under `root`. Nothing
+/// where every disk is a device fixed in this machine and every socket the
+/// settings name is here: it is the machine.
+/// [`selection_not_detected`] said on `output`, where it is; whether it
+/// was.
+pub(super) fn selection_said(
+    output: &Output,
+    settings: &atomos_settings::Settings,
+    whose: &Destination,
+    root: &Path,
+) -> bool {
+    let warning = selection_not_detected(settings, whose, root);
+    if let Some(warning) = &warning {
+        reading::warn(output, warning);
+    }
+    warning.is_some()
+}
+
+fn selection_not_detected(
+    settings: &atomos_settings::Settings,
+    whose: &Destination,
+    root: &Path,
+) -> Option<atomos_config::warnings::Warning> {
+    let here = sockets_here(root);
+    let named = sockets_named(settings);
+    let absent: Vec<&str> = named
+        .iter()
+        .filter(|socket| !here.contains(socket.as_str()))
+        .map(String::as_str)
+        .collect();
+    let mut why = Vec::new();
+    if let Destination::Another(another) = whose {
+        why.push(format!("the disks are for another machine: {another}"));
+    }
+    if !absent.is_empty() {
+        why.push(format!(
+            "the sockets {} are not on this machine",
+            absent.join(", ")
+        ));
+    }
+    if why.is_empty() {
+        return None;
+    }
+    let machine = settings.hostname.as_deref().unwrap_or("the machine");
+    let sockets = if named.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "each socket the settings name -- {} -- is there and that ",
+            named.join(", ")
+        )
+    };
+    Some(atomos_config::warnings::Warning::new(
+        &atomos_config::warnings::HARDWARE_SELECTION_NOT_DETECTED,
+        format!(
+            "the hardware selection -- which socket each network is on, which disk each pool is \
+             -- is {machine}'s, as its settings name it, and was NOT DETECTED on the machine \
+             installing it: {}. Before the disks go into {machine} and it first starts, check \
+             on {machine} that {sockets}each pool's disk is the one its serial names: a network \
+             bound to a socket the machine does not have does not come up. `atomos doctor` on \
+             {machine} says whether it carries the image; installed on {machine} itself, the \
+             selection is detected",
+            why.join("; and ")
+        ),
+    ))
+}
+
+/// The sockets the settings bind a network to, by hardware address or PCI
+/// slot, a bond's by each of its own, each once and in order.
+fn sockets_named(settings: &atomos_settings::Settings) -> Vec<String> {
+    let mut named: Vec<String> = Vec::new();
+    for wiring in &settings.networks {
+        let sockets = settings
+            .bonds
+            .iter()
+            .find(|bond| bond.name == wiring.socket)
+            .map_or_else(|| vec![wiring.socket.clone()], |bond| bond.sockets.clone());
+        for socket in sockets {
+            if !named.contains(&socket) {
+                named.push(socket);
+            }
+        }
+    }
+    named
+}
+
+/// The sockets of the machine whose root is `root`, as the settings name
+/// one: each network interface's hardware address, as the kernel writes it in lower case, and the
+/// PCI slot of the device under it, `pci-0000:03:00.0`.
+fn sockets_here(root: &Path) -> std::collections::BTreeSet<String> {
+    let mut here = std::collections::BTreeSet::new();
+    let interfaces = root.join("sys/class/net");
+    for interface in std::fs::read_dir(&interfaces)
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let at = interface.path();
+        if let Ok(address) = std::fs::read_to_string(at.join("address")) {
+            here.insert(address.trim().to_owned());
+        }
+        if let Some(slot) = std::fs::read_link(at.join("device"))
+            .ok()
+            .and_then(|device| {
+                device
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            })
+        {
+            here.insert(format!("pci-{slot}"));
+        }
+    }
+    here
+}
+
 /// The partitions the machine may create its pools on, every disk's, as
 /// every disk's ESP lists them (Q-370): `targets` laid out, each with the
 /// GUID drawn for it, on what carries its disk as `machine` finds it, the
@@ -535,9 +663,9 @@ fn external(
     atomos_hardware::transport::external(&disk, &disk)
 }
 
-/// The manifest the build at `built` wrote beside its UKI, `uki` -- as
-/// `system`, the system for its slot A, carries it ([`crate::slot::Slot`])
-/// -- that proves the version, for a machine of `config` that takes
+/// The manifest the build at `built` wrote beside its UKI, `uki` -- `proof`,
+/// as its system of `version` carries it ([`crate::slot::Slot`]) -- that
+/// proves the version, for a machine of `config` that takes
 /// updates (decision 0078); nothing for one that takes none. An
 /// installation copies it onto every disk beside the UKI and never signs:
 /// the machine holds no administrator's key, and root never builds. Held
@@ -548,17 +676,17 @@ fn external(
 /// # Errors
 ///
 /// None beside the UKI, or one that does not prove it, nothing written.
-pub(super) fn proof_beside<'a>(
+pub(crate) fn proof_beside<'a>(
     config: &atomos_config::schema::Config,
     built: &Path,
     uki: &[u8],
-    system: &atomos_image::disk::System<'a>,
+    (version, proof): (&str, Option<&'a [u8]>),
 ) -> Result<Option<&'a [u8]>> {
     let Some(published) = &config.published else {
         return Ok(None);
     };
-    let (version, path) = (system.version, built.with_extension(crate::placing::PROOF));
-    let bytes = system.proof.ok_or_else(|| {
+    let path = built.with_extension(crate::placing::PROOF);
+    let bytes = proof.ok_or_else(|| {
         anyhow::anyhow!(
             "no {} lies beside {}: the manifest that proves its version -- a machine that \
              takes updates is installed with it beside its UKI (decision 0078), and a build of \
@@ -618,7 +746,8 @@ fn laid_out<'a>(
                 config,
                 (uki, beside),
                 system,
-                (&target.pool, target.member, target.bytes, target.partition),
+                (&target.pool, target.member, target.partition),
+                (target.bytes, target.sector),
                 (hostname, &target.serial),
             )
             .with_context(|| {
@@ -747,11 +876,13 @@ fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>> {
     Ok(out)
 }
 
-/// Each disk the settings put a pool on, where it is and how large: named
-/// by `--disk`, or found among the disks attached by its serial.
+/// Each disk the settings put a pool on, where it is, how large and of
+/// which sectors -- a file's `files`, 512 where it is not given: named by
+/// `--disk`, or found among the disks attached by its serial.
 fn disks_of(
     settings: &atomos_settings::Settings,
     named: &BTreeMap<String, PathBuf>,
+    files: Option<atomos_image::sector::Size>,
 ) -> Result<Vec<Target>> {
     if settings.pools.is_empty() {
         anyhow::bail!(
@@ -765,7 +896,7 @@ fn disks_of(
                 Some(path) => path.clone(),
                 None => found(serial)?,
             };
-            let disk = opened(&path, false)?;
+            let disk = opened(&path, false, files)?;
             targets.push(Target {
                 pool: pool.pool.clone(),
                 member,
@@ -773,6 +904,7 @@ fn disks_of(
                 serial: serial.clone(),
                 path,
                 bytes: disk.bytes,
+                sector: disk.sector,
                 device: disk.device,
                 numbers: disk.numbers,
             });
@@ -829,6 +961,9 @@ pub(super) struct Opened {
     /// How large it is: a device's size, as the kernel says it to a seek to
     /// its end, or a file's length.
     pub(super) bytes: u64,
+    /// The size of its logical sector, which it is laid out in: a device's,
+    /// as the kernel says it, or what a file is said to stand for.
+    pub(super) sector: atomos_image::sector::Size,
     /// Whether it is a block device rather than a file.
     pub(super) device: bool,
     /// Its major and minor numbers, by which `/sys/dev/block` names it:
@@ -837,11 +972,17 @@ pub(super) struct Opened {
 }
 
 /// What is at `path` opened, for writing where `write` asks it: a block
-/// device, or a file a pipeline writes for a disk of that size, made that
-/// size first. Opened without blocking, so that a FIFO at the name is
-/// refused rather than waited on; a device and a file read and write the
-/// same either way.
-pub(super) fn opened(path: &Path, write: bool) -> Result<Opened> {
+/// device, of the sectors the kernel says it has, or a file a pipeline
+/// writes for a disk of that size, made that size first, of the sectors
+/// `files` says -- 512 where it says none, as a hypervisor's virtual disk
+/// answers. Opened without blocking, so that a FIFO at the name is refused
+/// rather than waited on; a device and a file read and write the same
+/// either way.
+pub(super) fn opened(
+    path: &Path,
+    write: bool,
+    files: Option<atomos_image::sector::Size>,
+) -> Result<Opened> {
     use std::io::Seek as _;
     use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, OpenOptionsExt as _};
     let file = match std::fs::OpenOptions::new()
@@ -880,13 +1021,14 @@ pub(super) fn opened(path: &Path, write: bool) -> Result<Opened> {
             path.display()
         );
     }
-    // A table laid out in the image's sectors, on a disk of other sectors,
-    // is a disk no firmware starts.
-    crate::write_image::sectors_fit(&file, kind.is_block_device(), path)?;
+    // Laid out in its own sectors, which a device says itself (decision
+    // 0133): a table in other sectors than the disk's is no table there.
+    let sector = crate::device::sector_of_disk(&file, path, (kind.is_block_device(), files))?;
     let rdev = metadata.rdev();
     Ok(Opened {
         file,
         bytes,
+        sector,
         device: kind.is_block_device(),
         numbers: (
             atomos_syscall::fs::major(rdev),
@@ -930,23 +1072,18 @@ fn typed(question: &str, hostname: &str, output: &Output) -> Result<()> {
 /// One disk written as a raw disk image of its size, at `at`: a file of its
 /// own, its old contents gone, which is the disk where `--disk` named a
 /// file, and what is written onto a device where it is one.
-fn raw_at(
+/// What was written, opened to be read: a device is written from it, never
+/// from what is at its name by then.
+pub(crate) fn raw_at(
     at: &Path,
-    bytes: u64,
-    layout: &atomos_image::disk::Layout<'_>,
+    laid: &crate::device::Laid<'_>,
     fresh: bool,
-) -> Result<()> {
-    let laid = atomos_image::disk::lay_out(layout).context("laying the disk out")?;
-    let extents = laid.extents();
-    let disk = atomos_image::sparse::Disk {
-        sectors: bytes / 512,
-        extents: &extents,
-    };
+) -> Result<std::fs::File> {
     // An image of atomos's own is made anew, refusing whatever is at its
     // name -- a link someone else put there among them -- and readable by its
     // owner alone; a file `--disk` named is the operator's, written over.
     let mut options = std::fs::OpenOptions::new();
-    options.write(true);
+    options.read(true).write(true);
     if fresh {
         use std::os::unix::fs::OpenOptionsExt as _;
         match std::fs::remove_file(at) {
@@ -958,37 +1095,35 @@ fn raw_at(
         }
         options.create_new(true).mode(0o600);
     } else {
-        options.create(true).truncate(true);
+        // Emptied as it is written, not as it is opened.
+        options.create(true).truncate(false);
     }
     let mut file = options
         .open(at)
         .with_context(|| format!("cannot write {}", at.display()))?;
-    atomos_image::raw::write(&disk, &mut file)
-        .with_context(|| format!("writing {}", at.display()))?;
-    file.sync_all()
-        .with_context(|| format!("making sure it reached {}", at.display()))
+    crate::device::raw_into(&mut file, at, laid)?;
+    Ok(file)
 }
 
-/// One disk written: as a file, where it is one; onto a device as an image is
-/// written onto one -- every check `atomos write-image` makes, and the ranges
-/// nothing is written to zeroed by the device, so that nothing of what was on
-/// it before is left for a tool to find -- from the image written first beside
-/// the build's cache, confirmed already by the machine's name.
+/// One disk written: as a file, where it is one; onto a device as the
+/// installer writes one ([`crate::device`]) -- every check made before a
+/// byte, and the ranges nothing is written to zeroed by the device, so that
+/// nothing of what was on it before is left for a tool to find -- from the
+/// image written first beside the build's cache, confirmed already by the
+/// machine's name.
 fn written(
     target: &Target,
     layout: &atomos_image::disk::Layout<'_>,
     beside: &Path,
     output: &Output,
 ) -> Result<()> {
+    let laid = crate::device::Laid::disk(layout)?;
     if !target.device {
-        return raw_at(&target.path, target.bytes, layout, false);
+        return raw_at(&target.path, &laid, false).map(drop);
     }
-    std::fs::create_dir_all(beside).with_context(|| format!("making {}", beside.display()))?;
-    let image = beside.join(format!("install-{}.raw", target.serial));
-    raw_at(&image, target.bytes, layout, true)?;
-    let onto = crate::write_image::write_image(&image, &target.path, true, output);
-    let _ = std::fs::remove_file(&image);
-    onto
+    crate::device::Device::measured(&target.path, (target.numbers, target.bytes), &target.serial)?
+        .laid_out((&target.serial, &laid), beside, output)
+        .map(drop)
 }
 
 /// A fresh machine ID, as `machine-id(5)` writes one: 128 random bits, a
@@ -1173,6 +1308,7 @@ mod tests {
             path: std::path::PathBuf::from(format!("/srv/images/{member}.raw")),
             // Room for the ESP, both slots and a pool (decision 0061).
             bytes: 64 << 30,
+            sector: atomos_image::sector::Size::Bytes512,
             device: false,
             numbers: (0, 0),
         };
@@ -1253,6 +1389,7 @@ mod tests {
             // numbers, whatever its path says.
             path: machine.dev.join("disk/by-id/usb-Stick_S1"),
             bytes: 64 << 30,
+            sector: atomos_image::sector::Size::Bytes512,
             device,
             numbers,
         };
@@ -1316,6 +1453,7 @@ mod tests {
             serial: format!("S{member}"),
             path: std::path::PathBuf::from(format!("/dev/disk{member}")),
             bytes,
+            sector: atomos_image::sector::Size::Bytes512,
             device: true,
             numbers: (8, 16 * member),
         };
@@ -1397,7 +1535,8 @@ mod tests {
         // The firmware's own entry for the first disk, the disk's path and
         // no more, marked as EDK2's boot manager marks the entries it makes,
         // first in the order.
-        let (first, sectors) = atomos_image::disk::place(&[]).esp;
+        let (first, sectors) =
+            atomos_image::disk::place(&[], atomos_image::sector::Size::Bytes512).esp;
         let theirs = LoadOption {
             attributes: atomos_image::load_option::ACTIVE,
             description: "Disk 1".to_owned(),
@@ -1489,6 +1628,7 @@ mod tests {
     /// A disk of atomos's own whose ESP is [`esp`] `last`, as laid out.
     fn layout(last: u8) -> atomos_image::disk::Layout<'static> {
         atomos_image::disk::Layout {
+            sector: atomos_image::sector::Size::Bytes512,
             guid: esp(9),
             esp: esp(last),
             uki: b"",
@@ -1508,6 +1648,7 @@ mod tests {
             serial: "S".to_owned(),
             path: std::path::PathBuf::from("/dev/vda"),
             bytes: 1 << 30,
+            sector: atomos_image::sector::Size::Bytes512,
             device: true,
             numbers,
         }
@@ -1615,20 +1756,11 @@ mod tests {
         let version = "20261214T0517Z";
         // The system for its slot A as `crate::slot::Slot` reads it from
         // beside the UKI, with the manifest there or without it.
-        let slot = |proof: Option<&'static [u8]>| atomos_image::disk::System {
-            image: b"system",
-            verity: b"verity",
-            held: atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
-                .expect("held")
-                .verity,
-            version,
-            loader: b"MZ, systemd-boot",
-            proof,
-        };
+        let slot = |proof: Option<&'static [u8]>| (version, proof);
         // A machine that takes none is installed with none, whatever lies
         // beside its UKI.
         assert_eq!(
-            super::proof_beside(&config, &built, &uki, &slot(Some(b"stale"))).expect("none asked"),
+            super::proof_beside(&config, &built, &uki, slot(Some(b"stale"))).expect("none asked"),
             None
         );
         config.published = Some(atomos_config::schema::update::Published {
@@ -1639,7 +1771,7 @@ mod tests {
             brake: atomos_brake::limits::Limits::default(),
         });
         // None beside it: refused, naming where it was looked for.
-        let missing = super::proof_beside(&config, &built, &uki, &slot(None)).expect_err("none");
+        let missing = super::proof_beside(&config, &built, &uki, slot(None)).expect_err("none");
         assert!(
             atomos_journal::said(missing.as_ref()).starts_with(&format!(
                 "no {} lies beside {}: the manifest that proves its version",
@@ -1667,17 +1799,14 @@ mod tests {
         .signed(&key)
         .expect("signed");
         let signed = signed.into_bytes();
-        let proven = atomos_image::disk::System {
-            proof: Some(&signed),
-            ..slot(None)
-        };
+        let proven = (version, Some(signed.as_slice()));
         assert_eq!(
-            super::proof_beside(&config, &built, &uki, &proven).expect("proven"),
+            super::proof_beside(&config, &built, &uki, proven).expect("proven"),
             Some(signed.as_slice())
         );
         // Beside another UKI: refused, nothing written.
         let other =
-            super::proof_beside(&config, &built, b"MZ, another", &proven).expect_err("another UKI");
+            super::proof_beside(&config, &built, b"MZ, another", proven).expect_err("another UKI");
         assert!(
             atomos_journal::said(other.as_ref()).starts_with(&format!(
                 "{} does not prove the version of {}, and nothing has been written: the UKI",
@@ -1719,6 +1848,7 @@ mod tests {
             beside: None,
             for_another_machine: false,
             image: None,
+            sector_size: None,
         };
         let refused = super::command(&asked, true, &atomos_output::Output::new(false))
             .expect_err("no machine");
@@ -1742,6 +1872,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let uki = vec![0xAB; 4096];
         let layout = atomos_image::disk::Layout {
+            sector: atomos_image::sector::Size::Bytes512,
             guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
             esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
             uki: &uki,
@@ -1752,8 +1883,7 @@ mod tests {
         };
         let bytes = atomos_image::disk::lay_out(&layout)
             .expect("laid out")
-            .sectors()
-            * 512;
+            .bytes();
         let target = Target {
             pool: "data".to_owned(),
             member: 1,
@@ -1761,6 +1891,7 @@ mod tests {
             serial: "S1".to_owned(),
             path: directory.path().join("disk.raw"),
             bytes,
+            sector: atomos_image::sector::Size::Bytes512,
             device: false,
             numbers: (0, 0),
         };
@@ -1812,6 +1943,7 @@ mod tests {
             beside: Some(at.join("missing.raw")),
             for_another_machine: false,
             image: None,
+            sector_size: None,
         };
         let refused =
             super::command(&asked, true, &atomos_output::Output::new(false)).expect_err("no disk");
@@ -1895,6 +2027,7 @@ mod tests {
                     beside,
                     for_another_machine: false,
                     image: Some(image),
+                    sector_size: None,
                 }
             };
         let output = atomos_output::Output::new(false);
@@ -1957,14 +2090,35 @@ mod tests {
         ] {
             let link = by_id.join(name);
             std::os::unix::fs::symlink(&stand_in, &link).expect("a link");
-            let opened = super::opened(&link, false).expect("opened");
+            let opened = super::opened(&link, false, None).expect("opened");
             assert_eq!(opened.bytes, 3 << 20, "{name}");
             assert!(!opened.device, "{name}");
             assert_eq!(opened.numbers, (0, 0), "{name}");
         }
+        // A file stands for a disk of 512-byte sectors, or of the sectors
+        // --sector-size says (decision 0133).
+        assert_eq!(
+            super::opened(&stand_in, false, None)
+                .expect("opened")
+                .sector,
+            atomos_image::sector::Size::Bytes512
+        );
+        assert_eq!(
+            super::opened(
+                &stand_in,
+                false,
+                Some(atomos_image::sector::Size::Bytes4096)
+            )
+            .expect("opened")
+            .sector,
+            atomos_image::sector::Size::Bytes4096
+        );
         // What is not there, empty, no disk or file, or not to be written.
         let refused = |path: &std::path::Path, write: bool| {
-            format!("{:#}", super::opened(path, write).err().expect("refused"))
+            format!(
+                "{:#}",
+                super::opened(path, write, None).err().expect("refused")
+            )
         };
         assert!(refused(&at.join("missing"), false).ends_with("missing is not there"));
         let empty = at.join("empty.raw");
@@ -2041,6 +2195,7 @@ mod tests {
         std::os::unix::fs::symlink(&theirs, &image).expect("a link");
         let uki = vec![0xAB; 4096];
         let layout = atomos_image::disk::Layout {
+            sector: atomos_image::sector::Size::Bytes512,
             guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
             esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
             uki: &uki,
@@ -2049,11 +2204,9 @@ mod tests {
             data: Vec::new(),
             whole: None,
         };
-        let bytes = atomos_image::disk::lay_out(&layout)
-            .expect("laid out")
-            .sectors()
-            * 512;
-        raw_at(&image, bytes, &layout, true).expect("written");
+        let laid = crate::device::Laid::disk(&layout).expect("laid out");
+        let bytes = laid.bytes();
+        raw_at(&image, &laid, true).expect("written");
         assert_eq!(
             std::fs::read(&theirs).expect("theirs"),
             b"not to be written over"
@@ -2065,5 +2218,156 @@ mod tests {
             std::os::unix::fs::PermissionsExt::mode(&written.permissions()) & 0o777,
             0o600
         );
+        // At a name nothing is at, made; at a directory, refused; somewhere
+        // nothing can be made, said.
+        raw_at(&at.join("install-S2.raw"), &laid, true).expect("made");
+        std::fs::create_dir(at.join("install-S3.raw")).expect("a directory");
+        let directory = raw_at(&at.join("install-S3.raw"), &laid, true).expect_err("a directory");
+        assert!(
+            atomos_journal::said(directory.as_ref()).starts_with("removing "),
+            "{}",
+            atomos_journal::said(directory.as_ref())
+        );
+        let nowhere = raw_at(&at.join("gone/disk.raw"), &laid, false).expect_err("no directory");
+        assert!(
+            atomos_journal::said(nowhere.as_ref()).starts_with("cannot write "),
+            "{}",
+            atomos_journal::said(nowhere.as_ref())
+        );
+    }
+
+    /// The settings of the gateway `gw`: its private network on a bond of
+    /// two sockets, its uplink on a socket of its own named by its slot.
+    fn wired() -> atomos_settings::Settings {
+        atomos_settings::Settings::read(
+            "hostname: gw\nbonds:\n  - name: trunk\n    sockets: [a4:bb:6d:00:1f:02, \
+             a4:bb:6d:00:1f:03]\nnetworks:\n  - network: private\n    socket: trunk\n    \
+             tagged: false\n  - network: guests\n    socket: trunk\n    tagged: true\n  - \
+             network: uplink\n    socket: pci-0000:04:00.0\n    tagged: false\n",
+        )
+        .expect("settings")
+    }
+
+    /// A machine's root at `root` with the network interfaces `interfaces`:
+    /// each its name, its hardware address and the PCI slot of its device.
+    fn a_root_with(root: &std::path::Path, interfaces: &[(&str, &str, &str)]) {
+        for (name, address, slot) in interfaces {
+            let at = root.join("sys/class/net").join(name);
+            std::fs::create_dir_all(&at).expect("made");
+            std::fs::write(at.join("address"), format!("{address}\n")).expect("written");
+            let device = root.join("sys/devices/pci0000:00").join(slot);
+            std::fs::create_dir_all(&device).expect("made");
+            std::os::unix::fs::symlink(&device, at.join("device")).expect("a link");
+        }
+        // An interface of no device, as the loopback is.
+        let lo = root.join("sys/class/net/lo");
+        std::fs::create_dir_all(&lo).expect("made");
+        std::fs::write(lo.join("address"), "00:00:00:00:00:00\n").expect("written");
+    }
+
+    #[test]
+    fn a_selection_that_is_not_this_machine_s_is_said_not_detected_with_what_to_check() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let settings = wired();
+        // A bond's sockets each, then a socket of its own, each once.
+        assert_eq!(
+            super::sockets_named(&settings),
+            ["a4:bb:6d:00:1f:02", "a4:bb:6d:00:1f:03", "pci-0000:04:00.0"]
+        );
+        // On the machine itself, every socket there, its disks fixed in it:
+        // nothing to say.
+        a_root_with(
+            root,
+            &[
+                ("enp3s0f0", "a4:bb:6d:00:1f:02", "0000:03:00.0"),
+                ("enp3s0f1", "a4:bb:6d:00:1f:03", "0000:03:00.1"),
+                ("enp4s0", "02:00:00:00:00:04", "0000:04:00.0"),
+            ],
+        );
+        assert_eq!(
+            super::sockets_here(root),
+            [
+                "00:00:00:00:00:00",
+                "02:00:00:00:00:04",
+                "a4:bb:6d:00:1f:02",
+                "a4:bb:6d:00:1f:03",
+                "pci-0000:03:00.0",
+                "pci-0000:03:00.1",
+                "pci-0000:04:00.0",
+            ]
+            .map(str::to_owned)
+            .into()
+        );
+        assert!(
+            super::selection_not_detected(&settings, &super::Destination::This, root).is_none()
+        );
+        // For another machine: said, with why and what to check there.
+        let another = super::Destination::Another("a disk is a file".to_owned());
+        let warning =
+            super::selection_not_detected(&settings, &another, root).expect("said for another");
+        assert_eq!(warning.entry.id, "hardware-selection-not-detected");
+        assert_eq!(
+            warning.text,
+            "the hardware selection -- which socket each network is on, which disk each pool is \
+             -- is gw's, as its settings name it, and was NOT DETECTED on the machine installing \
+             it: the disks are for another machine: a disk is a file. Before the disks go into \
+             gw and it first starts, check on gw that each socket the settings name -- \
+             a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03, pci-0000:04:00.0 -- is there and that each \
+             pool's disk is the one its serial names: a network bound to a socket the machine \
+             does not have does not come up. `atomos doctor` on gw says whether it carries the \
+             image; installed on gw itself, the selection is detected"
+        );
+        // On a machine without them -- the build PC -- said, naming those
+        // not there, even for disks fixed in it.
+        let elsewhere = directory.path().join("build-pc");
+        a_root_with(&elsewhere, &[("eno1", "02:00:00:00:00:09", "0000:00:1f.6")]);
+        let warning = super::selection_not_detected(&settings, &another, &elsewhere)
+            .expect("said on the build PC");
+        assert!(
+            warning.text.contains(
+                "the disks are for another machine: a disk is a file; and the sockets \
+                 a4:bb:6d:00:1f:02, a4:bb:6d:00:1f:03, pci-0000:04:00.0 are not on this machine"
+            ),
+            "{}",
+            warning.text
+        );
+        assert!(
+            super::selection_not_detected(&settings, &super::Destination::This, &elsewhere)
+                .expect("said")
+                .text
+                .contains("NOT DETECTED on the machine installing it: the sockets"),
+        );
+        // Settings that bind no network: said for another machine, nothing
+        // to check of sockets; nothing on the machine itself.
+        let unwired = atomos_settings::Settings::read("hostname: box\n").expect("settings");
+        let warning = super::selection_not_detected(&unwired, &another, &elsewhere)
+            .expect("said for another");
+        assert!(
+            warning
+                .text
+                .contains("check on box that each pool's disk is the one its serial names"),
+            "{}",
+            warning.text
+        );
+        assert!(
+            super::selection_not_detected(&unwired, &super::Destination::This, &elsewhere)
+                .is_none()
+        );
+        // Said where it is, and only there.
+        let output = atomos_output::Output::new(false);
+        assert!(super::selection_said(&output, &settings, &another, root));
+        assert!(!super::selection_said(
+            &output,
+            &settings,
+            &super::Destination::This,
+            root
+        ));
+        // A machine's root that has no interfaces to read, and an interface
+        // whose address cannot be read.
+        assert!(super::sockets_here(&directory.path().join("nothing")).is_empty());
+        let unread = directory.path().join("unread");
+        std::fs::create_dir_all(unread.join("sys/class/net/wwan0")).expect("made");
+        assert!(super::sockets_here(&unread).is_empty());
     }
 }

@@ -172,7 +172,7 @@ $ atomos validate
 Validate ./first-image.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: ./first-image.atomos.yaml:19:11: expected one of uki, live_installer, qcow2, vmdk, vhd, raw here, and found another word
+error: ./first-image.atomos.yaml:19:11: expected one of uki, qcow2, vmdk, vhd, raw here, and found another word
 ```
 
 The error names the file, the line and the column of the mistake, and what

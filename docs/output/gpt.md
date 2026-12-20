@@ -17,9 +17,23 @@ shared work rather than one target's detour.
 | --- | --- |
 | LBA 0 | A **protective MBR**: one partition of type `0xEE` covering the disk |
 | LBA 1 | The **primary header**: where the entries are, how many, how big, and two CRCs |
-| LBA 2–33 | The **entry array**: 128 bytes per partition, 128 entries |
-| The 32 sectors before the last | The **backup entry array** |
+| LBA 2–33, or 2–5 | The **entry array**: 128 bytes per partition, 128 entries, 16 KiB |
+| The 32 sectors before the last, or 4 | The **backup entry array** |
 | The last LBA | The **backup header** |
+
+### Counted in the disk's own sectors
+
+An LBA is a logical block of the disk: 512 bytes on nearly every disk, 4096
+on a disk of native 4096-byte sectors (4Kn). The firmware looks for the
+header at LBA 1 in the disk's own block, byte 512 or byte 4096, so the table
+is written in the sector size of the disk it goes onto, from one function
+that takes it (`atomos_image::sector::Size`): the entry array fills 32
+sectors of 512 or 4 of 4096, the first usable LBA is 34 or 6, and the backup
+at the end is 33 sectors or 5. The protective MBR is the first 512 bytes of
+LBA 0 in either, the rest of a 4096-byte sector zero. A table is read in the
+size it is said to be in; one of the other size is no table there, as the
+firmware finds none
+([decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)).
 
 The protective MBR is entirely defensive. A tool that understands only MBR sees a
 partition of an unknown type filling the disk, and therefore sees no free space to
