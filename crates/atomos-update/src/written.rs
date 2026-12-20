@@ -428,7 +428,8 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
     let administrators = &trusted.administrators;
     let runs = machine.runs()?;
     // Proven by the manifest beside its UKI, or with none there and the
-    // minimum not anchored -- a disk an older build laid -- held to its
+    // minimum not anchored -- the manifest taken away before the first boot
+    // was marked good -- held to its
     // name and the minimum, as nothing else says which version it is. One
     // refused, or none once anchored, is no version an update is judged
     // against: the update is held to the minimum alone, and proves itself

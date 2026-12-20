@@ -648,8 +648,9 @@ fn settled(journals: &(Journal<'_>, Journal<'_>)) -> Result<()> {
 
 /// What atomos finds of its own on the shared ESP: the machine's ID, which
 /// is kept, and whether what the fallback path holds is atomos's -- a UKI
-/// of an atomos before systemd-boot started it, or the systemd-boot an
-/// earlier installation put there and under `EFI/atomos/`.
+/// of atomos's, as a disk with no system in a slot carries one there, or
+/// the systemd-boot an earlier installation put there and under
+/// `EFI/atomos/`.
 #[derive(Debug, Default)]
 struct Ours {
     id: Option<Vec<u8>>,

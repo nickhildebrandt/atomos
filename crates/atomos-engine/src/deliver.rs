@@ -376,6 +376,14 @@ pub enum Error {
     #[error("the unified kernel image")]
     Uki(#[from] uki::Error),
 
+    /// A section every image this atomos builds carries is not in the image.
+    #[error(
+        "the image carries no {0} section, which every image this atomos builds carries: it is \
+         no image this atomos built, and one of an atomos before is not read (decision 0082) -- \
+         build it again with this atomos"
+    )]
+    Unbuilt(&'static str),
+
     /// The authority a test image trusts the world's clock by could not be
     /// made.
     #[error("a test's parts")]
@@ -1415,11 +1423,21 @@ fn fitted(
     update: bool,
 ) -> Result<Vec<u8>, Error> {
     let stub = uki::stub_of(shipped)?;
-    let carried = |section| uki::carried(shipped, section);
-    let text = |section| {
+    // Every section is one each image this atomos builds carries: one
+    // without it is no image of this atomos.
+    let carried = |section: Section| {
+        uki::carried(shipped, section).map_err(|error| match error {
+            uki::Error::Missing(word) => Error::Unbuilt(word),
+            other => Error::Uki(other),
+        })
+    };
+    let text = |section: Section| {
         carried(section).and_then(|bytes| {
             std::str::from_utf8(bytes).map_err(|_| {
-                uki::Error::Unreadable(format!("its {} section is not text", section.word()))
+                Error::Uki(uki::Error::Unreadable(format!(
+                    "its {} section is not text",
+                    section.word()
+                )))
             })
         })
     };
@@ -1430,16 +1448,14 @@ fn fitted(
         if parts.breaking { BREAKING } else { "" },
         if parts.short { SHORT_PERIODS } else { "" }
     );
-    // An image built before claims carried their breakers has none, and is
-    // tested all the same: its claims are broken as their kinds are.
-    let breakers = text(Section::Breakers).ok();
+    let breakers = text(Section::Breakers)?;
     let mut layer = test_layer(
         testd,
         Testable {
             claims: text(Section::Claims)?,
             networks: text(Section::Networks)?,
             world: text(Section::World)?,
-            breakers: breakers.unwrap_or_default(),
+            breakers,
         },
         parts.shadow,
         (parts.aired, update),
@@ -1465,9 +1481,6 @@ fn fitted(
         Section::Breakers,
         Section::Linux,
     ] {
-        if section == Section::Breakers && breakers.is_none() {
-            continue;
-        }
         payloads.push(Payload {
             section,
             data: if section == Section::Cmdline {

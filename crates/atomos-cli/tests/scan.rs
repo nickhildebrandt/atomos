@@ -319,7 +319,7 @@ fn an_image_assessed_whole_without_findings_exits_zero_and_one_not_assessed_thre
         "{said}"
     );
 
-    // A bill written before sources were recorded: no verdict either.
+    // A bill that names no source package: no verdict either.
     let mut old: serde_json::Value = serde_json::from_str(&gw).expect("JSON");
     for component in old["components"].as_array_mut().expect("components") {
         if let Some(object) = component.as_object_mut() {

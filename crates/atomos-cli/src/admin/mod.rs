@@ -240,18 +240,13 @@ pub(crate) fn public_file(file: &Path) -> PathBuf {
 }
 
 /// What `atomos admin init` asks, in order, of a person whose key is at
-/// `key` -- made where it is not there -- for the project whose vault is at
-/// `vault`.
-fn init_asks(key: &Path, founding: bool, vault_path: &Path) -> Vec<&'static str> {
-    let mut asks = if key.exists() {
+/// `key` -- made where it is not there.
+fn init_asks(key: &Path) -> Vec<&'static str> {
+    if key.exists() {
         vec!["the passphrase of your administrator key"]
     } else {
         vec!["a new passphrase", "the same passphrase again"]
-    };
-    if founding && vault::is_before(vault_path) {
-        asks.push("the vault's passphrase, from before it was encrypted to its administrators");
     }
-    asks
 }
 
 /// The mail address `--mail` gives an administrator's entry.
@@ -275,8 +270,7 @@ pub(crate) fn mail_of(mail: Option<&str>) -> Result<&str> {
 /// `atomos admin init <name>`: the person's key, made where they have none,
 /// and their entry in the project's file, with their `mail` -- admitted by
 /// themselves to `full` where the project has no administrator yet, which
-/// makes its vault theirs (or moves one sealed under a passphrase to their
-/// key), and otherwise asking to be admitted. With `sign_commits`, the
+/// makes its vault theirs, and otherwise asking to be admitted. With `sign_commits`, the
 /// project's Git repository is told to sign every commit with the key.
 ///
 /// # Errors
@@ -305,10 +299,12 @@ pub(crate) fn init(
         atomos_config::schema::administrators::admitted(&display, &before.administrators)
             .is_empty();
     let vault_path = vault::beside(project);
-    if founding && vault_path.exists() && !vault::is_before(&vault_path) {
+    if founding && vault_path.exists() {
         anyhow::bail!(
-            "{} is encrypted to administrators' keys and {display} admits none: put back the \
-             list the vault was encrypted with, as the repository's history has it",
+            "{} is there and {display} admits no administrator to open it: put back the list \
+             the vault was encrypted with, as the repository's history has it -- or, where it is \
+             no vault this atomos wrote, which is not read (decision 0082), move it away and run \
+             this again",
             vault_path.display()
         );
     }
@@ -319,7 +315,7 @@ pub(crate) fn init(
     } else {
         None
     };
-    asking.ready(&init_asks(&vault::key_file()?, founding, &vault_path))?;
+    asking.ready(&init_asks(&vault::key_file()?))?;
     let (key, file, made) = own_key(asking)?;
     let created = today();
     let entry = Administrator {
@@ -337,7 +333,7 @@ pub(crate) fn init(
     };
     let changed = listed(&source, (&entry, mail), admission)?;
     let founder = founding.then_some((&entry.key, &key));
-    listing_written(project, (source, changed), founder, asking)?;
+    listing_written(project, (source, changed), founder)?;
     if let Some(config) = &repository {
         crate::git_signing::configure(config, &file)?;
     }
@@ -481,31 +477,23 @@ fn expiry(record: &Administrator, today: Day) -> String {
 
 /// The project's file at `project`, which said `source`, changed to
 /// `changed`, which lists a person -- and, where they are its `founder`,
-/// whose public and private keys are given, the vault made theirs, or moved
-/// to their key, put in place with it: the vault first, as every change of
-/// whom it is encrypted to writes it. A vault sealed under a passphrase is
-/// held still while it is moved.
+/// whose public and private keys are given, the vault made theirs, put in
+/// place with it: the vault first, as every change of whom it is encrypted
+/// to writes it.
 ///
 /// # Errors
 ///
-/// A file that would not read, a vault that cannot be made or moved, or as
+/// A file that would not read, a vault that cannot be made, or as
 /// [`applied`].
 fn listing_written(
     project: &Path,
     (source, changed): (String, String),
     founder: Option<(&PublicKey, &PrivateKey)>,
-    asking: &Asking,
 ) -> Result<()> {
     readable(project, &changed)?;
-    let vault_path = vault::beside(project);
-    let _lock = if founder.is_some() && vault_path.exists() {
-        Some(vault::locked(&vault_path, vault::LOCK_WAIT)?)
-    } else {
-        None
-    };
     let mut files = Vec::new();
     if let Some(founder) = founder {
-        files.push(founded_vault(project, &changed, founder, asking)?);
+        files.push(founded_vault(project, &changed, founder)?);
     }
     files.push(Replacement {
         path: project.to_owned(),
@@ -518,29 +506,20 @@ fn listing_written(
 
 /// The vault of a project's first administrator, whose public key is
 /// `public` and private `key`, to be written beside the project's file at
-/// `project` as it is `changed` to list them: made, where there is none, or
-/// moved to their key, where it is sealed under a passphrase -- anchored to
-/// the file as it will be, and opened with the key before it is written.
+/// `project` as it is `changed` to list them: made, anchored to the file as
+/// it will be, and opened with the key before it is written.
 fn founded_vault(
     project: &Path,
     changed: &str,
     (public, key): (&PublicKey, &PrivateKey),
-    asking: &Asking,
 ) -> Result<Replacement> {
     let path = vault::beside(project);
     let anchor = vault::anchor_for(project, changed)?;
-    let sealed = if path.exists() {
-        // Moved to the founder's own key, the one just opened -- never to a
-        // list read from the project's file.
-        vault::moved_to(project, std::slice::from_ref(public), key, asking, &anchor)?.1
-    } else {
-        let mut made =
-            project::Vault::create(std::slice::from_ref(public)).context("making the vault")?;
-        made.anchored(&anchor)?;
-        let sealed = made.written().context("sealing the vault")?;
-        project::Vault::open(&sealed, key).context("opening the vault just made")?;
-        sealed
-    };
+    let mut made =
+        project::Vault::create(std::slice::from_ref(public)).context("making the vault")?;
+    made.anchored(&anchor)?;
+    let sealed = made.written().context("sealing the vault")?;
+    project::Vault::open(&sealed, key).context("opening the vault just made")?;
     Ok(Replacement::of(&path, Some(sealed), PRIVATE)?)
 }
 

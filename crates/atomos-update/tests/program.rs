@@ -120,7 +120,8 @@ fn the_writer_writes_what_the_fetcher_fetched_over_https_and_says_so() {
     // manifest taken away -- said at the highest priority, and a newer
     // version all the same, held to the minimum alone, as no version is
     // believed to run (review 3, major 2). At the minimum's first count --
-    // a disk an older build laid -- said, and a newer version all the same,
+    // the manifest taken away before the first boot was marked good -- said,
+    // and a newer version all the same,
     // held to the name it was started under and the minimum (decision
     // 0078).
     let kept = machine.path(&format!("efi/{}", disk::boot_manifest(RUNNING)));
@@ -580,7 +581,8 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     // nor raised; with none there and the minimum anchored -- a proven
     // version raised it, and the manifest was taken away -- the same,
     // counted or not; with none there and the minimum at its first count
-    // -- a disk an older build laid -- its name held to the minimum, said,
+    // -- the manifest taken away before the first boot was marked good --
+    // its name held to the minimum, said,
     // counted or not, and raised to the count it has.
     let renamed = "20261212T0000Z";
     runs_as(&machine, renamed, Some(RUNNING));

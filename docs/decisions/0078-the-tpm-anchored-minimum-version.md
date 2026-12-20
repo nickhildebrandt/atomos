@@ -238,22 +238,23 @@ one.
 | **No manifest there, the minimum not anchored** (`Unproven::Absent`) | the name held to the minimum, said at the highest priority | none, said at the highest priority; the count kept | a manifest held to the minimum and the name, said at the highest priority |
 
 **Not anchored** is a state of before the first boot marked good alone,
-and practically never met: a disk an older build laid, which carries no
-manifest (no compatibility before 1.0), or a manifest taken away before
-any proven version was marked good. Its name is all there is, held to the
+and practically never met: a manifest taken away before any proven
+version was marked good. (A disk an older build laid, which carries no
+manifest, was the other case; since decision 0082 no such disk is in
+scope, and the state stays for the manifest taken away.) Its name is all there is, held to the
 minimum -- its first count, the epoch's day, so held to no version -- and
 it raises nothing; said at the highest priority at every start, the one
 state in which a name nothing signs is believed. Installing the machine
 again from a build of this atomos ends it. Failing it closed instead was
 weighed and rejected: no proven version ever ran there, so nothing older
-is being rolled back to, and a machine whose disk an older build laid
+is being rolled back to, and a machine whose manifest was taken away
 would stay on no version marked good.
 
 **A refused proof locks no update out** (the third review, 2026-12-15).
 The writer first wrote nothing while the version that runs was not
 proven; then a manifest lost from the ESP -- fsck, a torn write, an
-attacker -- or an older build's disk on a TPM that anchored the counter at
-its first definition would refuse every update for good, and only a
+attacker -- on a TPM that anchored the counter at its first definition
+would refuse every update for good, and only a
 reinstall would recover. So the writer still writes: no version is
 believed to run (`judged::Running::version` none), a manifest is held to
 the minimum the TPM holds alone -- not to "newer than the version that

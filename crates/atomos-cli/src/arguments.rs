@@ -684,10 +684,9 @@ pub enum Administrators {
         #[arg(long, requires = "recovery")]
         recovery_key_file: Option<PathBuf>,
     },
-    /// Make the project's recovery key, where it was made before it had one:
-    /// vouched for by you, the vault encrypted to it as well, and printed
-    /// once. With `--rotate`, replace it; with `--acknowledge`, acknowledge
-    /// a use of it.
+    /// Make the project's recovery key, where it has none: vouched for by
+    /// you, the vault encrypted to it as well, and printed once. With
+    /// `--rotate`, replace it; with `--acknowledge`, acknowledge a use of it.
     RecoveryKey {
         /// The project -- by its file, its directory or one of its
         /// machines' -- the one in the working directory where none is named.
@@ -781,19 +780,6 @@ pub enum Secrets {
         /// The fingerprint of each administrator the vault is encrypted to,
         /// `SHA256:…`: what a run nobody watches, or one under `--yes`,
         /// vouches for the list with.
-        #[arg(long)]
-        fingerprint: Vec<String>,
-    },
-    /// Encrypt a vault sealed under a passphrase, as a project's vault was
-    /// before, to every administrator the project admits -- each said by name
-    /// and fingerprint, and vouched for, first.
-    Move {
-        /// The project whose secrets these are -- by its file, its directory or
-        /// one of its machines' -- the one in the working directory where none
-        /// is named.
-        config: Option<PathBuf>,
-        /// The fingerprint of each administrator, `SHA256:…`: what a run
-        /// nobody watches, or one under `--yes`, vouches for the list with.
         #[arg(long)]
         fingerprint: Vec<String>,
     },

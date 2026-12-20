@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The project's one recovery key (Q-384): `atomos init` makes it, `atomos
-//! admin recovery-key` makes it for a project made before, and replaces it
+//! admin recovery-key` makes it for a project that has none, and replaces it
 //! with `--rotate`; `atomos admin add --recovery` admits an administrator
 //! with it, where no administrator is left to.
 //!
@@ -51,7 +51,7 @@ const MAKING: Undoing = Undoing {
 };
 
 /// `atomos admin recovery-key`: a recovery key for the project whose file
-/// is `project`, made before it had one -- vouched for by the administrator
+/// is `project`, which has none -- vouched for by the administrator
 /// at the keyboard, the vault encrypted to it as well, and printed, or
 /// written to `file` where one is named.
 ///

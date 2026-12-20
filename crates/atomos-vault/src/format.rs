@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use atomos_cryptography::password::{self, Cost, PHC_NAME, SALT, VERSION};
-use atomos_cryptography::secret::Key;
+use atomos_cryptography::secret::{KEY, Key};
 use atomos_cryptography::{random, seal};
 use secrecy::SecretBox;
 
@@ -66,6 +66,9 @@ pub(crate) enum Half {
 /// seal can never be read as an entry -- whatever an entry is called.
 pub(crate) const SEAL: &str = "sealed ";
 
+/// The size of a wrapped master key: the seal's nonce, the key and the tag.
+pub(crate) const WRAPPED: usize = seal::NONCE + KEY + seal::TAG;
+
 /// What the seal is computed over, before the lines: so that it can never be
 /// taken for an entry's own seal, whose associated data is the entry's name.
 const SEALED_AS: &[u8] = b"atomos vault seal\n";
@@ -99,6 +102,17 @@ pub enum Error {
         /// What about it.
         what: String,
     },
+
+    /// A vault sealed under a passphrase where a project's vault is read: the
+    /// form a project's vault had before decision 0057, which is not read
+    /// (decision 0082). Told apart from damage, for it is none.
+    #[error(
+        "this is a vault sealed under a passphrase, the form a project's vault had before \
+         decision 0057, and a project's vault is not read in it -- no form of an atomos before \
+         is (decision 0082): move it away, make the project's vault anew with `atomos vault \
+         init`, and set its entries again"
+    )]
+    PassphraseForm,
 
     /// A key derivation nobody should accept.
     #[error(
@@ -379,6 +393,20 @@ pub(crate) fn read(written: &str, half: Half) -> Result<File, Error> {
     let wrapped = next().ok_or_else(|| damaged("there is no master key line"))?;
     let wrapped =
         base64::decode(wrapped).ok_or_else(|| damaged("the master key line is not base64"))?;
+    // Told as the file is read, before any key is derived or tried: a vault
+    // sealed otherwise -- by an atomos before, which is not read (decision
+    // 0082) -- costs no derivation and is never taken for a wrong passphrase
+    // or key.
+    if wrapped.len() != WRAPPED {
+        return Err(Error::Damaged {
+            what: format!(
+                "the master key is not the size a key is: it is wrapped in {} bytes, where this \
+                 atomos wraps one in {WRAPPED} -- a vault sealed by an atomos before is not read \
+                 (decision 0082)",
+                wrapped.len()
+            ),
+        });
+    }
 
     let mut entries = BTreeMap::new();
     let mut seal = None;
@@ -508,7 +536,8 @@ mod tests {
     use atomos_cryptography::{random, seal};
 
     use super::{
-        Error, Half, MAGIC, base64, header, parameters, read, usable_name, with_seal, write,
+        Error, Half, MAGIC, WRAPPED, base64, header, parameters, read, usable_name, with_seal,
+        write,
     };
 
     #[test]
@@ -641,7 +670,7 @@ mod tests {
         entries.insert("second".to_owned(), vec![2u8; 8]);
         entries.insert("first".to_owned(), vec![1u8; 8]);
 
-        let lines = write(Half::Build, &a_header(), &[9u8; 8], &entries);
+        let lines = write(Half::Build, &a_header(), &[9u8; WRAPPED], &entries);
         let written = with_seal(lines.clone(), &[3u8; 40]);
         let read_lines: Vec<&str> = written.lines().collect();
         assert_eq!(read_lines[0], MAGIC);
@@ -660,7 +689,7 @@ mod tests {
         let back = read(&written, Half::Build).expect("read back");
         assert_eq!(back.entries.len(), 2);
         assert_eq!(back.entries["first"], vec![1u8; 8]);
-        assert_eq!(back.wrapped, vec![9u8; 8]);
+        assert_eq!(back.wrapped, vec![9u8; WRAPPED]);
         assert_eq!(back.seal.sealed, vec![3u8; 40]);
         assert_eq!(back.seal.over, super::covered(&lines));
 
@@ -678,42 +707,40 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_a_vault_says_so_before_anybody_is_asked_for_a_passphrase() {
+        // The master key as this atomos wraps one, where a case is about a
+        // line after it.
+        let key = base64::encode(&[0u8; WRAPPED]);
+        let head = "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA";
         for (broken, expected) in [
-            ("something else entirely\n", "first line"),
-            ("atomos vault 2\n", "first line"),
-            ("atomos vault 1\n", "first line"),
-            ("atomos vault\n", "no header line"),
+            ("something else entirely\n".to_owned(), "first line"),
+            ("atomos vault 2\n".to_owned(), "first line"),
+            ("atomos vault 1\n".to_owned(), "first line"),
+            ("atomos vault\n".to_owned(), "no header line"),
+            (format!("{head}\n"), "no master key"),
             (
-                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\n",
-                "no master key",
-            ),
-            (
-                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nnot base64!\n",
+                format!("{head}\nnot base64!\n"),
                 "master key line is not base64",
             ),
+            (format!("{head}\n{key}\nno tab here\n"), "has no tab"),
+            (format!("{head}\n{key}\nname\tnot base64!\n"), "not base64"),
             (
-                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nno tab here\n",
-                "has no tab",
-            ),
-            (
-                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nname\tnot base64!\n",
-                "not base64",
-            ),
-            (
-                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nname\tAAAA\n",
+                format!("{head}\n{key}\nname\tAAAA\n"),
                 "ends with its seal, and this one does not",
             ),
             (
-                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nsealed AAAA\n\
-                 name\tAAAA\n",
+                format!("{head}\n{key}\nsealed AAAA\nname\tAAAA\n"),
                 "something after the seal",
             ),
             (
-                "atomos vault\n$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAAAAAAAAAAAAA\nAAAA\nsealed not!\n",
+                format!("{head}\n{key}\nsealed not!\n"),
                 "seal is not base64",
             ),
+            (
+                format!("{head}\nAAAA\nsealed AAAA\n"),
+                "wrapped in 3 bytes, where this atomos wraps one in 60",
+            ),
         ] {
-            let Err(error) = read(broken, Half::Build) else {
+            let Err(error) = read(&broken, Half::Build) else {
                 panic!("{broken:?} is not a vault");
             };
             assert!(
@@ -761,7 +788,7 @@ mod tests {
         use atomos_cryptography::password::Cost;
         use proptest::prelude::*;
 
-        use crate::format::{Half, MAGIC, base64, header, read, with_seal, write};
+        use crate::format::{Error, Half, MAGIC, WRAPPED, base64, header, read, with_seal, write};
 
         /// One line of something that looks like a vault, often enough that the
         /// reader gets past its first checks.
@@ -797,8 +824,21 @@ mod tests {
             }
 
             #[test]
+            fn a_master_key_wrapped_in_another_size_is_refused_as_it_is_read(
+                size in (0..2 * WRAPPED).prop_filter("another size", |size| *size != WRAPPED),
+            ) {
+                let lines = write(Half::Build, &header(Cost::FLOOR, &[7u8; 16]), &vec![1; size], &BTreeMap::new());
+                let read = read(&with_seal(lines, &[5u8; 40]), Half::Build);
+                let expected = format!("wrapped in {size} bytes, where this atomos wraps one in {WRAPPED}");
+                prop_assert!(
+                    matches!(&read, Err(Error::Damaged { what }) if what.contains(&expected)),
+                    "{:?}", read.map(|_| ())
+                );
+            }
+
+            #[test]
             fn what_is_written_is_what_is_read(
-                wrapped in prop::collection::vec(any::<u8>(), 0..64),
+                wrapped in prop::collection::vec(any::<u8>(), WRAPPED),
                 entries in prop::collection::btree_map(
                     "[a-z0-9_-]{1,12}",
                     prop::collection::vec(any::<u8>(), 0..64),

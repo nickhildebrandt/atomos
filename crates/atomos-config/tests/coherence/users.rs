@@ -17,7 +17,11 @@ fn a_file_owned_by_an_account_the_image_does_not_create_is_refused() {
             owner: appuser
     "});
     assert_eq!(c.primary.field, "files.owner");
-    assert!(c.remedy.contains("numeric id"), "{}", c.remedy);
+    assert!(
+        c.remedy.contains("under `users`") && !c.remedy.contains("numeric id"),
+        "{}",
+        c.remedy
+    );
 }
 
 #[test]

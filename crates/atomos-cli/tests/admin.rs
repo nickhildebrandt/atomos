@@ -6,7 +6,7 @@
 //! is said to before it does, and is renewed -- signed by the key before,
 //! the vault following it, and every file as it was where the renewal
 //! fails or is cut short; and the project's one recovery key -- printed by
-//! `atomos init` and typed back, made for a project of before and replaced,
+//! `atomos init` and typed back, made for a project that has none and replaced,
 //! admitting an administrator where none is left, every use said until it
 //! is acknowledged.
 
@@ -113,13 +113,32 @@ fn beside(file: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// The project's vault in `at`, encrypted to `keys`, holding `isp`.
+/// Who the administrators of the project in `at` are, as its file says
+/// them: what a vault written for it keeps.
+fn anchor_of(at: &Path) -> atomos_vault::project::Anchor {
+    let path = at.join("atomos.project.yaml");
+    let display = path.display().to_string();
+    let source = std::fs::read_to_string(&path).expect("the project");
+    let read = atomos_config::project::read(&display, &source).expect("it reads");
+    read.with_places(|places| {
+        atomos_config::schema::administrators::anchor(
+            &display,
+            &read.administrators,
+            places,
+            read.recovery.as_ref(),
+        )
+    })
+}
+
+/// The project's vault in `at`, encrypted to `keys`, holding `isp`, and
+/// keeping who the project's file says its administrators are.
 fn vault_for(at: &Path, keys: &[&PrivateKey]) {
     let public: Vec<PublicKey> = keys
         .iter()
         .map(|key| key.public().expect("public"))
         .collect();
     let mut vault = Vault::create(&public).expect("made");
+    vault.anchored(&anchor_of(at)).expect("anchored");
     vault
         .put("isp", &SecretBox::new(Box::new(b"hunter2".to_vec())))
         .expect("put");
@@ -1962,52 +1981,34 @@ fn a_scoped_admission_narrowed_or_removed_and_put_back_by_hand_is_refused_at_bui
 }
 
 #[test]
-fn a_vault_of_before_its_anchor_is_said_until_it_is_written_and_then_holds() {
-    let at = project_with("anchor-before", "");
+fn a_vault_that_keeps_no_anchor_is_refused_where_it_is_opened() {
+    // No project's vault atomos writes is without one: such a file is an
+    // escrow, or of an atomos before, which is not read (decision 0082).
+    let at = project_with("anchor-none", "");
     let ada = founded(&at);
-    let warned = |at: &Path| {
-        let (ok, said) = run(at, &["validate", "gw.atomos.yaml"], &[]);
-        assert!(ok, "{said}");
-        said.contains("vault-unanchored")
-    };
-    assert!(!warned(&at), "a vault made now keeps its anchor");
-
-    // A vault as it was written before vaults kept one.
     let key = opened(&ada);
-    let mut before = Vault::create(&[key.public().expect("public")]).expect("a vault");
-    before
+    let mut unanchored = Vault::create(&[key.public().expect("public")]).expect("a vault");
+    unanchored
         .put("isp", &SecretBox::new(Box::new(b"hunter2".to_vec())))
         .expect("put");
-    let written = before.written().expect("written");
+    let written = unanchored.written().expect("written");
     assert!(!written.contains("\nanchor "));
     std::fs::write(at.join("atomos.project.vault"), &written).expect("put back");
-    assert!(warned(&at));
-
-    // The next command that writes it writes one, from the file as it is.
     let (ok, said) = run(&at, &["vault", "set", "other"], &[PHRASE, "x"]);
-    assert!(ok, "{said}");
-    let now = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
     assert!(
-        atomos_vault::project::read(&now)
-            .expect("reads")
-            .is_anchored()
+        !ok && said.contains("keeps no anchor") && said.contains("decision 0082"),
+        "{said}"
     );
-    assert!(!warned(&at));
-    let anchor = Vault::open(&now, &key)
-        .expect("opens")
-        .anchor()
-        .expect("reads")
-        .expect("kept");
-    let fingerprint = key.public().expect("public").fingerprint();
-    assert_eq!(anchor.founder.as_deref(), Some(fingerprint.as_str()));
-    assert_eq!(anchor.administrators.len(), 1);
-    assert_eq!(anchor.recovery, None);
+    assert_eq!(
+        std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault"),
+        written
+    );
 }
 
 #[test]
-fn a_vault_of_before_its_anchor_is_held_to_whom_it_is_encrypted_to() {
-    // Without an anchor, the vault's recipients are what the file is held
-    // to: anna admitted in the file, a stranger in the vault.
+fn a_vault_is_held_to_whom_it_is_encrypted_to() {
+    // A holder of the vault's key encrypted it to a stranger in anna's
+    // place: its anchor agrees with the file, and its recipients do not.
     let at = project_with("anchor-recipients", "");
     let ada = founded(&at);
     let anna = at.join("anna/id_atomos");
@@ -2030,13 +2031,16 @@ fn a_vault_of_before_its_anchor_is_held_to_whom_it_is_encrypted_to() {
         .expect("a key")
         .public()
         .expect("public");
-    let before = Vault::create(&[opened(&ada).public().expect("public"), stranger.clone()])
-        .expect("a vault");
-    std::fs::write(
-        at.join("atomos.project.vault"),
-        before.written().expect("written"),
+    let path = at.join("atomos.project.vault");
+    let held = Vault::open(
+        &std::fs::read_to_string(&path).expect("the vault"),
+        &opened(&ada),
     )
-    .expect("put back");
+    .expect("opens");
+    let other = held
+        .rekeyed(&[opened(&ada).public().expect("public"), stranger.clone()])
+        .expect("rekeyed");
+    std::fs::write(&path, other.written().expect("written")).expect("put back");
     let (ok, said) = run(&at, &["admin", "remove", "anna"], &[PHRASE]);
     assert!(
         !ok && said.contains(&format!("is not encrypted to: anna ({anna_s})"))

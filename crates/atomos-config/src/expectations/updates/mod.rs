@@ -25,8 +25,9 @@
 //!   more after: no wait of the claim's own, the raise's whole timeout at
 //!   the most; where it is not, what the units said, the cause the TPM
 //!   refused for among it. Where no manifest lies beside the version's UKI
-//!   on the ESP and no proven version anchored the minimum yet -- a disk
-//!   an older build laid, or one a test wrote without it; `atomos test`
+//!   on the ESP and no proven version anchored the minimum yet -- one
+//!   taken away before the first boot was marked good, or a disk a test
+//!   wrote without it; `atomos test`
 //!   lays the build's, which proves the version by the root hash its UKI
 //!   names, the daemon fitted in or not -- the unit that reads the minimum says so instead, and
 //!   raises nothing; once anchored, none there fails it. Broken by an
@@ -438,7 +439,8 @@ fn on_the_machine(index: u32) -> String {
 /// raise's whole timeout at the most, where neither is seen. Otherwise it
 /// says what it found of both halves and what the units did. Where no
 /// manifest lies beside the version's UKI and the minimum is not anchored
-/// -- a disk an older build laid, or one a test wrote without it, whose
+/// -- one taken away before the first boot was marked good, or a disk a
+/// test wrote without it, whose
 /// version nothing proves -- it holds where the unit that reads the minimum said so
 /// instead, as it raises nothing (decision 0078). Where nothing the
 /// machine reaches can set its clock, it holds as well where the half is

@@ -15,8 +15,8 @@ that carries payload stops being readable at a glance. Each entry is one step.
 | `files[].from` | path | — | yes | The source on the build machine, relative to the configuration file. No `..` component: a configuration and the files it ships travel together |
 | `files[].to` | absolute path | — | yes | Where it goes in the image. Absolute and normalised: no `.` or `..`, no doubled or trailing slash |
 | `files[].mode` | string | Git's: `0644`, or `0755` where the source's owner may execute it | for a source outside the project or private on disk | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The symbolic form `ls` prints, `rw-r--r--`, and relative forms such as `u+x` are refused |
-| `files[].owner` | name or numeric id | `root` | no | A name has to be an account the image will have: one declared under `users`, one every Debian image has, or one a package creates ([below](#pitfalls)). A number is taken as it is |
-| `files[].group` | name or numeric id | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is taken as it is |
+| `files[].owner` | name | `root` | no | A name has to be an account the image will have: one declared under `users`, one every Debian image has, or one a package creates ([below](#pitfalls)). A number is refused (Q-337) |
+| `files[].group` | name | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is refused (Q-337) |
 | `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
 | `files[].dot_files` | boolean | none | with `recursive` | Whether names beginning with a dot come along. Required with `recursive: true`, refused without it |
 | `files[].replaces_atomos` | boolean | `false` | no | That this copy replaces a file atomos writes of its own accord — the one way past "one file, one writer", and only for one named file (Q-099). Refused where the hardening lives, over a file another block describes, with `recursive`, and where atomos writes nothing |
@@ -165,7 +165,7 @@ Git's whatever umask the source was checked out under (0664, 0600, setuid
 4755 and the rest, written in the test's own directory) and a declared one
 wins, a copy belongs to `root` unless given to somebody, an
 owner is resolved in the image rather than on the build machine, a numeric id
-is taken as it is, a tree arrives with its shape and only the dot files it was
+is refused, a tree arrives with its shape and only the dot files it was
 told to bring, its directories take a declared mode as `chmod X` does (every
 one of the 4096 modes, in `atomos-modulekit`'s tests), and an owner the image does not have is refused rather than
 guessed at. The input check's tests (`crates/atomos-config/tests/inputs.rs`)
@@ -228,8 +228,7 @@ files:
 
 **An account is named, never numbered** (C-4, Q-337). A name is checked
 against the accounts the image has; an id is nothing to check, so `owner:
-"33"` is refused. `0`, the one id every system names alike, is the former
-spelling of `root` and read as it.
+"33"` is refused, and so is `0`: `root` is written by its name.
 
 **A tree is asked for, and so is the answer about dot files.** `recursive` is
 never inferred from the source being a directory — a `from` that has quietly

@@ -237,11 +237,11 @@ signed again by whoever removes that administrator, or by their key renewed
 **A recipient of the vault.** The vault is encrypted to the recovery key as
 to an administrator, so that it opens with every administrator gone. Whom
 the vault is encrypted to is still the vault's to say: `admin add`, `remove`
-and `renew`, `vault move` and `vault init` hold the vault's recipients to
-the administrators the file admits **and** its recovery key, by fingerprint,
+and `renew` and `vault init` hold the vault's recipients to the
+administrators the file admits **and** its recovery key, by fingerprint,
 and refuse a difference, naming it; `remove` and `renew` encrypt anew to the
-recovery key too, and `vault move` and `vault init` name it for the person
-to vouch for beside the administrators.
+recovery key too, and `vault init` names it for the person to vouch for
+beside the administrators.
 
 **Admitting with it.** `atomos admin add --recovery <name>` admits one who
 asked, or one given with `--key`, with the recovery key typed in -- or read
@@ -281,7 +281,7 @@ administrator admitted independently of it signs. An acknowledgement is its admi
 take it with them, and the use is said again until one who stays
 acknowledges it; renewed, they sign it again with the new key.
 
-**Made for a project of before**, by `atomos admin recovery-key`, once: an
+**Made for a project that has none**, by `atomos admin recovery-key`: an
 administrator vouches for it, the vault is encrypted to it as well, and it
 is printed -- refused where the project has one.
 
@@ -327,22 +327,18 @@ each entry to change -- what atomos derives with `atomos vault rotate`, a
 person's secret with `atomos vault set` once it is changed where it is
 used, a machine's own passphrase when the machine is installed anew.
 
-**A vault sealed under a passphrase** -- every project's before this -- is
-opened by no command until it is moved: by the first administrator's
-`atomos admin init`, to their own key alone, or by `atomos vault move`, to
-every administrator the project admits. The file is unauthenticated -- its
-first administrator is the root of the admissions, and anyone who can write
-to the repository can write a list of their own -- so `move` names each
-recipient with their fingerprint and moves nothing until the person moving
-it vouches for them: `yes` on the terminal, or `--fingerprint` for each and
-no other where nobody is asked or under `--yes`. Then its passphrase is
-asked once, its entries are put into a vault for them, that vault is opened
-again with the administrator's key and each entry compared with the old
-one's, and only then is it written in the old one's place, in one rename.
-Anything that fails leaves the old one as it was. `atomos vault init` has
-its list vouched for the same way.
+**Its list is vouched for.** The file is unauthenticated -- its first
+administrator is the root of the admissions, and anyone who can write to
+the repository can write a list of their own -- so `atomos vault init`
+names each recipient with their fingerprint and makes nothing until the
+person making it vouches for them: `yes` on the terminal, or
+`--fingerprint` for each and no other where nobody is asked or under
+`--yes`. A vault of another form beside the project -- one sealed under a
+passphrase, as a project's was before decision 0057 -- is opened by no
+command and taken over by no first administrator: nothing before 1.0 is
+migrated ([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)).
 
-**After that, the vault says whom it is encrypted to**, and only a holder
+**The vault says whom it is encrypted to**, and only a holder
 of its key changes it. `admin add` and `admin remove` compare the file's
 administrators with the vault's recipients first and refuse any
 difference, naming it; `remove` encrypts anew to the vault's own
@@ -361,9 +357,9 @@ the file is held to it, and any difference is refused, naming it: a recovery blo
 from before a rotation, signed and valid on its own; an entry written into
 the list by hand, or admitting itself; an administrator the vault does not
 know. A file cannot refuse its own earlier state; the vault, which only a
-key holder writes, can. A vault written before it kept one says so
-([`vault-unanchored`](../warnings/vault-unanchored.md)) until the next
-command that writes it. What stays -- the file and the vault put back
+key holder writes, can. A vault that keeps no anchor is refused where it
+is opened: every project's vault atomos writes keeps one, and none of an
+atomos before is read (decision 0082). What stays -- the file and the vault put back
 together -- is [R3](#residual-risk).
 
 ## A commit's signature

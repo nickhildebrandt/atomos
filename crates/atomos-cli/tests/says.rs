@@ -515,7 +515,6 @@ const UNATTENDED: &[&[&str]] = &[
     // Ends at the configuration that is there already.
     &["init"],
     &["vault", "init", "gw.atomos.yaml"],
-    &["vault", "move", "gw.atomos.yaml"],
     &["vault", "set", "gw.atomos.yaml", "entry"],
     &["vault", "remove", "gw.atomos.yaml", "entry"],
     &["vault", "list", "gw.atomos.yaml"],

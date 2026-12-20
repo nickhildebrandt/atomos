@@ -134,8 +134,9 @@ proven version raised the minimum -- is refused at its start; on trial,
 the machine falls back. The writer then believes no version to run, and
 holds an update to the minimum alone, said at the highest priority: the
 update proves itself on its trial, and a lost manifest locks no update
-out. Only before any proven version raised the minimum --
-a disk an older build laid -- is a name with no manifest held to the
+out. Only before any proven version raised the minimum -- the manifest
+taken away before the first boot was marked good -- is a name with no
+manifest held to the
 minimum alone, said at the highest priority. The writer refuses a
 manifest of an earlier day than the minimum, and one of the same day
 older by the minute than the version that runs.

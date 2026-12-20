@@ -165,16 +165,6 @@ fn a_line_a_lock_list_does_not_have_is_refused_naming_it() {
         at(6, Malformed::Field)
     );
     assert_eq!(malformed(6, "archive ABC"), at(6, Malformed::Digest));
-    // A base image, as a lock list written before Q-375 names one.
-    let based = malformed(6, &format!("base sha256:{hash}"));
-    assert_eq!(based, at(6, Malformed::Base));
-    assert!(
-        based
-            .expect_err("refused")
-            .to_string()
-            .contains("atomos lock update"),
-        "says how to write it again"
-    );
     assert_eq!(
         malformed(7, &format!("archive {hash}")),
         at(7, Malformed::Twice)

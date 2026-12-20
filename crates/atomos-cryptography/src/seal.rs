@@ -4,9 +4,8 @@
 //! Q-236), a fresh random nonce in front of what is sealed and the tag after
 //! it, bound to what it belongs to.
 //!
-//! Moved here from the vault (decision 0074), byte for byte: a vault sealed
-//! under AES-256-GCM-SIV before the move opens as it did, and what is sealed
-//! now is what was sealed. A vault sealed before Q-236 opens no more.
+//! Moved here from the vault (decision 0074), byte for byte: what is sealed
+//! now is what was sealed.
 
 use openssl::cipher::Cipher;
 use openssl::cipher_ctx::CipherCtx;

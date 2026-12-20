@@ -6,7 +6,8 @@
 # inside a CI provider is a check nobody runs before pushing.
 #
 #   ci/run-all.sh                 the commit tier: every stage that does not boot a machine
-#   ci/run-all.sh --tier merge    every stage, effect and fuzz included
+#   ci/run-all.sh --tier feature  stage 2: a block done, compiled and its tests run
+#   ci/run-all.sh --tier release  stage 3: every stage over the whole tree, effect included
 #   ci/run-all.sh --strict        as above, but a skipped stage is a failure
 #   ci/run-all.sh lint docs       run those stages only
 #   ci/run-all.sh commit <file>   check one commit message file (used by the hook)
@@ -76,8 +77,6 @@ STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild aff
 # Fuzzing and the mutants run in no tier, not even briefly: the router VM runs
 # them round the clock (decision 0059), and a crash it finds becomes an
 # ordinary regression test of its crate. Their stages stay, run by naming them.
-# `--tier merge`, the name of what is now the release tier's core, is taken
-# for `--tier release` while scripts and notes still say it.
 stage_tiers() {
     case "$1" in
         # Stage 1: read the tree, compile nothing.
@@ -94,7 +93,7 @@ stage_tiers() {
 TIERS=(commit feature release)
 
 # The acceptance tests of ageing, which the release tier boots with every other
-# (P3), and the merge tier leaves out.
+# (P3), and the effect stage named alone leaves out.
 AGEING_TESTS=(a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds)
 TIER=commit
 
@@ -8167,8 +8166,8 @@ acceptance_tests() {
         skip "$what: the qemu feature compiled nothing in"
         return 0
     fi
-    # The merge tier leaves the ageing tests out; the release tier boots them
-    # with every other.
+    # Named alone, the stage leaves the ageing tests out; the release tier
+    # boots them with every other.
     if [ "$TIER" != release ]; then
         mapfile -t tests < <(grep -Fxv -f <(printf '%s\n' "${AGEING_TESTS[@]}") \
             <<<"$(printf '%s\n' "${tests[@]}")" || true)
@@ -8217,8 +8216,8 @@ acceptance_tests() {
     local beside="$results/beside" sampler
     sample_beside "$$" "$beside" &
     sampler=$!
-    # Each told the tier, for what a test leaves out in the merge tier: in the
-    # release tier nothing is left out (Q-189).
+    # Each told the tier, for what a test leaves out outside the release
+    # tier: in the release tier nothing is left out (Q-189).
     run_acceptance "$REPO_ROOT/crates/$crate" "$binary" "$results" "$memory" "$history" \
         "${tests[@]}"
     kill "$sampler" 2>/dev/null
@@ -8687,7 +8686,6 @@ usage() {
     printf '  --tier release    stage 3, on the test laptop: all of that over the whole tree, every\n'
     printf '                    test, the images in QEMU with every variant and ageing, the\n'
     printf '                    Debian package, the README followed on a new Debian 13\n'
-    printf '                    (--tier merge is taken for it)\n'
     printf '\nATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with (default:\n'
     printf 'where HEAD parted from develop; on develop, HEAD for a tree with changes, else HEAD~1)\n'
     printf '\nci/run-all.sh commit <file>   check a single commit message\n'
@@ -8715,9 +8713,6 @@ while [ $# -gt 0 ]; do
             shift
             case "${1:-}" in
                 commit|feature|release) TIER="$1"; shift ;;
-                merge)
-                    printf 'the merge tier is the release tier now (decision 0059): running that\n' >&2
-                    TIER=release; shift ;;
                 *) printf 'unknown tier: %s (expected %s)\n' "${1:-}" "${TIERS[*]}" >&2; exit 3 ;;
             esac ;;
         --list|-l|--help|-h) usage; exit 0 ;;

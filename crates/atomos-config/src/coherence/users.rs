@@ -209,11 +209,8 @@ fn people_join_groups_the_image_has(path: &str, config: &Config) -> Result<(), E
 
 /// A copied file owned by a name nothing creates. The copy would succeed and
 /// the file would end up owned by whatever the name resolved to, which on a
-/// system that does not have it is nobody.
-///
-/// A numeric id is passed through untouched: there is nothing in the
-/// configuration to check it against, and inventing a check would mean
-/// inventing an answer.
+/// system that does not have it is nobody. A numeric id never comes here:
+/// the schema refuses it (C-4, Q-337).
 fn files_belong_to_accounts_the_image_has(path: &str, config: &Config) -> Result<(), Error> {
     for file in &config.files {
         for (declared, field, kind) in [
@@ -221,7 +218,7 @@ fn files_belong_to_accounts_the_image_has(path: &str, config: &Config) -> Result
             (file.group.as_ref(), "files.group", Kind::Group),
         ] {
             let Some(name) = declared else { continue };
-            if name.value.chars().all(|c| c.is_ascii_digit()) || has(config, kind, &name.value) {
+            if has(config, kind, &name.value) {
                 continue;
             }
             return Err(Contradiction {
@@ -241,8 +238,7 @@ fn files_belong_to_accounts_the_image_has(path: &str, config: &Config) -> Result
                     note: "the file copied here".to_owned(),
                 }],
                 remedy: format!(
-                    "{}declare the {} under `users`, give a numeric id, or leave it out and the \
-                     file stays root's",
+                    "{}declare the {} under `users`, or leave it out and the file stays root's",
                     meant(kind, &name.value),
                     match kind {
                         Kind::User => "account",

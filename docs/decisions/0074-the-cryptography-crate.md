@@ -38,8 +38,10 @@ with what ends it.
 
 *Amended 2026-12-20:* EX-7's vault read is gone, and `chacha20poly1305`
 with it, under the owner's rule of 2026-12-14 -- no compatibility before
-1.0: a vault sealed before Q-236 is refused as any vault that does not
-open, and the crate depends on `openssl` alone.
+1.0: a vault sealed before Q-236 is refused by the size of its wrapped
+key, before any passphrase is tried
+([0082](0082-no-compatibility-before-1-0.md)), and the crate depends on
+`openssl` alone.
 
 | Module | Holds | Moved from |
 | --- | --- | --- |
@@ -47,7 +49,7 @@ open, and the crate depends on `openssl` alone.
 | `digest` | SHA-256, at once and streamed (`io::Write`), for formats and identifiers | `openssl::sha` in cli, config, engine, image, modules, oci, pools, settings, vault |
 | `random` | `private` (OpenSSL's private generator) for what stays secret, `public` for salts, nonces and identifiers | vault, engine, dyndns, pppoe; `/dev/urandom` in cli and testd |
 | `secret` | the 256-bit `Key` and `Bytes` of any length in a wiping box, and `equal`, the one constant-time comparison | vault, dyndns |
-| `seal` | AES-256-GCM-SIV, nonce, tag and binding as the vault had them; XChaCha20-Poly1305 read-only (EX-7), removed 2026-12-20 | `atomos-vault/src/seal.rs` |
+| `seal` | AES-256-GCM-SIV, nonce, tag and binding as the vault had them; XChaCha20-Poly1305 read-only (EX-7) until 2026-12-20, removed by [0082](0082-no-compatibility-before-1-0.md) | `atomos-vault/src/seal.rs` |
 | `password` | Argon2id with `Cost`'s floor, default and ceiling, a `Salt` that is one, and its PHC name and version | vault |
 | `derive` | HKDF-SHA-256, extract and expand, no salt, a label per use (`subkey`) | vault, engine |
 | `mac` | HMAC-SHA-256 for the protocols that fix it, its key in `secret::Bytes`, verified in constant time | dyndns, testd |
@@ -59,7 +61,11 @@ open, and the crate depends on `openssl` alone.
 every byte is what it was. A vault, a runtime vault and an early key written
 by the vault at `f5fd66de`, before the move, are fixtures the vault's tests
 open (`tests/fixtures/move/`), with the pool and members keys derived then;
-the vault of 2026-10-19 still converts; Argon2id, HKDF and HMAC are held to
+the vault of 2026-10-19 still converts (*the conversion removed 2026-12-20 by
+[0082](0082-no-compatibility-before-1-0.md); the files of `f5fd66de`, in
+the format written today, kept as the vault's known answers,
+`tests/fixtures/known/`, with an anchored project vault beside them*);
+Argon2id, HKDF and HMAC are held to
 the `openssl` command's own answers and to RFC 4231 and RFC 5869; and the TLS
 client and the checker's handshake keep their tests against `openssl
 s_server`. Two things
@@ -146,7 +152,11 @@ an OpenSSL type on, and an end that is none.
   repository at build time, was EX-7's (a read of what was written), not
   EX-9's (SHA-256 where a format fixes it). Since decision 0068's
   amendment of 2026-12-20 Git itself hashes atomos's repository, in the
-  tooling, and no crate of atomos's links a SHA-1 for it.
+  tooling, and no crate of atomos's links a SHA-1 for it. *Amended
+  2026-12-20 by [0082](0082-no-compatibility-before-1-0.md): EX-7 is Git's
+  SHA-1 object names alone now -- atomos's own repository and a project's
+  commits -- ending when the repositories move to Git's SHA-256 object
+  format; the reads of what atomos itself wrote before are gone.*
 - The standard's later items each shrink the list: the composite signature
   and the seed (2, 4, 5), HPKE (3), keys (9, 13, 14), the CA's scalar (18),
   the md5sums (24); item 21 adds the lexicon of algorithm names in string

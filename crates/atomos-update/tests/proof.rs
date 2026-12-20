@@ -181,8 +181,8 @@ fn a_version_with_no_manifest_beside_it_is_refused_once_the_minimum_is_anchored(
 #[test]
 fn a_version_with_no_manifest_beside_it_is_held_by_its_name_before_the_minimum_is_anchored() {
     // The minimum at the first count a TPM gives, which no proven version
-    // raised: a disk an older build laid, or the manifest taken away
-    // before the first boot was marked good. The name is all there is.
+    // raised: the manifest taken away before the first boot was marked
+    // good. The name is all there is.
     let machine = Machine::new(None);
     std::fs::remove_file(machine.path(&manifest_at())).expect("taken away");
     machine.floor_count(1);

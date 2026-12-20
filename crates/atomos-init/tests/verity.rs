@@ -21,7 +21,7 @@ fn what_the_build_writes_on_the_command_line_is_the_root_atomos_init_reads() {
     assert_eq!(root.salt, "05".repeat(32));
     assert_eq!(root.data_blocks, 200);
     assert_eq!(root.hash_offset, held.hash_offset());
-    assert_eq!(root.parity, Some((held.parity_offset(), 2)));
+    assert_eq!(root.parity, (held.parity_offset(), 2));
     // The slot holding it is told by its verity partition's top block,
     // hashed with the salt as the build hashed it.
     let at = usize::try_from(root.hash_offset).expect("small");

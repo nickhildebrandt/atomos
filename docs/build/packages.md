@@ -116,11 +116,11 @@ package <name> <version> <architecture> <sha256> <size> <address> <image>...
 `read` takes a lock list only as atomos writes it: a line out of its order,
 a state its release files do not make, or a byte of somebody's own is
 refused naming the line, so that a lock list changed by hand is never
-built from by mistake. A lock list written before Q-375, which names a base
-image on a `base` line, is refused to a build saying how to write it again
-(`atomos lock update`) -- and `atomos lock update` takes it (`translated`),
-the `base` line left out and said in a note, so that the command the refusal
-names is the one that mends it. The fuzz target `read_lock` feeds it.
+built from by mistake -- and so is one an earlier atomos wrote in another
+form, by `atomos lock update` too: nothing before 1.0 is translated
+([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)). Moved
+away, the list is written anew by `atomos lock update`. The
+fuzz target `read_lock` feeds it.
 
 **Every build of a machine takes it.** The archive is asked as it is now, and where its state is the lock list's,
 everything comes from the archive; where the archive moved on, the release

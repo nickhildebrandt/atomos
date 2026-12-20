@@ -24,9 +24,8 @@
 //! <transport>`, the GUID as the kernel says it -- `atomos_image::disk::
 //! members_list` writes it. Every line ends with its end; a line that is
 //! not a member, its GUID and its transport, or a member or a GUID listed
-//! twice, makes the whole list unreadable, and no pool is created on it --
-//! and so does a list written before atomos wrote the transport, whose
-//! lines are a member and its GUID alone: nothing is guessed.
+//! twice, makes the whole list unreadable, and no pool is created on it:
+//! nothing is guessed.
 
 /// Where the running machine finds the list: on the ESP `atomos-init`
 /// mounts at `/efi`, beside the machine's ID.
@@ -83,13 +82,6 @@ pub enum Malformed {
     /// end.
     #[error("{0:?} is no member, its partition's GUID and what carries its disk, listed once")]
     Line(String),
-    /// A line of a member and its GUID alone: a list written before atomos
-    /// wrote what carries each member's disk.
-    #[error(
-        "{0:?} does not say what carries the member's disk: the list was written before atomos \
-         wrote that, and an image built and written again writes it -- nothing is guessed"
-    )]
-    Old(String),
 }
 
 /// The members `text` lists, in its order.
@@ -98,7 +90,7 @@ pub enum Malformed {
 ///
 /// [`Malformed::Line`]: the first line that is not a member, its GUID and
 /// its transport, or lists one already listed, or a last line without its
-/// end; [`Malformed::Old`], the first of a member and its GUID alone.
+/// end.
 pub fn read(text: &str) -> Result<Vec<Listed>, Malformed> {
     let mut out: Vec<Listed> = Vec::new();
     let Some(whole) = text.strip_suffix('\n') else {
@@ -112,7 +104,6 @@ pub fn read(text: &str) -> Result<Vec<Listed>, Malformed> {
         let fields: Vec<&str> = line.split(' ').collect();
         let (name, written, transport) = match fields[..] {
             [name, written, word] => (name, written, Transport::of(word)),
-            [name, written] => (name, written, None),
             _ => return Err(Malformed::Line(line.to_owned())),
         };
         let member = crate::member_of(name).and_then(|(pool, number)| {
@@ -126,11 +117,7 @@ pub fn read(text: &str) -> Result<Vec<Listed>, Malformed> {
             (pool.len() <= crate::LONGEST_POOL && once).then_some((pool, number, partition))
         });
         let (Some((pool, number, partition)), Some(transport)) = (member, transport) else {
-            return Err(if member.is_some() && fields.len() == 2 {
-                Malformed::Old(line.to_owned())
-            } else {
-                Malformed::Line(line.to_owned())
-            });
+            return Err(Malformed::Line(line.to_owned()));
         };
         out.push(Listed {
             pool: pool.to_owned(),
@@ -217,19 +204,16 @@ mod tests {
     }
 
     #[test]
-    fn a_list_written_before_the_transport_is_refused_as_old_and_nothing_guessed() {
-        // A member and its GUID alone, as atomos listed them first: never
-        // read as either transport.
-        let old = format!("data:1 {ONE}");
-        assert_eq!(read(&format!("{old}\n")), Err(Malformed::Old(old.clone())));
+    fn a_member_without_its_transport_is_no_member_and_nothing_guessed() {
+        // A member and its GUID alone: never read as either transport.
+        let bare = format!("data:1 {ONE}");
         assert_eq!(
-            read(&format!("data:2 {TWO} internal\n{old}\n")),
-            Err(Malformed::Old(old.clone()))
+            read(&format!("{bare}\n")),
+            Err(Malformed::Line(bare.clone()))
         );
-        assert!(
-            Malformed::Old(old)
-                .to_string()
-                .ends_with("an image built and written again writes it -- nothing is guessed")
+        assert_eq!(
+            read(&format!("data:2 {TWO} internal\n{bare}\n")),
+            Err(Malformed::Line(bare))
         );
     }
 }
