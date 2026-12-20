@@ -1,0 +1,406 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The compositor's session on a bus of its own, kept by a logind of the
+//! test's own: the session found, its control taken, devices taken, given
+//! back and paused, the terminal switched, and every signal logind sends
+//! read -- and none taken from anybody else. No machine's bus and no
+//! machine's logind is anywhere near.
+//!
+//! The bus is `dbus-daemon`, started for each test on a socket in a
+//! directory of its own; logind is a connection on a thread of the test
+//! that holds logind's name and answers as logind does, keeping every call
+//! it was made for the test to read.
+
+mod common;
+
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use atomos_compositor::logind::{Change, Error, Logind, Pausing};
+use atomos_testkit::timeout::Timeout;
+use dbus::Message;
+use dbus::blocking::LocalConnection;
+use dbus::channel::Sender as _;
+
+use common::logind::{Bus, FakeLogind, Keeping, NULL, SESSION, Say};
+
+/// How long a signal is waited for.
+const ANSWER: Duration = Timeout::Answer.duration();
+
+/// Set in the test's own process started again, which reads its
+/// environment.
+const CHILD: &str = "ATOMOS_COMPOSITOR_LOGIND_CHILD";
+
+/// The changes `logind` read, waited for until there are `count`.
+fn changes(logind: &mut Logind, count: usize) -> Vec<Change> {
+    let started = Instant::now();
+    let mut changes = Vec::new();
+    while changes.len() < count {
+        assert!(started.elapsed() < ANSWER, "only these came: {changes:?}");
+        changes.extend(logind.changes().expect("the changes read"));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    changes
+}
+
+/// The session on `bus`, by its id.
+fn session(bus: &Bus) -> Logind {
+    Logind::connect_to_session(Some(&bus.address), Some("31")).expect("the session")
+}
+
+#[test]
+fn the_session_named_is_controlled_and_its_seat_and_state_read() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let logind = session(&bus);
+    assert_eq!(logind.seat(), "seat0");
+    assert!(logind.is_active());
+    assert_eq!(
+        fake.calls(),
+        [
+            "GetSession 31",
+            "Get org.freedesktop.login1.Session Seat",
+            "Get org.freedesktop.login1.Session VTNr",
+            "Get org.freedesktop.login1.Session Active",
+            "TakeControl 0",
+        ]
+    );
+    assert!(format!("{logind:?}").contains("seat0"));
+}
+
+#[test]
+fn without_a_name_the_session_is_the_one_of_this_process() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let _logind = Logind::connect_to_session(Some(&bus.address), None).expect("the session");
+    assert_eq!(
+        fake.calls()[0],
+        format!("GetSessionByPID {}", std::process::id())
+    );
+}
+
+#[test]
+fn the_session_and_the_bus_are_read_from_the_environment() {
+    if std::env::var_os(CHILD).is_some() {
+        let logind = Logind::connect(None).expect("the session of the environment");
+        assert_eq!(logind.seat(), "seat0");
+        return;
+    }
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let status = Command::new(std::env::current_exe().expect("the test binary"))
+        .args([
+            "--exact",
+            "the_session_and_the_bus_are_read_from_the_environment",
+        ])
+        .env(CHILD, "1")
+        .env("XDG_SESSION_ID", "31")
+        .env("DBUS_SYSTEM_BUS_ADDRESS", &bus.address)
+        .stdout(Stdio::null())
+        .status()
+        .expect("the test again");
+    assert!(status.success());
+    assert_eq!(fake.calls()[0], "GetSession 31");
+}
+
+#[test]
+fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
+    let bus = Bus::start();
+    let refused =
+        Logind::connect_to_session(Some(&bus.address), Some("31")).expect_err("no logind");
+    assert!(
+        matches!(refused, Error::Refused { asked, .. } if asked == "hold its name on the bus"),
+        "{refused:?}"
+    );
+    let _fake = FakeLogind::start(&bus, Keeping::default());
+    let refused =
+        Logind::connect_to_session(Some(&bus.address), Some("99")).expect_err("an unknown session");
+    let said = atomos_journal::said(&refused);
+    assert!(
+        said.contains("logind did not name the compositor's session"),
+        "{said}"
+    );
+    assert!(said.contains("No session '99' known"), "{said}");
+    let refused = Logind::connect_to_session(Some("unix:path=/nonexistent/atomos-bus"), None)
+        .expect_err("no bus");
+    assert!(matches!(refused, Error::Connect(_)), "{refused:?}");
+}
+
+#[test]
+fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            seat: ("", "/"),
+            ..Keeping::default()
+        },
+    );
+    let refused = Logind::connect_to_session(Some(&bus.address), Some("31")).expect_err("no seat");
+    assert!(matches!(refused, Error::NoSeat), "{refused:?}");
+    assert!(
+        !fake
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("TakeControl"))
+    );
+    drop(fake);
+    let _fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            refuses_control: true,
+            ..Keeping::default()
+        },
+    );
+    let refused =
+        Logind::connect_to_session(Some(&bus.address), Some("31")).expect_err("another controller");
+    let said = atomos_journal::said(&refused);
+    assert!(
+        said.contains("give the compositor control of its session"),
+        "{said}"
+    );
+    assert!(said.contains("another controller is active"), "{said}");
+}
+
+#[test]
+fn a_device_is_taken_by_its_numbers_and_given_back() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    let (fd, device) = logind
+        .take_device(Path::new("/dev/null"))
+        .expect("the device");
+    assert_eq!(device, NULL);
+    let stat = rustix::fs::fstat(&fd).expect("the descriptor's file");
+    assert_eq!(
+        (
+            rustix::fs::major(stat.st_rdev),
+            rustix::fs::minor(stat.st_rdev)
+        ),
+        (1, 3)
+    );
+    logind.release_device(device).expect("given back");
+    let refused = logind
+        .take_device(Path::new("/dev/zero"))
+        .expect_err("not the session's");
+    assert!(atomos_journal::said(&refused).contains("not on the session's seat"));
+    let calls = fake.calls();
+    assert_eq!(
+        calls[4..],
+        [
+            "TakeControl 0",
+            "TakeDevice 1 3",
+            "ReleaseDevice 1 3",
+            "TakeDevice 1 5"
+        ]
+    );
+}
+
+#[test]
+fn a_file_that_is_no_device_is_refused_before_logind_is_asked() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    let file = tempfile::NamedTempFile::new().expect("a file");
+    let refused = logind.take_device(file.path()).expect_err("a regular file");
+    assert!(matches!(refused, Error::NotADevice { .. }), "{refused:?}");
+    assert!(refused.to_string().ends_with("is no character device"));
+    let refused = logind
+        .take_device(Path::new("/nonexistent/event0"))
+        .expect_err("no file");
+    assert!(
+        matches!(&refused, Error::Device { path, .. } if path == "/nonexistent/event0"),
+        "{refused:?}"
+    );
+    assert!(
+        !fake
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("TakeDevice"))
+    );
+}
+
+#[test]
+fn every_pause_kind_is_read_and_an_asked_one_is_answered_when_the_compositor_says() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    assert!(logind.changes().expect("nothing yet").is_empty());
+    for kind in ["pause", "force", "gone", "a kind logind adds later"] {
+        fake.say(Say::Pause(kind));
+    }
+    fake.say(Say::PauseMalformed);
+    fake.say(Say::Resume);
+    let read = changes(&mut logind, 5);
+    let kinds: Vec<Pausing> = read
+        .iter()
+        .filter_map(|change| match change {
+            Change::Paused { device, kind } if *device == NULL => Some(*kind),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            Pausing::Asked,
+            Pausing::Forced,
+            Pausing::Gone,
+            Pausing::Forced
+        ]
+    );
+    let Some(Change::Resumed { device, fd }) = read.last() else {
+        panic!("a device resumed last: {read:?}");
+    };
+    assert_eq!(*device, NULL);
+    assert!(rustix::fs::fstat(fd).is_ok());
+    assert!(
+        !fake
+            .calls()
+            .iter()
+            .any(|call| call.starts_with("PauseDeviceComplete")),
+        "answered before the compositor said so"
+    );
+    logind.paused(NULL).expect("the pause answered");
+    assert_eq!(
+        fake.calls().last().map(String::as_str),
+        Some("PauseDeviceComplete 1 3")
+    );
+}
+
+#[test]
+fn the_session_coming_to_the_front_and_leaving_it_is_read() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    fake.say(Say::Active(false, true));
+    // The same again changes nothing.
+    fake.say(Say::Active(false, true));
+    // Said changed without its value: asked for.
+    fake.say(Say::Active(true, false));
+    fake.say(Say::OtherInterface);
+    fake.say(Say::OtherProperty);
+    fake.say(Say::PropertiesMalformed);
+    fake.say(Say::ResumeMalformed);
+    fake.say(Say::Lock);
+    fake.say(Say::Call);
+    // The last of them, to know every one before it came.
+    fake.say(Say::Pause("gone"));
+    let read = changes(&mut logind, 3);
+    assert!(
+        matches!(
+            &read[..],
+            [
+                Change::Active(false),
+                Change::Active(true),
+                Change::Paused {
+                    kind: Pausing::Gone,
+                    ..
+                }
+            ]
+        ),
+        "{read:?}"
+    );
+    assert!(logind.is_active());
+}
+
+#[test]
+fn a_signal_from_anybody_but_logind_is_not_taken() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    let impostor = LocalConnection::new_address(&bus.address).expect("another connection");
+    let pause = || {
+        Message::new_signal(SESSION, "org.freedesktop.login1.Session", "PauseDevice")
+            .expect("a signal")
+            .append3(NULL.major, NULL.minor, "force")
+    };
+    impostor.send(pause()).expect("sent to all");
+    // Sent to every connection by name, the compositor's among them, past
+    // every match rule.
+    let names: (Vec<String>,) = impostor
+        .with_proxy("org.freedesktop.DBus", "/org/freedesktop/DBus", ANSWER)
+        .method_call("org.freedesktop.DBus", "ListNames", ())
+        .expect("the names");
+    for name in names.0.iter().filter(|name| name.starts_with(':')) {
+        let mut addressed = pause();
+        addressed.set_destination(Some(name.clone().into()));
+        impostor.send(addressed).expect("sent by name");
+    }
+    // logind's own, last.
+    fake.say(Say::Pause("pause"));
+    let read = changes(&mut logind, 1);
+    assert!(
+        matches!(
+            &read[..],
+            [Change::Paused {
+                kind: Pausing::Asked,
+                ..
+            }]
+        ),
+        "only logind's: {read:?}"
+    );
+}
+
+#[test]
+fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    logind.switch_to(3).expect("switched");
+    assert_eq!(fake.calls().last().map(String::as_str), Some("SwitchTo 3"));
+    let refused = logind.switch_to(64).expect_err("no such terminal");
+    assert!(atomos_journal::said(&refused).contains("Invalid virtual terminal"));
+    drop(logind);
+    drop(fake);
+    let fake = FakeLogind::start(
+        &bus,
+        Keeping {
+            terminal: 0,
+            ..Keeping::default()
+        },
+    );
+    let mut logind = session(&bus);
+    let refused = logind.switch_to(3).expect_err("no terminal");
+    assert!(matches!(refused, Error::NoTerminal), "{refused:?}");
+    assert!(!fake.calls().iter().any(|call| call.starts_with("SwitchTo")));
+}
+
+#[test]
+fn the_watched_descriptor_is_readable_when_logind_said_something() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    let watched = logind.watch().expect("the socket");
+    let stat = rustix::fs::fstat(&watched).expect("its file");
+    assert_eq!(
+        rustix::fs::FileType::from_raw_mode(stat.st_mode),
+        rustix::fs::FileType::Socket
+    );
+    fake.say(Say::Pause("force"));
+    let mut polled = [rustix::event::PollFd::new(
+        &watched,
+        rustix::event::PollFlags::IN,
+    )];
+    let timeout = rustix::time::Timespec {
+        tv_sec: i64::try_from(ANSWER.as_secs()).expect("seconds"),
+        tv_nsec: 0,
+    };
+    let ready = rustix::event::poll(&mut polled, Some(&timeout)).expect("polled");
+    assert_eq!(ready, 1, "the descriptor became readable");
+    let read = changes(&mut logind, 1);
+    assert!(matches!(read[0], Change::Paused { .. }));
+    drop(watched);
+    // The connection goes on without the duplicate.
+    logind.switch_to(3).expect("still connected");
+}
+
+#[test]
+fn a_bus_gone_is_said_when_the_changes_are_read() {
+    let mut bus = Bus::start();
+    let _fake = FakeLogind::start(&bus, Keeping::default());
+    let mut logind = session(&bus);
+    bus.stop();
+    let refused = logind.changes().expect_err("the bus gone");
+    assert!(matches!(refused, Error::Read(_)), "{refused:?}");
+}

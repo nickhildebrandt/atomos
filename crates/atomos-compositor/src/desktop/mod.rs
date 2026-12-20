@@ -11,14 +11,29 @@
 //! so that a client committing faster than the screen refreshes costs one
 //! read per frame, not one per commit.
 //!
-//! Window management is the smallest that shows a window: a new window is
-//! told the output's size as its bounds and that it is active, and is
-//! centred on the output when it maps (Mutter's `center-new-windows`); it
-//! is stacked above the others. Moving, resizing, maximising, focus and
-//! popups' placement come with input (`docs/desktop/ports/compositor.md`).
+//! Window management follows Mutter's: a new window is told the output's
+//! size as its bounds, is centred on the output when it maps (Mutter's
+//! `center-new-windows`), stacked above the others, given the focus and
+//! told it is activated; the window clicked is focused and raised, and a window
+//! that goes hands the focus to its parent or to the window used before it
+//! (`focus`). The pointer's focus is the surface under it, held by the
+//! surface a button was pressed on until the last button is let go, and a
+//! window moves with the pointer while its client asks or Super is held
+//! (`pointer`). While the session is away from the front of its seat, no
+//! client has the keyboard or the pointer (`focus`). Popups are placed
+//! against their parent and kept on the output, stacked directly above
+//! their window, drawn and picked only inside the geometry they were
+//! configured with, and dismissed with a parent no longer shown; a popup
+//! that grabs is dismissed by a click outside its client (`popup`). Resizing and maximising come with the shell
+//! (`docs/desktop/ports/compositor.md`).
+
+mod focus;
+mod pointer;
+mod popup;
 
 use std::collections::HashMap;
 use std::mem;
+use std::sync::Arc;
 
 use atomos_graphics::{Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
@@ -29,21 +44,38 @@ use atomos_wayland::compositor::{
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::output::Output;
+use atomos_wayland::seat::{CursorImage, KeymapFile, Repeat, SeatHandler, SeatState};
+use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::shm::{self, ShmState};
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
 use atomos_wayland::{
-    delegate_compositor, delegate_data_device, delegate_output, delegate_shm, delegate_xdg_shell,
+    delegate_compositor, delegate_data_device, delegate_output, delegate_seat, delegate_shm,
+    delegate_xdg_shell,
 };
-use wayland_protocols::xdg::shell::server::xdg_toplevel;
 use wayland_server::backend::{ClientId, ObjectId};
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::protocol::wl_callback::WlCallback;
 use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{DisplayHandle, Resource};
 
+use crate::cursor;
 use crate::time::{callback_time, now_us};
+use pointer::Pointer;
+
+pub use popup::Popup;
+
+/// How a held key repeats: GNOME's defaults, a delay of 500 ms and an
+/// interval of 30 ms (`org.gnome.desktop.peripherals.keyboard`), told to
+/// clients as Mutter tells them, 1000 / 30 repeats a second.
+pub const REPEAT: Repeat = Repeat {
+    rate: 33,
+    delay: 500,
+};
+
+/// The seat's name, as logind names the one with a screen.
+pub const SEAT: &str = "seat0";
 
 /// The most frame callbacks held for one client for the next frame.
 /// Beyond it the client's callback is answered at once, with the time it
@@ -133,42 +165,105 @@ impl Content {
     }
 }
 
+/// A press of a key or a button a client was told of, which a popup's
+/// grab or a window's move may be asked for with: once, while its client
+/// still has the focus of what was pressed, as Mutter's
+/// `meta_wayland_seat_get_grab_info` checks the serial against the device
+/// whose focus the client holds.
+#[derive(Debug)]
+struct Press {
+    /// Its serial.
+    serial: Serial,
+    /// The client told of it.
+    client: ClientId,
+    /// Whether a button's, rather than a key's.
+    button: bool,
+}
+
 /// The compositor's Wayland state: the globals, the windows and the pixels
-/// of every surface.
+/// of every surface, the seat and its foci.
 #[derive(Debug)]
 pub struct Desktop {
     xdg: XdgShellState,
+    seat: SeatState,
     output: Output,
     windows: Vec<Window>,
+    popups: Vec<Popup>,
     contents: HashMap<ObjectId, Content>,
     callbacks: Vec<WlCallback>,
     held: HashMap<Option<ClientId>, usize>,
     damaged: bool,
     rows: Vec<u8>,
     said: Vec<(Priority, String)>,
+    /// The windows by their surfaces, most recently focused first: Mutter's
+    /// MRU list.
+    recent: Vec<ObjectId>,
+    /// The window with the focus, which is told it is activated.
+    active: Option<ObjectId>,
+    /// Whether the compositor holds the keyboard itself: while the
+    /// switcher chooses, no client has its focus.
+    holding: bool,
+    /// The window shown above all others while the switcher chooses it.
+    preview: Option<ObjectId>,
+    /// Whether the session is away from the front of its seat: no client
+    /// has the keyboard or the pointer.
+    away: bool,
+    /// The last press of a key or a button a client was told of: what a
+    /// popup's grab and a window's move are asked for, once.
+    pressed: Option<Press>,
+    pointer: Pointer,
 }
 
 impl Desktop {
-    /// The globals made on `display`, and `output` shown to clients.
+    /// The globals made on `display`, `output` shown to clients, and a seat
+    /// whose keyboard has `keymap`. The pointer shows the theme's cursor
+    /// ([`cursor::load`]); where it cannot be had, that is said, and the
+    /// pointer shows only what clients set.
     #[must_use]
-    pub fn new(display: &DisplayHandle, output: Output) -> Self {
-        let serials = std::sync::Arc::new(atomos_wayland::serial::SerialCounter::new());
+    pub fn new(display: &DisplayHandle, output: Output, keymap: KeymapFile) -> Self {
+        let serials = Arc::new(SerialCounter::new());
         let _output = output.create_global::<Self>(display);
         let _compositor = CompositorState::new::<Self>(display).compositor_global();
         let _shm = ShmState::new::<Self>(display).global();
-        // GTK 4 asks for a data device manager before it shows a window; the
-        // selection itself is the seat's, which comes with input.
+        // GTK 4 asks for a data device manager before it shows a window; a
+        // selection is offered once the clipboard is served (D-10).
         let _data_device = DataDeviceState::new::<Self>(display).global();
+        let mut said = Vec::new();
+        let image = cursor::load()
+            .map_err(|error| {
+                said.push((
+                    Priority::Warning,
+                    format!(
+                        "the pointer has no image of its own: {}",
+                        atomos_journal::said(&error)
+                    ),
+                ));
+            })
+            .ok();
+        let size = output.state().mode.size;
         Self {
-            xdg: XdgShellState::new::<Self>(display, serials),
+            xdg: XdgShellState::new::<Self>(display, Arc::clone(&serials)),
+            seat: SeatState::new::<Self>(display, SEAT, keymap, REPEAT, serials),
             output,
             windows: Vec::new(),
+            popups: Vec::new(),
             contents: HashMap::new(),
             callbacks: Vec::new(),
             held: HashMap::new(),
             damaged: true,
             rows: Vec::new(),
-            said: Vec::new(),
+            said,
+            recent: Vec::new(),
+            active: None,
+            holding: false,
+            preview: None,
+            away: false,
+            pressed: None,
+            pointer: Pointer::new(
+                f64::from(size.width) / 2.0,
+                f64::from(size.height) / 2.0,
+                image,
+            ),
         }
     }
 
@@ -182,6 +277,12 @@ impl Desktop {
     #[must_use]
     pub const fn is_damaged(&self) -> bool {
         self.damaged
+    }
+
+    /// Draws the whole screen anew at the next frame: what it showed is
+    /// gone, as when the session comes to the front again.
+    pub fn redraw(&mut self) {
+        self.damaged = true;
     }
 
     /// Whether a frame is wanted: something changed, or a client waits for
@@ -212,12 +313,14 @@ impl Desktop {
         // Only what a frame shows is read: a surface of no window, or of a
         // window not placed, keeps its buffer until it is.
         let shown: Vec<ObjectId> = self
-            .windows
-            .iter()
-            .filter(|window| window.location.is_some())
-            .flat_map(|window| surface_tree(window.toplevel.wl_surface()))
+            .placed()
+            .into_iter()
+            .map(|(surface, ..)| surface)
+            .chain(self.pointer.cursor_surface())
+            .flat_map(|surface| surface_tree(&surface))
             .map(|(surface, _)| surface.id())
             .collect();
+        self.pointer.upload_image(renderer, &mut self.said);
         let mut held: HashMap<Option<ClientId>, u64> = HashMap::new();
         for content in self.contents.values() {
             if let Some(texture) = &content.texture {
@@ -233,6 +336,9 @@ impl Desktop {
             };
             let damage = content.damage.take();
             let holding = held.entry(content.client.clone()).or_default();
+            // The pointer picks by what is drawn: a surface's new size is
+            // under it from this frame on.
+            self.pointer.stale = true;
             match refresh(renderer, content, &buffer, damage, &mut rows, holding) {
                 Ok(()) => content.refused = None,
                 Err(why) => {
@@ -251,39 +357,94 @@ impl Desktop {
         self.damaged = false;
     }
 
-    /// Every surface to draw, bottom to top, with its texture and where it
-    /// goes on the output in logical pixels.
-    pub fn visible(&self) -> impl Iterator<Item = (&Texture, Rectangle<Logical>)> {
-        self.windows
+    /// Every root surface shown, bottom to top, with where its window
+    /// geometry's corner is and, for a popup, the geometry it was configured
+    /// with, outside which nothing of it shows or takes input: the windows
+    /// as they are stacked, the one the switcher chooses above them, each
+    /// directly followed by its popups, a child above its parent -- as
+    /// Mutter stacks a popup in its window's layer, so that a window above
+    /// covers its menus too.
+    fn placed(&self) -> Vec<(WlSurface, Point<Logical>, Option<Rectangle<Logical>>)> {
+        let previewed =
+            |window: &&Window| self.preview.as_ref() == Some(&window.toplevel.wl_surface().id());
+        let mut placed = Vec::new();
+        let windows = self
+            .windows
             .iter()
-            .filter_map(|window| window.location.map(|at| (window, at)))
-            .flat_map(move |(window, at)| {
-                let corner = self.geometry(window.toplevel.wl_surface()).location;
+            .filter(|window| !previewed(window))
+            .chain(self.windows.iter().filter(previewed));
+        for window in windows {
+            let Some(at) = window.location else {
+                continue;
+            };
+            let root = window.toplevel.wl_surface();
+            placed.push((root.clone(), at, None));
+            placed.extend(self.popups.iter().filter_map(|popup| {
+                let at = popup.location?;
+                (self.window_under(&popup.popup).as_ref() == Some(root)).then(|| {
+                    (
+                        popup.popup.wl_surface().clone(),
+                        at,
+                        Some(Rectangle::new(at, popup.size)),
+                    )
+                })
+            }));
+        }
+        placed
+    }
+
+    /// Every surface to draw, bottom to top, with its texture, where it
+    /// goes on the output in logical pixels, and the part of the output it
+    /// may show on: the output, or what of a popup's configured geometry
+    /// is on it.
+    pub fn visible(
+        &self,
+    ) -> impl Iterator<Item = (&Texture, Rectangle<Logical>, Rectangle<Logical>)> {
+        let mode = self.output.state().mode.size;
+        let output = Rectangle::from_size(Size::new(mode.width, mode.height));
+        self.placed()
+            .into_iter()
+            .filter_map(move |(root, at, clip)| {
+                let shown = clip.map_or(Some(output), |clip| clip.intersection(output))?;
+                Some((root, at, shown))
+            })
+            .flat_map(move |(root, at, shown)| {
+                let corner = self.geometry(&root).location;
                 let origin = Point::<Logical>::new(
                     at.x.saturating_sub(corner.x),
                     at.y.saturating_sub(corner.y),
                 );
-                surface_tree(window.toplevel.wl_surface())
+                surface_tree(&root)
                     .into_iter()
                     .filter_map(move |(surface, offset)| {
-                        let content = self.contents.get(&surface.id())?;
-                        let texture = content.texture.as_ref()?;
-                        // The texture's own size: a buffer refused since
-                        // leaves the pixels shown, at the size they have.
-                        let size = texture.size();
-                        let scale = content.scale.max(1);
-                        Some((
-                            texture,
-                            Rectangle::new(
-                                origin.offset(offset),
-                                Size::new(
-                                    i32::try_from(size.width).unwrap_or(i32::MAX) / scale,
-                                    i32::try_from(size.height).unwrap_or(i32::MAX) / scale,
-                                ),
-                            ),
-                        ))
+                        let (texture, size) = self.drawn(&surface)?;
+                        Some((texture, Rectangle::new(origin.offset(offset), size), shown))
                     })
             })
+    }
+
+    /// The pointer's image and where it goes, where it shows one: the
+    /// surface its client set, or the theme's cursor.
+    #[must_use]
+    pub fn cursor(&self) -> Option<(&Texture, Rectangle<Logical>)> {
+        self.pointer.drawn(|surface| self.drawn(surface))
+    }
+
+    /// The texture `surface` shows and its size in logical pixels: the
+    /// texture's own size, since a buffer refused since leaves the pixels
+    /// shown at the size they have.
+    fn drawn(&self, surface: &WlSurface) -> Option<(&Texture, Size<Logical>)> {
+        let content = self.contents.get(&surface.id())?;
+        let texture = content.texture.as_ref()?;
+        let size = texture.size();
+        let scale = content.scale.max(1);
+        Some((
+            texture,
+            Size::new(
+                i32::try_from(size.width).unwrap_or(i32::MAX) / scale,
+                i32::try_from(size.height).unwrap_or(i32::MAX) / scale,
+            ),
+        ))
     }
 
     /// The window geometry of `surface`: what the client set, or the
@@ -306,12 +467,12 @@ impl Desktop {
             .position(|window| window.toplevel.wl_surface() == surface)
     }
 
-    /// The first configure of a window: the output's size as its bounds,
-    /// and active.
+    /// The first configure of a window: the output's size as its bounds.
+    /// It is told it is activated once it is shown and focused, as Mutter
+    /// tells a window that has the focus, not one that will.
     fn configure_first(toplevel: &ToplevelSurface, bounds: Size<Logical>) {
         toplevel.with_pending(|pending| {
             pending.bounds = Some(bounds);
-            pending.states = vec![xdg_toplevel::State::Activated];
         });
         let _serial = toplevel.send_configure();
     }
@@ -554,10 +715,26 @@ impl CompositorHandler for Desktop {
             if mapped && !placed {
                 self.place(index, surface);
                 self.damaged = true;
+                // Mutter's `smart` focus gives a new window the focus.
+                self.activate(&surface.id());
             } else if !mapped && placed {
                 self.windows[index].location = None;
                 self.damaged = true;
+                let parent = self.windows[index].toplevel.parent();
+                self.window_gone(&surface.id(), parent.as_ref());
             }
+        }
+        match role(surface) {
+            Some(Role::XdgPopup) => self.popup_committed(surface),
+            Some(Role::Cursor) => {
+                let delta = with_state(surface, |state| state.buffer_delta.take()).flatten();
+                self.cursor_committed(surface, delta);
+            }
+            _ => {}
+        }
+        if self.damaged {
+            // What is under the pointer may have moved with what was drawn.
+            self.pointer.stale = true;
         }
     }
 
@@ -567,6 +744,7 @@ impl CompositorHandler for Desktop {
     }
 
     fn destroyed(&mut self, surface: &WlSurface) {
+        self.pointer_lost(surface);
         if let Some(content) = self.contents.remove(&surface.id()) {
             if let Some(unread) = content.pending {
                 // Its client may keep the buffer, and reuse it.
@@ -593,18 +771,30 @@ impl XdgShellHandler for Desktop {
     }
 
     fn new_popup(&mut self, popup: PopupSurface) {
-        // Popups are placed and drawn with input; until then a popup is
-        // dismissed, which every toolkit handles.
-        popup.send_popup_done();
+        self.popup_made(popup);
+    }
+
+    fn popup_destroyed(&mut self, popup: PopupSurface) {
+        self.popup_gone(&popup);
+    }
+
+    fn popup_repositioned(&mut self, popup: PopupSurface) {
+        self.configure_popup(&popup);
+    }
+
+    fn popup_grab(&mut self, popup: PopupSurface, serial: Serial) {
+        self.grant_grab(&popup, serial);
     }
 
     fn window_request(&mut self, toplevel: ToplevelSurface, request: WindowRequest) {
         // A request xdg-shell answers with a configure is answered with
         // the window's state as it is: maximising, full screen and their
         // undoing come with the shell. Minimising needs no answer, and
-        // moving, resizing and the window menu come with input.
+        // resizing and the window menu come with the shell too.
         // Before its first configure, the first configure answers it.
-        if toplevel.is_configure_sent()
+        if let WindowRequest::Move(serial) = request {
+            self.start_move(toplevel.wl_surface(), serial);
+        } else if toplevel.is_configure_sent()
             && matches!(
                 request,
                 WindowRequest::Maximise
@@ -621,6 +811,13 @@ impl XdgShellHandler for Desktop {
         let before = self.windows.len();
         self.windows.retain(|window| window.toplevel != toplevel);
         self.damaged |= self.windows.len() != before;
+        self.window_gone(&toplevel.wl_surface().id(), toplevel.parent().as_ref());
+    }
+}
+
+impl SeatHandler for Desktop {
+    fn cursor_image(&mut self, image: CursorImage) {
+        self.set_cursor(image);
     }
 }
 
@@ -629,6 +826,7 @@ delegate_shm!(Desktop);
 delegate_output!(Desktop);
 delegate_xdg_shell!(Desktop);
 delegate_data_device!(Desktop);
+delegate_seat!(Desktop);
 
 #[cfg(test)]
 mod tests {

@@ -1,27 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A headless session and a Wayland client of it in one thread: the client
-//! speaks the protocol through `wayland-client`, the session runs its
-//! frames on the real clock, and the screen is read back.
+//! A session and a Wayland client of it in one thread: the client speaks
+//! the protocol through `wayland-client`, the session runs its frames on
+//! the real clock, and the screen -- headless, unless a test brings its own
+//! -- is read back.
 
 use std::io::Write as _;
 use std::os::fd::AsFd as _;
+use std::os::unix::fs::FileExt as _;
 use std::os::unix::net::UnixStream;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use atomos_compositor::headless::Headless;
-use atomos_compositor::session::Session;
+use atomos_compositor::input::Event;
+use atomos_compositor::session::{Screen, Session};
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
 use wayland_client::protocol::{
-    wl_buffer, wl_callback, wl_compositor, wl_output, wl_registry, wl_shm, wl_shm_pool,
-    wl_subcompositor, wl_subsurface, wl_surface,
+    wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region,
+    wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
 };
-use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, delegate_noop};
+use wayland_client::{
+    Connection, Dispatch, EventQueue, Proxy as _, QueueHandle, WEnum, delegate_noop,
+};
 use wayland_protocols::xdg::shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
+
+use super::keyboard::us;
 
 /// The screen's size in the tests.
 pub(crate) const WIDTH: u32 = 320;
@@ -62,12 +69,42 @@ pub(crate) struct Told {
     pub(crate) popups_done: usize,
     /// Whether the connection was ended by a protocol error.
     pub(crate) ended: bool,
+    /// What the seat's keyboard and pointer were told, a line an event,
+    /// surfaces by their protocol ids.
+    pub(crate) heard: Vec<String>,
+    /// The keymap's text, once told.
+    pub(crate) keymap: Option<String>,
+    /// The serial of the last key or button press told.
+    pub(crate) pressed: Option<u32>,
+    /// The serial of the last pointer entry told.
+    pub(crate) entered: Option<u32>,
+    /// Each toplevel configure: the toplevel's protocol id, and whether
+    /// it says the window is activated.
+    pub(crate) activated: Vec<(u32, bool)>,
+    /// The last popup configure: where and how large.
+    pub(crate) placed: Option<(i32, i32, i32, i32)>,
+}
+
+impl Told {
+    /// Takes the lines heard since the last call.
+    pub(crate) fn take_heard(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.heard)
+    }
+}
+
+/// A second client of the same session: [`World::as_guest`] lends it the
+/// world's helpers.
+pub(crate) struct Guest {
+    connection: Connection,
+    queue: EventQueue<Told>,
+    /// What it was told.
+    pub(crate) told: Told,
 }
 
 /// A session with one client.
-pub(crate) struct World {
+pub(crate) struct World<S: Screen = Headless> {
     /// The session.
-    pub(crate) session: Session<Headless>,
+    pub(crate) session: Session<S>,
     /// The client's connection.
     pub(crate) connection: Connection,
     /// Its event queue.
@@ -102,24 +139,68 @@ impl World {
             now_us(),
         )
         .expect("a headless screen");
-        let mut session = Session::new(screen, "HEADLESS-1").expect("a session");
-        let (client, server) = UnixStream::pair().expect("a socket pair");
-        session.insert_client(server).expect("the client served");
-        let connection = Connection::from_socket(client).expect("a connection");
-        let queue = connection.new_event_queue();
+        let session = Session::new(screen, "HEADLESS-1", us(), None).expect("a session");
+        Self::serving(session)
+    }
+
+    /// The screen's pixel at `x`, `y`, as RGBA.
+    pub(crate) fn pixel(&mut self, x: u32, y: u32) -> [u8; 4] {
+        let pixels = self.session.screen().read().expect("the screen read back");
+        let at = usize::try_from((y * WIDTH + x) * 4).expect("an index");
+        pixels[at..at + 4].try_into().expect("four bytes")
+    }
+}
+
+impl<S: Screen> World<S> {
+    /// `session`, and a client as [`World::new`] makes it.
+    pub(crate) fn serving(mut session: Session<S>) -> Self {
+        let (connection, queue) = connect(&mut session);
         let mut world = Self {
             session,
             connection,
             queue,
             told: Told::default(),
         };
-        let handle = world.handle();
-        let _registry = world.connection.display().get_registry(&handle, ());
-        world.until(
+        world.introduce();
+        world
+    }
+
+    /// The client asks for the globals, and waits for them and the
+    /// output's mode.
+    fn introduce(&mut self) {
+        let handle = self.handle();
+        let _registry = self.connection.display().get_registry(&handle, ());
+        self.until(
             |told| told.mode.is_some(),
             "the globals and the output's mode",
         );
-        world
+    }
+
+    /// A second client, connected and introduced.
+    pub(crate) fn guest(&mut self) -> Guest {
+        let (connection, queue) = connect(&mut self.session);
+        let mut guest = Guest {
+            connection,
+            queue,
+            told: Told::default(),
+        };
+        self.as_guest(&mut guest, Self::introduce);
+        guest
+    }
+
+    /// Runs `act` with `guest` as the world's client: every helper speaks
+    /// for it, and pumps its connection.
+    pub(crate) fn as_guest<T>(&mut self, guest: &mut Guest, act: impl FnOnce(&mut Self) -> T) -> T {
+        self.swap(guest);
+        let result = act(self);
+        self.swap(guest);
+        result
+    }
+
+    fn swap(&mut self, guest: &mut Guest) {
+        std::mem::swap(&mut self.connection, &mut guest.connection);
+        std::mem::swap(&mut self.queue, &mut guest.queue);
+        std::mem::swap(&mut self.told, &mut guest.told);
     }
 
     /// The queue's handle.
@@ -167,6 +248,91 @@ impl World {
                 });
             thread::sleep(wait);
         }
+    }
+
+    /// Hands the session `event`, and pumps.
+    pub(crate) fn input(&mut self, event: Event) {
+        self.session.input(event, now_us());
+        self.pump();
+    }
+
+    /// The key `code` pressed or released.
+    pub(crate) fn key(&mut self, code: u32, pressed: bool) {
+        self.input(Event::Key {
+            time_us: now_us(),
+            code,
+            pressed,
+        });
+    }
+
+    /// The key `code` pressed and released.
+    pub(crate) fn tap(&mut self, code: u32) {
+        self.key(code, true);
+        self.key(code, false);
+    }
+
+    /// The pointer placed at `x`, `y`.
+    pub(crate) fn point(&mut self, x: f64, y: f64) {
+        self.input(Event::Position {
+            time_us: now_us(),
+            x,
+            y,
+        });
+    }
+
+    /// The button `button` pressed or released.
+    pub(crate) fn button(&mut self, button: u32, pressed: bool) {
+        self.input(Event::Button {
+            time_us: now_us(),
+            button,
+            pressed,
+        });
+    }
+
+    /// The seat bound, with its keyboard and pointer, once the keymap and
+    /// the repeat are told.
+    pub(crate) fn seat(
+        &mut self,
+    ) -> (
+        wl_seat::WlSeat,
+        wl_keyboard::WlKeyboard,
+        wl_pointer::WlPointer,
+    ) {
+        let seat: wl_seat::WlSeat = self.bind("wl_seat", 9);
+        let handle = self.handle();
+        let keyboard = seat.get_keyboard(&handle, ());
+        let pointer = seat.get_pointer(&handle, ());
+        self.until(
+            |told| told.heard.iter().any(|line| line.starts_with("repeat ")),
+            "the keymap and the repeat",
+        );
+        (seat, keyboard, pointer)
+    }
+
+    /// A window of `width` x `height`, every pixel `pixel`, shown: mapped
+    /// and drawn.
+    pub(crate) fn shown(&mut self, width: i32, height: i32, pixel: u32) -> Window {
+        let window = self.window();
+        self.show(&window.surface, width, height, pixel);
+        window
+    }
+
+    /// `surface` given a buffer of `width` x `height`, every pixel
+    /// `pixel`, committed and drawn.
+    pub(crate) fn show(
+        &mut self,
+        surface: &wl_surface::WlSurface,
+        width: i32,
+        height: i32,
+        pixel: u32,
+    ) {
+        let buffer = self.buffer(width, height, pixel);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.damage_buffer(0, 0, width, height);
+        let frames = self.told.done.len();
+        let _frame = surface.frame(&self.handle(), ());
+        surface.commit();
+        self.until(|told| told.done.len() > frames, "the frame drawn");
     }
 
     /// The bound global of `interface` at `version`.
@@ -298,13 +464,20 @@ impl World {
         pool.destroy();
         (buffer, file)
     }
+}
 
-    /// The screen's pixel at `x`, `y`, as RGBA.
-    pub(crate) fn pixel(&mut self, x: u32, y: u32) -> [u8; 4] {
-        let pixels = self.session.screen().read().expect("the screen read back");
-        let at = usize::try_from((y * WIDTH + x) * 4).expect("an index");
-        pixels[at..at + 4].try_into().expect("four bytes")
-    }
+/// A client of `session`: its connection and queue.
+fn connect<S: Screen>(session: &mut Session<S>) -> (Connection, EventQueue<Told>) {
+    let (client, server) = UnixStream::pair().expect("a socket pair");
+    session.insert_client(server).expect("the client served");
+    let connection = Connection::from_socket(client).expect("a connection");
+    let queue = connection.new_event_queue();
+    (connection, queue)
+}
+
+/// A surface's protocol id, as the lines heard name it.
+pub(crate) fn id(surface: &wl_surface::WlSurface) -> u32 {
+    surface.id().protocol_id()
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for Told {
@@ -388,7 +561,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for Told {
 impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Told {
     fn event(
         told: &mut Self,
-        _toplevel: &xdg_toplevel::XdgToplevel,
+        toplevel: &xdg_toplevel::XdgToplevel,
         event: xdg_toplevel::Event,
         (): &(),
         _connection: &Connection,
@@ -399,7 +572,18 @@ impl Dispatch<xdg_toplevel::XdgToplevel, ()> for Told {
                 width,
                 height,
                 states,
-            } => told.toplevel.push((width, height, states)),
+            } => {
+                // `xdg_toplevel.state.activated`, 4, as a native-endian
+                // array of 32-bit numbers.
+                let activated = states
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|state| *state == 4_u32.to_ne_bytes());
+                told.activated
+                    .push((toplevel.id().protocol_id(), activated));
+                told.toplevel.push((width, height, states));
+            }
             xdg_toplevel::Event::ConfigureBounds { width, height } => {
                 told.bounds = Some((width, height));
             }
@@ -447,13 +631,149 @@ impl Dispatch<xdg_popup::XdgPopup, ()> for Told {
         _connection: &Connection,
         _handle: &QueueHandle<Self>,
     ) {
-        if matches!(event, xdg_popup::Event::PopupDone) {
-            told.popups_done += 1;
+        match event {
+            xdg_popup::Event::PopupDone => told.popups_done += 1,
+            xdg_popup::Event::Configure {
+                x,
+                y,
+                width,
+                height,
+            } => told.placed = Some((x, y, width, height)),
+            _ => {}
         }
     }
 }
 
+impl Dispatch<wl_seat::WlSeat, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _seat: &wl_seat::WlSeat,
+        event: wl_seat::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        if let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(capabilities),
+        } = event
+        {
+            told.heard
+                .push(format!("capabilities {}", capabilities.bits()));
+        }
+    }
+}
+
+impl Dispatch<wl_keyboard::WlKeyboard, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _keyboard: &wl_keyboard::WlKeyboard,
+        event: wl_keyboard::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            wl_keyboard::Event::Keymap { fd, size, .. } => {
+                let mut text = vec![0; usize::try_from(size).expect("a size")];
+                std::fs::File::from(fd)
+                    .read_exact_at(&mut text, 0)
+                    .expect("the keymap read");
+                told.keymap = Some(String::from_utf8_lossy(&text).into_owned());
+                format!("keymap {size}")
+            }
+            wl_keyboard::Event::Enter { surface, keys, .. } => {
+                let keys: Vec<u32> = keys
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|key| u32::from_ne_bytes(*key))
+                    .collect();
+                format!("keyboard enter {} {keys:?}", id(&surface))
+            }
+            wl_keyboard::Event::Leave { surface, .. } => {
+                format!("keyboard leave {}", id(&surface))
+            }
+            wl_keyboard::Event::Key {
+                serial, key, state, ..
+            } => {
+                let pressed = state == WEnum::Value(wl_keyboard::KeyState::Pressed);
+                if pressed {
+                    told.pressed = Some(serial);
+                }
+                format!("key {key} {}", if pressed { "pressed" } else { "released" })
+            }
+            wl_keyboard::Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => format!("modifiers {mods_depressed} {mods_latched} {mods_locked} {group}"),
+            wl_keyboard::Event::RepeatInfo { rate, delay } => format!("repeat {rate} {delay}"),
+            _ => return,
+        };
+        told.heard.push(line);
+    }
+}
+
+impl Dispatch<wl_pointer::WlPointer, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _pointer: &wl_pointer::WlPointer,
+        event: wl_pointer::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            wl_pointer::Event::Enter {
+                serial,
+                surface,
+                surface_x,
+                surface_y,
+            } => {
+                told.entered = Some(serial);
+                format!("pointer enter {} {surface_x} {surface_y}", id(&surface))
+            }
+            wl_pointer::Event::Leave { surface, .. } => format!("pointer leave {}", id(&surface)),
+            wl_pointer::Event::Motion {
+                surface_x,
+                surface_y,
+                ..
+            } => format!("motion {surface_x} {surface_y}"),
+            wl_pointer::Event::Button {
+                serial,
+                button,
+                state,
+                ..
+            } => {
+                let pressed = state == WEnum::Value(wl_pointer::ButtonState::Pressed);
+                if pressed {
+                    told.pressed = Some(serial);
+                }
+                format!(
+                    "button {button} {}",
+                    if pressed { "pressed" } else { "released" }
+                )
+            }
+            wl_pointer::Event::Axis { axis, value, .. } => format!("axis {axis:?} {value}"),
+            wl_pointer::Event::AxisSource { axis_source } => format!("source {axis_source:?}"),
+            wl_pointer::Event::AxisStop { axis, .. } => format!("stop {axis:?}"),
+            wl_pointer::Event::AxisValue120 { axis, value120 } => {
+                format!("value120 {axis:?} {value120}")
+            }
+            wl_pointer::Event::AxisRelativeDirection { axis, direction } => {
+                format!("direction {axis:?} {direction:?}")
+            }
+            wl_pointer::Event::Frame => String::from("frame"),
+            _ => return,
+        };
+        told.heard.push(line);
+    }
+}
+
 delegate_noop!(Told: ignore wl_compositor::WlCompositor);
+delegate_noop!(Told: wl_region::WlRegion);
 delegate_noop!(Told: xdg_positioner::XdgPositioner);
 delegate_noop!(Told: ignore wl_surface::WlSurface);
 delegate_noop!(Told: ignore wl_shm::WlShm);

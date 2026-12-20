@@ -3,8 +3,13 @@
 //! `atomos-compositor`: the atomos Desktop's compositor.
 //!
 //! `atomos-compositor` draws on the first DRM device's first connected
-//! display; `--device PATH` names the device, `--headless` draws on a
-//! 1920x1080 framebuffer at 60 Hz instead. It serves Wayland on the first
+//! display, in the logind session it was started in, which opens the device
+//! and the keyboards, mice and touchpads of its seat for it: it needs no
+//! right of its own to any of them, and runs as the person whose session
+//! it is. `--device PATH` names the DRM device; `--headless` draws on a
+//! 1920x1080 framebuffer at 60 Hz instead, with no seat. The keyboard's
+//! layout is the machine's, as `/etc/default/keyboard` says it. It serves
+//! Wayland on the first
 //! free `wayland-N` under `$XDG_RUNTIME_DIR`, and names it in its line
 //! `<6>serving wayland-N on ...`, said once it is ready and stops cleanly
 //! on SIGTERM or SIGINT. Its lines go to its standard error, as
@@ -19,9 +24,12 @@ use std::process::ExitCode;
 
 use atomos_compositor::frame_clock::FALLBACK_REFRESH_MILLIHERTZ;
 use atomos_compositor::headless::Headless;
+use atomos_compositor::input::keyboard::{self, Keyboard};
+use atomos_compositor::input::layout;
 use atomos_compositor::journal::say;
 use atomos_compositor::kms::{self, Kms};
-use atomos_compositor::session::{self, Screen, Session};
+use atomos_compositor::logind::{self, Logind};
+use atomos_compositor::session::{self, Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_journal::Priority;
 use atomos_wayland::socket::ListeningSocketSource;
@@ -52,6 +60,12 @@ enum Error {
     /// The DRM device could not be set up.
     #[error(transparent)]
     Kms(#[from] kms::Error),
+    /// No keymap could be compiled.
+    #[error(transparent)]
+    Keyboard(#[from] keyboard::Error),
+    /// The session in logind could not be had.
+    #[error(transparent)]
+    Logind(#[from] logind::Error),
     /// The session failed.
     #[error(transparent)]
     Session(#[from] session::Error),
@@ -74,6 +88,7 @@ fn run() -> Result<(), Error> {
     let asked = asked(std::env::args().skip(1))?;
     // Before the screen, whose driver starts threads of its own.
     let signals = session::stop_signals()?;
+    let keyboard = machine_keyboard()?;
     match asked {
         Asked::Headless => {
             let size = atomos_graphics::Size {
@@ -82,18 +97,38 @@ fn run() -> Result<(), Error> {
             };
             let screen = Headless::new(size, FALLBACK_REFRESH_MILLIHERTZ, now_us())
                 .map_err(Error::Headless)?;
-            serve(screen, "HEADLESS-1", signals)
+            serve(screen, "HEADLESS-1", signals, keyboard, None)
         }
-        Asked::Device(path) => serve(Kms::open(&path)?, "DISPLAY-1", signals),
+        Asked::Device(path) => {
+            let seat = Seat::new(Logind::connect(None)?)?;
+            let card = seat.take_device(&path)?;
+            serve(Kms::new(card)?, "DISPLAY-1", signals, keyboard, Some(seat))
+        }
     }
 }
 
-/// Serves Wayland on `screen`, its output named `name`, until SIGTERM or
+/// The machine's keyboard, what was said of it said.
+fn machine_keyboard() -> Result<Keyboard, Error> {
+    let (keyboard, said) = Keyboard::machine(std::fs::read_to_string(layout::PATH))?;
+    for (priority, line) in said {
+        say(priority, &line);
+    }
+    Ok(keyboard)
+}
+
+/// Serves Wayland on `screen`, its output named `name`, its keys read by
+/// `keyboard` from `seat`'s devices where it has one, until SIGTERM or
 /// SIGINT; says the socket's name first.
-fn serve<S: Screen + 'static>(screen: S, name: &str, signals: Signals) -> Result<(), Error> {
+fn serve<S: Screen + 'static>(
+    screen: S,
+    name: &str,
+    signals: Signals,
+    keyboard: Keyboard,
+    seat: Option<Seat>,
+) -> Result<(), Error> {
     let size = screen.size();
     let refresh = screen.refresh_millihertz();
-    let mut session = Session::new(screen, name)?;
+    let mut session = Session::new(screen, name, keyboard, seat)?;
     let socket = ListeningSocketSource::bind_free().map_err(Error::Socket)?;
     let socket_name = socket.name().to_owned();
     // The loop first: from here SIGTERM and SIGINT are its own, and stop the

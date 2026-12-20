@@ -6,20 +6,19 @@
 //! clock's presentation -- the legacy path of Mutter's `MetaKms`, for one
 //! monitor.
 //!
+//! The device is the session's, opened by logind, which takes DRM's master
+//! from it while another session is in front ([`Screen::set_active`]).
 //! What is not here yet: atomic commits, planes, several monitors, hot
-//! plug, a session through logind (the device is opened directly, so the
-//! compositor needs to be its first opener), and the secondary-GPU copy
+//! plug, and the secondary-GPU copy
 //! (`docs/desktop/ports/compositor.md`). The module only runs on a machine
 //! with a display, which no build machine has: coverage excepts it
 //! (`ci/coverage-exceptions.tsv`), and its mode arithmetic is
 //! [`crate::timing`]'s, tested there.
 
-use std::fs::{File, OpenOptions};
+use std::fs::File;
 use std::io;
 use std::num::NonZeroU32;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
 
 use atomos_graphics::{Display, GbmTarget, Renderer, ScanoutBuffer, Size};
 use calloop::generic::Generic;
@@ -50,15 +49,6 @@ impl drm::control::Device for Card {}
 /// Why the screen could not be set up or drawn.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The device could not be opened.
-    #[error("the DRM device {path} could not be opened")]
-    Open {
-        /// The device.
-        path: String,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
     /// The device said no.
     #[error("the DRM device refused to {what}")]
     Device {
@@ -128,26 +118,22 @@ pub struct Kms {
     connector: connector::Handle,
     mode: Mode,
     set: bool,
+    /// Whether the session is not in front: logind took DRM's master from
+    /// it, and nothing is drawn until it is back.
+    paused: bool,
     card: Card,
 }
 
 impl Kms {
-    /// The first connected display on the device at `path`.
+    /// The first connected display on the DRM device `device`, which
+    /// logind opened for the session ([`crate::logind::Logind::take_device`]).
     ///
     /// # Errors
     ///
-    /// When the device cannot be opened or asked, has no display, or the
-    /// renderer cannot be made on it.
-    pub fn open(path: &Path) -> Result<Self, Error> {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .custom_flags(rustix::fs::OFlags::CLOEXEC.bits().cast_signed())
-            .open(path)
-            .map_err(|source| Error::Open {
-                path: path.display().to_string(),
-                source,
-            })?;
+    /// When the device cannot be asked, has no display, or the renderer
+    /// cannot be made on it.
+    pub fn new(device: OwnedFd) -> Result<Self, Error> {
+        let file = File::from(device);
         let card = Card(file);
         let (connector, mode, crtc) = choose(&card)?;
         // GBM draws on the same open of the device, as Mutter's does: the
@@ -180,6 +166,7 @@ impl Kms {
             connector,
             mode,
             set: false,
+            paused: false,
             card,
         })
     }
@@ -250,34 +237,46 @@ impl Screen for Kms {
             framebuffer,
         };
         if self.set {
-            self.card
-                .page_flip(self.crtc, framebuffer, PageFlipFlags::EVENT, None)
-                .map_err(|source| Error::Device {
-                    what: "flip a page",
-                    source,
-                })?;
+            if let Err(source) =
+                self.card
+                    .page_flip(self.crtc, framebuffer, PageFlipFlags::EVENT, None)
+            {
+                let _freed = self.card.destroy_framebuffer(framebuffer);
+                return Err(refusal("flip a page", source));
+            }
             self.flipping = Some(scanout);
             return Ok(None);
         }
-        self.card
-            .set_crtc(
-                self.crtc,
-                Some(framebuffer),
-                (0, 0),
-                &[self.connector],
-                Some(self.mode),
-            )
-            .map_err(|source| Error::Device {
-                what: "set the mode",
-                source,
-            })?;
+        if let Err(source) = self.card.set_crtc(
+            self.crtc,
+            Some(framebuffer),
+            (0, 0),
+            &[self.connector],
+            Some(self.mode),
+        ) {
+            let _freed = self.card.destroy_framebuffer(framebuffer);
+            return Err(refusal("set the mode", source));
+        }
         self.set = true;
         self.retire(Some(scanout));
         Ok(Some(crate::time::now_us()))
     }
 
     fn is_busy(&self) -> bool {
-        self.flipping.is_some()
+        self.flipping.is_some() || self.paused
+    }
+
+    /// The session left the front, or came back to it: while it is away
+    /// nothing is drawn; back, the next frame sets the mode again, which
+    /// the session in front may have changed, and a flip that was queued
+    /// when it left, whose event never comes, is forgotten.
+    fn set_active(&mut self, active: bool) {
+        self.paused = !active;
+        if active {
+            self.set = false;
+            let lost = self.flipping.take();
+            self.retire(lost);
+        }
     }
 
     /// The page flips completed since the last call, in microseconds of
@@ -359,6 +358,24 @@ fn choose(card: &Card) -> Result<(connector::Handle, Mode, crtc::Handle), Error>
     Err(Error::NoDisplay)
 }
 
+/// What the device's refusal `source` of what it was asked, `what`, is to
+/// the session: [`session::Error::Away`] where it refused for want of DRM's
+/// master -- `EACCES`, as the kernel's `drm_master_check_perm` says, or
+/// `EPERM` -- which logind took for another session before it said the
+/// session left the front; a failure of the device otherwise. A frame
+/// refused so is dropped, as Smithay's `DeviceInactive` and `KWin`'s
+/// inactive session drop it, rather than ending the session.
+fn refusal(what: &'static str, source: io::Error) -> session::Error {
+    let away = [rustix::io::Errno::ACCESS, rustix::io::Errno::PERM]
+        .iter()
+        .any(|errno| source.raw_os_error() == Some(errno.raw_os_error()));
+    if away {
+        session::Error::Away
+    } else {
+        Error::Device { what, source }.into()
+    }
+}
+
 /// A mode's timing.
 fn timing(mode: &Mode) -> Timing {
     let (_, _, htotal) = mode.hsync();
@@ -372,5 +389,31 @@ fn timing(mode: &Mode) -> Timing {
         double_scan: mode.flags().contains(ModeFlags::DBLSCAN),
         interlace: mode.flags().contains(ModeFlags::INTERLACE),
         vscan: mode.vscan(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::refusal;
+    use crate::session;
+
+    #[test]
+    fn a_refusal_for_want_of_drm_s_master_is_the_session_s_being_away() {
+        for errno in [rustix::io::Errno::ACCESS, rustix::io::Errno::PERM] {
+            let source = io::Error::from_raw_os_error(errno.raw_os_error());
+            assert!(matches!(
+                refusal("flip a page", source),
+                session::Error::Away
+            ));
+        }
+        let busy = io::Error::from_raw_os_error(rustix::io::Errno::BUSY.raw_os_error());
+        let failed = refusal("flip a page", busy);
+        assert_eq!(failed.to_string(), "the DRM device refused to flip a page");
+        assert!(matches!(
+            failed,
+            session::Error::Kms(super::Error::Device { .. })
+        ));
     }
 }

@@ -1,0 +1,155 @@
+# 0116 -- The compositor's input: devices through logind, read by libinput, keymaps by xkbcommon
+
+**Date:** 2026-12-20 · **Status:** accepted (block D-3 of the desktop's
+compositor; the dependencies are the owner's to confirm at review) ·
+**Paragraphs:** §3, §5, §7, §14
+
+## Context
+
+Until this block the compositor drew windows and read no input
+(`docs/desktop/ports/compositor.md`, D-3). A session needs the keyboards,
+mice and touchpads of its seat, a keymap the clients and the compositor
+read keys by, a pointer image, and the window management that input
+drives: focus, stacking, the switcher, moving, popups and their grabs.
+
+Three questions had to be answered by atomos's rules, not by habit:
+
+1. **Who opens the devices?** `/dev/input/event*` and the DRM card belong
+   to root. A compositor that opens them itself must run as root or be
+   given the devices' group, which is every session's keyboard at once.
+2. **Who reads them?** The kernel's evdev events are simple for a key and
+   hard for a touchpad: tapping, palm and thumb detection, quiet while
+   typing, two-finger scrolling, click areas, acceleration, and a quirks
+   database for the hardware that lies about itself.
+3. **Who compiles a keymap?** Clients are handed a keymap in XKB's text
+   format and read keys by it; the compositor reads its own bindings by
+   the same keymap.
+
+## Decision
+
+1. **Devices are opened by logind, asked over D-Bus.** The compositor
+   runs as the person whose session it is and has no right to any device.
+   It finds its session (`XDG_SESSION_ID`, else `GetSessionByPID`), takes
+   control of it (`TakeControl(false)`), and asks for each device by its
+   numbers (`TakeDevice`); logind hands over an open descriptor and takes
+   it back when the session leaves the front (`PauseDevice`), revoking
+   input devices itself. This is Mutter's `meta-launcher.c`. D-Bus is
+   spoken through the `dbus` crate over Debian's libdbus, synchronously,
+   as decision 0041 has every program do; a signal is taken only from the
+   unique name that holds `org.freedesktop.login1`, so no other client on
+   the bus can forge one. A pause asked for is acknowledged
+   (`PauseDeviceComplete`) once nothing is drawn, so that logind can hand
+   the seat on at once; Mutter ignores it and lets logind time out.
+
+   **Leaving the front never ends the session.** logind takes DRM's
+   master before it says the session left; a frame the device refuses in
+   between for want of it (`EACCES`, or `EPERM`) is dropped, its frame
+   callbacks answered when the session is back, as Smithay's
+   `DeviceInactive` and KWin drop it; any other refusal is still an error.
+   A session started on a virtual terminal not in front, or switched away
+   while it started, is away from its first turn: it draws nothing and
+   lets its devices go until logind says it is in front. Away, the clients
+   with the keyboard and the pointer are told they left, and the buttons
+   held, the implicit grab and a move end; back, the focus is given again
+   where it belongs. logind leaving the bus, which the bus itself says
+   (`NameOwnerChanged`, taken only from the bus), ends the session with
+   an error: every signal of a new logind would be refused, and the
+   session could not follow its seat.
+
+   **libseat was not chosen.** Its backends are logind (the same D-Bus
+   calls, through sd-bus), seatd (a second root daemon the images do not
+   run, beside logind, which already owns seats and virtual terminals) and
+   a built-in one that needs root. It would add a C library and an
+   indirection, and remove nothing: clean separation already holds, as
+   logind is the one program with the job and the right, and the
+   compositor needs neither.
+
+2. **Devices are read by libinput.** Debian's libinput 1.28 is linked
+   through the `input` crate (0.10, its `udev` and `libinput_1_28`
+   features, no `bindgen`, no `log`), its udev backend assigned the
+   session's seat and every device opened through logind in
+   `open_restricted`. A reader of evdev in safe Rust was the other way;
+   what libinput does for a touchpad is the decades of work CONTRIBUTING §3
+   names as not worth matching, it is what Mutter reads devices with, and
+   the HP laptops the desktop is tried on are in its quirks database. The
+   `unsafe` stays in `input-sys`, a dependency like every other `-sys`
+   crate; the compositor keeps `#![forbid(unsafe_code)]`. Each device is
+   set as GNOME sets it by default (`org.gnome.desktop.peripherals`): a
+   touchpad taps to click and drags with a tap, scrolls with two fingers
+   and naturally, clicks by the number of fingers, and is quiet while keys
+   are typed; a mouse scrolls the traditional way. Scrolling is told to
+   clients as Mutter tells it: ten pixels and 120 parts to a wheel's click.
+   A keyboard is lit as the locks are (`libinput_device_led_update`), and
+   Caps Lock and Num Lock stay on across a switch of the virtual terminal.
+   A device logind does not open is said, with logind's reason.
+
+   libinput keeps what a call of its own queues -- the devices found when
+   the seat is assigned, the release of every key and button held when it
+   is suspended, the devices found again when it resumes -- in a queue its
+   descriptor does not signal. The session reads it after each of these
+   calls, as Mutter dispatches libinput after it suspends and resumes it:
+   so a touchpad is set before its first tap is read, and a client hears
+   the releases of Control and Alt before it hears the keyboard leave. The
+   session reads its devices through a trait (`input::Devices`), which
+   libinput's context and the tests' own devices implement.
+
+3. **Keymaps are compiled by xkbcommon.** Debian's libxkbcommon through the
+   `xkbcommon` crate (0.9, its default features off: neither X11 nor its
+   Wayland helpers), with the `evdev` rules. The layout is the machine's,
+   as the `keyboard` module wrote it into `/etc/default/keyboard` (one
+   layout, Q-088); a file that cannot be read, or a layout XKB cannot
+   compile, falls back to `us`, and the session says why. The keymap is
+   handed to clients in a sealed memfd. Clients repeat keys themselves:
+   `wl_seat` is served at version 9, with GNOME's repeat (a delay of
+   500 ms, 33 a second). Version 10, where the compositor repeats, is
+   later work.
+
+4. **The pointer's image is the Adwaita theme's `default` cursor at 24
+   pixels**, found as libXcursor finds it and read by the `xcursor` crate
+   (0.3.12, pure Rust), a file of at most 4 MiB. Until a pointer is first
+   used none is drawn, as Mutter draws none on a seat without a pointer.
+
+5. **Window management as Mutter's defaults have it.** A window that maps
+   is focused and raised, and told it is activated only then. A press on a
+   window focuses and raises it and reaches its client. A window that goes
+   hands the focus to its parent, or to the window used before it. The
+   keys the compositor keeps are GNOME's: Alt+Tab and Super+Tab switch
+   between applications with gnome-shell's semantics (the second most
+   recent first, the choice made when the modifier is let go, Escape
+   cancels), Alt+`Above_Tab` between one application's windows, Alt+Escape
+   raises the next at once, and Control+Alt+F1 to F12 switch virtual
+   terminals through logind. Control+Alt+Delete is no binding (the owner,
+   2026-12-20): GNOME's `logout` asks first, with a 60-second countdown,
+   and ending the session at once would lose every unsaved document to a
+   habitual chord; it stays unbound, and reaches the client as any key,
+   until the session has a dialog that asks. A popup is
+   placed by its positioner and kept on the output, stacked directly above
+   its own window (a child above its parent, as Mutter keeps a popup in its
+   window's layer), drawn and picked only inside the geometry it was
+   configured with, and dismissed once its parent is no longer shown. A
+   menu's grab is granted, as Mutter's `meta_wayland_seat_get_grab_info`
+   grants it, for its client's last press while that client still has the
+   focus of the device pressed, and once: granted, the focus gone to
+   another client, or the keyboard taken by the switcher, the press grants
+   nothing more; a popup of the topmost grabbing popup nests in it with
+   the same serial. The grab is ended by a press elsewhere or another
+   client's window focused.
+
+## Consequences
+
+- `atomos-compositor` links `libdbus-1`, `libinput`, `libudev` and
+  `libxkbcommon` beside decision 0113's Mesa libraries, which its
+  `tests/linked.rs` holds; the build hosts install `libinput-dev`,
+  `libudev-dev`, `libxkbcommon-dev` and `xkb-data` (`ci/host-setup.sh`).
+- The devices' events are the one part no test outside a machine reaches:
+  `input/libinput.rs` is excepted from coverage, the owner's approval
+  asked. Everything they become is handed to the session as an `Event`,
+  which the tests hand it themselves (`tests/input.rs`, the GTK test), and
+  the session's reading of the queue after each call is tested with
+  devices of the tests' own, whose descriptor never signals.
+- New parsers, each fuzzed: the layout file (`read_keyboard_layout`) and
+  the cursor file (`read_cursor`).
+- Not yet: text-input-v3, which needs an input method in the image;
+  switching layouts with Super+Space, as there is one; touch screens and
+  tablets; the cursor on a hardware plane; resizing and maximising; the
+  clipboard (D-10).

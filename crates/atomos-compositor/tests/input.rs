@@ -1,0 +1,1898 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Input in a headless session: keys and the pointer handed to the session
+//! as its devices hand them, read back as its clients hear them -- the
+//! keyboard's focus, click-to-focus, the switcher, the session's own keys,
+//! moving a window, the pointer's image, popups and their grab, and the
+//! session leaving the front of its seat.
+
+mod common;
+
+use std::io::Write as _;
+use std::rc::Rc;
+use std::time::Duration;
+
+use atomos_compositor::headless::Headless;
+use atomos_compositor::input::Event;
+use atomos_compositor::session::{Seat, Session, watch_seat};
+use atomos_compositor::time::now_us;
+use atomos_journal::Priority;
+use atomos_testkit::timeout::Timeout;
+use atomos_wayland::geometry::Point;
+use atomos_wayland::seat::{AxisFrame, AxisValue};
+use calloop::EventLoop;
+use wayland_client::Proxy as _;
+use wayland_client::protocol::wl_compositor;
+use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_protocols::xdg::shell::client::{xdg_popup, xdg_positioner, xdg_surface, xdg_wm_base};
+use wayland_server::Resource as _;
+use wayland_server::backend::ObjectId;
+use wayland_server::protocol::wl_pointer::AxisSource;
+
+use common::devices::{FakeDevices, Queued};
+use common::keyboard::{de, us};
+use common::logind::{
+    Bus, FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with,
+};
+use common::world::{Window, World, id};
+
+/// The kernel's key numbers the tests press.
+const KEY_ESC: u32 = 1;
+const KEY_TAB: u32 = 15;
+const KEY_ENTER: u32 = 28;
+const KEY_LEFTCTRL: u32 = 29;
+const KEY_A: u32 = 30;
+const KEY_GRAVE: u32 = 41;
+const KEY_LEFTSHIFT: u32 = 42;
+const KEY_LEFTALT: u32 = 56;
+const KEY_F2: u32 = 60;
+const KEY_F3: u32 = 61;
+const KEY_LEFT: u32 = 105;
+const KEY_RIGHT: u32 = 106;
+const KEY_DELETE: u32 = 111;
+const KEY_LEFTMETA: u32 = 125;
+const KEY_SPACE: u32 = 57;
+/// The left and right buttons.
+const BTN_LEFT: u32 = 0x110;
+const BTN_RIGHT: u32 = 0x111;
+
+/// The windows' colours, ARGB, and as the screen reads them back, RGBA.
+const RED: u32 = 0xffff_0000;
+const GREEN: u32 = 0xff00_ff00;
+const BLUE: u32 = 0xff00_00ff;
+const RED_READ: [u8; 4] = [0xff, 0, 0, 0xff];
+const GREEN_READ: [u8; 4] = [0, 0xff, 0, 0xff];
+const BLUE_READ: [u8; 4] = [0, 0, 0xff, 0xff];
+
+/// A world with the seat bound, nothing heard yet.
+fn seated() -> (World, Seated) {
+    seated_with(World::new(60_000))
+}
+
+/// `world` with the seat bound, nothing heard yet.
+fn seated_with(mut world: World) -> (World, Seated) {
+    let seated = bound(&mut world);
+    (world, seated)
+}
+
+/// The seat of `world`'s client bound, nothing heard yet.
+fn bound(world: &mut World) -> Seated {
+    let (seat, _keyboard, pointer) = world.seat();
+    world.told.take_heard();
+    Seated { seat, pointer }
+}
+
+/// The seat's objects a test asks with.
+struct Seated {
+    seat: wayland_client::protocol::wl_seat::WlSeat,
+    pointer: wayland_client::protocol::wl_pointer::WlPointer,
+}
+
+/// The keyboard's lines heard since the last call, taken; the pointer's
+/// are left.
+fn keyboard(world: &mut World) -> Vec<String> {
+    taken(world, true)
+}
+
+/// The pointer's lines heard since the last call, taken; the keyboard's
+/// are left.
+fn pointer(world: &mut World) -> Vec<String> {
+    taken(world, false)
+}
+
+fn taken(world: &mut World, of_keyboard: bool) -> Vec<String> {
+    let (taken, left) = world
+        .told
+        .take_heard()
+        .into_iter()
+        .partition(|line| is_keyboard(line) == of_keyboard);
+    world.told.heard = left;
+    taken
+}
+
+fn is_keyboard(line: &str) -> bool {
+    ["keyboard ", "key ", "modifiers "]
+        .iter()
+        .any(|start| line.starts_with(start))
+}
+
+/// The protocol id of the window with the focus.
+fn active(world: &World) -> Option<u32> {
+    world.session.desktop().active().map(ObjectId::protocol_id)
+}
+
+/// Waits for a frame drawn after everything so far, by `surface`'s frame
+/// callback.
+fn drawn(world: &mut World, surface: &WlSurface) {
+    let frames = world.told.done.len();
+    let _frame = surface.frame(&world.handle(), ());
+    surface.commit();
+    world.until(|told| told.done.len() > frames, "a frame drawn");
+}
+
+/// The place of the window of `window`.
+fn location(world: &World, window: &Window) -> Option<(i32, i32)> {
+    world
+        .session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|held| held.toplevel.wl_surface().id().protocol_id() == id(&window.surface))
+        .and_then(|held| held.location)
+        .map(|at| (at.x, at.y))
+}
+
+/// Three windows, shown in this order: a large red one, a middling green
+/// one and a small blue one, all centred, the last on top with the focus.
+fn three(world: &mut World) -> [Window; 3] {
+    let large = world.shown(200, 160, RED);
+    let middling = world.shown(120, 100, GREEN);
+    let small = world.shown(60, 60, BLUE);
+    world.told.take_heard();
+    [large, middling, small]
+}
+
+#[test]
+fn the_seat_offers_a_keyboard_and_a_pointer_with_the_keymap_and_gnome_s_repeat() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let heard = world.told.take_heard();
+    assert_eq!(heard.len(), 3, "{heard:?}");
+    assert_eq!(heard[0], "capabilities 3", "a pointer and a keyboard");
+    assert!(heard[1].starts_with("keymap "), "{heard:?}");
+    assert_eq!(heard[2], "repeat 33 500");
+    let keymap = world.told.keymap.clone().expect("the keymap");
+    assert_eq!(first_symbol(&keymap, "AD06"), Some("y"));
+}
+
+/// The first symbol of the key `name` in the XKB keymap `keymap`.
+fn first_symbol<'a>(keymap: &'a str, name: &str) -> Option<&'a str> {
+    let (_, key) = keymap.split_once(&format!("key <{name}>"))?;
+    let (_, symbols) = key.split_once('[')?;
+    symbols
+        .split([',', ' ', '\t', ']'])
+        .find(|symbol| !symbol.is_empty())
+}
+
+#[test]
+fn a_session_with_the_german_layout_tells_its_keymap() {
+    let screen = Headless::new(
+        atomos_graphics::Size {
+            width: 320,
+            height: 240,
+        },
+        60_000,
+        now_us(),
+    )
+    .expect("a headless screen");
+    let session = Session::new(screen, "HEADLESS-1", de(), None).expect("a session");
+    assert_eq!(
+        session.input_state().keyboard().layout().to_string(),
+        "de on pc105"
+    );
+    let (mut world, _seated) = seated_with(World::serving(session));
+    let keymap = world.told.keymap.take().expect("the keymap");
+    // Y's key, the sixth of the top row, gives z.
+    assert_eq!(first_symbol(&keymap, "AD06"), Some("z"));
+    // The key above Tab is a dead circumflex in it, and still switches
+    // between an application's windows, by its place.
+    let [_, _, small] = three(&mut world);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_GRAVE);
+    assert!(world.session.input_state().is_switching());
+    world.key(KEY_LEFTALT, false);
+    assert!(!world.session.input_state().is_switching());
+    // Each window its own application: the group is the small one alone.
+    assert_eq!(active(&world), Some(id(&small.surface)));
+}
+
+#[test]
+fn a_window_that_maps_takes_the_keyboard_and_hears_its_keys() {
+    let (mut world, _seated) = seated();
+    let window = world.shown(100, 60, RED);
+    let surface = id(&window.surface);
+    assert_eq!(
+        keyboard(&mut world),
+        [
+            format!("keyboard enter {surface} []"),
+            "modifiers 0 0 0 0".to_owned()
+        ]
+    );
+    assert_eq!(active(&world), Some(surface));
+    world.tap(KEY_A);
+    assert_eq!(keyboard(&mut world), ["key 30 pressed", "key 30 released"]);
+    world.key(KEY_LEFTSHIFT, true);
+    world.tap(KEY_A);
+    world.key(KEY_LEFTSHIFT, false);
+    assert_eq!(
+        keyboard(&mut world),
+        [
+            "key 42 pressed",
+            "modifiers 1 0 0 0",
+            "key 30 pressed",
+            "key 30 released",
+            "key 42 released",
+            "modifiers 0 0 0 0",
+        ]
+    );
+}
+
+#[test]
+fn a_new_window_takes_the_focus_and_the_one_before_is_told_it_no_longer_has_it() {
+    let (mut world, _seated) = seated();
+    let first = world.shown(200, 160, RED);
+    world.told.activated.clear();
+    world.told.take_heard();
+    let second = world.shown(60, 60, BLUE);
+    assert_eq!(
+        keyboard(&mut world),
+        [
+            format!("keyboard leave {}", id(&first.surface)),
+            format!("keyboard enter {} []", id(&second.surface)),
+            "modifiers 0 0 0 0".to_owned(),
+        ]
+    );
+    // The second's first configure says nothing of it; shown, it is told
+    // it is activated, and the first that it no longer is.
+    assert_eq!(
+        world.told.activated,
+        [
+            (second.toplevel.id().protocol_id(), false),
+            (first.toplevel.id().protocol_id(), false),
+            (second.toplevel.id().protocol_id(), true),
+        ]
+    );
+    assert_eq!(active(&world), Some(id(&second.surface)));
+}
+
+#[test]
+fn a_click_focuses_and_raises_a_window_and_reaches_its_client() {
+    let (mut world, _seated) = seated();
+    let large = world.shown(200, 160, RED);
+    let small = world.shown(60, 60, BLUE);
+    world.told.take_heard();
+    // The large one is at (60, 40), the small one on it at (130, 90).
+    world.point(70.0, 50.0);
+    assert_eq!(
+        pointer(&mut world),
+        [
+            format!("pointer leave {}", id(&small.surface)),
+            "frame".to_owned(),
+            format!("pointer enter {} 10 10", id(&large.surface)),
+            "frame".to_owned()
+        ],
+        "from the small one, under the pointer where it started"
+    );
+    assert_eq!(world.pixel(160, 120), BLUE_READ);
+    world.button(BTN_LEFT, true);
+    assert_eq!(active(&world), Some(id(&large.surface)));
+    let heard = world.told.take_heard();
+    assert!(
+        heard.contains(&format!("keyboard enter {} []", id(&large.surface))),
+        "{heard:?}"
+    );
+    assert!(
+        heard.contains(&"button 272 pressed".to_owned()),
+        "{heard:?}"
+    );
+    drawn(&mut world, &large.surface);
+    assert_eq!(world.pixel(160, 120), RED_READ, "raised");
+    world.button(BTN_LEFT, false);
+    assert_eq!(pointer(&mut world), ["button 272 released", "frame"]);
+    // A click on the window with the focus only reaches it.
+    world.button(BTN_RIGHT, true);
+    world.button(BTN_RIGHT, false);
+    assert_eq!(
+        world.told.take_heard(),
+        [
+            "button 273 pressed",
+            "frame",
+            "button 273 released",
+            "frame"
+        ]
+    );
+    // A click on the background reaches no one, and changes nothing.
+    world.point(5.0, 5.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert_eq!(
+        world.told.take_heard(),
+        [
+            format!("pointer leave {}", id(&large.surface)),
+            "frame".to_owned()
+        ]
+    );
+    assert_eq!(active(&world), Some(id(&large.surface)));
+}
+
+#[test]
+fn a_pressed_button_keeps_the_pointer_on_its_surface_until_let_go() {
+    let (mut world, _seated) = seated();
+    let large = world.shown(200, 160, RED);
+    let small = world.shown(60, 60, BLUE);
+    world.point(140.0, 100.0);
+    world.button(BTN_LEFT, true);
+    world.told.take_heard();
+    // Over the large window, and past every window: still the small one's.
+    world.point(70.0, 50.0);
+    world.point(0.0, 0.0);
+    // Past the output: held to it.
+    world.point(-10.0, 400.0);
+    assert_eq!(
+        pointer(&mut world),
+        [
+            "motion -60 -40",
+            "frame",
+            "motion -130 -90",
+            "frame",
+            "motion -130 149",
+            "frame"
+        ]
+    );
+    assert_eq!(world.session.desktop().pointer_position(), (0.0, 239.0));
+    world.point(70.0, 50.0);
+    world.told.take_heard();
+    world.button(BTN_LEFT, false);
+    assert_eq!(
+        pointer(&mut world),
+        [
+            "button 272 released".to_owned(),
+            "frame".to_owned(),
+            format!("pointer leave {}", id(&small.surface)),
+            "frame".to_owned(),
+            format!("pointer enter {} 10 10", id(&large.surface)),
+            "frame".to_owned(),
+        ]
+    );
+    // A relative motion moves on from where it is.
+    world.input(Event::Motion {
+        time_us: now_us(),
+        dx: 2.5,
+        dy: -1.0,
+    });
+    assert_eq!(pointer(&mut world), ["motion 12.5 9", "frame"]);
+}
+
+#[test]
+fn a_frame_of_scrolling_reaches_the_surface_under_the_pointer() {
+    let (mut world, _seated) = seated();
+    let _window = world.shown(100, 60, RED);
+    world.point(160.0, 120.0);
+    world.told.take_heard();
+    world.input(Event::Scroll {
+        time_us: now_us(),
+        axes: AxisFrame {
+            source: Some(AxisSource::Wheel),
+            vertical: AxisValue {
+                value: 10.0,
+                value120: 120,
+                stop: false,
+                inverted: false,
+            },
+            horizontal: AxisValue::default(),
+        },
+    });
+    assert_eq!(
+        pointer(&mut world),
+        [
+            "source Value(Wheel)",
+            "value120 Value(VerticalScroll) 120",
+            "direction Value(VerticalScroll) Value(Identical)",
+            "axis Value(VerticalScroll) 10",
+            "frame",
+        ]
+    );
+    // Fingers on a touchpad with natural scrolling, then lifted.
+    world.input(Event::Scroll {
+        time_us: now_us(),
+        axes: AxisFrame {
+            source: Some(AxisSource::Finger),
+            vertical: AxisValue::default(),
+            horizontal: AxisValue {
+                value: -2.5,
+                value120: 0,
+                stop: false,
+                inverted: true,
+            },
+        },
+    });
+    assert_eq!(
+        pointer(&mut world),
+        [
+            "source Value(Finger)",
+            "direction Value(HorizontalScroll) Value(Inverted)",
+            "axis Value(HorizontalScroll) -2.5",
+            "frame",
+        ]
+    );
+    world.input(Event::Scroll {
+        time_us: now_us(),
+        axes: AxisFrame {
+            source: Some(AxisSource::Finger),
+            vertical: AxisValue {
+                value: 0.0,
+                value120: 0,
+                stop: true,
+                inverted: true,
+            },
+            horizontal: AxisValue::default(),
+        },
+    });
+    assert_eq!(
+        pointer(&mut world),
+        [
+            "source Value(Finger)",
+            "stop Value(VerticalScroll)",
+            "frame"
+        ]
+    );
+}
+
+#[test]
+fn alt_tab_previews_the_application_used_before_and_focuses_it_once_alt_is_let_go() {
+    let (mut world, _seated) = seated();
+    let [large, middling, small] = three(&mut world);
+    world.key(KEY_LEFTALT, true);
+    assert_eq!(
+        keyboard(&mut world),
+        ["key 56 pressed", "modifiers 8 0 0 0"],
+        "Alt alone reaches the client"
+    );
+    world.tap(KEY_TAB);
+    assert!(world.session.input_state().is_switching());
+    assert_eq!(
+        keyboard(&mut world),
+        [format!("keyboard leave {}", id(&small.surface))],
+        "the keyboard is the switcher's, and Tab is not heard"
+    );
+    drawn(&mut world, &small.surface);
+    assert_eq!(
+        world.pixel(160, 120),
+        GREEN_READ,
+        "the middling one shown on top"
+    );
+    world.tap(KEY_TAB);
+    drawn(&mut world, &small.surface);
+    assert_eq!(world.pixel(160, 120), RED_READ, "then the large one");
+    assert_eq!(
+        active(&world),
+        Some(id(&small.surface)),
+        "chosen, not yet focused"
+    );
+    world.key(KEY_LEFTALT, false);
+    assert!(!world.session.input_state().is_switching());
+    assert_eq!(active(&world), Some(id(&large.surface)));
+    assert_eq!(
+        keyboard(&mut world),
+        [
+            format!("keyboard enter {} []", id(&large.surface)),
+            "modifiers 0 0 0 0".to_owned()
+        ]
+    );
+    // Now the most recent: large, small, middling.
+    let order: Vec<u32> = world
+        .session
+        .desktop()
+        .recent_windows()
+        .iter()
+        .map(|(id, _)| id.protocol_id())
+        .collect();
+    assert_eq!(
+        order,
+        [
+            id(&large.surface),
+            id(&small.surface),
+            id(&middling.surface)
+        ]
+    );
+}
+
+#[test]
+fn the_switcher_goes_back_with_shift_and_the_arrows_and_ends_by_escape_return_or_space() {
+    let (mut world, _seated) = seated();
+    let [large, middling, small] = three(&mut world);
+    // Shift with it starts at the least recent.
+    world.key(KEY_LEFTALT, true);
+    world.key(KEY_LEFTSHIFT, true);
+    world.tap(KEY_TAB);
+    world.key(KEY_LEFTSHIFT, false);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(id(&large.surface)));
+    // Most recent: large, small, middling. Escape leaves the focus.
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    world.tap(KEY_ESC);
+    assert!(!world.session.input_state().is_switching());
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(id(&large.surface)));
+    // Right on, Left back, Return chooses while Alt is still held.
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    world.tap(KEY_RIGHT);
+    world.tap(KEY_LEFT);
+    world.tap(KEY_RIGHT);
+    world.tap(KEY_ENTER);
+    assert_eq!(active(&world), Some(id(&middling.surface)));
+    world.key(KEY_LEFTALT, false);
+    // Super with Tab, chosen by Space; Tab with Shift steps back.
+    world.key(KEY_LEFTMETA, true);
+    world.tap(KEY_TAB);
+    world.tap(KEY_TAB);
+    world.key(KEY_LEFTSHIFT, true);
+    world.tap(KEY_TAB);
+    world.key(KEY_LEFTSHIFT, false);
+    world.tap(KEY_SPACE);
+    world.key(KEY_LEFTMETA, false);
+    assert_eq!(active(&world), Some(id(&large.surface)));
+    // Every Tab, Escape, arrow, Return and Space was the switcher's.
+    let heard = keyboard(&mut world);
+    for code in [KEY_TAB, KEY_ESC, KEY_LEFT, KEY_RIGHT, KEY_ENTER, KEY_SPACE] {
+        assert!(
+            !heard
+                .iter()
+                .any(|line| line.starts_with(&format!("key {code} "))),
+            "{code}: {heard:?}"
+        );
+    }
+    let _ = small;
+}
+
+#[test]
+fn a_switch_without_windows_does_nothing_and_its_keys_reach_no_one() {
+    let (mut world, _seated) = seated();
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    assert!(!world.session.input_state().is_switching());
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_ESC);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(keyboard(&mut world), Vec::<String>::new());
+}
+
+#[test]
+fn alt_above_tab_switches_between_the_windows_of_the_application_with_the_focus() {
+    let (mut world, _seated) = seated();
+    let first = world.window();
+    first.toplevel.set_app_id("org.example.Text".to_owned());
+    world.show(&first.surface, 200, 160, RED);
+    let other = world.shown(120, 100, GREEN);
+    let second = world.window();
+    second.toplevel.set_app_id("org.example.Text".to_owned());
+    world.show(&second.surface, 60, 60, BLUE);
+    // Alt+Tab passes over the second window of the application.
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    world.tap(KEY_TAB);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(
+        active(&world),
+        Some(id(&second.surface)),
+        "round to the start"
+    );
+    // Alt+Above_Tab goes between the application's windows alone, back
+    // with Shift, forward again with Above_Tab, not with Tab.
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_GRAVE);
+    world.tap(KEY_TAB);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(id(&first.surface)));
+    world.key(KEY_LEFTALT, true);
+    world.key(KEY_LEFTSHIFT, true);
+    world.tap(KEY_GRAVE);
+    world.key(KEY_LEFTSHIFT, false);
+    world.tap(KEY_GRAVE);
+    world.tap(KEY_GRAVE);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(id(&second.surface)));
+    let _ = other;
+}
+
+#[test]
+fn alt_escape_raises_the_next_window_at_once_and_shift_the_last() {
+    let (mut world, _seated) = seated();
+    let [large, middling, small] = three(&mut world);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_ESC);
+    assert!(!world.session.input_state().is_switching());
+    assert_eq!(active(&world), Some(id(&middling.surface)));
+    world.key(KEY_LEFTSHIFT, true);
+    world.tap(KEY_ESC);
+    world.key(KEY_LEFTSHIFT, false);
+    world.key(KEY_LEFTALT, false);
+    // Most recent: middling, small, large.
+    assert_eq!(active(&world), Some(id(&large.surface)));
+    let heard = keyboard(&mut world);
+    assert!(
+        !heard.iter().any(|line| line.starts_with("key 1 ")),
+        "{heard:?}"
+    );
+    let _ = small;
+}
+
+#[test]
+fn control_alt_delete_is_no_binding_and_reaches_the_client() {
+    let (mut world, _seated) = seated();
+    let window = world.shown(100, 60, RED);
+    world.told.take_heard();
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_DELETE);
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+    assert!(!world.session.is_stopping());
+    assert_eq!(world.session.take_said(), []);
+    let heard = keyboard(&mut world);
+    assert!(
+        heard.contains(&"key 111 pressed".to_owned())
+            && heard.contains(&"key 111 released".to_owned()),
+        "{heard:?}"
+    );
+    assert_eq!(active(&world), Some(id(&window.surface)));
+}
+
+#[test]
+fn control_alt_f2_without_a_seat_says_so() {
+    let (mut world, _seated) = seated();
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_F2);
+    assert!(world.session.take_said().contains(&(
+        Priority::Info,
+        "no switch to virtual terminal 2: the session has no seat".to_owned()
+    )));
+    assert!(!world.session.is_stopping());
+}
+
+#[test]
+fn a_window_follows_the_pointer_for_its_client_s_press_and_with_super() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    assert_eq!(location(&world, &window), Some((60, 40)));
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    // Another serial than the press's is not followed.
+    window.toplevel._move(&seated.seat, serial.wrapping_add(1));
+    world.point(71.0, 50.0);
+    assert_eq!(location(&world, &window), Some((60, 40)));
+    window.toplevel._move(&seated.seat, serial);
+    world.told.take_heard();
+    world.pump();
+    assert_eq!(
+        pointer(&mut world),
+        [
+            format!("pointer leave {}", id(&window.surface)),
+            "frame".to_owned()
+        ]
+    );
+    world.point(81.0, 55.0);
+    assert_eq!(location(&world, &window), Some((70, 45)));
+    // Nothing reaches the client while it moves; the pointer left it.
+    world.input(Event::Scroll {
+        time_us: now_us(),
+        axes: AxisFrame {
+            source: Some(AxisSource::Wheel),
+            vertical: AxisValue {
+                value: 10.0,
+                value120: 120,
+                stop: false,
+                inverted: false,
+            },
+            horizontal: AxisValue::default(),
+        },
+    });
+    world.button(BTN_LEFT, false);
+    assert_eq!(
+        pointer(&mut world),
+        [
+            format!("pointer enter {} 11 10", id(&window.surface)),
+            "frame".to_owned(),
+        ]
+    );
+    // Let go, the press is no longer held: no move.
+    window.toplevel._move(&seated.seat, serial);
+    world.pump();
+    world.point(90.0, 60.0);
+    assert_eq!(location(&world, &window), Some((70, 45)));
+    // Super with the left button moves it, and the client hears neither.
+    world.key(KEY_LEFTMETA, true);
+    world.told.take_heard();
+    world.button(BTN_LEFT, true);
+    world.point(100.0, 70.0);
+    world.button(BTN_LEFT, false);
+    assert_eq!(location(&world, &window), Some((80, 55)));
+    let heard = pointer(&mut world);
+    assert!(
+        !heard.iter().any(|line| line.starts_with("button ")),
+        "{heard:?}"
+    );
+    world.key(KEY_LEFTMETA, false);
+}
+
+#[test]
+fn a_second_button_while_the_first_reached_no_one_reaches_no_one_either() {
+    let (mut world, _seated) = seated();
+    let window = world.shown(200, 160, RED);
+    world.point(70.0, 50.0);
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.told.take_heard();
+    world.button(BTN_RIGHT, true);
+    world.button(BTN_RIGHT, false);
+    world.button(BTN_LEFT, false);
+    let heard = pointer(&mut world);
+    assert!(
+        !heard.iter().any(|line| line.starts_with("button ")),
+        "{heard:?}"
+    );
+    assert_eq!(
+        heard.first(),
+        Some(&format!("pointer enter {} 10 10", id(&window.surface)))
+    );
+}
+
+#[test]
+fn the_pointer_shows_the_theme_s_cursor_once_used_and_a_client_s_surface_where_it_sets_one() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    let before = world.session.screen().read().expect("the screen");
+    world.point(100.0, 100.0);
+    drawn(&mut world, &window.surface);
+    let after = world.session.screen().read().expect("the screen");
+    // Somewhere in the 24 pixels square from the pointer, the theme's
+    // arrow is drawn over the red.
+    let changed = (100..124_usize)
+        .flat_map(|y| (100..124_usize).map(move |x| (y * 320 + x) * 4))
+        .filter(|at| before[*at..*at + 4] != after[*at..*at + 4])
+        .count();
+    assert!(changed > 0, "the theme's cursor drawn");
+    // A surface of the client's, its hotspot at its corner.
+    let cursor = world.bare();
+    let serial = world.told.entered.expect("the pointer entered");
+    seated.pointer.set_cursor(serial, Some(&cursor), 0, 0);
+    world.show(&cursor, 4, 4, GREEN);
+    drawn(&mut world, &window.surface);
+    assert_eq!(world.pixel(100, 100), GREEN_READ);
+    assert_eq!(world.pixel(103, 103), GREEN_READ);
+    assert_eq!(world.pixel(104, 104), RED_READ);
+    // Its buffer offset by (-2, -2): the hotspot moves the other way.
+    let buffer = world.buffer(4, 4, BLUE);
+    cursor.attach(Some(&buffer), 0, 0);
+    cursor.offset(-2, -2);
+    cursor.damage_buffer(0, 0, 4, 4);
+    cursor.commit();
+    drawn(&mut world, &window.surface);
+    assert_eq!(world.pixel(98, 98), BLUE_READ);
+    assert_eq!(world.pixel(102, 102), RED_READ);
+    // Hidden.
+    seated.pointer.set_cursor(serial, None, 0, 0);
+    drawn(&mut world, &window.surface);
+    assert_eq!(world.pixel(98, 98), RED_READ);
+    // Shown again, then its surface destroyed: the theme's again.
+    seated.pointer.set_cursor(serial, Some(&cursor), 0, 0);
+    world.pump();
+    cursor.destroy();
+    drawn(&mut world, &window.surface);
+    let theme = world.session.screen().read().expect("the screen");
+    assert_eq!(theme, after, "the theme's cursor where it was");
+}
+
+#[test]
+fn a_window_that_goes_hands_the_focus_to_its_parent_or_the_window_used_before() {
+    let (mut world, _seated) = seated();
+    let parent = world.shown(200, 160, RED);
+    let other = world.shown(120, 100, GREEN);
+    let child = world.window();
+    child.toplevel.set_parent(Some(&parent.toplevel));
+    world.show(&child.surface, 60, 60, BLUE);
+    assert_eq!(active(&world), Some(id(&child.surface)));
+    // Unmapped: its parent, though another was used after it.
+    child.surface.attach(None, 0, 0);
+    child.surface.commit();
+    world.pump();
+    assert_eq!(active(&world), Some(id(&parent.surface)));
+    // Gone: the window used before it.
+    parent.toplevel.destroy();
+    parent.xdg_surface.destroy();
+    parent.surface.destroy();
+    world.pump();
+    assert_eq!(active(&world), Some(id(&other.surface)));
+    other.toplevel.destroy();
+    world.pump();
+    assert_eq!(active(&world), None);
+    let heard = keyboard(&mut world);
+    assert_eq!(
+        heard.last(),
+        Some(&format!("keyboard leave {}", id(&other.surface)))
+    );
+}
+
+/// A popup of `parent`, `width` x `height`, below and right of the point
+/// `x`, `y` of its parent's geometry, asking for the grab for the press of
+/// `grab` where one is given, shown.
+fn popup(
+    world: &mut World,
+    seated: &Seated,
+    parent: &xdg_surface::XdgSurface,
+    (x, y, width, height): (i32, i32, i32, i32),
+    grab: Option<u32>,
+) -> Shown {
+    let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    let positioner = wm_base.create_positioner(&handle, ());
+    positioner.set_size(width, height);
+    positioner.set_anchor_rect(x, y, 1, 1);
+    positioner.set_anchor(xdg_positioner::Anchor::TopLeft);
+    positioner.set_gravity(xdg_positioner::Gravity::BottomRight);
+    positioner.set_constraint_adjustment(xdg_positioner::ConstraintAdjustment::all());
+    let surface = world.bare();
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let popup = xdg_surface.get_popup(Some(parent), &positioner, &handle, ());
+    if let Some(serial) = grab {
+        popup.grab(&seated.seat, serial);
+    }
+    world.told.configure = None;
+    surface.commit();
+    world.until(|told| told.configure.is_some(), "the popup's configure");
+    let serial = world.told.configure.take().expect("a serial");
+    xdg_surface.ack_configure(serial);
+    world.show(&surface, width, height, GREEN);
+    Shown {
+        surface,
+        xdg_surface,
+        popup,
+        positioner,
+    }
+}
+
+/// A popup shown: its surface, its roles and its positioner.
+struct Shown {
+    surface: WlSurface,
+    xdg_surface: xdg_surface::XdgSurface,
+    popup: xdg_popup::XdgPopup,
+    positioner: xdg_positioner::XdgPositioner,
+}
+
+#[test]
+fn a_menu_s_grab_takes_the_keyboard_and_a_press_elsewhere_dismisses_it() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let serial = world.told.pressed.expect("the press told");
+    world.told.take_heard();
+    let menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial),
+    )
+    .surface;
+    assert_eq!(world.told.placed, Some((10, 10, 40, 30)));
+    let desktop = world.session.desktop();
+    assert_eq!(desktop.popups().len(), 1);
+    assert!(desktop.popups()[0].grab.is_some());
+    assert_eq!(desktop.popups()[0].location, Some(Point::new(70, 50)));
+    // Clear of the pointer's image, at (70, 50).
+    assert_eq!(world.pixel(108, 78), GREEN_READ);
+    let heard = keyboard(&mut world);
+    assert_eq!(
+        heard,
+        [
+            format!("keyboard leave {}", id(&window.surface)),
+            format!("keyboard enter {} []", id(&menu)),
+            "modifiers 0 0 0 0".to_owned(),
+        ]
+    );
+    world.tap(KEY_A);
+    assert_eq!(keyboard(&mut world), ["key 30 pressed", "key 30 released"]);
+    // The pointer, standing still, is on the popup now.
+    assert_eq!(
+        pointer(&mut world).first(),
+        Some(&format!("pointer leave {}", id(&window.surface)))
+    );
+    // A press on the window outside the popup, of the same client, reaches
+    // the window; on the background, it dismisses the popup.
+    world.point(200.0, 150.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert_eq!(world.told.popups_done, 0);
+    world.point(5.0, 5.0);
+    world.told.take_heard();
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert_eq!(world.told.popups_done, 1);
+    assert!(world.session.desktop().popups()[0].grab.is_none());
+    assert_eq!(
+        keyboard(&mut world),
+        [
+            format!("keyboard leave {}", id(&menu)),
+            format!("keyboard enter {} []", id(&window.surface)),
+            "modifiers 0 0 0 0".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_grab_for_another_press_than_the_last_is_refused() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let serial = world.told.pressed.expect("the press told");
+    let _menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial.wrapping_sub(1)),
+    );
+    assert_eq!(world.told.popups_done, 1);
+    assert!(world.session.desktop().popups()[0].grab.is_none());
+}
+
+#[test]
+fn a_popup_past_the_output_is_flipped_and_moved_again_when_its_client_asks() {
+    let (mut world, _seated) = seated();
+    let window = world.shown(200, 160, RED);
+    // The window is at (60, 40); a popup at its right edge, 80 wide,
+    // would end at 340: flipped, it ends at the anchor rectangle's left
+    // edge, its right one 1 further.
+    let Shown {
+        popup, positioner, ..
+    } = popup_without_grab(&mut world, &window.xdg_surface, (200, 10, 80, 30));
+    assert_eq!(world.told.placed, Some((121, 10, 80, 30)));
+    // Moved: told where it is now.
+    positioner.set_anchor_rect(20, 20, 1, 1);
+    popup.reposition(&positioner, 7);
+    world.told.placed = None;
+    world.until(|told| told.placed.is_some(), "the popup moved");
+    assert_eq!(world.told.placed, Some((20, 20, 80, 30)));
+}
+
+/// A popup as [`popup`] makes it, asking for no grab.
+fn popup_without_grab(
+    world: &mut World,
+    parent: &xdg_surface::XdgSurface,
+    placed: (i32, i32, i32, i32),
+) -> Shown {
+    let seated = bound(world);
+    popup(world, &seated, parent, placed, None)
+}
+
+#[test]
+fn while_a_client_s_menu_grabs_another_client_has_no_pointer_and_no_grab() {
+    let (mut world, seated) = seated();
+    let mut guest = world.guest();
+    let (guest_window, guest_seated) = world.as_guest(&mut guest, |world| {
+        let seated = bound(world);
+        (world.shown(300, 220, BLUE), seated)
+    });
+    let window = world.shown(200, 160, RED);
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let serial = world.told.pressed.expect("the press told");
+    let _menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial),
+    );
+    // Over the guest's window, outside the host's: the guest hears nothing.
+    world.as_guest(&mut guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    });
+    world.point(15.0, 15.0);
+    let heard = world.as_guest(&mut guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    });
+    assert_eq!(heard, Vec::<String>::new());
+    // A press on the guest's window dismisses the host's menu, and does
+    // not reach the guest.
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert_eq!(world.told.popups_done, 1);
+    let heard = world.as_guest(&mut guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    });
+    assert_eq!(
+        heard,
+        [
+            format!("pointer enter {} 5 5", id(&guest_window.surface)),
+            "frame".to_owned()
+        ]
+    );
+    // A grab granted again; the guest's window focused by the switcher
+    // ends it.
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let serial = world.told.pressed.expect("the press told");
+    let _menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial),
+    );
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(world.told.popups_done, 2);
+    assert_eq!(active(&world), Some(id(&guest_window.surface)));
+    let _ = guest_seated;
+}
+
+/// A headless session of the tests' size on `seat`, and a client with
+/// the seat bound.
+fn seated_on(seat: Seat) -> (World, Seated) {
+    let screen = Headless::new(
+        atomos_graphics::Size {
+            width: 320,
+            height: 240,
+        },
+        60_000,
+        now_us(),
+    )
+    .expect("a headless screen");
+    let session = Session::new(screen, "HEADLESS-1", us(), Some(seat)).expect("a session");
+    seated_with(World::serving(session))
+}
+
+/// What the session said once it read that it left the front
+/// (`active` false), or came back to it.
+fn following(world: &mut World, fake: &FakeLogind, active: bool) -> Vec<(Priority, String)> {
+    fake.say(Say::Active(active, !active));
+    said_by_logind(&mut world.session)
+}
+
+#[test]
+fn the_devices_found_when_the_seat_is_taken_are_read_at_once() {
+    let bus = Bus::start();
+    let _fake = FakeLogind::start(&bus, Keeping::default());
+    // libinput's queue holds the devices it found; its descriptor says
+    // nothing of them.
+    let devices = FakeDevices::holding(vec![Queued::Found("touchpad")]);
+    let played = Rc::clone(&devices.played);
+    let (mut world, _seated) = seated_on(seat_with(&bus, devices));
+    assert_eq!(played.borrow().calls, ["read", "set touchpad"]);
+    assert_eq!(
+        world.session.take_said(),
+        [(
+            Priority::Info,
+            "the input device touchpad is found".to_owned()
+        )]
+    );
+}
+
+#[test]
+fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_back_enter_again() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let devices = FakeDevices::none();
+    let played = Rc::clone(&devices.played);
+    let (mut world, _seated) = seated_on(seat_with(&bus, devices));
+    let window = world.shown(100, 60, RED);
+    world.point(160.0, 120.0);
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    world.button(BTN_LEFT, true);
+    world.told.take_heard();
+    // What libinput queues when it lets the devices go, and when it takes
+    // them again: the releases of what was held; the devices found again.
+    played.borrow_mut().released = [(KEY_LEFTCTRL, true), (KEY_LEFTALT, true), (BTN_LEFT, false)]
+        .into_iter()
+        .map(|(code, key)| {
+            Queued::Event(if key {
+                Event::Key {
+                    time_us: now_us(),
+                    code,
+                    pressed: false,
+                }
+            } else {
+                Event::Button {
+                    time_us: now_us(),
+                    button: code,
+                    pressed: false,
+                }
+            })
+        })
+        .collect();
+    played.borrow_mut().found = vec![Queued::Found("touchpad")];
+    assert_eq!(
+        following(&mut world, &fake, false),
+        [(Priority::Notice, "the session left the front".to_owned())]
+    );
+    assert!(!world.session.is_in_front());
+    world.pump();
+    let surface = id(&window.surface);
+    assert_eq!(
+        keyboard(&mut world),
+        [
+            "key 29 released".to_owned(),
+            "modifiers 8 0 0 0".to_owned(),
+            "key 56 released".to_owned(),
+            "modifiers 0 0 0 0".to_owned(),
+            format!("keyboard leave {surface}"),
+        ]
+    );
+    assert_eq!(
+        pointer(&mut world),
+        [
+            "button 272 released".to_owned(),
+            "frame".to_owned(),
+            format!("pointer leave {surface}"),
+            "frame".to_owned(),
+        ]
+    );
+    // A window that maps while the session is away gets no keyboard.
+    let other = world.shown(40, 30, GREEN);
+    assert_eq!(keyboard(&mut world), Vec::<String>::new());
+    world.told.take_heard();
+    assert_eq!(
+        following(&mut world, &fake, true),
+        [
+            (
+                Priority::Info,
+                "the input device touchpad is found".to_owned()
+            ),
+            (Priority::Notice, "the session is in front again".to_owned()),
+        ]
+    );
+    assert!(world.session.is_in_front());
+    assert_eq!(
+        played.borrow().calls[..],
+        ["read", "suspend", "read", "resume", "read", "set touchpad"]
+    );
+    world.pump();
+    let other = id(&other.surface);
+    assert_eq!(
+        keyboard(&mut world),
+        [
+            format!("keyboard enter {other} []"),
+            "modifiers 0 0 0 0".to_owned()
+        ]
+    );
+    assert_eq!(
+        pointer(&mut world),
+        [format!("pointer enter {other} 20 15"), "frame".to_owned()]
+    );
+}
+
+#[test]
+fn a_move_and_the_buttons_held_end_with_the_devices_though_no_release_came() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let (mut world, _seated) = seated_on(seat(&bus));
+    let window = world.shown(100, 60, RED);
+    let before = location(&world, &window);
+    world.point(160.0, 120.0);
+    // Super and the left button move the window.
+    world.key(KEY_LEFTMETA, true);
+    world.button(BTN_LEFT, true);
+    world.point(170.0, 125.0);
+    let moved = location(&world, &window);
+    assert_ne!(moved, before);
+    // The window that moves had the pointer leave it.
+    world.told.take_heard();
+    following(&mut world, &fake, false);
+    following(&mut world, &fake, true);
+    world.pump();
+    assert_eq!(
+        pointer(&mut world),
+        [
+            format!("pointer enter {} 50 30", id(&window.surface)),
+            "frame".to_owned(),
+        ]
+    );
+    // Back, the pointer moves alone, and the window under it hears it.
+    world.point(150.0, 110.0);
+    assert_eq!(location(&world, &window), moved);
+    let heard = pointer(&mut world);
+    assert_eq!(heard, ["motion 30 15".to_owned(), "frame".to_owned()]);
+}
+
+#[test]
+fn caps_lock_lights_the_keyboards_and_stays_on_across_a_switch() {
+    const KEY_CAPSLOCK: u32 = 58;
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let devices = FakeDevices::none();
+    let played = Rc::clone(&devices.played);
+    let (mut world, _seated) = seated_on(seat_with(&bus, devices));
+    let window = world.shown(100, 60, RED);
+    world.tap(KEY_CAPSLOCK);
+    world.tap(KEY_A);
+    assert_eq!(played.borrow().calls, ["read", "leds caps"]);
+    world.told.take_heard();
+    following(&mut world, &fake, false);
+    following(&mut world, &fake, true);
+    world.pump();
+    // Caps Lock is still on when the window has the keyboard again.
+    assert_eq!(
+        keyboard(&mut world),
+        [
+            format!("keyboard leave {}", id(&window.surface)),
+            format!("keyboard enter {} []", id(&window.surface)),
+            "modifiers 0 0 2 0".to_owned(),
+        ]
+    );
+    world.tap(KEY_CAPSLOCK);
+    assert_eq!(
+        played.borrow().calls[..],
+        [
+            "read",
+            "leds caps",
+            "suspend",
+            "read",
+            "resume",
+            "read",
+            "leds"
+        ]
+    );
+}
+
+#[test]
+fn caps_lock_without_a_seat_locks_and_lights_no_device() {
+    const KEY_CAPSLOCK: u32 = 58;
+    let (mut world, _seated) = seated();
+    let _window = world.shown(100, 60, RED);
+    world.told.take_heard();
+    world.tap(KEY_CAPSLOCK);
+    assert!(
+        keyboard(&mut world).contains(&"modifiers 0 0 2 0".to_owned()),
+        "Caps Lock locked"
+    );
+    assert_eq!(world.session.take_said(), []);
+}
+
+#[test]
+fn devices_that_cannot_be_read_or_taken_again_are_the_session_s_errors() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let devices = FakeDevices::none();
+    let played = Rc::clone(&devices.played);
+    let (mut world, _seated) = seated_on(seat_with(&bus, devices));
+    played.borrow_mut().fails_read = true;
+    let error = world
+        .session
+        .read_devices(now_us())
+        .expect_err("the devices failed");
+    assert_eq!(error.to_string(), "libinput's events could not be read");
+    played.borrow_mut().fails_read = false;
+    following(&mut world, &fake, false);
+    played.borrow_mut().refuses_resume = true;
+    fake.say(Say::Active(true, true));
+    let started = std::time::Instant::now();
+    let error = loop {
+        if let Err(error) = world.session.read_logind(now_us()) {
+            break error;
+        }
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "never refused"
+        );
+    };
+    assert_eq!(error.to_string(), "libinput could not take the seat again");
+}
+
+#[test]
+fn logind_leaving_the_bus_ends_the_session_and_a_forged_word_of_it_does_not() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let (mut world, _seated) = seated_on(seat(&bus));
+    // From anybody but the bus, it is no word of logind's leaving.
+    fake.say(Say::ForgedOwner);
+    fake.say(Say::Active(false, true));
+    assert_eq!(
+        said_by_logind(&mut world.session),
+        [(Priority::Notice, "the session left the front".to_owned())]
+    );
+    fake.say(Say::Leave);
+    let started = std::time::Instant::now();
+    let error = loop {
+        if let Err(error) = world.session.read_logind(now_us()) {
+            break error;
+        }
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "never ended"
+        );
+    };
+    assert_eq!(
+        atomos_journal::said(&error),
+        "logind left the bus, and the session can no longer follow its seat"
+    );
+}
+
+#[test]
+fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let (mut world, _seated) = seated_on(libinput_seat(&bus));
+    world
+        .session
+        .read_devices(now_us())
+        .expect("the devices read");
+    for (active, said) in [
+        (false, "the session left the front"),
+        (true, "the session is in front again"),
+    ] {
+        fake.say(Say::Active(active, !active));
+        let started = std::time::Instant::now();
+        while !world
+            .session
+            .take_said()
+            .iter()
+            .any(|(_, line)| line == said)
+        {
+            world.session.read_logind(now_us()).expect("logind read");
+            assert!(started.elapsed() < Timeout::Answer.duration(), "{said}");
+        }
+    }
+    assert!(world.session.is_in_front());
+}
+
+#[test]
+fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_its_keys() {
+    let bus = Bus::start();
+    let fake = FakeLogind::start(&bus, Keeping::default());
+    let (mut world, _seated) = seated_on(seat(&bus));
+    let [_, _, small] = three(&mut world);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    assert!(world.session.input_state().is_switching());
+    world.told.take_heard();
+    assert_eq!(
+        following(&mut world, &fake, false),
+        [(Priority::Notice, "the session left the front".to_owned())]
+    );
+    assert!(!world.session.input_state().is_switching());
+    world.pump();
+    // The keyboard was the compositor's: no client hears it come or go.
+    assert_eq!(keyboard(&mut world), Vec::<String>::new());
+    // A pause asked of a device is acknowledged.
+    fake.say(Say::Pause("pause"));
+    let started = std::time::Instant::now();
+    while !fake
+        .calls()
+        .iter()
+        .any(|call| call.starts_with("PauseDeviceComplete"))
+    {
+        world.session.read_logind(now_us()).expect("logind read");
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "never acknowledged"
+        );
+    }
+    assert_eq!(
+        following(&mut world, &fake, true),
+        [(Priority::Notice, "the session is in front again".to_owned())]
+    );
+    world.pump();
+    assert_eq!(
+        keyboard(&mut world),
+        [
+            format!("keyboard enter {} []", id(&small.surface)),
+            "modifiers 0 0 0 0".to_owned(),
+        ],
+        "Alt forgotten, no key held"
+    );
+    drawn(&mut world, &small.surface);
+    // Control+Alt+F3 switches to the third virtual terminal; the test's
+    // logind refuses any other.
+    world.key(KEY_LEFTCTRL, true);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_F3);
+    assert!(
+        fake.calls().contains(&"SwitchTo 3".to_owned()),
+        "{:?}",
+        fake.calls()
+    );
+    assert_eq!(world.session.take_said(), []);
+    world.tap(KEY_F2);
+    let said = world.session.take_said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Warning);
+    assert!(
+        said[0].1.starts_with("no switch to virtual terminal 2: "),
+        "{said:?}"
+    );
+    world.key(KEY_LEFTALT, false);
+    world.key(KEY_LEFTCTRL, false);
+    // A device taken away by force, or given back, changes nothing by
+    // itself: the session's leaving says it.
+    fake.say(Say::Pause("force"));
+    fake.say(Say::Resume);
+    // Away again, through the loop's own source for the bus; the devices'
+    // source is read when it is readable.
+    fake.say(Say::Active(false, true));
+    let mut event_loop = EventLoop::<Session<Headless>>::try_new().expect("a loop");
+    watch_seat(&event_loop.handle(), &world.session).expect("the seat watched");
+    let started = std::time::Instant::now();
+    let said = loop {
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut world.session)
+            .expect("a turn");
+        let said = world.session.take_said();
+        if !said.is_empty() {
+            break said;
+        }
+        assert!(started.elapsed() < Timeout::Answer.duration(), "never said");
+    };
+    assert_eq!(
+        said,
+        [(Priority::Notice, "the session left the front".to_owned())]
+    );
+}
+
+#[test]
+fn the_devices_are_read_when_their_descriptor_says_so() {
+    let bus = Bus::start();
+    let _fake = FakeLogind::start(&bus, Keeping::default());
+    let devices = FakeDevices::none();
+    let played = Rc::clone(&devices.played);
+    let mut waker = devices.waker.try_clone().expect("the waker");
+    let (mut world, _seated) = seated_on(seat_with(&bus, devices));
+    let mut event_loop = EventLoop::<Session<Headless>>::try_new().expect("a loop");
+    watch_seat(&event_loop.handle(), &world.session).expect("the seat watched");
+    event_loop
+        .dispatch(Some(Duration::ZERO), &mut world.session)
+        .expect("a turn");
+    assert_eq!(played.borrow().calls, ["read"]);
+    waker.write_all(b"x").expect("woken");
+    event_loop
+        .dispatch(Some(Timeout::Answer.duration()), &mut world.session)
+        .expect("a turn");
+    assert_eq!(played.borrow().calls, ["read", "read"]);
+    // Failing, the loop's turn fails.
+    played.borrow_mut().fails_read = true;
+    assert!(
+        event_loop
+            .dispatch(Some(Timeout::Answer.duration()), &mut world.session)
+            .is_err()
+    );
+}
+
+#[test]
+fn a_session_without_a_seat_has_no_seat_to_watch_or_read() {
+    let (mut world, _seated) = seated();
+    let event_loop = EventLoop::<Session<Headless>>::try_new().expect("a loop");
+    watch_seat(&event_loop.handle(), &world.session).expect("nothing to watch");
+    world
+        .session
+        .read_logind(now_us())
+        .expect("nothing to read");
+    world
+        .session
+        .read_devices(now_us())
+        .expect("no devices to read");
+    assert!(world.session.is_in_front());
+    assert_eq!(world.session.take_said(), []);
+}
+
+#[test]
+fn a_window_that_goes_while_the_switcher_shows_it_is_not_focused() {
+    let (mut world, _seated) = seated();
+    let [_, middling, small] = three(&mut world);
+    // Chosen, then gone: nothing is focused anew.
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    middling.toplevel.destroy();
+    middling.xdg_surface.destroy();
+    middling.surface.destroy();
+    world.pump();
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(id(&small.surface)));
+    // Chosen, then unmapped: neither. The most recent: large, small.
+    let large = world.shown(200, 160, RED);
+    world.key(KEY_LEFTALT, true);
+    world.tap(KEY_TAB);
+    small.surface.attach(None, 0, 0);
+    small.surface.commit();
+    world.pump();
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(id(&large.surface)));
+}
+
+#[test]
+fn the_pointer_passes_through_what_a_surface_s_input_region_leaves_out() {
+    let (mut world, _seated) = seated();
+    let large = world.shown(200, 160, RED);
+    let small = world.window();
+    // Only its left half takes input.
+    let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", 6);
+    let region = compositor.create_region(&world.handle(), ());
+    region.add(0, 0, 30, 60);
+    small.surface.set_input_region(Some(&region));
+    world.show(&small.surface, 60, 60, BLUE);
+    // The small one is at (130, 90).
+    world.point(135.0, 100.0);
+    assert_eq!(
+        pointer(&mut world).iter().rev().nth(1),
+        Some(&format!("pointer enter {} 5 10", id(&small.surface)))
+    );
+    world.point(175.0, 100.0);
+    assert_eq!(
+        pointer(&mut world).iter().rev().nth(1),
+        Some(&format!("pointer enter {} 115 60", id(&large.surface)))
+    );
+}
+
+#[test]
+fn a_press_on_a_subsurface_focuses_its_window_and_holds_it_until_it_goes() {
+    let (mut world, _seated) = seated();
+    let large = world.shown(200, 160, RED);
+    let small = world.shown(60, 60, BLUE);
+    let (child, _subsurface) = world.subsurface(&large.surface, 10, 10);
+    world.show(&child, 20, 20, GREEN);
+    // Placed with its parent's next commit, at (70, 50) of the screen.
+    drawn(&mut world, &large.surface);
+    world.point(75.0, 55.0);
+    world.button(BTN_LEFT, true);
+    assert_eq!(active(&world), Some(id(&large.surface)));
+    let heard = pointer(&mut world);
+    assert!(
+        heard.contains(&format!("pointer enter {} 5 5", id(&child))),
+        "{heard:?}"
+    );
+    // The surface pressed on goes while the button is held: the pointer
+    // is the large window's again, and the release reaches no one gone.
+    child.destroy();
+    world.pump();
+    world.point(80.0, 60.0);
+    world.button(BTN_LEFT, false);
+    assert_eq!(
+        pointer(&mut world),
+        [
+            format!("pointer enter {} 15 15", id(&large.surface)),
+            "frame".to_owned(),
+            "motion 20 20".to_owned(),
+            "frame".to_owned(),
+            "button 272 released".to_owned(),
+            "frame".to_owned(),
+        ]
+    );
+    let _ = small;
+}
+
+#[test]
+fn a_move_ends_where_its_window_goes_and_waits_for_no_repick() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    let hidden = world.window();
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    let serial = world.told.pressed.expect("the press told");
+    // A window not shown does not follow, for a press its client was told.
+    hidden.toplevel._move(&seated.seat, serial);
+    world.pump();
+    world.point(75.0, 55.0);
+    assert_eq!(location(&world, &window), Some((60, 40)));
+    window.toplevel._move(&seated.seat, serial);
+    world.pump();
+    // A commit while it moves changes nothing under the pointer.
+    drawn(&mut world, &window.surface);
+    world.point(80.0, 60.0);
+    assert_eq!(location(&world, &window), Some((65, 45)));
+    // Gone while it moves: the pointer moves on alone.
+    window.toplevel.destroy();
+    window.xdg_surface.destroy();
+    window.surface.destroy();
+    world.pump();
+    world.point(90.0, 70.0);
+    world.button(BTN_LEFT, false);
+    assert!(
+        world
+            .session
+            .desktop()
+            .windows()
+            .iter()
+            .all(|held| held.location.is_none())
+    );
+}
+
+#[test]
+fn a_cursor_surface_committed_while_hidden_is_not_shown() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    world.point(100.0, 100.0);
+    let serial = world.told.entered.expect("the pointer entered");
+    let cursor = world.bare();
+    seated.pointer.set_cursor(serial, Some(&cursor), 0, 0);
+    world.show(&cursor, 4, 4, GREEN);
+    seated.pointer.set_cursor(serial, None, 0, 0);
+    world.pump();
+    world.show(&cursor, 4, 4, BLUE);
+    // Hidden, it moves with nothing to draw anew.
+    world.point(101.0, 101.0);
+    drawn(&mut world, &window.surface);
+    assert_eq!(world.pixel(101, 101), RED_READ);
+}
+
+#[test]
+fn a_popup_goes_with_its_role_unmapped_or_destroyed_and_a_popup_of_a_popup_is_placed_on_it() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let serial = world.told.pressed.expect("the press told");
+    let menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial),
+    );
+    // A submenu, of the menu at (70, 50): at (80, 55).
+    let sub = popup_without_grab(&mut world, &menu.xdg_surface, (10, 5, 20, 20));
+    let desktop = world.session.desktop();
+    assert_eq!(desktop.popups()[1].location, Some(Point::new(80, 55)));
+    // Drawn again where it is: nothing to place or configure.
+    drawn(&mut world, &sub.surface);
+    assert_eq!(
+        world.session.desktop().popups()[1].location,
+        Some(Point::new(80, 55))
+    );
+    // Unmapped, the grabbing menu lets the keyboard go back to the window.
+    world.told.take_heard();
+    menu.surface.attach(None, 0, 0);
+    menu.surface.commit();
+    world.pump();
+    assert!(world.session.desktop().popups()[0].grab.is_none());
+    assert!(keyboard(&mut world).contains(&format!("keyboard enter {} []", id(&window.surface))),);
+    // The submenu's role destroyed: its surface's commits are no popup's.
+    sub.popup.destroy();
+    world.pump();
+    assert_eq!(world.session.desktop().popups().len(), 1);
+    sub.surface.commit();
+    menu.popup.destroy();
+    world.pump();
+    assert_eq!(world.session.desktop().popups().len(), 0);
+    assert!(!world.told.ended);
+}
+
+/// A press of the host's window at (70, 50), its serial: the window, 200
+/// x 160, is at (60, 40).
+fn pressed_on(world: &mut World) -> u32 {
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    world.told.pressed.expect("the press told")
+}
+
+#[test]
+fn a_grab_for_a_press_whose_client_lost_the_pointer_is_refused() {
+    let (mut world, seated) = seated();
+    let mut guest = world.guest();
+    let _guest_window = world.as_guest(&mut guest, |world| world.shown(300, 220, BLUE));
+    let window = world.shown(200, 160, RED);
+    let serial = pressed_on(&mut world);
+    // Over the guest's window: the host's press is no longer one of the
+    // client with the pointer.
+    world.point(15.0, 15.0);
+    let _menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial),
+    );
+    assert_eq!(world.told.popups_done, 1);
+    assert!(world.session.desktop().popups()[0].grab.is_none());
+}
+
+#[test]
+fn a_press_grants_one_grab_and_its_nested_menus_alone() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    let serial = pressed_on(&mut world);
+    let menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial),
+    );
+    // A submenu of the grabbing menu, for the same press, nests in it.
+    let submenu = popup(
+        &mut world,
+        &seated,
+        &menu.xdg_surface,
+        (40, 0, 30, 20),
+        Some(serial),
+    );
+    assert_eq!(world.told.popups_done, 0);
+    let popups = world.session.desktop().popups();
+    assert!(popups[0].grab.is_some() && popups[1].grab.is_some());
+    // Gone, the menus leave the press spent: another menu of the window
+    // for it is refused.
+    for shown in [submenu, menu] {
+        shown.popup.destroy();
+        shown.xdg_surface.destroy();
+        shown.surface.destroy();
+    }
+    world.pump();
+    let _again = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial),
+    );
+    assert_eq!(world.told.popups_done, 1);
+    assert!(world.session.desktop().popups()[0].grab.is_none());
+}
+
+#[test]
+fn another_client_s_window_focused_leaves_the_last_press_granting_nothing() {
+    let (mut world, seated) = seated();
+    let mut guest = world.guest();
+    let window = world.shown(200, 160, RED);
+    let serial = pressed_on(&mut world);
+    // The guest's window maps, clear of the pointer, and has the focus.
+    let guest_window = world.as_guest(&mut guest, |world| world.shown(20, 20, BLUE));
+    assert_eq!(active(&world), Some(id(&guest_window.surface)));
+    let _menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial),
+    );
+    assert_eq!(world.told.popups_done, 1);
+    assert!(world.session.desktop().popups()[0].grab.is_none());
+}
+
+#[test]
+fn a_key_s_press_grants_a_grab_but_not_once_the_switcher_took_the_keyboard() {
+    let (mut world, seated) = seated();
+    let _other = world.shown(100, 60, GREEN);
+    let window = world.shown(200, 160, RED);
+    // Alt told to the window, then the switcher takes the keyboard, and
+    // is cancelled: the keyboard is the window's again.
+    world.key(KEY_LEFTALT, true);
+    let alt = world.told.pressed.expect("Alt told");
+    world.tap(KEY_TAB);
+    world.tap(KEY_ESC);
+    world.key(KEY_LEFTALT, false);
+    assert_eq!(active(&world), Some(id(&window.surface)));
+    let _refused = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(alt),
+    );
+    assert_eq!(world.told.popups_done, 1);
+    // A key pressed with the keyboard's focus grants it.
+    world.tap(KEY_A);
+    let key = world.told.pressed.expect("A told");
+    let _granted = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(key),
+    );
+    assert_eq!(world.told.popups_done, 1);
+    let popups = world.session.desktop().popups();
+    assert!(popups.last().is_some_and(|menu| menu.grab.is_some()));
+}
+
+#[test]
+fn a_window_above_covers_another_window_s_menu_and_takes_its_pointer() {
+    let (mut world, _seated) = seated();
+    let mut guest = world.guest();
+    let window = world.shown(200, 160, RED);
+    // The menu at (210, 140) to (250, 170).
+    let menu = popup_without_grab(&mut world, &window.xdg_surface, (150, 100, 40, 30));
+    assert_eq!(world.pixel(230, 155), GREEN_READ);
+    let (guest_window, _guest_seated) = world.as_guest(&mut guest, |world| {
+        let seated = bound(world);
+        (world.shown(300, 220, BLUE), seated)
+    });
+    assert_eq!(world.pixel(230, 155), BLUE_READ);
+    world.told.take_heard();
+    world.point(230.0, 155.0);
+    assert!(
+        !pointer(&mut world).contains(&format!("pointer enter {} 20 15", id(&menu.surface))),
+        "the menu under the guest's window has no pointer"
+    );
+    let heard = world.as_guest(&mut guest, |world| {
+        world.pump();
+        world.told.take_heard()
+    });
+    assert!(
+        heard.contains(&format!(
+            "pointer enter {} 150 110",
+            id(&guest_window.surface)
+        )) && heard.contains(&"motion 220 145".to_owned()),
+        "{heard:?}"
+    );
+}
+
+#[test]
+fn a_menu_shows_and_takes_the_pointer_only_inside_its_configured_geometry() {
+    let (mut world, _seated) = seated();
+    let window = world.shown(200, 160, RED);
+    // Configured 40 x 30 at (70, 50), its buffer made 80 x 60.
+    let menu = popup_without_grab(&mut world, &window.xdg_surface, (10, 10, 40, 30));
+    world.show(&menu.surface, 80, 60, GREEN);
+    assert_eq!(world.pixel(105, 75), GREEN_READ);
+    assert_eq!(world.pixel(130, 100), RED_READ);
+    world.told.take_heard();
+    world.point(130.0, 100.0);
+    let heard = pointer(&mut world);
+    assert!(
+        heard.contains(&"motion 70 60".to_owned())
+            && !heard.iter().any(|line| line.starts_with("pointer enter")),
+        "{heard:?}"
+    );
+    world.point(105.0, 75.0);
+    let heard = pointer(&mut world);
+    assert!(
+        heard.contains(&format!("pointer leave {}", id(&window.surface)))
+            && heard.contains(&format!("pointer enter {} 35 25", id(&menu.surface))),
+        "{heard:?}"
+    );
+}
+
+#[test]
+fn menus_whose_parent_is_no_longer_shown_are_dismissed_and_not_drawn() {
+    let (mut world, _seated) = seated();
+    let window = world.shown(200, 160, RED);
+    let menu = popup_without_grab(&mut world, &window.xdg_surface, (10, 10, 40, 30));
+    let _submenu = popup_without_grab(&mut world, &menu.xdg_surface, (40, 0, 30, 20));
+    // The menu unmapped: its submenu goes with it.
+    menu.surface.attach(None, 0, 0);
+    menu.surface.commit();
+    world.pump();
+    world.pump();
+    assert_eq!(world.told.popups_done, 1);
+    // The window unmapped: its other menu goes.
+    let _other = popup_without_grab(&mut world, &window.xdg_surface, (100, 100, 40, 30));
+    window.surface.attach(None, 0, 0);
+    window.surface.commit();
+    world.pump();
+    world.pump();
+    assert_eq!(world.told.popups_done, 2);
+    let desktop = world.session.desktop();
+    assert!(
+        desktop
+            .popups()
+            .iter()
+            .all(|popup| popup.location.is_none())
+    );
+    assert_eq!(desktop.visible().count(), 0);
+}

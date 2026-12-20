@@ -10,7 +10,8 @@ use atomos_wayland::compositor::{self, CompositorHandler, CompositorState};
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, State};
-use atomos_wayland::serial::SerialCounter;
+use atomos_wayland::seat::{CursorImage, KeymapFile, Repeat, SeatData, SeatHandler, SeatState};
+use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::shm::ShmState;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
@@ -19,11 +20,31 @@ use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 use wayland_server::protocol::wl_data_source::WlDataSource;
 use wayland_server::protocol::wl_seat::WlSeat;
 use wayland_server::protocol::wl_surface::WlSurface;
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New};
+use wayland_server::{DisplayHandle, GlobalDispatch};
 
-/// The version of the tests' `wl_seat`: the one the server offers, so that
-/// the requests of xdg-shell that name a seat can name one.
-const SEAT_VERSION: u32 = 9;
+/// The keymap of the tests' seat: a text no client of the tests compiles,
+/// handed over as it is.
+pub(crate) const KEYMAP: &str = "xkb_keymap { the tests' };";
+
+/// How the tests' keyboard repeats: GNOME's defaults.
+pub(crate) const REPEAT: Repeat = Repeat {
+    rate: 33,
+    delay: 500,
+};
+
+/// The tests' seat, `seat0`.
+fn seat<D>(handle: &DisplayHandle, serials: Arc<SerialCounter>) -> SeatState
+where
+    D: GlobalDispatch<WlSeat, SeatData> + 'static,
+{
+    SeatState::new::<D>(
+        handle,
+        "seat0",
+        KeymapFile::new(KEYMAP).expect("the keymap's file"),
+        REPEAT,
+        serials,
+    )
+}
 
 /// A state type a test's display serves: its globals made on `handle`.
 pub(crate) trait Served: Sized + 'static {
@@ -61,6 +82,7 @@ pub(crate) struct Server {
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
     pub(crate) output: Output,
+    pub(crate) seat: SeatState,
     pub(crate) serials: Arc<SerialCounter>,
     /// Each surface made, oldest first.
     pub(crate) created: Vec<WlSurface>,
@@ -83,6 +105,10 @@ pub(crate) struct Server {
     pub(crate) requests: Vec<WindowRequest>,
     /// Each selection a client asked for, in order.
     pub(crate) selections: Vec<Option<WlDataSource>>,
+    /// Each cursor a client asked for, in order.
+    pub(crate) cursors: Vec<CursorImage>,
+    /// Each grab a popup asked for, with its serial, in order: granted.
+    pub(crate) grabs: Vec<(PopupSurface, Serial)>,
 }
 
 impl Served for Server {
@@ -90,8 +116,8 @@ impl Served for Server {
         let serials = Arc::new(SerialCounter::new());
         let output = screen();
         let _ = output.create_global::<Self>(handle);
-        handle.create_global::<Self, WlSeat, ()>(SEAT_VERSION, ());
         Self {
+            seat: seat::<Self>(handle, serials.clone()),
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
@@ -108,6 +134,8 @@ impl Served for Server {
             popups_destroyed: Vec::new(),
             requests: Vec::new(),
             selections: Vec::new(),
+            cursors: Vec::new(),
+            grabs: Vec::new(),
         }
     }
 }
@@ -155,6 +183,16 @@ impl XdgShellHandler for Server {
     fn window_request(&mut self, _toplevel: ToplevelSurface, request: WindowRequest) {
         self.requests.push(request);
     }
+
+    fn popup_grab(&mut self, popup: PopupSurface, serial: Serial) {
+        self.grabs.push((popup, serial));
+    }
+}
+
+impl SeatHandler for Server {
+    fn cursor_image(&mut self, image: CursorImage) {
+        self.cursors.push(image);
+    }
 }
 
 impl DataDeviceHandler for Server {
@@ -170,18 +208,20 @@ pub(crate) struct Quiet {
     pub(crate) shm: ShmState,
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
+    pub(crate) seat: SeatState,
     pub(crate) committed: usize,
 }
 
 impl Served for Quiet {
     fn made(handle: &DisplayHandle) -> Self {
         let _ = screen().create_global::<Self>(handle);
-        handle.create_global::<Self, WlSeat, ()>(SEAT_VERSION, ());
+        let serials = Arc::new(SerialCounter::new());
         Self {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
-            xdg: XdgShellState::new::<Self>(handle, Arc::new(SerialCounter::new())),
+            xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
+            seat: seat::<Self>(handle, serials),
             committed: 0,
         }
     }
@@ -195,6 +235,10 @@ impl CompositorHandler for Quiet {
 
 impl DataDeviceHandler for Quiet {}
 
+impl SeatHandler for Quiet {
+    fn cursor_image(&mut self, _image: CursorImage) {}
+}
+
 impl XdgShellHandler for Quiet {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg
@@ -205,7 +249,7 @@ impl XdgShellHandler for Quiet {
     fn new_popup(&mut self, _popup: PopupSurface) {}
 }
 
-/// Each protocol of the crate delegated, and a seat that does nothing.
+/// Each protocol of the crate delegated.
 macro_rules! served {
     ($state:ty) => {
         atomos_wayland::delegate_compositor!($state);
@@ -213,32 +257,7 @@ macro_rules! served {
         atomos_wayland::delegate_output!($state);
         atomos_wayland::delegate_xdg_shell!($state);
         atomos_wayland::delegate_data_device!($state);
-
-        impl GlobalDispatch<WlSeat, ()> for $state {
-            fn bind(
-                _state: &mut Self,
-                _handle: &DisplayHandle,
-                _client: &Client,
-                resource: New<WlSeat>,
-                _global_data: &(),
-                data_init: &mut DataInit<'_, Self>,
-            ) {
-                data_init.init(resource, ());
-            }
-        }
-
-        impl Dispatch<WlSeat, ()> for $state {
-            fn request(
-                _state: &mut Self,
-                _client: &Client,
-                _seat: &WlSeat,
-                _request: wayland_server::protocol::wl_seat::Request,
-                _data: &(),
-                _handle: &DisplayHandle,
-                _data_init: &mut DataInit<'_, Self>,
-            ) {
-            }
-        }
+        atomos_wayland::delegate_seat!($state);
     };
 }
 

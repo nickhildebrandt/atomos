@@ -10,15 +10,18 @@ use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_data_device::WlDataDevice;
 use wayland_client::protocol::wl_data_device_manager::WlDataDeviceManager;
 use wayland_client::protocol::wl_data_source::WlDataSource;
+use wayland_client::protocol::wl_keyboard::{self, WlKeyboard};
 use wayland_client::protocol::wl_output::{self, WlOutput};
+use wayland_client::protocol::wl_pointer::{self, WlPointer};
 use wayland_client::protocol::wl_region::WlRegion;
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
-use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_client::protocol::wl_seat::{self, WlSeat};
 use wayland_client::protocol::wl_shm::{self, WlShm};
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
 use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
 use wayland_client::protocol::wl_subsurface::WlSubsurface;
 use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_client::protocol::wl_touch::WlTouch;
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 use wayland_protocols::xdg::shell::client::xdg_popup::{self, XdgPopup};
 use wayland_protocols::xdg::shell::client::xdg_positioner::XdgPositioner;
@@ -53,6 +56,12 @@ pub(crate) enum Event {
     Toplevel(ObjectId, xdg_toplevel::Event),
     /// Any of `xdg_popup`'s.
     Popup(ObjectId, xdg_popup::Event),
+    /// Any of `wl_seat`'s.
+    Seat(ObjectId, wl_seat::Event),
+    /// Any of `wl_keyboard`'s.
+    Keyboard(ObjectId, wl_keyboard::Event),
+    /// Any of `wl_pointer`'s.
+    Pointer(ObjectId, wl_pointer::Event),
 }
 
 /// The client's state: the globals it was told of and the events it heard.
@@ -207,7 +216,46 @@ wayland_client::delegate_noop!(Heard: WlRegion);
 wayland_client::delegate_noop!(Heard: WlShmPool);
 wayland_client::delegate_noop!(Heard: XdgPositioner);
 wayland_client::delegate_noop!(Heard: ignore WlSurface);
-wayland_client::delegate_noop!(Heard: ignore WlSeat);
+wayland_client::delegate_noop!(Heard: ignore WlTouch);
+
+impl Dispatch<WlSeat, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        seat: &WlSeat,
+        event: wl_seat::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Seat(seat.id(), event));
+    }
+}
+
+impl Dispatch<WlKeyboard, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        keyboard: &WlKeyboard,
+        event: wl_keyboard::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Keyboard(keyboard.id(), event));
+    }
+}
+
+impl Dispatch<WlPointer, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        pointer: &WlPointer,
+        event: wl_pointer::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Pointer(pointer.id(), event));
+    }
+}
 wayland_client::delegate_noop!(Heard: WlDataDeviceManager);
 wayland_client::delegate_noop!(Heard: ignore WlDataSource);
 wayland_client::delegate_noop!(Heard: ignore WlDataDevice);

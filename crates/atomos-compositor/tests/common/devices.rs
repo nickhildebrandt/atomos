@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Devices of the test's own, read as libinput is read: what a call of
+//! their own brings -- the devices found when the seat is taken, the
+//! releases of what was held when they are let go, the devices found again
+//! -- waits in their queue, which their descriptor never signals, as
+//! libinput's does not. The test reads back every call the session made of
+//! them.
+
+use std::cell::RefCell;
+use std::io;
+use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::unix::net::UnixStream;
+use std::rc::Rc;
+
+use atomos_compositor::input::keyboard::Leds;
+use atomos_compositor::input::{Devices, Error, Event};
+use atomos_journal::Priority;
+
+/// One entry of the queue.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Queued {
+    /// A device found, by its name: set and said once read.
+    Found(&'static str),
+    /// An event of a device.
+    Event(Event),
+}
+
+/// What the devices hold and were asked.
+#[derive(Debug, Default)]
+pub(crate) struct Played {
+    /// What waits to be read.
+    pub(crate) queue: Vec<Queued>,
+    /// What letting the devices go queues: the releases of what is held.
+    pub(crate) released: Vec<Queued>,
+    /// What taking them again queues: the devices found again.
+    pub(crate) found: Vec<Queued>,
+    /// Every call, in order: `read`, `suspend`, `resume`, `set <name>`
+    /// for a device set as it was read, `leds <locks>` for the lights.
+    pub(crate) calls: Vec<String>,
+    /// Lines to say.
+    pub(crate) said: Vec<(Priority, String)>,
+    /// Whether taking them again fails.
+    pub(crate) refuses_resume: bool,
+    /// Whether reading them fails.
+    pub(crate) fails_read: bool,
+}
+
+/// The devices, shared with the test that reads back what they were
+/// asked.
+#[derive(Debug)]
+pub(crate) struct FakeDevices {
+    pub(crate) played: Rc<RefCell<Played>>,
+    descriptor: UnixStream,
+    /// The other end, which a test writes to to wake the loop.
+    pub(crate) waker: UnixStream,
+}
+
+impl FakeDevices {
+    /// Devices whose queue holds `queue`, as the seat taken left it.
+    pub(crate) fn holding(queue: Vec<Queued>) -> Self {
+        let (descriptor, waker) = UnixStream::pair().expect("a socket pair");
+        Self {
+            played: Rc::new(RefCell::new(Played {
+                queue,
+                ..Played::default()
+            })),
+            descriptor,
+            waker,
+        }
+    }
+
+    /// Devices with nothing in their queue.
+    pub(crate) fn none() -> Self {
+        Self::holding(Vec::new())
+    }
+}
+
+impl Devices for FakeDevices {
+    fn events(&mut self, _width: u32, _height: u32) -> Result<Vec<Event>, Error> {
+        let mut played = self.played.borrow_mut();
+        played.calls.push(String::from("read"));
+        if played.fails_read {
+            return Err(Error::Read(io::Error::other("the devices are gone")));
+        }
+        let mut events = Vec::new();
+        for queued in std::mem::take(&mut played.queue) {
+            match queued {
+                Queued::Found(name) => {
+                    played.calls.push(format!("set {name}"));
+                    played
+                        .said
+                        .push((Priority::Info, format!("the input device {name} is found")));
+                }
+                Queued::Event(event) => events.push(event),
+            }
+        }
+        Ok(events)
+    }
+
+    fn suspend(&mut self) {
+        let mut played = self.played.borrow_mut();
+        played.calls.push(String::from("suspend"));
+        let released = played.released.clone();
+        played.queue.extend(released);
+    }
+
+    fn resume(&mut self) -> Result<(), Error> {
+        let mut played = self.played.borrow_mut();
+        played.calls.push(String::from("resume"));
+        if played.refuses_resume {
+            return Err(Error::Seat(String::from("again")));
+        }
+        let found = played.found.clone();
+        played.queue.extend(found);
+        Ok(())
+    }
+
+    fn set_leds(&mut self, leds: Leds) {
+        let lit: Vec<&str> = [
+            (leds.num, "num"),
+            (leds.caps, "caps"),
+            (leds.scroll, "scroll"),
+        ]
+        .into_iter()
+        .filter_map(|(on, name)| on.then_some(name))
+        .collect();
+        self.played
+            .borrow_mut()
+            .calls
+            .push(format!("leds {}", lit.join(" ")).trim_end().to_owned());
+    }
+
+    fn descriptor(&self) -> io::Result<OwnedFd> {
+        self.descriptor.as_fd().try_clone_to_owned()
+    }
+
+    fn take_said(&mut self) -> Vec<(Priority, String)> {
+        std::mem::take(&mut self.played.borrow_mut().said)
+    }
+}

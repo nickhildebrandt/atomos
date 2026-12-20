@@ -30,6 +30,29 @@ DRM screens and the session -- follows Mutter's design as the porting
 record maps it, and is written for atomos: no code of Mutter's is in it
 yet.
 
+Input (block D-3, decision 0116) follows these files of Mutter's `main`
+of 2026-12 in behaviour, read for it and not translated; no code of theirs
+is in the crate:
+
+- `src/backends/native/meta-launcher.c` -> `logind`: the session found,
+  control taken, devices taken and released, the session's activity.
+- `src/backends/native/meta-input-settings-native.c` and
+  gsettings-desktop-schemas' `org.gnome.desktop.peripherals` ->
+  `input::libinput`: GNOME's defaults for touchpads and mice.
+- `src/wayland/meta-wayland-keyboard.c`, `meta-wayland-pointer.c`,
+  `meta-wayland-seat.c` -> `desktop::focus`, `desktop::pointer`: the foci,
+  the implicit grab, scrolling's events and their order, the cursor.
+- `src/core/window.c`, `src/core/stack.c`, `src/core/display.c` ->
+  `desktop::focus`: focus on mapping, click to focus and raise, the MRU
+  list, the focus on a window's going.
+- `src/core/keybindings.c` and gnome-settings-daemon's media keys ->
+  `input::bindings`; gnome-shell's `js/ui/altTab.js` and
+  `switcherPopup.js` -> `input::switcher`.
+- `src/wayland/meta-wayland-popup.c`, `meta-wayland-xdg-shell.c` and
+  `src/core/constraints.c` -> `desktop::popup`: the grab, and placement
+  kept on the output.
+- `src/backends/meta-cursor-sprite-xcursor.c` -> `cursor`.
+
 ## What was left out, for now
 
 Of `clutter-frame-clock.c`: variable refresh, the passive mode, timelines,

@@ -16,6 +16,7 @@ use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 
 use crate::locking::locked;
+use crate::serial::Serial;
 use crate::xdg::{
     Kind, PopupState, PopupSurface, Positioner, PositionerData, RoleState, XdgShellHandler,
     XdgShellState, shell_error,
@@ -60,7 +61,7 @@ where
         _data_init: &mut DataInit<'_, D>,
     ) {
         match request {
-            xdg_popup::Request::Grab { .. } => {
+            xdg_popup::Request::Grab { serial, .. } => {
                 if locked(&data.role.inner).mapped {
                     popup.post_error(
                         xdg_popup::Error::InvalidGrab,
@@ -68,9 +69,8 @@ where
                     );
                     return;
                 }
-                // No seat takes a grab yet: the popup is dismissed, as the
-                // protocol lets a compositor that refuses one do.
-                popup.popup_done();
+                let handle = data.handle(state.xdg_shell_state());
+                state.popup_grab(handle, Serial::from(serial));
             }
             xdg_popup::Request::Reposition { positioner, token } => {
                 let positioner = positioner
@@ -90,7 +90,8 @@ where
                     held.pending.geometry = positioner.geometry();
                     held.pending.token = Some(token);
                 });
-                let _serial = data.handle(state.xdg_shell_state()).send_configure();
+                let handle = data.handle(state.xdg_shell_state());
+                state.popup_repositioned(handle);
             }
             _ => {
                 // Destroy: the topmost popup of a chain first.

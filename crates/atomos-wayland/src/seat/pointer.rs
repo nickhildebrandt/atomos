@@ -1,0 +1,343 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From Smithay (commit c1328901) by Victor Berger, Victoria Brekenfeld and
+// the Smithay contributors, under the MIT licence, whose notice is in this
+// crate's ATTRIBUTION.md; rewritten for atomos as decision 0112 records.
+
+//! `wl_pointer`: the surface the pointer is over, where on it, its buttons
+//! and its scrolling, sent to the client of that surface; and the image a
+//! client asks the pointer to show over its surfaces.
+
+use std::sync::{Arc, Mutex};
+
+use wayland_server::backend::ClientId;
+use wayland_server::protocol::wl_pointer::{
+    self, Axis, AxisRelativeDirection, AxisSource, ButtonState, WlPointer,
+};
+use wayland_server::protocol::wl_surface::WlSurface;
+use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
+
+use super::{Inner, SeatHandler, SeatState, of_client};
+use crate::compositor::{Role, give_role};
+use crate::geometry::{Logical, Point};
+use crate::locking::locked;
+use crate::serial::{Serial, SerialCounter};
+
+/// What a client asked the pointer to show over its surfaces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CursorImage {
+    /// Nothing: the pointer is hidden.
+    Hidden,
+    /// A surface of the client's, its hotspot at this point of it.
+    Surface {
+        /// The surface, whose role is the cursor's.
+        surface: WlSurface,
+        /// Where the pointer's point is, from the surface's corner.
+        hotspot: Point<Logical>,
+    },
+}
+
+/// One axis of a scroll.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct AxisValue {
+    /// How far, in the surface's logical pixels; positive down and right.
+    pub value: f64,
+    /// How far in wheel clicks, 120 to a click; nought where the source
+    /// has no clicks.
+    pub value120: i32,
+    /// Whether the scroll stopped: a finger lifted from a touchpad.
+    pub stop: bool,
+    /// Whether the content moves against the fingers: natural scrolling.
+    pub inverted: bool,
+}
+
+impl AxisValue {
+    /// Whether the axis says anything.
+    fn is_said(&self) -> bool {
+        self.value != 0.0 || self.value120 != 0 || self.stop
+    }
+}
+
+/// One frame of scrolling: its source, and each axis.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct AxisFrame {
+    /// What scrolled: a wheel, fingers, or a continuous source.
+    pub source: Option<AxisSource>,
+    /// Up and down.
+    pub vertical: AxisValue,
+    /// Left and right.
+    pub horizontal: AxisValue,
+}
+
+/// What a `wl_pointer` instance carries: the seat it is of.
+#[derive(Debug)]
+pub struct PointerData {
+    pub(super) inner: Arc<Mutex<Inner>>,
+}
+
+/// A new pointer, whose client has the focus, told it entered.
+pub(super) fn introduce(pointer: &WlPointer, inner: &mut Inner, serials: &SerialCounter) {
+    if let Some(surface) = &inner.pointer.surface
+        && surface.id().same_client_as(&pointer.id())
+    {
+        let serial = serials.next_serial();
+        enter(pointer, surface, (inner.pointer.x, inner.pointer.y), serial);
+        // The cursor is set for this entry from now on, as Mutter keeps one
+        // serial of the focus.
+        inner.pointer.entered = Some(serial);
+    }
+}
+
+/// `pointer` told it entered `surface` at `at`.
+fn enter(pointer: &WlPointer, surface: &WlSurface, at: (f64, f64), serial: Serial) {
+    pointer.enter(serial.into(), surface, at.0, at.1);
+    frame(pointer);
+}
+
+/// The end of a group of events, from version 5.
+fn frame(pointer: &WlPointer) {
+    if pointer.version() >= wl_pointer::EVT_FRAME_SINCE {
+        pointer.frame();
+    }
+}
+
+/// One axis of a scroll told to `pointer`, each event from the version
+/// that defined it, in Mutter's order: the wheel's clicks as
+/// `axis_value120` from version 8, as whole clicks in `axis_discrete`
+/// before it; then the distance, after its relative direction from
+/// version 9; then the stop.
+fn scroll(pointer: &WlPointer, time: u32, axis: Axis, value: &AxisValue) {
+    let version = pointer.version();
+    if !value.is_said() {
+        return;
+    }
+    if value.value120 != 0 {
+        if version >= wl_pointer::EVT_AXIS_VALUE120_SINCE {
+            pointer.axis_value120(axis, value.value120);
+        } else if version >= wl_pointer::EVT_AXIS_DISCRETE_SINCE && value.value120 % 120 == 0 {
+            // A high-resolution wheel's part of a click has no whole click
+            // to tell an older client; the continuous value still goes.
+            pointer.axis_discrete(axis, value.value120 / 120);
+        }
+    }
+    if value.value != 0.0 {
+        if version >= wl_pointer::EVT_AXIS_RELATIVE_DIRECTION_SINCE {
+            pointer.axis_relative_direction(
+                axis,
+                if value.inverted {
+                    AxisRelativeDirection::Inverted
+                } else {
+                    AxisRelativeDirection::Identical
+                },
+            );
+        }
+        pointer.axis(time, axis, value.value);
+    }
+    if value.stop && version >= wl_pointer::EVT_AXIS_STOP_SINCE {
+        pointer.axis_stop(time, axis);
+    }
+}
+
+impl SeatState {
+    /// Moves the pointer's focus to a surface, at a point of it, or to
+    /// none: the client that had it told it left, the client that has it
+    /// told it entered. Where the focus stays on its surface, the pointer
+    /// moves there instead ([`SeatState::pointer_motion`]).
+    pub fn set_pointer_focus(&self, focus: Option<(&WlSurface, f64, f64)>, time: u32) {
+        let mut inner = locked(&self.inner);
+        if let (Some(old), Some((surface, x, y))) = (&inner.pointer.surface, focus)
+            && old == surface
+        {
+            drop(inner);
+            self.pointer_motion(time, x, y);
+            return;
+        }
+        if let Some(old) = inner.pointer.surface.take()
+            && old.is_alive()
+            && let Some(client) = old.client()
+        {
+            let serial = self.next_serial();
+            for pointer in of_client(&inner.pointers, &client.id()) {
+                pointer.leave(serial.into(), &old);
+                frame(pointer);
+            }
+        }
+        let Some((surface, x, y)) = focus else {
+            return;
+        };
+        let serial = self.next_serial();
+        inner.pointer = super::PointerFocus {
+            surface: Some(surface.clone()),
+            x,
+            y,
+            entered: Some(serial),
+        };
+        let surface_id = surface.id();
+        for pointer in inner
+            .pointers
+            .iter()
+            .filter(|pointer| pointer.id().same_client_as(&surface_id))
+        {
+            enter(pointer, surface, (x, y), serial);
+        }
+    }
+
+    /// The pointer moved to `x`, `y` of the focused surface at `time`, in
+    /// milliseconds.
+    pub fn pointer_motion(&self, time: u32, x: f64, y: f64) {
+        let mut inner = locked(&self.inner);
+        inner.pointer.x = x;
+        inner.pointer.y = y;
+        let Some(client) = pointer_client(&inner) else {
+            return;
+        };
+        for pointer in of_client(&inner.pointers, &client) {
+            pointer.motion(time, x, y);
+            frame(pointer);
+        }
+    }
+
+    /// The button `button` -- the kernel's code, `BTN_LEFT` and the rest --
+    /// pressed or released at `time`. Returns its serial, where a client was
+    /// told.
+    #[must_use = "the serial is what a popup's grab and a move are asked for with"]
+    pub fn pointer_button(&self, time: u32, button: u32, pressed: bool) -> Option<Serial> {
+        let inner = locked(&self.inner);
+        let client = pointer_client(&inner)?;
+        let serial = self.next_serial();
+        let state = if pressed {
+            ButtonState::Pressed
+        } else {
+            ButtonState::Released
+        };
+        for pointer in of_client(&inner.pointers, &client) {
+            pointer.button(serial.into(), time, button, state);
+            frame(pointer);
+        }
+        Some(serial)
+    }
+
+    /// A frame of scrolling at `time`, told to the client with the focus.
+    pub fn pointer_axis(&self, time: u32, axes: &AxisFrame) {
+        let inner = locked(&self.inner);
+        let Some(client) = pointer_client(&inner) else {
+            return;
+        };
+        if !axes.vertical.is_said() && !axes.horizontal.is_said() {
+            return;
+        }
+        for pointer in of_client(&inner.pointers, &client) {
+            if let Some(source) = axes.source
+                && pointer.version() >= wl_pointer::EVT_AXIS_SOURCE_SINCE
+            {
+                pointer.axis_source(source);
+            }
+            scroll(pointer, time, Axis::VerticalScroll, &axes.vertical);
+            scroll(pointer, time, Axis::HorizontalScroll, &axes.horizontal);
+            frame(pointer);
+        }
+    }
+}
+
+/// The client of the surface with the pointer's focus, where it is alive.
+fn pointer_client(inner: &Inner) -> Option<ClientId> {
+    inner
+        .pointer
+        .surface
+        .as_ref()
+        .filter(|surface| surface.is_alive())
+        .and_then(Resource::client)
+        .map(|client| client.id())
+}
+
+impl<D> Dispatch<WlPointer, PointerData, D> for SeatState
+where
+    D: Dispatch<WlPointer, PointerData> + SeatHandler + 'static,
+{
+    fn request(
+        state: &mut D,
+        client: &Client,
+        pointer: &WlPointer,
+        request: wl_pointer::Request,
+        data: &PointerData,
+        _handle: &DisplayHandle,
+        _data_init: &mut DataInit<'_, D>,
+    ) {
+        let wl_pointer::Request::SetCursor {
+            serial,
+            surface,
+            hotspot_x,
+            hotspot_y,
+        } = request
+        else {
+            // Release, the destructor: the instance is forgotten below.
+            return;
+        };
+        if let Some(surface) = &surface
+            && give_role(surface, Role::Cursor).is_err()
+        {
+            pointer.post_error(
+                wl_pointer::Error::Role,
+                "the cursor's surface already has another role",
+            );
+            return;
+        }
+        // Only the client the pointer is over, for its latest entry: an
+        // older serial is the protocol's to ignore.
+        let inner = locked(&data.inner);
+        let focused = pointer_client(&inner).is_some_and(|id| id == client.id());
+        let current = inner
+            .pointer
+            .entered
+            .is_some_and(|entered| Serial::from(serial).is_no_older_than(entered));
+        drop(inner);
+        if !focused || !current {
+            return;
+        }
+        let image = match surface {
+            None => CursorImage::Hidden,
+            Some(surface) => CursorImage::Surface {
+                surface,
+                hotspot: Point::new(hotspot_x, hotspot_y),
+            },
+        };
+        state.cursor_image(image);
+    }
+
+    fn destroyed(_state: &mut D, _client: ClientId, pointer: &WlPointer, data: &PointerData) {
+        locked(&data.inner)
+            .pointers
+            .retain(|held| held.id() != pointer.id());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AxisValue;
+
+    #[test]
+    fn an_axis_says_something_when_it_moved_clicked_or_stopped() {
+        assert!(!AxisValue::default().is_said());
+        assert!(
+            AxisValue {
+                value: 1.5,
+                ..AxisValue::default()
+            }
+            .is_said()
+        );
+        assert!(
+            AxisValue {
+                value120: 60,
+                ..AxisValue::default()
+            }
+            .is_said()
+        );
+        assert!(
+            AxisValue {
+                stop: true,
+                ..AxisValue::default()
+            }
+            .is_said()
+        );
+    }
+}

@@ -79,6 +79,9 @@ pub enum Role {
     /// A menu, a tooltip or another short-lived surface placed against its
     /// parent.
     XdgPopup,
+    /// The pointer's image, which a client with the pointer's focus set
+    /// (`wl_pointer.set_cursor`).
+    Cursor,
 }
 
 /// A surface already had another role than the one it was given.

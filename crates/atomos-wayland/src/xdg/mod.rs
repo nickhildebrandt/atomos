@@ -22,8 +22,9 @@
 //! the surface, not entries of a type-erased map; configures awaiting an
 //! answer are bounded ([`quota::PENDING_CONFIGURES`]), titles and
 //! application ids too ([`quota::TITLE_BYTES`], [`quota::APP_ID_BYTES`]);
-//! decorations, dialogs, foreign toplevels and popup grabs are not here, and
-//! come with the blocks that need them.
+//! a popup's grab is the compositor's to grant or refuse
+//! ([`XdgShellHandler::popup_grab`]); decorations, dialogs and foreign
+//! toplevels are not here, and come with the blocks that need them.
 
 mod popup;
 mod positioner;
@@ -121,6 +122,24 @@ pub trait XdgShellHandler {
     /// A popup's role object was destroyed.
     fn popup_destroyed(&mut self, popup: PopupSurface) {
         let _ = popup;
+    }
+
+    /// A popup asked to be placed again, by the positioner it now holds,
+    /// which its pending configure already says: the compositor may move
+    /// it to keep it on screen, and sends the configure. By default it is
+    /// sent as the positioner says.
+    fn popup_repositioned(&mut self, popup: PopupSurface) {
+        let _serial = popup.send_configure();
+    }
+
+    /// A popup not yet shown asked for the seat's grab, for the press or key
+    /// of `serial`: once granted, a click outside its client's surfaces
+    /// dismisses it, and it has the keyboard. Refused, it is dismissed,
+    /// as the protocol lets a compositor that refuses one do; that is the
+    /// default.
+    fn popup_grab(&mut self, popup: PopupSurface, serial: Serial) {
+        let _ = serial;
+        popup.send_popup_done();
     }
 
     /// A window asked for something the compositor decides: to be
@@ -508,6 +527,13 @@ impl PopupSurface {
     #[must_use]
     pub fn positioner(&self) -> Option<Positioner> {
         self.with_state(|state| state.positioner)
+    }
+
+    /// Whether its first configure was sent: a popup is configured once
+    /// its surface's first commit came.
+    #[must_use]
+    pub fn is_configure_sent(&self) -> bool {
+        locked(&self.role.inner).configure_sent
     }
 
     /// Whether it shows a buffer.

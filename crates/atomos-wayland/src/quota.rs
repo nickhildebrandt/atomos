@@ -70,6 +70,15 @@ pub const MIME_TYPES: usize = 64;
 /// type, and is not kept.
 pub const MIME_TYPE_BYTES: usize = 255;
 
+/// Seats, keyboards and pointers one client may bind or make, together:
+/// each is told of every key and motion its client is, so the bound is one
+/// of the work a single event makes. GTK makes one of each.
+pub const SEAT_OBJECTS: usize = 64;
+
+/// Bytes of a keymap the compositor hands its clients, its NUL among them.
+/// Every client maps it whole; a full keymap of XKB's is about 60 KiB.
+pub const KEYMAP_BYTES: usize = 1024 * 1024;
+
 /// The text `text` cut to at most `bytes`, at a character's boundary.
 pub(crate) fn cut(mut text: String, bytes: usize) -> String {
     if text.len() > bytes {

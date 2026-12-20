@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! One frame of the desktop drawn: the background, then every window's
-//! surfaces bottom to top -- what Mutter's stage paint does, before its
+//! surfaces bottom to top, the popups, and the pointer's image last --
+//! what Mutter's stage paint does, with its cursor drawn by the GPU, before its
 //! effects, shadows and damage tracking, which come with the shell
 //! (`docs/desktop/ports/compositor.md`).
 
@@ -23,7 +24,16 @@ pub const BACKGROUND: Colour = Colour {
 pub fn paint(desktop: &Desktop, frame: &mut Frame<'_>, size: Size) {
     let whole = [Rect::of(size)];
     frame.clear(BACKGROUND, &whole);
-    for (texture, place) in desktop.visible() {
+    for (texture, place, shown) in desktop.visible() {
+        frame.draw(
+            texture,
+            Rect::of(texture.size()),
+            rect(place),
+            1.0,
+            &[rect(shown)],
+        );
+    }
+    if let Some((texture, place)) = desktop.cursor() {
         frame.draw(texture, Rect::of(texture.size()), rect(place), 1.0, &whole);
     }
 }

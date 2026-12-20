@@ -136,6 +136,10 @@ gstreamer-pbutils = { version = "0.25.4", features = ["v1_26"] }
 hex = "0.4.3"
 html5ever = "0.39.0"
 indoc = "2.0.7"
+# libinput, Debian's, through its udev backend: the compositor's keyboards,
+# mice and touchpads, each opened through logind (the input decision of
+# block D-3). Without its log feature.
+input = { version = "0.10.0", default-features = false, features = ["udev", "libinput_1_28"] }
 # Dates, times and time zones over the system's tz database, for the
 # Clocks' engine (decision 0107).
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
@@ -182,6 +186,13 @@ wayland-protocols = { version = "0.32.13", default-features = false, features = 
 # The Wayland server on the pure-Rust backend (decision 0112; desktop-quality
 # ST-8: no libwayland).
 wayland-server = "0.31.14"
+# The X cursor file format and theme lookup: the compositor's own pointer,
+# GNOME's Adwaita theme (the input decision of block D-3).
+xcursor = "0.3.12"
+# libxkbcommon, Debian's: the compositor's keymap, compiled from the
+# machine's layout, and what each key means (the input decision of block
+# D-3). Without its wayland feature, whose memmap2 maps a client's keymap.
+xkbcommon = { version = "0.9.0", default-features = false }
 zeroize = "1.9.0"
 # ZIP, read and written by the Archive Manager in its own process (decision
 # 0114): deflate through Debian's zlib as flate2's is, zstd as above; its

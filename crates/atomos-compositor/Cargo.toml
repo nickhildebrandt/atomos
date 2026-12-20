@@ -21,15 +21,28 @@ atomos-wayland = { workspace = true }
 # events and SIGTERM and SIGINT, by signalfd, are sources of (decision
 # 0112).
 calloop = { workspace = true, features = ["signals"] }
+# logind over the system bus, through Debian's libdbus (decision 0041):
+# the session's control, its devices taken and given back, and a switch of
+# the virtual terminal. With std's own descriptor type for the devices
+# logind hands over.
+dbus = { workspace = true, features = ["stdfd"] }
 # Kernel mode setting: connectors, modes, framebuffers and page flips
 # (decision 0113).
 drm = { workspace = true }
+# libinput, through its udev backend: keyboards, mice and touchpads, each
+# device opened through logind.
+input = { workspace = true }
 # CLOCK_MONOTONIC, the clock page flips and Wayland's presentation times
 # are counted in.
-rustix = { workspace = true, features = ["time"] }
+rustix = { workspace = true, features = ["fs", "process", "time"] }
 thiserror = { workspace = true }
 wayland-protocols = { workspace = true }
 wayland-server = { workspace = true }
+# The pointer's own image where no client sets one: an X cursor of the
+# Adwaita theme.
+xcursor = { workspace = true }
+# The keymap compiled from the machine's layout, and each key read by it.
+xkbcommon = { workspace = true }
 
 [dev-dependencies]
 # The categories a test waits by (§7, §5d rule 35).
@@ -38,8 +51,8 @@ atomos-testkit = { workspace = true }
 # starts (decision 0104's toolkit).
 gtk = { workspace = true }
 proptest = { workspace = true }
-# SIGTERM sent to the program a test started.
-rustix = { workspace = true, features = ["fs", "process", "time"] }
+# SIGTERM sent to the program a test started, and a descriptor polled.
+rustix = { workspace = true, features = ["event", "fs", "process", "time"] }
 tempfile = { workspace = true }
 wayland-client = { workspace = true }
 wayland-protocols = { workspace = true, features = ["client"] }

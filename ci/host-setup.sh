@@ -49,11 +49,13 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # (decision 0113): libEGL, libGLESv2, libgbm and libdrm to link against,
 # Mesa's EGL and its drivers -- llvmpipe where there is no GPU -- to draw
 # with, and Valgrind's memcheck, which the graphics crate's foreign calls
-# are run under.
+# are run under. Its input (D-3): libinput and libudev to read the seat's
+# devices through, xkbcommon and XKB's data to compile keymaps with.
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev \
     libmpfr-dev libmpc-dev libgmp-dev \
     libegl-dev libgles-dev libgbm-dev libdrm-dev libegl-mesa0 libgl1-mesa-dri valgrind \
+    libinput-dev libudev-dev libxkbcommon-dev xkb-data \
     weston dbus-daemon fonts-dejavu-core adwaita-icon-theme \
     gettext libglib2.0-bin gnome-calculator \
     libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
