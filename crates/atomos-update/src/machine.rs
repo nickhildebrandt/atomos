@@ -1039,7 +1039,14 @@ impl Machine {
             .ok_or_else(|| Error::Slotless {
                 why: format!("the kernel names no disk {partition} is a partition of"),
             })?;
-        let size = read(block.join(disk).join("queue/logical_block_size"));
+        // Never assumed where the kernel does not say it.
+        let size = std::fs::read_to_string(block.join(disk).join("queue/logical_block_size"))
+            .map_err(|source| Error::Slotless {
+                why: format!(
+                    "the kernel does not say the sectors of {disk}: {}",
+                    atomos_journal::said(&source)
+                ),
+            })?;
         if size.trim() != SECTOR.to_string() {
             return Err(Error::Slotless {
                 why: format!(

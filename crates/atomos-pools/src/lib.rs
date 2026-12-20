@@ -2643,6 +2643,31 @@ mod tests {
             asked(&faked).ok(),
             Some(format!("recorded {GUID} /dev/vdb1"))
         );
+        // A disk whose logical block sysfs does not say, or says as no
+        // number: its table is never read at a guessed 512.
+        let sectors = faked
+            .directory
+            .path()
+            .join("sys/vdb/queue/logical_block_size");
+        std::fs::remove_file(&sectors).expect("removed");
+        let why = asked(&faked).expect_err("unread");
+        let said = atomos_journal::said(&why);
+        assert!(
+            matches!(&why, Unanswered::Unread { .. })
+                && said.contains("sys/vdb/queue/logical_block_size: No such file or directory"),
+            "{said}"
+        );
+        std::fs::write(&sectors, "many\n").expect("written");
+        let said = atomos_journal::said(&asked(&faked).expect_err("unread"));
+        assert!(
+            said.ends_with("sys/vdb/queue/logical_block_size: \"many\" is no number of bytes"),
+            "{said}"
+        );
+        std::fs::write(&sectors, "512\n").expect("written");
+        assert_eq!(
+            asked(&faked).ok(),
+            Some(format!("recorded {GUID} /dev/vdb1"))
+        );
         // A machine that shows no disks: no member to take the pool from,
         // and none looked for anywhere else.
         std::fs::remove_dir_all(faked.directory.path().join("sys")).expect("removed");

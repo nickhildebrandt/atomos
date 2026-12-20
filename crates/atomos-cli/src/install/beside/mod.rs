@@ -61,7 +61,7 @@
 //! off, the summary says so.
 //!
 //! The disk and the ESP are read and written past the kernel's page cache
-//! ([`super::direct`]), the ESP through its own partition's device where
+//! ([`crate::direct`]), the ESP through its own partition's device where
 //! there is one, opened for this alone: a mount of it, or another program
 //! holding it, is refused. The kernel learns of the slots' partitions at
 //! the next start: telling it now takes an `ioctl` (`BLKPG`), which only
@@ -81,8 +81,8 @@ use atomos_output::{Output, Summary};
 
 use super::boot_entry::Efivars;
 use super::device_path;
-use super::direct::{self, Direct};
 use super::firmware::{self, Firmware, SecureBoot};
+use crate::direct::{self, Alignment, Direct};
 use crate::{Where, reading};
 use starting::{Entry, Starting};
 
@@ -127,9 +127,12 @@ pub(super) struct Prepared {
     at: std::path::PathBuf,
     device: bool,
     file: File,
+    /// How the disk is read and written: past the cache, aligned so, where
+    /// it is a device.
+    alignment: Alignment,
     /// The ESP's own partition, opened past the cache and for this alone,
-    /// where the kernel has a device for it.
-    esp: Option<File>,
+    /// where the kernel has a device for it, and how it is aligned.
+    esp: Option<(File, Alignment)>,
     plan: Plan,
     settings: Vec<u8>,
     /// The machine's configuration, which says whether its version is
@@ -202,10 +205,10 @@ pub(super) fn prepared(
     // Every fact of the disk is the opened device's, by its numbers: a link
     // in /dev/disk/by-id is named for a serial, not for the device.
     let opened = super::opened(at, true)?;
-    direct::past_the_cache(&opened.file, opened.device)?;
     let devices = Path::new(super::DEVICES);
     whole_disk(at, opened.numbers, devices)?;
-    let plan = Plan::of(&Direct::over(&opened.file), opened.bytes)
+    let alignment = direct::device_past_the_cache(&opened.file, opened.device, at)?;
+    let plan = Plan::of(&Direct::new(&opened.file, alignment), opened.bytes)
         .with_context(|| format!("{}", at.display()))?;
     let esp = unmounted(
         at,
@@ -216,8 +219,8 @@ pub(super) fn prepared(
     let esp = esp_device(esp.as_deref(), Path::new(DEVICE_NODES))?;
     let (file, device) = (opened.file, opened.device);
     let ours = {
-        let disk = Direct::over(&file);
-        let partition = esp.as_ref().map(Direct::over);
+        let disk = Direct::new(&file, alignment);
+        let partition = esp_direct(esp.as_ref());
         Ours::found(esp_medium(&disk, partition.as_ref(), &plan), &plan)?
     };
     let certificate = super::finished::db_certificate(place, asked.keys);
@@ -235,6 +238,7 @@ pub(super) fn prepared(
         at: at.to_path_buf(),
         device,
         file,
+        alignment,
         esp,
         plan,
         settings,
@@ -255,6 +259,12 @@ pub(super) fn prepared(
     })
 }
 
+/// The ESP's own partition read and written as it was opened
+/// ([`esp_device`]), where there is one.
+fn esp_direct(esp: Option<&(File, Alignment)>) -> Option<Direct<'_>> {
+    esp.map(|(file, alignment)| Direct::new(file, *alignment))
+}
+
 /// The ESP of `plan`, through its own partition's device where there is
 /// one, otherwise through the whole `disk`: the medium and where on it the
 /// ESP begins.
@@ -269,27 +279,31 @@ fn esp_medium<'a>(
     }
 }
 
-/// The ESP's own partition, by its `numbers` under `nodes`, opened past the
-/// cache and for this alone -- `O_EXCL`, which the kernel refuses where it is
-/// mounted or another program holds it so; nothing where the kernel has no
-/// device for it, and the ESP is written through the whole disk, past its
-/// cache too.
-fn esp_device(numbers: Option<&str>, nodes: &Path) -> Result<Option<File>> {
-    use std::os::unix::fs::OpenOptionsExt as _;
+/// The ESP's own partition, by its `numbers` under `nodes`, opened for
+/// this alone -- `O_EXCL`, which the kernel refuses where it is mounted or
+/// another program holds it so -- and past the cache as every device is
+/// ([`direct::device_past_the_cache`]), with how that is aligned; nothing
+/// where the kernel has no device for it, and the ESP is written through
+/// the whole disk, past its cache too.
+fn esp_device(numbers: Option<&str>, nodes: &Path) -> Result<Option<(File, Alignment)>> {
+    use std::os::unix::fs::{FileTypeExt as _, OpenOptionsExt as _};
     let Some(node) = numbers.map(|numbers| nodes.join(numbers)) else {
         return Ok(None);
     };
-    if !node.exists() {
+    // What the node is, as `Path::exists` asks it: none, where it cannot
+    // be looked at.
+    let Ok(found) = std::fs::metadata(&node) else {
         return Ok(None);
-    }
-    let flags = rustix::fs::OFlags::EXCL | rustix::fs::OFlags::DIRECT;
+    };
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
-        .custom_flags(flags.bits().cast_signed())
+        .custom_flags(rustix::fs::OFlags::EXCL.bits().cast_signed())
         .open(&node)
         .map_err(|error| held(&node, error))?;
-    Ok(Some(file))
+    let alignment =
+        direct::device_past_the_cache(&file, found.file_type().is_block_device(), &node)?;
+    Ok(Some((file, alignment)))
 }
 
 /// Why the ESP's partition at `node` could not be opened for this alone:
@@ -340,6 +354,7 @@ pub(super) fn finished(
         at,
         device,
         file,
+        alignment,
         esp,
         plan,
         settings,
@@ -352,8 +367,8 @@ pub(super) fn finished(
     super::hardware_held(&config, built, (&hardware, super::this_machine()), output)?;
     let system = slot.in_its_slot();
     let proof = super::proof_beside(&config, built, &uki, &system)?;
-    let disk = Direct::over(&file);
-    let esp_disk = esp.as_ref().map(Direct::over);
+    let disk = Direct::new(&file, alignment);
+    let esp_disk = esp_direct(esp.as_ref());
     let esp_at = esp_medium(&disk, esp_disk.as_ref(), &plan);
     let id = if ours.id.is_none() {
         Some(super::fresh_machine_id()?)
@@ -711,23 +726,23 @@ fn poolless(config: &atomos_config::schema::Config, at: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A disk that is a whole one of 512-byte sectors, as the table it holds is
-/// read and written in them: for the device opened at `at`, what the kernel
-/// says of it under `devices` by its `numbers`; a file has neither.
+/// A disk that is a whole one: for the device opened at `at`, what the
+/// kernel says of it under `devices` by its `numbers`; a file has neither.
+/// Its sectors were held to the image's as it was opened
+/// ([`super::opened`]).
 fn whole_disk(at: &Path, (major, minor): (u32, u32), devices: &Path) -> Result<()> {
-    let sys = devices.join(format!("{major}:{minor}"));
-    if sys.join("partition").exists() {
+    if devices
+        .join(format!("{major}:{minor}"))
+        .join("partition")
+        .exists()
+    {
         anyhow::bail!(
             "{} is a partition, and an installation beside another system is onto the whole \
              disk that holds it: name the disk",
             at.display()
         );
     }
-    let block = std::fs::read_to_string(sys.join("queue/logical_block_size"))
-        .ok()
-        .and_then(|text| text.trim().parse().ok())
-        .unwrap_or(SECTOR);
-    crate::write_image::sectors_fit(at, block)
+    Ok(())
 }
 
 /// The partitions the kernel knows of the disk of these `numbers` at `at`,
@@ -1043,6 +1058,7 @@ pub(crate) mod tests {
         Entry, Files, Ours, Plan, Starting, esp_device, esp_read_back, finished, held, installed,
         prepared, slots_read_back, table_read_back, told, unmounted, whole_disk, written,
     };
+    use crate::direct::Alignment;
     use crate::slot::tests::{a_uki_of, stub};
     use crate::{Where, reading};
 
@@ -1861,13 +1877,14 @@ pub(crate) mod tests {
         let (uki_at, uki, _, _) = built(directory.path());
         let mut ready =
             prepared(&place, &asked(&settings), &disk, (true, &no_firmware())).expect("prepared");
-        ready.esp = Some(
+        ready.esp = Some((
             std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
                 .open(&partition)
                 .expect("opened"),
-        );
+            Alignment::CACHED,
+        ));
         finished(
             ready,
             &uki_at,
@@ -2722,7 +2739,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_partition_a_disk_of_large_sectors_and_a_mounted_esp_are_refused() {
+    fn a_partition_and_a_mounted_esp_are_refused() {
         let directory = tempfile::tempdir().expect("a directory");
         let disk = directory.path().join("disk.raw");
         std::fs::write(&disk, b"").expect("written");
@@ -2731,14 +2748,7 @@ pub(crate) mod tests {
         // of those, written by hand.
         let sys = devices.join("0:0");
         whole_disk(&disk, (0, 0), &devices).expect("a file is a whole disk");
-        std::fs::create_dir_all(sys.join("queue")).expect("made");
-        std::fs::write(sys.join("queue/logical_block_size"), "4096\n").expect("written");
-        let large = whole_disk(&disk, (0, 0), &devices).expect_err("4096-byte sectors");
-        assert!(
-            large.to_string().contains("sectors of 4096 bytes"),
-            "{}",
-            atomos_journal::said(large.as_ref())
-        );
+        std::fs::create_dir_all(&sys).expect("made");
         std::fs::write(sys.join("partition"), "1\n").expect("written");
         let partition = whole_disk(&disk, (0, 0), &devices).expect_err("a partition");
         assert!(
@@ -2811,11 +2821,14 @@ pub(crate) mod tests {
         assert!(esp_device(None, nodes).expect("none").is_none());
         assert!(esp_device(Some("8:1"), nodes).expect("no node").is_none());
         std::fs::write(nodes.join("8:1"), [0u8; 4096]).expect("a node");
-        let opened = esp_device(Some("8:1"), nodes)
+        // A file where a device is: through the cache, aligned to nothing;
+        // a device goes past it as `direct::device_past_the_cache` says.
+        let (opened, alignment) = esp_device(Some("8:1"), nodes)
             .expect("opened")
             .expect("a device");
+        assert_eq!(alignment, Alignment::CACHED);
         let flags = rustix::fs::fcntl_getfl(&opened).expect("its flags");
-        assert!(flags.contains(rustix::fs::OFlags::DIRECT), "{flags:?}");
+        assert!(!flags.contains(rustix::fs::OFlags::DIRECT), "{flags:?}");
         std::fs::create_dir(nodes.join("8:2")).expect("no device");
         assert!(esp_device(Some("8:2"), nodes).is_err());
         let busy = held(

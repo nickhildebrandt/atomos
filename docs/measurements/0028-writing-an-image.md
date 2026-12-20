@@ -18,7 +18,9 @@ the holes.
   (`FALLOC_FL_ZERO_RANGE`, the kernel's `BLKZEROOUT`): a disk that knows the
   command does it without the zeroes crossing the bus, and for one that does
   not the kernel writes them, still without this program's buffer. The data
-  goes **past the page cache** (`O_DIRECT`, from a buffer aligned to 4 KiB),
+  goes **past the page cache** (`O_DIRECT`, from a buffer aligned as the kernel
+  says for the device -- `statx`'s `STATX_DIOALIGN`; to 4 KiB when this was
+  measured),
   so that the progress shown is what reached the device and the flush at the
   end is not a long silence; a tail that is no multiple of the device's block
   goes through the cache, and the flush covers it.

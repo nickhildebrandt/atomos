@@ -148,6 +148,13 @@ fn a_root_read_from_no_slot_of_a_disk_is_said_by_what_was_found() {
     );
     assert!(
         said(|machine| {
+            std::fs::remove_file(machine.path("sys/class/block/vda/queue/logical_block_size"))
+                .expect("removed");
+        })
+        .contains("the kernel does not say the sectors of vda: No such file or directory")
+    );
+    assert!(
+        said(|machine| {
             std::fs::remove_dir_all(machine.path("sys/class/block")).expect("removed");
         })
         .starts_with("reading ")
