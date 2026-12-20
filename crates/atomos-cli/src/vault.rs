@@ -1196,14 +1196,14 @@ pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs
 /// while what is in the vault is read again, changed and written, so that
 /// two builds at once -- two machines of one project -- never write over
 /// what the other kept, and a second root is never made beside a first one
-/// every machine already trusts ([`crate::material::locked`]). Released
-/// when the file is dropped. Waited for, polled, for `wait` at most.
+/// every machine already trusts ([`crate::material::locked`]). Let go the
+/// moment it is dropped. Waited for, polled, for `wait` at most.
 ///
 /// # Errors
 ///
 /// The lock file cannot be opened or locked, or another holds it past
 /// `wait`, naming it.
-pub(crate) fn locked(path: &Path, wait: std::time::Duration) -> Result<std::fs::File> {
+pub(crate) fn locked(path: &Path, wait: std::time::Duration) -> Result<atomos_syscall::fs::Locked> {
     let keys = crate::material::beside(path);
     crate::material::make(&keys)?;
     crate::material::locked(

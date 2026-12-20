@@ -617,16 +617,22 @@ pub(crate) fn synced(directory: &Path) -> Result<()> {
 /// The lock file at `lock`, made where it is not there, taken: `flock(2)`,
 /// exclusive, on the open file -- held while what it guards is read and
 /// written, `doing` it, so that two commands at once never write over
-/// what the other kept. Let go when the file is dropped, or its command
-/// ends however it ends. Waited for, polled, for `wait` at most: a lock
-/// held past it is said rather than waited on for ever.
+/// what the other kept. Let go the moment it is dropped
+/// ([`atomos_syscall::fs::Locked`]), whatever process carries a copy of its
+/// descriptor, or when its command ends however it ends. Waited for,
+/// polled, for `wait` at most: a lock held past it is said rather than
+/// waited on for ever.
 ///
 /// # Errors
 ///
 /// The lock file cannot be opened or locked, or another holds it past
 /// `wait`, naming it and what it guards.
-pub(crate) fn locked(lock: &Path, doing: &str, wait: std::time::Duration) -> Result<std::fs::File> {
-    let file = std::fs::OpenOptions::new()
+pub(crate) fn locked(
+    lock: &Path,
+    doing: &str,
+    wait: std::time::Duration,
+) -> Result<atomos_syscall::fs::Locked> {
+    let mut file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
@@ -634,8 +640,9 @@ pub(crate) fn locked(lock: &Path, doing: &str, wait: std::time::Duration) -> Res
         .with_context(|| format!("opening {}", lock.display()))?;
     let began = std::time::Instant::now();
     loop {
-        match file.try_lock() {
-            Err(std::fs::TryLockError::WouldBlock) => {
+        match atomos_syscall::fs::Locked::try_exclusive(file) {
+            Ok(held) => return Ok(held),
+            Err(atomos_syscall::fs::Untaken::Held(again)) => {
                 anyhow::ensure!(
                     began.elapsed() < wait,
                     "{} is held by another command {doing}, and was not let go within {} \
@@ -644,13 +651,11 @@ pub(crate) fn locked(lock: &Path, doing: &str, wait: std::time::Duration) -> Res
                     lock.display(),
                     wait.as_secs()
                 );
+                file = again;
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
-            taken => {
-                return taken
-                    .map(|()| file)
-                    .map_err(std::io::Error::from)
-                    .with_context(|| format!("locking {}", lock.display()));
+            Err(atomos_syscall::fs::Untaken::Failed(error)) => {
+                return Err(error).with_context(|| format!("locking {}", lock.display()));
             }
         }
     }

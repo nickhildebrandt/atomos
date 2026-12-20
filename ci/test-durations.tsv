@@ -205,3 +205,6 @@ crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(3)	a send timeout s
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(20)	the receive timeout under test, whose end the receive is expected to return at, with EAGAIN
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_nanos(1)	a timeout shorter than a microsecond, the call's subject: rounded up, never to the zero the kernel reads as no bound
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(2)	what a timeout of a second and 999,999,999 nanoseconds is kept as, the call's subject: rounded up into the next second
+crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	the bound of its own time handed to the waiting under test, which a program that never ends is to pass
+crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
+crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second

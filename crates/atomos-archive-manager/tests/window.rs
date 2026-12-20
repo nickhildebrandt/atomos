@@ -877,17 +877,16 @@ fn enumerations() {
 fn command_line() {
     let program = env!("CARGO_BIN_EXE_atomos-archive-manager");
     let run = |arguments: &[&str], schemas: Option<&Path>| {
-        let mut command = std::process::Command::new(program);
-        command
+        let run = atomos_testkit::run::Run::new(program)
             .args(arguments)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY");
-        if let Some(schemas) = schemas {
-            command.env("GSETTINGS_SCHEMA_DIR", schemas);
+        match schemas {
+            Some(schemas) => run.env("GSETTINGS_SCHEMA_DIR", schemas),
+            None => run,
         }
-        command
-            .output()
-            .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .output()
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
     };
     let version = run(&["--version"], None);
     assert_eq!(version.status.code(), Some(0), "{version:?}");

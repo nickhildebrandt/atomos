@@ -431,6 +431,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-init",
  "atomos-journal",
+ "atomos-syscall",
  "atomos-version",
  "thiserror",
 ]

@@ -8,6 +8,8 @@ use std::process::Command;
 
 use atomos_qemu::machine::Network;
 use atomos_testkit::qemu::Firmware;
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::shared_with_every_test;
 use super::record::{
@@ -201,8 +203,8 @@ pub(crate) fn built_with_its_manual(at: &Path, configuration: &str) -> Vec<u8> {
          ci/manual-diagrams.sh && cargo xtask manual build --into target/release/manual",
         manual.display()
     );
-    let mut build = atomos_build(at, configuration, None);
-    build.arg("--manual").arg(&manual);
+    let build =
+        atomos_build(at, configuration, None).args(["--manual".as_ref(), manual.as_os_str()]);
     built_by(build, at, true, passphrase_typed(configuration, &[]))
 }
 
@@ -210,8 +212,7 @@ pub(crate) fn built_with_its_manual(at: &Path, configuration: &str) -> Vec<u8> {
 /// build's minute: two builds a test needs as two versions -- an update and
 /// the version it updates -- are, however fast both are.
 pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8> {
-    let mut build = atomos_build(at, configuration, None);
-    build.env("ATOMOS_BUILD_VERSION", version);
+    let build = atomos_build(at, configuration, None).env("ATOMOS_BUILD_VERSION", version);
     built_by(build, at, false, passphrase_typed(configuration, &[]))
 }
 
@@ -238,25 +239,20 @@ fn takes_updates(source: &Path) -> bool {
 
 /// What `build`, an `atomos build` into `at`, made: with `typed` on its
 /// standard input, held to its record, and `test` as [`built`] says.
-fn built_by(mut build: Command, at: &Path, test: bool, typed: &[&str]) -> Vec<u8> {
-    use std::io::Write as _;
-    let out = if typed.is_empty() {
-        build.output().expect("atomos runs")
+fn built_by(build: Run, at: &Path, test: bool, typed: &[&str]) -> Vec<u8> {
+    let build = if typed.is_empty() {
+        build
     } else {
-        let mut child = build
-            .arg("--yes")
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .spawn()
-            .expect("atomos runs");
-        let mut input = child.stdin.take().expect("a pipe");
-        for line in typed {
-            writeln!(input, "{line}").expect("it is still listening");
-        }
-        drop(input);
-        child.wait_with_output().expect("it finishes")
+        build.args(["--yes"]).stdin(
+            typed
+                .iter()
+                .flat_map(|line| [*line, "\n"])
+                .collect::<String>(),
+        )
     };
+    let out = build
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -490,7 +486,7 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<
 }
 
 /// `atomos build` of `configuration` into `at`, as the image ships, with the
-/// programs a release puts beside it.
+/// programs a release puts beside it, done within [`Timeout::Build`].
 ///
 /// Into a cache of its own, so every step runs and the root is laid again:
 /// a build from nothing but its downloads, rather than from whatever the
@@ -499,7 +495,7 @@ pub(crate) fn around(disk: &Path, uki: &[u8], listed: &[u8], starting: Starting<
 /// Nothing in it can be stale -- a package is checked against the signed
 /// index -- and fetching them is proved by the network tests of the package
 /// module, not here.
-pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Path>) -> Command {
+pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Path>) -> Run {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
     let cache = at.join("cache");
     shared_with_every_test(&cache);
@@ -507,22 +503,21 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     let image = at.join("image");
     // Every build signs with its project's db key (Q-405): the test's own.
     signing_keys(&at.join("keys"));
-    let mut build = Command::new(released::alone());
-    build.env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY);
-    build.arg("build").arg(&source).args(every_program("build"));
-    if let Some(settings) = settings {
-        build.arg("--settings").arg(settings);
-    }
+    let build = Run::new(released::alone())
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
+        .args(["build".as_ref(), source.as_os_str()])
+        .args(every_program("build"));
+    let build = match settings {
+        Some(settings) => build.args(["--settings".as_ref(), settings.as_os_str()]),
+        None => build,
+    };
     build
-        .arg("--cache")
-        .arg(&cache)
+        .args(["--cache".as_ref(), cache.as_os_str()])
         // The examples ask for no generated key; were one to, the private
         // halves would go here rather than beside the example.
-        .arg("--keys")
-        .arg(at.join("keys"))
-        .arg("--output")
-        .arg(&image);
-    build
+        .args(["--keys".as_ref(), at.join("keys").as_os_str()])
+        .args(["--output".as_ref(), image.as_os_str()])
+        .timeout(Timeout::Build)
 }
 
 /// The two keys a build signs with, of the test's own, in `keys`, as `atomos

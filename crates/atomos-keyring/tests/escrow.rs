@@ -5,11 +5,11 @@
 //! verified by `journalctl` with the key the escrow gives back to an
 //! administrator, and refused once a sealed file is changed.
 
-use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Output};
 
+use atomos_testkit::run::Run;
 use atomos_testkit::sealed::{self, Said};
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::sealing::{self, ESCROW, SEALING_KEY, Unverified, Verdict};
@@ -82,20 +82,16 @@ fn recorded(said: &str) -> String {
 
 /// What the program says and does, `input` on its standard input.
 fn escrowed(recipients: &Path, journal: &Path, sealing: &Path, input: &str) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos-keyring"))
-        .arg("escrow")
-        .arg(recipients)
-        .arg(journal)
-        .arg(sealing)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("the program runs");
-    let mut stdin = child.stdin.take().expect("a pipe");
-    stdin.write_all(input.as_bytes()).expect("it reads");
-    drop(stdin);
-    child.wait_with_output().expect("it ends")
+    Run::new(env!("CARGO_BIN_EXE_atomos-keyring"))
+        .args([
+            "escrow".as_ref(),
+            recipients.as_os_str(),
+            journal.as_os_str(),
+            sealing.as_os_str(),
+        ])
+        .stdin(input)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 /// A journal's directory with a sealing key in it, as `journalctl` left
@@ -215,13 +211,14 @@ fn an_escrow_short_of_its_directories_is_no_escrow_and_opens_no_vault() {
     let temporary = escrow_directory();
     let recipients = listed(temporary.path(), &[]);
     let (journal, _) = machine(temporary.path());
-    let out = Command::new(env!("CARGO_BIN_EXE_atomos-keyring"))
-        .arg("escrow")
-        .arg(&recipients)
-        .arg(&journal)
-        .stdin(Stdio::null())
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-keyring"))
+        .args([
+            "escrow".as_ref(),
+            recipients.as_os_str(),
+            journal.as_os_str(),
+        ])
         .output()
-        .expect("the program runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{said}");
     assert!(
@@ -247,7 +244,9 @@ fn in_a_namespace(
     recipients: &Path,
     script: &str,
 ) -> Output {
-    Command::new("unshare")
+    // The keyring the script starts is the workspace's: run to its end
+    // within a bound of its own time (§5d rule 35).
+    Run::new("unshare")
         .args([
             "--map-root-user",
             "--mount",
@@ -258,16 +257,12 @@ fn in_a_namespace(
             "sh",
             "-c",
         ])
-        .arg(format!(
+        .args([format!(
             "set -e; journal=\"$3\"; mount -t tmpfs atomos /run; mount -t tmpfs atomos \
              /etc/systemd; mount -t tmpfs atomos /var/log; mkdir /var/log/journal; \
              mount --bind \"$journal\" /var/log/journal; {script}"
-        ))
-        .arg("sh")
-        .arg(program)
-        .arg(recipients)
-        .arg(journal)
-        .arg(sealing)
+        )])
+        .args([Path::new("sh"), program, recipients, journal, sealing])
         .env("LANG", "C")
         .output()
         .expect("unshare runs; the mechanism stage checks that it is installed")

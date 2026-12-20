@@ -765,7 +765,7 @@ check_dependency_direction() {
         # own reader, what carries a disk by the one definition the
         # installer and the inventory read (atomos-hardware's leaf, decision
         # 0099), and nothing from the build side.
-        "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography atomos-hardware"
+        "atomos-pools: atomos-init atomos-journal atomos-version atomos-cryptography atomos-hardware atomos-syscall"
         # The updater (decision 0067): the slots of a table by the image
         # crate's pure reader, which udev's slot-of reads the boot disk with,
         # the HTTPS client it fetches over, the vault's reader of keys and
@@ -4165,6 +4165,55 @@ check_uninterrupted_streams() {
     note "$count Rust source(s): $refused socket(s) given a timeout outside atomos_cryptography::tls::Uninterrupted, or ureq agent(s) made outside atomos-https"
 }
 
+check_bounded_programs() {
+    # §5d rule 35 (Q-536): a program of the workspace a test runs to its
+    # end is run through atomos_testkit::run::Run, which waits within a
+    # Timeout category counted on the program's own time and ends its
+    # process group at its end; Command's output, status and
+    # wait_with_output wait without one. ci/bounded-programs.py reads every
+    # crate's Rust files for Command::new handed Cargo's
+    # env!("CARGO_BIN_EXE_...") or the acceptance tests' released::alone(),
+    # directly or by a name bound to either, and counts the starts
+    # ci/bounded-programs.tsv admits file by file -- programs a test drives
+    # while they run, each wait for whose end is bounded otherwise. It asks
+    # itself its FIXED cases first.
+    have_python "the bounded programs" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs')
+    if ! found="$(python3 -I "$REPO_ROOT/ci/bounded-programs.py" "$REPO_ROOT" \
+        "$REPO_ROOT/ci/bounded-programs.tsv" "${sources[@]}")"; then
+        local line
+        while IFS= read -r line; do
+            [[ "$line" == FAIL$'\t'* ]] && fail "bounded programs: ${line#FAIL$'\t'}"
+        done <<<"$found"
+        fail "the programs tests start could not be read: ci/bounded-programs.py failed (§5d rule 35)"
+        action "its FIXED cases say what it must answer; mend the reading, not the case"
+        return
+    fi
+    local count=0 kind where what refused=0
+    while IFS=$'\t' read -r kind where what; do
+        case "$kind" in
+            "")
+                ;;
+            "inspected "*)
+                count="${kind#inspected }" ;;
+            STARTED)
+                refused=$((refused + 1))
+                fail "$where starts a program of the workspace by Command, whose wait has no end (§5d rule 35)"
+                action "atomos_testkit::run::Run::new(program) with its Timeout category; a program the test drives while it runs goes on ci/bounded-programs.tsv with how each wait for its end is bounded (atomos_testkit::run::ended)" ;;
+            COUNT)
+                refused=$((refused + 1))
+                fail "ci/bounded-programs.tsv admits $where a count its file does not have: $what (§5d rule 35)"
+                action "a new start goes through atomos_testkit::run::Run; a start gone lowers the row: the list only shrinks" ;;
+            ROW)
+                refused=$((refused + 1))
+                fail "ci/bounded-programs.tsv line $where is not a path, a count and why: $what"
+                action "write it as three columns, separated by tabs" ;;
+        esac
+    done <<<"$found"
+    note "$count Rust source(s): $refused program(s) of the workspace started by Command outside ci/bounded-programs.tsv"
+}
+
 check_error_chains() {
     # §5d rule 39 (2026-12-14): an error reported to a person or a test, or
     # made text, is said with every cause under it, by atomos_journal::said.
@@ -4580,6 +4629,7 @@ stage_contract() {
     check_executables_written_apart
     check_released_ports
     check_uninterrupted_streams
+    check_bounded_programs
     check_error_chains
     check_text_methods
     check_identifier_words

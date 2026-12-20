@@ -10,6 +10,8 @@ use std::time::Duration;
 use atomos_qemu::machine::{Forward, Network};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::vaulted::{PASSPHRASE, admitted};
@@ -37,21 +39,15 @@ pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> Str
 /// What the project's vault in `project` holds as `entry`, revealed: a
 /// machine's own passphrase, which its hypervisor is handed.
 pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
-    use std::io::Write as _;
-    let mut child = Command::new(crate::common::released::alone())
+    let out = Run::new(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["--yes", "vault", "show"])
-        .arg(project)
+        .args([project])
         .args([entry, "--reveal"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("atomos runs");
-    let mut input = child.stdin.take().expect("a pipe");
-    writeln!(input, "{PASSPHRASE}").expect("it is still listening");
-    drop(input);
-    let out = child.wait_with_output().expect("it finishes");
+        .stdin(format!("{PASSPHRASE}\n"))
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(
         out.status.success(),
         "{}",

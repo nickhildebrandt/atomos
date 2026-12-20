@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Whether the client's end of a TCP connection is held open, as the
-//! kernel's socket diagnostics say at the moment they are asked
-//! (`NETLINK_SOCK_DIAG`, `sock_diag(7)`): what a server counts the connections
-//! its clients hold open at once by.
+//! kernel's socket diagnostics (`NETLINK_SOCK_DIAG`, `sock_diag(7)`) and the
+//! client's own descriptors say at the moment they are asked: what a server
+//! counts the connections its clients hold open at once by.
 //!
 //! **Why the client's end.** A server learns that a client closed its end
 //! only when the client's `FIN` or `RST` has crossed to it and the server's
@@ -11,19 +11,32 @@
 //! scheduler take. A client that closes one connection and opens the next at
 //! once is, for that while, counted with both open: a count kept from the
 //! server's side errs upward, and a limit tested by it fails for a client
-//! that kept it. The client's end changes state within the last `close(2)`
-//! of its descriptor (`tcp_close`, run before the call returns: the socket
-//! orphaned, its state `FIN_WAIT1`, or `CLOSE` and a reset where data was
-//! left unread), before the client can connect again; so a look at it after
-//! the server has accepted the next connection sees every end the client
-//! closed before it asked for that one.
+//! that kept it.
+//!
+//! **Why its descriptors, not its socket alone.** A `close(2)` takes the
+//! descriptor out of the process's table before it returns; the socket
+//! closes -- orphaned, its `FIN` or reset sent -- only when the last
+//! reference to its open file is let go. That is the client's close where
+//! nothing else holds one, and later where something does: a program
+//! another thread starts carries a copy of every descriptor until its exec
+//! (rust-lang/rust#114554), and a process that reads `/proc/<pid>/fd/<n>`
+//! holds the file for the length of its call -- Microsoft Defender's agent
+//! reads the descriptors of the tests' processes as they connect
+//! (measurement 0123). For that while the socket is open, truly, and the
+//! kernel says so. So an end is held open where the socket is open
+//! ([`Diagnostics::open`]) and a descriptor of the client's process names
+//! it ([`descriptors`]): the table a close has left before the client can
+//! connect again, whoever else still holds the file. Reading them is such a
+//! read itself: a client that closes meanwhile closes its socket when the
+//! read lets go, a moment later, and is counted by its descriptors all the
+//! same.
 //!
 //! **What a look is.** One exact lookup per connection, by its addresses and
 //! ports (`SOCK_DIAG_BY_FAMILY` without `NLM_F_DUMP`): no table read a page
 //! at a time, which may skip a row or show one twice while sockets come and
-//! go (the reading of [`crate::listening`]). An end is held open where a
-//! descriptor holds it -- the kernel names its inode, and names none once
-//! the socket is orphaned -- and neither end has closed: `SYN_SENT` or
+//! go (the reading of [`crate::listening`]). A socket is open where a file
+//! still holds it -- the kernel names its inode, and names none once the
+//! socket is orphaned -- and neither end has closed: `SYN_SENT` or
 //! `ESTABLISHED`, or `FIN_WAIT1` and `FIN_WAIT2` where the client shut down
 //! only its sending. One the server closed (`CLOSE_WAIT`, `LAST_ACK`, a
 //! reset's `CLOSE`) is not open, nor one the kernel no longer has.
@@ -34,6 +47,7 @@
 //! diagnostics prove themselves first, by finding the server's own listener
 //! listening, and refuse to be used where they do not.
 
+use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::os::fd::OwnedFd;
 
@@ -140,12 +154,14 @@ impl Diagnostics {
     }
 
     /// The inode of the TCP socket at `local` connected to `remote`, where
-    /// it is held open (the module's words); none where it is not.
+    /// it is open (the module's words); none where it is not. Open is the
+    /// socket's: whether its client still holds it, its descriptors say
+    /// ([`descriptors`]).
     ///
     /// # Errors
     ///
     /// What the kernel said, or [`Undiagnosed`] for an answer that is none.
-    pub fn held(&mut self, local: SocketAddr, remote: SocketAddr) -> std::io::Result<Option<u32>> {
+    pub fn open(&mut self, local: SocketAddr, remote: SocketAddr) -> std::io::Result<Option<u32>> {
         Ok(self.found(local, remote)?.and_then(open))
     }
 
@@ -177,8 +193,25 @@ impl Diagnostics {
     }
 }
 
-/// The inode of a socket in `state`, where it is held open (the module's
-/// words): a descriptor holds it, and neither end has closed.
+/// The inodes of the sockets this process's descriptors name, as its
+/// `/proc/self/fd` lists them: the client's side of a look, where the client
+/// is the test's own code (the module's words). Each is named for as long as
+/// a descriptor of this process holds it, and none once the process's last
+/// close of it has returned, whatever else holds its file.
+///
+/// Reading a descriptor's link holds its file for the call, as any reader
+/// of `/proc` does: a socket another thread closes meanwhile closes a moment
+/// later, which is the reason a look asks this table and not the socket.
+///
+/// # Errors
+///
+/// What the kernel said where `/proc/self/fd` cannot be listed.
+pub fn descriptors() -> std::io::Result<BTreeSet<u64>> {
+    crate::listening::sockets(std::path::Path::new("/proc/self"))
+}
+
+/// The inode of a socket in `state`, where it is open (the module's words):
+/// a file holds it, and neither end has closed.
 fn open((state, inode): (u8, u32)) -> Option<u32> {
     (inode != 0 && OPEN.contains(&state)).then_some(inode)
 }
@@ -266,12 +299,17 @@ fn answered(messages: &[u8], sequence: u32) -> Result<Option<(u8, u32)>, Undiagn
 
 #[cfg(test)]
 mod tests {
-    use std::io::Read as _;
+    use std::io::{Read as _, Write as _};
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+    use std::os::fd::OwnedFd;
 
+    use atomos_cryptography::tls::Uninterrupted;
     use atomos_syscall::net::netlink::SocketAddrNetlink;
 
-    use super::{Diagnostics, INODE, STATE, Undiagnosed, answered, anywhere, open, request};
+    use super::{
+        Diagnostics, INODE, STATE, Undiagnosed, answered, anywhere, descriptors, open, request,
+    };
+    use crate::timeout::Timeout;
 
     /// An answer to request `sequence`: `inet_diag_msg` of a socket in
     /// `state` with `inode`, its other fields nought.
@@ -395,34 +433,104 @@ mod tests {
     }
 
     #[test]
-    fn the_kernel_says_an_end_is_held_while_its_client_holds_it_and_not_once_its_server_closed_it()
+    fn the_kernel_says_an_end_is_open_while_its_client_holds_it_and_not_once_its_server_closed_it()
     {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let server = listener.local_addr().expect("its address");
         let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
-        let mut held = |client: &TcpStream| {
+        let mut open = |client: &TcpStream| {
             diagnostics
-                .held(client.local_addr().expect("its address"), server)
+                .open(client.local_addr().expect("its address"), server)
                 .expect("asked")
         };
-        // Open, then shut down for sending: still held, as a client that
+        // Open, then shut down for sending: still open, as a client that
         // asked and reads the answer holds it.
         let client = TcpStream::connect(server).expect("connected");
         let (accepted, _) = listener.accept().expect("accepted");
-        let inode = held(&client).expect("held open");
+        let inode = open(&client).expect("open");
         client
             .shutdown(std::net::Shutdown::Write)
             .expect("shut down for sending");
-        assert_eq!(held(&client), Some(inode));
+        assert_eq!(open(&client), Some(inode));
         // Closed by the server, its client's end still held: not open.
         let mut closed = TcpStream::connect(server).expect("connected");
         let (by_the_server, _) = listener.accept().expect("accepted");
         drop(by_the_server);
         assert_eq!(closed.read(&mut [0u8; 1]).expect("the server's end"), 0);
-        assert_eq!(held(&closed), None);
-        // Closed by its client: in tests/held.rs, where no test forks to
-        // hold its descriptor beyond its close.
+        assert_eq!(open(&closed), None);
         drop(accepted);
+    }
+
+    #[test]
+    fn a_client_s_end_is_no_descriptor_of_this_process_the_moment_its_close_returns() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let server = listener.local_addr().expect("its address");
+        let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
+        let mut inode = |client: &TcpStream| {
+            diagnostics
+                .open(client.local_addr().expect("its address"), server)
+                .expect("asked")
+                .map(u64::from)
+                .expect("open")
+        };
+        let ours = || descriptors().expect("this process's descriptors");
+        // An orderly close, and an answer left unread, as a client that
+        // gives a transfer up leaves one -- a reset: either way the
+        // descriptor is gone when the close returns, whatever else -- a
+        // program another test thread starts, an agent reading /proc --
+        // holds the file a moment longer.
+        let closed = TcpStream::connect(server).expect("connected");
+        let (_first, _) = listener.accept().expect("accepted");
+        let given_up = TcpStream::connect(server).expect("connected");
+        let (answering, _) = listener.accept().expect("accepted");
+        (&answering).write_all(b"never read").expect("answered");
+        for client in [closed, given_up] {
+            let socket = inode(&client);
+            assert!(ours().contains(&socket), "held, its descriptor named");
+            drop(client);
+            assert!(!ours().contains(&socket), "closed, its descriptor gone");
+        }
+        drop(answering);
+    }
+
+    #[test]
+    fn an_end_another_process_still_holds_is_open_with_no_descriptor_of_this_one_naming_it() {
+        // What a program started on another thread does until its exec, and
+        // an agent reading /proc for the length of its call, held still: a
+        // child with a copy of the client's descriptor -- `cat`'s standard
+        // output -- which it closes when its input ends.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let server = listener.local_addr().expect("its address");
+        let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
+        let client = TcpStream::connect(server).expect("connected");
+        let (accepted, _) = listener.accept().expect("accepted");
+        let address = client.local_addr().expect("its address");
+        let socket = diagnostics
+            .open(address, server)
+            .expect("asked")
+            .expect("open");
+        let mut carrying = std::process::Command::new("/bin/cat")
+            .stdin(std::process::Stdio::piped())
+            .stdout(OwnedFd::from(client.try_clone().expect("a copy")))
+            .spawn()
+            .expect("cat runs");
+        drop(client);
+        // Closed by its client, open by the kernel's word: the client's
+        // descriptors alone say which.
+        assert_eq!(
+            diagnostics.open(address, server).expect("asked"),
+            Some(socket)
+        );
+        assert!(
+            !descriptors()
+                .expect("this process's")
+                .contains(&u64::from(socket))
+        );
+        // The copy closed, the socket closes: its FIN reaches the server.
+        drop(carrying.stdin.take());
+        assert!(carrying.wait().expect("cat ends").success());
+        let mut reading = Uninterrupted::new(accepted, Timeout::Answer.duration());
+        assert_eq!(reading.read(&mut [0u8; 1]).expect("the client's FIN"), 0);
     }
 
     #[test]
@@ -440,7 +548,7 @@ mod tests {
             &SocketAddrNetlink::new(0, 0),
         )
         .expect("asked");
-        assert!(diagnostics.held(local, server).expect("asked").is_some());
+        assert!(diagnostics.open(local, server).expect("asked").is_some());
         assert_eq!(diagnostics.sequence, 2, "the listener's, then this one");
         drop(listener);
     }

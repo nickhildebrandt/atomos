@@ -37,7 +37,7 @@ fn started_into_the_update(machine: &Machine, update: &Updated) -> String {
 fn pushed_and_blocked(update: &Updated, (machine, port): (&Machine, u16), version: &str) -> String {
     let (published, publication) = update
         .publishing_of(&update.image, port)
-        .ended(Timeout::Scenario.duration());
+        .ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
         publication.contains(&format!("flipped refused {version}: "))
@@ -78,7 +78,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     let Started { machine, port } = update.started(&at);
     let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     held_with_the_updater(&said, &["updates:slot"]);
-    let (published, publication) = update.publishing(port).ended(Timeout::Scenario.duration());
+    let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
         publication.contains("is held back, as it wants four eyes")
@@ -137,7 +137,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
         "{}",
         tail(&said)
     );
-    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 }
 
@@ -158,9 +158,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    let (published, publication) = update
-        .publishing_planned(port)
-        .ended(Timeout::Scenario.duration());
+    let (published, publication) = update.publishing_planned(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
         publication.contains("the publication is held back: "),
@@ -201,7 +199,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         ),
         &["updates:slot", "updates:blessed"],
     );
-    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 }
 
@@ -233,7 +231,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
         "{}",
         tail(&said)
     );
-    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     let mut machine = machine;
     machine
@@ -255,9 +253,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     .expect("a moment of the clock's");
     let Started { machine, port } = update.started_clocked(&at, &base);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    let (published, publication) = update
-        .publishing_of(&image, port)
-        .ended(Timeout::Scenario.duration());
+    let (published, publication) = update.publishing_of(&image, port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
         publication.contains(&format!("flipped refused {newest}: ")),

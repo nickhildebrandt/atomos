@@ -18,18 +18,53 @@
 //! - **Both streams as one** ([`Run::stderr_to_stdout`]): one pipe given as
 //!   both, so that what the program writes to either comes out in the order
 //!   it was written, as on a terminal, all of it in `stdout`.
-//! - **A deadline over the whole run.** The program is started in a process
-//!   group of its own, and the run ends when the program has ended *and*
-//!   every process holding its output has closed it -- a program that
-//!   leaves a child behind holding the pipe has not finished saying what it
-//!   says. Where that is not so within the [`Timeout`] -- [`Timeout::Answer`]
-//!   where none is given, the strictest (CONTRIBUTING.md §5d rule 35) --
-//!   the whole group is sent `SIGKILL`, and the run is an
-//!   [`Error::TimedOut`] that says what ran, the deadline and what it had
-//!   said until then: never an exit status that the program did not give.
+//! - **A deadline over the whole run, of the program's own time.** The
+//!   program is started in a process group of its own, and the run ends
+//!   when the program has ended *and* every process holding its output has
+//!   closed it -- a program that leaves a child behind holding the pipe has
+//!   not finished saying what it says. Where that is not so within the
+//!   [`Timeout`] -- [`Timeout::Answer`] where none is given, the strictest
+//!   (CONTRIBUTING.md §5d rule 35) -- counted on the program's own time
+//!   (below), the whole group is sent `SIGKILL`, and the run is an
+//!   [`Error::TimedOut`] that says what ran, the deadline, how the time
+//!   went ([`Overrun`]) and what it had said until then: never an exit
+//!   status that the program did not give.
 //!   Its end is learnt without reaping it (`waitid` with `WNOWAIT`), and it
 //!   is reaped only once the run is over, so that its process id -- its
 //!   group's -- is no other process's when the group is signalled.
+//!
+//! **Why its own time.** A timeout turns a program that never ends into a
+//! failure that says so; it is not a measure of the machine. A program
+//! that hangs waits for something that never comes, or runs in a circle:
+//! either way its own time grows as the clock does, and the bound ends it.
+//! A program that works -- `atomos admin init`, an Argon2id derivation of
+//! 128 MiB, a second and a half of a processor -- needs its work's worth of
+//! a processor, and on a processor forty programs ask for it waits for one
+//! forty times as long as it works: reproduced so, it took the 60 s of
+//! [`Timeout::Start`] by the clock and its test failed for the machine's
+//! load (measurement 0123). The kernel counts that wait apart, per thread,
+//! as the time a runnable task spent on a run queue (`/proc/<pid>/schedstat`,
+//! its second field), so the bound is held to the clock less that wait: as
+//! strict as the clock on an idle machine, and as strict on a busy one. It
+//! is the program's main thread's wait, from when the run began: a program
+//! whose main thread waits on a worker, or on a program of its own, while
+//! those wait for a processor, is counted as waiting on them -- as strict as
+//! the clock, never less. A kernel that keeps no such account counts no
+//! wait: the clock alone. A wait for memory -- reclaimed, or read back from
+//! swap -- or for a disk is the program's own: its thread sleeps, it is not
+//! queued. A run that overran says all of these ([`Accounting`]), so that
+//! which it was is read, not guessed.
+//!
+//! **And the clock's ceiling** ([`ceiling`]). A program that runs in a
+//! circle on a processor forty programs ask for grows its own time a
+//! fortieth as fast as the clock; however busy the machine, the wait ends
+//! by the clock at [`CEILING`] times the bound, and never later than
+//! [`CEILING`] times [`Timeout::Start`] past it -- ten minutes for
+//! [`Timeout::Start`], twenty-five for [`Timeout::Scenario`] -- so that
+//! every wait has an end a person can tell, within a gate's own.
+//!
+//! A program a test starts itself, to drive it while it runs, is waited
+//! for to its end the same way by [`ended`].
 //!
 //! What it does not cover: a process that leaves the group -- a `setsid`, a
 //! daemon's double fork -- is not ended with it; the run still ends at its
@@ -48,9 +83,11 @@ use std::os::unix::process::CommandExt as _;
 use std::path::Path;
 use std::process::{Child, Command, Output};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use atomos_syscall::process::{Pid, Signal, WaitId, WaitIdOptions};
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::process::{Pid, PidfdFlags, Signal, WaitId, WaitIdOptions};
+use atomos_syscall::time::Timespec;
 
 use crate::timeout::Timeout;
 
@@ -92,15 +129,19 @@ pub enum Error {
     /// The program, or a process of its group that held its output, had not
     /// ended at the deadline: the whole group was sent `SIGKILL`.
     #[error(
-        "`{ran}` did not end within {:?} (Timeout::{within:?}), and its process group was \
-         killed; what it had said until then:\n{said}",
-        within.duration()
+        "`{ran}` did not end within {:?} of its own time (Timeout::{within:?}), or {:?} by \
+         the clock: {overrun}; and its process group was killed; what it had said until \
+         then:\n{said}",
+        within.duration(),
+        ceiling(within.duration())
     )]
     TimedOut {
         /// The program and its arguments.
         ran: String,
         /// The deadline it was given.
         within: Timeout,
+        /// How the time went that it took.
+        overrun: Overrun,
         /// What it had said: standard output, then standard error where the
         /// two were apart.
         said: String,
@@ -228,7 +269,6 @@ impl Run {
                 .collect::<Vec<_>>()
                 .join(" "),
             within: self.within,
-            deadline: Instant::now() + self.within.duration(),
         }
     }
 
@@ -284,8 +324,6 @@ struct Following {
     ran: String,
     /// Its deadline's category.
     within: Timeout,
-    /// When it is.
-    deadline: Instant,
 }
 
 /// Why a run was not followed to its end.
@@ -293,8 +331,8 @@ struct Following {
 enum Cut {
     /// What it said, or its end, could not be read.
     Unread(std::io::Error),
-    /// Its deadline came first.
-    Deadline,
+    /// Its deadline came first, so.
+    Deadline(Overrun),
 }
 
 impl Following {
@@ -308,14 +346,21 @@ impl Following {
         mut open: usize,
         heard: &Receiver<Heard>,
     ) -> Result<Output, Error> {
+        let bound = Bound::new(child.id(), self.within.duration());
         let (mut stdout, mut stderr, mut ended) = (Vec::new(), Vec::new(), false);
         let reaped = loop {
             if open == 0 && ended {
                 // It has ended, so this reaps it at once.
                 break child.wait().map_err(Cut::Unread);
             }
-            match heard.recv_timeout(self.deadline.saturating_duration_since(Instant::now())) {
-                Err(_) => break Err(Cut::Deadline),
+            let rest = match bound.rest() {
+                Ok(rest) => rest,
+                Err(overrun) => break Err(Cut::Deadline(overrun)),
+            };
+            match heard.recv_timeout(rest) {
+                // The rest has passed by the clock: whether by the program's
+                // own time too, the next look says.
+                Err(_) => {}
                 Ok(Heard::Said(Stream::StandardOutput, bytes)) => stdout.extend(bytes),
                 Ok(Heard::Said(Stream::StandardError, bytes)) => stderr.extend(bytes),
                 Ok(Heard::Closed(Ok(()))) => open -= 1,
@@ -341,11 +386,12 @@ impl Following {
                 ran: self.ran,
                 source,
             },
-            Cut::Deadline => {
+            Cut::Deadline(overrun) => {
                 stdout.extend(stderr);
                 Error::TimedOut {
                     ran: self.ran,
                     within: self.within,
+                    overrun,
                     said: String::from_utf8_lossy(&stdout).into_owned(),
                 }
             }
@@ -414,6 +460,256 @@ fn ended_whole(mut child: Child) {
     });
 }
 
+/// How many times its bound a program is waited for by the clock at the
+/// most, however long it waited for a processor, and how many times
+/// [`Timeout::Start`] past its bound at the most (the module's words).
+pub const CEILING: u32 = 10;
+
+/// The longest a program bounded by `bound` of its own time is waited for
+/// by the clock: [`CEILING`] times the bound, and no more than [`CEILING`]
+/// times [`Timeout::Start`] past it.
+#[must_use]
+pub fn ceiling(bound: Duration) -> Duration {
+    bound
+        .saturating_mul(CEILING)
+        .min(bound.saturating_add(Timeout::Start.duration().saturating_mul(CEILING)))
+}
+
+/// Whether `child` -- a program a test started itself, to drive it while it
+/// runs -- ended within `within` of its own time from now, or its
+/// [`ceiling`] by the clock (the module's words): `false` where it did not,
+/// and it is killed then, with every program it started that is still its
+/// descendant and its process group where it leads one. It is not reaped:
+/// its status is its caller's to take. Its end is waited for on a
+/// descriptor of its process (`pidfd_open(2)`), never by looking again
+/// after a pause.
+///
+/// # Errors
+///
+/// What the kernel said where the wait itself failed; the program is killed
+/// then too.
+pub fn ended(child: &Child, within: Timeout) -> std::io::Result<bool> {
+    ended_within(child, within.duration()).map(|ended| ended.is_ok())
+}
+
+/// [`ended`] within `bound` of its own time, saying how a program that did
+/// not end overran.
+pub(crate) fn ended_within(child: &Child, bound: Duration) -> std::io::Result<Result<(), Overrun>> {
+    let ended = waited_for(child, bound);
+    if !matches!(ended, Ok(Ok(()))) {
+        killed(child);
+    }
+    ended
+}
+
+/// Whether `child` ended within `bound` of its own time from now: waited
+/// for on a descriptor of its process, readable once it ended, for as long
+/// as the bound may still be met.
+fn waited_for(child: &Child, bound: Duration) -> std::io::Result<Result<(), Overrun>> {
+    let pid = Pid::from_child(child.id()).ok_or_else(|| std::io::Error::other("no process"))?;
+    let process = atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty())?;
+    let bound = Bound::new(child.id(), bound);
+    loop {
+        let rest = match bound.rest() {
+            Ok(rest) => Timespec {
+                tv_sec: i64::try_from(rest.as_secs()).unwrap_or(i64::MAX),
+                tv_nsec: i64::from(rest.subsec_nanos()),
+            },
+            Err(overrun) => return Ok(Err(overrun)),
+        };
+        // Readable once it ended; nothing yet where the rest has passed. A
+        // test's process installs no signal handler, so no signal ends the
+        // wait early: a stop and a continue restart it (`ERESTARTNOHAND`).
+        if atomos_syscall::event::poll(&mut [PollFd::new(&process, PollFlags::IN)], Some(&rest))?
+            > 0
+        {
+            return Ok(Ok(()));
+        }
+    }
+}
+
+/// `child` killed, with every program it started that is still its
+/// descendant, and its process group where it leads one -- a group another
+/// process leads is none of its, and none is signalled. Its descendants
+/// first, while they are its: a program whose parent is killed is
+/// another's child, and one that left its group too would be found by
+/// neither. Unreaped, `child` keeps its process and its group.
+fn killed(child: &Child) {
+    crate::listening::stop(child.id());
+    let leads = std::fs::read_to_string(format!("/proc/{}/stat", child.id()))
+        .ok()
+        .and_then(|stat| stat_field(&stat, GROUP))
+        == Some(u64::from(child.id()));
+    if leads && let Some(group) = Pid::from_child(child.id()) {
+        let _ = atomos_syscall::process::kill_process_group(group, Signal::KILL);
+    }
+}
+
+/// A program's bound of its own time, from when it was set: the clock less
+/// what its main thread waited on a run queue since, and the clock's
+/// [`ceiling`] over it (the module's words).
+#[derive(Debug)]
+struct Bound {
+    /// The program's process.
+    pid: u32,
+    /// How much of its own time it is given.
+    own: Duration,
+    /// When it was set.
+    began: Instant,
+    /// What the program had waited on a run queue then.
+    before: Duration,
+}
+
+impl Bound {
+    /// `bound` of the own time of the program `pid`, from now.
+    fn new(pid: u32, bound: Duration) -> Self {
+        Self {
+            pid,
+            own: bound,
+            began: Instant::now(),
+            before: run_queue_wait(pid),
+        }
+    }
+
+    /// The rest of the wait by the clock, as long as the bound may still be
+    /// met; how the program overran, where it may not.
+    fn rest(&self) -> Result<Duration, Overrun> {
+        let wall = self.began.elapsed();
+        let queued = run_queue_wait(self.pid).saturating_sub(self.before);
+        // Its own time grows no faster than the clock: nothing is decided
+        // before the rest of the bound has passed by the clock.
+        self.own
+            .checked_sub(wall.saturating_sub(queued))
+            .map(|rest| rest.min(ceiling(self.own).saturating_sub(wall)))
+            .filter(|rest| !rest.is_zero())
+            .ok_or_else(|| Overrun {
+                wall,
+                queued,
+                accounting: Accounting::of(self.pid),
+            })
+    }
+}
+
+/// How the time went of a program that overran its bound: what it took by
+/// the clock, how much of that it waited for a processor, and what else it
+/// waited for as the kernel accounts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Overrun {
+    /// How long it was waited for by the clock.
+    pub wall: Duration,
+    /// How much of that its main thread waited on a run queue.
+    pub queued: Duration,
+    /// What else it waited for.
+    pub accounting: Accounting,
+}
+
+impl std::fmt::Display for Overrun {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{:?} by the clock, {:?} of it waiting for a processor, {}",
+            self.wall, self.queued, self.accounting
+        )
+    }
+}
+
+/// What a program waited for besides a processor, as the kernel accounts it
+/// for its main process when it overran: its waits for memory and for the
+/// disk, which count against its bound (the module's words).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Accounting {
+    /// The page faults it waited on a disk for (`/proc/<pid>/stat`, field
+    /// 12): memory read back from swap or from a file.
+    pub major_faults: u64,
+    /// Its waits for block I/O, swap-ins among them, where the kernel's
+    /// delay accounting is on (`delayacct_blkio_ticks`, field 42, in
+    /// hundredths of a second): none where it is off.
+    pub block_io: Duration,
+    /// How much of its memory was in swap then (`VmSwap` of
+    /// `/proc/<pid>/status`), in KiB.
+    pub swapped_kib: u64,
+}
+
+impl Accounting {
+    /// The program `pid`'s, as the kernel says now; nought for what it
+    /// does not say.
+    fn of(pid: u32) -> Self {
+        let read = |file: &str| std::fs::read_to_string(format!("/proc/{pid}/{file}"));
+        Self::said(
+            &read("stat").unwrap_or_default(),
+            &read("status").unwrap_or_default(),
+        )
+    }
+
+    /// What `stat` and `status` say; nought for what they do not.
+    fn said(stat: &str, status: &str) -> Self {
+        Self {
+            major_faults: stat_field(stat, MAJOR_FAULTS).unwrap_or(0),
+            // USER_HZ, which /proc counts in, is 100 on every Linux ABI.
+            block_io: Duration::from_millis(
+                stat_field(stat, BLOCK_IO).unwrap_or(0).saturating_mul(10),
+            ),
+            swapped_kib: status
+                .lines()
+                .find_map(|line| line.strip_prefix("VmSwap:"))
+                .and_then(|kib| kib.trim().trim_end_matches("kB").trim().parse().ok())
+                .unwrap_or(0),
+        }
+    }
+}
+
+impl std::fmt::Display for Accounting {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "{} major page faults, {:?} waiting for block I/O (none counted where delay \
+             accounting is off), {} KiB in swap",
+            self.major_faults, self.block_io, self.swapped_kib
+        )
+    }
+}
+
+/// The field of `/proc/<pid>/stat` that names the process group.
+const GROUP: usize = 5;
+/// The field that counts the major page faults.
+const MAJOR_FAULTS: usize = 12;
+/// The field that counts the waits for block I/O.
+const BLOCK_IO: usize = 42;
+
+/// Field `field` of a `/proc/<pid>/stat` line, counted from one as
+/// `proc_pid_stat(5)` counts them, as a number; none where there is none.
+/// The command's name, the second, may hold spaces and `)`: the fields are
+/// counted from its last `) `.
+fn stat_field(stat: &str, field: usize) -> Option<u64> {
+    stat.rsplit_once(") ")?
+        .1
+        .split_whitespace()
+        .nth(field.checked_sub(3)?)?
+        .parse()
+        .ok()
+}
+
+/// How long the main thread of process `pid` waited on a run queue, as its
+/// `schedstat` says; none where it cannot be read.
+fn run_queue_wait(pid: u32) -> Duration {
+    std::fs::read_to_string(format!("/proc/{pid}/schedstat"))
+        .ok()
+        .and_then(|schedstat| waited_for_a_processor(&schedstat))
+        .unwrap_or_default()
+}
+
+/// The run queue's wait a `schedstat` line says -- its second field, in
+/// nanoseconds, after the time on a processor and before the time slices:
+/// none where it says none readable.
+fn waited_for_a_processor(schedstat: &str) -> Option<Duration> {
+    schedstat
+        .split_whitespace()
+        .nth(1)?
+        .parse()
+        .ok()
+        .map(Duration::from_nanos)
+}
+
 /// A writer that tells what is written to it as a stream's bytes.
 struct Forwarding {
     /// The stream it is.
@@ -441,7 +737,10 @@ mod tests {
     use std::path::Path;
     use std::time::{Duration, Instant};
 
-    use super::{Error, Heard, Run};
+    use super::{
+        Accounting, Error, Heard, Overrun, Run, ceiling, ended, ended_within, stat_field,
+        waited_for_a_processor,
+    };
     use crate::timeout::Timeout;
 
     /// A shell running `script`, which names no program but the shell's
@@ -562,20 +861,33 @@ mod tests {
         let began = Instant::now();
         let error = run.output().expect_err("never ends");
         assert!(began.elapsed() >= Timeout::Answer.duration());
-        let Error::TimedOut { ran, within, said } = &error else {
+        let Error::TimedOut {
+            ran,
+            within,
+            overrun,
+            said,
+        } = &error
+        else {
             panic!("{}", atomos_journal::said(&error));
         };
         assert_eq!(*within, Timeout::Answer);
+        assert!(overrun.wall >= Timeout::Answer.duration(), "{overrun}");
         assert!(ran.starts_with("/bin/sh -c echo $$;"), "{ran}");
         let (pid, rest) = said.split_once('\n').expect("its process id, and more");
         assert_eq!(rest, "waiting\n", "standard output, then standard error");
         let told = error.to_string();
         assert!(
-            told.ends_with(&format!(
-                "did not end within {:?} (Timeout::Answer), and its process group was killed; \
-                 what it had said until then:\n{said}",
-                Timeout::Answer.duration()
-            )),
+            told.contains(&format!(
+                "did not end within {:?} of its own time (Timeout::Answer), or {:?} by the \
+                 clock: ",
+                Timeout::Answer.duration(),
+                super::ceiling(Timeout::Answer.duration())
+            )) && told.contains(" of it waiting for a processor, ")
+                && told.contains(" major page faults, ")
+                && told.ends_with(&format!(
+                    " KiB in swap; and its process group was killed; what it had said until \
+                     then:\n{said}"
+                )),
             "{}",
             atomos_journal::said(&error)
         );
@@ -620,6 +932,148 @@ mod tests {
                     && said.contains("is un"),
                 "{said}"
             );
+        }
+    }
+
+    #[test]
+    fn the_clock_s_ceiling_is_ten_times_a_bound_and_ten_minutes_past_it_at_most() {
+        assert_eq!(
+            ceiling(Timeout::Answer.duration()),
+            Timeout::Answer.duration() * 10
+        );
+        assert_eq!(
+            ceiling(Timeout::Start.duration()),
+            Timeout::Start.duration() * 10
+        );
+        assert_eq!(
+            ceiling(Timeout::Scenario.duration()),
+            Timeout::Scenario.duration() + Timeout::Start.duration() * 10
+        );
+    }
+
+    #[test]
+    fn the_wait_for_a_processor_is_the_second_field_of_schedstat() {
+        assert_eq!(
+            waited_for_a_processor("1250000000 6080000000 812\n"),
+            Some(Duration::from_millis(6080))
+        );
+        // A kernel that keeps no account says nought; one that says nothing
+        // readable counts no wait.
+        assert_eq!(waited_for_a_processor("0 0 0\n"), Some(Duration::ZERO));
+        for unreadable in ["", "1250000000", "1250000000 many 812"] {
+            assert_eq!(waited_for_a_processor(unreadable), None, "{unreadable:?}");
+        }
+        // A process that is not there: no wait.
+        assert_eq!(super::run_queue_wait(u32::MAX), Duration::ZERO);
+    }
+
+    #[test]
+    fn what_else_a_program_waited_for_is_read_from_its_stat_and_status() {
+        // A command whose name holds `) ` and spaces: fields are counted
+        // from its last `) `. Field 5 its group, 12 its major faults, 42
+        // its block I/O delay in hundredths of a second.
+        let mut fields: Vec<String> = (3..=52).map(|field| field.to_string()).collect();
+        fields[12 - 3] = "77".to_owned();
+        fields[42 - 3] = "250".to_owned();
+        let stat = format!("4711 (a (b) c) {}\n", fields.join(" "));
+        assert_eq!(stat_field(&stat, 5), Some(5));
+        assert_eq!(stat_field(&stat, 2), None, "the name is no number");
+        assert_eq!(stat_field(&stat, 99), None);
+        assert_eq!(stat_field("no name", 5), None);
+        let status = "Name:\tatomos\nVmSwap:\t  123456 kB\nThreads:\t4\n";
+        assert_eq!(
+            Accounting::said(&stat, status),
+            Accounting {
+                major_faults: 77,
+                block_io: Duration::from_millis(2500),
+                swapped_kib: 123_456,
+            }
+        );
+        assert_eq!(Accounting::said("", ""), Accounting::default());
+        assert_eq!(
+            Accounting::default().to_string(),
+            "0 major page faults, 0ns waiting for block I/O (none counted where delay \
+             accounting is off), 0 KiB in swap"
+        );
+        // Of a process that is not there: nought.
+        assert_eq!(Accounting::of(u32::MAX), Accounting::default());
+    }
+
+    #[test]
+    fn a_program_that_ends_within_its_bound_is_said_to_have_ended_and_left_to_be_reaped() {
+        let mut child = std::process::Command::new("/bin/true")
+            .spawn()
+            .expect("true runs");
+        assert!(ended(&child, Timeout::Answer).expect("waited for"));
+        assert!(child.wait().expect("its status").success());
+    }
+
+    #[test]
+    fn a_program_past_its_bound_is_killed_with_its_group_and_what_it_started() {
+        // Led into a process group of its own by `setsid`, which then runs
+        // the shell in its own place; the shell writes down what it started
+        // and waits for what never comes.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let written = directory.path().join("pid");
+        let mut child = std::process::Command::new("/usr/bin/setsid")
+            .args(["/bin/sh", "-c", "sleep 3600 & echo $! > \"$0\"; wait"])
+            .arg(&written)
+            .spawn()
+            .expect("setsid runs");
+        let began = Instant::now();
+        let Err(Overrun { wall, .. }) =
+            ended_within(&child, Duration::from_secs(2)).expect("waited for")
+        else {
+            panic!("ended within its bound");
+        };
+        assert!(wall >= Duration::from_secs(2), "{wall:?}");
+        assert!(began.elapsed() < Timeout::Answer.duration());
+        let status = child.wait().expect("its status");
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(9)
+        );
+        let started = std::fs::read_to_string(&written).expect("written before it waited");
+        assert_ended(started.trim_end());
+    }
+
+    #[test]
+    #[ignore = "a measurement: run it with --ignored when whether a program's own time leaves out its wait for a processor is in question on a host, pinned to one processor (taskset -c 0)"]
+    fn a_program_beside_forty_others_on_its_processor_takes_its_own_time_not_the_clock_s() {
+        // Forty busy programs and the one measured, all on the processor
+        // the test is pinned to, which each inherits: by the clock it takes
+        // some forty times its work, past the bound, and by its own time
+        // about its work. Measurement 0123 has the numbers.
+        let mut busy = Busy(Vec::new());
+        for _ in 0..40 {
+            busy.0.push(
+                std::process::Command::new("/bin/sh")
+                    .args(["-c", "while :; do :; done"])
+                    .spawn()
+                    .expect("sh runs"),
+            );
+        }
+        let began = Instant::now();
+        let ran = shell("i=0; while [ $i -lt 1200000 ]; do i=$((i+1)); done").output();
+        let wall = began.elapsed();
+        drop(busy);
+        let ran = ran.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert!(ran.status.success());
+        assert!(
+            wall > Timeout::Answer.duration(),
+            "{wall:?} by the clock: not slowed past the bound -- is the test pinned to one processor?"
+        );
+    }
+
+    /// Busy programs, killed and reaped however the measurement ends.
+    struct Busy(Vec<std::process::Child>);
+
+    impl Drop for Busy {
+        fn drop(&mut self) {
+            for program in &mut self.0 {
+                let _ = program.kill();
+                let _ = program.wait();
+            }
         }
     }
 }

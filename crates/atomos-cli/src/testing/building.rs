@@ -215,25 +215,24 @@ fn made_whole(keys: &Path) -> Result<()> {
 /// same files, and each would put the other's half-written disk in place.
 /// `waiting` is called once when another test has it, which this one waits
 /// for -- as long as its build takes, and not silently.
-fn taken(path: &Path, waiting: impl FnOnce()) -> Result<std::fs::File> {
+fn taken(path: &Path, waiting: impl FnOnce()) -> Result<atomos_syscall::fs::Locked> {
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(path)
         .with_context(|| format!("opening {}", path.display()))?;
-    match file.try_lock() {
-        Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => {
+    match atomos_syscall::fs::Locked::try_exclusive(file) {
+        Ok(held) => Ok(held),
+        Err(atomos_syscall::fs::Untaken::Held(file)) => {
             waiting();
-            file.lock()
-                .with_context(|| format!("waiting for {}", path.display()))?;
+            atomos_syscall::fs::Locked::exclusive(file)
+                .with_context(|| format!("waiting for {}", path.display()))
         }
-        Err(std::fs::TryLockError::Error(error)) => {
-            return Err(error).with_context(|| format!("locking {}", path.display()));
+        Err(atomos_syscall::fs::Untaken::Failed(error)) => {
+            Err(error).with_context(|| format!("locking {}", path.display()))
         }
     }
-    Ok(file)
 }
 
 /// `text` written to `file` whole or not at all: a report cut short by a full
@@ -254,7 +253,7 @@ const KEPT_FOR: std::time::Duration = std::time::Duration::from_hours(14 * 24);
 const SUBJECT: &str = "subject";
 
 /// The subjects of the runs this process holds: locked until it ends.
-static HELD: std::sync::Mutex<Vec<std::fs::File>> = std::sync::Mutex::new(Vec::new());
+static HELD: std::sync::Mutex<Vec<atomos_syscall::fs::Locked>> = std::sync::Mutex::new(Vec::new());
 
 /// A directory for this run's files -- the firmware's variables, the serial
 /// logs, the wires -- that only this user can open: a wire is a socket, and
@@ -287,10 +286,10 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf> {
     let subject = std::path::absolute(subject).unwrap_or_else(|_| subject.to_owned());
     let said = run.join(SUBJECT);
     let held = std::fs::File::create(&said)
-        .and_then(|mut file| {
-            file.lock()?;
-            std::io::Write::write_all(&mut file, subject.as_os_str().as_bytes())?;
-            Ok(file)
+        .and_then(atomos_syscall::fs::Locked::exclusive)
+        .and_then(|held| {
+            std::io::Write::write_all(&mut held.file(), subject.as_os_str().as_bytes())?;
+            Ok(held)
         })
         .with_context(|| format!("writing {}", said.display()))?;
     HELD.lock()
@@ -343,10 +342,14 @@ fn kept_runs(root: &Path, now: std::time::SystemTime, passed: Option<&[u8]>) {
         let said = path.join(SUBJECT);
         let (subject, since) = match std::fs::File::open(&said) {
             Ok(file) => {
-                if file.try_lock_shared().is_err() {
+                // Asked shared while it is read, and let go by name after.
+                let Ok(asked) = atomos_syscall::fs::Locked::try_shared(file) else {
                     continue;
-                }
-                let since = file.metadata().and_then(|metadata| metadata.modified());
+                };
+                let since = asked
+                    .file()
+                    .metadata()
+                    .and_then(|metadata| metadata.modified());
                 (std::fs::read(&said).ok(), since)
             }
             Err(_) => (

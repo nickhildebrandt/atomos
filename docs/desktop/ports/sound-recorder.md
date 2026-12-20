@@ -268,7 +268,11 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
     behaviour), its position read on the frame clock while playing so that
     the waveform moves every frame rather than every 100 ms (R20.4). A seek
     of a recording not yet loaded -- a drag on its waveform -- pauses the
-    player and is made once the player is paused.
+    player and is made once the player is paused. GStreamer 1.26's
+    `uridecodebin3` starts its source before its `decodebin3` is PAUSED,
+    and a stream that reaches the decoder first stalls the play, unsaid
+    (measurement 0123); the player brings the decoder to PAUSED as the
+    source is set up.
 11. **F** The waveform cache is keyed by the name and not moved on rename
     (#128), so a renamed recording is decoded again and its old cache stays
     behind; a new recording under the old name would get the old waveform.
@@ -298,7 +302,10 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
     stays listed: upstream follows moves alone (`recordingList.ts`). The
     port follows deletions too; and a recording that the first listing
     read while it was still being written is listed once when it is kept,
-    and leaves the list when it is cancelled.
+    and leaves the list when it is cancelled -- also where the directory
+    was made after the window opened, which the list makes before it
+    watches it, and where the listing read the file before it left
+    (measurement 0123).
 16. **F** Undo after two deletions restores the wrong recording: one undo
     handler for the last toast, and toasts told apart by title
     (`window.ts:205-230`, #97). Each toast undoes its own deletion, and

@@ -459,25 +459,16 @@ fn copied_off(port: u16, root: &Path, own: &str, copy: &Path, more: &[(&str, &st
 /// administrator's passphrase typed: the code it exited with, and what it
 /// said.
 fn verified_off_the_machine(at: &Path, copy: &Path, recorded: &str) -> (Option<i32>, String) {
-    use std::io::Write as _;
-    let mut child = std::process::Command::new(crate::common::released::alone())
+    let out = atomos_testkit::run::Run::new(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
-        .arg("journal")
-        .arg("verify")
-        .arg(at.join("pooled.atomos.yaml"))
-        .arg("--from")
-        .arg(copy)
-        .arg("--escrow-sha256")
-        .arg(recorded)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("atomos runs");
-    let mut input = child.stdin.take().expect("a pipe");
-    writeln!(input, "{PASSPHRASE}").expect("it is still listening");
-    drop(input);
-    let out = child.wait_with_output().expect("it finishes");
+        .args(["journal", "verify"])
+        .args([at.join("pooled.atomos.yaml").as_os_str()])
+        .args(["--from".as_ref(), copy.as_os_str()])
+        .args(["--escrow-sha256", recorded])
+        .stdin(format!("{PASSPHRASE}\n"))
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

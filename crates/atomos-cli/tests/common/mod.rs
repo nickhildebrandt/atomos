@@ -11,9 +11,10 @@ pub(crate) mod summary;
 pub(crate) mod transcript;
 pub(crate) mod variants;
 
-use std::io::Write as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
+
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
 
 /// A directory of one test's own, gone when the test is.
 ///
@@ -97,8 +98,9 @@ pub(crate) fn opened(file: &Path) -> atomos_vault::administrator::PrivateKey {
 }
 
 /// Run `atomos <arguments>` in `at` with these lines on standard input:
-/// whether it succeeded, and what it said on standard output and error. Its
-/// administrator key is the one in `at`, [`administrator_key`].
+/// whether it succeeded, and what it said on standard output and error,
+/// done within [`Timeout::Start`] of its own time ([`atomos_testkit::run`]).
+/// Its administrator key is the one in `at`, [`administrator_key`].
 pub(crate) fn run(at: &Path, arguments: &[&str], typed: &[&str]) -> (bool, String) {
     run_as(at, &administrator_key(at), arguments, typed)
 }
@@ -136,28 +138,22 @@ pub(crate) fn exited_as(
     arguments: &[&str],
     typed: &[&str],
 ) -> (Option<i32>, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+    // A command that refuses before it reads ends with its input unread:
+    // what it says and how it ends are what is asked, not that it read, and
+    // a run takes no unread input for a failure.
+    let produced = Run::new(env!("CARGO_BIN_EXE_atomos"))
         .args(arguments)
         .current_dir(at)
         .env("ATOMOS_ADMIN_KEY", key)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("the binary this test was built beside");
-
-    let mut input = child.stdin.take().expect("a pipe");
-    for line in typed {
-        // A command that refuses before it reads ends with its input unread:
-        // what it says and how it ends are what is asked, not that it read.
-        match writeln!(input, "{line}") {
-            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => break,
-            written => written.expect("it is still listening"),
-        }
-    }
-    drop(input);
-
-    let produced = child.wait_with_output().expect("it finishes");
+        .stdin(
+            typed
+                .iter()
+                .flat_map(|line| [*line, "\n"])
+                .collect::<String>(),
+        )
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
     said.push_str(&String::from_utf8_lossy(&produced.stderr));
     (produced.status.code(), said)

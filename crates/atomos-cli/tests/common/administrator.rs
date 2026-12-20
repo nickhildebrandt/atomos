@@ -20,22 +20,27 @@ use atomos_testkit::timeout::Timeout;
 /// meanwhile; run this again"): 16 of 21 tests failed so in a checkout of
 /// their own (2026-12-17). So a test that finds no key admits its
 /// administrator holding the lock beside it ([`held`]), and one that comes
-/// meanwhile waits for the lock, and then opens the key that was made. One
+/// meanwhile waits for the lock, lets it go at once where the key was made
+/// meanwhile, and opens it: so a test waits for one `atomos admin init` at
+/// the most, the one that makes the key, never for a queue of them. One
 /// that finds the key whole needs no lock: its public half is put in place
 /// whole, and only once the private half is there (`atomos admin init`'s
 /// `keep_key`), so a test that sees it sees both.
 ///
 /// # Panics
 ///
-/// Where the lock is not had or `atomos admin init` does not succeed, each
-/// within [`Timeout::Start`].
+/// Where the lock is not had within the longest one `atomos admin init` is
+/// waited for ([`held`]), or `atomos admin init` does not succeed within
+/// [`Timeout::Start`] of its own time ([`atomos_testkit::run`]).
 pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &str) -> String {
     let public = {
         let mut name = key.as_os_str().to_owned();
         name.push(".pub");
         std::path::PathBuf::from(name)
     };
-    let _held = (!public.exists()).then(|| held(key));
+    let _held = (!public.exists())
+        .then(|| held(key))
+        .filter(|_| !public.exists());
     let out = Run::new(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", key)
         .args([
@@ -94,8 +99,8 @@ pub(crate) fn acknowledged(file: &Path, warning: &str, because: &str) {
 }
 
 /// `atomos <arguments>` as the administrator whose key is at `key`, with
-/// these lines on standard input, done within [`Timeout::Start`]: what it
-/// said.
+/// these lines on standard input, done within [`Timeout::Start`] of its own
+/// time ([`atomos_testkit::run`]): what it said.
 pub(crate) fn atomos_typed_as(
     key: &Path,
     arguments: &[&std::ffi::OsStr],
@@ -134,14 +139,19 @@ pub(crate) fn atomos_typed_within(
 }
 
 /// The lock beside the key at `key`, held: its directory made as `atomos
-/// admin init` makes it, the person's alone, and the lock waited for no
-/// longer than [`Timeout::Start`] -- what one `atomos admin init` holding it
-/// takes, by far.
+/// admin init` makes it, the person's alone, and the lock waited for until
+/// it is let go -- an event -- but no longer than the longest one `atomos
+/// admin init` is waited for by the clock ([`atomos_testkit::run::ceiling`]
+/// of [`Timeout::Start`]): the test that holds it holds it for one, which
+/// [`atomos_testkit::run`] ends by then, and lets it go by name when it is
+/// done ([`atomos_syscall::fs::Locked`]), or as it panics. A test that waited
+/// finds the key made and lets the lock go at once; where the holder failed
+/// to make it, the next makes it, waited for as long.
 ///
 /// A lock `flock` takes, of the open file: two tests of one process exclude
 /// each other as two processes do -- but where `target/` is on NFS, where
 /// Linux takes it as a POSIX lock, which tests of one process share.
-fn held(key: &Path) -> std::fs::File {
+fn held(key: &Path) -> atomos_syscall::fs::Locked {
     use std::os::unix::fs::DirBuilderExt as _;
 
     let directory = key.parent().expect("the key's directory");
@@ -151,26 +161,25 @@ fn held(key: &Path) -> std::fs::File {
         .create(directory)
         .expect("the key's directory");
     let lock = std::fs::File::create(directory.join("lock")).expect("the lock beside the key");
-    let began = std::time::Instant::now();
-    loop {
-        match lock.try_lock() {
-            Ok(()) => return lock,
-            Err(std::fs::TryLockError::WouldBlock) => {
-                assert!(
-                    began.elapsed() < Timeout::Start.duration(),
-                    "the lock beside {} was held longer than {:?}",
-                    key.display(),
-                    Timeout::Start.duration()
-                );
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            Err(std::fs::TryLockError::Error(error)) => {
-                panic!(
-                    "the lock beside {}: {}",
-                    key.display(),
-                    atomos_journal::said(&error)
-                )
-            }
-        }
+    // Taken on a thread of its own, which the kernel wakes the moment the
+    // lock is let go; the wait for it has the clock's end.
+    let (taken, waited) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = taken.send(atomos_syscall::fs::Locked::exclusive(lock));
+    });
+    let longest = atomos_testkit::run::ceiling(Timeout::Start.duration());
+    match waited.recv_timeout(longest) {
+        Ok(Ok(held)) => held,
+        Ok(Err(error)) => panic!(
+            "the lock beside {}: {}",
+            key.display(),
+            atomos_journal::said(&error)
+        ),
+        Err(error) => panic!(
+            "the lock beside {} was held past {longest:?}, the longest one `atomos admin init` \
+             is waited for: {}",
+            key.display(),
+            atomos_journal::said(&error)
+        ),
     }
 }

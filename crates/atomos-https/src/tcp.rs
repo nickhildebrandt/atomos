@@ -890,7 +890,16 @@ mod tests {
     #[test]
     fn a_failure_to_send_is_said_as_it_is() {
         let (client, server) = pair();
+        // Gone once its FIN has come: sent when the last copy of its
+        // descriptor closes, which a program another test thread starts
+        // carries until its exec -- the drop alone is not the moment.
         drop(server);
+        let mut gone = Uninterrupted::new(
+            client.try_clone().expect("a copy"),
+            Timeout::Answer.duration(),
+        );
+        assert_eq!(gone.read(&mut [0u8; 1]).expect("the peer's FIN"), 0);
+        drop(gone);
         let mut transport = transport(client);
         let sent = (0..64).try_for_each(|_| {
             transport.buffers().output()[..64].fill(b'x');

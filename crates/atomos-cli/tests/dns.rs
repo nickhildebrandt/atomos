@@ -14,7 +14,10 @@
 mod common;
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
+
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
 
 use common::summary::report_line;
 
@@ -22,14 +25,15 @@ use common::summary::report_line;
 const OFFICE: &str = "../../examples/office";
 
 fn asked_of_atomos(arguments: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_atomos"))
+    Run::new(env!("CARGO_BIN_EXE_atomos"))
         .env(
             "ATOMOS_ADMIN_KEY",
             concat!(env!("CARGO_TARGET_TMPDIR"), "/dns-administrator/id_atomos"),
         )
         .args(arguments)
+        .timeout(Timeout::Start)
         .output()
-        .expect("run")
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 /// What `atomos dns why` answered, held to have succeeded.

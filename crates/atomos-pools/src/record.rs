@@ -135,7 +135,7 @@ fn on_the_esp(path: &Path) -> Result<(), Unrecorded> {
 }
 
 /// What the record at `path` holds, whole lines read.
-fn held(path: &Path, file: &mut File) -> Result<String, Unrecorded> {
+fn held(path: &Path, mut file: &File) -> Result<String, Unrecorded> {
     let mut text = String::new();
     file.read_to_string(&mut text).map_err(unread(path))?;
     Ok(text)
@@ -151,7 +151,7 @@ fn held(path: &Path, file: &mut File) -> Result<String, Unrecorded> {
 pub fn recorded(path: &Path, pool: &str) -> Result<Option<u64>, Unrecorded> {
     on_the_esp(path)?;
     let text = match File::open(path) {
-        Ok(mut file) => held(path, &mut file)?,
+        Ok(file) => held(path, &file)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(error) => return Err(unread(path)(error)),
     };
@@ -176,7 +176,7 @@ pub fn recorded(path: &Path, pool: &str) -> Result<Option<u64>, Unrecorded> {
 /// another GUID.
 pub fn record(path: &Path, pool: &str, guid: u64) -> Result<(), Unrecorded> {
     on_the_esp(path)?;
-    let mut file = OpenOptions::new()
+    let file = OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
@@ -184,8 +184,9 @@ pub fn record(path: &Path, pool: &str, guid: u64) -> Result<(), Unrecorded> {
         .open(path)
         .map_err(unread(path))?;
     // Two pools created at one start write here at once.
-    file.lock().map_err(unread(path))?;
-    let text = held(path, &mut file)?;
+    let locked = atomos_syscall::fs::Locked::exclusive(file).map_err(unread(path))?;
+    let mut file = locked.file();
+    let text = held(path, file)?;
     let lines = read(&text).map_err(|Malformed(line)| Unrecorded::Unreadable {
         path: path.to_owned(),
         line,

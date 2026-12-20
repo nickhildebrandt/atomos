@@ -14,5 +14,9 @@ atomos-output = { workspace = true }
 # (decision 0068).
 atomos-version = { workspace = true }
 
+[dev-dependencies]
+# The program run to its end within a timeout of its own time (§5d rule 35).
+atomos-testkit = { workspace = true }
+
 [lints]
 workspace = true

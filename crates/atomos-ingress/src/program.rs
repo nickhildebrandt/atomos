@@ -414,11 +414,10 @@ fn settled(attachment: &Attachment, context: &Context) {
 
 /// The pins' directory locked for the run, until what is returned is
 /// dropped.
-fn locked<E: std::error::Error>(pins: &Path) -> Result<std::fs::File, Unprotected<E>> {
+fn locked<E: std::error::Error>(pins: &Path) -> Result<atomos_syscall::fs::Locked, Unprotected<E>> {
     let unlockable = |error| Unprotected::Locked(pins.display().to_string(), error);
     let directory = std::fs::File::open(pins).map_err(unlockable)?;
-    directory.lock().map_err(unlockable)?;
-    Ok(directory)
+    atomos_syscall::fs::Locked::exclusive(directory).map_err(unlockable)
 }
 
 /// `attach`: the network protected on its port, and stated.

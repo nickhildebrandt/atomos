@@ -4,11 +4,11 @@
 //! a script that runs it, or an image that starts it, learns that it did
 //! nothing, and never takes a stub's silence for a machine bound.
 
-use std::process::Command;
+use atomos_testkit::run::Run;
 
 #[test]
 fn it_says_it_is_not_built_and_fails() {
-    let out = Command::new(env!("CARGO_BIN_EXE_atomos-installer"))
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-installer"))
         .output()
         .expect("it runs");
     assert_eq!(out.status.code(), Some(1), "{out:?}");

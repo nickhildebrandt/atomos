@@ -217,17 +217,16 @@ fn high_contrast() {
 /// Runs the program with `arguments` and the environment's schemas, or
 /// those under `schemas`.
 fn program(arguments: &[&str], schemas: Option<&Path>) -> std::process::Output {
-    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_atomos-sound-recorder"));
-    command
+    let run = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-sound-recorder"))
         .args(arguments)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY");
-    if let Some(schemas) = schemas {
-        command.env("GSETTINGS_SCHEMA_DIR", schemas);
+    match schemas {
+        Some(schemas) => run.env("GSETTINGS_SCHEMA_DIR", schemas),
+        None => run,
     }
-    command
-        .output()
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .output()
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// `--version` prints the program's name and version, and opens nothing.

@@ -23,6 +23,7 @@ use std::process::{Command, Stdio};
 use atomos_cryptography::ExposeSecret as _;
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{self, Identity, Pin, Pinned, Uninterrupted};
+use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
 use atomos_update::manifest::Part;
 use atomos_update::program::{
@@ -636,14 +637,19 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     // machine's.
     client.write_all(&[22]).expect("said");
     let (accepted, _) = listener.accept().expect("accepted");
-    let status = Command::new(program)
+    let mut child = Command::new(program)
         .arg("receive")
         .env("CREDENTIALS_DIRECTORY", receiving.credentials.path())
         .stdin(Stdio::from(std::os::fd::OwnedFd::from(accepted)))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()
-        .expect("run");
+        .spawn()
+        .expect("started");
+    assert!(
+        run::ended(&child, Timeout::Answer).expect("its end waited for"),
+        "the receiver did not end"
+    );
+    let status = child.wait().expect("its status");
     drop(client);
     assert_eq!(status.code(), Some(1));
     // As a push's writer, its connection its standard input: on this
@@ -657,6 +663,13 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
         .stderr(Stdio::null())
         .spawn()
         .expect("started");
+    // Its end first, and what it said read after it: its verdict is a line,
+    // which the connection holds for the reading, and a writer that does
+    // not end fails the test rather than a read that waits for it.
+    assert!(
+        run::ended(&child, Timeout::Answer).expect("its end waited for"),
+        "the writer did not end"
+    );
     let mut said = String::new();
     BufReader::new(administrator)
         .read_to_string(&mut said)

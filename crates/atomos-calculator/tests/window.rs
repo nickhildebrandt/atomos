@@ -1182,7 +1182,7 @@ fn kept() {
 fn command_line() {
     let program = env!("CARGO_BIN_EXE_atomos-calculator");
     let run = |arguments: &[&str]| {
-        std::process::Command::new(program)
+        atomos_testkit::run::Run::new(program)
             .args(arguments)
             .env_remove("DISPLAY")
             .env_remove("WAYLAND_DISPLAY")

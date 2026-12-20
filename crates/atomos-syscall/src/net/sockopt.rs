@@ -206,7 +206,7 @@ pub fn socket_peercred(socket: impl AsFd) -> Result<UCred, Errno> {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
+    use std::net::{Ipv4Addr, SocketAddrV4, SocketAddrV6};
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
@@ -315,17 +315,21 @@ mod tests {
             super::set_socket_linger(&socket, Some(Duration::MAX)),
             Err(Errno::INVAL)
         );
-        crate::net::bind(&socket, &SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0)).expect("bound");
-        // IPv6 only: no IPv4 address is bound beside it, so a v4 bind of
-        // the same port is free.
-        let port = SocketAddrV6::try_from(crate::net::getsockname(&socket).expect("its address"))
-            .expect("IPv6")
-            .port();
+        // IPv6 only: an IPv4 address mapped into IPv6 is refused at the
+        // bind (`EINVAL`), and taken where the option is off -- each bound
+        // to port 0, whichever the kernel finds free. A port an IPv6-only
+        // socket was given is not free for IPv4: the kernel gives it with
+        // no look at the IPv4 sockets on it, and any other process's socket
+        // bound to port 0 on 127.0.0.1 -- a test's server -- may hold it;
+        // an IPv4 bind of it failed so (`EADDRINUSE`) in a gate, and in 115
+        // of 200 runs beside 8000 such sockets (measurement 0123).
+        let mapped = SocketAddrV6::new(Ipv4Addr::LOCALHOST.to_ipv6_mapped(), 0, 0, 0);
+        assert_eq!(crate::net::bind(&socket, &mapped), Err(Errno::INVAL));
+        let both =
+            crate::net::socket(AddressFamily::INET6, SocketType::STREAM, None).expect("made");
+        super::set_ipv6_v6only(&both, false).expect("set");
+        assert_eq!(crate::net::bind(&both, &mapped), Ok(()));
         let four = crate::net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
-        assert_eq!(
-            crate::net::bind(&four, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)),
-            Ok(())
-        );
         // An IPv4 socket has no IPv6 option.
         assert_eq!(
             super::set_ipv6_v6only(&four, true),

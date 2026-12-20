@@ -432,10 +432,11 @@ fn drawn(range: &str, unprivileged: Option<&str>, random: u32) -> Option<u16> {
 }
 
 /// `process`, and every process it started as the kernel lists them now,
-/// sent `SIGKILL`: a server that never listened, ended, with what it forked.
-/// The test's own process is never signalled, nor a process that is gone
+/// sent `SIGKILL`: a server that never listened, ended, with what it forked
+/// -- and a program past its bound ([`crate::run`]). The test's own
+/// process is never signalled, nor a process that is gone
 /// already or a number no process can have. Whether `process` took it.
-fn stop(process: u32) -> bool {
+pub(crate) fn stop(process: u32) -> bool {
     if process == std::process::id() {
         return false;
     }
@@ -526,7 +527,7 @@ fn holding(
 /// The inodes of the sockets among a process's descriptors (`fd/`, each a
 /// link to `socket:[inode]` where it is one). A descriptor closed while it
 /// is read is none of its.
-fn sockets(own: &Path) -> std::io::Result<BTreeSet<u64>> {
+pub(crate) fn sockets(own: &Path) -> std::io::Result<BTreeSet<u64>> {
     let mut inodes = BTreeSet::new();
     for entry in std::fs::read_dir(own.join("fd"))? {
         let Ok(target) = std::fs::read_link(entry?.path()) else {
