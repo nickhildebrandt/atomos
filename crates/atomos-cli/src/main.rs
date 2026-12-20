@@ -514,8 +514,8 @@ fn render(path: &Path) -> Result<()> {
 fn manual(directory: &Path) -> Result<()> {
     let date = atomos_version::DAY.context(
         "this program does not know the commit it was built from, and its manual pages are \
-         dated by that commit's day: build it in its repository, or state ATOMOS_COMMIT and \
-         ATOMOS_COMMIT_DATE (decision 0068)",
+         dated by that commit's day: build it with ATOMOS_COMMIT and ATOMOS_COMMIT_DATE stated, \
+         as ci/revision.py computes them (decision 0068)",
     )?;
     anyhow::ensure!(
         directory.is_dir(),

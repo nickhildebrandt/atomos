@@ -14,12 +14,13 @@
 //! ```
 //!
 //! The commit is the one built, `-dirty` after it where the tree was not
-//! that commit or could not be shown to be it, and the day it was
-//! committed, at UTC; or `unknown`, where the build could neither read nor
-//! be told it. Both come from the build script, which reads the repository
-//! and holds `ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE` to it where a release
-//! states them -- never from the moment it ran, so that a build of the same
-//! commit says the same on any machine.
+//! shown to be that commit, and the day it was committed, at UTC; or
+//! `unknown`, where no revision was stated -- the version is said either
+//! way, so the line is never empty. Both come from the build script, which
+//! reads them from `ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE` as the tooling
+//! states them, computed with Git itself (`ci/revision.py`) -- never from
+//! the moment it ran, so that a build of the same commit says the same on
+//! any machine.
 //!
 //! What a release expects of the line is one pattern,
 //! `ci/release-identity.ere`, which the pipeline holds the built program to.

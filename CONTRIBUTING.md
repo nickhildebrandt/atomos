@@ -419,8 +419,8 @@ check of a pool's members takes a label's SHA-256 through OpenSSL (§4),
 which PID 1, linking the C library alone, cannot carry, and [decision
 0068](docs/decisions/0068-every-program-names-its-commit.md), which made
 what every program says of the commit it was built from a leaf every
-program may reach, and the reading of that commit from Git's own files,
-which no program may carry, a build dependency of its own), Q-406, whose answer
+program may reach, and the reading of the revision the tooling states, which
+no program carries, a build dependency of its own), Q-406, whose answer
 made the updater a program of atomos's own, on the target, with the network
 in one process and the disk in another --
 [decision 0067](docs/decisions/0067-atomos-writes-its-own-updates.md) --
@@ -502,7 +502,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
-| `atomos-revision` | The revision a source tree is, read from its Git repository by gitoxide without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
+| `atomos-revision` | The revision a build is made from, as the tooling states it from Git: the commit, whether the tree was not shown to be it, and the day it was committed, read and their form checked for the build script of atomos-version |
 | `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the Debian packages the oracles ask pinned and laid out; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
@@ -688,17 +688,15 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   share to work out their cache epochs (§5d rule 8).
 - `atomos-version` depends on nothing of this project a build links: every
   program says its version through it, PID 1 among them, so it carries
-  nothing a program could not. Its build script reads the commit through
+  nothing a program could not. Its build script reads the revision the
+  tooling states, `ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE`, through
   `atomos-revision`, a build dependency ([decision
   0068](docs/decisions/0068-every-program-names-its-commit.md)), and says
   the error it stops on through `atomos-journal`, its other (§5d rule 39).
-- `atomos-revision` depends on `atomos-vault`, whose reader of a Git
-  commit and whose civil day it reads a commit with, and on
-  `atomos-journal`, whose one line it says an error in (§5d rule 28), and
-  is only ever a build dependency: no program reads a repository. It reads
-  the repository through gitoxide (`gix`), the one Git reader of the
-  workspace, which a crate that reads a repository depends on in turn rather
-  than reading Git's files itself. The
+- `atomos-revision` depends on nothing of this project, and is only ever a
+  build dependency: it reads the statement and checks its form, and no
+  crate reads a Git repository -- the tooling computes the revision with
+  Git itself (`ci/revision.py`), where running a program is allowed. The
   `contract` stage holds both build-only crates, it and `atomos-epoch`, to
   `[build-dependencies]`.
 - `atomos-xtask` depends on `atomos-cli`, whose grammar the manual's command
@@ -1082,9 +1080,9 @@ only shrinks: four files that read another crate's source as source), and a
     image, init, keyring, modulekit, modules, oci, qemu, scan, testkit. A crate with
     a small surface keeps its modules private behind the root: jinja, output,
     settings, template. A crate may have a module of each kind -- pppoe's
-    `frame`, revision's `directive` and vault's `authority` are `pub` beside a
+    `frame` and vault's `authority` are `pub` beside a
     private rest, cache's `arriving`, `collection`, `lease`, `roots` and
-    `usage` beside its store at the root -- and https, tui and version are one file each.
+    `usage` beside its store at the root -- and https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (`pub`, `pub(crate)`,
@@ -2181,7 +2179,9 @@ the brain; §8a binds the manual.
   `$ atomos --version` is run by `atomos-cli`'s `tests/documented.rs`, from
   the repository's root, in the `docbuild` stage. One to be run whose file
   is nowhere fails; one that builds, boots or writes is named in the test's
-  output, never a silent count. A file a transcript names by a path is the
+  output, never a silent count, and so is `atomos --version` in a build no
+  revision was stated for, which says `(unknown)` where a page shows a
+  commit (decision 0068). A file a transcript names by a path is the
   repository's, beneath `docs/` or `examples/`, the two places the test is
   run again for: the projects the brain's transcripts run on are in
   `docs/listings/<project>/`, a mistake's under `docs/listings/refused/`. A

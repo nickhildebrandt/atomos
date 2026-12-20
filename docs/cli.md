@@ -2832,17 +2832,16 @@ atomos [..] ([..] [..])
 The three are shown as `[..]`, as each is true of one build alone: the
 version, as `0.1.0`; the commit, its full 40-digit hash; the day, as
 `2026-12-13`. The documentation check runs it and holds it to that shape
-(§8). `-dirty` right after the hash says the tree it was built from was not that
-commit, or could not be shown to be it -- a change staged or not, a file
-removed, a file added that the repository does not ignore, a conflict --
-and `(unknown)` in place of both that the build could neither read the
-commit from the repository nor was told it. `ATOMOS_COMMIT` and
-`ATOMOS_COMMIT_DATE`, set together, state it, and vouch for nothing: where a
-repository holds the source, it is read all the same -- a commit stated
-that is not its `HEAD`, or a day that is not that commit's, stops the
-build, naming both, and a tree that is not the commit says `-dirty`
-whatever was stated. Only a build from an archive, with no repository, is
-the commit the two state. A release says neither marker: it is held to
+(§8). `-dirty` right after the hash says the tree it was built from was not
+shown to be that commit -- a change staged or not, a file removed, a file
+added that the repository does not ignore, a conflict -- and `(unknown)` in
+place of both that no revision was stated to the build. The build reads no
+repository: `ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE`, set together, state the
+revision, which the pipeline and the release's scripts compute from the
+checkout with Git itself (`ci/revision.py`) and refuse to take from anyone
+else; a plain `cargo build` says `(unknown)`, and one of the two without the
+other, or either not of its form, stops the build. A release says neither
+marker: it is held to
 `ci/release-identity.ere`, the one pattern a clean build's line matches. Every program beside it says
 the same line under its own name to `--version` -- `atomos-testd`,
 `atomos-keyring`, `atomos-dyndns`, `atomos-pools`, `atomos-installer` --

@@ -342,8 +342,8 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 debug = true
 
 [[bin]]
-name = "write_directives"
-path = "targets/write_directives.rs"
+name = "state_revision"
+path = "targets/state_revision.rs"
 
 [[bin]]
 name = "read_bill_of_materials"

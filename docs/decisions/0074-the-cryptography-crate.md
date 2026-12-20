@@ -137,9 +137,11 @@ an OpenSSL type on, and an end that is none.
 - `atomos_https::tls` is `atomos_cryptography::tls`; the fuzz target
   `read_server_hello` reads it there, and `read_https_head` reads
   `atomos_testd::head::read`.
-- The standard's Git SHA-1, which `atomos-revision` reads from atomos's own
-  repository at build time, is EX-7's (a read of what was written), not
-  EX-9's (SHA-256 where a format fixes it).
+- The standard's Git SHA-1, which `atomos-revision` read from atomos's own
+  repository at build time, was EX-7's (a read of what was written), not
+  EX-9's (SHA-256 where a format fixes it). Since decision 0068's
+  amendment of 2026-12-20 Git itself hashes atomos's repository, in the
+  tooling, and no crate of atomos's links a SHA-1 for it.
 - The standard's later items each shrink the list: the composite signature
   and the seed (2, 4, 5), HPKE (3), keys (9, 13, 14), the CA's scalar (18),
   the md5sums (24); item 21 adds the lexicon of algorithm names in string

@@ -23,7 +23,6 @@ crypto-common	legacy	the RustCrypto interfaces' common types
 block-buffer	legacy	cipher's buffering
 ctutils	legacy	universal-hash's constant-time selection
 cmov	legacy	ctutils's conditional moves
-sha1dc	legacy	SHA-1 with collision detection, the Git object names gitoxide reads from atomos's own repository at build time (EX-7)
 secrecy	memory	the box a secret lives in, wiped and never printed
 zeroize	memory	memory wiped when a secret goes
 zeroize_derive	memory	zeroize's derive, for the zip crate's ZipCrypto and AES keys, which the Archive Manager never gives (its D3)

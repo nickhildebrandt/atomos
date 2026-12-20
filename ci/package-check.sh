@@ -17,8 +17,7 @@
 #    package is made, the package holds those very bytes, and cargo, asked
 #    for them again, compiles nothing (ci/release-package.sh refuses to).
 # 1. Reproducible: a second package is made in a second checkout -- the
-#    same commit, and the same changes to it where there are any, at
-#    another path -- compiled anew into another target directory, on half
+#    same revision (ci/revision.py witness), at another path -- compiled anew into another target directory, on half
 #    the cores, under a file mask that shuts everybody else out and in
 #    another time zone and locale (which ci/release-package.sh is held to
 #    resetting); the two are the same bytes. Where they are not, what
@@ -99,13 +98,16 @@ version="${2:-$workspace-nightly.$(date -u +%Y%m%d)}"
 debian_version="${version/-/\~}-1"
 name="atomos_${debian_version}_amd64.deb"
 commit="$(git rev-parse HEAD)"
+# The changelog's words, by ci/revision.py's judgement of the tree, as
+# ci/release-package.sh writes them (decision 0068).
+stated="$(python3 -I ci/revision.py "$REPO_ROOT")" || {
+    echo "package-check: the revision cannot be stated; ci/revision.py says why above" >&2
+    exit 1
+}
 built_from="    built from commit $commit."
-# git diff, not git status: status writes the index back when it refreshes
-# it, and the programs' identity watches the index (decision 0068), so cargo
-# would then build them anew and the check below refuse the package.
-if ! git diff --quiet HEAD --; then
-    built_from="    built from commit $commit,"$'\n'"    with changes to it not committed."
-fi
+case "$stated" in
+    *-dirty$'\n'*) built_from="    built from commit $commit,"$'\n'"    with changes to it not committed." ;;
+esac
 # One date for both packages and for the check: the caller's, or the
 # commit's time, as ci/release-package.sh takes it.
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct HEAD)}"
@@ -143,10 +145,16 @@ status=0
 first="$(ci/release-package.sh "$WORK/first" "$version")" || status=$?
 [ "$status" -eq 0 ] || exit "$status"
 witness="$WORK/witness"
-git clone --quiet --shared --no-checkout "$REPO_ROOT" "$witness/atomos"
-git -C "$witness/atomos" checkout --quiet --detach "$commit"
-git diff --binary HEAD >"$witness/changes.diff"
-[ ! -s "$witness/changes.diff" ] || git -C "$witness/atomos" apply "$witness/changes.diff"
+# The second checkout: the same commit, given every file of this working
+# tree that differs from it and every file nobody added that nothing
+# ignores, and held to be the same revision -- refused, saying why, where
+# this tree differs from its commit in its index alone, which no second
+# checkout is given (ci/revision.py witness, decision 0068).
+mkdir -p "$witness"
+python3 -I ci/revision.py witness "$REPO_ROOT" "$witness/atomos" || {
+    failed "no second checkout of this revision could be made; ci/revision.py says why above"
+    exit 1
+}
 half="$(python3 -I -c '
 import os
 cores = sorted(os.sched_getaffinity(0))
