@@ -4,8 +4,9 @@
 
 The instance's own root among a machine's authorities (round 15). Where a
 machine of a [project](../planning/projects.md) serves its clock over NTS with a
-certificate of the internal CA, every machine of the project is to ask it as a
-device that was given the root does — derived, nobody writes it. This module
+certificate of the internal CA, or the project names a receiver of its
+telemetry, every machine of the project is to ask it as a device that was
+given the root does — derived, nobody writes it. This module
 puts the root, as the build that made it wrote it, where Debian's `ca-certificates`
 takes a local authority from, `/usr/local/share/ca-certificates/atomos-instance.crt`,
 and Debian's own `update-ca-certificates` puts it in the bundle every client
@@ -20,6 +21,7 @@ a machine of a project does not choose to trust the project. What decides it:
 | What | Where | What it does here |
 | --- | --- | --- |
 | A clock served over NTS | any single machine of the project that serves a network, where the instance has a domain and the machine's vault opens at boot: its certificate is the internal CA's (Q-263), and every machine on a network it runs asks it first (Q-243, [time](time.md)) | Every machine of the project trusts the root, a class's devices among them |
+| A telemetry receiver | the project's `telemetry.to`: every machine that ships its journal checks the receiver against the root ([telemetry](telemetry.md), decision 0122) | Every machine of the project trusts the root, a class's devices among them |
 | The root's certificate | `atomos.project.keys/ca-root.crt` beside the project file, or the directory `--keys` names — where the build that makes the root writes it ([the CLI](../cli.md#atomos-build-config)) | Read by `validate` and `build`; not there, the image trusts nothing of the instance's and [`instance-root-not-made`](../warnings/instance-root-not-made.md) says so |
 
 `validate` and `build` say it under `trust`: the instance's root, or nothing

@@ -16,7 +16,10 @@
 //! (decision 0098): the machine's [`Receiver`], the administrator's
 //! [`Pinned`] client, the [`admission`] certificate an administrator's key
 //! issues for one connection, and the key a machine is taken by
-//! ([`Identity`], [`Pin`]).
+//! ([`Identity`], [`Pin`]). And the certificate and key a client presents
+//! where a server asks it for one ([`Certified`]): the client that presents
+//! it ([`Client::machine_presenting`]), and the server a test stands up
+//! that asks for it ([`Server::presenting_and_asking`]).
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -24,6 +27,7 @@
 //! test daemon's alone and is not here.
 
 pub mod admission;
+mod certified;
 pub mod hello;
 mod mutual;
 mod server;
@@ -36,9 +40,12 @@ use std::path::Path;
 
 use atomos_journal::said;
 use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslStream, SslVersion};
+use openssl::x509::X509;
+use openssl::x509::store::{X509Store, X509StoreBuilder};
 
 use crate::policy::{self, TlsVersion};
 
+pub use certified::Certified;
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use server::Server;
 pub use uninterrupted::{Socket, Uninterrupted};
@@ -79,6 +86,21 @@ pub enum Error {
     /// would refuse every server, so none is made.
     #[error("the roots given hold no certificate")]
     Rootless,
+    /// The PEM given for a client's [`Certified`] certificate holds no
+    /// certificate.
+    #[error("the PEM given for a client's certificate holds none")]
+    Uncertified,
+    /// The key given for a client's [`Certified`] certificate is no
+    /// private key OpenSSL reads, or one under a passphrase.
+    #[error("the client's key is none OpenSSL reads: {why}")]
+    Unread {
+        /// What OpenSSL said.
+        why: crate::Refused,
+    },
+    /// The key given for a client's [`Certified`] certificate is not the
+    /// one the certificate certifies.
+    #[error("the client's key is not the one its certificate certifies")]
+    Mismatched,
     /// The handshake did not come to a connection.
     #[error("TLS with {host}: {why}")]
     Unmet {
@@ -141,14 +163,27 @@ impl Client {
     /// [`Error::Untrusted`] where the machine has no store, or it yields no
     /// root; [`Error::Unmade`] where OpenSSL would not make the client.
     pub fn machine() -> Result<Self, Error> {
-        Self::trusting(trust::machine)
+        Self::trusting(trust::machine, None)
     }
 
-    /// [`Client::machine`], with the machine's store as `machine` finds it.
+    /// [`Client::machine`], presenting `certified` to every server that
+    /// asks for a certificate: the client of a service that admits its
+    /// clients by a certificate an authority of the operator's issued.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::machine`].
+    pub fn machine_presenting(certified: &Certified) -> Result<Self, Error> {
+        Self::trusting(trust::machine, Some(certified))
+    }
+
+    /// [`Client::machine`], with the machine's store as `machine` finds it,
+    /// presenting what it is given to present.
     fn trusting(
         machine: impl FnOnce() -> Result<trust::Store, trust::Error>,
+        presenting: Option<&Certified>,
     ) -> Result<Self, Error> {
-        let mut builder = builder()?;
+        let mut builder = builder(presenting)?;
         let store = machine()?;
         loaded(&mut builder, &store)?;
         let connector = builder.build();
@@ -177,18 +212,25 @@ impl Client {
     /// [`Error::Unmade`] where OpenSSL cannot read it, or would not make the
     /// client.
     pub fn trusting_only(pem: &[u8]) -> Result<Self, Error> {
-        let roots = openssl::x509::X509::stack_from_pem(pem).map_err(unmade)?;
-        if roots.is_empty() {
-            return Err(Error::Rootless);
-        }
-        let mut builder = builder()?;
-        let mut store = openssl::x509::store::X509StoreBuilder::new().map_err(unmade)?;
-        for root in roots {
-            store.add_cert(root).map_err(unmade)?;
-        }
-        builder
-            .set_verify_cert_store(store.build())
-            .map_err(unmade)?;
+        Self::trusting_roots(pem, None)
+    }
+
+    /// [`Client::trusting_only`], presenting `certified` to every server
+    /// that asks for a certificate: for a world a test stands up itself,
+    /// whose servers admit a client by a certificate its authority issued.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::trusting_only`].
+    pub fn trusting_only_presenting(pem: &[u8], certified: &Certified) -> Result<Self, Error> {
+        Self::trusting_roots(pem, Some(certified))
+    }
+
+    /// [`Client::trusting_only`], presenting what it is given to present.
+    fn trusting_roots(pem: &[u8], presenting: Option<&Certified>) -> Result<Self, Error> {
+        let store = roots(pem)?;
+        let mut builder = builder(presenting)?;
+        builder.set_verify_cert_store(store).map_err(unmade)?;
         Ok(Self {
             connector: builder.build(),
         })
@@ -226,8 +268,8 @@ impl Client {
 }
 
 /// OpenSSL's client, TLS 1.2 at the least with [`TLS12_SUITES`], the key
-/// agreed in [`GROUPS`].
-fn builder() -> Result<SslConnectorBuilder, Error> {
+/// agreed in [`GROUPS`], presenting `presenting` where it is given one.
+fn builder(presenting: Option<&Certified>) -> Result<SslConnectorBuilder, Error> {
     let made = (|| {
         let mut builder = SslConnector::builder(SslMethod::tls_client())?;
         builder.set_min_proto_version(Some(OLDEST))?;
@@ -235,9 +277,32 @@ fn builder() -> Result<SslConnectorBuilder, Error> {
         // Said here rather than left to OpenSSL's default, which holds
         // ffdhe2048 and may change with a release (decision 0066).
         builder.set_groups_list(GROUPS)?;
+        if let Some(certified) = presenting {
+            certified.presented(&mut builder)?;
+        }
         Ok(builder)
     })();
     made.map_err(unmade)
+}
+
+/// A store of the roots `pem` holds, and of nothing else: what a
+/// [`Client`] trusting only them checks a server against, and what a
+/// [`Server`] asking for a client's certificate checks it against.
+///
+/// # Errors
+///
+/// [`Error::Rootless`] where `pem` holds no certificate, and
+/// [`Error::Unmade`] where OpenSSL cannot read it.
+fn roots(pem: &[u8]) -> Result<X509Store, Error> {
+    let roots = X509::stack_from_pem(pem).map_err(unmade)?;
+    if roots.is_empty() {
+        return Err(Error::Rootless);
+    }
+    let mut store = X509StoreBuilder::new().map_err(unmade)?;
+    for root in roots {
+        store.add_cert(root).map_err(unmade)?;
+    }
+    Ok(store.build())
 }
 
 /// What OpenSSL said where it would not make or configure a client.
@@ -257,8 +322,7 @@ fn loaded(builder: &mut SslConnectorBuilder, store: &trust::Store) -> Result<(),
         store: store.clone(),
         why,
     };
-    let fresh =
-        openssl::x509::store::X509StoreBuilder::new().map_err(|error| unread(said(&error)))?;
+    let fresh = X509StoreBuilder::new().map_err(|error| unread(said(&error)))?;
     builder.set_cert_store(fresh.build());
     let directories = store.lookup_path();
     builder
@@ -743,14 +807,14 @@ pub(crate) mod tests {
         // bundle -- beside it.
         let temporary = directory("only");
         let mut store = rooted(temporary.path());
-        let client = Client::trusting(|| Ok(store.clone())).expect("a client");
+        let client = Client::trusting(|| Ok(store.clone()), None).expect("a client");
         assert_eq!(client.held(), 1);
         // A directory beside it is looked in, not read.
         store.directories.push(trust::Place {
             path: temporary.path().to_path_buf(),
             named_by: None,
         });
-        let client = Client::trusting(|| Ok(store)).expect("a client");
+        let client = Client::trusting(|| Ok(store), None).expect("a client");
         assert_eq!(client.held(), 1);
     }
 
@@ -767,7 +831,7 @@ pub(crate) mod tests {
                 }),
                 directories: Vec::new(),
             };
-            Client::trusting(|| Ok(store))
+            Client::trusting(|| Ok(store), None)
                 .map(|_| ())
                 .expect_err("refused")
                 .to_string()
@@ -808,11 +872,14 @@ pub(crate) mod tests {
 
     #[test]
     fn a_machine_with_no_store_is_refused_rather_than_trusted_with_nothing() {
-        let error = Client::trusting(|| {
-            Err(trust::Error::Nowhere {
-                read: "neither SSL_CERT_FILE nor SSL_CERT_DIR is set, ",
-            })
-        })
+        let error = Client::trusting(
+            || {
+                Err(trust::Error::Nowhere {
+                    read: "neither SSL_CERT_FILE nor SSL_CERT_DIR is set, ",
+                })
+            },
+            None,
+        )
         .map(|_| ())
         .expect_err("refused");
         assert!(

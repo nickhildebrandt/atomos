@@ -26,6 +26,7 @@ assets = [
     ["target/release/atomos-dyndns", "usr/lib/atomos/", "644"],
     ["target/release/atomos-init", "usr/lib/atomos/", "644"],
     ["target/release/atomos-keyring", "usr/lib/atomos/", "644"],
+    ["target/release/atomos-node", "usr/lib/atomos/", "644"],
     ["target/release/atomos-ingress", "usr/lib/atomos/", "644"],
     ["target/release/atomos-pools", "usr/lib/atomos/", "644"],
     ["target/release/atomos-testd", "usr/lib/atomos/", "644"],
@@ -105,6 +106,11 @@ atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 atomos-mounts = { workspace = true }
+# The days before a machine's certificate for the telemetry receiver ends
+# from which the build issues it anew, as the shipper warns of its end; and,
+# for the tests, what a machine that ships its journal sent the test's
+# receiver, read by the shipper's own reader of its requests (roadmap M7.5).
+atomos-node = { workspace = true }
 # The invocation's one fetch scheduler, shared by every build it runs
 # (PF-3).
 atomos-oci = { workspace = true }

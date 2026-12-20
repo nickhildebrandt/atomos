@@ -4,7 +4,9 @@
 //! internal CA's root (Q-134, as Q-201 changed it), the `WireGuard` keys --
 //! each access's server key (Q-132 3a) and each end's of a link (Q-274) --
 //! the key each machine's receiver of pushed versions answers with
-//! (decision 0098),
+//! (decision 0098), the certificate each machine proves who it is with to
+//! the project's telemetry receiver (roadmap M7.5) -- issued by the root,
+//! and issued again in its last [`RENEWED_WITHIN`] days --
 //! and the backup's SSH keys (Q-454): each backup endpoint's host key, the
 //! key a hub pulls with, and the key a machine fetches its backups back
 //! with.
@@ -24,7 +26,9 @@ use anyhow::{Context as _, Result};
 use atomos_config::project::LinkEnd;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup;
+use atomos_config::schema::telemetry;
 use atomos_config::schema::vault::{self, CA_ROOT};
+use atomos_node::settings::RENEWED_WITHIN;
 use atomos_output::{Route, Summary};
 use secrecy::{ExposeSecret as _, SecretBox};
 
@@ -50,6 +54,10 @@ enum Form {
     /// A router pair's authority (decision 0128): a root of its own, which
     /// its members' certificates for their DHCP failover are issued from.
     PairAuthority,
+    /// A machine's certificate as a client, issued by the root through its
+    /// clients' intermediate, and its key: the one it ships its journal
+    /// with.
+    Client,
 }
 
 /// One key the project derives: its entry in the vault, the file its public
@@ -61,8 +69,8 @@ pub(crate) struct Key {
     /// The file its public part is kept in, beside the project's keys.
     pub(crate) file: String,
     /// The name it is rotated by besides its entry's: the network an access
-    /// is to, the link an end is of, the pair an authority is of, or the
-    /// entry itself for the root.
+    /// is to, the link an end is of, the pair an authority is of, the root
+    /// for a certificate it issues, or the entry itself for the root.
     pub(crate) by: String,
     /// What it is, as a person reads it.
     pub(crate) what: String,
@@ -140,14 +148,34 @@ impl Key {
         }
     }
 
+    /// The certificate `machine` proves who it is with to the project's
+    /// telemetry receiver (roadmap M7.5).
+    fn telemetry(machine: &str) -> Self {
+        Self {
+            entry: telemetry::entry(machine),
+            file: telemetry::public_file(machine),
+            // Issued under the root: the root made anew makes it anew in
+            // the same run, after the root, so that no machine keeps a
+            // certificate a receiver trusting the new root refuses.
+            by: CA_ROOT.to_owned(),
+            what: format!("the certificate {machine} ships its journal with"),
+            form: Form::Client,
+        }
+    }
+
     /// Whether it is the internal CA's root.
     fn is_root(&self) -> bool {
         self.form == Form::Root
     }
 
-    /// A new one for the project whose file is `project`: what goes into the
-    /// vault, and what goes into its public file.
-    fn made(&self, project: &Path) -> Result<(SecretBox<Vec<u8>>, String)> {
+    /// A new one for the project whose file is `project`, whose vault --
+    /// open -- holds what it is issued from: what goes into the vault, and
+    /// what goes into its public file.
+    fn made(
+        &self,
+        project: &Path,
+        vault: &atomos_vault::project::Vault,
+    ) -> Result<(SecretBox<Vec<u8>>, String)> {
         match self.form {
             Form::Root => {
                 let (instance, domain) = instance(project)?;
@@ -190,6 +218,25 @@ impl Key {
                     public,
                 ))
             }
+            Form::Client => {
+                let root = vault
+                    .get(CA_ROOT)
+                    .context("the internal CA's root, which issues it, is not in the vault")?;
+                let root = atomos_vault::authority::Root::read(root.expose_secret())?;
+                let machine = self
+                    .entry
+                    .strip_prefix("telemetry_")
+                    .context("a telemetry entry names its machine")?;
+                let now = std::time::SystemTime::now();
+                let clients = root.clients(now)?;
+                let client = clients.client(&format!("{machine}.{}", root.domain()), now)?;
+                let mut secret = client.certificate().as_bytes().to_vec();
+                secret.extend_from_slice(client.key().expose_secret().as_bytes());
+                Ok((
+                    SecretBox::new(Box::new(secret)),
+                    client.certificate().to_owned(),
+                ))
+            }
         }
     }
 }
@@ -201,13 +248,23 @@ impl Key {
 /// half being what its own tunnel is configured with.
 pub(crate) fn needed(config: &Config) -> Vec<Key> {
     let mut out = Vec::new();
+    let ships = config
+        .references()
+        .iter()
+        .any(|reference| reference.entry == telemetry::entry(&config.name.value));
     if config.trust.is_some()
+        || ships
         || config
             .references()
             .iter()
             .any(|reference| reference.entry == CA_ROOT)
     {
         out.push(Key::root());
+    }
+    // The certificate it ships its journal with, issued by the root above
+    // (roadmap M7.5): where its vault carries it.
+    if ships {
+        out.push(Key::telemetry(&config.name.value));
     }
     out.extend(
         config
@@ -279,16 +336,19 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
 /// whose build does not open the project's vault otherwise -- a machine with
 /// no secret of its own is not asked for a passphrase to make what another
 /// machine's build makes, and its image trusts the root once it is built
-/// after that one (`instance-root-not-made` says so until then).
+/// after that one (`instance-root-not-made` says so until then). A machine
+/// whose vault carries its telemetry certificate needs the root that
+/// issues it, however its vault opens.
 fn for_the_build(config: &Config) -> Vec<Key> {
     let opens = config
         .vault
         .as_ref()
         .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
+    let telemetry = telemetry::entry(&config.name.value);
     let refers = config
         .references()
         .iter()
-        .any(|reference| reference.entry == CA_ROOT);
+        .any(|reference| reference.entry == CA_ROOT || reference.entry == telemetry);
     needed(config)
         .into_iter()
         .filter(|key| !key.is_root() || refers || opens)
@@ -311,10 +371,17 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>> {
     let held = crate::vault::names(vault)?;
     let mut out: Vec<Key> = Vec::new();
     for key in needed {
-        if held.contains(&key.entry) || out.contains(&key) {
+        let file = keys.join(&key.file);
+        if out.contains(&key) {
             continue;
         }
-        let file = keys.join(&key.file);
+        if held.contains(&key.entry) {
+            // A certificate in its last days is issued again (M7.5).
+            if key.form == Form::Client && lapsing(&file)? {
+                out.push(key);
+            }
+            continue;
+        }
         anyhow::ensure!(
             !file.exists(),
             "{} is there, and {} holds no {}: it is the public part of {} the vault no longer \
@@ -329,6 +396,22 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>> {
         out.push(key);
     }
     Ok(out)
+}
+
+/// Whether the certificate in `file` ends within [`RENEWED_WITHIN`] days,
+/// or is not there to say when it ends.
+fn lapsing(file: &Path) -> Result<bool> {
+    let Ok(pem) = std::fs::read(file) else {
+        return Ok(true);
+    };
+    let ends = atomos_vault::authority::ends_of(&pem)
+        .with_context(|| format!("reading when {} ends", file.display()))?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
+    Ok(ends - now < RENEWED_WITHIN * 24 * 60 * 60)
 }
 
 /// The instance's name and domain, from the project's file `project`: what
@@ -371,7 +454,7 @@ pub(crate) fn renewed(
     let mut vault = crate::vault::opened(project, asking)?;
     let mut public = Vec::with_capacity(keys.len());
     for key in keys {
-        let (secret, shown) = key.made(project)?;
+        let (secret, shown) = key.made(project, &vault)?;
         vault
             .put_generated(&key.entry, &secret)
             .context("putting it in")?;
@@ -572,7 +655,9 @@ mod tests {
     use atomos_vault::project;
     use secrecy::ExposeSecret as _;
 
-    use super::{CA_ROOT_FILE, Key, Made, made_under_lock, missing, renewed, told};
+    use super::{
+        CA_ROOT_FILE, Key, Made, for_the_build, made_under_lock, missing, needed, renewed, told,
+    };
     use crate::vault::Asking;
 
     /// A project of one router with a domain, in a directory of its own, and
@@ -835,6 +920,193 @@ mod tests {
             .into_iter()
             .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
             .expect("there")
+    }
+
+    /// The machine `gw` whose file is `source`, of a project under
+    /// `office.example.com` that names a telemetry receiver where
+    /// `receiver` (decision 0122).
+    fn telemetry_of(receiver: bool, source: &str) -> atomos_config::schema::Config {
+        let blocks = if receiver {
+            "domain: office.example.com\ntelemetry:\n  to: \
+             https://telemetry.office.example.com:4318\n"
+        } else {
+            "domain: office.example.com\n"
+        };
+        atomos_config::recommended::on(blocks, source)
+            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)))
+    }
+
+    /// The entries of `keys`, in their order.
+    fn entries(keys: Vec<Key>) -> Vec<String> {
+        keys.into_iter().map(|key| key.entry).collect()
+    }
+
+    /// Seconds since 1970, now.
+    fn now() -> i64 {
+        let since = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after 1970");
+        i64::try_from(since.as_secs()).expect("in range")
+    }
+
+    #[test]
+    fn a_telemetry_certificate_and_the_root_it_is_issued_by_are_needed_where_a_vault_carries_it() {
+        // Opened at boot by its passphrase: the shipper is given it.
+        let shipping = telemetry_of(true, "vault:\n  unlock: passphrase\n");
+        assert_eq!(entries(needed(&shipping)), ["ca_root", "telemetry_gw"]);
+        assert_eq!(
+            entries(for_the_build(&shipping)),
+            ["ca_root", "telemetry_gw"]
+        );
+        // Opened by a TPM, which the installer seals: carried all the same,
+        // and issued by a root the build makes with it -- a vault that
+        // does not open at boot keeps no root from what it issues.
+        let sealed = telemetry_of(true, "target: installation\nvault:\n  unlock: tpm\n");
+        assert_eq!(entries(needed(&sealed)), ["ca_root", "telemetry_gw"]);
+        assert_eq!(entries(for_the_build(&sealed)), ["ca_root", "telemetry_gw"]);
+        // No vault to keep it in: no certificate, and the root alone, which
+        // the machine trusts the receiver by.
+        assert_eq!(entries(needed(&telemetry_of(true, ""))), ["ca_root"]);
+        // No receiver to show it: none.
+        assert_eq!(
+            entries(needed(&telemetry_of(false, ""))),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    fn a_class_s_device_needs_no_telemetry_certificate() {
+        // Its devices would share one between them (M18.10).
+        let project = "domain: office.example.com\ntelemetry:\n  to: \
+                       https://telemetry.office.example.com:4318\nname: office\nmachines:\n  - \
+                       name: gw\n    instances: one\n  - name: desk\n    instances: many\n";
+        let every = atomos_config::recommended::every(project, &["", ""])
+            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)));
+        let desk = every
+            .iter()
+            .find(|config| config.name.value == "desk")
+            .expect("the desk");
+        // The root alone, which it trusts the receiver by.
+        assert_eq!(entries(needed(desk)), ["ca_root"]);
+    }
+
+    #[test]
+    fn a_machine_s_telemetry_certificate_is_its_chain_and_the_key_it_certifies() {
+        let (_at, project, passphrase, key) = a_project();
+        let keys = crate::material::beside(&project);
+        let files =
+            renewed(&project, &[Key::root(), Key::telemetry("gw")], &passphrase).expect("made");
+        assert_eq!(
+            files,
+            [keys.join(CA_ROOT_FILE), keys.join("telemetry-gw.crt")]
+        );
+        // The public file is the chain: the leaf, and the clients'
+        // intermediate after it.
+        let chain = std::fs::read_to_string(keys.join("telemetry-gw.crt")).expect("the chain");
+        assert_eq!(chain.matches("-----BEGIN CERTIFICATE-----\n").count(), 2);
+        assert!(!chain.contains("PRIVATE KEY"), "{chain}");
+        // The vault's entry is the chain, then the leaf's key.
+        let opened = opened(&crate::vault::beside(&project), &key);
+        let held = String::from_utf8(
+            opened
+                .get("telemetry_gw")
+                .expect("held")
+                .expose_secret()
+                .clone(),
+        )
+        .expect("text");
+        let private = held.strip_prefix(&chain).expect("the chain first");
+        assert!(
+            private.starts_with("-----BEGIN PRIVATE KEY-----\n")
+                && private.ends_with("-----END PRIVATE KEY-----\n"),
+            "the key in PEM after the chain"
+        );
+        // The key the leaf certifies, as the shipper reads the two: the
+        // chain's issuer and names are the authority's tests' to hold.
+        let pem = atomos_cryptography::secret::bytes(held.as_bytes());
+        atomos_cryptography::tls::Certified::read(chain.as_bytes(), &pem)
+            .expect("the key its certificate certifies");
+        // For a year: what the build reads of it before issuing it again.
+        let left = atomos_vault::authority::ends_of(chain.as_bytes()).expect("its end") - now();
+        assert!(
+            (364 * 24 * 60 * 60..=365 * 24 * 60 * 60).contains(&left),
+            "{left} seconds left"
+        );
+    }
+
+    #[test]
+    fn a_telemetry_certificate_is_not_issued_without_the_root_in_the_vault() {
+        let (_at, project, passphrase, _) = a_project();
+        let refused = renewed(&project, &[Key::telemetry("gw")], &passphrase).expect_err("refused");
+        let said = atomos_journal::said(refused.as_ref());
+        assert!(
+            said.contains("the internal CA's root, which issues it, is not in the vault"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_held_telemetry_certificate_is_issued_again_within_thirty_days_of_its_end() {
+        let (_at, project, passphrase, _) = a_project();
+        let vault = crate::vault::beside(&project);
+        let keys = crate::material::beside(&project);
+        let file = keys.join("telemetry-gw.crt");
+        let wanted = vec![Key::root(), Key::telemetry("gw")];
+        renewed(&project, &wanted, &passphrase).expect("made");
+        // A year ahead, it is kept, and so is the root.
+        assert_eq!(missing(&vault, &keys, wanted.clone()).expect("read"), []);
+        // A certificate in the file that ends in `days`, from an hour ago.
+        let root = atomos_vault::authority::Root::made(
+            "office",
+            "office.example.com",
+            std::time::SystemTime::now(),
+        )
+        .expect("a root");
+        let ending = |days: i64| {
+            let issued = root
+                .servers_lasting(std::time::SystemTime::now(), days * 24 * 60 * 60)
+                .expect("issued");
+            std::fs::write(&file, issued.certificate()).expect("written");
+            entries(missing(&vault, &keys, wanted.clone()).expect("read"))
+        };
+        assert_eq!(
+            ending(31),
+            Vec::<String>::new(),
+            "more than thirty days left"
+        );
+        assert_eq!(
+            ending(30),
+            ["telemetry_gw"],
+            "thirty days less an hour left"
+        );
+        assert_eq!(ending(1), ["telemetry_gw"]);
+        // A file that is not there says no end: issued again.
+        std::fs::remove_file(&file).expect("removed");
+        assert_eq!(
+            entries(missing(&vault, &keys, wanted.clone()).expect("read")),
+            ["telemetry_gw"]
+        );
+        // Issued again, from the root the vault holds, it is kept.
+        renewed(&project, &[Key::telemetry("gw")], &passphrase).expect("issued again");
+        assert_eq!(missing(&vault, &keys, wanted).expect("read"), []);
+    }
+
+    #[test]
+    fn a_telemetry_certificate_s_file_that_holds_none_is_said_with_its_path() {
+        let (_at, project, passphrase, _) = a_project();
+        let vault = crate::vault::beside(&project);
+        let keys = crate::material::beside(&project);
+        let wanted = vec![Key::root(), Key::telemetry("gw")];
+        renewed(&project, &wanted, &passphrase).expect("made");
+        let file = keys.join("telemetry-gw.crt");
+        std::fs::write(&file, "not a certificate\n").expect("written");
+        let refused = missing(&vault, &keys, wanted).expect_err("refused");
+        let said = atomos_journal::said(refused.as_ref());
+        assert!(
+            said.contains(&format!("reading when {} ends", file.display()))
+                && said.contains("reading a certificate"),
+            "{said}"
+        );
     }
 
     #[test]

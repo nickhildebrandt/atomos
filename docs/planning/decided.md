@@ -2056,3 +2056,31 @@ workload schema (M5.87) and the CSI driver (M19.29); and the manual
 failover with two servers, whose etcd has no quorum once one fails, so
 that no Lease is written and no generation raised -- its design is roadmap
 M5.30's question.
+
+## Logging — answered 2026-12-20
+
+The owner's answers on logs (F8 and the logging questions of 2026-12-20),
+with Q-366's path through `atomos-node`.
+
+**Built:** every machine of a project with `telemetry.to` whose vault opens
+at boot keeps its journal and ships it, over mutual TLS with a certificate
+of the project's CA, the journal itself the buffer on disk; a person's
+entries leave the machine only from a warning up —
+[decision 0122](../decisions/0122-the-journal-shipped-by-atomos-node.md),
+[the module](../modules/telemetry.md), roadmap M7.5.
+
+**Left:**
+
+- **The receivers**: VictoriaLogs and VictoriaMetrics in k3s (M7.6, M5.1),
+  VictoriaLogs as a pinned image from scratch, as Debian has none (decision
+  0039); the Management Server's ingest (M9.23, M9.30). VictoriaLogs' and
+  vmauth's open-source editions verify no client certificate, so a front
+  terminating mutual TLS stands before them (M7.6).
+- **Retention set in the YAML**, kept by the stores (M7.6), from the one
+  `retention:` block.
+- **A machine of a VM set** keeps a volatile journal and is shipped only
+  (M11.18).
+- **Certificates for every device**: a class's machines and machines whose
+  vault an installer opens ship once per-device certificates exist (M18.7,
+  M18.10); until then the warning `unbuilt-telemetry`.
+- **Pod logs and metrics** over the same agent (M7.1, M7.2).

@@ -54,6 +54,7 @@ pub mod ssh;
 pub mod storage;
 pub mod systemd;
 pub mod systemfile;
+pub mod telemetry;
 pub mod threats;
 pub mod time;
 pub mod timezone;
@@ -119,6 +120,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(health::Health))?;
     registry.add(Box::new(journal::Journal))?;
     registry.add(Box::new(dyndns::Dyndns))?;
+    registry.add(Box::new(telemetry::Telemetry))?;
     registry.add(Box::new(keyring::Keyring))?;
     registry.add(Box::new(services::Services))?;
     registry.add(Box::new(trust::TrustModule))?;
@@ -262,6 +264,7 @@ mod tests {
             "networkmanager",
             "services",
             "ssh",
+            "telemetry",
             "time",
             "unbound",
             "zfs",

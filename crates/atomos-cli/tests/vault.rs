@@ -877,6 +877,57 @@ fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
 }
 
 #[test]
+fn the_root_made_anew_makes_each_machine_s_telemetry_certificate_anew_under_it() {
+    let at = gw_with_a_tunnel("telemetry-rotated");
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        project.replacen(
+            "domain: office.example.com\n",
+            "domain: office.example.com\ntelemetry:\n  to: https://telemetry.office.example.com\n",
+            1,
+        ),
+    )
+    .expect("a project that ships its journals");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let kept = at.join("atomos.project.keys");
+    // Not issued before the root that issues it is there.
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "rotate", "telemetry_gw"],
+        &[PHRASE],
+    );
+    assert!(
+        !ok && said.contains("the internal CA's root, which issues it, is not in the vault"),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[PHRASE]);
+    assert!(ok, "{said}");
+    // Rotated by its entry: the machine's certificate alone.
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "rotate", "telemetry_gw"],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("telemetry_gw"), "{said}");
+    let certificate =
+        std::fs::read_to_string(kept.join("telemetry-gw.crt")).expect("the machine's chain");
+    let root = std::fs::read_to_string(kept.join("ca-root.crt")).expect("the root");
+    // The root made anew: the certificate with it, after it, under it.
+    let (ok, said) = run(&at, &["--yes", "vault", "rotate", "ca_root"], &[PHRASE]);
+    assert!(
+        ok && said.contains("ca_root, telemetry_gw") && said.contains("Machines    gw"),
+        "{said}"
+    );
+    assert_ne!(
+        std::fs::read_to_string(kept.join("ca-root.crt")).expect("the new root"),
+        root
+    );
+    let renewed = std::fs::read_to_string(kept.join("telemetry-gw.crt")).expect("the new chain");
+    assert_ne!(renewed, certificate);
+}
+
+#[test]
 fn a_backup_s_keys_are_made_anew_by_their_entries_with_their_public_halves() {
     // Q-454: the hub pulls with a key of its own, and each endpoint answers
     // with one; atomos makes each, and makes it anew as a tunnel's, its

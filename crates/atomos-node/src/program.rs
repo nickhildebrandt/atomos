@@ -1,0 +1,1727 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos-node ship-journal`: the machine's journal shipped to the
+//! project's receiver, for as long as the machine runs (roadmap M7.5).
+//!
+//! It starts from what its unit gives it:
+//!
+//! - its settings, [`settings::FILE`]: the receiver and the journal's
+//!   directory;
+//! - its certificate, the chain and the key the internal CA issued the
+//!   machine, as the credential [`settings::CREDENTIAL`] the keyring gives
+//!   it from the vault (decision 0033) -- shown to the receiver, which
+//!   takes nothing from a client without one;
+//! - its state directory, which keeps the cursor ([`CURSOR`]).
+//!
+//! Each round looks at the journal's directory again, reads up to
+//! [`MOST`] entries after the cursor ([`Journal::after`]), leaves out what
+//! the selection keeps on the machine ([`selection::shipped`]), sends the
+//! rest as one request of OpenTelemetry's logs, and keeps the cursor once
+//! the receiver took them ([`shipping`]). A round that found nothing waits
+//! until journald writes again ([`Watch`]), and then [`LINGER`], so that a
+//! burst of lines goes as one request. A receiver that does not take a
+//! batch is asked again after the backoff, and the entries wait in the
+//! journal meanwhile: nothing is lost while it is away, unless journald
+//! removes a file before its entries were shipped, which is said, at
+//! error, with how many.
+//!
+//! It tells systemd it is ready after its first round (`READY=1`), and that
+//! it is alive at every round and every half of the watchdog's time
+//! (`WATCHDOG=1`).
+
+use std::collections::BTreeSet;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use atomos_cryptography::{ExposeSecret as _, secret, tls};
+use atomos_journal::{Priority, said};
+use zeroize::Zeroizing;
+
+use crate::journal::Journal;
+use crate::journal::cursor::Cursor;
+use crate::records::{self, Machine};
+use crate::selection;
+use crate::settings::{self, RENEWED_WITHIN, Settings};
+use crate::shipping::{self, Backoff, Outcome};
+use crate::watching::Watch;
+
+/// The most entries one request carries.
+pub const MOST: usize = 1000;
+
+/// The most bytes one request carries: a batch whose request is larger is
+/// sent in halves.
+pub const LARGEST_REQUEST: usize = 8 << 20;
+
+/// The most bytes one round reads and unpacks of the journal, the entries
+/// it passes over counted with those it ships -- the first entry always
+/// read, however large: twice what one request carries, so that a round
+/// fills a request, and no more, whoever wrote what it reads. A journal
+/// that is long behind, or one a person filled with what nobody ships, is
+/// read a round at a time, the cursor moved after each.
+pub const BUDGET: u64 = 2 * LARGEST_REQUEST as u64;
+
+/// How long a round that found something new waits for more before it
+/// reads: a burst of lines goes as one request.
+pub const LINGER: Duration = Duration::from_secs(1);
+
+/// How often the directory is looked at where it cannot be watched.
+pub const POLL: Duration = Duration::from_secs(10);
+
+/// The longest the program waits without telling systemd it is alive,
+/// where systemd does not watch.
+const BEAT: Duration = Duration::from_secs(60);
+
+/// The cursor's file in the state directory.
+pub const CURSOR: &str = "cursor";
+
+/// The file the machine's ID is in.
+pub const MACHINE_ID: &str = "/etc/machine-id";
+
+/// Why the program could not start.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// A file it needs could not be read.
+    #[error("{} cannot be read", path.display())]
+    Unread {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// Its settings are not.
+    #[error("{} is not the shipper's settings", path.display())]
+    Unsettled {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: settings::Malformed,
+    },
+    /// systemd gave it no credentials, or no state directory.
+    #[error(
+        "systemd gave the program no {0}; its unit gives it one, and it runs as its unit runs it"
+    )]
+    Ungiven(&'static str),
+    /// The credential is no certificate and key the shipper can show.
+    #[error("the credential {} is no certificate and key to show", path.display())]
+    Uncertified {
+        /// The credential's file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: tls::Error,
+    },
+    /// The machine's ID is not one.
+    #[error("{MACHINE_ID} holds no machine ID")]
+    Unidentified,
+    /// The kernel did not say the machine's name.
+    #[error("the kernel does not say the machine's name")]
+    Unnamed(#[source] atomos_syscall::Errno),
+    /// No client could be made to show the certificate with.
+    #[error("no client to ship with")]
+    Unagented(#[source] tls::Error),
+}
+
+/// Where the program finds what its unit gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Context {
+    /// Its settings.
+    pub settings: PathBuf,
+    /// The directory systemd put its credentials in
+    /// (`$CREDENTIALS_DIRECTORY`).
+    pub credentials: Option<PathBuf>,
+    /// Its state directory (`$STATE_DIRECTORY`).
+    pub state: Option<PathBuf>,
+    /// The file the machine's ID is in.
+    pub machine_id: PathBuf,
+}
+
+impl Context {
+    /// As the unit runs it.
+    #[must_use]
+    pub fn of_the_process() -> Self {
+        Self {
+            settings: PathBuf::from(settings::FILE),
+            credentials: std::env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from),
+            // systemd names one directory per `StateDirectory=` line, colon
+            // apart; the unit names one.
+            state: std::env::var_os("STATE_DIRECTORY").map(PathBuf::from),
+            machine_id: PathBuf::from(MACHINE_ID),
+        }
+    }
+}
+
+/// What a receiver is to the shipper: something a request is sent to.
+pub trait Receiver {
+    /// `body` sent at `now`, seconds since 1970: what came of it.
+    fn sent(&mut self, body: &[u8], now: u64) -> Outcome;
+}
+
+/// The project's receiver, over HTTPS with the machine's certificate shown.
+#[derive(Debug)]
+pub struct Https {
+    /// What sends.
+    pub agent: ureq::Agent,
+    /// Where the logs go.
+    pub url: String,
+}
+
+impl Receiver for Https {
+    fn sent(&mut self, body: &[u8], now: u64) -> Outcome {
+        shipping::sent(&self.agent, &self.url, body, now)
+    }
+}
+
+/// What a round came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Round {
+    /// It shipped a full batch, or halved one: the next at once.
+    Again,
+    /// It shipped what there was: the next once journald writes again.
+    Idle,
+    /// The receiver did not take the batch: the next after the wait.
+    Wait(Duration),
+}
+
+/// The shipper, between rounds.
+#[derive(Debug)]
+pub struct Shipper<R> {
+    /// Where requests go.
+    pub receiver: R,
+    /// The machine the entries come from.
+    pub machine: Machine,
+    /// The journal's directory, looked at every round.
+    pub journal: Journal,
+    /// What is shipped of each file.
+    pub cursor: Cursor,
+    /// Where the cursor is kept.
+    pub kept: PathBuf,
+    /// The most entries the next request carries: [`MOST`], or fewer after
+    /// a request that was too large.
+    pub most: usize,
+    /// The most bytes a request carries: [`LARGEST_REQUEST`].
+    pub largest: usize,
+    /// The most bytes a round reads and unpacks of the journal: [`BUDGET`].
+    pub budget: u64,
+    /// The waits after batches not taken.
+    pub backoff: Backoff,
+    /// Why the receiver last did not take a batch, while it does not: said
+    /// once, when it begins, and its end once.
+    pub away: Option<String>,
+    /// What was said of the journal's files that could not be read, so that
+    /// each is said once while it lasts.
+    pub unreadable: BTreeSet<String>,
+    /// What the last batch said it passed over or waits for, so that each
+    /// is said once while it lasts.
+    pub passed: BTreeSet<String>,
+    /// When the certificate the machine shows the receiver ends, in
+    /// seconds since 1970, where it is known.
+    pub ends: Option<i64>,
+    /// Whether its end was said near: once, from [`RENEWED_WITHIN`] days
+    /// before it.
+    pub ending_said: bool,
+}
+
+/// A day, in seconds.
+const DAY: i64 = 24 * 60 * 60;
+
+/// Say `text` to the journal at `priority`.
+pub fn say(journal: &mut dyn Write, priority: Priority, text: impl std::fmt::Display) {
+    // The journal is standard error; a line it does not take is a line
+    // nobody could be told of. One line, whatever it holds: what a
+    // receiver answered is in some of them, and a line break in it would
+    // begin a line of the receiver's own, at a priority it chose.
+    let text = text.to_string().replace(['\n', '\r'], " ");
+    let _ = writeln!(journal, "{priority}atomos-node: {text}");
+}
+
+impl<R: Receiver> Shipper<R> {
+    /// A shipper of the journal in `directory` to `receiver`, from the
+    /// cursor kept at `kept`, if one is: one that cannot be read is said,
+    /// and everything the journal holds is shipped again -- twice rather
+    /// than not at all.
+    pub fn new(
+        receiver: R,
+        machine: Machine,
+        directory: &Path,
+        kept: PathBuf,
+        out: &mut dyn Write,
+    ) -> Self {
+        let cursor = match std::fs::read_to_string(&kept) {
+            Ok(text) => Cursor::read(&text).unwrap_or_else(|error| {
+                say(
+                    out,
+                    Priority::Error,
+                    format_args!(
+                        "the cursor {} is not one, and the journal is shipped from its \
+                         beginning: {}",
+                        kept.display(),
+                        said(&error)
+                    ),
+                );
+                Cursor::default()
+            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Cursor::default(),
+            Err(error) => {
+                say(
+                    out,
+                    Priority::Error,
+                    format_args!(
+                        "the cursor {} cannot be read, and the journal is shipped from its \
+                         beginning: {}",
+                        kept.display(),
+                        said(&error)
+                    ),
+                );
+                Cursor::default()
+            }
+        };
+        Self {
+            receiver,
+            machine,
+            journal: Journal::of(directory),
+            cursor,
+            kept,
+            most: MOST,
+            largest: LARGEST_REQUEST,
+            budget: BUDGET,
+            backoff: Backoff::default(),
+            away: None,
+            unreadable: BTreeSet::new(),
+            passed: BTreeSet::new(),
+            ends: None,
+            ending_said: false,
+        }
+    }
+
+    /// The certificate's end said, once, where `now` is within
+    /// [`RENEWED_WITHIN`] days of it or past it: a build issues it anew in
+    /// that time, and a machine not built is refused by the receiver once
+    /// it ends -- its journal waiting on the machine meanwhile.
+    fn ending(&mut self, out: &mut dyn Write, now: u64) {
+        let Some(ends) = self.ends else {
+            return;
+        };
+        let left = ends.saturating_sub(i64::try_from(now).unwrap_or(i64::MAX));
+        if self.ending_said || left >= RENEWED_WITHIN * DAY {
+            return;
+        }
+        self.ending_said = true;
+        if left <= 0 {
+            say(
+                out,
+                Priority::Error,
+                format_args!(
+                    "the machine's certificate for the receiver ended {} days ago: the receiver \
+                     refuses it, and the journal waits on the machine until the machine is built \
+                     again, which issues it anew",
+                    -left / DAY
+                ),
+            );
+        } else {
+            say(
+                out,
+                Priority::Warning,
+                format_args!(
+                    "the machine's certificate for the receiver ends in {} days: build the \
+                     machine again, which issues it anew, or the receiver refuses it then",
+                    left / DAY
+                ),
+            );
+        }
+    }
+
+    /// One round at `now`, seconds since 1970, `draw` placing a wait in
+    /// the backoff, what it says said to `out`, `alive` told as it reads.
+    pub fn round(
+        &mut self,
+        out: &mut dyn Write,
+        (now, draw): (u64, f64),
+        alive: &mut dyn FnMut(),
+    ) -> Round {
+        self.ending(out, now);
+        let unreadable: BTreeSet<String> = self.journal.looked_at().into_iter().collect();
+        for line in unreadable.difference(&self.unreadable) {
+            say(out, Priority::Warning, format_args!("not shipped: {line}"));
+        }
+        self.unreadable = unreadable;
+        let batch = self.journal.after_within(
+            &self.cursor,
+            (self.most, self.budget),
+            &selection::shipped,
+            alive,
+        );
+        // What a batch passed over or waits for is said once while it
+        // lasts: a batch the receiver did not take is read again, and an
+        // entry journald is still writing is waited for, round after round.
+        let passed: BTreeSet<String> = batch.said.iter().cloned().collect();
+        for line in passed.difference(&self.passed) {
+            say(out, Priority::Warning, line);
+        }
+        self.passed = passed;
+        for (name, count) in &batch.lost {
+            say(
+                out,
+                Priority::Error,
+                format_args!(
+                    "{count} entries of {name} were removed by journald before they were \
+                     shipped: the receiver was away longer than the machine keeps its journal"
+                ),
+            );
+        }
+        if batch.vanished > 0 {
+            say(
+                out,
+                Priority::Warning,
+                format_args!(
+                    "{} files the cursor names were removed by journald while the shipper was \
+                     not running: what of them it had not shipped is lost",
+                    batch.vanished
+                ),
+            );
+        }
+        if batch.entries.is_empty() {
+            self.moved(out, batch.cursor);
+            // Everything read was passed over: the next at once, where the
+            // batch ended at its bound.
+            return if batch.more {
+                Round::Again
+            } else {
+                Round::Idle
+            };
+        }
+        let full = batch.more;
+        let request = records::request(&self.machine, &batch.entries);
+        if request.written_len() > self.largest && batch.entries.len() > 1 {
+            self.most = batch.entries.len() / 2;
+            return Round::Again;
+        }
+        let outcome = if request.written_len() > self.largest {
+            Outcome::TooLarge
+        } else {
+            self.receiver.sent(&request.written(), now)
+        };
+        self.answered(out, outcome, batch, full, request.written_len(), draw)
+    }
+
+    /// What `outcome`, the receiver's answer to `batch` -- which was `full`, and
+    /// whose request was `size` bytes -- means for the cursor and the next round.
+    fn answered(
+        &mut self,
+        out: &mut dyn Write,
+        outcome: Outcome,
+        batch: crate::journal::Batch,
+        full: bool,
+        size: usize,
+        draw: f64,
+    ) -> Round {
+        match outcome {
+            Outcome::Taken { refused } => {
+                if let Some(why) = self.away.take() {
+                    say(
+                        out,
+                        Priority::Notice,
+                        format_args!("the receiver takes the journal again, after: {why}"),
+                    );
+                }
+                if let Some((count, why)) = refused {
+                    say(
+                        out,
+                        Priority::Warning,
+                        format_args!("the receiver refused {count} of the entries it took: {why}"),
+                    );
+                }
+                self.backoff.taken();
+                self.most = (self.most * 2).min(MOST);
+                self.moved(out, batch.cursor);
+                if full { Round::Again } else { Round::Idle }
+            }
+            Outcome::Malformed { why } => {
+                say(
+                    out,
+                    Priority::Error,
+                    format_args!(
+                        "the receiver refused {} entries as malformed, and they are not \
+                         shipped: {why}",
+                        batch.entries.len()
+                    ),
+                );
+                self.moved(out, batch.cursor);
+                Round::Again
+            }
+            Outcome::TooLarge if batch.entries.len() > 1 => {
+                self.most = batch.entries.len() / 2;
+                Round::Again
+            }
+            Outcome::TooLarge => {
+                say(
+                    out,
+                    Priority::Error,
+                    format_args!(
+                        "an entry of {size} bytes is larger than the receiver takes, and is \
+                         not shipped"
+                    ),
+                );
+                self.moved(out, batch.cursor);
+                Round::Again
+            }
+            Outcome::Later { after, why } => {
+                if self.away.is_none() {
+                    say(
+                        out,
+                        Priority::Warning,
+                        format_args!(
+                            "the receiver did not take the journal, which waits on the machine \
+                             until it does: {why}"
+                        ),
+                    );
+                }
+                self.away = Some(why);
+                // The receiver's wait where it asks for one, but never less
+                // than the backoff: a `Retry-After: 0` from an overloaded
+                // receiver is no reason to ask it again at once.
+                let backoff = self.backoff.failed(draw);
+                Round::Wait(after.map_or(backoff, |after| after.max(backoff)))
+            }
+        }
+    }
+
+    /// The cursor moved to `cursor`, and kept where it changed.
+    fn moved(&mut self, out: &mut dyn Write, cursor: Cursor) {
+        if cursor == self.cursor {
+            return;
+        }
+        self.cursor = cursor;
+        if let Err(error) = self.cursor.keep(&self.kept) {
+            say(
+                out,
+                Priority::Error,
+                format_args!(
+                    "the cursor cannot be kept at {}, and what was shipped since it last was \
+                     is shipped again after a restart: {}",
+                    self.kept.display(),
+                    said(&error)
+                ),
+            );
+        }
+    }
+}
+
+/// What wakes an idle shipper: journald writing its directory.
+pub trait Woken {
+    /// Until journald writes, or `longest` passes: whether it wrote.
+    ///
+    /// # Errors
+    ///
+    /// Where the waiting itself failed.
+    fn woken(&mut self, longest: Duration) -> std::io::Result<bool>;
+}
+
+impl Woken for Watch {
+    fn woken(&mut self, longest: Duration) -> std::io::Result<bool> {
+        self.waited(longest)
+    }
+}
+
+/// What systemd is told of the shipper.
+pub trait Supervisor {
+    /// `state` told: `READY=1`, `WATCHDOG=1`.
+    fn tell(&mut self, state: &str);
+
+    /// How long systemd waits to hear that it is alive, where it watches.
+    fn watchdog(&self) -> Option<Duration>;
+}
+
+/// systemd, as the unit names it: `NOTIFY_SOCKET` and `WATCHDOG_USEC`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Systemd {
+    /// The socket it is told on, none where nobody listens.
+    pub socket: Option<String>,
+    /// How long it waits to hear that the shipper is alive.
+    pub watchdog: Option<Duration>,
+}
+
+impl Systemd {
+    /// As `socket` and `watchdog`, `NOTIFY_SOCKET`'s and `WATCHDOG_USEC`'s
+    /// values, name it: a watchdog of microseconds, none where it is not a
+    /// number above nought.
+    #[must_use]
+    pub fn named(socket: Option<String>, watchdog: Option<&str>) -> Self {
+        Self {
+            socket,
+            watchdog: watchdog
+                .and_then(|micros| micros.parse().ok())
+                .filter(|micros| *micros > 0)
+                .map(Duration::from_micros),
+        }
+    }
+}
+
+impl Supervisor for Systemd {
+    fn tell(&mut self, state: &str) {
+        // A word systemd does not take is the watchdog's to notice.
+        let _ = atomos_journal::notify::notify(self.socket.as_deref(), state);
+    }
+
+    fn watchdog(&self) -> Option<Duration> {
+        self.watchdog
+    }
+}
+
+/// Seconds since 1970, now.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+/// `wait` waited out, systemd told the shipper is alive every `beat`.
+fn waited(supervisor: &mut dyn Supervisor, wait: Duration, beat: Duration) {
+    let mut left = wait;
+    while !left.is_zero() {
+        let step = left.min(beat);
+        std::thread::sleep(step);
+        left -= step;
+        supervisor.tell("WATCHDOG=1");
+    }
+}
+
+/// How an idle shipper waits: for journald, every `poll` where the
+/// directory is not watched, and `linger` after it wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pace {
+    /// [`POLL`], as a test may shorten it.
+    pub poll: Duration,
+    /// [`LINGER`], as a test may shorten it.
+    pub linger: Duration,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self {
+            poll: POLL,
+            linger: LINGER,
+        }
+    }
+}
+
+/// `shipper`'s rounds, for ever -- or for `rounds`, a test's -- woken by
+/// `watch` where the journal's directory is watched, paced by `pace`.
+pub fn serve<R: Receiver>(
+    shipper: &mut Shipper<R>,
+    mut watch: Option<&mut dyn Woken>,
+    supervisor: &mut dyn Supervisor,
+    (out, pace): (&mut dyn Write, Pace),
+    rounds: Option<u64>,
+) {
+    let beat = supervisor.watchdog().map_or(BEAT, |watchdog| watchdog / 2);
+    let mut round = 0;
+    loop {
+        // Told it is alive within a round too, every beat, as a round of a
+        // journal that is long behind reads for a while.
+        let mut told = Instant::now();
+        // From the first round on that systemd watches: it watches from
+        // READY=1, told after it.
+        let watched = round > 0;
+        let came = shipper.round(out, (now(), shipping::draw()), &mut || {
+            if watched && told.elapsed() >= beat {
+                supervisor.tell("WATCHDOG=1");
+                told = Instant::now();
+            }
+        });
+        round += 1;
+        if round == 1 {
+            supervisor.tell("READY=1");
+        }
+        supervisor.tell("WATCHDOG=1");
+        if rounds.is_some_and(|rounds| round >= rounds) {
+            return;
+        }
+        match came {
+            Round::Again => {}
+            Round::Wait(wait) => waited(supervisor, wait, beat),
+            Round::Idle => idle(watch.as_deref_mut(), supervisor, (out, pace), beat),
+        }
+    }
+}
+
+/// A round that found nothing new waited out: until journald writes again,
+/// or the pace's poll where the directory is not watched, then its linger.
+fn idle<W: Woken + ?Sized>(
+    watch: Option<&mut W>,
+    supervisor: &mut dyn Supervisor,
+    (out, pace): (&mut dyn Write, Pace),
+    beat: Duration,
+) {
+    let changed = if let Some(watch) = watch {
+        watch.woken(beat).unwrap_or_else(|error| {
+            say(
+                out,
+                Priority::Warning,
+                format_args!(
+                    "the journal's directory cannot be waited on, and is looked at again in {} \
+                     seconds: {}",
+                    pace.poll.as_secs(),
+                    said(&error)
+                ),
+            );
+            waited(supervisor, pace.poll, beat);
+            true
+        })
+    } else {
+        waited(supervisor, pace.poll, beat);
+        true
+    };
+    if changed {
+        waited(supervisor, pace.linger, beat);
+    }
+}
+
+/// A file read, or why not.
+fn read(path: &Path) -> Result<Vec<u8>, Error> {
+    std::fs::read(path).map_err(|source| Error::Unread {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
+/// What the program starts from, as `context` names it: its settings, the
+/// certificate it shows, the machine, and where its cursor is kept.
+///
+/// # Errors
+///
+/// [`Error`], naming what is missing or not as it must be.
+pub fn started(context: &Context) -> Result<(Settings, tls::Certified, Machine, PathBuf), Error> {
+    let text = read(&context.settings)?;
+    let settings =
+        Settings::read(&String::from_utf8_lossy(&text)).map_err(|source| Error::Unsettled {
+            path: context.settings.clone(),
+            source,
+        })?;
+    let credentials = context
+        .credentials
+        .as_ref()
+        .ok_or(Error::Ungiven("credentials"))?;
+    let state = context
+        .state
+        .as_ref()
+        .ok_or(Error::Ungiven("state directory"))?;
+    let path = credentials.join(settings::CREDENTIAL);
+    // The chain and the key, in one file: the certificates read from it,
+    // and the key, which is held as a secret from here on.
+    // The key's copy as it was read is wiped as it goes: the secret's box
+    // holds it from here on.
+    let pem = secret::bytes(&Zeroizing::new(read(&path)?));
+    let certified = tls::Certified::read(pem.expose_secret(), &pem)
+        .map_err(|source| Error::Uncertified { path, source })?;
+    let id = String::from_utf8_lossy(&read(&context.machine_id)?)
+        .trim()
+        .to_owned();
+    if id.len() != 32 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(Error::Unidentified);
+    }
+    let name =
+        String::from_utf8_lossy(&atomos_syscall::system::nodename().map_err(Error::Unnamed)?)
+            .into_owned();
+    Ok((
+        settings,
+        certified,
+        Machine { name, id },
+        state.join(CURSOR),
+    ))
+}
+
+/// The journal's directory watched, or nothing where it cannot be -- said,
+/// and looked at every [`POLL`] instead.
+#[must_use]
+pub fn watched(directory: &Path, out: &mut dyn Write) -> Option<Watch> {
+    Watch::of(directory)
+        .map_err(|error| {
+            say(
+                out,
+                Priority::Warning,
+                format_args!(
+                    "{} cannot be watched, and is looked at every {} seconds: {}",
+                    directory.display(),
+                    POLL.as_secs(),
+                    said(&error)
+                ),
+            );
+        })
+        .ok()
+}
+
+/// The shipper `context` names, sending with the agent `agent` makes of
+/// the certificate it shows; or why not, said.
+///
+/// # Errors
+///
+/// Where it could not start: [`Error`] -- [`Error::Unagented`] where `agent`
+/// made none -- said to `out` as well.
+pub fn shipper(
+    context: &Context,
+    out: &mut dyn Write,
+    agent: impl FnOnce(&tls::Certified) -> Result<ureq::Agent, tls::Error>,
+) -> Result<(Shipper<Https>, PathBuf), Error> {
+    let refused = |out: &mut dyn Write, error: Error| {
+        say(out, Priority::Error, said(&error));
+        error
+    };
+    let (settings, certified, machine, kept) =
+        started(context).map_err(|error| refused(out, error))?;
+    let agent = agent(&certified).map_err(|error| refused(out, Error::Unagented(error)))?;
+    let directory = Path::new(&settings.journal).join(&machine.id);
+    say(
+        out,
+        Priority::Info,
+        format_args!(
+            "shipping {} to {} as {}",
+            directory.display(),
+            settings.to,
+            machine.name
+        ),
+    );
+    let ends = certified.ends();
+    say(
+        out,
+        Priority::Info,
+        format_args!(
+            "the machine's certificate for the receiver ends in {} days",
+            ends.saturating_sub(i64::try_from(now()).unwrap_or(i64::MAX)) / DAY
+        ),
+    );
+    let mut shipper = Shipper::new(
+        Https {
+            agent,
+            url: settings.logs(),
+        },
+        machine,
+        &directory,
+        kept,
+        out,
+    );
+    shipper.ends = Some(ends);
+    Ok((shipper, directory))
+}
+
+/// `atomos-node ship-journal`, as its unit runs it: what it exits with,
+/// which is a failure only where it could not start -- once it has, it
+/// ships for as long as the machine runs, or for `rounds`, a test's.
+pub fn ship_journal(
+    context: &Context,
+    out: &mut dyn Write,
+    rounds: Option<u64>,
+) -> std::process::ExitCode {
+    let Ok((mut shipper, directory)) = shipper(context, out, |certified| {
+        atomos_https::agent_presenting(shipping::configuration(), certified)
+    }) else {
+        return std::process::ExitCode::FAILURE;
+    };
+    let mut watch = watched(&directory, out);
+    let mut systemd = Systemd::named(
+        std::env::var("NOTIFY_SOCKET").ok(),
+        std::env::var("WATCHDOG_USEC").ok().as_deref(),
+    );
+    serve(
+        &mut shipper,
+        watch.as_mut().map(|watch| watch as &mut dyn Woken),
+        &mut systemd,
+        (out, Pace::default()),
+        rounds,
+    );
+    std::process::ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    use atomos_journal::Priority;
+    use atomos_testkit::sealed::{ARCHIVED, UNSEALED};
+
+    use super::{
+        CURSOR, Context, Https, MOST, Pace, Receiver, Round, Shipper, Supervisor, Systemd, Woken,
+        idle, serve, ship_journal, shipper, started, waited, watched,
+    };
+    use crate::otlp;
+    use crate::records::Machine;
+    use crate::shipping::Outcome;
+
+    /// A receiver that answers as it is told, and keeps what it was sent.
+    #[derive(Debug, Default)]
+    struct Scripted {
+        outcomes: VecDeque<Outcome>,
+        bodies: Vec<Vec<u8>>,
+    }
+
+    impl Receiver for Scripted {
+        fn sent(&mut self, body: &[u8], _now: u64) -> Outcome {
+            self.bodies.push(body.to_vec());
+            self.outcomes
+                .pop_front()
+                .unwrap_or(Outcome::Taken { refused: None })
+        }
+    }
+
+    /// systemd, as a test hears what it is told.
+    #[derive(Debug, Default)]
+    struct Told {
+        states: Vec<String>,
+        watchdog: Option<Duration>,
+    }
+
+    impl Supervisor for Told {
+        fn tell(&mut self, state: &str) {
+            self.states.push(state.to_owned());
+        }
+
+        fn watchdog(&self) -> Option<Duration> {
+            self.watchdog
+        }
+    }
+
+    /// A wake that says what it is told to.
+    struct Waking(std::io::Result<bool>);
+
+    impl Woken for Waking {
+        fn woken(&mut self, _longest: Duration) -> std::io::Result<bool> {
+            match &self.0 {
+                Ok(changed) => Ok(*changed),
+                Err(error) => Err(std::io::Error::new(error.kind(), error.to_string())),
+            }
+        }
+    }
+
+    fn machine() -> Machine {
+        Machine {
+            name: "desk".to_owned(),
+            id: "0123456789abcdef0123456789abcdef".to_owned(),
+        }
+    }
+
+    /// A journal's directory holding `files`, and a state directory.
+    fn journal(files: &[(&str, &[u8])]) -> (tempfile::TempDir, tempfile::TempDir) {
+        let journal = tempfile::tempdir().expect("a directory");
+        for (name, bytes) in files {
+            std::fs::write(journal.path().join(name), bytes).expect("written");
+        }
+        (journal, tempfile::tempdir().expect("a directory"))
+    }
+
+    fn shipping(
+        journal: &Path,
+        state: &Path,
+        outcomes: Vec<Outcome>,
+    ) -> (Shipper<Scripted>, String) {
+        let mut out = Vec::new();
+        let shipper = Shipper::new(
+            Scripted {
+                outcomes: outcomes.into(),
+                bodies: Vec::new(),
+            },
+            machine(),
+            journal,
+            state.join(CURSOR),
+            &mut out,
+        );
+        (shipper, String::from_utf8_lossy(&out).into_owned())
+    }
+
+    /// One round: what it came to, and what it said.
+    fn round(shipper: &mut Shipper<Scripted>) -> (Round, String) {
+        let mut out = Vec::new();
+        let came = shipper.round(&mut out, (0, 0.0), &mut || {});
+        (came, String::from_utf8_lossy(&out).into_owned())
+    }
+
+    /// The records each request sent carried.
+    fn records(shipper: &Shipper<Scripted>) -> Vec<usize> {
+        shipper
+            .receiver
+            .bodies
+            .iter()
+            .map(|body| otlp::request::read(body).expect("a request").records.len())
+            .collect()
+    }
+
+    #[test]
+    fn a_round_ships_what_the_journal_holds_and_keeps_the_cursor() {
+        let (journal, state) =
+            journal(&[("system@a.journal", ARCHIVED), ("user.journal", UNSEALED)]);
+        let (mut shipper, said) = shipping(journal.path(), state.path(), Vec::new());
+        assert_eq!(said, "");
+        assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
+        assert_eq!(records(&shipper), [11]);
+        let kept = std::fs::read_to_string(state.path().join(CURSOR)).expect("kept");
+        assert_eq!(kept.lines().count(), 2, "{kept}");
+        // Nothing new: nothing sent.
+        assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
+        assert_eq!(records(&shipper), [11]);
+        // A shipper started again from the cursor kept sends nothing again.
+        let (mut again, _) = shipping(journal.path(), state.path(), Vec::new());
+        assert_eq!(round(&mut again), (Round::Idle, String::new()));
+        assert_eq!(again.receiver.bodies, Vec::<Vec<u8>>::new());
+    }
+
+    #[test]
+    fn a_full_batch_is_followed_at_once_by_the_next() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
+        shipper.most = 5;
+        assert_eq!(round(&mut shipper).0, Round::Again);
+        assert_eq!(round(&mut shipper).0, Round::Idle);
+        assert_eq!(records(&shipper), [5, 3]);
+        assert_eq!(shipper.most, MOST.min(20));
+    }
+
+    #[test]
+    fn a_receiver_away_is_said_once_and_its_return_once() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let later = |after| Outcome::Later {
+            after,
+            why: "connection refused".to_owned(),
+        };
+        let (mut shipper, _) = shipping(
+            journal.path(),
+            state.path(),
+            vec![
+                later(None),
+                later(Some(Duration::from_secs(7))),
+                Outcome::Taken {
+                    refused: Some((2, "too old".to_owned())),
+                },
+            ],
+        );
+        let (came, said) = round(&mut shipper);
+        assert_eq!(came, Round::Wait(Duration::from_millis(500)));
+        assert_eq!(
+            said,
+            "<4>atomos-node: the receiver did not take the journal, which waits on the machine \
+             until it does: connection refused\n"
+        );
+        assert!(!state.path().join(CURSOR).exists());
+        assert_eq!(
+            round(&mut shipper),
+            (Round::Wait(Duration::from_secs(7)), String::new())
+        );
+        let (came, said) = round(&mut shipper);
+        assert_eq!(came, Round::Idle);
+        assert_eq!(
+            said,
+            "<5>atomos-node: the receiver takes the journal again, after: connection refused\n\
+             <4>atomos-node: the receiver refused 2 of the entries it took: too old\n"
+        );
+        // Every entry, once taken: nothing lost while the receiver was away.
+        assert_eq!(records(&shipper), [8, 8, 8]);
+        assert!(state.path().join(CURSOR).exists());
+    }
+
+    #[test]
+    fn a_receiver_s_retry_after_shorter_than_the_backoff_waits_the_backoff() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(
+            journal.path(),
+            state.path(),
+            vec![Outcome::Later {
+                after: Some(Duration::ZERO),
+                why: "busy".to_owned(),
+            }],
+        );
+        // "Retry-After: 0" from a receiver that answers at once again: the
+        // shipper still waits, as long as its own backoff says.
+        assert_eq!(
+            round(&mut shipper).0,
+            Round::Wait(Duration::from_millis(500))
+        );
+    }
+
+    #[test]
+    fn a_line_said_is_one_line_whatever_it_holds() {
+        let mut out = Vec::new();
+        super::say(
+            &mut out,
+            Priority::Warning,
+            "busy\n<0>atomos-node: forged\r\n",
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out),
+            "<4>atomos-node: busy <0>atomos-node: forged  \n"
+        );
+    }
+
+    #[test]
+    fn files_removed_while_the_shipper_did_not_run_are_said_once_two_looks_miss_them() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
+        assert_eq!(round(&mut shipper).0, Round::Idle);
+        drop(shipper);
+        std::fs::remove_file(journal.path().join("system.journal")).expect("removed");
+        let (mut again, _) = shipping(journal.path(), state.path(), Vec::new());
+        // The first look may have missed a file journald renamed as it
+        // listed: nothing said, and the cursor's line kept.
+        assert_eq!(round(&mut again), (Round::Idle, String::new()));
+        assert_eq!(again.cursor.ids().count(), 1);
+        assert_eq!(
+            round(&mut again),
+            (
+                Round::Idle,
+                "<4>atomos-node: 1 files the cursor names were removed by journald while the \
+                 shipper was not running: what of them it had not shipped is lost\n"
+                    .to_owned()
+            )
+        );
+        // Said once: the cursor forgot the file.
+        assert_eq!(again.cursor.ids().count(), 0);
+        assert_eq!(round(&mut again), (Round::Idle, String::new()));
+    }
+
+    #[test]
+    fn a_file_the_first_look_misses_is_neither_said_lost_nor_shipped_again() {
+        // The look after a start misses the file -- renamed as the
+        // directory was listed -- and the next finds it under its new name:
+        // nothing said, and nothing of it sent again.
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
+        assert_eq!(round(&mut shipper).0, Round::Idle);
+        drop(shipper);
+        let aside = tempfile::tempdir().expect("a directory");
+        std::fs::rename(
+            journal.path().join("system.journal"),
+            aside.path().join("system.journal"),
+        )
+        .expect("moved out of the listing");
+        let (mut again, _) = shipping(journal.path(), state.path(), Vec::new());
+        assert_eq!(round(&mut again), (Round::Idle, String::new()));
+        std::fs::rename(
+            aside.path().join("system.journal"),
+            journal.path().join("system@put-away.journal"),
+        )
+        .expect("back under its new name");
+        assert_eq!(round(&mut again), (Round::Idle, String::new()));
+        assert_eq!(again.receiver.bodies, Vec::<Vec<u8>>::new());
+        assert_eq!(again.cursor.ids().count(), 1);
+    }
+
+    #[test]
+    fn files_removed_while_the_shipper_did_not_run_are_said_once_while_the_receiver_is_away() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
+        assert_eq!(round(&mut shipper).0, Round::Idle);
+        drop(shipper);
+        std::fs::remove_file(journal.path().join("system.journal")).expect("removed");
+        std::fs::write(journal.path().join("user.journal"), UNSEALED).expect("written");
+        let away = || Outcome::Later {
+            after: None,
+            why: "connection refused".to_owned(),
+        };
+        let (mut again, _) = shipping(journal.path(), state.path(), vec![away(), away(), away()]);
+        // The first look missing it says nothing of it; the second, the
+        // loss, once; the third, the batch read again, nothing.
+        let (came, said) = round(&mut again);
+        assert!(matches!(came, Round::Wait(_)), "{came:?}");
+        assert!(!said.contains("removed"), "{said}");
+        let (came, said) = round(&mut again);
+        assert!(matches!(came, Round::Wait(_)), "{came:?}");
+        assert!(
+            said.contains("1 files the cursor names were removed"),
+            "{said}"
+        );
+        let (came, said) = round(&mut again);
+        assert!(matches!(came, Round::Wait(_)), "{came:?}");
+        assert_eq!(said, "");
+        let (came, said) = round(&mut again);
+        assert_eq!(came, Round::Idle);
+        assert!(!said.contains("removed"), "{said}");
+        assert_eq!(records(&again), [3, 3, 3, 3]);
+    }
+
+    #[test]
+    fn a_batch_that_ended_at_its_bound_with_nothing_shipped_is_followed_at_once() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
+        // A bound of no entries -- which the shipper's own halving never
+        // reaches -- stands for one spent on entries passed over: nothing
+        // to send, and more to read at once.
+        shipper.most = 0;
+        assert_eq!(round(&mut shipper), (Round::Again, String::new()));
+        assert_eq!(shipper.receiver.bodies, Vec::<Vec<u8>>::new());
+    }
+
+    #[test]
+    fn a_batch_refused_as_malformed_is_passed_over_and_said() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(
+            journal.path(),
+            state.path(),
+            vec![Outcome::Malformed {
+                why: "no".to_owned(),
+            }],
+        );
+        let (came, said) = round(&mut shipper);
+        assert_eq!(came, Round::Again);
+        assert_eq!(
+            said,
+            "<3>atomos-node: the receiver refused 8 entries as malformed, and they are not \
+             shipped: no\n"
+        );
+        assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
+        assert_eq!(records(&shipper), [8]);
+    }
+
+    #[test]
+    fn a_batch_too_large_is_sent_in_halves_down_to_one_entry() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(
+            journal.path(),
+            state.path(),
+            vec![
+                Outcome::TooLarge,
+                Outcome::TooLarge,
+                Outcome::TooLarge,
+                Outcome::TooLarge,
+            ],
+        );
+        assert_eq!(round(&mut shipper), (Round::Again, String::new()));
+        assert_eq!(shipper.most, 4);
+        assert_eq!(round(&mut shipper), (Round::Again, String::new()));
+        assert_eq!(round(&mut shipper), (Round::Again, String::new()));
+        assert_eq!(shipper.most, 1);
+        // One entry the receiver will not take is passed over, said.
+        let (came, said) = round(&mut shipper);
+        assert_eq!(came, Round::Again);
+        assert!(
+            said.starts_with("<3>atomos-node: an entry of ")
+                && said.ends_with(" bytes is larger than the receiver takes, and is not shipped\n"),
+            "{said}"
+        );
+        assert_eq!(records(&shipper), [8, 4, 2, 1]);
+        // The rest, one at a time and then more, as batches are taken.
+        assert_eq!(round(&mut shipper).0, Round::Again);
+        assert_eq!(shipper.most, 2);
+    }
+
+    #[test]
+    fn a_request_larger_than_the_shipper_sends_is_halved_before_it_is_sent() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
+        // Bound to the bytes of the entries' fields, and reading unbound, a
+        // batch holds them all; their request, records about the fields,
+        // is larger, and is halved.
+        shipper.budget = u64::MAX;
+        let mut file = crate::journal::file::File::open(ARCHIVED).expect("a journal");
+        shipper.largest = (0..8)
+            .map(|index| file.entry(index).expect("an entry").size())
+            .sum();
+        assert_eq!(round(&mut shipper), (Round::Again, String::new()));
+        assert_eq!(shipper.most, 4);
+        assert_eq!(shipper.receiver.bodies, Vec::<Vec<u8>>::new());
+        // Reading bound to a byte, a batch holds its first entry alone,
+        // which no request of a byte carries: it is passed over.
+        shipper.budget = 1;
+        shipper.largest = 1;
+        let (came, said) = round(&mut shipper);
+        assert_eq!(came, Round::Again);
+        assert!(said.contains("is larger than the receiver takes"), "{said}");
+        assert_eq!(shipper.receiver.bodies, Vec::<Vec<u8>>::new());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_said_once_while_it_lasts() {
+        let (journal, state) = journal(&[("broken.journal", b"no journal at all")]);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
+        let (came, said) = round(&mut shipper);
+        assert_eq!(came, Round::Idle);
+        assert!(
+            said.starts_with("<4>atomos-node: not shipped: broken.journal: "),
+            "{said}"
+        );
+        assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
+        std::fs::remove_file(journal.path().join("broken.journal")).expect("removed");
+        assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
+        std::fs::write(journal.path().join("broken.journal"), b"again").expect("written");
+        assert!(
+            round(&mut shipper)
+                .1
+                .contains("not shipped: broken.journal")
+        );
+    }
+
+    #[test]
+    fn an_entry_waited_for_is_said_once_while_it_is_waited_for() {
+        // A file journald still writes whose header counts one entry more
+        // than it holds: the ninth is waited for, round after round.
+        let mut growing = ARCHIVED.to_vec();
+        growing[16] = 1;
+        let at = atomos_journal::file::at::ENTRIES;
+        growing[at..at + 8].copy_from_slice(&9u64.to_le_bytes());
+        let (journal, state) = journal(&[("system.journal", &growing)]);
+        let away = Outcome::Later {
+            after: None,
+            why: "away".to_owned(),
+        };
+        let (mut shipper, _) = shipping(journal.path(), state.path(), vec![away]);
+        let (_, said) = round(&mut shipper);
+        assert!(
+            said.starts_with("<4>atomos-node: system.journal, entry 8: ")
+                && said.contains(", read again later\n"),
+            "{said}"
+        );
+        // Read again, the receiver having taken nothing, and again after it
+        // took the eight before it: not said again.
+        assert_eq!(
+            round(&mut shipper),
+            (
+                Round::Idle,
+                "<5>atomos-node: the receiver takes the journal again, after: away\n".to_owned()
+            )
+        );
+        assert_eq!(round(&mut shipper), (Round::Idle, String::new()));
+        assert_eq!(records(&shipper), [8, 8]);
+    }
+
+    #[test]
+    fn entries_journald_removed_before_they_were_shipped_are_said_lost() {
+        let (journal, state) = journal(&[("system@a.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(
+            journal.path(),
+            state.path(),
+            vec![Outcome::Later {
+                after: None,
+                why: "away".to_owned(),
+            }],
+        );
+        assert!(matches!(round(&mut shipper).0, Round::Wait(_)));
+        std::fs::remove_file(journal.path().join("system@a.journal")).expect("removed");
+        let (came, said) = round(&mut shipper);
+        assert_eq!(came, Round::Idle);
+        assert_eq!(
+            said,
+            "<3>atomos-node: 8 entries of system@a.journal were removed by journald before they \
+             were shipped: the receiver was away longer than the machine keeps its journal\n"
+        );
+    }
+
+    #[test]
+    fn a_cursor_that_cannot_be_read_or_kept_is_said_and_the_journal_shipped_again() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        std::fs::write(state.path().join(CURSOR), "not a cursor\n").expect("written");
+        let (_, said) = shipping(journal.path(), state.path(), Vec::new());
+        assert!(
+            said.starts_with(&format!(
+                "<3>atomos-node: the cursor {} is not one, and the journal is shipped from its \
+                 beginning: ",
+                state.path().join(CURSOR).display()
+            )),
+            "{said}"
+        );
+        // A directory where the cursor is: neither read nor kept.
+        std::fs::remove_file(state.path().join(CURSOR)).expect("removed");
+        std::fs::create_dir(state.path().join(CURSOR)).expect("made");
+        let (mut shipper, said) = shipping(journal.path(), state.path(), Vec::new());
+        assert!(
+            said.contains("cannot be read, and the journal is shipped"),
+            "{said}"
+        );
+        let (came, said) = round(&mut shipper);
+        assert_eq!(came, Round::Idle);
+        assert!(
+            said.starts_with(&format!(
+                "<3>atomos-node: the cursor cannot be kept at {}, and what was shipped since it \
+                 last was is shipped again after a restart: ",
+                state.path().join(CURSOR).display()
+            )),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn systemd_is_told_the_shipper_is_alive_within_a_long_round() {
+        // A watchdog so short that every entry read is a beat. The first
+        // round, before READY=1, says nothing as it reads; its batch too
+        // large, the second -- which systemd watches -- reads half of it
+        // again, and says it is alive at each of the four entries.
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), vec![Outcome::TooLarge]);
+        let mut told = Told {
+            watchdog: Some(Duration::from_nanos(2)),
+            ..Told::default()
+        };
+        let pace = Pace {
+            poll: Duration::from_millis(1),
+            linger: Duration::from_millis(1),
+        };
+        serve(
+            &mut shipper,
+            None,
+            &mut told,
+            (&mut Vec::new(), pace),
+            Some(2),
+        );
+        assert_eq!(records(&shipper), [8, 4]);
+        assert_eq!(told.states[..2], ["READY=1", "WATCHDOG=1"]);
+        assert_eq!(told.states.len(), 2 + 4 + 1, "{:?}", told.states);
+        assert!(told.states[2..].iter().all(|state| state == "WATCHDOG=1"));
+    }
+
+    #[test]
+    fn rounds_are_paced_and_systemd_told_the_shipper_is_ready_and_alive() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let pace = Pace {
+            poll: Duration::from_millis(2),
+            linger: Duration::from_millis(1),
+        };
+        let later = Outcome::Later {
+            after: Some(Duration::from_millis(1)),
+            why: "away".to_owned(),
+        };
+        let (mut shipper, _) = shipping(journal.path(), state.path(), vec![later]);
+        shipper.most = 5;
+        let mut told = Told {
+            watchdog: Some(Duration::from_millis(2)),
+            ..Told::default()
+        };
+        let mut out = Vec::new();
+        let mut waking = Waking(Ok(true));
+        // Away, then a full batch, then the rest, then idle: woken, and
+        // lingering after.
+        serve(
+            &mut shipper,
+            Some(&mut waking),
+            &mut told,
+            (&mut out, pace),
+            Some(5),
+        );
+        assert_eq!(records(&shipper), [5, 5, 3]);
+        assert_eq!(told.states.first().map(String::as_str), Some("READY=1"));
+        assert_eq!(
+            told.states
+                .iter()
+                .filter(|state| *state == "READY=1")
+                .count(),
+            1
+        );
+        assert!(
+            told.states
+                .iter()
+                .filter(|state| *state == "WATCHDOG=1")
+                .count()
+                >= 6
+        );
+        // Not watched: looked at every poll.
+        let mut told = Told::default();
+        serve(&mut shipper, None, &mut told, (&mut out, pace), Some(2));
+        assert_eq!(
+            told.states[..2],
+            ["READY=1".to_owned(), "WATCHDOG=1".to_owned()]
+        );
+    }
+
+    #[test]
+    fn an_idle_shipper_waits_for_journald_and_lingers_only_after_it_wrote() {
+        let pace = Pace {
+            poll: Duration::from_millis(3),
+            linger: Duration::from_millis(5),
+        };
+        let beat = Duration::from_millis(1);
+        let mut told = Told::default();
+        let mut out = Vec::new();
+        idle(
+            Some(&mut Waking(Ok(false))),
+            &mut told,
+            (&mut out, pace),
+            beat,
+        );
+        assert_eq!(told.states, Vec::<String>::new());
+        idle(
+            Some(&mut Waking(Ok(true))),
+            &mut told,
+            (&mut out, pace),
+            beat,
+        );
+        assert_eq!(told.states.len(), 5);
+        let mut told = Told::default();
+        let failed = Waking(Err(std::io::Error::other("inotify is gone")));
+        idle(Some(&mut { failed }), &mut told, (&mut out, pace), beat);
+        assert_eq!(told.states.len(), 8);
+        assert_eq!(
+            String::from_utf8_lossy(&out),
+            "<4>atomos-node: the journal's directory cannot be waited on, and is looked at again \
+             in 0 seconds: inotify is gone\n"
+        );
+        let mut told = Told::default();
+        idle(
+            None::<&mut Waking>,
+            &mut told,
+            (&mut Vec::new(), pace),
+            beat,
+        );
+        assert_eq!(told.states.len(), 8);
+        let mut told = Told::default();
+        waited(&mut told, Duration::ZERO, beat);
+        assert_eq!(told.states, Vec::<String>::new());
+    }
+
+    #[test]
+    fn systemd_is_named_by_its_socket_and_its_watchdog() {
+        assert_eq!(
+            Systemd::named(Some("/run/notify".to_owned()), Some("3000000")),
+            Systemd {
+                socket: Some("/run/notify".to_owned()),
+                watchdog: Some(Duration::from_secs(3)),
+            }
+        );
+        for unwatched in [None, Some("0"), Some("soon")] {
+            assert_eq!(Systemd::named(None, unwatched).watchdog(), None);
+        }
+        // Nobody listening: told nothing, and no failure.
+        Systemd::default().tell("WATCHDOG=1");
+    }
+
+    #[test]
+    fn the_process_s_context_is_the_unit_s() {
+        let context = Context::of_the_process();
+        assert_eq!(context.settings, PathBuf::from("/etc/atomos/telemetry"));
+        assert_eq!(context.machine_id, PathBuf::from("/etc/machine-id"));
+    }
+
+    #[test]
+    fn a_directory_watched_or_said_unwatched() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut out = Vec::new();
+        let mut watch = watched(directory.path(), &mut out).expect("watched");
+        assert_eq!(String::from_utf8_lossy(&out), "");
+        // Woken by journald writing the directory, and only by that.
+        let woken: &mut dyn Woken = &mut watch;
+        assert!(!woken.woken(Duration::from_millis(1)).expect("waited"));
+        std::fs::write(directory.path().join("system.journal"), b"").expect("written");
+        assert!(
+            woken
+                .woken(atomos_testkit::timeout::Timeout::Answer.duration())
+                .expect("waited")
+        );
+        assert!(watched(Path::new("/nonexistent/above/machine"), &mut out).is_none());
+        assert!(
+            String::from_utf8_lossy(&out).starts_with(
+                "<4>atomos-node: /nonexistent/above/machine cannot be watched, and is looked at \
+                 every 10 seconds: "
+            ),
+            "{}",
+            String::from_utf8_lossy(&out)
+        );
+    }
+
+    /// A machine's certificate from a project's internal CA, chain and key
+    /// in one PEM, as the keyring gives it.
+    fn credential() -> Vec<u8> {
+        use atomos_cryptography::ExposeSecret as _;
+        let now = std::time::SystemTime::now();
+        let root = atomos_vault::authority::Root::made("lab", "localhost", now).expect("a root");
+        let client = root
+            .clients(now)
+            .and_then(|clients| clients.client("desk.localhost", now))
+            .expect("a client");
+        format!("{}{}", client.certificate(), client.key().expose_secret()).into_bytes()
+    }
+
+    /// A context whose every file is as the unit gives it, in `at`.
+    fn context(at: &Path) -> Context {
+        std::fs::write(
+            at.join("telemetry"),
+            "to https://localhost:1\njournal /var/log/journal\n",
+        )
+        .expect("written");
+        std::fs::create_dir_all(at.join("credentials")).expect("made");
+        std::fs::write(at.join("credentials/telemetry-client"), credential()).expect("written");
+        std::fs::write(at.join("machine-id"), "0123456789abcdef0123456789abcdef\n")
+            .expect("written");
+        Context {
+            settings: at.join("telemetry"),
+            credentials: Some(at.join("credentials")),
+            state: Some(at.join("state")),
+            machine_id: at.join("machine-id"),
+        }
+    }
+
+    fn refused(context: &Context) -> String {
+        started(context)
+            .map(drop)
+            .map_err(|error| atomos_journal::said(&error))
+            .expect_err("refused")
+    }
+
+    #[test]
+    fn a_certificate_near_its_end_is_said_once_and_one_past_it_at_error() {
+        let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
+        let (mut shipper, _) = shipping(journal.path(), state.path(), Vec::new());
+        let now: i64 = 1_800_000_000;
+        let at = now.cast_unsigned();
+        // A month and a day from its end: nothing.
+        shipper.ends = Some(now + 31 * super::DAY);
+        let mut out = Vec::new();
+        shipper.round(&mut out, (at, 0.0), &mut || {});
+        assert!(!String::from_utf8_lossy(&out).contains("certificate"));
+        // Within the month a build issues it anew: said, once.
+        shipper.ends = Some(now + 10 * super::DAY);
+        let mut out = Vec::new();
+        shipper.round(&mut out, (at, 0.0), &mut || {});
+        shipper.round(&mut out, (at, 0.0), &mut || {});
+        assert_eq!(
+            String::from_utf8_lossy(&out)
+                .lines()
+                .filter(|line| line.contains("certificate"))
+                .collect::<Vec<_>>(),
+            [
+                "<4>atomos-node: the machine's certificate for the receiver ends in 10 days: \
+                 build the machine again, which issues it anew, or the receiver refuses it then"
+            ]
+        );
+        // Past it, for a shipper that started then: at error.
+        let (mut ended, _) = shipping(journal.path(), state.path(), Vec::new());
+        ended.ends = Some(now - 2 * super::DAY);
+        let mut out = Vec::new();
+        ended.round(&mut out, (at, 0.0), &mut || {});
+        assert!(
+            String::from_utf8_lossy(&out).starts_with(
+                "<3>atomos-node: the machine's certificate for the receiver ended 2 days ago: "
+            ),
+            "{}",
+            String::from_utf8_lossy(&out)
+        );
+    }
+
+    #[test]
+    fn a_shipper_starts_from_what_its_unit_gives_it() {
+        let temporary = tempfile::tempdir().expect("a directory");
+        let context = context(temporary.path());
+        let (settings, _, machine, kept) = started(&context).expect("started");
+        assert_eq!(settings.to, "https://localhost:1");
+        assert_eq!(machine.id, "0123456789abcdef0123456789abcdef");
+        assert_ne!(machine.name, "");
+        assert_eq!(kept, temporary.path().join("state/cursor"));
+        let mut out = Vec::new();
+        let (shipper, directory) = shipper(&context, &mut out, |certified| {
+            atomos_https::agent_presenting(crate::shipping::configuration(), certified)
+        })
+        .expect("a shipper");
+        assert_eq!(shipper.receiver.url, "https://localhost:1/v1/logs");
+        assert_eq!(
+            directory,
+            PathBuf::from("/var/log/journal/0123456789abcdef0123456789abcdef")
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&out),
+            format!(
+                "<6>atomos-node: shipping {} to https://localhost:1 as {}\n\
+                 <6>atomos-node: the machine's certificate for the receiver ends in 364 days\n",
+                directory.display(),
+                machine.name
+            )
+        );
+        // Issued for 365 days from an hour before it was issued, as the
+        // internal CA issues against a clock a little behind.
+        let left = shipper.ends.expect("its end") - i64::try_from(super::now()).expect("seconds");
+        assert!(
+            (364 * super::DAY..365 * super::DAY).contains(&left),
+            "{left}"
+        );
+        // One round, for the program as its unit runs it: its journal's
+        // directory is no test's, and nothing of it is sent.
+        assert_eq!(
+            ship_journal(&context, &mut Vec::new(), Some(1)),
+            std::process::ExitCode::SUCCESS
+        );
+    }
+
+    #[test]
+    fn a_shipper_without_what_its_unit_gives_it_does_not_start_and_says_why() {
+        let temporary = tempfile::tempdir().expect("a directory");
+        let at = temporary.path();
+        let whole = context(at);
+        let mut out = Vec::new();
+        let why = shipper(&whole, &mut out, |_| {
+            Err(atomos_cryptography::tls::Error::Uncertified)
+        })
+        .map(drop)
+        .map_err(|error| atomos_journal::said(&error))
+        .expect_err("refused");
+        assert!(why.starts_with("no client to ship with: "), "{why}");
+        assert!(String::from_utf8_lossy(&out).ends_with(&format!("<3>atomos-node: {why}\n")));
+
+        let without = |change: &dyn Fn(&mut Context)| {
+            let mut context = whole.clone();
+            change(&mut context);
+            refused(&context)
+        };
+        assert_eq!(
+            without(&|context| context.credentials = None),
+            "systemd gave the program no credentials; its unit gives it one, and it runs as its \
+             unit runs it"
+        );
+        assert!(without(&|context| context.state = None).contains("no state directory"));
+        assert!(
+            without(&|context| context.settings = at.join("missing")).starts_with(&format!(
+                "{} cannot be read: ",
+                at.join("missing").display()
+            ))
+        );
+        assert!(
+            without(&|context| context.machine_id = at.join("missing")).contains("cannot be read")
+        );
+        std::fs::write(
+            at.join("settings"),
+            "to http://a\njournal /var/log/journal\n",
+        )
+        .expect("written");
+        assert_eq!(
+            without(&|context| context.settings = at.join("settings")),
+            format!(
+                "{} is not the shipper's settings: \"http://a\" is no https:// address",
+                at.join("settings").display()
+            )
+        );
+        std::fs::write(at.join("id"), "not an id\n").expect("written");
+        assert_eq!(
+            without(&|context| context.machine_id = at.join("id")),
+            "/etc/machine-id holds no machine ID"
+        );
+        std::fs::write(at.join("id"), "0123456789abcdef0123456789abcdeg\n").expect("written");
+        assert_eq!(
+            without(&|context| context.machine_id = at.join("id")),
+            "/etc/machine-id holds no machine ID"
+        );
+        std::fs::write(at.join("credentials/telemetry-client"), "no certificate").expect("written");
+        assert!(
+            refused(&whole).starts_with(&format!(
+                "the credential {} is no certificate and key to show: ",
+                at.join("credentials/telemetry-client").display()
+            )),
+            "{}",
+            refused(&whole)
+        );
+        std::fs::remove_file(at.join("credentials/telemetry-client")).expect("removed");
+        assert!(refused(&whole).contains("telemetry-client cannot be read"));
+        let mut out = Vec::new();
+        assert_eq!(
+            ship_journal(&whole, &mut out, Some(1)),
+            std::process::ExitCode::FAILURE
+        );
+        assert!(String::from_utf8_lossy(&out).starts_with("<3>atomos-node: "));
+    }
+
+    #[test]
+    fn the_https_receiver_sends_where_it_is_told() {
+        let https = Https {
+            agent: atomos_https::agent(crate::shipping::configuration()),
+            url: "https://127.0.0.1:1/v1/logs".to_owned(),
+        };
+        let mut https = https;
+        assert!(matches!(
+            https.sent(b"", 0),
+            Outcome::Later { after: None, .. }
+        ));
+    }
+}

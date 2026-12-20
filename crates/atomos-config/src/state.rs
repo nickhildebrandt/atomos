@@ -32,7 +32,9 @@
 //!   version (decision 0078) -- no place of this model.
 //!
 //! A place is kept where losing it leaves somebody unprotected -- a lease
-//! another client is handed, a zone of threats no longer refused -- and
+//! another client is handed, a zone of threats no longer refused -- or
+//! where it shares the fate of what is kept beside it -- the journal
+//! shipper's cursor, which a journal kept on the pool outlives -- and
 //! nowhere else: what a service makes again at its next start is
 //! [`REBUILT`]. chrony's state is that: systemd requires the mount a
 //! `StateDirectory=` is on, so a kept place would keep the clock from
@@ -60,6 +62,12 @@ pub enum Keeper {
     /// The DNS threat feeds' fetcher, where the machine runs DNS threat
     /// protection (decision 0089).
     Feeds,
+    /// The journal's shipper, where the machine ships its journal and keeps
+    /// it on a pool (roadmap M7.5): its cursor shares the journal's fate.
+    /// Where the journal is in memory, so is the cursor -- both lost at a
+    /// start together, which loses nothing the journal does not -- and no
+    /// place is kept.
+    Shipper,
 }
 
 /// A place a service keeps state in that outlives a start where the machine
@@ -181,8 +189,38 @@ pub const FEEDS: Place = Place {
            -- and nothing while a feed's server is unreachable or limits its rate",
 };
 
+/// The journal shipper's cursor (roadmap M7.5): how far each of journald's
+/// files was shipped to the project's telemetry receiver. It shares the
+/// journal's fate -- kept on the pool the journal is kept on, so that a
+/// start ships on from where the last left off, rather than everything the
+/// pool keeps again.
+pub const CURSOR: Place = Place {
+    keeper: Keeper::Shipper,
+    path: "/var/lib/atomos-node",
+    dataset: crate::schema::telemetry::STATE,
+    unit: crate::schema::telemetry::UNIT,
+    // An account of its own, named as its directory is, as the fetcher's
+    // is: what it keeps outlives each run, and a user of the moment would
+    // leave it to whoever is given its uid next (§12b).
+    user: crate::schema::telemetry::STATE,
+    group: crate::schema::telemetry::STATE,
+    // systemd's own mode for a state directory: the unit says none, and
+    // the cursor's file is the shipper's alone by its umask.
+    mode: 0o755,
+    // A line for each of journald's files: a few KiB, written beside
+    // itself and renamed -- the least room a place keeps.
+    reservation: 16 << 20,
+    // The cursor moves with every batch shipped: the place's own outliving
+    // is what the claim asks.
+    content: None,
+    holds: "the journal shipper's cursor",
+    lost: "how far each of the journal's files was shipped, which the journal it shares its fate \
+           with outlives: every start ships the whole journal the pool keeps again, so that the \
+           receiver holds every entry many times over",
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 2] = [LEASES, FEEDS];
+pub const PLACES: [Place; 3] = [LEASES, FEEDS, CURSOR];
 
 /// A state directory that is not a place of the model, and why.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -364,6 +402,9 @@ impl Config {
         match keeper {
             Keeper::Leases => self.hands_out_addresses(),
             Keeper::Feeds => crate::threats::of(self).is_some(),
+            // The cursor where the journal is kept: in memory, the two are
+            // lost together.
+            Keeper::Shipper => self.ships_its_journal() && self.journal_pool().is_some(),
         }
     }
 
@@ -390,7 +431,8 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::{
-        Class, FEEDS, GAPS, KEA_LEASES, LEASES, OWN_DATASETS, PLACES, REBUILT, Unkept, class,
+        CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, OWN_DATASETS, PLACES, REBUILT, Unkept,
+        class,
     };
 
     #[test]
@@ -433,6 +475,50 @@ mod tests {
                 .content
                 .is_some_and(|content| content.contains("/var/lib/atomos-feeds -maxdepth 1"))
         );
+        // The shipper's directory, as its unit names it, kept by its unit
+        // alone, as the account of its own name.
+        assert_eq!(CURSOR.directory(), crate::schema::telemetry::STATE);
+        assert!(CURSOR.kept_by(crate::schema::telemetry::UNIT));
+        assert!(!CURSOR.kept_by("atomos-node.service"));
+        assert_eq!(
+            (CURSOR.user, CURSOR.group),
+            (CURSOR.dataset, CURSOR.dataset)
+        );
+    }
+
+    #[test]
+    fn the_cursor_is_kept_where_the_journal_is_and_nowhere_else() {
+        // A project that names a receiver; a machine whose vault opens at
+        // boot, its journal on a pool or in memory.
+        let blocks = "domain: office.example.com\ntelemetry:\n  to: \
+                      https://telemetry.office.example.com:4318\n";
+        let shipping = "target: vm\noutputs: [qcow2]\nvault:\n  unlock: passphrase\n";
+        let pooled = format!(
+            "{shipping}pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+             capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n"
+        );
+        let config = |blocks: &str, source: &str| {
+            crate::recommended::on(blocks, source).expect("the case reads")
+        };
+        let kept = config(blocks, &pooled);
+        assert!(kept.ships_its_journal());
+        assert_eq!(kept.state_places(), [&CURSOR]);
+        assert_eq!(
+            kept.state_pool().map(|pool| pool.name.value.as_str()),
+            Some("data")
+        );
+        // In memory, the cursor is lost with the journal it was of: no
+        // place, and nothing said lost that the journal is not.
+        let in_memory = config(blocks, shipping);
+        assert!(in_memory.ships_its_journal());
+        assert_eq!(in_memory.state_places(), Vec::<&super::Place>::new());
+        // Nor where nothing is shipped: a machine of a project that names
+        // no receiver, whose vault would open for nothing.
+        let unshipped = pooled.replace("vault:\n  unlock: passphrase\n", "");
+        assert_eq!(
+            config("domain: office.example.com\n", &unshipped).state_places(),
+            Vec::<&super::Place>::new()
+        );
     }
 
     #[test]
@@ -456,6 +542,7 @@ mod tests {
     fn a_state_directory_is_of_one_class_or_of_none() {
         assert_eq!(class("kea"), Some(Class::Kept(&PLACES[0])));
         assert_eq!(class("atomos-feeds:feeds"), Some(Class::Kept(&PLACES[1])));
+        assert_eq!(class("atomos-node"), Some(Class::Kept(&PLACES[2])));
         assert_eq!(
             class("atomos-lease-names"),
             Some(Class::Rebuilt(&REBUILT[0]))

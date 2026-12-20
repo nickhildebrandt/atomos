@@ -865,6 +865,7 @@ const SYSTEM_PATHS: &[&str] = &[
     "/var/lib/atomos-journal-sealing",
     "/var/lib/atomos-keyring",
     "/var/lib/atomos-feeds",
+    "/var/lib/atomos-node",
     "/var/lib/dpkg",
     "/var/lib/kea",
     "/var/log/journal",

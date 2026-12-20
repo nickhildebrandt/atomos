@@ -706,8 +706,10 @@ check_dependency_direction() {
         # one HTTPS client takes it, for the invocation's fetch scheduler
         # (PF-3).
         # And a directory taken away whole, as the oracles' tree is (§5d
-        # rule 41): a leaf.
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall"
+        # rule 41): a leaf. And the journal's shipper, whose certificate the
+        # build issues anew from the days before its end it warns of
+        # (decision 0122).
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -748,8 +750,10 @@ check_dependency_direction() {
         # (decision 0089). And the keys the journal's verification key is
         # escrowed to, written as the keyring's escrow reads them (Q-439).
         # And the XDP program's sources, which the ingress module compiles,
-        # and the names its unit and loader share (decision 0086).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml"
+        # and the names its unit and loader share (decision 0086). And the
+        # journal shipper's settings, written by the telemetry module as the
+        # shipper reads them (roadmap M7.5).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -812,6 +816,11 @@ check_dependency_direction() {
         # 0086): what each says, and its version; nothing from the build
         # side.
         "atomos-ingress: atomos-journal atomos-version atomos-syscall"
+        # The journal's shipper, the agent every machine runs (Q-366, roadmap
+        # M7.5): the HTTPS client it ships over with the machine's
+        # certificate, the policy's TLS, the journal's reader of its files,
+        # and its version; nothing from the build side.
+        "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"
@@ -4509,7 +4518,7 @@ check_one_way_of_speaking() {
     # that build says as a warning.
     # And the atomos Desktop's one journal line (§5d rule 27): every app
     # inside an image says it through the kit's `journal::say`, one file.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager)/|^crates/atomos-desktop-kit/src/journal\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node)/|^crates/atomos-desktop-kit/src/journal\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"
@@ -6927,6 +6936,15 @@ oracle_groups() {
         # And the program itself in a network of its own, following an address
         # the kernel announces (measurement 0044).
         "atomos-dyndns:unshare ip python3:namespace_"
+        # The OpenTelemetry requests atomos-node writes, decoded field by
+        # field, encoded again and decoded without a schema by Debian's
+        # protoc, Google's C++ runtime, over opentelemetry-proto's own files
+        # pinned by hash (decision 0122).
+        "atomos-node:protoc:protoc_"
+        # And journald's files as the shipper reads them, each entry held to
+        # what journalctl exports of it, written by a journald of the test's
+        # own in a namespace: Zstandard, XZ and LZ4, compact and not.
+        "atomos-node:journalctl /usr/lib/systemd/systemd-journald systemd-cat logger unshare timeout:every_entry_journald_writes_reads_as_journalctl_exports_it"
         # Every template the engine's cases record, rendered again by Jinja2
         # itself: Debian's python3-jinja2 (decision 0030).
         "atomos-jinja:python3/jinja2"

@@ -43,7 +43,7 @@ mod limits {
     pub(super) const DOWNLOADS: Limit = Limit::seconds(30);
     /// The kernel taken out of the tree.
     pub(super) const KERNEL: Limit = Limit::seconds(30);
-    /// The vault, the keyring and `atomos-dyndns` written in.
+    /// The vault, the keyring, `atomos-dyndns` and `atomos-node` written in.
     pub(super) const VAULT: Limit = Limit::seconds(30);
     /// Every path of the tree read once.
     pub(super) const AUDIT: Limit = Limit::minutes(1);
@@ -137,9 +137,14 @@ pub(crate) struct At {
 
 impl Stages {
     /// The stages of a build of this plan, carrying a vault or not -- and with
-    /// it `atomos-dyndns`, whose secret the keyring gives it, or not --
-    /// written in these formats.
-    pub(crate) fn of(plan: &Plan, (vaulted, dyndns): (bool, bool), artefacts: &[Artefact]) -> Self {
+    /// it `atomos-dyndns`, whose secret the keyring gives it, and
+    /// `atomos-node`, whose certificate it gives it, or not -- written in
+    /// these formats.
+    pub(crate) fn of(
+        plan: &Plan,
+        (vaulted, dyndns, node): (bool, bool, bool),
+        artefacts: &[Artefact],
+    ) -> Self {
         let mut listed = Listed::default();
         let mut next = |name: &str, limit| listed.phase(name.to_owned(), limit);
         let sandbox = plan
@@ -177,10 +182,16 @@ impl Stages {
         let kernel = next("Extract kernel for boot image", limits::KERNEL);
         let vault = vaulted.then(|| {
             next(
-                if dyndns {
-                    "Install the vault, the keyring that opens it and atomos-dyndns"
-                } else {
-                    "Install the vault and the keyring that opens it"
+                match (dyndns, node) {
+                    (true, true) => {
+                        "Install the vault, the keyring that opens it, atomos-dyndns and \
+                         atomos-node"
+                    }
+                    (true, false) => {
+                        "Install the vault, the keyring that opens it and atomos-dyndns"
+                    }
+                    (false, true) => "Install the vault, the keyring that opens it and atomos-node",
+                    (false, false) => "Install the vault and the keyring that opens it",
                 },
                 limits::VAULT,
             )

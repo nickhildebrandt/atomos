@@ -66,11 +66,12 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::fsprg::{self, MasterKey, State};
 use atomos_cryptography::{mac, policy, secret};
-
-use super::file::{
-    self, Broken, COMPRESSED, COMPRESSIONS, Journal, Kind, OBJECT_HEADER, Object, aligned, at,
-    broken, compatible, data, entry, entry_array, padded, tag,
+use atomos_journal::file::{
+    self, Broken, COMPRESSED, COMPRESSIONS, Kind, OBJECT_HEADER, Object, aligned, at, broken,
+    compatible, data, entry, entry_array, padded, tag,
 };
+
+use super::file::Journal;
 use super::{Entries, Mark, Proof};
 
 /// The key of every epoch a journal was sealed in, from its verification
@@ -219,10 +220,11 @@ struct Gathered {
 ///
 /// [`Broken`]: where the file is not as the format says, or a tag fails.
 pub(super) fn verified(journal: &Journal<'_>, epochs: &Epochs) -> Result<Proof, Broken> {
-    if journal.compatible() & !compatible::SUPPORTED != 0 {
+    if journal.header().compatible() & !compatible::SUPPORTED != 0 {
         return broken(0, "cannot verify a file with unknown extensions");
     }
     if let Some(reserved) = journal
+        .header()
         .header_bytes(at::RESERVED, at::FILE_ID)
         .iter()
         .position(|byte| *byte != 0)
@@ -247,7 +249,11 @@ pub(super) fn verified(journal: &Journal<'_>, epochs: &Epochs) -> Result<Proof, 
     let chained = second.data_hash_table()?;
     second.entry_array(&chained)?;
     let mut sequence = [0u8; 16];
-    sequence.copy_from_slice(journal.header_bytes(at::SEQNUM_ID, at::HEADER_SIZE));
+    sequence.copy_from_slice(
+        journal
+            .header()
+            .header_bytes(at::SEQNUM_ID, at::HEADER_SIZE),
+    );
     Ok(Proof {
         sequence,
         sealed: walk.sealed,
@@ -329,7 +335,7 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
             journal,
             epochs,
             state: None,
-            open: journal.state() != file::State::Archived,
+            open: journal.header().state() != file::State::Archived,
             sealed: None,
             pending: None,
             gathered: Gathered::default(),
@@ -355,14 +361,14 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
     /// the last of them ends. A sealed file holds a tag: journald seals a
     /// file as it makes it.
     fn objects(&mut self) -> Result<u64, Broken> {
-        let tail = self.journal.tail_object_offset();
-        let offset = self.journal.header_size();
+        let tail = self.journal.header().tail_object_offset();
+        let offset = self.journal.header().header_size();
         let end = if tail == 0 {
             offset
         } else {
             self.walked(offset, tail)?
         };
-        if self.journal.sealed() && self.tags == 0 {
+        if self.journal.header().sealed() && self.tags == 0 {
             return broken(offset, "sealed, and not one seal in it");
         }
         Ok(end)
@@ -399,8 +405,8 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
 
     /// What one object adds to the walk, by its kind.
     fn one(&mut self, object: &Object<'_>) -> Result<(), Broken> {
-        let offset = object.offset;
-        match object.kind {
+        let offset = object.offset();
+        match object.kind() {
             Kind::Data => self.gathered.data.0.push(offset),
             Kind::Field => self.fields += 1,
             Kind::Entry => self.entry(object)?,
@@ -408,21 +414,21 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
                 self.data_hash_tables = hash_table_verified(
                     object,
                     self.data_hash_tables,
-                    self.journal.field(at::DATA_HASH_TABLE_OFFSET),
-                    self.journal.field(at::DATA_HASH_TABLE_SIZE),
+                    self.journal.header().field(at::DATA_HASH_TABLE_OFFSET),
+                    self.journal.header().field(at::DATA_HASH_TABLE_SIZE),
                 )?;
             }
             Kind::FieldHashTable => {
                 self.field_hash_tables = hash_table_verified(
                     object,
                     self.field_hash_tables,
-                    self.journal.field(at::FIELD_HASH_TABLE_OFFSET),
-                    self.journal.field(at::FIELD_HASH_TABLE_SIZE),
+                    self.journal.header().field(at::FIELD_HASH_TABLE_OFFSET),
+                    self.journal.header().field(at::FIELD_HASH_TABLE_SIZE),
                 )?;
             }
             Kind::EntryArray => {
                 self.gathered.entry_arrays.0.push(offset);
-                self.main_entry_array |= offset == self.journal.entry_array_offset();
+                self.main_entry_array |= offset == self.journal.header().entry_array_offset();
             }
             Kind::Tag => self.tag(object)?,
         }
@@ -432,8 +438,8 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
     /// An entry: after the first tag, no older than the last tag's epoch,
     /// its sequence number and times following the entry's before it.
     fn entry(&mut self, object: &Object<'_>) -> Result<(), Broken> {
-        let offset = object.offset;
-        if self.journal.sealed() && self.tags == 0 {
+        let offset = object.offset();
+        if self.journal.header().sealed() && self.tags == 0 {
             return broken(offset, "first entry before first tag");
         }
         self.gathered.entries.0.push(offset);
@@ -449,12 +455,12 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
         }
         let seqnum = object.field(entry::SEQNUM);
         match self.entry_seqnum {
-            None if seqnum != self.journal.field(at::HEAD_ENTRY_SEQNUM) => {
+            None if seqnum != self.journal.header().field(at::HEAD_ENTRY_SEQNUM) => {
                 return broken(
                     offset,
                     format!(
                         "head entry sequence number incorrect ({seqnum} != {})",
-                        self.journal.field(at::HEAD_ENTRY_SEQNUM)
+                        self.journal.header().field(at::HEAD_ENTRY_SEQNUM)
                     ),
                 );
             }
@@ -469,7 +475,7 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
         self.entry_seqnum = Some(seqnum);
         let monotonic = object.field(entry::MONOTONIC);
         let mut boot = [0u8; 16];
-        boot.copy_from_slice(&object.bytes[entry::BOOT_ID..entry::BOOT_ID + 16]);
+        boot.copy_from_slice(&object.bytes()[entry::BOOT_ID..entry::BOOT_ID + 16]);
         if let Some((last, last_boot)) = self.entry_monotonic
             && last_boot == boot
             && last > monotonic
@@ -480,12 +486,13 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
             );
         }
         self.entry_monotonic = Some((monotonic, boot));
-        if self.entry_realtime.is_none() && realtime != self.journal.head_entry_realtime() {
+        if self.entry_realtime.is_none() && realtime != self.journal.header().head_entry_realtime()
+        {
             return broken(
                 offset,
                 format!(
                     "head entry realtime timestamp incorrect ({realtime} != {})",
-                    self.journal.head_entry_realtime()
+                    self.journal.header().head_entry_realtime()
                 ),
             );
         }
@@ -507,8 +514,8 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
     /// since the last tag inside its epoch -- and its HMAC the one the
     /// epoch's key gives over everything since the last tag.
     fn tag(&mut self, object: &Object<'_>) -> Result<(), Broken> {
-        let offset = object.offset;
-        if !self.journal.sealed() {
+        let offset = object.offset();
+        if !self.journal.header().sealed() {
             return broken(offset, "tag object in file without sealing");
         }
         let seqnum = object.field(tag::SEQNUM);
@@ -522,7 +529,7 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
             );
         }
         let epoch = object.field(tag::EPOCH);
-        if self.journal.sealed_continuously() {
+        if self.journal.header().sealed_continuously() {
             let follows = self.tags == 0
                 || (self.tags == 1 && epoch == self.last_epoch)
                 || Some(epoch) == self.last_epoch.checked_add(1);
@@ -604,26 +611,26 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
     /// fields it seals (`journal_file_hmac_put_header`,
     /// `journal_file_hmac_put_object`).
     fn sealed_by(&mut self, object: &Object<'_>, epoch: u64) -> Result<(), Broken> {
-        let key = self.epochs.key(&mut self.state, epoch, object.offset)?;
+        let key = self.epochs.key(&mut self.state, epoch, object.offset())?;
         let journal = self.journal;
         let mut parts: Vec<&[u8]> = Vec::new();
         let mut from = self.last_tag;
         if from == 0 {
             parts.extend(header_parts(journal));
-            from = journal.header_size();
+            from = journal.header().header_size();
         }
-        while from <= object.offset {
+        while from <= object.offset() {
             let sealed = journal.object(from, None)?;
             parts.extend(sealed_parts(journal, &sealed));
             from += padded(sealed.size());
         }
-        let mac = &object.bytes[tag::MAC..tag::MAC + 32];
+        let mac = &object.bytes()[tag::MAC..tag::MAC + 32];
         // A MAC OpenSSL would not compute proves nothing: refused as one
         // that does not hold.
         if matches!(key.verify_parts(parts, mac), Ok(true)) {
             Ok(())
         } else {
-            broken(object.offset, "Tag failed verification")
+            broken(object.offset(), "Tag failed verification")
         }
     }
 
@@ -633,24 +640,24 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
     fn counted(&self) -> Result<(), Broken> {
         let journal = self.journal;
         let gathered = &self.gathered;
-        if !self.main_entry_array && journal.entry_array_offset() != 0 {
+        if !self.main_entry_array && journal.header().entry_array_offset() != 0 {
             return broken(0, "missing main entry array");
         }
         if self.open {
             let sealed = self.sealed.map_or(0, |sealed| sealed.count);
-            if journal.entries() < sealed {
+            if journal.header().entries() < sealed {
                 return broken(
                     at::ENTRIES as u64,
                     format!(
                         "sealed entries missing from the main entry array ({} < {sealed})",
-                        journal.entries()
+                        journal.header().entries()
                     ),
                 );
             }
             return Ok(());
         }
         let mismatch = |field: usize, what: &str, counted: u64| {
-            let said = journal.field(field);
+            let said = journal.header().field(field);
             if counted == said {
                 Ok(())
             } else {
@@ -668,42 +675,47 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
             (at::TAGS, "tag", self.tags),
             (at::ENTRY_ARRAYS, "entry array", gathered.entry_arrays.len()),
         ] {
-            if journal.contains(field, 8) {
+            if journal.header().contains(field, 8) {
                 mismatch(field, what, counted)?;
             }
         }
         if let Some(seqnum) = self.entry_seqnum
-            && seqnum != journal.field(at::TAIL_ENTRY_SEQNUM)
+            && seqnum != journal.header().field(at::TAIL_ENTRY_SEQNUM)
         {
             return broken(
                 at::TAIL_ENTRY_SEQNUM as u64,
                 format!(
                     "tail entry sequence number incorrect ({seqnum} != {})",
-                    journal.field(at::TAIL_ENTRY_SEQNUM)
+                    journal.header().field(at::TAIL_ENTRY_SEQNUM)
                 ),
             );
         }
         if let Some((monotonic, boot)) = self.entry_monotonic
-            && boot == journal.header_bytes(at::TAIL_ENTRY_BOOT_ID, at::SEQNUM_ID)
-            && journal.has_compatible(compatible::TAIL_ENTRY_BOOT_ID)
-            && monotonic != journal.tail_entry_monotonic()
+            && boot
+                == journal
+                    .header()
+                    .header_bytes(at::TAIL_ENTRY_BOOT_ID, at::SEQNUM_ID)
+            && journal
+                .header()
+                .has_compatible(compatible::TAIL_ENTRY_BOOT_ID)
+            && monotonic != journal.header().tail_entry_monotonic()
         {
             return broken(
                 0,
                 format!(
                     "invalid tail monotonic timestamp ({monotonic} != {})",
-                    journal.tail_entry_monotonic()
+                    journal.header().tail_entry_monotonic()
                 ),
             );
         }
         if let Some(realtime) = self.entry_realtime
-            && realtime != journal.tail_entry_realtime()
+            && realtime != journal.header().tail_entry_realtime()
         {
             return broken(
                 0,
                 format!(
                     "invalid tail realtime timestamp ({realtime} != {})",
-                    journal.tail_entry_realtime()
+                    journal.header().tail_entry_realtime()
                 ),
             );
         }
@@ -717,10 +729,14 @@ impl<'j, 'a, 'e> Walk<'j, 'a, 'e> {
 /// (`journal_file_hmac_put_header`).
 pub(super) fn header_parts<'a>(journal: &'a Journal<'_>) -> [&'a [u8]; 4] {
     [
-        journal.header_bytes(at::SIGNATURE, at::STATE),
-        journal.header_bytes(at::FILE_ID, at::TAIL_ENTRY_BOOT_ID),
-        journal.header_bytes(at::SEQNUM_ID, at::ARENA_SIZE),
-        journal.header_bytes(at::DATA_HASH_TABLE_OFFSET, at::TAIL_OBJECT_OFFSET),
+        journal.header().header_bytes(at::SIGNATURE, at::STATE),
+        journal
+            .header()
+            .header_bytes(at::FILE_ID, at::TAIL_ENTRY_BOOT_ID),
+        journal.header().header_bytes(at::SEQNUM_ID, at::ARENA_SIZE),
+        journal
+            .header()
+            .header_bytes(at::DATA_HASH_TABLE_OFFSET, at::TAIL_OBJECT_OFFSET),
     ]
 }
 
@@ -729,13 +745,13 @@ pub(super) fn header_parts<'a>(journal: &'a Journal<'_>) -> [&'a [u8]; 4] {
 /// payload, all of an entry, a tag's sequence number and epoch, nothing of
 /// a hash table or an entry array (`journal_file_hmac_put_object`).
 pub(super) fn sealed_parts<'a>(journal: &Journal<'_>, object: &Object<'a>) -> Vec<&'a [u8]> {
-    let bytes = object.bytes;
+    let bytes = object.bytes();
     let header = &bytes[..16];
-    match object.kind {
+    match object.kind() {
         Kind::Data => vec![
             header,
             &bytes[data::HASH..data::HASH + 8],
-            object_from(bytes, journal.data_payload_offset()),
+            object_from(bytes, journal.header().data_payload_offset()),
         ],
         Kind::Field => vec![
             header,
@@ -766,22 +782,22 @@ fn hash_table_verified(
     offset: u64,
     size: u64,
 ) -> Result<u64, Broken> {
-    let what = object.kind.word();
+    let what = object.kind().word();
     if before > 0 {
-        return broken(object.offset, format!("more than one {what}"));
+        return broken(object.offset(), format!("more than one {what}"));
     }
-    if offset != object.offset + OBJECT_HEADER {
+    if offset != object.offset() + OBJECT_HEADER {
         return broken(
-            object.offset,
+            object.offset(),
             format!(
                 "header offset for {what} invalid ({offset} != {})",
-                object.offset + OBJECT_HEADER
+                object.offset() + OBJECT_HEADER
             ),
         );
     }
     if size != object.size() - OBJECT_HEADER {
         return broken(
-            object.offset,
+            object.offset(),
             format!(
                 "header size for {what} invalid ({size} != {})",
                 object.size() - OBJECT_HEADER
@@ -794,14 +810,14 @@ fn hash_table_verified(
 /// The superficial checks of one object, which follow no reference
 /// (`journal_file_object_verify`), and its compression flags.
 fn object_verified(journal: &Journal<'_>, object: &Object<'_>) -> Result<(), Broken> {
-    let offset = object.offset;
-    let compressed = object.flags & COMPRESSED;
-    if compressed != 0 && object.kind != Kind::Data {
+    let offset = object.offset();
+    let compressed = object.flags() & COMPRESSED;
+    if compressed != 0 && object.kind() != Kind::Data {
         return broken(
             offset,
             format!(
                 "found compressed object of type {} that isn't of type data",
-                object.kind.word()
+                object.kind().word()
             ),
         );
     }
@@ -810,19 +826,19 @@ fn object_verified(journal: &Journal<'_>, object: &Object<'_>) -> Result<(), Bro
             offset,
             format!(
                 "object has multiple compression flags set (flags: {:#x})",
-                object.flags
+                object.flags()
             ),
         );
     }
     for (flag, needed, name) in COMPRESSIONS {
-        if compressed & flag != 0 && journal.incompatible() & needed == 0 {
+        if compressed & flag != 0 && journal.header().incompatible() & needed == 0 {
             return broken(
                 offset,
                 format!("{name} compressed object in file without {name} compression"),
             );
         }
     }
-    match object.kind {
+    match object.kind() {
         Kind::Entry => {
             if let Some(item) = object
                 .entry_items()
@@ -841,7 +857,7 @@ fn object_verified(journal: &Journal<'_>, object: &Object<'_>) -> Result<(), Bro
                         offset,
                         format!(
                             "invalid {} item ({index}): {head:06x} {tail:06x}",
-                            object.kind.word()
+                            object.kind().word()
                         ),
                     );
                 }
@@ -882,8 +898,8 @@ struct Second<'j, 'a, 'g> {
 /// The data hash table's items (`journal_file_map_data_hash_table`), each
 /// bucket's head and tail: inside the arena, as the header's checks hold.
 fn buckets(journal: &Journal<'_>) -> Vec<(u64, u64)> {
-    let offset = journal.field(at::DATA_HASH_TABLE_OFFSET);
-    let size = journal.field(at::DATA_HASH_TABLE_SIZE);
+    let offset = journal.header().field(at::DATA_HASH_TABLE_OFFSET);
+    let size = journal.header().field(at::DATA_HASH_TABLE_SIZE);
     let start = usize::try_from(offset).unwrap_or(usize::MAX);
     let end = usize::try_from(offset.saturating_add(size)).unwrap_or(usize::MAX);
     journal
@@ -916,8 +932,8 @@ impl Second<'_, '_, '_> {
     /// the file, and every entry verified (`verify_entry_array`).
     fn entry_array(&self, chained: &Chained) -> Result<(), Broken> {
         let journal = self.journal;
-        let total = journal.entries();
-        let mut array = journal.entry_array_offset();
+        let total = journal.header().entries();
+        let mut array = journal.header().entry_array_offset();
         let (mut index, mut last) = (0u64, 0u64);
         while index < total {
             if array == 0 {
@@ -983,14 +999,14 @@ impl Second<'_, '_, '_> {
     fn entry(&self, chained: &Chained, entry: &Object<'_>, last: bool) -> Result<(), Broken> {
         for offset in entry.entry_items() {
             if !self.gathered.data.contains(offset) {
-                return broken(entry.offset, "invalid data object of entry");
+                return broken(entry.offset(), "invalid data object of entry");
             }
             let Some(&linked) = chained.get(&offset) else {
-                return broken(entry.offset, "data object missing from hash table");
+                return broken(entry.offset(), "data object missing from hash table");
             };
-            if linked < entry.offset && !last {
+            if linked < entry.offset() && !last {
                 return broken(
-                    entry.offset,
+                    entry.offset(),
                     format!("entry object not referenced by linked data object at {offset:06x}"),
                 );
             }
@@ -1049,7 +1065,7 @@ impl Second<'_, '_, '_> {
     /// none of them `walked` for another data object. The last entry it
     /// links, nought for none.
     fn data(&self, data: &Object<'_>, walked: &mut HashSet<u64>) -> Result<u64, Broken> {
-        let at = data.offset;
+        let at = data.offset();
         let total = data.field(data::ENTRIES);
         let mut array = data.field(data::ENTRY_ARRAY_OFFSET);
         if array != 0 && total < 2 && !self.open {
@@ -1127,7 +1143,8 @@ impl Second<'_, '_, '_> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::file::{Kind, at, compatible, data, entry, entry_array, tag};
+    use atomos_journal::file::{Kind, at, compatible, data, entry, entry_array, tag};
+
     use super::super::tests::forging::{
         ACTIVE, ARCHIVED, Forged, RESTARTED, UNSEALED, WIDE, begins, epochs, failed, items, judged,
         number, of_kind, of_the_last_entry_alone, realtime_of, sealed_by_tag,

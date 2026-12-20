@@ -266,6 +266,84 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
     }
 }
 
+/// A project's lines that name a receiver of its telemetry (decision 0122).
+const RECEIVER: &str = "domain: office.example.com\ntelemetry:\n  to: \
+                        https://telemetry.office.example.com:4318\n";
+
+#[test]
+fn a_machine_that_ships_no_journal_to_the_project_s_receiver_says_why() {
+    // Roadmap M7.5: a machine ships with its certificate from the vault,
+    // which the keyring gives the shipper from the vault it opens at boot.
+    let telemetry = |source: &str| {
+        derive(
+            &on(RECEIVER, source)
+                .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error))),
+        )
+        .into_iter()
+        .find(|part| part.about == "telemetry")
+    };
+    // Its vault opened at boot: it ships, and nothing is said.
+    assert_eq!(telemetry("vault:\n  unlock: passphrase\n"), None);
+    // One a TPM opens is said as every reference into it is, and the
+    // journal that is not shipped is said too.
+    let tpm = "target: installation\nvault:\n  unlock: tpm\n";
+    assert_eq!(
+        unbuilt_on(RECEIVER, tpm),
+        ["vault: references", "telemetry"]
+    );
+    let said = telemetry(tpm).expect("said");
+    assert_eq!(said.entry.id, "unbuilt-telemetry");
+    assert_eq!(
+        said.warning().text,
+        "telemetry is not built yet: the machine proves who it is to the receiver with its \
+         certificate from the vault, which is not opened at boot: a TPM opens what the installer \
+         seals to it, and the installer is not built -- until then the machine keeps its journal \
+         and ships none of it"
+    );
+    // No vault at all: said as what it is, not as a vault a TPM opens.
+    let said = telemetry("").expect("said");
+    assert_eq!(said.entry.id, "unbuilt-telemetry");
+    assert_eq!(
+        said.instead,
+        "the machine proves who it is to the receiver with its certificate from the vault, and \
+         it has none: a key its TPM makes for it, which needs no vault, is not built (M18.10) -- \
+         until then the machine keeps its journal and ships none of it, unless a vault opened at \
+         boot gives the shipper its certificate"
+    );
+    // A project that names no receiver says nothing of it.
+    assert_eq!(
+        unbuilt_on("domain: office.example.com\n", ""),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
+fn a_class_s_device_ships_no_journal_and_says_why() {
+    // Its devices would share one certificate between them (M18.10).
+    let project = format!(
+        "{RECEIVER}name: office\nmachines:\n  - name: gw\n    instances: one\n  - name: desk\n    \
+         instances: many\n"
+    );
+    let every = atomos_config::recommended::every(&project, &["", ""])
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_journal::said(&error)));
+    let desk = every
+        .iter()
+        .find(|config| config.name.value == "desk")
+        .expect("the desk");
+    let said = derive(desk)
+        .into_iter()
+        .find(|part| part.about == "telemetry")
+        .expect("said");
+    assert_eq!(said.entry.id, "unbuilt-telemetry");
+    assert_eq!(
+        said.instead,
+        "a class's devices would prove who they are to the receiver with one certificate between \
+         them, which a stolen device would give away for every other: a key each device's TPM \
+         makes for itself is not built (M18.10) -- until then a class's devices keep their \
+         journal and ship none of it"
+    );
+}
+
 /// The desk of an office whose router provides the staff's network, `lan`,
 /// the desk on it: a single machine, or a class where `class`.
 fn desk_of_an_office(class: bool) -> atomos_config::schema::Config {

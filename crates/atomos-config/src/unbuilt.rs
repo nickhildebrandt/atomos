@@ -134,6 +134,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
             instead: crate::expectations::journal::unsealed(config),
         });
     }
+    out.extend(telemetry(config));
     // A backup is given its keys by the keyring, which opens the vault at
     // boot -- one a TPM opens, not until the installer seals it (Q-454).
     if config.backup.is_some() && !opens {
@@ -178,5 +179,32 @@ fn receiver(config: &Config) -> Option<Unbuilt> {
                       not built (M18.32) -- until then no receiver runs on a class, and its \
                       devices take their versions by their installer stick, or from a \
                       Management Server once there is one (M9.2)",
+    })
+}
+
+/// The journal not shipped to the project's receiver (roadmap M7.5,
+/// decision 0122): a machine proves who it is with its certificate from
+/// the vault, which the keyring gives the shipper from the vault it opens
+/// at boot -- and a class's devices would share one between them.
+fn telemetry(config: &Config) -> Option<Unbuilt> {
+    (config.telemetry.is_some() && !config.ships_its_journal()).then_some(Unbuilt {
+        entry: &warnings::UNBUILT_TELEMETRY,
+        about: "telemetry",
+        instead: if config.device_of().is_some() {
+            "a class's devices would prove who they are to the receiver with one certificate \
+             between them, which a stolen device would give away for every other: a key each \
+             device's TPM makes for itself is not built (M18.10) -- until then a class's devices \
+             keep their journal and ship none of it"
+        } else if config.vault.is_none() {
+            "the machine proves who it is to the receiver with its certificate from the vault, \
+             and it has none: a key its TPM makes for it, which needs no vault, is not built \
+             (M18.10) -- until then the machine keeps its journal and ships none of it, unless a \
+             vault opened at boot gives the shipper its certificate"
+        } else {
+            "the machine proves who it is to the receiver with its certificate from the vault, \
+             which is not opened at boot: a TPM opens what the installer seals to it, and the \
+             installer is not built -- until then the machine keeps its journal and ships none \
+             of it"
+        },
     })
 }

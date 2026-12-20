@@ -34,6 +34,7 @@ pub mod services;
 mod ssh;
 pub mod storage;
 pub(crate) mod system;
+pub mod telemetry;
 pub mod threats;
 pub mod time;
 pub mod units;
@@ -286,6 +287,9 @@ pub struct Config {
     /// assembled; a choice every project writes (Q-521). What it takes on
     /// this machine is [`crate::proprietary`]'s to say.
     pub proprietary: Spanned<bool>,
+    /// Where the project's telemetry is received (roadmap M7.5): its
+    /// `telemetry`, taken from the project as the machine is assembled.
+    pub telemetry: Option<Spanned<telemetry::Telemetry>>,
 
     /// The project's `dns` block -- its allowances -- taken from the project
     /// as the machine is assembled (decision 0089).
@@ -542,6 +546,23 @@ impl Config {
     #[must_use]
     pub fn seals_its_journal(&self) -> bool {
         self.runtime_vault_pool().is_some() && !self.recipients.is_empty()
+    }
+
+    /// Whether this machine ships its journal to the project's telemetry
+    /// receiver (roadmap M7.5): its project names one, its vault opens at
+    /// boot -- the keyring gives the shipper the certificate the machine
+    /// proves who it is with -- and it is no class's device, whose devices
+    /// would share one certificate between them, so that one device stolen
+    /// would give every other away (M18.10 ends that).
+    #[must_use]
+    pub fn ships_its_journal(&self) -> bool {
+        self.telemetry.is_some()
+            && self.domain.is_some()
+            && self.device_of().is_none()
+            && self
+                .vault
+                .as_ref()
+                .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
     }
 
     /// How many days the journal keeps an entry, as its file says.
@@ -930,6 +951,27 @@ pub(crate) fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<()
     .at())
 }
 
+/// An HTTPS URL with a host and nothing in it the service writes itself: no
+/// user, no password and -- where `query` is false -- no query: dyndns2's
+/// update and `address_from`, and the telemetry receiver's address.
+pub(crate) fn https_url(url: &str, query: bool) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let host = rest.split(['/', '?']).next().unwrap_or_default();
+    let host = host.rsplit_once(':').map_or(host, |(host, port)| {
+        if port.parse::<u16>().is_ok_and(|port| port > 0) {
+            host
+        } else {
+            ""
+        }
+    });
+    !url.chars().any(|c| c.is_whitespace() || c.is_control())
+        && !rest.contains('@')
+        && (query || !rest.contains('?'))
+        && (dns_name(host) || networks::parse_octets(host).is_some())
+}
+
 /// A DNS name: labels of letters, digits and hyphens, dotted, at most 253.
 pub(crate) fn dns_name(name: &str) -> bool {
     !name.is_empty()
@@ -1188,6 +1230,18 @@ impl Config {
                 field: "administrators",
                 at: pushed.at,
                 entry: vault::receiver_entry(&self.name.value).into(),
+            });
+        }
+        // The certificate the machine proves who it is with to the
+        // telemetry receiver, which the build issues in the project's vault
+        // where it lacks it, and the keyring gives the shipper (roadmap
+        // M7.5): carried wherever the machine has a vault and is no class's
+        // device, given where the vault opens at boot.
+        if let (Some(telemetry), Some(_), None) = (&self.telemetry, &self.vault, self.device_of()) {
+            out.push(Reference {
+                field: "telemetry",
+                at: at(telemetry),
+                entry: telemetry::entry(&self.name.value).into(),
             });
         }
         out

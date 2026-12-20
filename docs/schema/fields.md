@@ -383,6 +383,8 @@ row of each.
 | `sites.country` | fact | derived from the timezone where tzdata names it one country's alone, else 00, the world domain; refused where a machine at the site has a radio and the zone is several countries' (D4) |
 | `sites.name` | identity | Refused: the site's name, which a machine's `site` names |
 | `sites.timezone` | fact | Refused: the site's clock, the one thing a site is for |
+| `telemetry` | feature | none: no machine ships its journal |
+| `telemetry.to` | fact | Refused: the receiver every machine of the project ships its journal to, `https://` with a domain (decision 0122); atomos cannot know where it is |
 | `tests` | list | none |
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |

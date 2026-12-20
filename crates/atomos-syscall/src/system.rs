@@ -2,7 +2,8 @@
 //
 // `sethostname` follows rustix 1.1.6's `system` by Dan Gohman and the rustix
 // contributors, under the Apache License 2.0 (ATTRIBUTION.md); the rest is
-// atomos's own, taken from atomos-init's system calls (decision 0125).
+// atomos's own: `nodename` written here, the others taken from atomos-init's
+// system calls (decision 0125).
 
 //! The machine: its name, the kernel's modules, the buffers written out,
 //! and its end -- what PID 1 and the build sandbox ask of the kernel.
@@ -44,6 +45,22 @@ pub enum RebootCommand {
 /// namespace's owner, [`Errno::INVAL`] for more than 64 bytes.
 pub fn sethostname(name: &[u8]) -> Result<(), Errno> {
     raw::system::sethostname(name)
+}
+
+/// `uname(2)`'s node name: the UTS namespace's host name, as
+/// [`sethostname`] set it, its bytes before their NUL.
+///
+/// # Errors
+///
+/// What the kernel answered, which for a buffer of its own is nothing.
+pub fn nodename() -> Result<Vec<u8>, Errno> {
+    let names = raw::system::uname()?;
+    Ok(names
+        .nodename
+        .iter()
+        .take_while(|&&byte| byte != 0)
+        .map(|byte| u8::from_ne_bytes(byte.to_ne_bytes()))
+        .collect())
 }
 
 /// `finit_module(2)`: a kernel module loaded from an open file, with
@@ -116,6 +133,7 @@ mod tests {
                 && super::sethostname(b"atomos-syscall").is_ok()
                 && std::fs::read_to_string("/proc/sys/kernel/hostname")
                     .is_ok_and(|name| name == "atomos-syscall\n")
+                && super::nodename().is_ok_and(|name| name == b"atomos-syscall")
                 && super::sethostname(&[b'x'; 65]) == Err(Errno::INVAL)
         });
         assert_eq!(status, 0);
@@ -123,6 +141,25 @@ mod tests {
             crate::thread::without_capabilities() && super::sethostname(b"x") == Err(Errno::PERM)
         });
         assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn the_node_name_is_the_host_name_the_kernel_keeps() {
+        let kept = std::fs::read("/proc/sys/kernel/hostname").expect("the host name");
+        assert_eq!(
+            super::nodename().expect("a name"),
+            kept.strip_suffix(b"\n").expect("a line")
+        );
+    }
+
+    #[test]
+    fn uname_s_structure_is_the_kernel_s() {
+        // `struct new_utsname` of Linux 6.12's `<linux/utsname.h>`, which
+        // glibc's is: six names of `__NEW_UTS_LEN` + 1 = 65 bytes each, the
+        // node name the second.
+        use std::mem::{offset_of, size_of};
+        assert_eq!(offset_of!(libc::utsname, nodename), 65);
+        assert_eq!(size_of::<libc::utsname>(), 6 * 65);
     }
 
     #[test]

@@ -303,6 +303,15 @@ cache:
   # A size, a gibibyte at least. Default: none.
   size: 80GiB
 
+# Where every machine of the project ships its journal, as OpenTelemetry's
+# logs over HTTPS with mutual TLS, the journal its own buffer (decision
+# 0122); each machine shows a certificate the project's CA issues it, so the
+# project needs its domain. Default: none -- no machine ships its journal.
+telemetry:
+  # The receiver: https://, its host, its port where it is not 443, and a
+  # path where it is under one; /v1/logs follows it. Required in the block.
+  to: https://telemetry.reference.example.com:4318
+
 # Tests between machines: each a machine's own kind, with the machine it is
 # a test of or the machine that asks it. Default: none.
 tests:

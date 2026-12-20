@@ -1,0 +1,2 @@
+to https://telemetry.example.org:4318
+journal /var/log/journal

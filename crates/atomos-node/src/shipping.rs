@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A batch sent, and what the receiver's answer means for the cursor
+//! (the OTLP specification's OTLP/HTTP, "Failures" and "Throttling"):
+//!
+//! | The receiver answers | The cursor | Then |
+//! | --- | --- | --- |
+//! | 2xx | moved past the batch | the next batch at once; records the receiver says it refused (`partial_success`) said as a warning |
+//! | 400 in protocol buffers, the request's encoding | moved past the batch | the batch is said as refused, at error: the receiver called the records malformed, and asking again cannot change that |
+//! | 400 in anything else -- a gateway's, a TLS front's page | kept | sent again after the backoff: no receiver judged the records |
+//! | 413 | kept | the batch halved and sent again |
+//! | 429, 502, 503, 504 | kept | sent again after `Retry-After` where it is longer than the backoff, or the backoff |
+//! | a redirect | kept | sent again after the backoff, to the receiver the project names: no redirect is followed |
+//! | any other status, or none | kept | sent again after the backoff |
+//!
+//! Only the receiver's own "these records are wrong" lets a batch go
+//! unacknowledged: a receiver that is away, overloaded, misconfigured or
+//! refuses the machine's certificate (401, 403, 404) is asked again until
+//! it takes the batch, and the entries wait in the journal meanwhile. The
+//! specification calls a 4xx other than 429 not retryable; atomos keeps
+//! asking for them all but 400, since a receiver set up wrongly is mended,
+//! and what it missed meanwhile must still arrive.
+//!
+//! The backoff begins at [`FIRST_WAIT`] and doubles to [`LONGEST_WAIT`],
+//! each wait drawn between half of it and all of it, so that a fleet whose
+//! receiver comes back does not come back to it at one instant.
+
+use std::time::Duration;
+
+use crate::otlp;
+
+/// The first wait after a batch that was not taken.
+pub const FIRST_WAIT: Duration = Duration::from_secs(1);
+
+/// The longest: five minutes, after which a receiver back is found within
+/// that much.
+pub const LONGEST_WAIT: Duration = Duration::from_secs(300);
+
+/// What a batch sent came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// Taken: the cursor moves past it.
+    Taken {
+        /// How many records the receiver said it refused of it, and why.
+        refused: Option<(u64, String)>,
+    },
+    /// Refused as malformed: the cursor moves past it all the same.
+    Malformed {
+        /// What the receiver said.
+        why: String,
+    },
+    /// Too large for the receiver: sent again in halves.
+    TooLarge,
+    /// Not taken now: sent again after a wait.
+    Later {
+        /// The wait the receiver asked for, where it asked.
+        after: Option<Duration>,
+        /// Why, for the journal.
+        why: String,
+    },
+}
+
+/// What the receiver's answer -- its `status`, its body, its `Retry-After`
+/// at `now`, seconds since 1970 -- means for the batch.
+#[must_use]
+pub fn judged(
+    status: u16,
+    (body, content_type): (&[u8], Option<&str>),
+    retry_after: Option<&str>,
+    now: u64,
+) -> Outcome {
+    match status {
+        200..=299 => match otlp::answer::read(body) {
+            Ok(answer) if answer.rejected_log_records > 0 || !answer.error_message.is_empty() => {
+                Outcome::Taken {
+                    refused: Some((answer.rejected_log_records, answer.error_message)),
+                }
+            }
+            Ok(_) => Outcome::Taken { refused: None },
+            // The records were taken; only what the receiver said of them
+            // does not read.
+            Err(error) => Outcome::Taken {
+                refused: Some((0, atomos_journal::said(&error))),
+            },
+        },
+        // The receiver's own "these records are wrong" answers in OTLP's
+        // encoding; a 400 in any other -- the page a TLS front answers a
+        // certificate it does not take with -- is no judgement of the
+        // records, and is asked again.
+        400 if content_type.is_some_and(otlp_encoded) => Outcome::Malformed {
+            why: String::from_utf8_lossy(&body[..body.len().min(512)]).into_owned(),
+        },
+        413 => Outcome::TooLarge,
+        429 | 502 | 503 | 504 => Outcome::Later {
+            after: retry_after
+                .and_then(|after| atomos_https::retry_after(after, now))
+                .map(|seconds| Duration::from_secs(seconds).min(LONGEST_WAIT)),
+            why: format!("the receiver answered {status}"),
+        },
+        // A redirect is not followed: a POST sent on as a GET would be
+        // answered 200 without the records.
+        other => Outcome::Later {
+            after: None,
+            why: format!("the receiver answered {other}"),
+        },
+    }
+}
+
+/// Whether `content_type` is the encoding the request was sent in,
+/// protocol buffers, which an OTLP/HTTP receiver answers in (the
+/// specification's "Response"): a 400 in any other -- a gateway's JSON, a
+/// TLS front's page -- is no receiver's judgement of the records.
+fn otlp_encoded(content_type: &str) -> bool {
+    let media = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    media == otlp::CONTENT_TYPE
+}
+
+/// The waits between batches that were not taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Backoff {
+    /// The next wait, before it is drawn.
+    next: Duration,
+}
+
+impl Default for Backoff {
+    fn default() -> Self {
+        Self { next: FIRST_WAIT }
+    }
+}
+
+impl Backoff {
+    /// The wait after one more batch not taken -- between half of the next
+    /// and all of it, as `draw`, from nought to one, places it -- and the
+    /// next doubled, to [`LONGEST_WAIT`] at most.
+    pub fn failed(&mut self, draw: f64) -> Duration {
+        let wait = self.next.mul_f64(0.5 + draw.clamp(0.0, 1.0) / 2.0);
+        self.next = (self.next * 2).min(LONGEST_WAIT);
+        wait
+    }
+
+    /// A batch taken: the next wait the first again.
+    pub fn taken(&mut self) {
+        self.next = FIRST_WAIT;
+    }
+}
+
+/// A draw from nought to one, from the machine's randomness; one half
+/// where there is none to be had.
+#[must_use]
+pub fn draw() -> f64 {
+    atomos_cryptography::random::public_array::<2>().map_or(0.5, |bytes| {
+        f64::from(u16::from_le_bytes(bytes)) / f64::from(u16::MAX)
+    })
+}
+
+/// `body`, a request of OpenTelemetry's logs, sent to `url` by `agent`:
+/// what came of it.
+#[must_use]
+pub fn sent(agent: &ureq::Agent, url: &str, body: &[u8], now: u64) -> Outcome {
+    let answered = agent
+        .post(url)
+        .header("Content-Type", otlp::CONTENT_TYPE)
+        .send(body);
+    let mut answer = match answered {
+        Ok(answer) => answer,
+        Err(error) => {
+            return Outcome::Later {
+                after: None,
+                why: atomos_journal::said(&error),
+            };
+        }
+    };
+    let status = answer.status().as_u16();
+    let header = |name: &str| {
+        answer
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+    };
+    let (retry_after, content_type) = (header("retry-after"), header("content-type"));
+    // What a receiver says back is small; more is not read.
+    let body = answer
+        .body_mut()
+        .with_config()
+        .limit(ANSWER)
+        .read_to_vec()
+        .unwrap_or_default();
+    judged(
+        status,
+        (&body, content_type.as_deref()),
+        retry_after.as_deref(),
+        now,
+    )
+}
+
+/// The most of a receiver's answer read.
+const ANSWER: u64 = 64 << 10;
+
+/// What every agent the shipper sends with is configured with: HTTPS
+/// alone, a status an answer read here, and each batch given a minute.
+#[must_use]
+pub fn configuration() -> atomos_https::Configuration {
+    ureq::Agent::config_builder()
+        .https_only(true)
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .timeout_global(Some(Duration::from_secs(60)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{Backoff, FIRST_WAIT, LONGEST_WAIT, Outcome, draw, judged};
+
+    /// The content type a receiver of OTLP/HTTP answers in.
+    const OTLP: Option<&str> = Some("application/x-protobuf");
+
+    #[test]
+    fn a_batch_taken_is_taken_with_what_the_receiver_refused_of_it() {
+        assert_eq!(
+            judged(200, (b"", OTLP), None, 0),
+            Outcome::Taken { refused: None }
+        );
+        assert_eq!(
+            judged(204, (b"", OTLP), None, 0),
+            Outcome::Taken { refused: None }
+        );
+        // partial_success { rejected_log_records: 2, error_message: "bad" }
+        let partial = [0x0a, 0x07, 0x08, 0x02, 0x12, 0x03, b'b', b'a', b'd'];
+        assert_eq!(
+            judged(200, (&partial, OTLP), None, 0),
+            Outcome::Taken {
+                refused: Some((2, "bad".to_owned()))
+            }
+        );
+        // A message alone is a warning too.
+        let warned = [0x0a, 0x05, 0x12, 0x03, b'o', b'l', b'd'];
+        assert_eq!(
+            judged(200, (&warned, OTLP), None, 0),
+            Outcome::Taken {
+                refused: Some((0, "old".to_owned()))
+            }
+        );
+        // Taken all the same where what the receiver said does not read.
+        let Outcome::Taken {
+            refused: Some((0, why)),
+        } = judged(200, (&[0xff], OTLP), None, 0)
+        else {
+            panic!("taken, its answer said unread");
+        };
+        assert_ne!(why, "");
+    }
+
+    #[test]
+    fn a_batch_refused_as_malformed_says_what_the_receiver_said_of_it() {
+        assert_eq!(
+            judged(400, (b"no body", OTLP), None, 0),
+            Outcome::Malformed {
+                why: "no body".to_owned()
+            }
+        );
+        let long = vec![b'a'; 2000];
+        let Outcome::Malformed { why } = judged(400, (&long, OTLP), None, 0) else {
+            panic!("malformed");
+        };
+        assert_eq!(why.len(), 512);
+        assert_eq!(judged(413, (b"", OTLP), None, 0), Outcome::TooLarge);
+        // The type as a receiver may spell it.
+        assert!(matches!(
+            judged(400, (b"no", Some("Application/X-Protobuf; x=y")), None, 0),
+            Outcome::Malformed { .. }
+        ));
+    }
+
+    #[test]
+    fn a_400_in_no_encoding_of_otlp_s_is_no_judgement_of_the_records() {
+        // The page a TLS front answers a certificate it does not take with.
+        for content_type in [Some("text/html"), Some("application/json"), None] {
+            assert_eq!(
+                judged(
+                    400,
+                    (b"<html>No required SSL certificate was sent", content_type),
+                    None,
+                    0
+                ),
+                Outcome::Later {
+                    after: None,
+                    why: "the receiver answered 400".to_owned()
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn a_batch_not_taken_waits_as_long_as_the_receiver_asks() {
+        assert_eq!(
+            judged(429, (b"", OTLP), Some("7"), 1000),
+            Outcome::Later {
+                after: Some(Duration::from_secs(7)),
+                why: "the receiver answered 429".to_owned()
+            }
+        );
+        assert_eq!(
+            judged(503, (b"", OTLP), Some("Thu, 01 Jan 1970 00:00:10 GMT"), 4),
+            Outcome::Later {
+                after: Some(Duration::from_secs(6)),
+                why: "the receiver answered 503".to_owned()
+            }
+        );
+        assert_eq!(
+            judged(504, (b"", OTLP), Some("86400"), 0),
+            Outcome::Later {
+                after: Some(LONGEST_WAIT),
+                why: "the receiver answered 504".to_owned()
+            }
+        );
+        assert_eq!(
+            judged(502, (b"", OTLP), Some("soon"), 0),
+            Outcome::Later {
+                after: None,
+                why: "the receiver answered 502".to_owned()
+            }
+        );
+        // The receiver's refusal of the machine, or a receiver set up
+        // wrongly, is asked again after the backoff.
+        for status in [401, 403, 404, 408, 500] {
+            assert_eq!(
+                judged(status, (b"", OTLP), Some("7"), 0),
+                Outcome::Later {
+                    after: None,
+                    why: format!("the receiver answered {status}")
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn the_backoff_doubles_to_its_longest_and_begins_again_once_taken() {
+        let mut backoff = Backoff::default();
+        assert_eq!(backoff.failed(1.0), FIRST_WAIT);
+        assert_eq!(backoff.failed(0.0), FIRST_WAIT);
+        assert_eq!(backoff.failed(1.0), Duration::from_secs(4));
+        for _ in 0..10 {
+            backoff.failed(1.0);
+        }
+        assert_eq!(backoff.failed(1.0), LONGEST_WAIT);
+        assert_eq!(backoff.failed(0.0), LONGEST_WAIT / 2);
+        // A draw out of its range is held to it.
+        assert_eq!(backoff.failed(7.0), LONGEST_WAIT);
+        backoff.taken();
+        assert_eq!(backoff.failed(-1.0), FIRST_WAIT / 2);
+    }
+
+    #[test]
+    fn a_draw_is_between_nought_and_one() {
+        for _ in 0..100 {
+            let drawn = draw();
+            assert!((0.0..=1.0).contains(&drawn), "{drawn}");
+        }
+    }
+}

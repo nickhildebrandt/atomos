@@ -317,6 +317,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             vault: asked.vault.map(|vault| deliver::Vaulted {
                 keyring: &program,
                 dyndns: None,
+                node: config.ships_its_journal().then_some(program.as_slice()),
                 vault,
             }),
             members: Some(&members),

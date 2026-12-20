@@ -1748,6 +1748,28 @@ The build looks through what is installed before it packs anything, and a log
 daemon or `logrotate` — brought by a package somebody asked for — stops it,
 naming that package ([the journal module](../modules/journal.md)).
 
+### And shipped to the project's receiver
+
+A project that names a receiver for its telemetry has every machine ship
+its journal there as well, and keep it all the same:
+
+```yaml
+# atomos.project.yaml
+domain: lab.example.org
+telemetry:
+  to: https://telemetry.lab.example.org:4318
+```
+
+`to` is the receiver's address, `https://` only: OpenTelemetry's logs over
+HTTP, posted to its `/v1/logs`, with mutual TLS. Each machine shows a
+certificate the project's own CA issues it -- which is why the project needs
+its `domain` -- and checks the receiver against the certificates it trusts,
+the project's root among them. The journal itself is the buffer: a receiver
+that is away misses nothing journald still keeps. A person's own entries --
+their sessions' programs -- leave the machine only from a warning up; the
+system's leave in full ([the telemetry module](../modules/telemetry.md),
+[decision 0122](../decisions/0122-the-journal-shipped-by-atomos-node.md)).
+
 ## Where your own assertions fit
 
 Derivation covers what the file *says*. It cannot cover what you know about

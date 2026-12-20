@@ -43,6 +43,7 @@ members = [
     "crates/atomos-update",
     "crates/atomos-feeds",
     "crates/atomos-ingress",
+    "crates/atomos-node",
     "crates/atomos-hardware",
     "crates/atomos-brake",
     "crates/atomos-replication",
@@ -249,6 +250,7 @@ atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
 atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
 atomos-yaml = { path = "crates/atomos-yaml", version = "0.1.0" }
 atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
+atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }

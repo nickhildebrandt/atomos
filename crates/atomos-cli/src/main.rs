@@ -416,6 +416,7 @@ fn tested(
         vault,
         keyring,
         dyndns,
+        node,
         pools,
         update,
         threats,
@@ -444,6 +445,7 @@ fn tested(
             init: init.as_ref(),
             keyring: keyring.as_ref(),
             dyndns: dyndns.as_ref(),
+            node: node.as_ref(),
             pools: pools.as_ref(),
             update: update.as_ref(),
             threats: threats.as_ref(),
@@ -670,6 +672,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
         leave_out,
         keyring,
         dyndns,
+        node,
         pools,
         update,
         threats,
@@ -708,6 +711,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<()> {
                 init: init.as_ref(),
                 keyring: keyring.as_ref(),
                 dyndns: dyndns.as_ref(),
+                node: node.as_ref(),
                 pools: pools.as_ref(),
                 update: update.as_ref(),
                 threats: threats.as_ref(),
@@ -750,6 +754,8 @@ struct Where<'a> {
     keyring: Option<&'a PathBuf>,
     /// The program that keeps the domain.
     dyndns: Option<&'a PathBuf>,
+    /// The program that ships the journal.
+    node: Option<&'a PathBuf>,
     /// The program that looks at a pool's disks.
     pools: Option<&'a PathBuf>,
     /// The program that writes a newer version into the free slot.
@@ -889,6 +895,10 @@ const KEYRING: &str = "atomos-keyring";
 
 /// And the one that keeps the instance's domain pointing at the machine.
 const DYNDNS: &str = "atomos-dyndns";
+
+/// And the one that ships the machine's journal to the project's telemetry
+/// receiver (roadmap M7.5).
+const NODE: &str = "atomos-node";
 
 /// What a release calls the program that looks at a pool's disks before the
 /// machine creates it (Q-370).

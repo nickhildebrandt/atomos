@@ -12,10 +12,11 @@ use atomos_vault::sealing::Journal;
 fn exercise(data: &[u8]) {
     match Journal::read(data) {
         Ok(journal) => {
-            let _ = journal.state().word();
-            let _ = (journal.sealed(), journal.sealed_continuously());
-            let _ = (journal.entries(), journal.head_entry_realtime());
-            let _ = journal.tail_entry_realtime();
+            let header = journal.header();
+            let _ = header.state().word();
+            let _ = (header.sealed(), header.sealed_continuously());
+            let _ = (header.entries(), header.head_entry_realtime());
+            let _ = (header.tail_entry_realtime(), header.tail_object_offset());
         }
         Err(unreadable) => {
             let _ = unreadable.to_string();

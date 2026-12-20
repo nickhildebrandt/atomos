@@ -425,13 +425,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All sixty-one crates are created on day one, even while empty. Cutting a grown
+All sixty-two crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -503,7 +503,10 @@ a reader of atomos's own -- one grammar for the configuration, the
 settings file, the editor and the template, every refusal in the file's
 terms); and [decision 0131](docs/decisions/0131-multiprecision-adopted-from-rug.md),
 which adopted rug as a crate of atomos's own, the one place atomos talks to
-GNU GMP, MPFR and MPC, its `unsafe` held to one module (§3)).
+GNU GMP, MPFR and MPC, its `unsafe` held to one module (§3); and Q-366, which folded telemetry into one agent per
+device, `atomos-node`, a program of its own on the target that reads the
+journal and asks over HTTPS --
+[decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md)).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -540,6 +543,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
+| `atomos-node` | The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-installer` | The program that assigns hardware and writes the machine's bindings, with its terminal interface |
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
@@ -548,9 +552,9 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
-| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns` and `atomos-scan` ask over |
+| `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node` and `atomos-scan` ask over |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
-| `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it |
+| `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
@@ -591,8 +595,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-testd`, `atomos-vault`, `atomos-keyring` and `atomos-dyndns` depend on
-  nothing from the build side. They run on the target
+  `atomos-testd`, `atomos-vault`, `atomos-keyring`, `atomos-dyndns` and `atomos-node`
+  depend on nothing from the build side. They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
   it reads every disk's with, on `atomos-hardware`, whose one definition of
@@ -650,6 +654,14 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   budgets, the program's sources and the layout of its maps -- pure
   functions and data -- so that what the build derives, what it compiles,
   what the machine loads and what the daemon asks are one description.
+- `atomos-node` depends on `atomos-https`, which it ships over with the
+  machine's certificate, on `atomos-cryptography`, whose TLS holds that
+  certificate and its key, on `atomos-journal`, whose reader of journald's
+  files it reads the journal with, and on `atomos-version`. It runs on the
+  target, as the unit of the `telemetry` module asks it (roadmap M7.5).
+  `atomos-modules` reads its writer of the shipper's settings and the name
+  of its credential -- pure functions and data -- so that what the build
+  writes and what the shipper reads are one format.
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
@@ -697,8 +709,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   over, whose uninterrupted socket its TCP step connects with and whose
   base64 a proxy's credentials are sent in, on `ureq`, and on `thiserror`
   for a proxy's address that does not read, and on nothing else. Both sides ask over it --
-  `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` on the
-  machine built -- so it carries nothing either side could not.
+  `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
+  `atomos-node` on the machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project but
   `atomos-journal`, a leaf whose one form it says OpenSSL's errors in (§5d
   rule 39), and on OpenSSL. Every crate but
@@ -880,7 +892,7 @@ release profile, and each one is measured before it stays.
 
 A single binary, linked dynamically against Debian's libraries (§3).
 `atomos-init`, `atomos-testd`, `atomos-keyring`, `atomos-dyndns`,
-`atomos-pools`, `atomos-update`, `atomos-feeds` and `atomos-ingress` are separate files beside the `atomos` binary, found by it and never through a
+`atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress` and `atomos-node` are separate files beside the `atomos` binary, found by it and never through a
 shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and
 `atomos-init`'s initramfs carries its loader and C library.
@@ -1972,6 +1984,8 @@ asking is mandatory:
 | A reference table copied into the tree (tzdata's) | The build machine's own copy — the one in the tree has not drifted |
 | The archive's signature, as our own verifier reads it (Q-083) | `sqv`, the verifier apt runs, and `gpgv`, on Debian's own release files with random edits — never more lenient than either |
 | A DNS update signed with TSIG, and the answers believed ([decision 0038](docs/decisions/0038-the-dyndns-program.md)) | BIND's `nsupdate` — the update `atomos-dyndns` signs carries the MAC nsupdate's carries, byte for byte, and an answer nsupdate refuses is refused |
+| OpenTelemetry's logs as `atomos-node` writes them ([decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md)) | Debian's `protoc` (`protobuf-compiler`), Google's C++ runtime, over opentelemetry-proto's own `.proto` files pinned by SHA-256 — every request decoded field by field, encoded again to the same bytes, and read without a schema to the same numbers |
+| A machine's certificate for the telemetry receiver, as the internal CA issues it (decision 0122) | `openssl verify -purpose sslclient` against the project's root — and refused for `sslserver` |
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate` and `dig` against its zone server — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over socat's TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
 | A template's answer, as the engine gives it ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) | Jinja2 itself — Debian's `python3-jinja2` — rendering every recorded case again, each answer the same or the difference named |

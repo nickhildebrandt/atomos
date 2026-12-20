@@ -331,6 +331,11 @@ entries! {
     /// to escrow its verification key, or nobody to escrow it to (Q-439).
     UNBUILT_JOURNAL_SEALING = "unbuilt-journal-sealing", Unbuilt, true, false,
         "The journal is kept unsealed";
+    /// A machine of a project that names a telemetry receiver, which does
+    /// not ship its journal to it: no vault opened at boot to give the
+    /// shipper its certificate, or a class's device (roadmap M7.5).
+    UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, true, false,
+        "The machine does not ship its journal to the project's receiver";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, false, false,

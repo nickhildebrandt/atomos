@@ -308,7 +308,7 @@ fn credentials(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
 fn where_it_is_kept(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
     let protocol = dyndns.protocol.value;
     let server_fine = match protocol {
-        Protocol::Dyndns2 => https(&dyndns.server.value, false),
+        Protocol::Dyndns2 => super::https_url(&dyndns.server.value, false),
         Protocol::Rfc2136 => server(&dyndns.server.value),
     };
     if !server_fine {
@@ -388,7 +388,7 @@ fn fields(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
 /// Where the address is asked, and how often.
 fn asking(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
     if let Some(from) = &dyndns.address_from
-        && !https(&from.value, true)
+        && !super::https_url(&from.value, true)
     {
         return Err(invalid(
             path,
@@ -423,26 +423,6 @@ fn invalid(
         remedy: remedy.to_owned(),
     }
     .at()
-}
-
-/// An HTTPS URL with a host and nothing in it the service writes itself: no
-/// user, no password and -- for an update URL -- no query.
-fn https(url: &str, query: bool) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else {
-        return false;
-    };
-    let host = rest.split(['/', '?']).next().unwrap_or_default();
-    let host = host.rsplit_once(':').map_or(host, |(host, port)| {
-        if port.parse::<u16>().is_ok_and(|port| port > 0) {
-            host
-        } else {
-            ""
-        }
-    });
-    !url.chars().any(|c| c.is_whitespace() || c.is_control())
-        && !rest.contains('@')
-        && (query || !rest.contains('?'))
-        && (super::dns_name(host) || super::networks::parse_octets(host).is_some())
 }
 
 /// A name or an IPv4 address, and a port where it is not 53.

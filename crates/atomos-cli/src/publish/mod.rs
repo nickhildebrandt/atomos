@@ -107,6 +107,7 @@ pub(crate) fn command(
         init: arguments.init.as_ref(),
         keyring: arguments.keyring.as_ref(),
         dyndns: arguments.dyndns.as_ref(),
+        node: arguments.node.as_ref(),
         pools: arguments.pools.as_ref(),
         update: arguments.update.as_ref(),
         threats: arguments.threats.as_ref(),

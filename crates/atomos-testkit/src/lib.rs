@@ -40,6 +40,7 @@ pub mod pairwise;
 pub mod prefaced;
 pub mod published;
 pub mod qemu;
+pub mod received;
 pub mod run;
 pub mod screen;
 pub mod sealed;

@@ -35,6 +35,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cli | yes | yes | yes | no -- its arguments are clap's to read |
 | atomos-config | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
+| atomos-node | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
 | atomos-cryptography | yes | yes | yes | yes |
 | atomos-epoch | yes | no -- three functions, held by its unit tests and by the two build scripts that use them | no -- reads files it lists, and hashes them with a published function | no -- reads only the workspace's own source |
@@ -51,7 +52,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-init | yes | yes | yes | yes |
 | atomos-installer | no -- not built yet (V4): it says so and fails | yes | no -- not built yet | no -- not built yet |
 | atomos-jinja | yes | yes | yes | yes |
-| atomos-journal | yes | no -- a type and a function, held by their unit tests and by the programs that say lines with them | no -- reads nothing | no -- reads nothing |
+| atomos-journal | yes | no -- a type, a function and the journal's file format, held by their unit tests and by the programs that read and say through them | no -- the readers of the format, the vault's verifier and the shipper, hold it to any input through it | yes |
 | atomos-keyring | yes | yes | yes | no -- its readers are held by property tests, the vault's format by the vault's |
 | atomos-modulekit | yes | yes | no -- what it reads is the step store's, fuzzed as `apply_layer` | yes |
 | atomos-modules | yes | yes | yes | yes |

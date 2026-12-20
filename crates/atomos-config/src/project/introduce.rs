@@ -38,6 +38,10 @@ pub struct Neighbour {
 pub struct Trust {
     /// The machines whose clock it is trusted for.
     pub for_clocks: Vec<String>,
+    /// Whether it is trusted for the project's telemetry receiver, which the
+    /// machines ship their journals to (roadmap M7.5, decision 0122): a
+    /// receiver the internal CA certifies, as the clock's server is.
+    pub for_telemetry: bool,
     /// Where the first machine serving one is entered in the project file:
     /// what the trust is derived from.
     pub entered: Location,
@@ -45,6 +49,30 @@ pub struct Trust {
     /// command that reads the project from beside it: none where it is not
     /// made yet.
     pub root: Option<String>,
+}
+
+impl Trust {
+    /// Why every machine trusts the root, as a summary says it.
+    #[must_use]
+    pub fn because(&self) -> String {
+        let clocks = (!self.for_clocks.is_empty()).then(|| {
+            format!(
+                "the clock of {} is served with a certificate of the internal CA, and every \
+                 machine of the project may ask it",
+                self.for_clocks.join(", ")
+            )
+        });
+        let telemetry = self.for_telemetry.then(|| {
+            "the project's telemetry receiver is checked against it by every machine that \
+             ships its journal there"
+                .to_owned()
+        });
+        clocks
+            .into_iter()
+            .chain(telemetry)
+            .collect::<Vec<_>>()
+            .join("; and ")
+    }
 }
 
 /// The machine of a project that runs a network another is on, as that
@@ -354,7 +382,9 @@ fn said_twice(
 /// Every machine told to trust the internal CA's root, where a single machine
 /// of the project serves NTS with a certificate of it (Q-263) -- which every
 /// machine on a network it runs asks first (Q-243): a class among them, whose
-/// devices ask it as every machine does.
+/// devices ask it as every machine does -- or where the project names a
+/// receiver of its telemetry, which the machines check against it (decision
+/// 0122).
 fn trusted(machines: &mut [(&Entry, String, Config)]) {
     let issuing: Vec<(Location, String)> = machines
         .iter()
@@ -364,12 +394,16 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
         })
         .map(|(entry, _, machine)| (at(&entry.name), machine.name.value.clone()))
         .collect();
-    let Some((entered, _)) = issuing.first() else {
+    let telemetry = machines
+        .iter()
+        .find_map(|(_, _, machine)| machine.telemetry.as_ref().map(at));
+    let Some(entered) = issuing.first().map(|(entered, _)| *entered).or(telemetry) else {
         return;
     };
     let trust = Trust {
-        entered: *entered,
+        entered,
         for_clocks: issuing.into_iter().map(|(_, machine)| machine).collect(),
+        for_telemetry: telemetry.is_some(),
         root: None,
     };
     for (_, _, machine) in machines.iter_mut() {

@@ -35,6 +35,9 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
+# A journal file's header as the format reads it, which the shipper's reader
+# must refuse exactly where it does (`read_journal_entries`).
+atomos-journal = { path = "../crates/atomos-journal" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
 # A kernel module's `.modinfo`, which the kernel step reads every module of
 # the image's kernel for (`read_modinfo`).
@@ -51,6 +54,11 @@ atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # statement that the program protects it, which Kea's start reads
 # (`read_protection`).
 atomos-ingress = { path = "../crates/atomos-ingress" }
+# OpenTelemetry's logs as the agent writes them and a receiver's answer as it
+# reads it (`read_otlp_request`, `read_otlp_answer`), a journal file's
+# entries as it reads them (`read_journal_entries`), and its settings and
+# cursor (`read_shipper_state`).
+atomos-node = { path = "../crates/atomos-node" }
 # A registry's answers, a `Content-Range` as the fetch scheduler reads it
 # (`read_content_range`), and an answer to a part of a file as it judges it
 # (`judge_partial_answer`).
@@ -527,6 +535,22 @@ path = "targets/read_socket_address.rs"
 [[bin]]
 name = "read_yaml"
 path = "targets/read_yaml.rs"
+
+[[bin]]
+name = "read_otlp_request"
+path = "targets/read_otlp_request.rs"
+
+[[bin]]
+name = "read_otlp_answer"
+path = "targets/read_otlp_answer.rs"
+
+[[bin]]
+name = "read_journal_entries"
+path = "targets/read_journal_entries.rs"
+
+[[bin]]
+name = "read_shipper_state"
+path = "targets/read_shipper_state.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

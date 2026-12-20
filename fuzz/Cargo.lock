@@ -221,12 +221,14 @@ dependencies = [
  "atomos-ingress",
  "atomos-init",
  "atomos-jinja",
+ "atomos-journal",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
  "atomos-multiprecision",
  "atomos-network-manager",
  "atomos-network-plan",
+ "atomos-node",
  "atomos-oci",
  "atomos-pools",
  "atomos-pppoe",
@@ -324,6 +326,9 @@ version = "0.1.0"
 [[package]]
 name = "atomos-journal"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-modulekit"
@@ -344,6 +349,7 @@ dependencies = [
  "atomos-ingress",
  "atomos-journal",
  "atomos-modulekit",
+ "atomos-node",
  "atomos-template",
  "atomos-vault",
  "atomos-yaml",
@@ -388,6 +394,23 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-node"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-version",
+ "hex",
+ "liblzma",
+ "thiserror",
+ "ureq",
+ "zeroize",
+ "zstd",
 ]
 
 [[package]]

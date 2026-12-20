@@ -12,6 +12,11 @@
 //! speaks what atomos's servers speak, and no crate but this one chooses its
 //! versions, groups and suites (decision 0074).
 //!
+//! One that asks every client for a certificate an authority of the test's
+//! issued, and refuses a client that shows none or another
+//! ([`Server::presenting_and_asking`]), is what a client presenting a
+//! [`super::Certified`] certificate is tried against.
+//!
 //! [`Client::trusting_only`]: super::Client::trusting_only
 
 use std::fmt;
@@ -23,11 +28,13 @@ use openssl::ec::{EcGroup, EcKey};
 use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
 use openssl::pkey::{PKey, PKeyRef, Private};
-use openssl::ssl::{SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslVersion};
+use openssl::ssl::{
+    SslAcceptor, SslAcceptorBuilder, SslMethod, SslOptions, SslVerifyMode, SslVersion,
+};
 use openssl::x509::extension::SubjectAlternativeName;
 use openssl::x509::{X509, X509NameBuilder, X509Ref};
 
-use super::{Error, Stream, unmade};
+use super::{Error, Stream, roots, unmade};
 use crate::policy;
 
 /// How long a [`Server`]'s certificate is valid, in days from when it is
@@ -84,6 +91,33 @@ impl Server {
     /// [`Error::Unmade`] where OpenSSL read no certificate or key, or the key
     /// is not the certificate's.
     pub fn presenting(certificate: &[u8], key: &[u8]) -> Result<Self, Error> {
+        Self::presented(certificate, key, None)
+    }
+
+    /// [`Server::presenting`], asking every client for a certificate that
+    /// chains to a root `client_roots` -- PEM -- holds, and to nothing
+    /// else, and completing no handshake with a client that shows none or
+    /// one no such root issued: one for a world a test stands up itself,
+    /// whose clients present a certificate its authority issued
+    /// ([`super::Client::trusting_only_presenting`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Rootless`] where `client_roots` holds no certificate, and
+    /// [`Error::Unmade`] as [`Server::presenting`], or where OpenSSL
+    /// cannot read the roots.
+    pub fn presenting_and_asking(
+        certificate: &[u8],
+        key: &[u8],
+        client_roots: &[u8],
+    ) -> Result<Self, Error> {
+        Self::presented(certificate, key, Some(client_roots))
+    }
+
+    /// [`Server::presenting`], asking every client for a certificate one
+    /// of `asking`'s roots issued where it is given them.
+    fn presented(certificate: &[u8], key: &[u8], asking: Option<&[u8]>) -> Result<Self, Error> {
+        let asking = asking.map(roots).transpose()?;
         let made = (|| {
             // The first certificate, read alone, so that text without one
             // is refused in OpenSSL's words; and every one after it.
@@ -92,6 +126,12 @@ impl Server {
             let mut acceptor = acceptor(&own, &key)?;
             for above in X509::stack_from_pem(certificate)?.into_iter().skip(1) {
                 acceptor.add_extra_chain_cert(above)?;
+            }
+            if let Some(roots) = asking {
+                // The roots alone checked against: the acceptor's own
+                // store is not asked where this one is set.
+                acceptor.set_verify(SslVerifyMode::PEER | SslVerifyMode::FAIL_IF_NO_PEER_CERT);
+                acceptor.set_verify_cert_store(roots)?;
             }
             Ok(Self {
                 acceptor: acceptor.build(),
@@ -179,8 +219,9 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslVerifyMode, SslVersion};
 
-    use super::super::{Client, Error, Uninterrupted, hello, unmet};
+    use super::super::{Certified, Client, Error, Uninterrupted, hello, unmet};
     use super::Server;
+    use crate::secret;
 
     /// A stream whose every byte read is kept: what the server sent, from
     /// its hello on, for [`hello::read`] to say the group it agreed.
@@ -386,15 +427,16 @@ mod tests {
         }
     }
 
-    /// An Ed25519 certificate for `name` -- an authority's, where `issuer`
-    /// is none -- signed by `issuer`'s key, or its own: the certificate and
-    /// its key, PEM.
+    /// An Ed25519 certificate for `name` -- an authority's where
+    /// `authority`, else one for the DNS name `name` -- signed by `issuer`'s
+    /// key, or its own: the certificate and its key.
     fn ed25519_certified(
         name: &str,
         issuer: Option<(
             &openssl::x509::X509,
             &openssl::pkey::PKey<openssl::pkey::Private>,
         )>,
+        authority: bool,
     ) -> (
         openssl::x509::X509,
         openssl::pkey::PKey<openssl::pkey::Private>,
@@ -419,7 +461,7 @@ mod tests {
         builder
             .set_not_after(&openssl::asn1::Asn1Time::days_from_now(1).expect("a day"))
             .expect("to");
-        if issuer.is_none() {
+        if authority {
             builder
                 .append_extension(BasicConstraints::new().critical().ca().build().expect("CA"))
                 .expect("an authority");
@@ -442,8 +484,8 @@ mod tests {
         // As the test world's resolvers serve: a certificate an authority
         // the client is told to trust signs, Ed25519 both, the authority
         // after it in the chain the server shows.
-        let (authority, signer) = ed25519_certified("the world's authority", None);
-        let (own, key) = ed25519_certified("dns.test.example", Some((&authority, &signer)));
+        let (authority, signer) = ed25519_certified("the world's authority", None, true);
+        let (own, key) = ed25519_certified("dns.test.example", Some((&authority, &signer)), false);
         let chain = [own.to_pem().expect("PEM"), authority.to_pem().expect("PEM")].concat();
         let key_pem = key.private_key_to_pem_pkcs8().expect("PEM");
         let server = Server::presenting(&chain, &key_pem).expect("a server");
@@ -478,7 +520,7 @@ mod tests {
         assert!(refused.contains("certificate verify failed"), "{refused}");
         assert!(serving.join().expect("the server's thread").is_err());
         // No certificate, or a key that is not the certificate's: no server.
-        let (_, stranger) = ed25519_certified("a stranger", None);
+        let (_, stranger) = ed25519_certified("a stranger", None, true);
         let stranger = stranger.private_key_to_pem_pkcs8().expect("PEM");
         for (certificate, key) in [(&b""[..], &key_pem[..]), (&chain[..], &stranger[..])] {
             let refused = Server::presenting(certificate, key)
@@ -504,5 +546,173 @@ mod tests {
             "{}",
             atomos_journal::said(&refused)
         );
+    }
+
+    /// An authority's certificate named `name`, signed by its own key, and
+    /// the key.
+    fn authority(
+        name: &str,
+    ) -> (
+        openssl::x509::X509,
+        openssl::pkey::PKey<openssl::pkey::Private>,
+    ) {
+        ed25519_certified(name, None, true)
+    }
+
+    /// PEM of each of `certificates`, one after the other.
+    fn pem(certificates: &[&openssl::x509::X509]) -> Vec<u8> {
+        certificates
+            .iter()
+            .flat_map(|certificate| certificate.to_pem().expect("PEM"))
+            .collect()
+    }
+
+    /// A server for `localhost`, certified by an authority of its own,
+    /// asking every client for a certificate `client_roots` issued: the
+    /// server and its authority's certificate, PEM.
+    fn asking(client_roots: &[u8]) -> (Server, Vec<u8>) {
+        let (server_authority, signer) = authority("the server's authority");
+        let (own, key) = ed25519_certified("localhost", Some((&server_authority, &signer)), false);
+        let server = Server::presenting_and_asking(
+            &pem(&[&own]),
+            &key.private_key_to_pem_pkcs8().expect("PEM"),
+            client_roots,
+        )
+        .expect("a server");
+        (server, pem(&[&server_authority]))
+    }
+
+    /// What `client` hears from `server` once it asked: the answer, or why
+    /// there is none -- and the server's word on it.
+    fn asked_by(server: Server, client: &Client) -> (Result<Vec<u8>, String>, Result<(), String>) {
+        let (port, serving) = serving_once(server, b"answered");
+        let answer = client
+            .connect("localhost", connected(port))
+            .map_err(|error| atomos_journal::said(&error))
+            .and_then(|mut stream| {
+                // TLS 1.3: the client's handshake ends before the server
+                // judged its certificate, and a refusal is met by what it
+                // writes or reads next.
+                stream
+                    .write_all(b"asked\n")
+                    .map_err(|error| atomos_journal::said(&error))?;
+                let mut answer = Vec::new();
+                stream
+                    .read_to_end(&mut answer)
+                    .map_err(|error| atomos_journal::said(&error))?;
+                Ok(answer)
+            });
+        (answer, serving.join().expect("the server's thread"))
+    }
+
+    /// The client `name`'s certificate, which `issuer` issues, and the
+    /// chain `above` it, read as a client presents them.
+    fn presented(
+        name: &str,
+        issuer: (
+            &openssl::x509::X509,
+            &openssl::pkey::PKey<openssl::pkey::Private>,
+        ),
+        above: &[&openssl::x509::X509],
+    ) -> Certified {
+        let (own, key) = ed25519_certified(name, Some(issuer), false);
+        let chain = [pem(&[&own]), pem(above)].concat();
+        let key = secret::bytes(&key.private_key_to_pem_pkcs8().expect("PEM"));
+        Certified::read(&chain, &key).expect("read")
+    }
+
+    #[test]
+    fn a_client_presenting_a_certificate_its_roots_issued_is_admitted_by_its_chain() {
+        // The client's root issues an intermediate, which issues the
+        // client's certificate: the server trusts the root alone, and the
+        // intermediate is presented in the chain.
+        let (root, root_key) = authority("the client's root");
+        let (intermediate, intermediate_key) =
+            ed25519_certified("an intermediate", Some((&root, &root_key)), true);
+        let certified = presented(
+            "shipper.test",
+            (&intermediate, &intermediate_key),
+            &[&intermediate],
+        );
+        let (server, server_root) = asking(&pem(&[&root]));
+        let client = Client::trusting_only_presenting(&server_root, &certified).expect("a client");
+        let (answer, server_said) = asked_by(server, &client);
+        assert_eq!(answer.as_deref(), Ok(&b"answered"[..]), "{server_said:?}");
+        assert_eq!(server_said, Ok(()));
+        // The client's certificate without the intermediate: nothing the
+        // server trusts issued it.
+        let alone = presented("shipper.test", (&intermediate, &intermediate_key), &[]);
+        let (server, server_root) = asking(&pem(&[&root]));
+        let client = Client::trusting_only_presenting(&server_root, &alone).expect("a client");
+        let (answer, server_said) = asked_by(server, &client);
+        assert!(answer.is_err(), "{answer:?}");
+        assert_eq!(
+            server_said,
+            Err(
+                "TLS with a client: certificate verify failed: unable to get local issuer \
+                 certificate"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn a_client_presenting_no_certificate_is_refused_at_the_handshake() {
+        let (root, _) = authority("the client's root");
+        let (server, server_root) = asking(&pem(&[&root]));
+        let client = Client::trusting_only(&server_root).expect("a client");
+        let (answer, server_said) = asked_by(server, &client);
+        // Its alert, or the connection closed under the client's request,
+        // whichever the client meets first: the refusal is the server's to
+        // say.
+        assert!(answer.is_err(), "{answer:?}");
+        let why = server_said.expect_err("refused");
+        assert!(
+            why.starts_with("TLS with a client: ")
+                && why.contains("peer did not return a certificate"),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn a_client_presenting_a_certificate_of_another_root_is_refused_at_the_handshake() {
+        let (root, _) = authority("the client's root");
+        let (other, other_key) = authority("another root");
+        let certified = presented("shipper.test", (&other, &other_key), &[]);
+        let (server, server_root) = asking(&pem(&[&root]));
+        let client = Client::trusting_only_presenting(&server_root, &certified).expect("a client");
+        let (answer, server_said) = asked_by(server, &client);
+        assert!(answer.is_err(), "{answer:?}");
+        let why = server_said.expect_err("refused");
+        assert!(
+            why.starts_with("TLS with a client: certificate verify failed: "),
+            "{why}"
+        );
+        // The machine's client presenting it: it trusts no root of a
+        // test's, and refuses the server before anything is presented.
+        let (server, _) = asking(&pem(&[&root]));
+        let client = Client::machine_presenting(&certified).expect("a client");
+        let (answer, _) = asked_by(server, &client);
+        let why = answer.expect_err("refused");
+        assert!(
+            why.starts_with("TLS with localhost: certificate verify failed"),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn a_server_asking_for_certificates_of_no_root_is_not_made() {
+        let (server_root, signer) = authority("the server's authority");
+        let (own, key) = ed25519_certified("localhost", Some((&server_root, &signer)), false);
+        let (own, key) = (pem(&[&own]), key.private_key_to_pem_pkcs8().expect("PEM"));
+        let refused = Server::presenting_and_asking(&own, &key, b"")
+            .map(|_| ())
+            .expect_err("refused");
+        assert!(matches!(refused, Error::Rootless), "{refused:?}");
+        let refused =
+            Server::presenting_and_asking(&own, &key, b"-----BEGIN CERTIFICATE-----\nAAAA\n")
+                .map(|_| ())
+                .expect_err("refused");
+        assert!(matches!(refused, Error::Unmade { .. }), "{refused:?}");
     }
 }

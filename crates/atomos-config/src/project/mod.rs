@@ -124,6 +124,11 @@ pub struct Project {
     /// is kept and nothing else (the owner, 2026-12-15).
     #[serde(default)]
     pub cache: Option<crate::schema::cache::Cache>,
+    /// Where the project's telemetry is received: the OTLP/HTTP receiver
+    /// every machine of it ships its journal to (roadmap M7.5). Without it,
+    /// nothing leaves a machine.
+    #[serde(default)]
+    pub telemetry: Option<Spanned<crate::schema::telemetry::Telemetry>>,
     /// The firewall's threat protection's switch: removed, and refused
     /// where written ([`crate::schema::removed::ProjectFirewall`]).
     #[serde(default)]
@@ -556,6 +561,10 @@ impl Project {
         if let Some(threats) = &self.threats {
             crate::schema::threats::validate(path, &threats.value)?;
         }
+        if let Some(telemetry) = &self.telemetry {
+            crate::schema::telemetry::validate(path, telemetry)?;
+            self.telemetry_has_a_domain(path, telemetry)?;
+        }
         self.with_places(|places| {
             crate::schema::administrators::validate(
                 path,
@@ -583,6 +592,33 @@ impl Project {
             crate::schema::dns::validate_project(path, dns, &networks)?;
         }
         self.check_tests(path)
+    }
+
+    /// `telemetry` in a project with a domain: each machine proves who it
+    /// is to the receiver with the internal CA's certificate for its name
+    /// under the domain, and the CA vouches for names under the domain and
+    /// no others (Q-134).
+    fn telemetry_has_a_domain(
+        &self,
+        path: &str,
+        telemetry: &Spanned<crate::schema::telemetry::Telemetry>,
+    ) -> Result<(), Error> {
+        if self.domain.is_some() {
+            return Ok(());
+        }
+        Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(telemetry),
+            field: "telemetry".to_owned(),
+            problem: "a receiver of telemetry in a project with no domain".to_owned(),
+            expected: "a `domain:` beside it".to_owned(),
+            found: "no domain".to_owned(),
+            remedy: "write the project's domain: each machine proves who it is to the receiver \
+                     with the internal CA's certificate for its name under the domain, which is \
+                     all the CA vouches for"
+                .to_owned(),
+        }
+        .at())
     }
 
     /// A machine and a network of one name: a name is one thing's, and a
@@ -1293,6 +1329,7 @@ fn assemble_one(
         updates: machine.updates,
         threats: project.threats.clone(),
         proprietary: chosen.proprietary,
+        telemetry: project.telemetry.clone(),
         project_dns: project.dns.clone(),
         recipients: recipients(project, project_path),
         administrators: appointed(

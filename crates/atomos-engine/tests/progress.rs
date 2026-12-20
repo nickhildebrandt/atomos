@@ -306,3 +306,38 @@ fn the_program_that_keeps_the_domain_is_put_in_with_the_vault_and_said_to_be() {
         "{names:?}"
     );
 }
+
+#[test]
+fn the_program_that_ships_the_journal_is_put_in_with_the_vault_and_said_to_be() {
+    // The stage names what it puts in: the shipper alone, and beside the
+    // program that keeps the domain.
+    let received = "domain: office.example.com\ntelemetry:\n  to: \
+                    https://telemetry.office.example.com:4318\nnetworks:\n  - name: wan\n    \
+                    internet: exposed\n";
+    let vaulted = "networks:\n  - network: wan\nvault:\n  unlock: passphrase\n";
+    let keeping = format!(
+        "{vaulted}dyndns:\n  rfc2136: ns1.example.net\n  key_name: office-update.example.net\n  \
+         key: vault:tsig\n"
+    );
+    for (source, stage) in [
+        (
+            vaulted.to_owned(),
+            "Install the vault, the keyring that opens it and atomos-node",
+        ),
+        (
+            keeping,
+            "Install the vault, the keyring that opens it, atomos-dyndns and atomos-node",
+        ),
+    ] {
+        let config = common::on(received, &source);
+        let prepared = atomos_engine::build::prepare(
+            &config,
+            &Registry::new(),
+            &Sources::new("/nonexistent"),
+            atomos_engine::material::Material::default(),
+        )
+        .expect("a plan");
+        let names = prepared.stages(&config).names().to_vec();
+        assert!(names.contains(&stage.to_owned()), "{stage}: {names:?}");
+    }
+}

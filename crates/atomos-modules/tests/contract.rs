@@ -482,6 +482,25 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
     },
     Row {
+        id: "telemetry",
+        claims: Claimed::Ids(&["telemetry:"]),
+        // The program's own reader of what the module writes, and systemd's
+        // score of the unit it runs under.
+        oracle: Tests(&[
+            "what_the_build_writes_is_what_the_program_reads",
+            "systemd_analyze_scores_the_unit_under_its_ceiling",
+        ]),
+        // The machine booted with a receiver of the test's own, which first
+        // admits another project's clients alone, then the project's, and
+        // goes away and comes back: every entry taken.
+        scenario: Tests(&[
+            "a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away",
+        ]),
+        faults: Tests(&[
+            "a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away",
+        ]),
+    },
+    Row {
         id: "services",
         claims: Claimed::Ids(&[
             "services:enabled/",

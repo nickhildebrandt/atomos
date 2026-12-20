@@ -62,6 +62,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::secret;
+use atomos_journal::file::State;
 use secrecy::zeroize::Zeroizing;
 use secrecy::{ExposeSecret as _, SecretBox};
 
@@ -70,7 +71,7 @@ use crate::format::Error;
 use crate::project::Vault;
 use verification::Epochs;
 
-pub use file::{Journal, State, Unreadable};
+pub use file::Journal;
 pub use verification::Underived;
 
 /// How long one epoch of the sealing key lasts: journald seals what it
@@ -488,13 +489,14 @@ impl Verifier {
                 });
             }
         };
-        if !journal.sealed() {
+        if !journal.header().sealed() {
             return Verdict::Unverified(Unverified::NotSealed { file: named });
         }
-        if !journal.sealed_continuously() {
+        if !journal.header().sealed_continuously() {
             return Verdict::Unverified(Unverified::Discontinuous { file: named });
         }
-        let still_written = journal.state() != State::Archived && active_stream(file).is_some();
+        let still_written =
+            journal.header().state() != State::Archived && active_stream(file).is_some();
         match proof {
             _ if still_written => Verdict::Active(proof),
             Proof {
@@ -596,7 +598,9 @@ mod tests {
     pub(in crate::sealing) mod forging {
         use std::path::Path;
 
-        use super::super::file::{Journal, Kind, at, data, entry, padded};
+        use atomos_journal::file::{Kind, at, data, entry, padded};
+
+        use super::super::file::Journal;
         use super::super::verification::{Epochs, verified};
         use super::super::{Verdict, VerificationKey, Verifier};
 
@@ -650,12 +654,12 @@ mod tests {
         /// its kind.
         pub(in crate::sealing) fn objects(bytes: &[u8]) -> Vec<(u64, Kind)> {
             let journal = Journal::read(bytes).expect("a header that reads");
-            let tail = journal.tail_object_offset();
-            let mut offset = journal.header_size();
+            let tail = journal.header().tail_object_offset();
+            let mut offset = journal.header().header_size();
             let mut found = Vec::new();
             while offset <= tail {
                 let object = journal.object(offset, None).expect("an object");
-                found.push((offset, object.kind));
+                found.push((offset, object.kind()));
                 offset += padded(object.size());
             }
             found
@@ -1101,7 +1105,7 @@ mod tests {
             Verdict::Sealed(_)
         ));
         let mut doctored = ARCHIVED.to_vec();
-        let second = forging::of_kind(ARCHIVED, super::file::Kind::Entry)[1];
+        let second = forging::of_kind(ARCHIVED, atomos_journal::file::Kind::Entry)[1];
         doctored[usize::try_from(forging::realtime_of(second)).expect("an offset")] ^= 1;
         doctored[16] = 1;
         assert!(matches!(
