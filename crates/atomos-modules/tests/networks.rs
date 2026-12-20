@@ -1129,7 +1129,8 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         sandbox: &sandbox,
         written: &atomos_modulekit::written::Written::default(),
     };
-    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan/../x".to_owned()]) else {
+    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan/../x".to_owned()], &[])
+    else {
         panic!("a network that is no interface's name should be refused");
     };
     assert!(
@@ -1174,7 +1175,7 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         sandbox: &sandbox,
         written: &atomos_modulekit::written::Written::default(),
     };
-    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan".to_owned()]) else {
+    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan".to_owned()], &[]) else {
         panic!("a directory where the program goes is not that program");
     };
     assert!(

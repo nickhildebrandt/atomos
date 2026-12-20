@@ -218,6 +218,21 @@ impl Project {
                      devices are any number",
                 ));
             }
+            if entry.instances.value == Instances::Pair {
+                return Err(refused(
+                    path,
+                    at(written),
+                    "links.between",
+                    (
+                        "a router pair at the end of a link",
+                        "a single machine, the one its site's networks are run by",
+                    ),
+                    format!("{:?}, `instances: pair`", written.value),
+                    "the tunnel of a pair runs on its active member alone, with one link key \
+                     both members' vaults share (Q-378), which is not built yet (roadmap \
+                     M5.5): end the link at a single machine",
+                ));
+            }
             Ok(entry)
         };
         let ends = [entry(first)?, entry(second)?];

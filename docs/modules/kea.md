@@ -13,10 +13,12 @@ client is told is decided once, here. Names are [`unbound`](unbound.md)'s.
 
 | File | Written when | What it says |
 | --- | --- | --- |
-| `/etc/kea/kea-dhcp4-<network>.conf` | Once per `provider` network with `dhcp` | The configuration of the network's own Kea, whole: its interface by name, and no other; sockets tried again where an interface has no address yet ([below](#prerequisites)); leases kept in Kea's state directory across a restart -- and across a reboot where the machine has a pool, which keeps `/var/lib/kea` as a dataset of its own, `<pool>/atomos-kea` ([decision 0094](../decisions/0094-one-state-model.md); in memory, lost at every start, said as the warning `state-in-memory`, which stops the build until it is acknowledged, where it has none), in a file of the network's own, `kea-leases4-<network>.csv`; `authoritative`; twelve hours, renewed at half; a client's name of letters, digits, dots and hyphens alone, qualified with its network's domain and sent to no DNS server; no hook library; the network's part included by path |
-| `/etc/kea/subnets/<network>.json` | Once per such network | Kea's number for the network -- its first address, as 32 bits, the same at every build; the subnet and the pool; the router, the resolver and the clock as this machine's address; the network's own subdomain under the project's domain -- the one it declares, or its name -- as the clients' domain and the qualifying suffix |
+| `/etc/kea/kea-dhcp4-<network>.conf` | Once per `provider` network with `dhcp` | The configuration of the network's own Kea, whole: its interface by name, and no other; sockets tried again where an interface has no address yet ([below](#prerequisites)); leases kept in Kea's state directory across a restart -- and across a reboot where the machine has a pool, which keeps `/var/lib/kea` as a dataset of its own, `<pool>/atomos-kea` ([decision 0094](../decisions/0094-one-state-model.md); in memory, lost at every start, said as the warning `state-in-memory`, which stops the build until it is acknowledged, where it has none), in a file of the network's own, `kea-leases4-<network>.csv`; `authoritative`; twelve hours, renewed at half; a client's name of letters, digits, dots and hyphens alone, qualified with its network's domain and sent to no DNS server; multi-threaded, Kea's own default since 2.4, written (`"multi-threading": { "enable-multi-threading": true }`); no hook library -- but on a member of a router pair, ISC's High Availability hook and its lease commands, with the hook's dedicated listener and four threads each way ([below](#a-router-pair)); the network's part included by path |
+| `/etc/kea/kea-dhcp4-<network>-alone.conf` | Once per such network, on a member of a router pair | The configuration of a Kea of no pair for the same network, which the primary serves from where it is given no certificate for its failover ([below](#a-router-pair)) |
+| `/etc/kea/subnets/<network>.json` | Once per such network | Kea's number for the network -- its first address, as 32 bits, the same at every build; the subnet and the pool; the router, the resolver and the clock as this machine's address -- on a member of a router pair, the pair's virtual address; the network's own subdomain under the project's domain -- the one it declares, or its name -- as the clients' domain and the qualifying suffix |
 | `/etc/atomos/lease-names/<network>.conf` | Once per such network | What a lease there may be named ([below](#the-names-of-the-leases)): Kea's number for the network, its first address and prefix length, and its domain; the labels never given there (`refused`: `wpad`, `isatap`, `localhost`); the names the network publishes already (`taken`); each project machine on DHCP there, its name bound to its hardware address or to none (`reserved`), and the names it is answered by besides its lease's (`alias`) |
-| `/etc/systemd/system/atomos-kea@<network>.service` | The same | The network's Kea, atomos's own unit ([below](#prerequisites), [hardening](#hardening)): bound to the network's unit of the XDP ingress program and wanted by it, started again after every failure |
+| `/etc/systemd/system/atomos-kea@<network>.service` | The same | The network's Kea, atomos's own unit ([below](#prerequisites), [hardening](#hardening)): bound to the network's unit of the XDP ingress program and wanted by it, started again after every failure; on a member of a router pair also after the keyring and wanting it, never requiring it, given `failover.pem`, `failover.key` and `failover-authority.pem` by the keyring's socket (`LoadCredential=`), each with an empty default (`SetCredential=<name>:`), and started through `/bin/sh -c` with a script that decides what it serves ([below](#a-router-pair)) |
+| `/etc/atomos/credentials.d/kea-<network>` | Once per such network, on a member of a router pair | The keyring's `peer` line: the member's certificate for its own name under the instance's domain, its key and the pair's authority, issued at every start from the pair's own root ([below](#a-router-pair)) |
 | `/usr/lib/atomos/lease-names` | Where any network has `dhcp` | The program that reads every network's Kea's leases and tells Unbound their names |
 | `/etc/systemd/system/atomos-lease-names.service` | The same | Its service, as a user systemd makes up for it, in Kea's group and Unbound's; started, stopped and restarted with Unbound |
 
@@ -32,7 +34,8 @@ resilience research's G2, [decision 0086](../decisions/0086-xdp-and-the-dhcp-lim
 A client names itself, and the name it asks for is answered by the network's
 resolver for as long as its lease lasts
 ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)).
-**Kea tells nobody anything**: it runs no hook, is in no group of Unbound's,
+**Kea tells nobody anything**: it runs no hook (a router pair's members' Kea
+run two, which tell the partner's Kea and nobody else: [below](#a-router-pair)), is in no group of Unbound's,
 and writes nothing but its own lease files, `/var/lib/kea/kea-leases4-<network>.csv`,
 one for each network's Kea. A service of its own, `atomos-lease-names`, reads
 them -- as a user
@@ -90,6 +93,87 @@ again. A project machine that takes its address by DHCP has its whole name
 and its sites answered as its lease's address, from the `alias` lines: an
 alias is an address record of its own, which goes when the lease does.
 
+### A router pair
+
+On a member of a router pair (`instances: pair`, Q-378), each network's Kea
+shares its leases with the partner's Kea on the same network, through ISC's
+own High Availability hook
+([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)).
+Nothing else runs between the members: no database, no cluster, no control
+agent.
+
+**Not built into an image yet.** What holds the pair's virtual address on
+one member at a time is the VRRP engine of atomos's network subsystem
+(roadmap M21.11), which is not built, and the failover is to be gated on it
+(roadmap M5.5), without which two members started apart hand one pool out
+twice; until both are, `atomos validate` and `atomos build` refuse a
+member at `machines.instances`, naming both rows. What follows is what
+this module writes for a member, tested on the members' images and by
+oracles, ready for the engine.
+
+- **The hooks**: `libdhcp_lease_cmds.so` and `libdhcp_ha.so`, by name,
+  from the one directory Kea 2.6.3 loads hooks from; both in Debian's
+  `kea-common`, which the server's package brings.
+- **Hot standby.** Member `a` is the primary and answers the clients;
+  member `b` is the standby: it takes every lease `a` hands out, as `a`
+  hands it out, and answers no client while `a` lives. Both have
+  `auto-failover`.
+- **When the standby takes over** ([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md)):
+  a heartbeat every 2 s (`heartbeat-delay`); the partner counted as
+  unreachable after 10 s without an answer (`max-response-delay`); then
+  partner-down only once more than one client (`max-unacked-clients` 1)
+  has asked unanswered for longer than 30 s (`max-ack-delay`). A dead
+  primary is taken over in about 35 s once two clients ask; a living
+  primary whose channel is lost keeps serving -- after about 11 s of holding
+  its answers back -- and the standby never takes over.
+- **Its listener**: the hook's dedicated HTTPS listener in Kea's own
+  process, on the member's own address on the network, port 8001
+  (`FAILOVER_PORT`), which needs Kea's multi-threading -- on, as on every
+  Kea of atomos's. The hook's own block adds `http-dedicated-listener`,
+  and four client and four listener threads (`http-client-threads`,
+  `http-listener-threads`: `FAILOVER_THREADS`), where Kea's default is one
+  for each packet thread, as many as the machine has cores: each thread
+  that asks keeps a connection of its own to the partner, which the
+  partner's firewall counts. It takes the HA hook's commands and no other
+  (`restrict-commands`): measured, a holder of a pair certificate asking
+  `config-get` is answered 403 Forbidden, but `ha-heartbeat` is answered,
+  so the firewall's partner-address rule is what keeps a third holder out
+  ([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md)).
+- **Mutual TLS**: `require-client-certs`; the member's certificate, its key
+  and the trust anchor read from the unit's credentials,
+  `/run/credentials/atomos-kea@<network>.service/failover.pem`,
+  `failover.key` and `failover-authority.pem`. Kea checks no name of its
+  partner's, so the anchor is a root of the pair's own, which no other
+  certificate of the project chains to; the keyring issues the member's
+  certificate from it at every start, for `<member>.<instance's domain>`
+  (`gw-a.office.example.com`) -- Kea checks no name; the authority is what
+  counts
+  (`peer`, [atomos-keyring](../boot/atomos-keyring.md)), and keeps it in
+  the machine's runtime vault, giving the one kept where it cannot issue
+  another.
+- **Without its certificate** (F11, [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#decision)):
+  the unit wants the keyring and never requires it, and each credential
+  has an empty default, which systemd gives where the keyring's socket
+  cannot be read -- so the network's Kea starts with the keyring down. It
+  starts through `/bin/sh -c` and a script, `kea::started`: with all three
+  credentials non-empty it serves the pair's configuration; otherwise the
+  primary serves the network **alone**, from
+  `kea-dhcp4-<network>-alone.conf` (`kea::alone_configuration`), saying at
+  priority 2 "`<member>` is given no certificate for its failover on
+  `<network>`, and serves it alone as the pair's primary"; and the standby
+  serves **nothing**, says "... and as the pair's standby serves nothing
+  until it is" and exits 1, started again by the unit's recovery until it
+  is given them. Both serving alone would hand one pool out twice.
+- **What the clients are told**: the pair's virtual address, which the VRRP
+  engine is to hold on one member at a time (M21.11), as their router,
+  resolver and clock. Each member answers from its own address, its
+  server identifier: Kea's packet socket takes a broadcast or its own
+  address alone, so a shared identifier on the virtual address would never
+  be heard on the member that does not hold it.
+- **The names** stay [0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)'s:
+  the standby's lease file holds the partner's leases, which its own
+  `atomos-lease-names` reads and holds to the same rules.
+
 ## Parameters
 
 Kea has no block of its own. What it writes follows from these fields,
@@ -98,7 +182,8 @@ documented on the [`networks`](networks.md#parameters) page:
 | Field | What it becomes here |
 | --- | --- |
 | `networks.network` of a `provider` network with `dhcp` | The interface Kea serves, by name, and the file names |
-| `networks.address` | This machine's address **without** its prefix length: the router, the resolver and the clock a client is told; and the subnet |
+| `networks.address` | This machine's address **without** its prefix length: the router, the resolver and the clock a client is told; and the subnet. On a member of a router pair, the pair's virtual address is what a client is told |
+| `machines.instances: pair` (the project file) | The failover with the partner on each network the pair hands addresses out on, provided and with `dhcp` (`Config::failovers`) ([above](#a-router-pair)) |
 | `networks.dhcp` (the project's run) | The pool. Without it the network is served names and no addresses, and Kea never hears of it |
 | `networks.subdomain`, with `domain` -- or `networks.name` where there is no subdomain | The clients' `domain-name`, the suffix a client's name is qualified with, and the domain in the names file's `network` line |
 
@@ -171,6 +256,14 @@ Kea 2.6 in Debian has no hook for it -- the rate limiting hook is part of
 what Kea 3.0 publishes), and Kea answers on no interface before the
 program judges there ([above](#prerequisites)).
 
+On a member of a router pair, [`firewall`](firewall.md) also opens 8001/tcp
+on each network the pair hands addresses out on (provided, with `dhcp`),
+**from the partner's address there
+alone**, 120 new connections a minute with a burst of 30 -- the partner's
+heartbeat begins one anew every two seconds while this member's Kea is
+down -- never answered by the SYN proxy: the failover's listener, which TLS
+with the pair's certificates guards beyond the address.
+
 ## Hardening
 
 **The daemon runs confined** (Q-091). Debian's unit starts it as `_kea` with
@@ -198,7 +291,9 @@ a Kea taken over by a client would otherwise be a way into Unbound's
 configuration or its control socket -- which can change where Unbound
 forwards and what it answers for any name, its own configuration's
 validation included. So Kea holds neither:
-no hook, no group of Unbound's, no file Unbound reads. The worst a Kea taken
+no hook, no group of Unbound's, no file Unbound reads. (A router pair's
+member's Kea loads the HA hook and its lease commands, which reach the
+partner's Kea alone, never Unbound: [above](#a-router-pair).) The worst a Kea taken
 over can do is write its own lease file, and what that file can make Unbound
 answer is an address record of one label under the network's domain for an
 address of that network -- what any client may already ask to be called.
@@ -218,14 +313,16 @@ for `kea-dhcp4`, which images do not load yet
 
 ## Cut to atomos
 
-**Checked:** 2026-12-14
+**Checked:** 2026-12-20
 
 What was read:
 
 - Kea's [Administrator Reference Manual](https://kea.readthedocs.io/en/kea-2.6.3/)
   for 2.6.3, the version Debian 13 ships: the DHCPv4 server, the memfile
   backend and its lease file's columns and states, the restrictions on hook
-  and lease paths; and Debian's unit;
+  and lease paths, the High Availability hook -- its modes, its states, its
+  timers, its TLS and its dedicated listener -- and the lease commands; and
+  Debian's unit;
 - the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
   1.0.0, whose word on a DHCP server is to run it where it is needed (2.2.x).
 
@@ -234,12 +331,16 @@ What was decided:
 | For | Decision | Why |
 | --- | --- | --- |
 | Security | One Kea for each network, on its interface by name, bound to the network's unit of the XDP program | Served where it serves and the program protects, and nowhere else; one network's fault stops no other's |
-| Security | `ddns-send-updates: false`, no hook; a service of its own reads the lease file and tells Unbound | No DNS update protocol and no key for one, and nothing of Unbound's within Kea's reach: the names reach the resolver from a reader that holds them to one label of the network's ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
+| Security | `ddns-send-updates: false`, no hook but a pair's failover; a service of its own reads the lease file and tells Unbound | No DNS update protocol and no key for one, and nothing of Unbound's within Kea's reach: the names reach the resolver from a reader that holds them to one label of the network's ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
 | Stability | The network's Kea bound to the network's unit, which the interface's device upholds: started again when the interface is made again | Kea answers nobody on an interface made after its start |
 | Security | `hostname-char-set` `[^A-Za-z0-9.-]`, replaced by nothing | A name of what a name is made of |
 | Stability | `service-sockets-max-retries`, every five seconds | An interface whose address comes after Kea started is served |
 | Stability | Kea's number for a network from its first address | The same at every build: a lease is kept against it across an update |
 | Stability | memfile, `persist`, cleaned up hourly | Leases kept across a restart, in Kea's own directory |
+| Stability | A router pair in hot standby, `max-unacked-clients` 1, `max-ack-delay` above the primary's own detection window | A dead primary taken over, a living one never: no split brain where the channel alone is lost ([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md), [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) |
+| Security | The failover over mutual TLS from the partner's address alone, the pair's own root its only anchor, `restrict-commands` | Kea checks no name: any other anchor would admit any certificate chained to it |
+| Stability | A pair member's Kea wanting the keyring, its credentials defaulting to empty, the primary serving alone and the standby nothing without them | DHCP never waits on the vault or the keyring (F11); one pool is never served twice by that path |
+| Speed | Multi-threading written on every Kea; the failover's HA threads pinned to four each way | Kea's own default since 2.4, said; a thread count by cores would open a connection per core to the partner, which its firewall counts ([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md)) |
 | Cost | Kea's 23 MB at rest, and the lease file read whole every ten seconds, off the server's path | Against dnsmasq's 4.4 MB for both jobs: the price of the two tools decision 0047 chose ([measurement 0094](../measurements/0094-unbound-and-kea.md)) |
 
 ## Tests
@@ -260,6 +361,66 @@ What was decided:
 | A network whose interface is missing has no Kea running, the boot's assessment says it critically and the boot stands; its unit, and its Kea after it, start when the interface appears | A missing card is a fault of the hardware, not of the image: no fallback, the other networks served |
 | Kea's number is the first address, and never `0.0.0.0` | Kea reserves 0 |
 | A step that reaches this module is refused, naming `kea::pool` | It contributes no steps |
+
+A router pair's, in `crates/atomos-modules/tests/pair.rs`, both members
+built into in-memory images:
+`each_member_s_kea_shares_its_leases_with_its_partner_over_tls_alone` -- on
+each member, each network's Kea loads the lease commands and the HA hook,
+hot standby with `a` primary, the timings of [measurement
+0114](../measurements/0114-a-router-pair-s-dhcp-failover.md), mutual TLS
+from the unit's credentials with `restrict-commands`, the dedicated
+listener with four client and four listener threads, each member named at
+its own address on port 8001, the keyring's `peer` line for the member's
+name under the instance's domain, the unit given its three credentials by
+the keyring's socket with an empty default each, wanting the keyring and
+after it and never requiring it, started through `/bin/sh -c`, the
+configuration it serves alone with having no hook, its script serving
+alone on `a` and exiting 1 on `b`, and the pool telling its clients the
+pair's virtual address;
+`a_machine_of_no_pair_loads_no_hook_and_shares_nothing` -- no hook,
+multi-threading written, no failover table, no configuration to serve
+alone with, no credential, and Kea started directly;
+`the_firewall_lets_the_partner_in_for_the_failover_and_nobody_else` -- the
+partner's address alone, at 120 a minute with a burst of 30;
+`the_pair_s_name_and_address_are_answered_on_its_networks`
+([unbound](unbound.md)); and
+`a_failover_that_says_too_little_is_refused_rather_than_guessed_at`, a step
+whose failover line has four fields of its eight refused rather than
+filled in. Its
+oracles, in the mechanism stage, run two Kea 2.6.3 as the build configures
+them, with certificates as the keyring issues them, in network namespaces
+on one wire, and busybox's `udhcpc` as the clients
+([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md)):
+`two_keas_of_a_pair_share_their_leases_and_the_standby_serves_once_the_primary_is_gone`
+-- hot standby reached, a lease in the standby's file as the primary hands
+it out, and after the primary is killed the standby answering two clients,
+one given its old address again, its last state partner-down and no
+handshake refused;
+`a_pair_whose_channel_is_cut_is_served_by_its_primary_alone` -- the
+channel dropped both ways, the clients bound by the primary and the
+standby never in partner-down;
+`a_pair_started_apart_serves_twice_and_comes_back_to_one_server_once_it_meets`
+-- both started with the channel cut and the network split between them,
+both in partner-down, one address handed to two clients; the channel back,
+hot standby, and the two clients answered by the primary with an address
+each;
+`a_pair_s_kea_refuses_a_stranger_s_certificate_a_client_without_one_and_all_but_the_failover`
+-- a partner holding a server certificate of the project's own CA refused
+at the handshake, the two never in hot standby and both claims failing on
+the primary; a client without a certificate refused ("alert certificate
+required"); a third holder of a pair certificate refused `config-get`
+(403 Forbidden) and answered `ha-heartbeat`;
+`a_member_given_no_certificate_serves_alone_as_the_primary_and_not_at_all_as_the_standby`
+-- the three credentials empty: the primary serving a client from its
+configuration of no pair, multi-threaded and with no `HA_` line, the
+standby exiting 1 having handed nothing out;
+`the_failover_lives_within_the_firewall_s_ceiling_on_its_port` -- each
+member's own ruleset loaded, hot standby reached and reached again after
+the primary's Kea was killed and started anew, a storm of 24 clients all
+leased and in both lease files, a third address reaching no handshake,
+and both claims holding on the standby at the end. The keyring's and the
+vault's tests of the pair's certificates are on
+[atomos-keyring](../boot/atomos-keyring.md)'s page.
 
 **Oracles**, run on Debian's own programs at the versions an image installs,
 from the pinned packages laid over `/usr` and `/etc` in a namespace of the
@@ -304,7 +465,9 @@ holds its unit to 1.3.
 | `ingress:dhcp_held_back/<network>` | L3 | Once a machine, on the first network Kea serves that arrives tagged, or else the first: the network's unit of the program held in its start by a runtime drop-in -- its Kea stops and holds no packet socket on the interface for three seconds, every other network's runs on; released, its Kea holds one again. Broken by the Kea's binding to the network's unit taken out of its unit file ([ingress](ingress.md)) |
 | `ingress:late_port/<network>` | L4 | Once a machine, on the first network Kea serves whose port is a card: the card taken off its PCI bus and found again; the Kea of each network on it stops with it, every other network's runs on; each network's unit starts again, its Kea after it, and serves the new interface. Broken by each device's upholding drop-in and the image's udev rule held aside ([ingress](ingress.md)) |
 | `ingress:vlan_remade/<network>` | L4 | Once a machine, on the first network Kea serves that arrives tagged: NetworkManager takes the VLAN down and makes it again; its unit starts again, its Kea after it on the new interface, every other network's running on. Broken as `late_port` is ([ingress](ingress.md)) |
-| `services:dhcp/<network>` | L4 | Port 67 answers from the network, as the prober asks it |
+| `dhcp:failover/<network>` | L3 | On both members of a router pair, for each network with a pool: the **last** state the network's Kea reached in this boot's journal is hot standby (`journalctl --boot --output=cat --unit=atomos-kea@<network>.service --grep=HA_STATE_TRANSITION --lines=1` says `to HOT-STANDBY state`) -- the partner answers over TLS and takes this member's certificate now. A pair no longer in hot standby -- a partner down, a channel lost, a member serving alone -- fails it: the pair's alarm (the coordinator's Q2, 2026-12-20; its level the risk analysis's, Q-338, its wiring roadmap M7.50). Not broken on the machine: Kea says each state as it reaches it, and the oracles of two Kea in namespaces break the channel, the partner and the certificate, each asserting what the claim sees |
+| `dhcp:failover/<network>/handshakes` | L3 | The same members and networks: no `HTTP_CONNECTION_HANDSHAKE_FAILED` in the network's Kea's journal this boot -- no certificate refused on the failover's port, which the firewall opens to the partner's address alone. Every refused handshake is the pair's alarm, as above. Not broken on the machine; the oracle of a stranger's certificate makes one |
+| `services:dhcp/<network>` | L4 | Port 67 answers from the network, as the prober asks it -- on a router pair, claimed by the serving member `a` alone: the standby answers nobody while `a` lives |
 | `services:dhcp_closed/<network>` | L4 | Port 67 does not answer on a served network without a pool. Broken by the test daemon's own server offering the address after the machine's, for a moment, Kea stopped while it runs |
 
 **Where they stand today.** The QEMU acceptance test boots the office gateway
@@ -312,7 +475,11 @@ with no network card: no network's Kea runs, the boot's assessment says each
 network missing at critical, and `ingress:served/<network>` holds on that
 saying.
 `a_router_serves_its_network_to_a_machine_on_it` boots a router and a client on
-a wire to it, and the client is handed its addresses by Kea.
+a wire to it, and the client is handed its addresses by Kea. No router pair
+is booted: a pair is refused until the VRRP engine (M21.11) holds its
+addresses and the failover is gated on it (M5.5), and its test in QEMU -- the primary dying while the desk's
+clients keep and renew their leases from the partner -- comes after it
+(roadmap M5.5).
 
 ## Pitfalls
 
@@ -328,6 +495,26 @@ name is bound to. A project machine on DHCP whose socket is named by a slot or
 a bond -- whose card the configuration does not know -- has a name no client
 is given, itself included; name its socket by its card where it is to be
 found by name.
+
+**A router pair is refused until roadmap M21.11 and M5.5.** `atomos
+validate` and `atomos build` refuse a member at `machines.instances`:
+nothing holds the pair's virtual address yet, and nothing gates the
+failover on it. A router built now is `instances: one`.
+
+**A router pair's standby answers nobody while its partner lives**, and a
+dead partner is taken over only once clients ask: on a quiet network, a
+single new client is not served by the standby until a second one asks
+([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md)).
+And a member that never reaches its partner -- the channel broken at its
+start, or the partner's certificate not the pair's -- serves the pool on
+its own after eight to twelve seconds, as Kea counts no unanswered clients
+before it has reached its partner once: two members started apart, on a
+network split between them, hand one address to two clients, and once
+they meet the clash lasts until the client asks again -- up to six hours,
+at its renewal. A client that always sends `secs` 0 is never counted
+unanswered, so a network of such clients alone is never taken over by the
+standby
+([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#limitations)).
 
 ## Example
 

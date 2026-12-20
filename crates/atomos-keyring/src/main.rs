@@ -472,7 +472,7 @@ fn answer(
     notify_socket: Option<&str>,
 ) -> Result<(Arc<Vault>, String), Failure> {
     let place = place(runtime, on_a_pool);
-    let kept = Kept::open(
+    let mut kept = Kept::open(
         place,
         vault.runtime_key()?,
         &vault,
@@ -486,34 +486,24 @@ fn answer(
         ),
         Place::Memory => format!("The vault is open, {entries} entries"),
     };
+    // The internal CA's intermediate, issued afresh at every start where a
+    // unit is to be given it (Q-201), and each router pair member's
+    // certificate, kept as it is issued and given from what was kept where
+    // it is not (decision 0128). What does not issue is given to nobody,
+    // and the rest is answered as ever. For as long as the periods the
+    // environment says -- short only in the long run (Q-266).
+    let (periods, now) = (Periods::running(), std::time::SystemTime::now());
+    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods.lasts);
+    for (priority, line) in said {
+        say!(priority, "{line}");
+    }
+    let watching = issued.watched();
     let vault = Arc::new(vault);
     let kept = Arc::new(Mutex::new(kept));
     let giving =
         UnixListener::bind(give::SOCKET).map_err(|error| Failure::Socket(give::SOCKET, error))?;
     let keeping =
         UnixListener::bind(keep::SOCKET).map_err(|error| Failure::Socket(keep::SOCKET, error))?;
-    // The internal CA's intermediate, issued afresh at every start where a
-    // unit is to be given it (Q-201). Without it that unit is given nothing,
-    // and the rest is answered as ever. For as long as the periods the
-    // environment says -- short only in the long run (Q-266).
-    let periods = Periods::running();
-    let issued =
-        match issue::issued_lasting(&table, &vault, std::time::SystemTime::now(), periods.lasts) {
-            Ok(issued) => {
-                if !issued.is_empty() {
-                    say!(
-                        Priority::Info,
-                        "issued the internal CA's servers' intermediate for this boot"
-                    );
-                }
-                issued
-            }
-            Err(error) => {
-                say!(Priority::Error, "{}", atomos_journal::said(&error));
-                issue::Issued::default()
-            }
-        };
-    let watching = !issued.is_empty();
     let issued = Arc::new(RwLock::new(issued));
     let giver = give::Giver {
         table: table.clone(),
@@ -525,8 +515,9 @@ fn answer(
     };
     // It looks at once, so that a root about to end is said at every boot.
     if watching {
-        let watch =
-            watch::Watch::new(table.clone(), Arc::clone(&vault), issued, None).keeping(periods);
+        let watch = watch::Watch::new(table.clone(), Arc::clone(&vault), issued, None)
+            .keeping(periods)
+            .kept_in(Arc::clone(&kept));
         std::thread::spawn(move || watch::keep(watch));
     }
     let keeper = keep::Keeper {

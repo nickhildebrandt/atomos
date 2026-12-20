@@ -76,6 +76,7 @@
   - [Sealed journals](concepts/sealed-journals.md)
   - [XDP before the network stack](concepts/xdp-before-the-stack.md)
   - [The network manager](concepts/the-network-manager.md)
+  - [Router pairs](concepts/router-pairs.md)
   - [The velocity brake](concepts/the-velocity-brake.md)
   - [Debian underneath](concepts/debian-underneath.md)
   - [What is not free: one consent](concepts/what-is-not-free.md)

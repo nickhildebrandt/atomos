@@ -8,7 +8,12 @@ fencing daemon of the cluster-secrets research · **Amends:**
 [0063](0063-one-machine-type.md) (a guest's vault opens by its vTPM *and*
 the project's half) · **Research:** atomos-coordination
 `research/vm-trust.md`, `research/cluster-secrets.md` (§4.3, §4.4, §4.7,
-§4.14, §7) · **Paragraphs:** §12, §14
+§4.14, §7) · **Paragraphs:** §12, §14 · **Not for routers** (the
+coordinator, 2026-12-20, under the owner's F11; [decision
+0128](0128-a-router-pair-shares-its-leases-through-kea.md)): a router is
+always a machine of its own and never a KubeVirt guest of the project's
+cluster, which depends on k3s by definition, so nothing here applies to a
+router
 
 ## Context
 

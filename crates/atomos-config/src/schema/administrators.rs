@@ -1887,6 +1887,45 @@ mod tests {
     }
 
     #[test]
+    fn a_right_held_on_a_router_pair_is_held_on_both_its_members() {
+        // Decision 0128: the project names the pair, and both members are it.
+        use atomos_vault::administrator::rights::{Grant, Right, Scope};
+
+        let nick = Person::new("nick");
+        let anna = Person::new("anna");
+        let written = "    rights:\n      - right: rollout\n        machines: [gw]\n";
+        let appointment = Appointment {
+            mail: "anna@example.org".to_owned(),
+            external: false,
+            rights: Grants::new(vec![Grant {
+                right: Right::Rollout,
+                scope: Scope::Machines(["gw".to_owned()].into()),
+            }])
+            .expect("grants"),
+        };
+        let path = "atomos.project.yaml";
+        let read = read(
+            path,
+            &format!(
+                "name: office\nsites:\n  - name: office\n    timezone: Europe/Berlin\nmachines:\n  \
+                 - name: gw\n    instances: pair\n  - name: files\n    instances: \
+                 one\nadministrators:\n{}{}",
+                nick.entry(Some(&nick), YEAR),
+                anna.appointed(Some(&nick), YEAR, (written, &appointment)),
+            ),
+        )
+        .expect("it reads");
+        for member in ["gw-a", "gw-b"] {
+            assert!(
+                read.cosigns(path, "anna", Right::Rollout, member),
+                "{member}"
+            );
+        }
+        assert!(!read.cosigns(path, "anna", Right::Rollout, "files"));
+        read.with_places(|places| assert_eq!(places.machines, ["gw", "files"]));
+    }
+
+    #[test]
     fn rights_the_catalogue_lacks_or_refuses_are_refused_at_their_field() {
         let nick = Person::new("nick");
         let anna = Person::new("anna");

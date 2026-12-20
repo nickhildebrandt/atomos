@@ -28,7 +28,7 @@ use std::net::Ipv4Addr;
 
 use serde_saphyr::Spanned;
 
-use super::{Attachment, Entry, Instances, MachineFile, Project, ProjectNetwork};
+use super::{Attachment, Entry, Instances, MachineFile, Member, Project, ProjectNetwork};
 use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::networks::{Role, mask, parse_cidr, parse_octets, parse_range};
 use crate::schema::{Config, NameInUse, at};
@@ -152,9 +152,9 @@ pub(super) fn subdomains_hide_no_name(
     let Some(domain) = &project.domain else {
         return Ok(());
     };
-    let named: Vec<NameInUse> = machines
+    let mut named: Vec<NameInUse> = machines
         .iter()
-        .filter(|(entry, ..)| entry.instances.value == Instances::One)
+        .filter(|(entry, ..)| entry.instances.value != Instances::Many)
         .map(|(entry, ..)| NameInUse {
             name: format!("{}.{}", entry.name.value, domain.value),
             what: "the name of a machine of the project",
@@ -163,6 +163,23 @@ pub(super) fn subdomains_hide_no_name(
             served: true,
         })
         .collect();
+    // A pair's own name, which its virtual addresses answer to: once, at
+    // its entry.
+    for (entry, ..) in machines {
+        if let Some(membership) = entry
+            .pair
+            .as_ref()
+            .filter(|membership| membership.member == super::Member::A)
+        {
+            named.push(NameInUse {
+                name: format!("{}.{}", membership.pair.value, domain.value),
+                what: "the name of a router pair of the project",
+                field: "machines.name",
+                at: at(&membership.pair),
+                served: true,
+            });
+        }
+    }
     for network in &project.networks {
         let on = network.name.value.as_str();
         let Some(own) = network.own_subdomain() else {
@@ -413,13 +430,18 @@ pub(super) fn addresses_from_names(
         let mut named: Vec<(usize, usize, &Entry)> = machines
             .iter()
             .enumerate()
-            .filter(|(_, (entry, ..))| entry.instances.value == Instances::One)
+            .filter(|(_, (entry, ..))| entry.instances.value != Instances::Many)
             .filter_map(|(index, (entry, _, machine))| {
                 let (there, attachment) = attachment_on(machine, on)?;
-                (!attachment.provides()
-                    && attachment.address.is_none()
-                    && attachment.pppoe.is_none())
-                .then_some((index, there, *entry))
+                // A member of a pair takes its own address from its name on
+                // the networks the pair provides too: what is written, or
+                // derived, for the provider there is the pair's virtual one.
+                let own = if entry.pair.is_some() {
+                    attachment.provides() || attachment.address.is_none()
+                } else {
+                    !attachment.provides() && attachment.address.is_none()
+                };
+                (own && attachment.pppoe.is_none()).then_some((index, there, *entry))
             })
             .collect();
         named.sort_by(|(.., one), (.., other)| one.name.value.cmp(&other.name.value));
@@ -592,6 +614,9 @@ enum Holder<'a> {
     Derived { name: &'a str },
     /// A `WireGuard` peer of the network, which the project declares.
     Peer { name: &'a str },
+    /// A router pair's virtual address on a network it provides (decision
+    /// 0128): written by its file, or its range's first host.
+    Pair { name: &'a str, written: bool },
 }
 
 /// A fixed address on a network, its holder, and the line it is written at.
@@ -614,6 +639,7 @@ impl Held<'_> {
             | Holder::Derived { name } => format!("the provider {name}"),
             Holder::Machine { name, .. } => format!("the machine {name}"),
             Holder::Peer { name } => format!("the WireGuard peer {name}"),
+            Holder::Pair { name, .. } => format!("the router pair {name}"),
         }
     }
 
@@ -643,6 +669,14 @@ impl Held<'_> {
             Holder::Peer { name } => (
                 "networks.wireguard.peers.address",
                 format!("{name} sends from it through the tunnel"),
+            ),
+            Holder::Pair { name, written } => (
+                if written {
+                    "networks.address"
+                } else {
+                    "networks.range"
+                },
+                format!("the virtual address the router pair {name} provides {network:?} at"),
             ),
         };
         Anchor {
@@ -715,6 +749,26 @@ fn held<'a>(project_path: &'a str, machines: &'a [(&Entry, String, Config)]) -> 
                 at: at(&network.address),
             });
         }
+        // A pair's virtual address, once: of its first member, whose file is
+        // the pair's.
+        if let Some(pair) = config.pair.as_ref().filter(|pair| pair.member == Member::A) {
+            held.extend(pair.networks.iter().filter_map(|shared| {
+                parse_octets(&shared.address).map(|octets| Held {
+                    network: &shared.network,
+                    host: u32::from_be_bytes(octets),
+                    holder: Holder::Pair {
+                        name: &pair.name,
+                        written: shared.written,
+                    },
+                    file: if shared.written {
+                        path.as_str()
+                    } else {
+                        project_path
+                    },
+                    at: shared.at,
+                })
+            }));
+        }
     }
     held
 }
@@ -772,7 +826,9 @@ pub(super) fn addresses_held_once(
         let provider = |holder: Holder| {
             matches!(
                 holder,
-                Holder::Derived { .. } | Holder::Machine { provides: true, .. }
+                Holder::Derived { .. }
+                    | Holder::Machine { provides: true, .. }
+                    | Holder::Pair { .. }
             )
         };
         let remedy = if matches!(here.holder, Holder::Peer { .. })

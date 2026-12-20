@@ -212,7 +212,8 @@ with one.
 - **An enumeration, not a yes/no**, where the two answers are not "with" and
   "without" one thing, or where a third answer is conceivable:
   `isolation: none | clients`, `tunnel: split | full`,
-  `instances: one | many`.
+  `instances: one | many | pair` (a pair refused where it would be built
+  until roadmap M21.11, decision 0128).
 
 ## Defaults and absence
 
@@ -452,19 +453,24 @@ now on is built to the rules above.
 
 ## Single machine or class
 
-Every machine entry of a project says how many there are — `instances: one`
-or `instances: many` — and has no default
-([projects](../planning/projects.md#a-single-machine-or-a-class)). Only a
-single machine provides anything, is referred to by name, has a fixed
-address, or has a secret made for it at build time; a class's devices are
-told apart by the installer.
+Every machine entry of a project says how many there are — `instances: one`,
+`instances: many` or `instances: pair` — and has no default
+([projects](../planning/projects.md#a-single-machine-a-class-or-a-router-pair)). Only a
+single machine, or a router pair, provides anything, is referred to by name,
+has a fixed address, or has a secret made for it at build time; a class's
+devices are told apart by the installer. A pair is read as two single
+machines, `<name>-a` and `<name>-b`, and every rule of a single machine
+holds for each member; it is referred to by the pair's name, never a
+member's, and it is refused where it would be built until roadmap M21.11
+and M5.5 ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)).
 
 - **Nothing one device makes for itself is in a class's image** (rule 4). A
   class's vault holds only what every device shares: its file and the
   project's lines it takes reach the vault through the passphrase of a
   wireless network every device joins, and no other field. The entries atomos keeps itself -- the CA's key, a tunnel
-  end's key, a machine vault's passphrase -- are each one machine's, and no
-  reference can name them. A class provides nothing, so it ends no tunnel
+  end's key, a machine vault's passphrase -- are each one machine's -- a
+  router pair's authority, `pair_<name>`, its two members' and no other
+  machine's -- and no reference can name them. A class provides nothing, so it ends no tunnel
   and issues no certificate; it is at no link's end; its host name is its
   class's and its machine ID's, filled at boot; and its settings carry its
   wiring and disks but no `hostname`, which is refused there at its line.

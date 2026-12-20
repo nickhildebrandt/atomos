@@ -526,6 +526,97 @@ system".
   `atomos test` on an image built without `--test` answers only what is asked
   from outside, and says so rather than counting the rest as passed.
 
+## Q-527 — A router depends on nothing for its operation
+
+Answered 2026-12-20, by voice (F11 of the high-availability research,
+answered (a) and widened).
+
+**Built:** a router pair's leases shared through Kea's own HA hook, in hot
+standby over mutual TLS with a certificate of the pair's own authority --
+[decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md),
+[measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md),
+[kea](../modules/kea.md#a-router-pair); and the audit, which found no built
+code by which a router depends at run time on k3s, a database, the
+management service or another machine. A pair is read, assembled and
+tested, and refused where it would be built until the network subsystem's
+VRRP engine holds its virtual addresses and DHCP's failover is gated on
+it (roadmap M21.11 and M5.5, the coordinator's decisions of 2026-12-20).
+**Left:** that engine and the gating; the
+claims that hold the rule on a running pair with k3s, the database and the
+management service stopped, and the rule that keeps k3s off a provider
+(roadmap M5.120); what follows a pair's active member and the pair's
+test in QEMU (roadmap M5.5). The conflict with Q-511 and Q-513, and the
+KubeVirt guest, are settled by the coordinator's decisions below.
+
+> "A router never depends on a database, k3s or anything else for its
+> operation."
+
+> "A router pair syncs DHCP leases through Kea's own HA hook (libdhcp_ha)
+> over TLS, in hot-standby or load-balancing as the risk analysis decides;
+> our CA issues the certificates."
+
+- **No dependency.** Forwarding, DHCP, DNS, the clock and the firewall of a
+  router run with no database, no k3s, no management service and no other
+  machine of the project. Feeds and updates may come from elsewhere and fail
+  open; nothing a router serves waits for them.
+- **The mode by the risk analysis.** Hot standby for a pair: load balancing
+  protects nothing more and, where the channel between two living members
+  is lost, lets both serve one pool.
+- **The certificates are atomos's**: issued by the keyring at every start
+  from a root of the pair's own, made by the build and carried in both
+  members' vaults, since Kea accepts any certificate of its trust anchor and
+  checks no name -- not the project's CA, a departure from "our CA issues
+  the certificates" that awaits the owner's confirmation (Q-527).
+- **What it rules out**: a database lease backend for a router; a project
+  core on k3s that a router's operation needs (Q-511, Q-513, rewritten to
+  this rule below); a router run as a KubeVirt guest of the project's
+  cluster, whose vault half or identity would come through Kubernetes
+  (M11.2, M11.14).
+
+### The coordinator's decisions on the review (2026-12-20)
+
+The review of the router pair's block (decision 0128) asked six questions,
+which the coordinator decided on 2026-12-20 under the owner's F11 and
+roadmap M7.34. They are the coordinator's decisions, not the owner's
+words; each applies F11 or an earlier decision of the owner's.
+
+- **Q1, (a): Q-511 and Q-513 rewritten to F11.** Routers stand outside the
+  cluster: no k3s, no database and no project core on a router; a router
+  pair syncs through Kea's HA hook. Both keep their numbers, marked as
+  rewritten ([questions](../QUESTIONS.md)).
+- **Q2, (b): the pair's alarm.** A pair not in hot standby is an alarm, and
+  so is every refused handshake on the failover's port 8001; the alarm's
+  level follows the risk analysis (Q-338). Built now: the claims
+  `dhcp:failover/<network>`, asking the last state Kea reached this boot,
+  and `dhcp:failover/<network>/handshakes`, and every oracle asserting what
+  they see ([kea](../modules/kea.md#tests)); the monitoring's wiring is
+  roadmap M7.50.
+- **Q3, (a): Kea's own failure detection accepted**: the standby takes
+  over only when it sees clients go unanswered, with Q2's alarm.
+- **Q4, (b): hot standby by default**; load balancing only above a
+  measured capacity of one Kea, which roadmap M5.122 measures on router
+  hardware, after which the risk analysis may choose it.
+- **Q5, (a): a router is always its own machine.** F11 is the owner's
+  newest rule, and a router run as a VM in KubeVirt depends on k3s by
+  definition: the guest cases of roadmap M11.2, M11.14 and
+  [decision 0079](../decisions/0079-a-guest-s-vault-key-in-two-halves.md)
+  do not apply to routers.
+- **Q6, (b): no halt on a machine that serves networks** (agreeing with
+  M7.34, G6 and Q-499). A runtime vault failure there stops only what needs
+  the vault, raises a loud alarm, and keeps routing, the firewall and Kea
+  on their current certificates; decision 0031's `FailureAction=halt` is
+  amended accordingly in M7.34. Its first part is built for a pair's
+  members: each member's certificate kept in the runtime vault and given
+  where another cannot be issued, its Kea wanting the keyring rather than
+  requiring it, the primary serving alone and the standby nothing without
+  a certificate ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#decision)).
+  chrony's NTS still requires the keyring on a router, a follow-up.
+
+The refusal of a pair where it would be built is lifted once M5.5 gates
+DHCP's failover on the VRRP engine, not M21.11 alone: two members started
+apart hand one pool out twice, measured
+([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md)).
+
 ---
 
 ## Round 14 — answered 2026-10-18

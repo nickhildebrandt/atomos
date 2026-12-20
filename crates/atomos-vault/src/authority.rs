@@ -47,6 +47,11 @@ use secrecy::{ExposeSecret as _, SecretBox, SecretString};
 /// The vault entry the root is: its domain, its certificate and its key.
 pub const ENTRY: &str = "ca_root";
 
+/// What the vault entry of a router pair's authority begins with, before
+/// the pair's name (decision 0128): a root of its own, which its members'
+/// certificates are issued from, and never the project's.
+pub const PAIR_ENTRY: &str = "pair_";
+
 /// What the keyring gives in the root's name, issued or read from it rather
 /// than kept: the root's certificate, and the servers' intermediate's
 /// certificate and key. Names no entry the vault holds may have, as every
@@ -155,16 +160,35 @@ impl Issued {
     /// [`Error`] if there is no name, if this intermediate or its key do not
     /// read, or if the certificate cannot be made or signed.
     pub fn server(&self, names: &[&str], now: SystemTime) -> Result<Self, Error> {
+        self.leaf(names, now, Purpose::Serving)
+    }
+
+    /// A certificate for one member of a router pair (decision 0128), under
+    /// `names`: as [`Self::server`]'s, issued by a pair's peers'
+    /// intermediate ([`Root::peers_lasting`]), and good for both ends of a
+    /// connection -- a member's DHCP server answers its partner's, and asks
+    /// it, with the one certificate.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::server`].
+    pub fn peer(&self, names: &[&str], now: SystemTime) -> Result<Self, Error> {
+        self.leaf(names, now, Purpose::Peering)
+    }
+
+    /// A leaf for `names`, used as `purpose` says, issued by this
+    /// intermediate at `now` until it ends.
+    fn leaf(&self, names: &[&str], now: SystemTime, purpose: Purpose) -> Result<Self, Error> {
+        let (doing, reading, reading_key) = purpose.said();
         let Some(first) = names.first() else {
             return Err(Error {
-                what: "issuing a server's certificate",
+                what: doing,
                 why: "it names no server".to_owned(),
             });
         };
-        let issuer = X509::from_pem(self.certificate.as_bytes())
-            .map_err(failed("reading the servers' intermediate"))?;
+        let issuer = X509::from_pem(self.certificate.as_bytes()).map_err(failed(reading))?;
         let issuing = PKey::private_key_from_pem(self.key.expose_secret().as_bytes())
-            .map_err(failed("reading the servers' intermediate's key"))?;
+            .map_err(failed(reading_key))?;
         let from = seconds(now)? - SKEW;
         let key = key()?;
         let certificate = signed(
@@ -175,7 +199,7 @@ impl Issued {
             Usage::Server,
             |builder| {
                 builder.append_extension(BasicConstraints::new().critical().build()?)?;
-                builder.append_extension(ExtendedKeyUsage::new().server_auth().build()?)?;
+                builder.append_extension(purpose.extended()?)?;
                 let mut alternative = SubjectAlternativeName::new();
                 for name in names {
                     alternative.dns(name);
@@ -205,6 +229,46 @@ impl Issued {
             begins: from,
             ends: self.ends,
         })
+    }
+}
+
+/// What an intermediate and the leaves it issues are for: a server's
+/// handshake alone, or both ends' of a connection between a pair's members.
+#[derive(Clone, Copy)]
+enum Purpose {
+    /// TLS servers: `serverAuth`.
+    Serving,
+    /// A pair's members, each a server and a client to the other:
+    /// `serverAuth` and `clientAuth`.
+    Peering,
+}
+
+impl Purpose {
+    /// What a leaf of it is issued as, and what issues it -- its
+    /// intermediate and that one's key -- as an error says them.
+    fn said(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Serving => (
+                "issuing a server's certificate",
+                "reading the servers' intermediate",
+                "reading the servers' intermediate's key",
+            ),
+            Self::Peering => (
+                "issuing a pair member's certificate",
+                "reading the peers' intermediate",
+                "reading the peers' intermediate's key",
+            ),
+        }
+    }
+
+    /// The extended key usage it is.
+    fn extended(self) -> Result<X509Extension, ErrorStack> {
+        let mut usage = ExtendedKeyUsage::new();
+        usage.server_auth();
+        if matches!(self, Self::Peering) {
+            usage.client_auth();
+        }
+        usage.build()
     }
 }
 
@@ -336,13 +400,37 @@ impl Root {
     ///
     /// As [`Self::servers`].
     pub fn servers_lasting(&self, now: SystemTime, lasts: i64) -> Result<Issued, Error> {
+        self.intermediate(now, lasts, Purpose::Serving)
+    }
+
+    /// A router pair's peers' intermediate (decision 0128), issued now from
+    /// the pair's own authority -- a root of its own, which no other
+    /// machine's certificate chains to -- as [`Self::servers_lasting`]'s, for
+    /// the members' certificates that serve and ask their partner alike.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::servers`].
+    pub fn peers_lasting(&self, now: SystemTime, lasts: i64) -> Result<Issued, Error> {
+        self.intermediate(now, lasts, Purpose::Peering)
+    }
+
+    /// An intermediate for `purpose`, issued now, lasting `lasts` seconds
+    /// from an hour ago and never past the root.
+    fn intermediate(&self, now: SystemTime, lasts: i64, purpose: Purpose) -> Result<Issued, Error> {
         let from = seconds(now)? - SKEW;
         let ends = self.ends()?;
         let name = self.named();
         let key = key()?;
         let until = (from + lasts).min(ends);
         let certificate = signed(
-            &format!("{name} servers"),
+            &format!(
+                "{name} {}",
+                match purpose {
+                    Purpose::Serving => "servers",
+                    Purpose::Peering => "peers",
+                }
+            ),
             (from, until),
             &key,
             Some((&self.certificate, &self.key)),
@@ -351,7 +439,7 @@ impl Root {
                 builder.append_extension(
                     BasicConstraints::new().critical().ca().pathlen(0).build()?,
                 )?;
-                builder.append_extension(ExtendedKeyUsage::new().server_auth().build()?)?;
+                builder.append_extension(purpose.extended()?)?;
                 within(builder, &self.domain)
             },
         )

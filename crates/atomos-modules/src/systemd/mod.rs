@@ -124,6 +124,12 @@ pub struct Service {
     /// or a socket that answers with it, as the keyring does (decision
     /// 0033). In memory, the service's alone, and gone when it stops.
     pub credentials: Vec<(String, String)>,
+    /// The names among [`Self::credentials`] it starts without: each given
+    /// empty where its source does not answer (`SetCredential=` with
+    /// nothing, which systemd takes as the default of a credential it cannot
+    /// load) -- for a service whose own start decides what it does without
+    /// them, rather than one systemd does not start.
+    pub optional_credentials: Vec<String>,
     /// What it may reach over the network.
     pub network: Network,
     /// Whether it asks the kernel over netlink (rtnetlink(7)): an interface's
@@ -883,6 +889,7 @@ impl Service {
             working_directory: None,
             environment: BTreeMap::new(),
             credentials: Vec::new(),
+            optional_credentials: Vec::new(),
             network: Network::None,
             netlink: false,
             capabilities: Vec::new(),
@@ -1266,6 +1273,9 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     for (name, source) in &service.credentials {
         let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
+    }
+    for name in &service.optional_credentials {
+        let _ = writeln!(out, "SetCredential={name}:");
     }
 
     directories(out, service);

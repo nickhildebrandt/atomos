@@ -41,6 +41,9 @@ pub enum Of {
     /// its hub pulling, or a machine of the hub's fetching its backups back
     /// (Q-454). Accepted from that address alone.
     Backup(String),
+    /// The lease updates and heartbeats of a router pair's DHCP servers
+    /// (decision 0128), from the partner's address alone: the address.
+    Failover(String),
 }
 
 /// One port, on one network, for one reason.
@@ -240,6 +243,25 @@ pub fn openings(config: &Config) -> Vec<Opening> {
                 port: crate::schema::backup::PORT,
                 because: format!("the backup's endpoint, for {address} alone"),
                 of: Of::Backup(address),
+            });
+        }
+    }
+
+    // A pair's DHCP failover, on each network it hands addresses out on,
+    // from the partner's own address there alone (decision 0128): its
+    // certificate says the rest, and nothing else on the network reaches the
+    // listener.
+    if let Some(pair) = &config.pair {
+        for shared in config.failovers() {
+            out.push(Opening {
+                from: shared.network.clone(),
+                protocol: Protocol::Tcp,
+                port: crate::project::FAILOVER_PORT,
+                because: format!(
+                    "DHCP failover, for {} at {} alone",
+                    pair.partner, shared.partner
+                ),
+                of: Of::Failover(shared.partner.clone()),
             });
         }
     }

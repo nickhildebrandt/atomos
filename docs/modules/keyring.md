@@ -13,6 +13,19 @@ the image: **the libraries it is linked against**, as Debian's packages
 ([decision 0041](../decisions/0041-libdbus.md)); the C library is every
 image's.
 
+What the keyring issues and gives is said by the tables the build writes
+under `/etc/atomos/credentials.d/`, each line a rule -- `give`, `keep`,
+`issue`, `peer` and `pool`; [its page](../boot/atomos-keyring.md) explains
+what it issues. `peer` is a router pair's
+member's certificate for its DHCP failover, for its own name under the
+instance's domain, issued at every start from the pair's own root -- an
+entry whose name begins with `pair_`, never `ca_root` -- and the root
+itself as the anchor the partner's must chain to ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md),
+[`kea`](kea.md#a-router-pair)). It is the one thing issued that is also
+kept, in the machine's runtime vault, so that a vault that no longer holds
+the pair's authority, or does not issue, gives the member the one issued
+last, said as critical, rather than nothing.
+
 The program, the vault file, the runtime vault and the keyring's unit are not
 written here: the build puts them into the image with the vault the
 configuration names, and refuses an image that lacks a library the program

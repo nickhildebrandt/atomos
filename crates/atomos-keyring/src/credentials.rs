@@ -21,6 +21,15 @@
 //! issue\tchrony.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com
 //! ```
 //!
+//! `peer` a unit a router pair's member's certificate (decision 0128), its
+//! key and the pair's authority's certificate -- the one the partner's
+//! must chain to -- as three credentials, issued from the authority the
+//! entry after them holds, for the names after it:
+//!
+//! ```text
+//! peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\tpair_gw\tgw-a.office.example.com
+//! ```
+//!
 //! and `pool` a unit the key a pool is encrypted with (Q-131, Q-369),
 //! derived from the vault for the pool it names and stored nowhere:
 //!
@@ -56,6 +65,10 @@ pub struct Table {
     /// the unit and the credential its certificate is -- and the names it
     /// is for.
     issues: BTreeMap<String, Vec<String>>,
+    /// The pair members' certificates to issue: by the entry each is given
+    /// as, the vault entry of the authority it is issued from and the names
+    /// it is for.
+    peers: BTreeMap<String, (String, Vec<String>)>,
 }
 
 /// The entry a certificate the keyring issues for `unit` is given as, under
@@ -144,6 +157,25 @@ impl Table {
         })
     }
 
+    /// Each pair member's certificate to issue (decision 0128): the entries
+    /// its certificate, its key and its authority's certificate are given
+    /// as, the vault entry of the authority, and the names it is for.
+    pub fn peers(&self) -> impl Iterator<Item = Peer<'_>> {
+        self.peers
+            .iter()
+            .map(|(certificate, (authority, names))| Peer {
+                unit: certificate
+                    .strip_prefix(ISSUED)
+                    .and_then(|issued| issued.rsplit_once('/'))
+                    .map_or(certificate.as_str(), |(unit, _)| unit),
+                certificate,
+                key: format!("{certificate}{KEY}"),
+                anchor: format!("{certificate}{ANCHOR}"),
+                authority,
+                names,
+            })
+    }
+
     /// Adds the lines of one file, `file` its name for what it says.
     ///
     /// # Errors
@@ -189,6 +221,37 @@ impl Table {
                     }
                     self.issues.insert(entry, names);
                 }
+                ["peer", unit, certificate, key, anchor, authority, names] => {
+                    unit_name(unit).map_err(|error| malformed(said(&error)))?;
+                    for credential in [certificate, key, anchor] {
+                        credential_name(credential).map_err(|error| malformed(said(&error)))?;
+                    }
+                    atomos_vault::usable_name(authority)
+                        .map_err(|error| malformed(said(&error)))?;
+                    // A pair's own authority, and never the project's root:
+                    // the partner's certificate is whatever chains to it.
+                    if !authority.starts_with(atomos_vault::authority::PAIR_ENTRY) {
+                        return Err(malformed(format!(
+                            "{authority:?} is no router pair's authority, whose entry begins \
+                             with {:?}",
+                            atomos_vault::authority::PAIR_ENTRY
+                        )));
+                    }
+                    let names: Vec<String> = names.split(',').map(str::to_owned).collect();
+                    if let Some(bad) = names.iter().find(|name| !server_name(name)) {
+                        return Err(malformed(format!("{bad:?} is no server's name")));
+                    }
+                    let entry = issued_as(unit, certificate);
+                    for (credential, entry) in [
+                        (*certificate, entry.clone()),
+                        (*key, format!("{entry}{KEY}")),
+                        (*anchor, format!("{entry}{ANCHOR}")),
+                    ] {
+                        self.give(unit, credential, entry)
+                            .map_err(|error| malformed(said(&error)))?;
+                    }
+                    self.peers.insert(entry, ((*authority).to_owned(), names));
+                }
                 ["pool", unit, credential, pool] => {
                     unit_name(unit).map_err(|error| malformed(said(&error)))?;
                     credential_name(credential).map_err(|error| malformed(said(&error)))?;
@@ -206,8 +269,9 @@ impl Table {
                 _ => {
                     return Err(malformed(
                         "a line is `give`, a unit, a credential and an entry, `keep`, a unit \
-                         and an entry, `issue`, a unit, two credentials and names, or `pool`, \
-                         a unit, a credential and a pool, apart by tabs"
+                         and an entry, `issue`, a unit, two credentials and names, `peer`, a \
+                         unit, three credentials, an entry and names, or `pool`, a unit, a \
+                         credential and a pool, apart by tabs"
                             .to_owned(),
                     ));
                 }
@@ -261,6 +325,28 @@ impl Table {
 /// What the entry a server's key is given as ends with, after its
 /// certificate's.
 pub(crate) const KEY: &str = "/key";
+
+/// What the entry a pair's authority's certificate is given as ends with,
+/// after its member's certificate's.
+pub(crate) const ANCHOR: &str = "/anchor";
+
+/// A pair member's certificate the table asks the keyring to issue
+/// (decision 0128).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peer<'a> {
+    /// The unit it is given to.
+    pub unit: &'a str,
+    /// The entry the certificate is given as.
+    pub certificate: &'a str,
+    /// The entry its key is given as.
+    pub key: String,
+    /// The entry the authority's certificate is given as.
+    pub anchor: String,
+    /// The vault entry of the authority it is issued from.
+    pub authority: &'a str,
+    /// The names it is for.
+    pub names: &'a [String],
+}
 
 /// Whether `name` is a pool's name, as the configuration gives one:
 /// lowercase letters, digits and hyphens, a letter first and no hyphen last.
@@ -457,6 +543,83 @@ mod tests {
             (
                 "issue\tchrony\tnts.pem\tnts.key\tgw.example.com\n",
                 "no unit's name",
+            ),
+        ] {
+            let refused = Table::default().read("t", line).expect_err("refused");
+            assert!(
+                refused.to_string().contains(why),
+                "{line}: {}",
+                atomos_journal::said(&refused)
+            );
+        }
+    }
+
+    #[test]
+    fn a_table_says_which_pair_member_s_certificate_a_unit_is_issued_and_from_where() {
+        // Decision 0128: a member's certificate, its key and its pair's
+        // authority's certificate, given as three credentials, issued from
+        // the authority the vault entry holds.
+        let mut table = Table::default();
+        table
+            .read(
+                "kea-lan",
+                "peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+                 pair_gw\tgw-a.lan.office.example.com\n",
+            )
+            .expect("a table");
+        let unit = "atomos-kea@lan.service";
+        let certificate = table.given(unit, "failover.pem").expect("given");
+        assert!(certificate.starts_with(super::ISSUED), "{certificate}");
+        assert_eq!(
+            table.given(unit, "failover.key"),
+            Some(format!("{certificate}/key").as_str())
+        );
+        assert_eq!(
+            table.given(unit, "failover-authority.pem"),
+            Some(format!("{certificate}/anchor").as_str())
+        );
+        let peers: Vec<super::Peer<'_>> = table.peers().collect();
+        assert_eq!(
+            peers,
+            [super::Peer {
+                unit,
+                certificate,
+                key: format!("{certificate}/key"),
+                anchor: format!("{certificate}/anchor"),
+                authority: "pair_gw",
+                names: &["gw-a.lan.office.example.com".to_owned()],
+            }]
+        );
+        // No server's certificate of the project's CA among them.
+        assert_eq!(table.servers().count(), 0);
+        for (line, why) in [
+            (
+                "peer\tatomos-kea@lan\tf.pem\tf.key\tf-a.pem\tpair_gw\tgw-a.example.com\n",
+                "no unit's name",
+            ),
+            (
+                "peer\ta.service\tf/pem\tf.key\tf-a.pem\tpair_gw\tgw-a.example.com\n",
+                "no credential's name",
+            ),
+            (
+                "peer\ta.service\tf.pem\tf.key\tf-a.pem\tpair gw\tgw-a.example.com\n",
+                "pair gw",
+            ),
+            (
+                "peer\ta.service\tf.pem\tf.key\tf-a.pem\tca_root\tgw-a.example.com\n",
+                "no router pair's authority",
+            ),
+            (
+                "peer\ta.service\tf.pem\tf.key\tf-a.pem\tpair_gw\tgw-a..example.com\n",
+                "no server's name",
+            ),
+            (
+                "peer\ta.service\tf.pem\tf.pem\tf-a.pem\tpair_gw\tgw-a.example.com\n",
+                "given twice",
+            ),
+            (
+                "peer\ta.service\tf.pem\tf.key\tpair_gw\tgw-a.example.com\n",
+                "`peer`, a unit, three credentials, an entry and names",
             ),
         ] {
             let refused = Table::default().read("t", line).expect_err("refused");

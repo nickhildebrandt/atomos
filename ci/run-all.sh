@@ -6487,6 +6487,19 @@ oracle_groups() {
         # started as the router starts it (round 15, M5.4) -- in the address
         # families its unit allows, a seccomp filter bwrap loads.
         "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/unbound /usr/sbin/unbound-control /usr/sbin/ip busybox dig bwrap nsenter unshare:a_client_s_lease_is_named"
+        # And a router pair's two Kea servers, started as their units start
+        # them with the certificates the keyring issues, on networks of the
+        # test's own (decision 0128): the standby serving once the primary is
+        # killed, the primary alone where the channel is cut, a pair started
+        # apart and meeting again, a stranger's certificate, a client without
+        # one and every command but the failover's refused, a member given no
+        # certificate, and the failover under each member's own ruleset.
+        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox nsenter unshare:two_keas_of_a_pair"
+        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox nsenter unshare:a_pair_whose_channel_is_cut"
+        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox nsenter unshare:a_pair_started_apart"
+        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip busybox openssl nsenter unshare:a_pair_s_kea_refuses"
+        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip busybox nsenter unshare:a_member_given_no_certificate"
+        "atomos-modules:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox openssl nsenter unshare:the_failover_lives_within"
         # And what that program tells the resolver of a file of leases
         # anybody wrote, Unbound's control program stood in for (M5.4).
         "atomos-modules:pinned awk sort comm tail unshare:the_names_of_leases_written_by_anybody"

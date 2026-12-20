@@ -460,3 +460,98 @@ fn openssl_reads_the_lifetimes_q_162_and_q_201_give() {
         100,
     );
 }
+
+/// A router pair's own authority (decision 0128), made as `atomos` makes it
+/// for the pair `gw`: a root of its own.
+fn pair_authority() -> Root {
+    Root::made("gateway pair gw", DOMAIN, SystemTime::now()).expect("a root")
+}
+
+#[test]
+fn a_pair_member_s_certificate_is_its_chain_from_the_peers_intermediate() {
+    let peers = pair_authority()
+        .peers_lasting(SystemTime::now(), 86_400)
+        .expect("issued");
+    let member = peers
+        .peer(&["gw-a.lan.office.example.com"], SystemTime::now())
+        .expect("issued");
+    assert_eq!(member.certificate().matches("BEGIN CERTIFICATE").count(), 2);
+    assert!(member.certificate().ends_with(peers.certificate()));
+    assert_eq!(member.ends(), peers.ends());
+    assert!(member.key().expose_secret().contains("BEGIN PRIVATE KEY"));
+    let nobody = peers.peer(&[], SystemTime::now()).expect_err("no name");
+    assert!(
+        nobody.to_string().contains("names no server"),
+        "{}",
+        atomos_journal::said(&nobody)
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() {
+    // Kea's HA hook checks no name of its partner's (decision 0128): what it
+    // accepts is whatever chains to the trust anchor it is given. So a
+    // member's certificate verifies, for both ends of a connection, against
+    // its pair's authority -- and a server's of the project's own CA,
+    // however good, does not.
+    let authority = pair_authority();
+    let peers = authority
+        .peers_lasting(SystemTime::now(), 86_400)
+        .expect("issued");
+    let member = peers
+        .peer(&["gw-a.lan.office.example.com"], SystemTime::now())
+        .expect("issued");
+    let scratch = Scratch::new("pair");
+    let anchor = scratch.file(
+        "pair.pem",
+        &authority.certificate().expect("its certificate"),
+    );
+    let split = |chain: &str| {
+        let end = chain.find("-----END CERTIFICATE-----").expect("one") + 26;
+        (chain[..end].to_owned(), chain[end..].to_owned())
+    };
+    let (leaf, intermediate) = split(member.certificate());
+    let leaf = scratch.file("member.pem", &leaf);
+    let intermediate = scratch.file("peers.pem", &intermediate);
+    for purpose in ["sslclient", "sslserver"] {
+        let (ok, said) = openssl(
+            &["verify", "-purpose", purpose, "-CAfile"],
+            &[&anchor, Path::new("-untrusted"), &intermediate, &leaf],
+        );
+        assert!(ok, "{purpose}: {said}");
+    }
+    let (_, text) = openssl(&["x509", "-noout", "-text", "-in"], &[&leaf]);
+    assert!(text.contains("TLS Web Server Authentication"), "{text}");
+    assert!(text.contains("TLS Web Client Authentication"), "{text}");
+    assert!(text.contains("CA:FALSE"), "{text}");
+    let (_, text) = openssl(&["x509", "-noout", "-subject", "-in"], &[&intermediate]);
+    assert!(text.contains("atomos gateway pair gw peers"), "{text}");
+    // The project's own servers' chain: refused by the pair's anchor.
+    let project = made();
+    let servers = project.servers(SystemTime::now()).expect("issued");
+    let server = servers
+        .server(&["gw-a.lan.office.example.com"], SystemTime::now())
+        .expect("issued");
+    let (stranger, by) = split(server.certificate());
+    let stranger = scratch.file("stranger.pem", &stranger);
+    let by = scratch.file("servers.pem", &by);
+    let (ok, said) = openssl(
+        &["verify", "-purpose", "sslclient", "-CAfile"],
+        &[&anchor, Path::new("-untrusted"), &by, &stranger],
+    );
+    assert!(
+        !ok && said.contains("unable to get local issuer certificate"),
+        "{said}"
+    );
+    // Nor is a server's of the project's CA a client: it names no such use.
+    let root = scratch.file("root.pem", &project.certificate().expect("its certificate"));
+    let (ok, said) = openssl(
+        &["verify", "-purpose", "sslclient", "-CAfile"],
+        &[&root, Path::new("-untrusted"), &by, &stranger],
+    );
+    assert!(
+        !ok && said.contains("unsuitable certificate purpose"),
+        "{said}"
+    );
+}

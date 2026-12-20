@@ -723,6 +723,185 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
 }
 
 #[test]
+fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
+    // Decision 0128: Kea's failover between a router pair's members --
+    // issued at every start from the pair's own authority, which the vault
+    // holds under the pair's entry, not from the project's root: the
+    // partner's certificate has to chain to it, and no other machine's
+    // does. Its certificate is good for both ends of the connection.
+    use atomos_vault::authority::{ENTRY, Root};
+
+    let mut vault = a_vault();
+    let now = std::time::SystemTime::now();
+    let authority = Root::made("office pair gw", "office.example.com", now).expect("a root");
+    vault
+        .put("pair_gw", &authority.entry().expect("written"))
+        .expect("put");
+    let unit = "atomos-kea@lan.service";
+    let mut table = Table::default();
+    table
+        .read(
+            "kea-lan",
+            &format!(
+                "peer\t{unit}\tfailover.pem\tfailover.key\tfailover-authority.pem\tpair_gw\t\
+                 gw-a.lan.office.example.com\n"
+            ),
+        )
+        .expect("a table");
+    let issued = issue::issued(&table, &vault, now).expect("issued");
+    // The project's root is not asked for: the vault holds none.
+    assert!(vault.get(ENTRY).is_err());
+    assert!(issued.validity().is_some());
+
+    let temporary = directory("peer");
+    let open = std::fs::File::open(temporary.path()).expect("the directory opened");
+    let socket = socket_in(&open, "give");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let vault = Arc::new(vault);
+    let giver = Giver {
+        table,
+        vault: Arc::clone(&vault),
+        kept: Arc::new(Mutex::new(
+            Kept::open(
+                Place::Memory,
+                vault.runtime_key().expect("a key"),
+                &vault,
+                None,
+            )
+            .expect("a runtime vault"),
+        )),
+        issued: Arc::new(RwLock::new(issued)),
+        user: rustix::process::getuid().as_raw(),
+        unit_of: |_| Some("atomos-kea@lan.service".to_owned()),
+    };
+    std::thread::spawn(move || give::serve(&listener, &giver));
+    let kea_has = |credential: &str| {
+        String::from_utf8(asked_as_systemd(&socket, unit, credential)).expect("text")
+    };
+    let (chain, key_pem, anchor) = (
+        kea_has("failover.pem"),
+        kea_has("failover.key"),
+        kea_has("failover-authority.pem"),
+    );
+    assert_eq!(anchor, authority.certificate().expect("its certificate"));
+    let certificates = openssl::x509::X509::stack_from_pem(chain.as_bytes()).expect("a chain");
+    assert_eq!(
+        certificates.len(),
+        2,
+        "the member's, and the peers': {chain}"
+    );
+    let (member, peers) = (&certificates[0], &certificates[1]);
+    let anchor = openssl::x509::X509::from_pem(anchor.as_bytes()).expect("the authority");
+    assert!(
+        peers
+            .verify(&anchor.public_key().expect("its key"))
+            .expect("checked"),
+        "the peers' intermediate is signed by the pair's authority"
+    );
+    assert!(
+        member
+            .verify(&peers.public_key().expect("its key"))
+            .expect("checked"),
+        "the member's certificate is signed by the peers' intermediate"
+    );
+    let named: Vec<String> = member
+        .subject_alt_names()
+        .expect("names")
+        .iter()
+        .filter_map(|name| name.dnsname().map(str::to_owned))
+        .collect();
+    assert_eq!(named, ["gw-a.lan.office.example.com"]);
+    let key = openssl::pkey::PKey::private_key_from_pem(key_pem.as_bytes()).expect("a key");
+    assert!(member.public_key().expect("its key").public_eq(&key));
+}
+
+#[test]
+fn what_is_issued_from_two_authorities_is_valid_within_both() {
+    // A member that serves NTS from the project's CA and fails over from
+    // its pair's: the keyring's watch issues again before the first of
+    // them ends, and while the later of them has not begun.
+    use std::time::Duration;
+
+    use atomos_vault::authority::{ENTRY, Root};
+
+    let now = std::time::SystemTime::now();
+    let mut vault = a_vault();
+    // The pair's authority made a year before the project's: it ends first.
+    let year = Duration::from_hours(365 * 24);
+    let mut roots = Vec::new();
+    for (entry, name, made) in [
+        (ENTRY, "office", now),
+        ("pair_gw", "office pair gw", now - year),
+    ] {
+        let root = Root::made(name, "office.example.com", made).expect("a root");
+        vault
+            .put(entry, &root.entry().expect("written"))
+            .expect("put");
+        roots.push(root.ends().expect("it ends"));
+    }
+    let (project, pair) = (roots[0], roots[1]);
+    assert!(pair < project);
+    let mut table = Table::default();
+    table
+        .read(
+            "both",
+            "issue\tchrony.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+             peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let lasts = 86_400;
+    let validity = issue::issued_lasting(&table, &vault, now, lasts)
+        .expect("issued")
+        .validity()
+        .expect("valid");
+    // The sooner root's end, not the project's alone, and each
+    // intermediate's own lifetime.
+    assert_eq!(validity.root_ends, pair);
+    assert_eq!(validity.ends - validity.begins, lasts);
+    let longer = issue::issued_lasting(&table, &vault, now, lasts * 2)
+        .expect("issued")
+        .validity()
+        .expect("valid");
+    assert!(validity.ends < longer.ends);
+}
+
+#[test]
+fn a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not() {
+    // A vault without the pair's authority -- a vault the build of the
+    // members did not make it in -- is said, naming the entry.
+    let vault = a_vault();
+    let mut table = Table::default();
+    table
+        .read(
+            "kea-lan",
+            "peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let why = issue::issued(&table, &vault, std::time::SystemTime::now())
+        .expect_err("no authority to issue from")
+        .to_string();
+    assert!(why.contains("pair_gw"), "{why}");
+    assert!(
+        why.contains("the build of a machine that needs one makes it"),
+        "{why}"
+    );
+    // An entry that is no authority: said, as the authority says it.
+    let mut vault = a_vault();
+    vault
+        .put(
+            "pair_gw",
+            &SecretBox::new(Box::new(b"no authority".to_vec())),
+        )
+        .expect("put");
+    let why = issue::issued(&table, &vault, std::time::SystemTime::now())
+        .expect_err("no authority in it")
+        .to_string();
+    assert!(why.contains("reading the root from the vault"), "{why}");
+}
+
+#[test]
 fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     use atomos_vault::authority::SERVERS_KEY;
 
@@ -944,4 +1123,315 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
         unit_of: |_| None,
     };
     assert!(early::serve(&listener, giving, std::time::Instant::now()).is_ok());
+}
+
+#[test]
+fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another_cannot_be() {
+    // F11: a vault that no longer holds the pair's authority -- or one that
+    // does not issue -- never leaves the member's DHCP server without the
+    // certificate it fails over with. The one issued last is kept in the
+    // runtime vault, across a boot, and given then, said as critical; the
+    // internal CA's are issued all the same, and the other way round.
+    use atomos_journal::Priority;
+    use atomos_vault::authority::{ENTRY, Root};
+
+    let now = std::time::SystemTime::now();
+    let mut vault = a_vault();
+    for (entry, name) in [(ENTRY, "office"), ("pair_gw", "office pair gw")] {
+        let root = Root::made(name, "office.example.com", now).expect("a root");
+        vault
+            .put(entry, &root.entry().expect("written"))
+            .expect("put");
+    }
+    let mut table = Table::default();
+    table
+        .read(
+            "both",
+            "issue\tchrony.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+             peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let unit = "atomos-kea@lan.service";
+    let [certificate, key, anchor] = ["failover.pem", "failover.key", "failover-authority.pem"]
+        .map(|credential| table.given(unit, credential).expect("given").to_owned());
+    let nts = table
+        .given("chrony.service", "nts.pem")
+        .expect("given")
+        .to_owned();
+    let temporary = directory("kept-peer");
+    let file = temporary.path().join(runtime::FILE);
+    let open = |vault: &Vault| {
+        Kept::open(
+            Place::File(file.clone()),
+            vault.runtime_key().expect("a key"),
+            vault,
+            None,
+        )
+        .expect("opened")
+    };
+    let bytes = |issued: &Issued, entry: &str| {
+        issued
+            .get(entry)
+            .map(|secret| secret.expose_secret().clone())
+    };
+
+    // Issued, and kept as it is: nothing to say but that the internal CA's
+    // was issued.
+    let mut kept = open(&vault);
+    let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
+    assert_eq!(
+        said,
+        [(
+            Priority::Info,
+            "issued the internal CA's servers' intermediate for this boot".to_owned()
+        )]
+    );
+    assert!(!first.holds_a_kept_one() && first.watched());
+    let loud = |said: Vec<(Priority, String)>| -> Vec<(Priority, String)> {
+        said.into_iter()
+            .filter(|(priority, _)| *priority != Priority::Info)
+            .collect()
+    };
+    for entry in [&certificate, &key, &anchor] {
+        assert!(kept.holds(&issue::kept_as(entry)), "{entry}");
+        assert_eq!(
+            kept.get(&issue::kept_as(entry))
+                .expect("kept")
+                .expose_secret()
+                .clone(),
+            bytes(&first, entry).expect("issued")
+        );
+    }
+    assert_eq!(
+        issue::kept_as(&certificate),
+        "peer_atomos-kea_40lan_2eservice_2ffailover_2epem"
+    );
+
+    // The next boot, the pair's authority gone from the vault: the one kept
+    // given, as critical, and the internal CA's issued all the same.
+    assert!(vault.remove("pair_gw"));
+    let mut kept = open(&vault);
+    let (second, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
+    let said = loud(said);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Critical);
+    assert!(
+        said[0].1.starts_with(
+            "atomos-kea@lan.service is given the certificate for its router pair kept from when \
+             it was last issued"
+        ) && said[0].1.contains("pair_gw"),
+        "{said:?}"
+    );
+    assert!(second.holds_a_kept_one());
+    for entry in [&certificate, &key, &anchor] {
+        assert_eq!(bytes(&second, entry), bytes(&first, entry), "{entry}");
+    }
+    assert!(bytes(&second, &nts).is_some_and(|issued| Some(issued) != bytes(&first, &nts)));
+}
+
+#[test]
+fn what_is_issued_names_the_root_that_ends_first() {
+    // The watch says the root that ends first by its own entry: the
+    // project's CA where it ends first, a pair's authority where that does,
+    // and the pair's on a member given nothing of the CA's.
+    use std::time::Duration;
+
+    use atomos_vault::authority::{ENTRY, Root};
+
+    let now = std::time::SystemTime::now();
+    let year = Duration::from_hours(365 * 24);
+    let mut table = Table::default();
+    table
+        .read(
+            "both",
+            "issue\tchrony.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+             peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    for (project_made, pair_made, ending) in
+        [(now - year, now, ENTRY), (now, now - year, "pair_gw")]
+    {
+        let mut vault = a_vault();
+        for (entry, name, made) in [
+            (ENTRY, "office", project_made),
+            ("pair_gw", "office pair gw", pair_made),
+        ] {
+            let root = Root::made(name, "office.example.com", made).expect("a root");
+            vault
+                .put(entry, &root.entry().expect("written"))
+                .expect("put");
+        }
+        let issued = issue::issued_lasting(&table, &vault, now, 86_400).expect("issued");
+        assert_eq!(issued.ending_root(), Some(ending));
+    }
+    let mut pair_only = Table::default();
+    pair_only
+        .read(
+            "kea-lan",
+            "peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let mut vault = a_vault();
+    let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");
+    vault
+        .put("pair_gw", &pair.entry().expect("written"))
+        .expect("put");
+    let issued = issue::issued_lasting(&pair_only, &vault, now, 86_400).expect("issued");
+    assert_eq!(issued.ending_root(), Some("pair_gw"));
+    assert!(issue::Issued::default().ending_root().is_none());
+}
+
+#[test]
+fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_not() {
+    // Each part on its own: the project's root gone and the pair's there,
+    // the member's issued and kept anew, and the internal CA's said as an
+    // error, given to nobody.
+    use atomos_journal::Priority;
+    use atomos_vault::authority::{ENTRY, Root};
+
+    let now = std::time::SystemTime::now();
+    let mut table = Table::default();
+    table
+        .read(
+            "both",
+            "issue\tchrony.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+             peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let certificate = table
+        .given("atomos-kea@lan.service", "failover.pem")
+        .expect("given")
+        .to_owned();
+    let nts = table
+        .given("chrony.service", "nts.pem")
+        .expect("given")
+        .to_owned();
+    let mut vault = a_vault();
+    let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");
+    vault
+        .put("pair_gw", &pair.entry().expect("written"))
+        .expect("put");
+    let mut fresh = Kept::open(
+        Place::Memory,
+        vault.runtime_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("made");
+    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut fresh, now, 86_400);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Error);
+    assert!(said[0].1.contains(ENTRY), "{said:?}");
+    assert!(issued.get(&certificate).is_some() && issued.get(&nts).is_none());
+    assert!(!issued.holds_a_kept_one());
+    assert!(fresh.holds(&issue::kept_as(&certificate)));
+}
+
+#[test]
+fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_said() {
+    // The runtime vault's file cannot be written -- its directory gone --
+    // as a member's certificate is issued: given, and said as a warning,
+    // since a later failure to issue finds an older one kept, or none.
+    use atomos_journal::Priority;
+    use atomos_vault::authority::Root;
+
+    let now = std::time::SystemTime::now();
+    let mut vault = a_vault();
+    let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");
+    vault
+        .put("pair_gw", &pair.entry().expect("written"))
+        .expect("put");
+    let mut table = Table::default();
+    table
+        .read(
+            "kea-lan",
+            "peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let certificate = table
+        .given("atomos-kea@lan.service", "failover.pem")
+        .expect("given")
+        .to_owned();
+    let temporary = directory("unkept-peer");
+    let pool = temporary.path().join("pool");
+    std::fs::create_dir(&pool).expect("a directory");
+    let mut kept = Kept::open(
+        Place::File(pool.join(runtime::FILE)),
+        vault.runtime_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("made");
+    std::fs::remove_dir_all(&pool).expect("gone");
+    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Warning);
+    assert!(
+        said[0].1.starts_with(
+            "atomos-kea@lan.service's certificate for its router pair was issued and could not \
+             be kept"
+        ),
+        "{said:?}"
+    );
+    assert!(issued.get(&certificate).is_some() && issued.watched());
+    assert!(!kept.holds(&issue::kept_as(&certificate)));
+}
+
+#[test]
+fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
+    // Nothing kept -- a runtime vault in memory, this boot's alone -- and
+    // no pair's authority in the vault: nothing given, said as critical,
+    // and the internal CA's issued all the same.
+    use atomos_journal::Priority;
+    use atomos_vault::authority::{ENTRY, Root};
+
+    let now = std::time::SystemTime::now();
+    let mut vault = a_vault();
+    let root = Root::made("office", "office.example.com", now).expect("a root");
+    vault
+        .put(ENTRY, &root.entry().expect("written"))
+        .expect("put");
+    let mut table = Table::default();
+    table
+        .read(
+            "both",
+            "issue\tchrony.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+             peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let certificate = table
+        .given("atomos-kea@lan.service", "failover.pem")
+        .expect("given")
+        .to_owned();
+    let nts = table
+        .given("chrony.service", "nts.pem")
+        .expect("given")
+        .to_owned();
+    let mut nothing = Kept::open(
+        Place::Memory,
+        vault.runtime_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("made");
+    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut nothing, now, 86_400);
+    let critical: Vec<&String> = said
+        .iter()
+        .filter(|(priority, _)| *priority == Priority::Critical)
+        .map(|(_, line)| line)
+        .collect();
+    assert_eq!(critical.len(), 1, "{said:?}");
+    assert!(
+        critical[0].contains("is given no certificate for its router pair")
+            && critical[0].contains("none is kept from before"),
+        "{said:?}"
+    );
+    assert!(!issued.holds_a_kept_one() && issued.get(&certificate).is_none());
+    assert!(issued.get(&nts).is_some());
 }

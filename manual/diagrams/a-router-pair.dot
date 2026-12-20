@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Router pairs (manual/src/concepts/router-pairs.md): the two members of a
+// router pair on one network, the virtual address VRRP is to give one of
+// them (the network subsystem's engine, planned: dashed),
+// the leases Kea shares between them over mutual TLS, and the pair's own
+// certificate authority the keyring issues each member's certificate from.
+
+digraph "Two routers that act as one on a network: who holds the address, and how the leases are shared" {
+    newrank=true;
+    node [shape=box];
+    edge [fontsize=12];
+
+    clients [label="The network's clients\ntold the virtual address as router, resolver and clock"];
+
+    subgraph cluster_a {
+        label="Member a, the primary";
+        vrrp_a [label="VRRP engine, planned\nholds the address while a lives,\nadvertising to b alone (VRRP 3)", style=dashed];
+        kea_a [label="Kea\nanswers the clients"];
+        keyring_a [label="atomos-keyring\nissues a's certificate at every start"];
+    }
+
+    subgraph cluster_b {
+        label="Member b, the standby";
+        vrrp_b [label="VRRP engine, planned\ntakes the address when a falls silent", style=dashed];
+        kea_b [label="Kea\nkeeps every lease, answers nobody\nwhile a lives"];
+        keyring_b [label="atomos-keyring\nissues b's certificate at every start"];
+    }
+
+    address [label="The pair's virtual address\nheld by one member at a time", class="accent"];
+    authority [label="The pair's own root\nin both members' vaults, nobody else's"];
+    stranger [label="Any other certificate,\nthe project's own CA's included:\nrefused", class="refused"];
+
+    clients -> address [label="ask"];
+    vrrp_a -> address [label="holds, planned", style=dashed];
+    vrrp_a -> vrrp_b [label="advertises", style=dashed];
+    kea_a -> kea_b [label="every lease, mutual TLS, 8001/tcp"];
+    authority -> keyring_a [label="read from the vault"];
+    authority -> keyring_b [label="read from the vault"];
+    keyring_a -> kea_a [label="certificate and anchor"];
+    keyring_b -> kea_b [label="certificate and anchor"];
+    stranger -> kea_b [label="does not chain to the anchor"];
+
+    {rank=same; keyring_a; keyring_b;}
+    {rank=same; vrrp_a; vrrp_b;}
+    {rank=same; kea_a; kea_b; stranger;}
+    {rank=same; clients; address;}
+}

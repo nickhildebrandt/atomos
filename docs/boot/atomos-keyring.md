@@ -38,6 +38,91 @@ key of its own. The certificate is the chain a client is handed, the server's
 first and the intermediate after it. chrony serves NTS with one (Q-263,
 [`time`](../modules/time.md)).
 
+And where a table says `peer` -- a unit, the credentials its certificate,
+its key and its authority's certificate are, the vault entry of a router
+pair's authority, and the names it is for -- the keyring issues that unit a
+member's certificate of the pair at every start
+([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)):
+it reads the pair's own root from the entry (`pair_<pair>`, which `atomos`
+derives once in the project's vault -- today by `atomos vault rotate`, and
+by a build once a pair can be built (roadmap M21.11, M5.5) -- and carries in both
+members'), issues from it
+a fresh intermediate, `<instance> pair <pair> peers`, and from that the
+certificate, with a key of its own, good for a server's and a client's end
+of a connection alike (`serverAuth` and `clientAuth`), until the
+intermediate ends; and it gives the unit the pair's root as the third
+credential, the one trust anchor the partner's certificate must chain to.
+A router pair's members' Kea are given theirs so
+([`kea`](../modules/kea.md#a-router-pair)):
+
+```text
+peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\tpair_gw\tgw-a.office.example.com
+```
+
+The name is the member's own under the instance's domain; Kea checks no
+name, so the pair's authority is what counts. The table takes as the
+authority only an entry whose name begins with `pair_`: a line naming the
+internal CA's `ca_root`, or any other entry, is refused as malformed, so
+that no table can have a member's certificate issued from the project's
+root.
+
+No certificate of the internal CA is ever given as such a credential, and
+none of the pair's chains to the internal CA's root: Kea checks no name of
+its partner's, so the anchor has to be one that nothing but the pair's two
+members hold a certificate of. The expiry watch below watches the pair's
+root and intermediate as it watches the CA's. Held by the table's unit test
+`a_table_says_which_pair_member_s_certificate_a_unit_is_issued_and_from_where`;
+by `tests/runtime.rs`'s
+`a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone`,
+`what_is_issued_from_two_authorities_is_valid_within_both`,
+`a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not`,
+`a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another_cannot_be`
+and `what_is_issued_names_the_root_that_ends_first`; by `tests/watch.rs`'s
+`a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and_restarted`
+and the watch's unit test
+`a_router_pair_s_authority_is_said_to_end_by_its_own_entry`;
+and by the vault crate's
+`a_pair_member_s_certificate_is_its_chain_from_the_peers_intermediate` and
+its oracle `openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone`.
+`atomos` makes the authority once, beside the project's keys, for both
+members (`a_pair_s_members_need_its_authority_made_once_beside_the_keys`).
+A router pair is refused where it would be built until roadmap M21.11 and
+M5.5, so no image carries such a line yet.
+
+**Each part on its own, and a member's certificate kept** (F11,
+[decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md#decision)).
+The internal CA's part and each pair member's are issued independently
+(`issue::issued_or_kept`): a vault without `ca_root`, or one that does not
+issue from it, is said at error and its names are given to nobody, while a
+member's certificate is issued all the same -- and the other way round. A
+member's certificate, its key and its authority's certificate are the one
+thing issued that is also kept: in the machine's runtime vault
+([decision 0033](../decisions/0033-the-runtime-vault.md)), each time they
+are issued, each as `peer_` and the entry's name, every letter, digit and
+hyphen as it is and anything else as an underscore and its two hex digits
+(`issue::kept_as`). Where they cannot be issued -- the vault lacks
+`pair_<pair>`, or it does not issue -- the ones kept from the last issue
+are given in their place, said as critical:
+
+```text
+atomos-kea@lan.service is given the certificate for its router pair kept from when it was last issued, as another could not be: <why>. Its partner refuses it once it has ended; another is issued at the keyring's next look
+```
+
+Where nothing is kept, nothing is given, said as critical too: "`<unit>` is
+given no certificate for its router pair: none could be issued (`<why>`), and
+none is kept from before. Its partner serves alone; the pair's primary
+serves without its partner, its standby not at all" -- which the member's
+Kea, wanting the keyring and given its credentials empty, decides
+([`kea`](../modules/kea.md#a-router-pair)). A certificate issued that
+cannot be kept is said at warning, as an older one is given where a later
+one cannot be issued. On a pool the runtime vault keeps them across a
+boot; kept in memory, on a machine without one, for that boot alone. The
+runtime vault opens with a key derived from the vault, so nothing is kept
+or given where the vault does not open; that machine still halts (decision
+0031) until roadmap M7.34, which the coordinator decided on 2026-12-20
+(Q6 of the review of decision 0128): on a machine that serves networks, a
+vault that fails stops only what needs it, with a loud alarm.
+
 ## The expiry watch
 
 Where it issues, the keyring watches what it issued for as long as it runs
@@ -48,7 +133,13 @@ Where it issues, the keyring watches what it issued for as long as it runs
   changed, and the new root given to every device that trusts the old one.
   From sixty days before it ends, the keyring says so every day as critical,
   which its unit puts on the console as well as in the journal — the date it
-  ends, how many days are left, and what to do. The claim `trust:root_lasts`
+  ends, how many days are left, and what to do. It names the root that ends
+  first by its own entry: on a member of a router pair given nothing of the
+  internal CA's, or where the pair's ends first, "the router pair's
+  authority pair_<pair> ends on ...: `atomos vault rotate pair_<pair>` makes
+  another where the configuration is, and both members are to be built
+  with it", and once it has ended, that neither member takes the other's
+  certificate. The claim `trust:root_lasts`
   fails from the same day on every machine that trusts the root
   ([trust](../modules/trust.md)), one number held to by the keyring's tests.
 - **The intermediate** lasts a year from the start it was issued at. On a
@@ -61,6 +152,13 @@ Where it issues, the keyring watches what it issued for as long as it runs
   asked for again the next day. Not where the root ends first, as another
   would end with it: the root's line is the one to heed then. Nothing is
   renewed by hand.
+- **Nor is a kept certificate given for longer than it must be.** While a
+  pair member is given the certificate kept from before, the watch issues
+  again at every look, keeps what it issued in the runtime vault in its
+  place, says "issued a router pair member's certificate again, as the one
+  before was the one kept, given as another could not be issued", and asks
+  systemd to restart the member's Kea, which takes it as it starts. Where
+  it still cannot issue, it says so as critical at every look.
 - **Nor is one served that has not begun.** The intermediate, and every
   server's certificate issued from it, begins an hour before the clock it
   was issued by, so that a client whose clock is a little behind takes it. A

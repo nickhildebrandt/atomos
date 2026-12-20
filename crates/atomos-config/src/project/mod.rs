@@ -14,6 +14,7 @@ mod backups;
 mod introduce;
 mod links;
 mod network_plan;
+mod pair;
 
 use std::collections::BTreeMap;
 
@@ -30,6 +31,7 @@ use crate::schema::{Config, at};
 pub use introduce::{NamedBy, Neighbour, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
 pub use network_plan::{AddressFromName, HeldBefore};
+pub use pair::{FAILOVER_PORT, Member, Membership, Pair, Shared, awaiting_vrrp};
 
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
@@ -239,6 +241,9 @@ pub enum Instances {
     One,
     /// A class: any number, told apart by the installer.
     Many,
+    /// A router pair (Q-378, decision 0128): two machines, `<name>-a` and
+    /// `<name>-b`, built from one file, that provide its networks together.
+    Pair,
 }
 
 /// A machine of the project.
@@ -253,8 +258,13 @@ pub struct Entry {
     /// Its site; derived where the project has one.
     #[serde(default)]
     pub site: Option<Spanned<String>>,
-    /// One or many -- no default (round 15, 1.5).
+    /// One, many or a pair -- no default (round 15, 1.5).
     pub instances: Spanned<Instances>,
+    /// The pair it is a member of, where it is one: never written, made as
+    /// the project is read from an entry `instances: pair`, which becomes
+    /// its two members.
+    #[serde(skip)]
+    pub pair: Option<Membership>,
 }
 
 impl Entry {
@@ -265,6 +275,18 @@ impl Entry {
             || format!("{}.atomos.yaml", self.name.value),
             |file| file.value.clone(),
         )
+    }
+
+    /// The name the project file knows it by: a member of a router pair by
+    /// its pair's, as rights are held on it (decision 0128), any other
+    /// machine by its own.
+    #[must_use]
+    pub fn known_as(&self) -> &str {
+        self.pair
+            .as_ref()
+            .map_or(self.name.value.as_str(), |membership| {
+                membership.pair.value.as_str()
+            })
     }
 }
 
@@ -517,6 +539,14 @@ pub fn read(path: &str, source: &str) -> Result<Project, Error> {
     project.ends = last_line(source);
     project.check(path)?;
     crate::nothing_written(path, source)?;
+    // After the check, which knows a pair by its name: everything after
+    // reads its two members.
+    let networks: Vec<String> = project
+        .networks
+        .iter()
+        .map(|network| network.name.value.clone())
+        .collect();
+    project.machines = pair::expanded(path, std::mem::take(&mut project.machines), &networks)?;
     Ok(project)
 }
 
@@ -605,6 +635,39 @@ impl Project {
         .at())
     }
 
+    /// A test that names a router pair as the machine that asks it or is
+    /// asked it, refused: which member that is, is not built yet.
+    fn no_pair_named(
+        &self,
+        path: &str,
+        test: &crate::schema::operator_tests::Test,
+    ) -> Result<(), Error> {
+        let named_pair = [test.by.as_ref(), test.on.as_ref()]
+            .into_iter()
+            .flatten()
+            .find(|named| {
+                self.machines.iter().any(|entry| {
+                    entry.name.value == named.value && entry.instances.value == Instances::Pair
+                })
+            });
+        let Some(named) = named_pair else {
+            return Ok(());
+        };
+        Err(refused(
+            path,
+            at(named),
+            if test.by.as_ref() == Some(named) {
+                "tests.by"
+            } else {
+                "tests.on"
+            },
+            ("a router pair named by a test", "a single machine"),
+            format!("{:?}, `instances: pair`", named.value),
+            "a pair is two machines, and which of them a test asks or is asked of is not built \
+             yet (roadmap M5.5): its own claims test it on both members",
+        ))
+    }
+
     /// Its tests: each of one of its machines, named by `on`, and asked from
     /// a network -- or on the machine, as its own tests are. What a test is
     /// on its own terms, and against the machine it is of, the machine's
@@ -656,6 +719,7 @@ impl Project {
                 ));
             }
             let asked_from_a_machine = self.asked_from_a_machine(test).is_some();
+            self.no_pair_named(path, test)?;
             if asked_from_a_machine {
                 crate::schema::operator_tests::validate_asked(path, test)?;
             }
@@ -883,6 +947,10 @@ impl Project {
                     NAME - DEVICE.len(),
                     "is each device's host name, a dash and eight digits of its own after it",
                 ),
+                Instances::Pair => (
+                    pair::LONGEST,
+                    "is the pair's name, and each member's with `-a` or `-b` after it",
+                ),
             };
             units::named(path, "machines.name", &machine.name, longest, becomes)?;
             if let Some(file) = &machine.file {
@@ -963,11 +1031,13 @@ impl Project {
         &self,
         act: impl FnOnce(crate::schema::administrators::Places<'_>) -> T,
     ) -> T {
-        let machines: Vec<&str> = self
-            .machines
-            .iter()
-            .map(|entry| entry.name.value.as_str())
-            .collect();
+        // A pair once, by its name: what the project file names it by.
+        let mut machines: Vec<&str> = Vec::with_capacity(self.machines.len());
+        for name in self.machines.iter().map(Entry::known_as) {
+            if !machines.contains(&name) {
+                machines.push(name);
+            }
+        }
         let sites: Vec<&str> = self
             .sites
             .iter()
@@ -1034,7 +1104,7 @@ impl Project {
         appointment.rights.cosigns(
             used,
             atomos_vault::administrator::rights::Place {
-                machine,
+                machine: at.known_as(),
                 site: site.map(|site| site.name.value.as_str()),
             },
         )
@@ -1160,20 +1230,13 @@ fn networks(
     Ok((networks, derived))
 }
 
-/// One machine assembled, with the addresses derived from its name on the
-/// project's networks it is on ([`network_plan::addresses_from_names`]).
-fn assemble_one(
+/// The tunnels a machine is the end of: each `WireGuard` network of the
+/// project's it provides -- a tunnel's end is its network's provider.
+fn tunnel_ends(
     project: &Project,
-    project_path: &str,
-    (entry, machine, chosen): (&Entry, MachineFile, crate::choices::Chosen),
-    path: &str,
-    named: Vec<network_plan::FromAName>,
-) -> Result<Config, Error> {
-    let site = project.site_of(project_path, entry)?;
-    let many = entry.instances.value == Instances::Many;
-    let (networks, derived) = networks(project, path, machine.networks, many, named)?;
-    // A tunnel's end is its network's provider.
-    let wireguard: Vec<crate::schema::wireguard::WireGuard> = networks
+    networks: &[crate::schema::networks::Network],
+) -> Vec<crate::schema::wireguard::WireGuard> {
+    networks
         .iter()
         .filter(|network| network.role.value == Role::Provider)
         .filter_map(|network| {
@@ -1188,7 +1251,25 @@ fn assemble_one(
                 peers: tunnelled.peers.clone(),
             })
         })
-        .collect();
+        .collect()
+}
+
+/// One machine assembled, with the addresses derived from its name on the
+/// project's networks it is on ([`network_plan::addresses_from_names`]).
+fn assemble_one(
+    project: &Project,
+    project_path: &str,
+    (entry, machine, chosen): (&Entry, MachineFile, crate::choices::Chosen),
+    path: &str,
+    named: Vec<network_plan::FromAName>,
+) -> Result<Config, Error> {
+    let site = project.site_of(project_path, entry)?;
+    let many = entry.instances.value == Instances::Many;
+    pair::held(project, path, entry, &machine)?;
+    let shared = pair::virtual_addresses(project, path, entry, &machine.networks)?;
+    let (networks, derived) = networks(project, path, machine.networks, many, named)?;
+    let pair = pair::shared(entry, shared, &networks);
+    let wireguard = tunnel_ends(project, &networks);
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
@@ -1242,12 +1323,13 @@ fn assemble_one(
             project,
             project_path,
             atomos_vault::administrator::rights::Place {
-                machine: &entry.name.value,
+                machine: entry.known_as(),
                 site: site.map(|site| site.name.value.as_str()),
             },
         ),
         brake: project.brake.clone(),
         administration: administration(project, project_path),
+        pair,
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
@@ -1331,7 +1413,8 @@ fn administration(project: &Project, project_path: &str) -> Option<Administratio
             .machines
             .iter()
             .map(|entry| match entry.instances.value {
-                Instances::One => 1,
+                // A pair is read as its two members, each one machine.
+                Instances::One | Instances::Pair => 1,
                 Instances::Many => usize::MAX,
             })
             .fold(0, usize::saturating_add),
@@ -2121,6 +2204,7 @@ pub fn assemble_every<'p>(
     network_plan::addresses_held_once(project, project_path, &assembled)?;
     network_plan::vlans_apart_on_each_site(project, project_path, &assembled)?;
     network_plan::subdomains_hide_no_name(project, project_path, &assembled)?;
+    pair::partnered(&mut assembled);
     introduce::introduce(&mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
     backups::derived(
@@ -2229,7 +2313,14 @@ fn the_internet_said_where_nobody_provides(
 pub fn one_provider_each(machines: &[(&Entry, String, MachineFile)]) -> Result<(), Error> {
     let mut providers: BTreeMap<&str, (&str, &Attachment)> = BTreeMap::new();
     for (entry, path, machine) in machines {
-        let name = entry.name.value.as_str();
+        // The members of a pair provide its networks together: one provider,
+        // by the pair's name.
+        let name = entry
+            .pair
+            .as_ref()
+            .map_or(entry.name.value.as_str(), |membership| {
+                membership.pair.value.as_str()
+            });
         for attachment in &machine.networks {
             if !attachment.provides() {
                 continue;

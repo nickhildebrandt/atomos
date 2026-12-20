@@ -1362,7 +1362,8 @@ fn openings(config: &Config) -> Vec<Opening> {
             let proxied = filtering::is_proxied(config, &opening);
             let untracked = filtering::is_untracked(config, &opening);
             let peer = match &opening.of {
-                atomos_config::openings::Of::Backup(address) => Some(address.clone()),
+                atomos_config::openings::Of::Backup(address)
+                | atomos_config::openings::Of::Failover(address) => Some(address.clone()),
                 _ => None,
             };
             let countries = match &opening.of {
@@ -1462,6 +1463,14 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             SSH_RATE,
             "connections from one client",
         ),
+        // The partner's DHCP server: the connections it keeps, its
+        // heartbeat's again while this one's is down.
+        Of::Failover(_) => (
+            format!("failover.{from}"),
+            Who::Address,
+            FAILOVER_RATE,
+            "connections from one client",
+        ),
         // The ceiling counts the flows a peer starts, never what they carry.
         Of::WireGuard(network) => (
             format!("wireguard.{network}"),
@@ -1554,6 +1563,19 @@ pub const SSH_PER_MINUTE: u32 = 30;
 pub const SSH_BURST: u32 = 5;
 /// The two as the rule says them, which a test holds to them.
 const SSH_RATE: &str = "30/minute burst 5 packets";
+
+/// How often a router pair's partner may begin a connection to this
+/// member's failover (decision 0128), the one address its port admits.
+///
+/// The partner keeps a connection open for each of its threads that asks
+/// (`kea::FAILOVER_THREADS`, four), and sends a heartbeat every two seconds;
+/// while this member's Kea is down -- stopped, restarted, or between
+/// renewals of its certificate -- each heartbeat begins a connection anew,
+/// thirty a minute, which SSH's ceiling would spend whole. Twice that, and
+/// a burst that lets every thread's connection through with its SYN sent
+/// again a few times, once this Kea is back and its partner syncs with it:
+/// measured with each member's own ruleset loaded (measurement 0114).
+const FAILOVER_RATE: &str = "120/minute burst 30 packets";
 
 /// How often one address may start a `WireGuard` flow.
 ///

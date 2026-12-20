@@ -47,6 +47,9 @@ enum Form {
     /// A TLS server's key, P-384: the one a machine's receiver answers
     /// with.
     Tls,
+    /// A router pair's authority (decision 0128): a root of its own, which
+    /// its members' certificates for their DHCP failover are issued from.
+    PairAuthority,
 }
 
 /// One key the project derives: its entry in the vault, the file its public
@@ -58,7 +61,8 @@ pub(crate) struct Key {
     /// The file its public part is kept in, beside the project's keys.
     pub(crate) file: String,
     /// The name it is rotated by besides its entry's: the network an access
-    /// is to, the link an end is of, or the entry itself for the root.
+    /// is to, the link an end is of, the pair an authority is of, or the
+    /// entry itself for the root.
     pub(crate) by: String,
     /// What it is, as a person reads it.
     pub(crate) what: String,
@@ -125,6 +129,17 @@ impl Key {
         }
     }
 
+    /// The authority of the router pair `pair` (decision 0128).
+    fn pair_authority(pair: &str) -> Self {
+        Self {
+            entry: vault::pair_authority_entry(pair),
+            file: vault::pair_authority_file(pair),
+            by: pair.to_owned(),
+            what: format!("the authority of the router pair {pair}'s DHCP failover"),
+            form: Form::PairAuthority,
+        }
+    }
+
     /// Whether it is the internal CA's root.
     fn is_root(&self) -> bool {
         self.form == Form::Root
@@ -142,6 +157,15 @@ impl Key {
                     std::time::SystemTime::now(),
                 )?;
                 Ok((root.entry()?, root.certificate()?))
+            }
+            Form::PairAuthority => {
+                let (instance, domain) = instance(project)?;
+                let authority = atomos_vault::authority::Root::made(
+                    &format!("{instance} pair {}", self.by),
+                    &domain,
+                    std::time::SystemTime::now(),
+                )?;
+                Ok((authority.entry()?, authority.certificate()?))
             }
             Form::WireGuard => {
                 let pair =
@@ -194,6 +218,11 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
     for link in &config.links {
         out.push(Key::end(&link.name, &config.name.value));
         out.push(Key::end(&link.name, &link.peer.name));
+    }
+    // Its pair's authority, which both members' vaults carry (decision
+    // 0128).
+    if let Some(pair) = &config.pair {
+        out.push(Key::pair_authority(&pair.name));
     }
     // The key its receiver answers with, where versions are pushed to it
     // and its vault carries it (decision 0098).
@@ -483,11 +512,18 @@ pub(crate) fn for_the_project(
     let Some(Place::Machine { project, .. }) = places.first() else {
         return Ok(());
     };
-    let wanted: Vec<Key> = crate::reading::every_machine(project)?
+    let machines = crate::reading::every_machine(project)?;
+    let chosen: Vec<&Config> = machines
         .iter()
         .filter(|(name, _)| names.contains(&name.as_str()))
-        .flat_map(|(_, config)| for_the_build(config))
+        .map(|(_, config)| config)
         .collect();
+    // A member of a router pair waits for what holds the pair's addresses,
+    // before anything is made for it.
+    for config in &chosen {
+        atomos_config::project::awaiting_vrrp(&project.display().to_string(), config)?;
+    }
+    let wanted: Vec<Key> = chosen.into_iter().flat_map(for_the_build).collect();
     let route = output.route(format!(
         "Make what the machines of {} need",
         project.display()
@@ -824,6 +860,82 @@ mod tests {
                 "backup_host_files",
                 "backup_restore_files"
             ]
+        );
+    }
+
+    #[test]
+    fn nothing_is_made_for_a_pair_that_cannot_be_built_yet() {
+        // Decision 0128: refused before the vault is asked for anything.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-derived-pair-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = temporary.path().join("atomos.project.yaml");
+        std::fs::write(
+            &project,
+            "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
+             range: 192.168.10.0/24\n    vlan: 10\n    subdomain: lan\n    dhcp: \
+             192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: pair\n",
+        )
+        .expect("a project");
+        let file = temporary.path().join("gw.atomos.yaml");
+        std::fs::write(
+            &file,
+            "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
+             consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
+             passphrase\n",
+        )
+        .expect("a machine");
+        atomos_config::recommended::write(&file).expect("its choices written");
+        let refused = super::for_the_project(
+            &[crate::reading::Place::Machine {
+                project: project.clone(),
+                name: "gw-a".to_owned(),
+                file,
+            }],
+            &crate::vault::Asking::new(true),
+            &atomos_output::Output::new(false),
+        )
+        .expect_err("refused");
+        let said = atomos_journal::said(refused.as_ref());
+        assert!(said.contains("roadmap M21.11"), "{said}");
+        assert!(!crate::vault::beside(&project).exists());
+    }
+
+    #[test]
+    fn a_pair_s_members_need_its_authority_made_once_beside_the_keys() {
+        // Decision 0128: both members' vaults carry one authority of the
+        // pair's own, which their failover certificates are issued from.
+        let source = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
+                      timezone: Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: \
+                      exposed\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n    \
+                      subdomain: lan\n    dhcp: 192.168.10.100-192.168.10.200\nmachines:\n  - \
+                      name: gw\n    instances: pair\n";
+        let pair = "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    \
+                    role: consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+                    unlock: passphrase\n";
+        let members = atomos_config::recommended::every(source, &[pair, pair]).expect("assembled");
+        for member in &members {
+            let keys = super::needed(member);
+            assert!(keys.contains(&Key::pair_authority("gw")), "{keys:?}");
+        }
+        let (_at, project, passphrase, key) = a_project();
+        let keys = crate::material::beside(&project);
+        let wanted = vec![Key::pair_authority("gw"), Key::pair_authority("gw")];
+        let lacking = missing(&crate::vault::beside(&project), &keys, wanted).expect("read");
+        assert_eq!(lacking, [Key::pair_authority("gw")]);
+        let files = renewed(&project, &lacking, &passphrase).expect("made");
+        assert_eq!(files, [keys.join("pair-gw.crt")]);
+        let opened = opened(&crate::vault::beside(&project), &key);
+        let authority = atomos_vault::authority::Root::read(
+            opened.get("pair_gw").expect("held").expose_secret(),
+        )
+        .expect("a root");
+        let certificate = std::fs::read_to_string(&files[0]).expect("its certificate");
+        assert_eq!(
+            certificate,
+            authority.certificate().expect("its certificate")
         );
     }
 }

@@ -636,7 +636,7 @@ impl Asked<'_> {
     /// them (`unbuilt-receiver`); on a machine on no network, which nothing
     /// reaches; and in a project nobody pushes a version in.
     fn updates(&self, missing: &mut Vec<Missing>) -> Result<(), Error> {
-        let not_applying = if self.entry.instances.value != Instances::One {
+        let not_applying = if self.entry.instances.value == Instances::Many {
             Some(
                 "a class runs no receiver: its devices would answer with one key between them, \
                  which a stolen one would give away for all, and take their versions by their \

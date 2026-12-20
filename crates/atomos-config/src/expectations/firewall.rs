@@ -792,11 +792,18 @@ fn answering(config: &Config) -> Vec<Expectation> {
             let mut ports: Vec<Port> = openings
                 .iter()
                 .filter(|opening| &opening.from == name)
-                // The backup's endpoint answers its one peer alone, never the
-                // scanner's address.
+                // The backup's endpoint and a pair's failover answer their one
+                // peer alone, never the scanner's address: to it, closed.
                 .filter(|opening| {
-                    !matches!(opening.of, Of::WireGuard(_) | Of::Link(_) | Of::Backup(_))
+                    !matches!(
+                        opening.of,
+                        Of::WireGuard(_) | Of::Link(_) | Of::Backup(_) | Of::Failover(_)
+                    )
                 })
+                // The standby of a router pair answers no client while its
+                // partner serves (hot standby, decision 0128): asked as a
+                // client asks, the serving member is who answers.
+                .filter(|opening| !(opening.of == Of::Dhcp && standby(config)))
                 // A service of the operator's over UDP answers in its own
                 // protocol, which a scanner does not speak.
                 .filter(|opening| {
@@ -1157,7 +1164,9 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 },
             },
         };
-        if !config.is_tunnel(served) {
+        // The standby of a pair answers no client while its partner serves:
+        // whether DHCP answers is the serving member's claim.
+        if !config.is_tunnel(served) && (served.dhcp.is_none() || !standby(config)) {
             out.push(pooled_or_not);
         }
 
@@ -1402,4 +1411,13 @@ fn flushed() -> Breaker {
 
 fn nft_ruleset() -> Vec<String> {
     vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()]
+}
+
+/// Whether the machine is the standby of a router pair (decision 0128): its
+/// DHCP servers answer no client while its partner's serve, in hot standby.
+fn standby(config: &Config) -> bool {
+    config
+        .pair
+        .as_ref()
+        .is_some_and(|pair| pair.member == crate::project::Member::B)
 }

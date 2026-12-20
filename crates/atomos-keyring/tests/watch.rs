@@ -430,3 +430,201 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
     assert_eq!(still.to_der().expect("der"), first.to_der().expect("der"));
     assert_eq!(still_key, first_key);
 }
+
+/// A pair member's vault, sealed with `passphrase`, holding its pair's
+/// authority made at `made`; the table that gives its Kea on `lan` its
+/// certificate; and the entry the certificate is given as.
+fn a_member(passphrase: &SecretBox<str>, made: SystemTime) -> (Vault, Table, String) {
+    let mut vault = Vault::create(passphrase, Cost::FLOOR).expect("a vault");
+    let pair = Root::made("office pair gw", "office.example.com", made).expect("a root");
+    vault
+        .put("pair_gw", &pair.entry().expect("written"))
+        .expect("put");
+    let mut table = Table::default();
+    table
+        .read(
+            "kea-lan",
+            "peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let certificate = table
+        .given("atomos-kea@lan.service", "failover.pem")
+        .expect("given")
+        .to_owned();
+    (vault, table, certificate)
+}
+
+#[test]
+fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and_restarted() {
+    // The keyring started while the vault did not hold the pair's
+    // authority, and gave the member's Kea the certificate kept from
+    // before (decision 0128, F11). The authority back -- an image built
+    // with it -- the watch's next look issues another, keeps it in its
+    // place, gives it, and has systemd restart the member's Kea to take it.
+    use std::sync::Mutex;
+
+    use atomos_keyring::runtime::{Kept, Place};
+
+    let bus = Bus::start("watch-kept");
+    let made = SystemTime::now();
+    let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
+    let (vault, table, certificate) = a_member(&passphrase, made);
+    let mut kept = Kept::open(
+        Place::Memory,
+        vault.runtime_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("made");
+    let (_, said) = issue::issued_or_kept(&table, &vault, &mut kept, made, 86_400);
+    assert!(said.is_empty(), "{said:?}");
+    let first = kept
+        .get(&issue::kept_as(&certificate))
+        .expect("kept")
+        .expose_secret()
+        .clone();
+
+    // Started without the authority: the kept one given.
+    let mut without = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
+    without
+        .put("token", &SecretBox::new(Box::new(b"a token".to_vec())))
+        .expect("put");
+    let (given, _) = issue::issued_or_kept(&table, &without, &mut kept, made, 86_400);
+    assert!(given.holds_a_kept_one());
+    let issued = Arc::new(RwLock::new(given));
+    let kept = Arc::new(Mutex::new(kept));
+    let (restarted, restarts) = mpsc::channel();
+    systemd(&bus, restarted);
+
+    // Looked at while the vault still has none: said again, as critical.
+    let mut watch = Watch::new(
+        table.clone(),
+        Arc::new(without),
+        Arc::clone(&issued),
+        Some(bus.address.clone()),
+    )
+    .kept_in(Arc::clone(&kept));
+    let said = lines(watch.look(made));
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with(
+            "<2>atomos-keyring: a router pair member is still given the certificate kept from \
+             before, and another could not be issued again"
+        ),
+        "{said:?}"
+    );
+    assert!(restarts.try_recv().is_err());
+
+    // With it: issued, kept, given, and the member's Kea restarted.
+    let mut watch = Watch::new(
+        table,
+        Arc::new(vault),
+        Arc::clone(&issued),
+        Some(bus.address.clone()),
+    )
+    .kept_in(Arc::clone(&kept));
+    let said = lines(watch.look(after(made, 1)));
+    assert_eq!(
+        said,
+        vec![
+            "<5>atomos-keyring: issued a router pair member's certificate again, as the one \
+             before was the one kept, given as another could not be issued"
+                .to_owned(),
+            "<5>atomos-keyring: asked systemd to restart atomos-kea@lan.service, which takes the \
+             new intermediate as it starts"
+                .to_owned(),
+        ]
+    );
+    assert_eq!(
+        restarts.recv_timeout(PATIENCE).expect("asked"),
+        ("atomos-kea@lan.service".to_owned(), "replace".to_owned())
+    );
+    let again = issued.read().expect("read");
+    assert!(!again.holds_a_kept_one());
+    let now_given = again
+        .get(&certificate)
+        .expect("given")
+        .expose_secret()
+        .clone();
+    assert_ne!(now_given, first);
+    assert_eq!(
+        kept.lock()
+            .expect("not poisoned")
+            .get(&issue::kept_as(&certificate))
+            .expect("kept")
+            .expose_secret()
+            .clone(),
+        now_given
+    );
+    drop(again);
+    // And then nothing: the one given now is the one issued.
+    assert_eq!(lines(watch.look(after(made, 2))), Vec::<String>::new());
+}
+
+#[test]
+fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_said() {
+    // The kept one given, the authority back, and neither the runtime
+    // vault's file writable nor systemd on the bus: what is issued again is
+    // given all the same, its keeping said as a warning, and the member's
+    // Kea said as critical to serve the certificate kept from before until
+    // it is restarted.
+    use std::sync::Mutex;
+
+    use atomos_keyring::runtime::{FILE, Kept, Place};
+
+    let bus = Bus::start("watch-unkept");
+    let made = SystemTime::now();
+    let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
+    let (vault, table, certificate) = a_member(&passphrase, made);
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-keyring-unkept-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let pool = temporary.path().join("pool");
+    std::fs::create_dir(&pool).expect("a directory");
+    let mut kept = Kept::open(
+        Place::File(pool.join(FILE)),
+        vault.runtime_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("made");
+    let (_, said) = issue::issued_or_kept(&table, &vault, &mut kept, made, 86_400);
+    assert!(said.is_empty(), "{said:?}");
+    let mut without = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
+    without
+        .put("token", &SecretBox::new(Box::new(b"a token".to_vec())))
+        .expect("put");
+    let (given, _) = issue::issued_or_kept(&table, &without, &mut kept, made, 86_400);
+    assert!(given.holds_a_kept_one() && given.watched());
+    std::fs::remove_dir_all(&pool).expect("gone");
+    let issued = Arc::new(RwLock::new(given));
+    let mut watch = Watch::new(
+        table,
+        Arc::new(vault),
+        Arc::clone(&issued),
+        Some(bus.address.clone()),
+    )
+    .kept_in(Arc::new(Mutex::new(kept)));
+    let said = lines(watch.look(after(made, 1)));
+    assert_eq!(said.len(), 3, "{said:?}");
+    assert!(
+        said[0].starts_with(
+            "<4>atomos-keyring: a router pair member's certificate was issued again and could \
+             not be kept"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        said[1].starts_with("<5>atomos-keyring: issued a router pair member's certificate again"),
+        "{said:?}"
+    );
+    assert!(
+        said[2].starts_with("<2>atomos-keyring: atomos-kea@lan.service was not restarted")
+            && said[2].contains("it serves the certificate kept from before until it is"),
+        "{said:?}"
+    );
+    let again = issued.read().expect("read");
+    assert!(!again.holds_a_kept_one() && again.get(&certificate).is_some());
+}

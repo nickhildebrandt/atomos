@@ -25,9 +25,14 @@
 //! long run (measurement 0108) -- finds it not yet valid, as every client
 //! does. The watch issues another at its next look: a minute later in the
 //! long run, as shipped a day, as a clock step does not wake it.
+//!
+//! Nor is a router pair's member left on the certificate kept from before,
+//! given at the keyring's start as another could not be issued (decision
+//! 0128): the watch issues again at every look until one is, keeps it in
+//! the runtime vault, and restarts the member's DHCP server to take it.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
 use atomos_journal::Priority;
@@ -38,6 +43,7 @@ use dbus::blocking::LocalConnection;
 use crate::credentials::Table;
 use crate::issue::{self, Issued, Validity};
 use crate::periods::Periods;
+use crate::runtime::Kept;
 
 /// How many days before the root ends the watch begins to say so: two months,
 /// time to make another and give it to every device before the old one ends.
@@ -73,10 +79,13 @@ pub struct Watch {
     bus: Option<String>,
     /// The units given an intermediate that systemd did not restart: by
     /// each, when the one it still serves ends.
-    unrestarted: BTreeMap<String, i64>,
+    unrestarted: BTreeMap<String, Option<i64>>,
     /// How long what it issues lasts, when it issues again, and how often
     /// it looks.
     periods: Periods,
+    /// The runtime vault each pair member's certificate issued again is
+    /// kept in (decision 0128); nothing where none is kept.
+    kept: Option<Arc<Mutex<Kept>>>,
 }
 
 impl Watch {
@@ -98,6 +107,17 @@ impl Watch {
             bus,
             unrestarted: BTreeMap::new(),
             periods: Periods::SHIPPED,
+            kept: None,
+        }
+    }
+
+    /// This, keeping each pair member's certificate it issues again in
+    /// `kept`, the runtime vault.
+    #[must_use]
+    pub fn kept_in(self, kept: Arc<Mutex<Kept>>) -> Self {
+        Self {
+            kept: Some(kept),
+            ..self
         }
     }
 
@@ -110,46 +130,37 @@ impl Watch {
     /// Looks once, at `now`: what there is to say, each line for the journal
     /// with its priority -- nothing where all is well.
     pub fn look(&mut self, now: SystemTime) -> Vec<(Priority, String)> {
-        let Some(validity) = self
-            .issued
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .validity()
-        else {
-            return Vec::new();
+        let (validity, kept_one, ending) = {
+            let issued = self.issued.read().unwrap_or_else(PoisonError::into_inner);
+            (
+                issued.validity(),
+                issued.holds_a_kept_one(),
+                issued.ending_root().map(str::to_owned),
+            )
         };
         let at = now
             .duration_since(SystemTime::UNIX_EPOCH)
             .ok()
             .and_then(|since| i64::try_from(since.as_secs()).ok())
             .unwrap_or_default();
-        let mut said: Vec<(Priority, String)> = root(validity.root_ends, at)
+        let mut said: Vec<(Priority, String)> = validity
+            .and_then(|validity| {
+                root(
+                    validity.root_ends,
+                    at,
+                    ending.as_deref().unwrap_or(atomos_vault::authority::ENTRY),
+                )
+            })
             .map(|line| (Priority::Critical, line))
             .into_iter()
             .collect();
-        if let Some(because) = due(validity, at, self.periods.renewed) {
-            match issue::issued_lasting(&self.table, &self.vault, now, self.periods.lasts) {
-                Ok(again) => {
-                    *self.issued.write().unwrap_or_else(PoisonError::into_inner) = again;
-                    said.push((
-                        Priority::Notice,
-                        format!(
-                            "issued the internal CA's servers' intermediate again, as the one \
-                             before {because}"
-                        ),
-                    ));
-                    for unit in self.table.units_given(intermediate) {
-                        self.unrestarted.insert(unit.to_owned(), validity.ends);
-                    }
-                }
-                Err(why) => said.push((
-                    Priority::Critical,
-                    format!(
-                        "the internal CA's servers' intermediate {because}, and another could \
-                         not be issued: {why}"
-                    ),
-                )),
-            }
+        let because = if kept_one {
+            Some("was the one kept, given as another could not be issued".to_owned())
+        } else {
+            validity.and_then(|validity| due(validity, at, self.periods.renewed))
+        };
+        if let Some(because) = because {
+            said.extend(self.issued_again(now, &because, kept_one, validity));
         }
         for (unit, serving) in std::mem::take(&mut self.unrestarted) {
             match restart(self.bus.as_deref(), &unit) {
@@ -165,15 +176,81 @@ impl Watch {
                         Priority::Critical,
                         format!(
                             "{unit} was not restarted to take the new intermediate ({}): it \
-                             serves the one that ends on {} until it is, and is asked for again \
-                             tomorrow",
+                             serves {} until it is, and is asked for again tomorrow",
                             atomos_journal::said(&error),
-                            written(serving)
+                            serving.map_or_else(
+                                || "the certificate kept from before".to_owned(),
+                                |ends| format!("the one that ends on {}", written(ends))
+                            )
                         ),
                     ));
                     self.unrestarted.insert(unit, serving);
                 }
             }
+        }
+        said
+    }
+
+    /// Issues again, at `now`, as the one given `because`: given from then
+    /// on, each pair member's kept in the runtime vault, and the units
+    /// given any of it to be restarted -- or, where it does not issue, the
+    /// one given kept, said as critical. What there is to say.
+    fn issued_again(
+        &mut self,
+        now: SystemTime,
+        because: &str,
+        kept_one: bool,
+        validity: Option<Validity>,
+    ) -> Vec<(Priority, String)> {
+        let mut said = Vec::new();
+        match issue::issued_lasting(&self.table, &self.vault, now, self.periods.lasts) {
+            Ok(again) => {
+                if let Some(kept) = &self.kept
+                    && let Err(failure) = issue::keep_members(
+                        &self.table,
+                        &again,
+                        &mut kept.lock().unwrap_or_else(PoisonError::into_inner),
+                    )
+                {
+                    said.push((
+                        Priority::Warning,
+                        format!(
+                            "a router pair member's certificate was issued again and could not \
+                             be kept, and an older one is given where a later one cannot be \
+                             issued: {}",
+                            atomos_journal::said(&failure)
+                        ),
+                    ));
+                }
+                *self.issued.write().unwrap_or_else(PoisonError::into_inner) = again;
+                let what = if kept_one {
+                    "a router pair member's certificate"
+                } else {
+                    "the internal CA's servers' intermediate"
+                };
+                said.push((
+                    Priority::Notice,
+                    format!("issued {what} again, as the one before {because}"),
+                ));
+                for unit in self.table.units_given(intermediate) {
+                    self.unrestarted
+                        .insert(unit.to_owned(), validity.map(|validity| validity.ends));
+                }
+            }
+            Err(why) => said.push((
+                Priority::Critical,
+                if kept_one {
+                    format!(
+                        "a router pair member is still given the certificate kept from before, \
+                         and another could not be issued again: {why}"
+                    )
+                } else {
+                    format!(
+                        "the internal CA's servers' intermediate {because}, and another could \
+                         not be issued: {why}"
+                    )
+                },
+            )),
         }
         said
     }
@@ -191,28 +268,44 @@ pub fn keep(mut watch: Watch) -> ! {
     }
 }
 
-/// What is said of a root that ends at `ends`, at `now`, as critical:
-/// nothing until [`WARNED`] days before.
-fn root(ends: i64, now: i64) -> Option<String> {
+/// What is said of the root in the vault entry `entry` -- the internal CA's,
+/// or a router pair's authority -- that ends at `ends`, at `now`, as
+/// critical: nothing until [`WARNED`] days before.
+fn root(ends: i64, now: i64, entry: &str) -> Option<String> {
     let left = ends - now;
     if left > WARNED * DAY {
         return None;
     }
-    let renew = "`atomos vault rotate ca_root` makes another where the configuration is, an image \
-                 built with it serves it, and every device that trusts this one is to be given it";
-    Some(if left <= 0 {
-        format!(
-            "the internal CA's root ended on {}, and no device trusts what is served with it: \
-             {renew}",
-            written(ends)
+    let (what, renew) = if entry == atomos_vault::authority::ENTRY {
+        (
+            "the internal CA's root".to_owned(),
+            "`atomos vault rotate ca_root` makes another where the configuration is, an image \
+             built with it serves it, and every device that trusts this one is to be given it"
+                .to_owned(),
         )
+    } else {
+        (
+            format!("the router pair's authority {entry}"),
+            format!(
+                "`atomos vault rotate {entry}` makes another where the configuration is, and both \
+                 members are to be built with it"
+            ),
+        )
+    };
+    Some(if left <= 0 {
+        let unheld = if entry == atomos_vault::authority::ENTRY {
+            "no device trusts what is served with it"
+        } else {
+            "neither member takes the other's certificate"
+        };
+        format!("{what} ended on {}, and {unheld}: {renew}", written(ends))
     } else {
         let days = match (left + DAY - 1) / DAY {
             1 => "a day".to_owned(),
             days => format!("{days} days"),
         };
         format!(
-            "the internal CA's root ends on {}, in {days}: {renew}, before then",
+            "{what} ends on {}, in {days}: {renew}, before then",
             written(ends)
         )
     })
@@ -266,18 +359,43 @@ mod tests {
     #[test]
     fn the_root_is_said_to_end_from_sixty_days_before_and_every_day_after() {
         let ends = 2_118_132_000;
-        assert_eq!(root(ends, ends - 61 * DAY), None);
-        let said = root(ends, ends - 60 * DAY).expect("said");
+        let ca = atomos_vault::authority::ENTRY;
+        assert_eq!(root(ends, ends - 61 * DAY, ca), None);
+        let said = root(ends, ends - 60 * DAY, ca).expect("said");
         assert!(said.starts_with("the internal CA's root ends on"), "{said}");
         assert!(
             said.contains("Feb 13 10:00:00 2037 GMT, in 60 days"),
             "{said}"
         );
         assert!(said.contains("`atomos vault rotate ca_root`"), "{said}");
-        let said = root(ends, ends - DAY / 2).expect("said");
+        let said = root(ends, ends - DAY / 2, ca).expect("said");
         assert!(said.contains("in a day:"), "{said}");
-        let said = root(ends, ends + DAY).expect("said");
+        let said = root(ends, ends + DAY, ca).expect("said");
         assert!(said.contains("ended on"), "{said}");
+    }
+
+    #[test]
+    fn a_router_pair_s_authority_is_said_to_end_by_its_own_entry() {
+        // A pair member given nothing of the internal CA's: its pair's
+        // authority is the root that ends, and the remedy rotates it.
+        let ends = 2_118_132_000;
+        let said = root(ends, ends - 60 * DAY, "pair_gw").expect("said");
+        assert!(
+            said.starts_with("the router pair's authority pair_gw ends on"),
+            "{said}"
+        );
+        assert!(
+            said.contains("`atomos vault rotate pair_gw`")
+                && said.contains("both members are to be built with it")
+                && !said.contains("internal CA")
+                && !said.contains("ca_root"),
+            "{said}"
+        );
+        let said = root(ends, ends + DAY, "pair_gw").expect("said");
+        assert!(
+            said.contains("ended on") && said.contains("neither member takes the other's"),
+            "{said}"
+        );
     }
 
     #[test]

@@ -260,7 +260,14 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
         .iter()
         .filter(|entry| match &only {
             Only::Every => true,
-            Only::Called(name) => entry.name.value == *name,
+            // A pair by its name, as its members both.
+            Only::Called(name) => {
+                entry.name.value == *name
+                    || entry
+                        .pair
+                        .as_ref()
+                        .is_some_and(|membership| membership.pair.value == *name)
+            }
             Only::DescribedIn(file) => entry.file() == *file,
         })
         .map(|entry| Place::Machine {
@@ -408,6 +415,8 @@ pub(crate) fn assembled(
         .into_iter()
         .find_map(|(machine, config)| (machine == name).then_some(config))
         .with_context(|| format!("{} has no machine called {name:?}", project.display()))?;
+    // A member of a router pair waits for what holds the pair's addresses.
+    atomos_config::project::awaiting_vrrp(&project.display().to_string(), &config)?;
     Ok((config, referred))
 }
 

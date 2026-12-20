@@ -93,8 +93,77 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(secret_from_vault(config, network));
     }
     out.extend(lease_names(config));
+    out.extend(paired(config));
     out
 }
+
+/// What a member of a router pair claims of the pair (decision 0128): that
+/// each network's DHCP server is in hot standby with its partner's now,
+/// over TLS with the pair's certificates, and refused no handshake on the
+/// failover's port this boot. Which member holds the pair's virtual
+/// addresses is the VRRP engine's to claim (roadmap M21.11).
+fn paired(config: &Config) -> Vec<Expectation> {
+    let Some(pair) = &config.pair else {
+        return Vec::new();
+    };
+    let origin = Origin::in_the_project("machines.instances", Some(pair.entered.line));
+    let breaker = Breaker::Unbreakable(
+        Why::Said,
+        "Kea says each state of its failover, and each handshake it refused, in this boot's \
+         journal as it reaches it; the oracles of two Kea servers in namespaces break the \
+         channel, the partner and the certificate",
+    );
+    let journal = |unit: String, grep: &str| {
+        vec![
+            "journalctl".to_owned(),
+            "--boot".to_owned(),
+            "--output=cat".to_owned(),
+            format!("--unit={unit}"),
+            format!("--grep={grep}"),
+        ]
+    };
+    config
+        .failovers()
+        .map(|shared| &shared.network)
+        .flat_map(|network| {
+            let mut last = journal(kea_unit(network), "HA_STATE_TRANSITION");
+            last.push("--lines=1".to_owned());
+            [
+                // In hot standby now -- the last state Kea reached, not the
+                // first: both have each other's lease database, the partner
+                // answers and takes this member's certificate. Any other is
+                // the pair's alarm (the coordinator's Q2, 2026-12-20): a
+                // partner down, a channel lost, a member serving alone.
+                Expectation {
+                    breaker: breaker.clone(),
+                    id: format!("dhcp:failover/{network}"),
+                    level: Level::Three,
+                    origin: origin.clone(),
+                    check: Check::CommandOutputContains {
+                        argv: last,
+                        needle: "to HOT-STANDBY state".to_owned(),
+                    },
+                },
+                // And no handshake refused on the failover's port this boot:
+                // a certificate not of the pair's authority, or none, from
+                // an address the firewall let through -- the partner's.
+                Expectation {
+                    breaker: breaker.clone(),
+                    id: format!("dhcp:failover/{network}/handshakes"),
+                    level: Level::Three,
+                    origin: origin.clone(),
+                    check: Check::CommandOutputExcludes {
+                        argv: journal(kea_unit(network), REFUSED_HANDSHAKE),
+                        needle: REFUSED_HANDSHAKE.to_owned(),
+                    },
+                },
+            ]
+        })
+        .collect()
+}
+
+/// What Kea says of a TLS handshake it refused on its failover's listener.
+const REFUSED_HANDSHAKE: &str = "HTTP_CONNECTION_HANDSHAKE_FAILED";
 
 /// That NetworkManager was given the network's secret by the keyring
 /// (decision 0032), as the keyring says each time it gives one -- by network

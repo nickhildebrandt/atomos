@@ -380,8 +380,10 @@ pub fn write(path: &std::path::Path) -> std::io::Result<()> {
         let mut read = Vec::new();
         for entry in &project.machines {
             let file = directory.join(entry.file());
-            if file.is_file() {
-                let display = file.display().to_string();
+            let display = file.display().to_string();
+            // A router pair's members are of one file: its choices written
+            // once (decision 0128).
+            if file.is_file() && !paths.contains(&display) {
                 let machine = crate::project::machine(&display, &std::fs::read_to_string(&file)?)
                     .map_err(refused)?;
                 paths.push(display.clone());

@@ -418,6 +418,68 @@ pub(crate) fn linked_router() -> atomos_config::schema::Config {
     berlin
 }
 
+/// A router pair's project (Q-378, decision 0128): `gw`, a pair, provides
+/// `lan`, handing addresses out under its subdomain, and `voice`, at the
+/// address its file writes; `desk` leases on `lan`.
+pub(crate) const PAIRED: &str = "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    internet: exposed
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: voice
+    range: 10.20.0.0/24
+    vlan: 20
+    dhcp: 10.20.0.100-10.20.0.200
+machines:
+  - name: gw
+    instances: pair
+  - name: desk
+    instances: one
+";
+
+/// The pair's file, both members': `lan` and `voice` provided, and an
+/// uplink by DHCP.
+pub(crate) const PAIR: &str = "\
+networks:
+  - network: lan
+    role: provider
+  - network: voice
+    role: provider
+    address: 10.20.0.254
+  - network: uplink
+    role: consumer
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
+";
+
+/// [`PAIRED`]'s members, `gw-a` and `gw-b`, assembled.
+pub(crate) fn pair() -> (atomos_config::schema::Config, atomos_config::schema::Config) {
+    let mut machines = projects::every(
+        PAIRED,
+        &[
+            PAIR,
+            PAIR,
+            "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n",
+        ],
+    )
+    .expect("assembled");
+    machines.truncate(2);
+    let b = machines.pop().expect("gw-b");
+    let a = machines.pop().expect("gw-a");
+    (a, b)
+}
+
 /// The router of a project whose `desk` leases an address on both networks
 /// the router runs, `lan` and `guests` -- each under a subdomain of its own
 /// where `named`, or both under the domain alone -- on a socket the router

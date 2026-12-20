@@ -47,6 +47,18 @@ yes` -- holding the machine's names as its address on that network: a client
 is answered from its network's view first, and from the global records after.
 The machine itself, asking on the loopback, is answered from the global ones.
 
+On a member of a router pair (`instances: pair`,
+[decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)),
+each network the pair provides is served on the pair's virtual address as
+well as on the member's own: `interface: <virtual address>`, bound whether
+or not the member holds the address at the moment (`ip-freebind`), and
+answered whenever it does -- the address the network's clients are told is
+their resolver. The network's view answers the pair's name, alone, under
+the instance and under the network's domain, with the virtual address, and
+the virtual address in reverse with the pair's name; the member's own name
+stays at its own address. A pair is refused where it would be built until the
+network subsystem's VRRP engine holds that address (roadmap M21.11).
+
 ### The project's other machines
 
 On a machine of a project, the machine that runs a network is told of the
