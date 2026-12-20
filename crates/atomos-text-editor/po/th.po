@@ -1,0 +1,943 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2025-07-08 14:39+0700\n"
+"Last-Translator: \n"
+"Language-Team: Thai\n"
+"Language: th\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Change Encoding"
+msgstr "เปลี่ยนรหัสอักขระ"
+
+msgid "Search encodings"
+msgstr "ค้นหารหัสอักขระ"
+
+msgid "No Results Found"
+msgstr "ไม่พบผลลัพธ์"
+
+msgid "Try a different search"
+msgstr "โปรดลองค้นหาด้วยคำอื่น"
+
+msgid "Document Type"
+msgstr "ชนิดเอกสาร"
+
+msgid "Search"
+msgstr "ค้นหา"
+
+msgid "Search documents"
+msgstr "ค้นหาเอกสาร"
+
+msgid "Open New Document"
+msgstr "เปิดเอกสารใหม่"
+
+msgid "No Recent Documents"
+msgstr "ไม่มีเอกสารล่าสุด"
+
+msgid "Recently Used Documents"
+msgstr "เอกสารที่ใช้ล่าสุด"
+
+msgid "Could Not Open File"
+msgstr "ไม่สามารถเปิดไฟล์ได้"
+
+msgid "_Retry"
+msgstr "_ลองใหม่"
+
+msgid "Open As _Administrator"
+msgstr "เปิดในฐานะ_ผู้ดูแลระบบ"
+
+msgid "Invalid Characters Detected"
+msgstr "ตรวจพบอักขระที่ไม่ถูกต้อง"
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr "มีข้อผิดพลาดขณะแปลงรหัสอักขระ ดังนั้นอักขระทดแทนจึงถูกใช้แทน"
+
+msgid "Change _Encoding…"
+msgstr "เปลี่ยน_รหัสอักขระ…"
+
+msgid "File Has Changed on Disk"
+msgstr "ไฟล์ถูกเปลี่ยนแปลงบนดิสก์"
+
+msgid "The file has been changed by another program."
+msgstr "ไฟล์นี้มีการเปลี่ยนแปลงโดยโปรแกรมอื่น"
+
+msgid "_Discard Changes and Reload"
+msgstr "_ทิ้งการเปลี่ยนแปลงและโหลดอีกครั้ง"
+
+msgid "Document Restored"
+msgstr "เรียกคืนเอกสารแล้ว"
+
+msgid "Unsaved document has been restored."
+msgstr "เอกสารที่ไม่ได้บันทึกได้ถูกเรียกคืนแล้ว"
+
+msgid "Save _As…"
+msgstr "บันทึกเป็_น…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "เรียกคืนการเปลี่ยนแปลงฉบับร่างแล้ว"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "การเปลี่ยนแปลงที่ไม่ได้บันทึกของเอกสารได้ถูกเรียกคืนแล้ว"
+
+msgid "_Discard…"
+msgstr "_ทิ้ง…"
+
+msgid "_Save…"
+msgstr "_บันทึก…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "ไปที่บรรทัด"
+
+msgid "Go"
+msgstr "ไป"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "บ."
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "ค."
+
+msgid "Appearance"
+msgstr "รูปโฉม"
+
+msgid "Custom _Font"
+msgstr "_กำหนดแบบอักษรเอง"
+
+msgid "Display _Line Numbers"
+msgstr "แสดงเลข_บรรทัด"
+
+msgid "_Highlight Current Line"
+msgstr "เ_น้นบรรทัดปัจจุบัน"
+
+msgid "Display _Overview Map"
+msgstr "แสดงแมป_ภาพรวม"
+
+msgid "Line Wrap"
+msgstr "ตัดบรรทัด"
+
+msgid "Show _Right Margin"
+msgstr "แสดง_กั้นหลัง"
+
+msgid "_Margin Position"
+msgstr "ตำแหน่ง_ระยะขอบ"
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr "_ตัดบรรทัดโดยอัตโนมัติ (Alt+W)"
+
+msgid "Indentation"
+msgstr "การร่นย่อหน้า"
+
+msgid "A_uto Indentation"
+msgstr "ร่นย่อหน้า_อัตโนมัติ"
+
+msgid "_Character"
+msgstr "อัก_ขระ"
+
+msgid "Spaces Per _Tab"
+msgstr "ช่องว่าง_ต่อแท็บ"
+
+msgid "Spaces Per _Indent"
+msgstr "ช่องว่างต่อร_ะยะร่น"
+
+msgid "Behavior"
+msgstr "พฤติกรรม"
+
+msgid "_Discover Document Settings"
+msgstr "_ค้นพบการตั้งค่าเอกสาร"
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "นำการตั้งค่าไปใช้โดยใช้ modelines, editorconfig หรือค่าปริยายที่รับรู้ได้"
+
+msgid "_Restore Session"
+msgstr "_เรียกคืนเซสชัน"
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "กลับไปยังเซสชันก่อนหน้าของคุณเมื่อโปรแกรมแก้ไขข้อความเริ่มทำงาน"
+
+msgid "_Clear History"
+msgstr "_ล้างประวัติ"
+
+msgid "File Name"
+msgstr "ชื่อไฟล์"
+
+msgid "Location"
+msgstr "ตำแหน่งที่ตั้ง"
+
+msgid "Open in File Manager"
+msgstr "เปิดในตัวจัดการไฟล์"
+
+msgid "_Document Type"
+msgstr "_ชนิดเอกสาร"
+
+msgid "Change Document Type"
+msgstr "เปลี่ยนชนิดเอกสาร"
+
+msgid "_Encoding"
+msgstr "ร_หัสอักขระ"
+
+msgid "_Line Feed"
+msgstr "_ป้อนบรรทัด"
+
+msgid "Statistics"
+msgstr "สถิติ"
+
+msgid "Lines"
+msgstr "บรรทัด"
+
+msgid "Words"
+msgstr "คำ"
+
+msgid "Characters, No Spaces"
+msgstr "อักขระ ไม่รวมช่องว่าง"
+
+msgid "All Characters"
+msgstr "อักขระทั้งหมด"
+
+msgid "Remove"
+msgstr "ลบ"
+
+msgid "Replace"
+msgstr "แทนที่"
+
+msgid "Previous Match"
+msgstr "จุดที่พบก่อนหน้า"
+
+msgid "Next Match"
+msgstr "จุดที่พบถัดไป"
+
+msgid "Search & Replace"
+msgstr "ค้นหาและแทนที่"
+
+msgid "Search Options"
+msgstr "ตัวเลือกการค้นหา"
+
+msgid "Close Search"
+msgstr "ปิดการค้นหา"
+
+msgid "_Replace"
+msgstr "แ_ทนที่"
+
+msgid "Replace _All"
+msgstr "แทนที่ทั้ง_หมด"
+
+msgid "Re_gular Expressions"
+msgstr "นิพจน์_ปกติ"
+
+msgid "_Case Sensitive"
+msgstr "แ_ยกตัวพิมพ์ใหญ่-เล็ก"
+
+msgid "Match Whole _Word Only"
+msgstr "เทียบทั้ง_คำเท่านั้น"
+
+msgid "Clear Entry"
+msgstr "ล้างรายการ"
+
+msgid "Open a Document"
+msgstr "เปิดเอกสาร"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "สร้างเอกสารใหม่ (Ctrl+N) หรือเปิดเอกสารที่มีอยู่แล้ว (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "ไฟล์เปล่าใ_หม่"
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "เ_ปิด"
+
+msgid "New Tab"
+msgstr "แท็บใหม่"
+
+msgid "Leave Fullscreen"
+msgstr "ออกจากเต็มจอ"
+
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgid "Document Properties"
+msgstr "คุณสมบัติเอกสาร"
+
+msgid "_New Window"
+msgstr "หน้าต่างใ_หม่"
+
+msgid "New _Tab"
+msgstr ""
+
+msgid "_Save"
+msgstr "_บันทึก"
+
+msgid "_Discard Changes…"
+msgstr "_ทิ้งการเปลี่ยนแปลง…"
+
+msgid "_Find/Replace…"
+msgstr "_หา/แทนที่…"
+
+msgid "_Print…"
+msgstr "_พิมพ์…"
+
+msgid "F_ullscreen"
+msgstr ""
+
+msgid "_Move to New Window"
+msgstr "_ย้ายไปหน้าต่างใหม่"
+
+msgid "Close _Other Tabs"
+msgstr "ปิดแท็บอื่_นๆ"
+
+msgid "_Close"
+msgstr "ปิ_ด"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Aefgh Threenine <aefgh39622@gmail.com>"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "ปุ่มลัดแป้น_พิมพ์"
+
+msgid "_Help"
+msgstr "_วิธีใช้"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s) - เครื่องมือแก้ไขข้อความ"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s (ผู้ดูแลระบบ)"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s (ใหม่)"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u จาก %u"
+
+msgid "A_bout Text Editor"
+msgstr "เ_กี่ยวกับเครื่องมือแก้ไขข้อความ"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "ประมาณ %u ปีที่แล้ว"
+
+msgid "About a year ago"
+msgstr "ประมาณหนึ่งปีที่แล้ว"
+
+msgid "An hour ago"
+msgstr "หนึ่งชั่วโมงที่แล้ว"
+
+msgid "Clear File History?"
+msgstr "ต้องการล้างประวัติไฟล์ไหม?"
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "ทิ้งการเปลี่ยนแปลงที่ทำกับ “%s” หรือไม่?"
+
+msgid "Do not restore session at startup"
+msgstr "ไม่ต้องเรียกคืนเซสชันเมื่อเริ่มทำงาน"
+
+msgid "Draft"
+msgstr "ฉบับร่าง"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "ฉบับร่าง: %s"
+
+msgid "Failed to save document"
+msgstr "บันทึกเอกสารไม่สำเร็จ"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "ไฟล์: %s"
+
+msgid "Fullscreen"
+msgstr "เต็มจอ"
+
+msgid "Just now"
+msgstr "เมื่อสักครู่"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "บ. %u ค. %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "Mac OS Classic (CR)"
+
+msgid "New Document"
+msgstr "เอกสารใหม่"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "เอกสารที่เปิดมีการเปลี่ยนแปลงที่ยังไม่ได้บันทึก การเปลี่ยนแปลงที่ไม่ได้บันทึกไว้จะสูญหายไปถาวร"
+
+msgid "Open provided files in a new window"
+msgstr "เปิดไฟล์ที่ระบุให้ในหน้าต่างใหม่"
+
+msgid "Other Document Types"
+msgstr "ชนิดเอกสารอื่น ๆ"
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "หน้า %N จาก %Q"
+
+msgid "Plain Text"
+msgstr "ข้อความธรรมดา"
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "แสดงข้อมูลรุ่นแล้วออก"
+
+msgid "Reset Zoom"
+msgstr "ล้างค่าการซูม"
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "เรียกใช้โปรแกรมแก้ไขข้อความอีกตัวหนึ่ง (มีความหมายเดียวกับตัวเลือก --ignore-session)"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "บันทึกการเปลี่ยนแปลงที่ทำกับ “%s” หรือไม่?"
+
+msgid "Save Changes?"
+msgstr "บันทึกการเปลี่ยนแปลงหรือไม่?"
+
+msgid "Space"
+msgstr "ช่องว่าง"
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "มีการร้องขออินพุตมาตรฐานหลายครั้ง กำลังเพิกเฉยคำขอ"
+
+msgid "Tab"
+msgstr "แท็บ"
+
+msgid "Text Editor"
+msgstr "แก้ไขข้อความ"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "มีเอกสารที่ยังไม่ได้บันทึก"
+
+msgid "This action cannot be undone"
+msgstr "การกระทำนี้ไม่สามารถเรียกกลับคืนได้"
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "Unix/Linux (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "การเปลี่ยนแปลงที่ไม่ได้บันทึกไว้จะสูญหายไปถาวร"
+
+msgid "View and edit text files"
+msgstr "ดูและแก้ไขไฟล์ข้อความ"
+
+msgid "Windows (CR+LF)"
+msgstr "Windows (CR+LF)"
+
+msgid "Yesterday"
+msgstr "เมื่อวาน"
+
+msgid "Zoom In"
+msgstr "ซูมเข้า"
+
+msgid "Zoom Out"
+msgstr "ซูมออก"
+
+msgid "Zoom in"
+msgstr "ซูมเข้า"
+
+msgid "Zoom out"
+msgstr "ซูมออก"
+
+msgid "[FILES…]"
+msgstr "[FILES…]"
+
+msgid "_Cancel"
+msgstr "_ยกเลิก"
+
+msgid "_Clear All"
+msgstr "_ล้างทั้งหมด"
+
+msgid "_Discard"
+msgstr "_ทิ้ง"
+
+msgid "_Discard All"
+msgstr "_ทิ้งทั้งหมด"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "เรียกดูเพื่อเปิดเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "ปิดเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "คัดลอกทั้งหมดลงคลิปบอร์ด"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "คัดลอกและแปะ"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "คัดลอกบรรทัดปัจจุบันมาไว้ด้านล่าง"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "คัดลอกข้อความที่เลือกลงคลิปบอร์ด"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "ตัดข้อความที่เลือกลงคลิปบอร์ด"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "ลดค่าเลขตำแหน่งเคอร์เซอร์"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "ลบจากเคอร์เซอร์ถึงท้ายย่อหน้า"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "ลบจากเคอร์เซอร์ถึงต้นย่อหน้า"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "ลบจากเคอร์เซอร์ถึงท้ายคำ"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "ลบจากเคอร์เซอร์ถึงต้นคำ"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "ลบบรรทัดปัจจุบัน"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "การลบ"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "เอกสาร"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "การแก้ไข"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "หาเอกสารด้วยชื่อ"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "หา/แทนที่"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "ไปที่บรรทัด"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "เพิ่มค่าเลขตำแหน่งเคอร์เซอร์"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "แทรกอีโมจิลงในเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "ย้ายบรรทัดปัจจุบันหรือที่เลือกลง"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "ย้ายบรรทัดปัจจุบันหรือที่เลือกขึ้น"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "ย้ายเอกสารไปหน้าต่างใหม่"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "ย้ายไปต้นเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "ย้ายไปท้ายเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "ย้ายไปท้ายย่อหน้าถัดไป"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "ย้ายไปแท็บถัดไป"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "ย้ายไปแท็บก่อนหน้า"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "ย้ายไปต้นย่อหน้าที่แล้ว"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "การย้าย"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "เอกสารใหม่"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "หน้าต่างใหม่"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr "เปิดคุณสมบัติเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "แปะข้อความจากคลิปบอร์ด"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "ทำซ้ำคำสั่งที่แล้ว"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "จัดลำดับใหม่หลังจากแท็บถัดไป"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "จัดลำดับใหม่ก่อนแท็บที่แล้ว"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "คืนกำลังขยายเดิม"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "เรียกคืนแท็บที่ปิดไปก่อนหน้านี้"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "บันทึก"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "บันทึกเป็น"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "ค้นหาและแทนที่ภายในเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "ค้นหาภายในเอกสาร"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "เลือกทั้งหมด"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "เลือกบรรทัดปัจจุบัน"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "การเลือก"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr "แสดงปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr "แสดงการปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "เปิด/ปิดการเขียนทับ"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr "เปิด/ปิดการตัดข้อความ"
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "เปิด/ปิดการแสดงสัญลักษณ์ระบุตำแหน่งแทรก"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "เรียกคืนและทำซ้ำ"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "เรียกคืนคำสั่งที่แล้ว"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "หน้าต่าง"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "ซูม"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "ขยาย"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "ย่อ"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "เขียน;โน้ตแพด;"
+
+msgid "New Window"
+msgstr "หน้าต่างใหม่"
+
+msgid "Edit text files"
+msgstr "แก้ไขไฟล์ข้อความ"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "หน่วงเวลาบันทึกอัตโนมัติ"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "เวลาหน่วงเป็นวินาทีที่จะรอก่อนบันทึกฉบับร่างอัตโนมัติ"
+
+msgid "Indentation Style"
+msgstr "ลักษณะการร่นย่อหน้า"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "กำหนดว่าโปรแกรมแก้ไขควรแทรกอักขระช่องว่างหลายตัวแทนที่จะเป็นอักขระแท็บหรือไม่"
+
+msgid "Auto Indent"
+msgstr "ร่นย่อหน้าอัตโนมัติ"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "ร่นย่อหน้าบรรทัดใหม่อัตโนมัติโดยเลียนแบบจากการร่นย่อหน้าของบรรทัดก่อนหน้า"
+
+msgid "Tab Width"
+msgstr "ความกว้างแท็บ"
+
+msgid "The number of spaces represented by a tab."
+msgstr "จำนวนช่องว่างที่ใช้แทนโดยแท็บ"
+
+msgid "Indent Width"
+msgstr "ความกว้างระยะร่น"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "จำนวนช่องว่างที่จะร่นย่อหน้า หรือ -1 เพื่อใช้ความกว้างแท็บ"
+
+msgid "Show Line Numbers"
+msgstr "แสดงเลขบรรทัด"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "กำหนดว่าเลขบรรทัดควรจะแสดงใกล้กับแต่ละบรรทัดหรือไม่"
+
+msgid "Show Right Margin"
+msgstr "แสดงกั้นหน้าขวา"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "กำหนดว่าเส้นกั้นหน้าควรจะแสดงทางด้านขวาของโปรแกรมแก้ไขหรือไม่"
+
+msgid "Right Margin Position"
+msgstr "ตำแหน่งกั้นหน้าขวา"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "ตำแหน่งในหน่วยอักขระที่กั้นหน้าขวาควรจะแสดง"
+
+msgid "Show Overview Map"
+msgstr "แสดงแมปภาพรวม"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "ถ้าเปิดใช้งาน แมปภาพรวมของไฟล์จะแสดงทางด้านข้างของโปรแกรมแก้ไข"
+
+msgid "Highlight current line"
+msgstr "เน้นสีบรรทัดปัจจุบัน"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "ถ้าเปิดใช้งาน บรรทัดปัจจุบันจะถูกเน้นสี"
+
+msgid "Text Wrapping"
+msgstr "การตัดข้อความ"
+
+msgid "Whether text should be wrapped."
+msgstr "กำหนดว่าข้อความควรจะมีการตัดบรรทัดหรือไม่"
+
+msgid "Use System Font"
+msgstr "ใช้แบบอักษรของระบบ"
+
+msgid "Whether the default system monospace font should be used."
+msgstr "กำหนดว่าควรจะใช้แบบอักษรกว้างคงที่ของระบบซึ่งเป็นค่าปริยายหรือไม่"
+
+msgid "Custom Font"
+msgstr "แบบอักษรกำหนดเอง"
+
+msgid "A custom font to use in the editor."
+msgstr "แบบอักษรกำหนดเองที่จะใช้ในโปรแกรมแก้ไข"
+
+msgid "Discover File Settings"
+msgstr "ค้นพบการตั้งค่าไฟล์"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "ถ้าเปิดใช้งาน โปรแกรมแก้ไขข้อความจะพยายามค้นพบการตั้งค่าของไฟล์จาก modelines, editorconfig หรือค่าปริยายของภาษานั้น ๆ"
+
+msgid "Restore session"
+msgstr "เรียกคืนเซสชัน"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr "เมื่อโปรแกรมแก้ไขข้อความกำลังทำงานอยู่ ให้เรียกคืนเซสชันก่อนหน้า"
+
+msgid "Keybindings"
+msgstr "ลำดับปุ่ม"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "ลำดับปุ่มที่จะใช้ภายในโปรแกรมแก้ไขข้อความ"
+
+msgid "Last Save Directory"
+msgstr "ไดเรกทอรีสำหรับบันทึกล่าสุด"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "ไดเรกทอรีที่ใช้ล่าสุดในการบันทึกหรือในกล่องโต้ตอบบันทึกเป็น"
+
+msgid "Draw Spaces"
+msgstr "วาดช่องว่าง"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "ชนิดต่าง ๆ ของช่องว่างที่จะวาดในโปรแกรมแก้ไข"
+
+msgid "Enable Snippets"
+msgstr "เปิดใช้งานส่วนโค้ด"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "เปิดการใช้งานส่วนโค้ดที่มีการลงทะเบียนใน GtkSourceView จากภายในโปรแกรมแก้ไข"
+
+msgid "Line Height"
+msgstr "ความสูงบรรทัด"
+
+msgid "The line height to use for the selected font."
+msgstr "ความสูงบรรทัดที่จะใช้สำหรับแบบอักษรที่เลือก"
+
+msgid "Highlight Matching Brackets"
+msgstr "เน้นสีวงเล็บที่เข้าคู่กัน"
+
+msgid "Highlight matching brackets and braces."
+msgstr "เน้นสีวงเล็บธรรมดาและวงเล็บปีกกาที่เข้าคู่กัน"

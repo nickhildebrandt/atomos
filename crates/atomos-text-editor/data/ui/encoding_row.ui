@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Text Editor 51.0's src/editor-encoding-row.ui. -->
+<interface domain="atomos-text-editor">
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="Adw" version="1.7"/>
+  <template class="AtomosTextEditorEncodingRow" parent="AdwActionRow">
+    <property name="activatable">true</property>
+    <child>
+      <object class="GtkImage" id="image">
+        <property name="halign">start</property>
+        <property name="hexpand">false</property>
+        <property name="icon-name">object-select-symbolic</property>
+        <property name="visible">false</property>
+        <property name="accessible-role">presentation</property>
+      </object>
+    </child>
+  </template>
+</interface>

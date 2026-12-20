@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The window's subclass: its template, the parts made in code, its
+//! properties and the handling of its close (GNOME Text Editor 51.0's
+//! `EditorWindow`, `src/editor-window.c`).
+
+use std::cell::{Cell, OnceCell, RefCell};
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+
+use crate::application::Windows;
+use crate::open_popover::OpenPopover;
+use crate::page::Page;
+use crate::statusbar::Statusbar;
+
+/// The window's subclass.
+#[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
+#[template(file = "../../data/ui/window.ui")]
+#[properties(wrapper_type = super::Window)]
+pub struct Window {
+    /// The layouts: wide, with the properties beside the text; narrow,
+    /// with them in a bottom sheet.
+    #[template_child]
+    pub(super) multi_layout: TemplateChild<adw::MultiLayoutView>,
+    /// Where the properties panel goes.
+    #[template_child]
+    pub(super) properties_box: TemplateChild<gtk::Box>,
+    /// The pages, or the empty state.
+    #[template_child]
+    pub(super) stack: TemplateChild<gtk::Stack>,
+    /// The tab view and the status bar.
+    #[template_child]
+    pub(super) pages_box: TemplateChild<gtk::Box>,
+    /// The tabs.
+    #[template_child]
+    pub(super) tab_view: TemplateChild<adw::TabView>,
+    /// The tabs' overview, the window's content.
+    #[template_child]
+    pub(super) tab_overview: TemplateChild<adw::TabOverview>,
+    /// The header bar.
+    #[template_child]
+    pub(super) header_bar: TemplateChild<adw::HeaderBar>,
+    /// The mark of a document with changes not saved.
+    #[template_child]
+    pub(super) is_modified: TemplateChild<gtk::Label>,
+    /// The visible document's title.
+    #[template_child]
+    pub(super) title: TemplateChild<gtk::Label>,
+    /// The mark of a document read-only or reached as the administrator.
+    #[template_child]
+    pub(super) indicator: TemplateChild<gtk::Image>,
+    /// Where the visible document's file lies.
+    #[template_child]
+    pub(super) subtitle: TemplateChild<gtk::Label>,
+    /// The button of the open popover.
+    #[template_child]
+    pub(super) open_button: TemplateChild<gtk::MenuButton>,
+    /// The button that leaves fullscreen.
+    #[template_child]
+    pub(super) restore_button: TemplateChild<gtk::Button>,
+    /// The primary menu's button.
+    #[template_child]
+    pub(super) primary_menu: TemplateChild<gtk::MenuButton>,
+    /// The primary menu, with the zoom row.
+    #[template_child]
+    pub(super) primary_popover: TemplateChild<gtk::PopoverMenu>,
+    /// The button that shows the properties.
+    #[template_child]
+    pub(super) properties_button: TemplateChild<gtk::ToggleButton>,
+    /// The wide layout's split of text and properties.
+    #[template_child]
+    pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
+    /// The narrow layout's sheet of the properties.
+    #[template_child]
+    pub(super) bottom_sheet: TemplateChild<adw::BottomSheet>,
+    /// The wide layout's bars and content.
+    #[template_child]
+    pub(super) wide_toolbar: TemplateChild<adw::ToolbarView>,
+    /// The narrow layout's bars and content.
+    #[template_child]
+    pub(super) narrow_toolbar: TemplateChild<adw::ToolbarView>,
+    /// The application's windows, this one among them.
+    pub(super) windows: OnceCell<Windows>,
+    /// The open popover, made at its first use.
+    open_popover: OnceCell<OpenPopover>,
+    /// The Vim status bar, made at its first use.
+    statusbar: OnceCell<Statusbar>,
+    /// The zoom level the menu shows, made at its first use.
+    zoom_label: OnceCell<gtk::Label>,
+    /// The page shown.
+    #[property(get, nullable, name = "visible-page")]
+    pub(super) visible_page: RefCell<Option<Page>>,
+    /// Whether the properties are shown.
+    #[property(get, set = Self::set_show_properties, name = "show-properties")]
+    pub(super) show_properties: Cell<bool>,
+    /// The bindings and handlers on the visible page.
+    pub(super) page_bindings: RefCell<Vec<glib::Binding>>,
+    /// The handlers on the visible page and its document, which live as
+    /// long as `visible_page` holds the page.
+    pub(super) page_handlers: RefCell<Vec<(glib::Object, glib::SignalHandlerId)>>,
+    /// The handler on each page of the window that follows whether it is
+    /// modified, for the inhibition of the logout.
+    pub(super) page_watches: RefCell<Vec<(Page, glib::SignalHandlerId)>>,
+    /// The logout held off while a page is modified: the application that
+    /// granted it, and its cookie.
+    pub(super) inhibition: RefCell<Option<(gtk::Application, std::num::NonZeroU32)>>,
+    /// Whether the window may close without asking again: the person
+    /// answered for its unsaved documents.
+    pub(super) closing: Cell<bool>,
+    /// Whether the person is asked about the unsaved documents, or the
+    /// pages are being saved after the answer: a close requested meanwhile
+    /// is that one already.
+    pub(super) answering: Cell<bool>,
+    /// The pointer's watch that reveals the header bar in fullscreen.
+    pub(super) fullscreen_motion: OnceCell<gtk::EventControllerMotion>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for Window {
+    const NAME: &'static str = "AtomosTextEditorWindow";
+    type Type = super::Window;
+    type ParentType = adw::ApplicationWindow;
+
+    fn class_init(class: &mut Self::Class) {
+        class.bind_template();
+        super::actions::install(class);
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for Window {
+    fn constructed(&self) {
+        self.parent_constructed();
+        self.obj().set_up();
+    }
+
+    fn dispose(&self) {
+        // What the window put on its pages and documents goes with it, so
+        // that they are freed with it.
+        for binding in self.page_bindings.take() {
+            binding.unbind();
+        }
+        for (object, handler) in self.page_handlers.take() {
+            object.disconnect(handler);
+        }
+        for (page, handler) in self.page_watches.take() {
+            page.disconnect(handler);
+        }
+        if let Some((application, cookie)) = self.inhibition.take() {
+            application.uninhibit(cookie.get());
+        }
+        self.dispose_template();
+    }
+}
+
+impl WidgetImpl for Window {}
+
+impl WindowImpl for Window {
+    fn close_request(&self) -> glib::Propagation {
+        let window = self.obj();
+        if self.closing.get() {
+            window.closed();
+            return self.parent_close_request();
+        }
+        if self.answering.get() {
+            return glib::Propagation::Stop;
+        }
+        if window.pages().iter().any(Page::is_modified) {
+            window.close_after_asking();
+            return glib::Propagation::Stop;
+        }
+        window.closed();
+        self.parent_close_request()
+    }
+}
+
+impl ApplicationWindowImpl for Window {}
+impl AdwApplicationWindowImpl for Window {}
+
+impl Window {
+    /// The open popover.
+    pub(super) fn open_popover(&self) -> &OpenPopover {
+        self.open_popover.get_or_init(glib::Object::new)
+    }
+
+    /// The Vim status bar.
+    pub(super) fn statusbar(&self) -> &Statusbar {
+        self.statusbar.get_or_init(glib::Object::new)
+    }
+
+    /// The zoom level the menu shows.
+    pub(super) fn zoom_label(&self) -> &gtk::Label {
+        self.zoom_label.get_or_init(|| {
+            let label = gtk::Label::new(Some("100%"));
+            label.add_css_class("numeric");
+            label
+        })
+    }
+
+    /// Shows or hides the properties, in the sidebar or the sheet the
+    /// layout has.
+    fn set_show_properties(&self, show: bool) {
+        if self.show_properties.replace(show) != show {
+            self.split_view.set_show_sidebar(show);
+            self.bottom_sheet.set_open(show);
+            self.obj().notify_show_properties();
+        }
+    }
+}

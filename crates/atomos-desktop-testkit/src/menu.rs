@@ -5,9 +5,13 @@
 //!
 //! - exactly one menu button is the window's primary menu (`primary`, which
 //!   F10 opens), with `open-menu-symbolic`, the tooltip "Main Menu" and
-//!   an accessible name;
+//!   an accessible name; a tab overview's own button, which libadwaita
+//!   makes `primary` for the overview, shows that menu or none;
 //! - its items are in groups, at most five, with 3 to 12 items in all, and
 //!   no submenu;
+//! - a row of controls drawn in it (a `custom` item: the zoom row) is the
+//!   view row, the first group's one item, and is no item of the count: it
+//!   has buttons, each with its own tooltip and name, not a label;
 //! - every item has an access key, and Preferences has no ellipsis;
 //! - no item quits or closes, which keys and the window's controls do;
 //! - no item is a setting -- a radio item or an action with a state --
@@ -26,7 +30,8 @@ pub const TOOLTIP: &str = "Main Menu";
 /// The most groups a primary menu has.
 pub const GROUPS: usize = 5;
 
-/// The fewest and the most items a primary menu has (the HIG, "Menus").
+/// The fewest and the most items a primary menu has (the HIG, "Menus"),
+/// the view row not among them.
 pub const ITEMS: std::ops::RangeInclusive<usize> = 3..=12;
 
 /// The actions no item of a primary menu activates.
@@ -46,6 +51,9 @@ struct Item {
     action: String,
     targeted: bool,
     submenu: bool,
+    /// The name of the controls drawn in its place (`custom`), where it is
+    /// a row of them.
+    custom: Option<String>,
 }
 
 /// What breaks the rulebook in `window`'s primary menu, one sentence each;
@@ -53,11 +61,12 @@ struct Item {
 #[must_use]
 pub fn violations(window: &impl IsA<gtk::Window>) -> Vec<String> {
     let window = window.as_ref();
-    let buttons: Vec<gtk::MenuButton> = descendants(window.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::MenuButton>().ok())
-        .filter(gtk::MenuButton::is_primary)
-        .collect();
+    let (overviews, buttons): (Vec<gtk::MenuButton>, Vec<gtk::MenuButton>) =
+        descendants(window.upcast_ref())
+            .into_iter()
+            .filter_map(|widget| widget.downcast::<gtk::MenuButton>().ok())
+            .filter(gtk::MenuButton::is_primary)
+            .partition(atomos_desktop_kit::menu::in_tab_overview);
     let [button] = buttons.as_slice() else {
         return vec![format!(
             "the window has {} primary menu buttons, and has one",
@@ -65,6 +74,16 @@ pub fn violations(window: &impl IsA<gtk::Window>) -> Vec<String> {
         )];
     };
     let mut found = Vec::new();
+    // A tab overview's own button, which F10 opens while the overview is
+    // shown, shows the window's primary menu or none.
+    let menu = atomos_desktop_kit::menu::model(button);
+    if overviews
+        .iter()
+        .filter_map(atomos_desktop_kit::menu::model)
+        .any(|other| Some(&other) != menu.as_ref())
+    {
+        found.push("the tab overview shows a menu other than the primary menu".to_owned());
+    }
     if button.icon_name().as_deref() != Some(ICON) {
         found.push(format!(
             "the primary menu's icon is {:?}, and is {ICON}",
@@ -82,7 +101,7 @@ pub fn violations(window: &impl IsA<gtk::Window>) -> Vec<String> {
     if !gtk::test_accessible_has_property(button, gtk::AccessibleProperty::Label) {
         found.push("the primary menu's button has no accessible name".to_owned());
     }
-    let Some(model) = button.menu_model() else {
+    let Some(model) = atomos_desktop_kit::menu::model(button) else {
         found.push("the primary menu has no menu".to_owned());
         return found;
     };
@@ -110,7 +129,12 @@ fn judged(window: &gtk::Window, groups: &[Vec<Item>]) -> Vec<String> {
             groups.len()
         ));
     }
-    let count = groups.iter().map(Vec::len).sum::<usize>();
+    found.extend(misplaced_rows(groups));
+    let count = groups
+        .iter()
+        .flatten()
+        .filter(|item| item.custom.is_none())
+        .count();
     if !ITEMS.contains(&count) {
         found.push(format!(
             "the primary menu has {count} items, and between {} and {}",
@@ -118,7 +142,7 @@ fn judged(window: &gtk::Window, groups: &[Vec<Item>]) -> Vec<String> {
             ITEMS.end()
         ));
     }
-    for item in groups.iter().flatten() {
+    for item in groups.iter().flatten().filter(|item| item.custom.is_none()) {
         let name = &item.label;
         if item.submenu {
             found.push(format!(
@@ -153,6 +177,23 @@ fn judged(window: &gtk::Window, groups: &[Vec<Item>]) -> Vec<String> {
         found.push(format!(
             "the primary menu's last group is {last:?}, and is the standard group {STANDARD:?}, Preferences first where the app has any"
         ));
+    }
+    found
+}
+
+/// The rows of controls drawn in `groups` other than the view row, group
+/// 1's one item (R23.2), one sentence each.
+fn misplaced_rows(groups: &[Vec<Item>]) -> Vec<String> {
+    let mut found = Vec::new();
+    for (index, group) in groups.iter().enumerate() {
+        let view_row = index == 0 && group.len() == 1;
+        for name in group.iter().filter_map(|item| item.custom.as_ref()) {
+            if !view_row {
+                found.push(format!(
+                    "the row {name:?} is drawn in the menu, which only the first group's one item, the view row, is"
+                ));
+            }
+        }
     }
     found
 }
@@ -222,6 +263,9 @@ fn item(model: &gtk::gio::MenuModel, index: i32) -> Item {
         submenu: model
             .item_link(index, gtk::gio::MENU_LINK_SUBMENU)
             .is_some(),
+        custom: model
+            .item_attribute_value(index, "custom", None)
+            .and_then(|value| value.get::<String>()),
     }
 }
 

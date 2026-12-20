@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The page's subclass: its template, its parts made in code, its
+//! properties and its actions (GNOME Text Editor 51.0's `EditorPage`,
+//! `src/editor-page.c`, `src/editor-page-actions.c`,
+//! `src/editor-info-bar.c`).
+
+use std::cell::{OnceCell, RefCell};
+
+use adw::subclass::prelude::*;
+use gtk::prelude::*;
+
+use crate::document::Document;
+use crate::page_settings::PageSettings;
+use crate::position_label::PositionLabel;
+use crate::search_bar::SearchBar;
+use crate::source_map::SourceMap;
+use crate::source_view::SourceView;
+
+/// The page's subclass.
+#[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
+#[template(file = "../../data/ui/page.ui")]
+#[properties(wrapper_type = super::Page)]
+pub struct Page {
+    /// The column of the info bar, the text and the bars below it.
+    #[template_child(id = "box")]
+    pub(super) column: TemplateChild<gtk::Box>,
+    /// The revealer of the info bar.
+    #[template_child]
+    pub(super) info_revealer: TemplateChild<gtk::Revealer>,
+    /// The info bar's states, one page each.
+    #[template_child]
+    pub(super) info_stack: TemplateChild<gtk::Stack>,
+    /// Why the document could not be read.
+    #[template_child]
+    pub(super) failure_label: TemplateChild<gtk::Label>,
+    /// Reading the file as the administrator, where reading was denied.
+    #[template_child]
+    pub(super) administrator_button: TemplateChild<gtk::Button>,
+    /// The overlay over the text.
+    #[template_child]
+    pub(super) overlay: TemplateChild<gtk::Overlay>,
+    /// The box of the text and its map.
+    #[template_child]
+    pub(super) view_box: TemplateChild<gtk::Box>,
+    /// The text's scrolled window.
+    #[template_child]
+    pub(super) scroller: TemplateChild<gtk::ScrolledWindow>,
+    /// The progress of a load or save.
+    #[template_child]
+    pub(super) progress_bar: TemplateChild<gtk::ProgressBar>,
+    /// The go-to-line bar's revealer.
+    #[template_child]
+    pub(super) go_to_line_revealer: TemplateChild<gtk::Revealer>,
+    /// The line, and column, to go to.
+    #[template_child]
+    pub(super) go_to_line_entry: TemplateChild<gtk::Entry>,
+    /// The search bar's revealer.
+    #[template_child]
+    pub(super) search_revealer: TemplateChild<gtk::Revealer>,
+    /// The clamp the search bar sits in.
+    #[template_child]
+    pub(super) search_clamp: TemplateChild<adw::Clamp>,
+    /// The document the page shows.
+    #[property(get, construct_only)]
+    pub(super) document: OnceCell<Document>,
+    /// Whether the document has changes not saved.
+    #[property(name = "is-modified", get = |imp: &Self| imp.document.get().is_some_and(gtk::prelude::TextBufferExt::is_modified), type = bool)]
+    pub(super) is_modified: std::marker::PhantomData<bool>,
+    /// The name of the document's language, or "Plain Text".
+    #[property(name = "language-name", get = |imp: &Self| imp.document.get().map_or_else(String::new, super::language_name), type = String)]
+    pub(super) language_name: std::marker::PhantomData<String>,
+    /// The page's settings.
+    #[property(get, construct_only, name = "page-settings")]
+    pub(super) settings: OnceCell<PageSettings>,
+    /// The program's preferences, which the page reads beside its own
+    /// settings.
+    #[property(get, construct_only)]
+    pub(super) preferences: OnceCell<gio::Settings>,
+    /// The page's title: the document's.
+    #[property(get)]
+    pub(super) title: RefCell<String>,
+    /// Where the document's file lies, home-relative, or "Draft".
+    #[property(get)]
+    pub(super) subtitle: RefCell<String>,
+    /// The cursor's position, as the status shows it.
+    #[property(get)]
+    pub(super) position: RefCell<String>,
+    /// The text view.
+    pub(super) view: OnceCell<SourceView>,
+    /// The overview map beside the text.
+    pub(super) map: OnceCell<SourceMap>,
+    /// The position shown a moment after a jump.
+    pub(super) position_label: OnceCell<PositionLabel>,
+    /// The search bar.
+    pub(super) search_bar: OnceCell<SearchBar>,
+    /// The page's own actions.
+    pub(super) actions: OnceCell<super::actions::Actions>,
+    /// The banner that says the unsaved changes could not be kept as a
+    /// draft, made the first time they could not.
+    pub(super) draft_banner: OnceCell<adw::Banner>,
+    /// The bindings of settings onto the view.
+    pub(super) bindings: RefCell<Vec<glib::Binding>>,
+    /// The handlers on the document.
+    pub(super) handlers: RefCell<Vec<glib::SignalHandlerId>>,
+    /// The handlers on the desktop's style, which outlives the page.
+    pub(super) style_handlers: RefCell<Vec<glib::SignalHandlerId>>,
+    /// The handlers on the preferences, which outlive the page.
+    pub(super) preferences_handlers: RefCell<Vec<(gio::Settings, glib::SignalHandlerId)>>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for Page {
+    const NAME: &'static str = "AtomosTextEditorPage";
+    type Type = super::Page;
+    type ParentType = gtk::Widget;
+
+    fn class_init(class: &mut Self::Class) {
+        class.bind_template();
+        class.set_css_name("page");
+        class.set_accessible_role(gtk::AccessibleRole::Group);
+        super::actions::install(class);
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for Page {
+    fn constructed(&self) {
+        self.parent_constructed();
+        self.obj().set_up();
+    }
+
+    fn dispose(&self) {
+        for binding in self.bindings.take() {
+            binding.unbind();
+        }
+        let document = self.obj().document();
+        for handler in self.handlers.take() {
+            document.disconnect(handler);
+        }
+        let style = adw::StyleManager::default();
+        for handler in self.style_handlers.take() {
+            style.disconnect(handler);
+        }
+        for (preferences, handler) in self.preferences_handlers.take() {
+            preferences.disconnect(handler);
+        }
+        // The template's column, the page's one child, goes with it.
+        self.dispose_template();
+    }
+}
+
+impl WidgetImpl for Page {
+    fn grab_focus(&self) -> bool {
+        self.view
+            .get()
+            .is_some_and(gtk::prelude::WidgetExt::grab_focus)
+    }
+}

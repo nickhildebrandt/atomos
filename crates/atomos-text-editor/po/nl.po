@@ -1,0 +1,949 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2026-04-20 00:44+0200\n"
+"Last-Translator: Nathan Follens\n"
+"Language-Team: GNOME-NL https://matrix.to/#/#nl:gnome.org\n"
+"Language: nl\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Change Encoding"
+msgstr "Codering wijzigen"
+
+msgid "Search encodings"
+msgstr "Coderingen zoeken"
+
+msgid "No Results Found"
+msgstr "Geen resultaten gevonden"
+
+msgid "Try a different search"
+msgstr "Probeer een andere zoekopdracht"
+
+msgid "Document Type"
+msgstr "Documenttype"
+
+msgid "Search"
+msgstr "Zoeken"
+
+msgid "Search documents"
+msgstr "Documenten zoeken"
+
+msgid "Open New Document"
+msgstr "Nieuw document openen"
+
+msgid "No Recent Documents"
+msgstr "Geen recente documenten"
+
+msgid "Recently Used Documents"
+msgstr "Recente documenten"
+
+msgid "Could Not Open File"
+msgstr "Kon bestand niet openen"
+
+msgid "_Retry"
+msgstr "_Opnieuw proberen"
+
+msgid "Open As _Administrator"
+msgstr "Openen als _administrator"
+
+msgid "Invalid Characters Detected"
+msgstr "Ongeldige tekens gedetecteerd"
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr "Er trad een fout op bij de conversie van de codering, dus werd een teken om op terug te vallen gebruikt."
+
+msgid "Change _Encoding…"
+msgstr "_Codering wijzigen…"
+
+msgid "File Has Changed on Disk"
+msgstr "Bestand is gewijzigd op schijf"
+
+msgid "The file has been changed by another program."
+msgstr "Het bestand is gewijzigd door een ander programma."
+
+msgid "_Discard Changes and Reload"
+msgstr "Wijzigingen verwer_pen en opnieuw laden"
+
+msgid "Document Restored"
+msgstr "Document hersteld"
+
+msgid "Unsaved document has been restored."
+msgstr "Niet-opgeslagen document is hersteld."
+
+msgid "Save _As…"
+msgstr "Opslaan _als…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "Wijzigingen aan concept hersteld"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "Niet-opgeslagen wijzigingen aan het document zijn hersteld."
+
+msgid "_Discard…"
+msgstr "_Verwerpen…"
+
+msgid "_Save…"
+msgstr "Op_slaan…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "Ga naar regel"
+
+msgid "Go"
+msgstr "Gaan"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "Rg"
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "Kol"
+
+msgid "Appearance"
+msgstr "Uiterlijk"
+
+msgid "Custom _Font"
+msgstr "Aangepast _lettertype"
+
+msgid "Display _Line Numbers"
+msgstr "_Regelnummers weergeven"
+
+msgid "_Highlight Current Line"
+msgstr "_Huidige regel markeren"
+
+msgid "Display _Overview Map"
+msgstr "_Overzichtskaart weergeven"
+
+msgid "Line Wrap"
+msgstr "Regelterugloop"
+
+msgid "Show _Right Margin"
+msgstr "_Rechtermarge weergeven"
+
+msgid "_Margin Position"
+msgstr "Positie van _marge"
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr "_Tekst automatisch teruglopen (Alt+W)"
+
+msgid "Indentation"
+msgstr "Inspringing"
+
+msgid "A_uto Indentation"
+msgstr "A_utomatisch inspringen"
+
+msgid "_Character"
+msgstr "_Teken"
+
+msgid "Spaces Per _Tab"
+msgstr "Spaties per _tab"
+
+msgid "Spaces Per _Indent"
+msgstr "Spaties per _inspringing"
+
+msgid "Behavior"
+msgstr "Gedrag"
+
+msgid "_Discover Document Settings"
+msgstr "_Documentinstellingen ontdekken"
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "Instellingen toepassen op basis van modelines, editorconfig of logische standaardwaarden"
+
+msgid "_Restore Session"
+msgstr "Sessie he_rstellen"
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "Teruggaan naar de vorige sessie wanneer Tekstbewerker wordt gestart"
+
+msgid "_Clear History"
+msgstr "_Geschiedenis wissen"
+
+msgid "File Name"
+msgstr "Bestandsnaam"
+
+msgid "Location"
+msgstr "Locatie"
+
+msgid "Open in File Manager"
+msgstr "Openen met bestandsbeheer"
+
+msgid "_Document Type"
+msgstr "_Documenttype"
+
+msgid "Change Document Type"
+msgstr "Documenttype wijzigen"
+
+msgid "_Encoding"
+msgstr "Cod_eren"
+
+msgid "_Line Feed"
+msgstr "Nieuwe rege_l"
+
+msgid "Statistics"
+msgstr "Statistieken"
+
+msgid "Lines"
+msgstr "Lijnen"
+
+msgid "Words"
+msgstr "Woorden"
+
+msgid "Characters, No Spaces"
+msgstr "Tekens, geen spaties"
+
+msgid "All Characters"
+msgstr "Alle tekens"
+
+msgid "Remove"
+msgstr "Verwijderen"
+
+msgid "Replace"
+msgstr "Vervangen"
+
+msgid "Previous Match"
+msgstr "Vorige overeenkomst"
+
+msgid "Next Match"
+msgstr "Volgende overeenkomst"
+
+msgid "Search & Replace"
+msgstr "Zoeken & vervangen"
+
+msgid "Search Options"
+msgstr "Zoekopties"
+
+msgid "Close Search"
+msgstr "Zoeken sluiten"
+
+msgid "_Replace"
+msgstr "Ve_rvangen"
+
+msgid "Replace _All"
+msgstr "_Alles vervangen"
+
+msgid "Re_gular Expressions"
+msgstr "Re_guliere expressies"
+
+msgid "_Case Sensitive"
+msgstr "_Hoofdlettergevoelig"
+
+msgid "Match Whole _Word Only"
+msgstr "Alleen met  hele _woord overeenkomen"
+
+msgid "Clear Entry"
+msgstr "Ingang wissen"
+
+msgid "Open a Document"
+msgstr "Open een document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Maak een nieuw document (Ctrl+N), of open een bestaand (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Nieuw leeg bestand"
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "_Openen"
+
+msgid "New Tab"
+msgstr "Nieuw tabblad"
+
+msgid "Leave Fullscreen"
+msgstr "Volledig scherm verlaten"
+
+msgid "Main Menu"
+msgstr "Hoofdmenu"
+
+msgid "Document Properties"
+msgstr "Documenteigenschappen"
+
+msgid "_New Window"
+msgstr "_Nieuw venster"
+
+msgid "New _Tab"
+msgstr ""
+
+msgid "_Save"
+msgstr "Op_slaan"
+
+msgid "_Discard Changes…"
+msgstr "Wijzigingen _verwerpen…"
+
+msgid "_Find/Replace…"
+msgstr "Zoeken/_vervangen…"
+
+msgid "_Print…"
+msgstr "_Afdrukken…"
+
+msgid "F_ullscreen"
+msgstr ""
+
+msgid "_Move to New Window"
+msgstr "Naar een nieuw venster _verplaatsen"
+
+msgid "Close _Other Tabs"
+msgstr "_Andere tabbladen sluiten"
+
+msgid "_Close"
+msgstr "Sl_uiten"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Nathan Follens <nfollens@gnome.org>\n"
+"Hannie Dumoleyn\n"
+"Philip Goto <philip.goto@gmail.com>\n"
+"Dick Groskamp <dikgro@yahoo.co.uk>\n"
+"Meer info over GNOME-NL https://nl.gnome.org"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Sneltoetsen"
+
+msgid "_Help"
+msgstr "_Hulp"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s) - Tekstbewerker"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s (Administrator)"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s (nieuw)"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u van %u"
+
+msgid "A_bout Text Editor"
+msgstr "_Over Tekstbewerker"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "Ongeveer %u jaar geleden"
+msgstr[1] "Ongeveer %u jaar geleden"
+
+msgid "About a year ago"
+msgstr "Ongeveer een jaar geleden"
+
+msgid "An hour ago"
+msgstr "Een uur geleden"
+
+msgid "Clear File History?"
+msgstr "Bestandsgeschiedenis wissen?"
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "Wijzigingen aan ‘%s’ verwerpen?"
+
+msgid "Do not restore session at startup"
+msgstr "Sessie niet herstellen bij opstarten"
+
+msgid "Draft"
+msgstr "Concept"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "Concept: %s"
+
+msgid "Failed to save document"
+msgstr "Opslaan van document is mislukt"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "Bestand: %s"
+
+msgid "Fullscreen"
+msgstr "Volledig scherm"
+
+msgid "Just now"
+msgstr "Zojuist"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "Rg %u, kol %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "Mac OS Classic (CR)"
+
+msgid "New Document"
+msgstr "Nieuw document"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "De geopende documenten bevatten niet-opgeslagen wijzigingen. Wijzigingen die u niet opslaat zullen definitief verloren gaan."
+
+msgid "Open provided files in a new window"
+msgstr "Aangeleverde bestanden openen in een nieuw venster"
+
+msgid "Other Document Types"
+msgstr "Andere documenttypes"
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "Pagina %N van %Q"
+
+msgid "Plain Text"
+msgstr "Platte tekst"
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "Versieinformatie tonen en afsluiten"
+
+msgid "Reset Zoom"
+msgstr "Zoomniveau herstellen"
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "Opent een nieuwe instantie van Tekstbewerker (veronderstelt --ignore-session)"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "Wijzigingen opslaan in ‘%s’?"
+
+msgid "Save Changes?"
+msgstr "Wijzigingen opslaan?"
+
+msgid "Space"
+msgstr "Spatiebalk"
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "Standaard invoer werd meerdere keren gevraagd. Verzoek genegeerd."
+
+msgid "Tab"
+msgstr "Tab"
+
+msgid "Text Editor"
+msgstr "Tekstbewerker"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "Er zijn nog niet opgeslagen documenten"
+
+msgid "This action cannot be undone"
+msgstr "Deze actie kan niet ongedaan gemaakt worden"
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "Unix/Linux (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "Niet-opgeslagen wijzigingen zullen definitief verloren gaan."
+
+msgid "View and edit text files"
+msgstr "Tekstbestanden bekijken en bewerken"
+
+msgid "Windows (CR+LF)"
+msgstr "Windows (CR+LF)"
+
+msgid "Yesterday"
+msgstr "Gisteren"
+
+msgid "Zoom In"
+msgstr "Inzoomen"
+
+msgid "Zoom Out"
+msgstr "Uitzoomen"
+
+msgid "Zoom in"
+msgstr "Inzoomen"
+
+msgid "Zoom out"
+msgstr "Uitzoomen"
+
+msgid "[FILES…]"
+msgstr "[BESTANDEN…]"
+
+msgid "_Cancel"
+msgstr "Annu_leren"
+
+msgid "_Clear All"
+msgstr "_Alles wissen"
+
+msgid "_Discard"
+msgstr "_Verwerpen"
+
+msgid "_Discard All"
+msgstr "Alles _verwerpen"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "Bladeren om documenten te openen"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "Document sluiten"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "Alles naar klembord kopiëren"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "Kopiëren en plakken"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "Huidige regel omlaag kopiëren"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "Geselecteerde tekst naar klembord kopiëren"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "Geselecteerde tekst naar klembord knippen"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "Getal bij aanwijzer verlagen"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "Verwijderen vanaf aanwijzer tot einde alinea"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "Verwijderen vanaf aanwijzer tot begin alinea"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "Verwijderen vanaf aanwijzer tot einde woord"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "Verwijderen vanaf aanwijzer tot begin woord"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "De huidige regel verwijderen"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "Verwijdering"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "Documenten"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "Bewerken"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "Document zoeken op naam"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "Zoeken/vervangen"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "Ga naar regel"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "Getal bij aanwijzer verhogen"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "Emoji in document invoegen"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "Huidige of geselecteerde regels omlaag verplaatsen"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "Huidige of geselecteerde regels omhoog verplaatsen"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "Document verplaatsen naar nieuw venster"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "Naar begin van document gaan"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "Naar einde van document gaan"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "Naar einde van volgende alinea gaan"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "Verplaatsen naar volgend tabblad"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "Verplaatsen naar vorig tabblad"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "Naar begin van vorige alinea gaan"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "Verplaatsingen"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "Nieuw document"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "Nieuw venster"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr "Eigenschappen geopend document"
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "Tekst van klembord plakken"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "Vorige opdracht herhalen"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "Herschikken na volgend tabblad"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "Herschikken vóór vorig tabblad"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "Zoomniveau herstellen"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "Gesloten tabblad herstellen"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "Opslaan"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "Opslaan als"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "Zoeken en vervangen binnen het document"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "Zoeken binnen het document"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Alles selecteren"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "Huidige regel selecteren"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "Selecties"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr "Sneltoetsen tonen"
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr "Voorkeuren tonen"
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "Overschrijven in-/uitschakelen"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr "Regelafbreking schakelen"
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "Invoegteken weergeven/verbergen"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "Ongedaan maken en herhalen"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "Vorige opdracht ongedaan maken"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "Vensters"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "Zoomen"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Inzoomen"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Uitzoomen"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "write;notepad;schrijven;notitieblok;tekstbewerker;teksteditor;tekstverwerker;"
+
+msgid "New Window"
+msgstr "Nieuw venster"
+
+msgid "Edit text files"
+msgstr "Tekstbestanden bewerken"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "Vertraging voor automatisch opslaan"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "De vertraging in seconden voordat een concept automatisch opgeslagen wordt."
+
+msgid "Indentation Style"
+msgstr "Inspringstijl"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "Bepaalt of de editor meerdere spatietekens moet invoeren in plaats van tabs."
+
+msgid "Auto Indent"
+msgstr "Automatisch inspringen"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "Nieuwe regels automatisch laten inspringen op basis van de vorige regel."
+
+msgid "Tab Width"
+msgstr "Tabbreedte"
+
+msgid "The number of spaces represented by a tab."
+msgstr "Het aantal spaties dat met een tab ingevoerd wordt."
+
+msgid "Indent Width"
+msgstr "Breedte inspringing"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "Het aantal spaties om in te springen, of -1 om tab-breedte te gebruiken."
+
+msgid "Show Line Numbers"
+msgstr "Regelnummers weergeven"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "Bepaalt of er naast elke regel regelnummers weergegeven worden."
+
+msgid "Show Right Margin"
+msgstr "Rechtermarge weergeven"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "Bepaalt of er een margeregel aan de rechterkant van de editor weergegeven wordt."
+
+msgid "Right Margin Position"
+msgstr "Positie van rechtermarge"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "De positie in tekens waarop de rechtermarge weergegeven moet worden."
+
+msgid "Show Overview Map"
+msgstr "Overzicht weergeven"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "Indien ingeschakeld, wordt een overzicht van het bestand weergegeven aan de zijkant van de editor."
+
+msgid "Highlight current line"
+msgstr "Huidige regel markeren"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "Indien ingeschakeld, wordt de huidige regel gemarkeerd."
+
+msgid "Text Wrapping"
+msgstr "Regelafbreking"
+
+msgid "Whether text should be wrapped."
+msgstr "Bepaalt of regels afgebroken moeten worden."
+
+msgid "Use System Font"
+msgstr "Systeemlettertype gebruiken"
+
+msgid "Whether the default system monospace font should be used."
+msgstr "Bepaalt of het standaard systeemlettertype met vaste breedte gebruikt wordt."
+
+msgid "Custom Font"
+msgstr "Aangepast lettertype"
+
+msgid "A custom font to use in the editor."
+msgstr "Een aangepast lettertype om in de editor te gebruiken."
+
+msgid "Discover File Settings"
+msgstr "Bestandsinstellingen ontdekken"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "Indien ingeschakeld, zal Tekstbewerker bestandsinstellingen proberen te achterhalen uit modusregels (modelines), editorconfig of taalspecifieke instellingen."
+
+msgid "Restore session"
+msgstr "Sessie herstellen"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr "Wanneer Tekstbewerker wordt gestart, de vorige sessie herstellen."
+
+msgid "Keybindings"
+msgstr "Sneltoetsen"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "De in Tekstbewerker te gebruiken sneltoetsen."
+
+msgid "Last Save Directory"
+msgstr "Laatst-opgeslagen map"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "De map die als laatste gebruikt is in een opslaan-  of opslaan als-dialoog."
+
+msgid "Draw Spaces"
+msgstr "Spaties tekenen"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "De verschillende soorten spaties om in de editor te tekenen."
+
+msgid "Enable Snippets"
+msgstr "Fragmenten inschakelen"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "Sta het gebruik van fragmenten geregistreerd in GtkSourceView vanuit de editor toe."
+
+msgid "Line Height"
+msgstr "Regelhoogte"
+
+msgid "The line height to use for the selected font."
+msgstr "De te gebruiken regelhoogte voor het gekozen lettertype."
+
+msgid "Highlight Matching Brackets"
+msgstr "Gepaarde haakjes markeren"
+
+msgid "Highlight matching brackets and braces."
+msgstr "Markeer gepaarde ronde en rechte haakjes en accolades."

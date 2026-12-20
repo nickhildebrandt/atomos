@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Converted from GNOME Text Editor 51.0's src/editor-position-label.ui. -->
+<interface domain="atomos-text-editor">
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosTextEditorPositionLabel" parent="GtkWidget">
+    <style>
+      <class name="numeric"/>
+    </style>
+    <child>
+      <object class="GtkBox" id="box">
+        <property name="orientation">horizontal</property>
+        <child>
+          <object class="GtkLabel">
+            <!-- translators: Ln is short for "Line Number" -->
+            <property name="label" translatable="yes">Ln</property>
+            <property name="margin-end">3</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="line">
+            <property name="width-chars">3</property>
+            <attributes>
+              <attribute name="font-features" value="'tnum'"/>
+            </attributes>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <!-- translators: Col is short for "Column" -->
+            <property name="label" translatable="yes">Col</property>
+            <property name="margin-end">3</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="column">
+            <property name="width-chars">3</property>
+            <attributes>
+              <attribute name="font-features" value="'tnum'"/>
+            </attributes>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

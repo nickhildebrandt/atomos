@@ -1,0 +1,173 @@
+---
+type: reference
+area: desktop
+---
+
+# Text Editor
+
+Text Editor edits plain text: notes, configuration files and program
+code, with each document in a tab of its own. It highlights the syntax of
+code, finds and replaces, and keeps your unsaved changes safe from one
+start to the next. It is GNOME Text Editor 51.0, rewritten in Rust.
+
+## Open and make documents
+
+- **New document**, Ctrl+T, opens an empty document in a new tab.
+- The open button at the left of the header bar lists the documents you
+  opened lately, newest first, with a search field, which Ctrl+K opens;
+  **Browse**, or Ctrl+O, chooses any file. A file already open is shown
+  in its tab rather than opened twice.
+- **New Window**, Ctrl+N, opens another window. A tab moves to a window of
+  its own with Shift+Ctrl+N, or by its menu.
+
+Each tab shows the document's name, and a mark where it has unsaved
+changes. In a narrow window the tabs give way to a button that counts
+them and shows them all as a grid. Ctrl+Page Down and Ctrl+Page Up go to the next and the previous
+tab, Alt+1 to Alt+9 go to a tab by its number, and Shift+Ctrl+Page Down and
+Shift+Ctrl+Page Up move the tab. Ctrl+W closes the tab, and Shift+Ctrl+T
+opens the tab closed last again.
+
+## Save, and what is kept
+
+Ctrl+S saves the document; a new document asks where. **Save As**, or
+Shift+Ctrl+S, saves it under another name. **Discard Changes** in the main
+menu reads the file again, without your changes.
+
+Text Editor keeps every document with unsaved changes as a draft, written
+three seconds after a change, in your own data folder and readable by you
+alone. With **Restore Session** on in Preferences, as it is at first,
+quitting keeps the open windows and documents, drafts included, and the
+next start shows them as you left them. Closing a tab or a window with
+unsaved changes asks whether to save them.
+
+When another program changes a file you have open, a bar over the text
+says so and offers to read it again.
+
+## Find and replace
+
+Ctrl+F opens the search bar, and Ctrl+H the bar with the replacement
+field. The search field says how many matches there are; Ctrl+G and Enter
+go to the next, Shift+Ctrl+G and Shift+Enter to the previous, and Escape
+closes the bar. Its options match case, match whole words only, or read
+the search as a regular expression. Ctrl+I goes to a line by its number.
+
+## The document's properties
+
+**Properties**, or F9, opens a panel beside the text with the file's name
+and location, and settings of this document alone:
+
+- **Document Type**, which chooses the syntax highlighting.
+- **Encoding**, the character set the file is read and saved in.
+- **Line Feed**, the end of each line, as on Unix and Linux (LF), Windows
+  (CR+LF) or the classic Mac OS (CR).
+- **Indentation**: tabs or spaces, and how wide.
+- **Statistics**: the lines, words and characters.
+
+A file the encoding chosen cannot read in full is shown with a bar that
+says so; choose another encoding there. Highlighting is off for a file of
+1 MiB or more, so that a large file stays fast.
+
+## Settings that come with the file
+
+With **Discover Document Settings** on, as it is at first, a file's own
+settings apply to it: its modeline, a line of Vim, Emacs or Kate that
+names the indentation and the tab width, and the `.editorconfig` files of
+its folders, by the EditorConfig standard. A setting you make in the
+properties panel comes first, then the modeline, then EditorConfig, then
+the defaults of the language, then Preferences.
+
+## Print
+
+**Print**, or Ctrl+P, prints the document in the font the window shows it
+in, highlighted where it is.
+
+## Preferences
+
+The colours follow the desktop's style, light, dark or high contrast; the
+Text Editor has no colour scheme of its own to choose. Preferences, Ctrl+,
+holds:
+
+| Group | Settings |
+| --- | --- |
+| Appearance | A font of your own in place of the system's monospace font; line numbers; the current line highlighted; the overview map beside the text |
+| Line Wrap | The right margin and its position; wrapping long lines, also Alt+W |
+| Indentation | Automatic indentation; tabs or spaces; the width of a tab and of an indentation step |
+| Behaviour | Discover Document Settings; Restore Session; clearing the list of recent documents |
+
+Ctrl++ and Ctrl+- zoom the text in and out, and Ctrl+0 back to its size,
+as the row at the top of the main menu does. **Fullscreen** in the main
+menu, or F11, shows the window on the whole screen; move the pointer to
+the top to reach the header bar and its button that leaves it.
+
+## Keys
+
+| Keys | Action |
+| --- | --- |
+| F1 | Opens this page |
+| F10 | Opens the main menu |
+| Ctrl+, | Opens Preferences |
+| Ctrl+? | Lists the keys |
+| Ctrl+Q | Quits |
+| Ctrl+N | Opens a new window |
+| Shift+Ctrl+N | Moves the document to a new window |
+| Ctrl+Page Down, Ctrl+Page Up | Goes to the next or the previous tab |
+| Alt+1 to Alt+9 | Goes to a tab by its number |
+| Shift+Ctrl+Page Down, Shift+Ctrl+Page Up | Moves the tab after the next or before the previous |
+| Shift+Ctrl+T | Opens the tab closed last again |
+| Ctrl++ | Zooms in |
+| Ctrl+- | Zooms out |
+| Ctrl+0 | Resets the zoom |
+| Ctrl+T | Opens a new document |
+| Ctrl+O | Chooses a file to open |
+| Ctrl+K | Finds a recent document by name |
+| Ctrl+S | Saves |
+| Shift+Ctrl+S | Saves under another name |
+| Ctrl+P | Prints |
+| Ctrl+W | Closes the document's tab |
+| F9 | Shows the document's properties |
+| Ctrl+C | Copies the selected text |
+| Ctrl+X | Cuts the selected text |
+| Ctrl+V | Pastes |
+| Shift+Ctrl+C | Copies the whole document |
+| Ctrl+Alt+D | Copies the current line below it |
+| Ctrl+Z | Undoes |
+| Shift+Ctrl+Z | Redoes |
+| Ctrl+. | Inserts an emoji |
+| Ctrl+F | Searches the document |
+| Ctrl+H | Searches and replaces |
+| Ctrl+G | Goes to the next match |
+| Shift+Ctrl+G | Goes to the previous match |
+| Escape | Closes the search |
+| Shift+Ctrl+A | Increments the number at the cursor |
+| Shift+Ctrl+X | Decrements the number at the cursor |
+| Insert | Switches overwriting on and off |
+| F7 | Shows or hides the text cursor |
+| Ctrl+A | Selects all |
+| Ctrl+L | Selects the current line |
+| Ctrl+Home | Goes to the start of the document |
+| Ctrl+End | Goes to the end of the document |
+| Ctrl+Up | Goes to the start of the previous paragraph |
+| Ctrl+Down | Goes to the end of the next paragraph |
+| Alt+Up | Moves the current or selected lines up |
+| Alt+Down | Moves the current or selected lines down |
+| Ctrl+I | Goes to a line |
+| Ctrl+Backspace | Deletes to the start of the word |
+| Ctrl+Delete | Deletes to the end of the word |
+| Shift+Ctrl+Backspace | Deletes to the start of the paragraph |
+| Shift+Ctrl+Delete | Deletes to the end of the paragraph |
+| Ctrl+D | Deletes the current line |
+| Alt+W | Switches line wrapping on and off |
+| F11 | Shows the window on the whole screen, or leaves it |
+
+## What it does not do yet
+
+Text Editor does not check spelling yet; a later version does.
+
+## From a terminal
+
+`atomos-text-editor` opens the files and addresses it is given, and `-` to
+read standard input into a new document. `+N` before or after a file puts
+the cursor on line N, `+N:M` on column M of it, and `+` at the end.
+`--new-window` opens a new window, `--ignore-session` starts without the
+saved session and does not save it, and `--standalone` runs a separate
+instance that does neither.

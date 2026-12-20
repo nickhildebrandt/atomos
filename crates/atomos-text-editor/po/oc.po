@@ -1,0 +1,944 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2026-02-27 18:25+0100\n"
+"Last-Translator: Quentin PAGÈS\n"
+"Language-Team: Occitan\n"
+"Language: oc\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Change Encoding"
+msgstr "Cambiar l’encodatge"
+
+msgid "Search encodings"
+msgstr "Recèrca d’encodatges"
+
+msgid "No Results Found"
+msgstr "Cap de resultat pas trobat"
+
+msgid "Try a different search"
+msgstr "Ensajatz una autra recèrca"
+
+msgid "Document Type"
+msgstr "Mena de document"
+
+msgid "Search"
+msgstr "Recercar"
+
+msgid "Search documents"
+msgstr "Recercar dins del document"
+
+msgid "Open New Document"
+msgstr "Dobrir un document novèl"
+
+msgid "No Recent Documents"
+msgstr "Pas cap de document recent"
+
+msgid "Recently Used Documents"
+msgstr "Document recentament utilizats"
+
+msgid "Could Not Open File"
+msgstr "Impossible de dobrir lo fichièr"
+
+msgid "_Retry"
+msgstr "_Tornar ensajar"
+
+msgid "Open As _Administrator"
+msgstr "Dobrir coma _administrator"
+
+msgid "Invalid Characters Detected"
+msgstr "Caractèr invalid detectat"
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr "I aguèt una error de conversion de l'encodatge, doncas un caractèr de remplaçament es estat utilizat."
+
+msgid "Change _Encoding…"
+msgstr "Cambiar l’encodatge…"
+
+msgid "File Has Changed on Disk"
+msgstr "Lo fichièr a cambiat sul disc"
+
+msgid "The file has been changed by another program."
+msgstr "Un autre programa a modificat lo fichièr."
+
+msgid "_Discard Changes and Reload"
+msgstr "_Abandonar las modificacions e recargar"
+
+msgid "Document Restored"
+msgstr "Document restaurat"
+
+msgid "Unsaved document has been restored."
+msgstr "Lo ducument non enregistrat es estat restablit."
+
+msgid "Save _As…"
+msgstr "Enregistrar _jos…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "Modificacions del borrolhon restauradas"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "Las modificacions del document non enregistradas son estadas restauradas."
+
+msgid "_Discard…"
+msgstr "_Ignorar…"
+
+msgid "_Save…"
+msgstr "_Enregistrar…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "Anar a la linha"
+
+msgid "Go"
+msgstr "Zo"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "Ln"
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "Col"
+
+msgid "Appearance"
+msgstr "Aparéncia"
+
+msgid "Custom _Font"
+msgstr "Polissa _personalizada"
+
+msgid "Display _Line Numbers"
+msgstr "Afichar los _numèros de linha"
+
+msgid "_Highlight Current Line"
+msgstr "_Suslinhar la linha actuala"
+
+msgid "Display _Overview Map"
+msgstr "Afichar la mapa d’_apercebut"
+
+msgid "Line Wrap"
+msgstr "Retorn a la linha"
+
+msgid "Show _Right Margin"
+msgstr "Afichar lo marge de _drecha"
+
+msgid "_Margin Position"
+msgstr "Posicion del _marge"
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr "_Copar las linhas automaticament (Alt+W)"
+
+msgid "Indentation"
+msgstr "Indentacion"
+
+msgid "A_uto Indentation"
+msgstr "Indentacion a_utomatica"
+
+msgid "_Character"
+msgstr "_Caractèr"
+
+msgid "Spaces Per _Tab"
+msgstr "Espacis per _tabulacion"
+
+msgid "Spaces Per _Indent"
+msgstr "Espacis per _indentacion"
+
+msgid "Behavior"
+msgstr "Compòrtament"
+
+msgid "_Discover Document Settings"
+msgstr "_Descobrir los paramètres del document"
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "Aplicar los paramètres en utilizant de modelines, editorconfig, o de valors per defaut"
+
+msgid "_Restore Session"
+msgstr "_Restablir la session"
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "Tornar a vòstre session precedenta quand se lança l’Editor de Tèxte"
+
+msgid "_Clear History"
+msgstr "_Escafar l’istoric"
+
+msgid "File Name"
+msgstr "Nom del fichièr"
+
+msgid "Location"
+msgstr "Emplaçament"
+
+msgid "Open in File Manager"
+msgstr "Dobrir amb lo gestionari de fichièrs"
+
+msgid "_Document Type"
+msgstr "Tipe de _document"
+
+msgid "Change Document Type"
+msgstr "Cambiar lo tipe de document"
+
+msgid "_Encoding"
+msgstr "_Encodatge"
+
+msgid "_Line Feed"
+msgstr "Saut de _linha"
+
+msgid "Statistics"
+msgstr "Estatisticas"
+
+msgid "Lines"
+msgstr "Linhas"
+
+msgid "Words"
+msgstr "Mots"
+
+msgid "Characters, No Spaces"
+msgstr "Caractèrs, sens espaci"
+
+msgid "All Characters"
+msgstr "Totes los caractèrs"
+
+msgid "Remove"
+msgstr "Suprimir"
+
+msgid "Replace"
+msgstr "Remplaçar"
+
+msgid "Previous Match"
+msgstr "Ocurréncia precedenta"
+
+msgid "Next Match"
+msgstr "Ocurréncia seguenta"
+
+msgid "Search & Replace"
+msgstr "Cercar e remplaçar"
+
+msgid "Search Options"
+msgstr "Opcions de recèrca"
+
+msgid "Close Search"
+msgstr "Tampar la recèrca"
+
+msgid "_Replace"
+msgstr "_Remplaçar"
+
+msgid "Replace _All"
+msgstr "Remplaçar _tot"
+
+msgid "Re_gular Expressions"
+msgstr "Ex_pressions racionalas"
+
+msgid "_Case Sensitive"
+msgstr "_Sensible a la cassa"
+
+msgid "Match Whole _Word Only"
+msgstr "Correspondéncia unicament amb l’ensemble del mot"
+
+msgid "Clear Entry"
+msgstr "Escafar l’entrada"
+
+msgid "Open a Document"
+msgstr "Dobrir un document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Crear un document novèl (Ctrl+N), o ne dobrir un existissent (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Fichièr void novèl"
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "_Dobrir"
+
+msgid "New Tab"
+msgstr "Onglet novèl"
+
+msgid "Leave Fullscreen"
+msgstr "Quitar l'ecran complèt"
+
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgid "Document Properties"
+msgstr "Proprietats del document"
+
+msgid "_New Window"
+msgstr "Fenèstra _novèla"
+
+msgid "New _Tab"
+msgstr ""
+
+msgid "_Save"
+msgstr "_Enregistrar"
+
+msgid "_Discard Changes…"
+msgstr "_Abandonar las modificacions…"
+
+msgid "_Find/Replace…"
+msgstr "_Cercar/Remplaçar…"
+
+msgid "_Print…"
+msgstr "_Imprimir…"
+
+msgid "F_ullscreen"
+msgstr ""
+
+msgid "_Move to New Window"
+msgstr "_Desplaçar dins una fenèstra novèla"
+
+msgid "Close _Other Tabs"
+msgstr "Tampar los _autres onglets"
+
+msgid "_Close"
+msgstr "_Tampar"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Desplaçar amont la linha actuala o seleccionadaQuentin PAGÈS"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Acorchis de clavièr"
+
+msgid "_Help"
+msgstr "_Ajuda"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s) - Editor de tèxte"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s (Administrator)"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s (novèl)"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u de %u"
+
+msgid "A_bout Text Editor"
+msgstr "A _prepaus de l'Editor de tèxte"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "Fa environ %u an"
+msgstr[1] "Fa environ %u ans"
+
+msgid "About a year ago"
+msgstr "Fa environ un an"
+
+msgid "An hour ago"
+msgstr "Fa una ora"
+
+msgid "Clear File History?"
+msgstr "Escafar lo fichièr d’istoric ?"
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "Abandonar las modificacions de « %s » ?"
+
+msgid "Do not restore session at startup"
+msgstr "Restablir pas la session a l’aviada"
+
+msgid "Draft"
+msgstr "Borrolhon"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "Borrolhon  %s"
+
+msgid "Failed to save document"
+msgstr "L'enregistrament del document a fracassat"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "Fichièr : %s"
+
+msgid "Fullscreen"
+msgstr "Ecran complèt"
+
+msgid "Just now"
+msgstr "Ara meteis"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "Ln %u, Col %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "Mac OS Classic (CR)"
+
+msgid "New Document"
+msgstr "Document novèl"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "Lo document dobèrt conten de modificacions non enregistradas. Las modificacions que son pas salvadas seràn perdudas per totjorn."
+
+msgid "Open provided files in a new window"
+msgstr "Dobrir los fichièrs fornits dins una fenèstra novèla"
+
+msgid "Other Document Types"
+msgstr "Autres tipes de documents"
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "Pagina %N de %Q"
+
+msgid "Plain Text"
+msgstr "Tèxte brut"
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "Imprimir las informacions de version e quitar"
+
+msgid "Reset Zoom"
+msgstr "Reïnicializar lo zoom"
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "Aviar una instància novèla de l'Editor de tèxte (implica --ignore-session)"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "Enregistrar las modificacions de « %s » ?"
+
+msgid "Save Changes?"
+msgstr "Enregistrar las modificacions ?"
+
+msgid "Space"
+msgstr "Espaci"
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "L'entrada estandarda es estada demandada mantun còp. Requèsta ignorada."
+
+msgid "Tab"
+msgstr "Onglet"
+
+msgid "Text Editor"
+msgstr "Editor de tèxte"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "I a de documents non enregistrats"
+
+msgid "This action cannot be undone"
+msgstr "Impossible d'anullar aquesta accion"
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "Unix/Linux (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "Totas las modificacions non enregistradas seràn perdudas."
+
+msgid "View and edit text files"
+msgstr "Afichar e modificar de fichièrs de tèxt"
+
+msgid "Windows (CR+LF)"
+msgstr "Windows (CR+LF)"
+
+msgid "Yesterday"
+msgstr "Ièr"
+
+msgid "Zoom In"
+msgstr "Zoom avant"
+
+msgid "Zoom Out"
+msgstr "Zoom arrièr"
+
+msgid "Zoom in"
+msgstr "Zoom avant"
+
+msgid "Zoom out"
+msgstr "Zoom arrière"
+
+msgid "[FILES…]"
+msgstr "[FICHIÈR…]"
+
+msgid "_Cancel"
+msgstr "_Anullar"
+
+msgid "_Clear All"
+msgstr "_Tot escafar"
+
+msgid "_Discard"
+msgstr "_Ignorar"
+
+msgid "_Discard All"
+msgstr "_Tot ignorar"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "Percórrer lo document dobèrt"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "Tampar lo document"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "Tot copiar al quichapapièrs"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "Copiar e pegar"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "Desplaçar la linha actuala enbàs"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "Copiar lo tèxte seleccionat dins lo quichapapièr"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "Talhar lo tèxte seleccionat dins lo quichapapièr"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "Descrementar lo nombre amb lo cursor"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "Suprimir del cursor dusca la fin del paragraf"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "Suprimir del cursor dusca la debuta del paragraf"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "Suprimir del cursor dusca la fin del mot"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "Suprimir del cursor dusca la debuta del mot"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "Suprimir la linha actuala"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "Supression"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "Documents"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "Edicion"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "Trapar lo document per nom"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "Cercar/Remplaçar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "Anar a la linha@ action"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "Incrementar lo nombre amb lo cursor"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "Inserir un emoji al document"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "Desplaçar aval la linha actuala o seleccionada"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "Desplaçar amont la linha actuala o seleccionada"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "Desplaçar lo document dins una fenèstra novèla"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "Se desplaçar a la debuta del document"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "Se desplaçar a la fin del document"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "Desplaçar a la fin del paragraf seguent"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "Passar a l'onglet seguent"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "Tornar a l'onglet precedent"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "Desplaçar a la debuta del paragraf precedent"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "Movements"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "Document novèl"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "Fenèstra novèla"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr "Dobrir las proprietats del document"
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "Pegar lo tèxte seleccionat dempuèi lo quichapapièr"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "Restablir la comanda precedenta"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "Reordenar aprèp l’onglet seguent"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "Reordenar abans l’onglet precedent"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "Reïnicializar lo zoom"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "Restablir los onglets tampats precedentament"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "Enregistrar"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "Enregistrar jos"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "Cercar e remplaçar dins del document"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "Recercar dins del document"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Tot seleccionar"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "Metre en susbrilhança la linha actuala"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "Seleccions"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr "Afichar l’ajuda"
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr "Mostrar los acorchis clavièr"
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "Bascular l'espotiment"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr "Alernar lo retorn a la linha"
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "Alternar la visibilitat del cursor d’insercion"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "Desfar e refar"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "Anullar la comanda precedenta"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "Fenèstras"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "Zoom"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Zoom +"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Zoom -"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "escriure;nòtas;"
+
+msgid "New Window"
+msgstr "Fenèstra novèla"
+
+msgid "Edit text files"
+msgstr "Editar de fichièrs tèxte"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "Relambi de salvagarda auto"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "Lo nombre de segondas abans l’enregistrament automatic d’un borrolhon."
+
+msgid "Indentation Style"
+msgstr "Estil d’indentacion"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr "Se l’editor deu inserir mantun caractèr d’espaci a la plaça de las tabulacions."
+
+msgid "Auto Indent"
+msgstr "Indentacion automatica"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "Indentar automaticament las linhas novèlas en copiant l’indentacion de la linha precedenta."
+
+msgid "Tab Width"
+msgstr "Largor de la tabulacion"
+
+msgid "The number of spaces represented by a tab."
+msgstr "Lo nombre d’espacis representat per una tabulacion."
+
+msgid "Indent Width"
+msgstr "Largor de l’indentacion"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "Lo nombre d’espacis d’indentar o -1 per utilizar la largor de tabulacion."
+
+msgid "Show Line Numbers"
+msgstr "Afichar los numèros de linha"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr "Se cal afichar los numèros de linha a costat de cada linha."
+
+msgid "Show Right Margin"
+msgstr "Afichar lo marge de drecha"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr "Se una linha de marge se deu afichar a drecha de l'editor."
+
+msgid "Right Margin Position"
+msgstr "Posicion del marge de drecha"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "La posicion en caractèrs a la quala lo marge drech se deu afichar."
+
+msgid "Show Overview Map"
+msgstr "Mostrar la mapa d’apercebut"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "S'es activat, una mapa generala del fichièr s'aficharà a costat de l'editor."
+
+msgid "Highlight current line"
+msgstr "Suslinhar la linha actuala"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "Se activat, la linha actuala serà mesa en susbrilhança."
+
+msgid "Text Wrapping"
+msgstr "Retorn a la linha"
+
+msgid "Whether text should be wrapped."
+msgstr "Indica se lo tèxte deu èsser copat."
+
+msgid "Use System Font"
+msgstr "Utilizar la poliça del sistèma"
+
+msgid "Whether the default system monospace font should be used."
+msgstr "Indica se cal utilizar la polissa de chassa fixa del sistèma."
+
+msgid "Custom Font"
+msgstr "Poliça personalizada"
+
+msgid "A custom font to use in the editor."
+msgstr "Utilizar una polissa personalisada utilizada dins l’editor."
+
+msgid "Discover File Settings"
+msgstr "Descobrir los paramètres del document"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr "S'es activat, l'editor de tèxt ensajarà de descobrir los paramètres del fichièr a partir de las modelines, d'editorconfig, o de las valors per defaut per cada lengatge."
+
+msgid "Restore session"
+msgstr "Restablir la session"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr "Quand l'Editor de tèxte es en cors d'execucion, restaurar la session precedenta."
+
+msgid "Keybindings"
+msgstr "Acorchis de clavièr"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "Los acorchis de clavièr a utilizar dins l’Editor de tèxte."
+
+msgid "Last Save Directory"
+msgstr "Darrièr repertòri d'enregistrament"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "Lo repertòri utilizat en darrièr dins una fenèstra de dialòg d'enregistrament o d'enregistrament-jos."
+
+msgid "Draw Spaces"
+msgstr "Dessenhar los espacis"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "Los diferents tipes d'espacis de dessenhar dins l'editor."
+
+msgid "Enable Snippets"
+msgstr "Activar los extraches"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "Activar l'utilizacion dels extraches enregistrats amb GtkSourceView dempuèi l'editor."
+
+msgid "Line Height"
+msgstr "Nautor de linha"
+
+msgid "The line height to use for the selected font."
+msgstr "La nautor de linha d'utilizar per la polissa seleccionada."
+
+msgid "Highlight Matching Brackets"
+msgstr "Suslinhar las parentèsis correspondentas"
+
+msgid "Highlight matching brackets and braces."
+msgstr "Suslinhar las parentèsis e acoladas correspondentas"

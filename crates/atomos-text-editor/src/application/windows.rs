@@ -1,0 +1,466 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The application's windows: the view's side of the session (the window
+//! half of GNOME Text Editor 51.0's `EditorSession`,
+//! `src/editor-session.c`).
+//!
+//! [`Windows`] makes the windows and their pages; the [`Session`] makes the
+//! documents and decides what they open with. At the first launch it
+//! restores the windows the session decided, each with the documents the
+//! session restores for it. It opens files, the open popover's entries and
+//! the pages closed last into a window: the page that shows one already is
+//! raised instead, and an empty new document the window shows is replaced.
+//! It gives each window a [`WindowState`], bound to the window, which the
+//! session reads as it writes. It runs the quit: where the session is kept,
+//! the session writes, and an alert says what it could not keep; else
+//! every window closes, each asking about its unsaved documents, since no
+//! draft of it would be found again.
+//!
+//! It is plain Rust (R6.1), held by the application's handlers and by each
+//! of its windows.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use adw::prelude::*;
+use atomos_text_editor_model::session::{self as model, Size};
+
+use crate::document::Document;
+use crate::messages::{self, translated};
+use crate::page::Page;
+use crate::recent::Recent;
+use crate::session::{Session, Unkept, WindowState};
+use crate::window::Window;
+
+/// How often a launch that waits for another's start looks whether it has
+/// ended.
+const START_TURN: Duration = Duration::from_millis(20);
+
+/// The application's windows.
+#[derive(Debug, Clone)]
+pub struct Windows(Rc<Inner>);
+
+/// What the windows share.
+#[derive(Debug)]
+struct Inner {
+    /// The session of the windows' documents.
+    session: Session,
+    /// The windows, in the order they were opened, each with the state the
+    /// session reads of it.
+    windows: RefCell<Vec<(glib::WeakRef<Window>, WindowState)>>,
+    /// Whether a launch restores the session's windows now.
+    starting: Cell<bool>,
+}
+
+impl Windows {
+    /// The windows of `session`, none open yet.
+    #[must_use]
+    pub fn new(session: &Session) -> Self {
+        Self(Rc::new(Inner {
+            session: session.clone(),
+            windows: RefCell::default(),
+            starting: Cell::new(false),
+        }))
+    }
+
+    /// The session of the windows' documents.
+    #[must_use]
+    pub fn session(&self) -> Session {
+        self.0.session.clone()
+    }
+
+    /// The open windows, in the order they were opened.
+    #[must_use]
+    pub fn list(&self) -> Vec<Window> {
+        self.0
+            .windows
+            .borrow()
+            .iter()
+            .filter_map(|(window, _)| window.upgrade())
+            .collect()
+    }
+
+    /// The window a file opens in when none is named: the active one, else
+    /// the newest.
+    fn current(&self) -> Option<Window> {
+        self.0
+            .session
+            .application()
+            .and_then(|application| application.active_window())
+            .and_downcast::<Window>()
+            .or_else(|| self.list().pop())
+    }
+
+    /// The program was activated without files: the session is restored at
+    /// the first activation, and a window shown.
+    pub fn activate(&self) {
+        let windows = self.clone();
+        // The launch is done when its handler returns, before its window
+        // shows: the application is held until then, or a process with no
+        // window yet would end at once.
+        let hold = self
+            .0
+            .session
+            .application()
+            .map(|application| application.hold());
+        glib::spawn_future_local(async move {
+            windows.start().await;
+            match windows.current() {
+                Some(window) => window.present(),
+                None => windows.new_window(),
+            }
+            drop(hold);
+        });
+    }
+
+    /// A command line: its files opened, in a new window where asked, and
+    /// standard input read into a new document; without either, a new
+    /// window where asked (the desktop entry's New Window, upstream's
+    /// `new-window` action), else an activation. The window shows before
+    /// standard input is read, as upstream's, and is not held while it is
+    /// read, which may take as long as the program writing it runs: closed
+    /// meanwhile, it goes, its page with it; nor is the application held
+    /// then, so that it ends with its last window.
+    pub fn command(
+        &self,
+        files: &[gio::File],
+        new_window: bool,
+        standard_input: Option<gio::InputStream>,
+    ) {
+        if files.is_empty() && standard_input.is_none() && !new_window {
+            self.activate();
+            return;
+        }
+        let windows = self.clone();
+        let files = files.to_vec();
+        // Held until the window shows, as for an activation.
+        let hold = self
+            .0
+            .session
+            .application()
+            .map(|application| application.hold());
+        glib::spawn_future_local(async move {
+            windows.start().await;
+            let window = match (new_window, windows.current()) {
+                (false, Some(window)) => window,
+                _ => windows.empty_window(),
+            };
+            for file in &files {
+                windows.open(&window, file, None);
+            }
+            let reading = standard_input.map(|stream| windows.read_standard_input(&window, stream));
+            if window.pages().is_empty() {
+                windows.new_draft(&window);
+            }
+            window.present();
+            drop(window);
+            drop(hold);
+            if let Some(reading) = reading {
+                reading.await;
+            }
+        });
+    }
+
+    /// Files handed over by the desktop: opened, in a new window where the
+    /// hint asks.
+    pub fn open_files(&self, files: &[gio::File], new_window: bool) {
+        self.command(files, new_window, None);
+    }
+
+    /// Reads the session and restores the windows it decides, once: a
+    /// launch while another starts waits for it.
+    async fn start(&self) {
+        let session = &self.0.session;
+        if session.is_started() {
+            return;
+        }
+        if self.0.starting.replace(true) {
+            while !session.is_started() {
+                glib::timeout_future(START_TURN).await;
+            }
+            return;
+        }
+        for kept in session.restoration().await {
+            self.restore_window(&kept).await;
+        }
+        session.begin();
+        self.0.starting.set(false);
+    }
+
+    /// Opens `kept`, a window of the session file, with its size and the
+    /// documents the session restores for it, the one it showed raised; a
+    /// window left without them gets a new document.
+    async fn restore_window(&self, kept: &model::Window) {
+        let window = self.empty_window();
+        if let Some(size) = kept.size {
+            resize(&window, size);
+        }
+        if kept.maximised {
+            window.maximize();
+        }
+        let restored = self.0.session.restored_documents(kept).await;
+        let mut raised = None;
+        for document in &restored.documents {
+            let page = self.add_page(&window, document, true);
+            if restored.shown.as_ref() == Some(document) {
+                raised = Some(page);
+            }
+        }
+        if window.pages().is_empty() {
+            self.new_draft(&window);
+        }
+        if let Some(page) = raised {
+            window.raise(&page);
+        }
+        window.present();
+    }
+
+    /// A new window without pages, of the size the session gives a new
+    /// window, its state kept by the session while it is open (upstream's
+    /// `_editor_session_create_window_no_draft`).
+    #[must_use]
+    pub fn empty_window(&self) -> Window {
+        let window = Window::new(self);
+        if let Some(size) = self.0.session.default_window_size() {
+            resize(&window, size);
+        }
+        let state = state_of(&window);
+        self.0.session.add_window(&state);
+        // A window GTK disposes -- its last reference gone, which a window
+        // destroyed and not closed may outlive -- goes with its state, which
+        // holds the document it showed last. The handler holds the windows
+        // as the window itself does, until it is disposed.
+        let windows = self.clone();
+        let gone = state.clone();
+        window.connect_destroy(move |_| windows.forget(&gone));
+        self.0
+            .windows
+            .borrow_mut()
+            .push((window.downgrade(), state));
+        window
+    }
+
+    /// The window of `state` went: neither the list nor the session keeps
+    /// its state.
+    fn forget(&self, state: &WindowState) {
+        self.0
+            .windows
+            .borrow_mut()
+            .retain(|(_, known)| known != state);
+        self.0.session.remove_window(state);
+    }
+
+    /// A new window with a new document, shown.
+    pub fn new_window(&self) {
+        let window = self.empty_window();
+        self.new_draft(&window);
+        window.present();
+    }
+
+    /// A new, empty document in `window`, shown.
+    pub fn new_draft(&self, window: &Window) {
+        let document = self.0.session.new_document();
+        let page = self.add_page(window, &document, false);
+        window.raise(&page);
+    }
+
+    /// Makes `document`'s page in `window`, after the visible one, or at the
+    /// end where `at_end`.
+    fn add_page(&self, window: &Window, document: &Document, at_end: bool) -> Page {
+        let page = Page::new(document, &self.0.session.settings());
+        window.add_page(&page, at_end);
+        page
+    }
+
+    /// Opens `file` in `window`, read in `encoding` where given: the page
+    /// that shows it already is raised instead, its cursor placed where the
+    /// command line asked; an empty new document the window shows is
+    /// replaced.
+    pub fn open(&self, window: &Window, file: &gio::File, encoding: Option<&str>) {
+        let session = &self.0.session;
+        if let Some((shown, page)) =
+            self.showing(|document| document.file().is_some_and(|known| known.equal(file)))
+        {
+            // Asked or not, the page keeps its cursor otherwise.
+            let _ = session.place_requested(&page.document(), file);
+            shown.raise(&page);
+            shown.present();
+            return;
+        }
+        let replaced = window
+            .visible_page()
+            .filter(|page| is_blank(&page.document()));
+        let document = session.open_file(file, encoding);
+        let page = self.add_page(window, &document, false);
+        window.raise(&page);
+        if let Some(replaced) = replaced {
+            let tab_view = window.tab_view();
+            let tab = tab_view.page(&replaced);
+            tab_view.close_page(&tab);
+        }
+    }
+
+    /// The window and the page whose document is `wanted`, if any.
+    fn showing(&self, wanted: impl Fn(&Document) -> bool) -> Option<(Window, Page)> {
+        self.list().into_iter().find_map(|window| {
+            window
+                .pages()
+                .into_iter()
+                .find(|page| wanted(&page.document()))
+                .map(|page| (window, page))
+        })
+    }
+
+    /// Opens an entry of the open popover in `window`: a draft, raised
+    /// where its page is open already, or a file.
+    pub fn open_recent(&self, window: &Window, recent: &Recent) {
+        let Some(id) = recent.draft_id() else {
+            if let Some(file) = recent.file() {
+                self.open(window, &file, None);
+            }
+            return;
+        };
+        if let Some((shown, page)) = self.showing(|document| document.draft_id() == id) {
+            shown.raise(&page);
+            shown.present();
+            return;
+        }
+        let document = self.0.session.open_draft(&id, recent.file().as_ref());
+        let page = self.add_page(window, &document, false);
+        window.raise(&page);
+    }
+
+    /// Makes a new document of `window` for standard input, and returns
+    /// its reading of `stream`, which holds the document and not the
+    /// window; it waits for the stream without a loop of timeouts (upstream
+    /// polled every 500 ms, #93).
+    fn read_standard_input(
+        &self,
+        window: &Window,
+        stream: gio::InputStream,
+    ) -> impl Future<Output = ()> + use<> {
+        let document = self.0.session.new_document();
+        let page = self.add_page(window, &document, false);
+        window.raise(&page);
+        async move {
+            if let Err(error) = document.load_stream(&stream).await {
+                atomos_desktop_kit::journal::failed(
+                    atomos_journal::Priority::Warning,
+                    "reading standard input",
+                    &error,
+                );
+            }
+        }
+    }
+
+    /// Reopens in `window` the page closed last whose file is not open.
+    pub fn reopen_closed(&self, window: &Window) {
+        if let Some(file) = self.0.session.reopenable() {
+            self.open(window, &file, None);
+        }
+    }
+
+    /// `window` closes: it leaves the list, and the session reads its state
+    /// for the last time.
+    pub fn window_closed(&self, window: &Window) {
+        let closed: Vec<WindowState> = {
+            let mut windows = self.0.windows.borrow_mut();
+            let closed = windows
+                .iter()
+                .filter(|(known, _)| known.upgrade().as_ref() == Some(window))
+                .map(|(_, state)| state.clone())
+                .collect();
+            windows.retain(|(known, _)| known.upgrade().is_some_and(|known| known != *window));
+            closed
+        };
+        for state in &closed {
+            self.0.session.window_closed(state);
+        }
+    }
+
+    /// Quits: where the session is kept, it writes every draft and itself,
+    /// and the program ends, or stays where something could not be kept,
+    /// which an alert says; else every window closes, each asking about its
+    /// unsaved documents.
+    pub fn quit(&self) {
+        let session = self.session();
+        if !session.kept() {
+            for window in self.list() {
+                window.close();
+            }
+            return;
+        }
+        let Some(quitting) = session.quit() else {
+            return;
+        };
+        let windows = self.clone();
+        glib::spawn_future_local(async move {
+            if let Err(unkept) = quitting.await {
+                windows.say_unkept(&unkept);
+            }
+        });
+    }
+
+    /// Says in an alert over the current window what a quit could not
+    /// keep; without a window, the journal has said it alone.
+    fn say_unkept(&self, unkept: &Unkept) {
+        let Some(window) = self.current() else {
+            return;
+        };
+        let dialog = adw::AlertDialog::new(
+            Some(&translated(messages::SESSION_UNSAVED)),
+            Some(&unkept.told()),
+        );
+        dialog.add_response("close", &translated(messages::CLOSE));
+        dialog.present(Some(&window));
+    }
+}
+
+/// The state the session reads of `window`, bound to it: its tabs'
+/// documents in their order, the one it shows, its size, and whether it is
+/// maximised and in front.
+fn state_of(window: &Window) -> WindowState {
+    let documents = gtk::MapListModel::new(Some(window.tab_view().pages()), |tab| {
+        document_of(tab).map_or_else(|| tab.clone(), Cast::upcast)
+    });
+    let state = WindowState::new(&documents);
+    for (property, kept) in [
+        ("default-width", "width"),
+        ("default-height", "height"),
+        ("maximized", "maximised"),
+        ("is-active", "active"),
+    ] {
+        window
+            .bind_property(property, &state, kept)
+            .sync_create()
+            .build();
+    }
+    window
+        .bind_property("visible-page", &state, "visible-document")
+        .transform_to(|_, page: Option<Page>| Some(page.map(|page| page.document()).to_value()))
+        .sync_create()
+        .build();
+    state
+}
+
+/// The document of `tab`, a tab of a window's tab view.
+fn document_of(tab: &glib::Object) -> Option<Document> {
+    tab.downcast_ref::<adw::TabPage>()
+        .and_then(|tab| tab.child().downcast::<Page>().ok())
+        .map(|page| page.document())
+}
+
+/// Gives `window` the size `size` as the one it opens with.
+fn resize(window: &Window, size: Size) {
+    window.set_default_size(
+        i32::try_from(size.width()).unwrap_or(800),
+        i32::try_from(size.height()).unwrap_or(600),
+    );
+}
+
+/// Whether `document` is an empty new document a file opening in its
+/// window replaces.
+fn is_blank(document: &Document) -> bool {
+    document.is_draft() && !document.is_modified() && document.char_count() == 0 && !document.busy()
+}

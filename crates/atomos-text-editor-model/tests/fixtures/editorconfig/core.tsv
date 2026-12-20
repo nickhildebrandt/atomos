@@ -1,0 +1,209 @@
+# The cases of the EditorConfig core test suite (https://github.com/editorconfig/editorconfig-core-test,
+# commit 895b3a65d0d823dbd0acf2bc402376381995d1b1; BSD-2-Clause, its notice in core/LICENSE.txt), one a
+# row: the name its EditorConfig files have in every directory (the suite's -f), the document's path below
+# the suite's root, the pairs that apply as the core prints them, sorted and divided by ' | ' (- for none),
+# and the file and line of the case. The files are under core/, as the suite has them; the directory
+# filetree/path_with_special_[chars is core/filetree/path_with_special_chars, and the test reads it at its
+# own name. parser/bom.in and glob/utf8char.in are written in the test with escapes, since the tree's text
+# is English and visible throughout, and utf8char.in's case (glob/CMakeLists.txt:244) is a test of its own.
+# Left out: the case of version 0.8.0 (properties/CMakeLists.txt:43), whose behaviour this reader does not
+# have, the Windows-only expectations, and the cases of the core's command line (cli/) and of the suite's
+# own harness (meta/sample.cmake).
+# config	document	expected	origin
+star.in	glob/ace.c	key=value | keyc=valuec	glob/CMakeLists.txt:30 star_single_ML
+star.in	glob/ae.c	key=value | keyc=valuec	glob/CMakeLists.txt:33 star_zero_ML
+star.in	glob/abcde.c	key=value | keyc=valuec	glob/CMakeLists.txt:36 star_multiple_ML
+star.in	glob/a/e.c	keyc=valuec	glob/CMakeLists.txt:39 star_over_slash
+star.in	glob/Bar/foo.txt	keyb=valueb | keyc=valuec	glob/CMakeLists.txt:42 star_after_slash_ML
+star.in	glob/Bar/.editorconfig	keyb=valueb | keyc=valuec	glob/CMakeLists.txt:45 star_matches_dot_file_after_slash_ML
+star.in	glob/.editorconfig	keyc=valuec	glob/CMakeLists.txt:48 star_matches_dot_file
+star.in	glob/bat/Bar/foo.txt	keyc=valuec	glob/CMakeLists.txt:51 star_after_slash_ML_in_subdir
+star.in	glob/bat/Bar/.editorconfig	keyc=valuec	glob/CMakeLists.txt:55 star_matches_dot_file_after_slash_ML_in_subdir
+question.in	glob/some.c	key=value	glob/CMakeLists.txt:61 question_single
+question.in	glob/som.c	-	glob/CMakeLists.txt:64 question_zero
+question.in	glob/something.c	-	glob/CMakeLists.txt:67 question_multiple
+question.in	glob/som/.c	-	glob/CMakeLists.txt:70 question_slash
+brackets.in	glob/].g	close_inside=true	glob/CMakeLists.txt:75 brackets_close_inside
+brackets.in	glob/b].g	close_outside=true	glob/CMakeLists.txt:78 brackets_close_outside
+brackets.in	glob/c.g	close_inside=false	glob/CMakeLists.txt:81 brackets_nclose_inside
+brackets.in	glob/c].g	close_outside=false	glob/CMakeLists.txt:84 brackets_nclose_outside
+brackets.in	glob/a.a	choice=true	glob/CMakeLists.txt:87 brackets_choice
+brackets.in	glob/c.a	-	glob/CMakeLists.txt:90 brackets_choice2
+brackets.in	glob/c.b	choice=false	glob/CMakeLists.txt:93 brackets_nchoice
+brackets.in	glob/a.b	-	glob/CMakeLists.txt:96 brackets_nchoice2
+brackets.in	glob/f.c	range=true	glob/CMakeLists.txt:99 brackets_range
+brackets.in	glob/h.c	-	glob/CMakeLists.txt:102 brackets_range2
+brackets.in	glob/h.d	range=false	glob/CMakeLists.txt:105 brackets_nrange
+brackets.in	glob/f.d	-	glob/CMakeLists.txt:108 brackets_nrange2
+brackets.in	glob/e.e	range_and_choice=true	glob/CMakeLists.txt:111 brackets_range_and_choice
+brackets.in	glob/-.f	choice_with_dash=true	glob/CMakeLists.txt:115 brackets_choice_with_dash
+brackets.in	glob/ab/cd.i	-	glob/CMakeLists.txt:119 brackets_slash_inside1
+brackets.in	glob/abecd.i	-	glob/CMakeLists.txt:121 brackets_slash_inside2
+brackets.in	glob/ab[e/]cd.i	slash_inside=true	glob/CMakeLists.txt:123 brackets_slash_inside3
+brackets.in	glob/ab[/c	slash_half_open=true	glob/CMakeLists.txt:125 brackets_slash_inside4
+braces.in	glob/test.py	choice=true	glob/CMakeLists.txt:131 braces_word_choice1
+braces.in	glob/test.js	choice=true	glob/CMakeLists.txt:132 braces_word_choice2
+braces.in	glob/test.html	choice=true	glob/CMakeLists.txt:133 braces_word_choice3
+braces.in	glob/test.pyc	-	glob/CMakeLists.txt:134 braces_word_choice4
+braces.in	glob/{single}.b	choice=single	glob/CMakeLists.txt:137 braces_single_choice
+braces.in	glob/.b	-	glob/CMakeLists.txt:138 braces_single_choice_negative
+braces.in	glob/{}.c	empty=all	glob/CMakeLists.txt:141 braces_empty_choice
+braces.in	glob/.c	-	glob/CMakeLists.txt:142 braces_empty_choice_negative
+braces.in	glob/a.d	empty=word	glob/CMakeLists.txt:145 braces_empty_word1
+braces.in	glob/ab.d	empty=word	glob/CMakeLists.txt:146 braces_empty_word2
+braces.in	glob/ac.d	empty=word	glob/CMakeLists.txt:147 braces_empty_word3
+braces.in	glob/a,.d	-	glob/CMakeLists.txt:148 braces_empty_word4
+braces.in	glob/a.e	empty=words	glob/CMakeLists.txt:151 braces_empty_words1
+braces.in	glob/ab.e	empty=words	glob/CMakeLists.txt:152 braces_empty_words2
+braces.in	glob/ac.e	empty=words	glob/CMakeLists.txt:153 braces_empty_words3
+braces.in	glob/a,.e	-	glob/CMakeLists.txt:154 braces_empty_words4
+braces.in	glob/{.f	closing=false	glob/CMakeLists.txt:157 braces_no_closing
+braces.in	glob/.f	-	glob/CMakeLists.txt:158 braces_no_closing_negative
+braces.in	glob/word,this}.g	-	glob/CMakeLists.txt:161 braces_nested1
+braces.in	glob/{also,this}.g	-	glob/CMakeLists.txt:162 braces_nested2
+braces.in	glob/word.g	nested=true	glob/CMakeLists.txt:163 braces_nested3
+braces.in	glob/{also}.g	nested=true	glob/CMakeLists.txt:164 braces_nested4
+braces.in	glob/this.g	nested=true	glob/CMakeLists.txt:165 braces_nested5
+braces.in	glob/{{a,b},c}.k	-	glob/CMakeLists.txt:168 braces_nested_start1
+braces.in	glob/{a,b}.k	-	glob/CMakeLists.txt:169 braces_nested_start2
+braces.in	glob/a.k	nested_start=true	glob/CMakeLists.txt:170 braces_nested_start3
+braces.in	glob/b.k	nested_start=true	glob/CMakeLists.txt:171 braces_nested_start4
+braces.in	glob/c.k	nested_start=true	glob/CMakeLists.txt:172 braces_nested_start5
+braces.in	glob/{a,{b,c}}.l	-	glob/CMakeLists.txt:175 braces_nested_end1
+braces.in	glob/{b,c}.l	-	glob/CMakeLists.txt:176 braces_nested_end2
+braces.in	glob/a.l	nested_end=true	glob/CMakeLists.txt:177 braces_nested_end3
+braces.in	glob/b.l	nested_end=true	glob/CMakeLists.txt:178 braces_nested_end4
+braces.in	glob/c.l	nested_end=true	glob/CMakeLists.txt:179 braces_nested_end5
+braces.in	glob/{},b}.h	closing=inside	glob/CMakeLists.txt:182 braces_closing_in_beginning
+braces.in	glob/{{,b,c{d}.i	unmatched=true	glob/CMakeLists.txt:185 braces_unmatched1
+braces.in	glob/{.i	-	glob/CMakeLists.txt:186 braces_unmatched2
+braces.in	glob/b.i	-	glob/CMakeLists.txt:187 braces_unmatched3
+braces.in	glob/c{d.i	-	glob/CMakeLists.txt:188 braces_unmatched4
+braces.in	glob/.i	-	glob/CMakeLists.txt:189 braces_unmatched5
+braces.in	glob/a,b.txt	comma=yes	glob/CMakeLists.txt:192 braces_escaped_comma1
+braces.in	glob/a.txt	-	glob/CMakeLists.txt:193 braces_escaped_comma2
+braces.in	glob/cd.txt	comma=yes	glob/CMakeLists.txt:194 braces_escaped_comma3
+braces.in	glob/e.txt	closing=yes	glob/CMakeLists.txt:197 braces_escaped_brace1
+braces.in	glob/}.txt	closing=yes	glob/CMakeLists.txt:198 braces_escaped_brace2
+braces.in	glob/f.txt	closing=yes	glob/CMakeLists.txt:199 braces_escaped_brace3
+braces.in	glob/g.txt	backslash=yes	glob/CMakeLists.txt:202 braces_escaped_backslash1
+braces.in	glob/\.txt	backslash=yes	glob/CMakeLists.txt:204 braces_escaped_backslash2
+braces.in	glob/i.txt	backslash=yes	glob/CMakeLists.txt:206 braces_escaped_backslash3
+braces.in	glob/some.j	patterns=nested	glob/CMakeLists.txt:209 braces_patterns_nested1
+braces.in	glob/abe.j	patterns=nested	glob/CMakeLists.txt:210 braces_patterns_nested2
+braces.in	glob/abf.j	patterns=nested	glob/CMakeLists.txt:211 braces_patterns_nested3
+braces.in	glob/abg.j	-	glob/CMakeLists.txt:212 braces_patterns_nested4
+braces.in	glob/ace.j	patterns=nested	glob/CMakeLists.txt:213 braces_patterns_nested5
+braces.in	glob/acf.j	patterns=nested	glob/CMakeLists.txt:214 braces_patterns_nested6
+braces.in	glob/acg.j	-	glob/CMakeLists.txt:215 braces_patterns_nested7
+braces.in	glob/abce.j	patterns=nested	glob/CMakeLists.txt:216 braces_patterns_nested8
+braces.in	glob/abcf.j	patterns=nested	glob/CMakeLists.txt:217 braces_patterns_nested9
+braces.in	glob/abcg.j	-	glob/CMakeLists.txt:218 braces_patterns_nested10
+braces.in	glob/ae.j	-	glob/CMakeLists.txt:219 braces_patterns_nested11
+braces.in	glob/.j	-	glob/CMakeLists.txt:220 braces_patterns_nested12
+braces.in	glob/1	-	glob/CMakeLists.txt:223 braces_numeric_range1
+braces.in	glob/3	number=true	glob/CMakeLists.txt:224 braces_numeric_range2
+braces.in	glob/15	number=true	glob/CMakeLists.txt:225 braces_numeric_range3
+braces.in	glob/60	number=true	glob/CMakeLists.txt:226 braces_numeric_range4
+braces.in	glob/5a	-	glob/CMakeLists.txt:227 braces_numeric_range5
+braces.in	glob/120	number=true	glob/CMakeLists.txt:228 braces_numeric_range6
+braces.in	glob/121	-	glob/CMakeLists.txt:229 braces_numeric_range7
+braces.in	glob/060	-	glob/CMakeLists.txt:230 braces_numeric_range8
+braces.in	glob/{aardvark..antelope}	words=a	glob/CMakeLists.txt:233 braces_alpha_range1
+braces.in	glob/a	-	glob/CMakeLists.txt:234 braces_alpha_range2
+braces.in	glob/aardvark	-	glob/CMakeLists.txt:235 braces_alpha_range3
+braces.in	glob/agreement	-	glob/CMakeLists.txt:236 braces_alpha_range4
+braces.in	glob/antelope	-	glob/CMakeLists.txt:237 braces_alpha_range5
+braces.in	glob/antimatter	-	glob/CMakeLists.txt:238 braces_alpha_range6
+star_star.in	glob/a/z.c	key1=value1	glob/CMakeLists.txt:247 star_star_over_separator1
+star_star.in	glob/amnz.c	key1=value1	glob/CMakeLists.txt:248 star_star_over_separator2
+star_star.in	glob/am/nz.c	key1=value1	glob/CMakeLists.txt:249 star_star_over_separator3
+star_star.in	glob/a/mnz.c	key1=value1	glob/CMakeLists.txt:250 star_star_over_separator4
+star_star.in	glob/amn/z.c	key1=value1	glob/CMakeLists.txt:251 star_star_over_separator5
+star_star.in	glob/a/mn/z.c	key1=value1	glob/CMakeLists.txt:252 star_star_over_separator6
+star_star.in	glob/b/z.c	key2=value2	glob/CMakeLists.txt:254 star_star_over_separator7
+star_star.in	glob/b/mnz.c	key2=value2	glob/CMakeLists.txt:255 star_star_over_separator8
+star_star.in	glob/b/mn/z.c	key2=value2	glob/CMakeLists.txt:256 star_star_over_separator9
+star_star.in	glob/bmnz.c	-	glob/CMakeLists.txt:257 star_star_over_separator10
+star_star.in	glob/bm/nz.c	-	glob/CMakeLists.txt:258 star_star_over_separator11
+star_star.in	glob/bmn/z.c	-	glob/CMakeLists.txt:259 star_star_over_separator12
+star_star.in	glob/c/z.c	key3=value3	glob/CMakeLists.txt:261 star_star_over_separator13
+star_star.in	glob/cmn/z.c	key3=value3	glob/CMakeLists.txt:262 star_star_over_separator14
+star_star.in	glob/c/mn/z.c	key3=value3	glob/CMakeLists.txt:263 star_star_over_separator15
+star_star.in	glob/cmnz.c	-	glob/CMakeLists.txt:264 star_star_over_separator16
+star_star.in	glob/cm/nz.c	-	glob/CMakeLists.txt:265 star_star_over_separator17
+star_star.in	glob/c/mnz.c	-	glob/CMakeLists.txt:266 star_star_over_separator18
+star_star.in	glob/d/z.c	key4=value4	glob/CMakeLists.txt:268 star_star_over_separator19
+star_star.in	glob/d/mn/z.c	key4=value4	glob/CMakeLists.txt:269 star_star_over_separator20
+star_star.in	glob/dmnz.c	-	glob/CMakeLists.txt:270 star_star_over_separator21
+star_star.in	glob/dm/nz.c	-	glob/CMakeLists.txt:271 star_star_over_separator22
+star_star.in	glob/d/mnz.c	-	glob/CMakeLists.txt:272 star_star_over_separator23
+star_star.in	glob/dmn/z.c	-	glob/CMakeLists.txt:273 star_star_over_separator24
+basic.in	parser/a.a	option1=value1 | option2=value2	parser/CMakeLists.txt:30 repeat_sections_ML
+basic.in	parser/b.b	option1=c | option2=b	parser/CMakeLists.txt:31 basic_cascade_ML
+whitespace.in	parser/test1.c	key=value	parser/CMakeLists.txt:36 no_whitespace
+whitespace.in	parser/test2.c	key=value	parser/CMakeLists.txt:39 single_spaces_around_equals
+whitespace.in	parser/test3.c	key=value	parser/CMakeLists.txt:43 multiple_spaces_around_equals
+whitespace.in	parser/test4.c	key=value	parser/CMakeLists.txt:47 spaces_before_property_name
+whitespace.in	parser/test5.c	key=value	parser/CMakeLists.txt:51 spaces_after_property_value
+whitespace.in	parser/test6.c	key1=value1 | key2=value2	parser/CMakeLists.txt:55 blank_lines_between_properties_ML
+whitespace.in	parser/ test 7 	key=value	parser/CMakeLists.txt:59 spaces_in_section_name
+whitespace.in	parser/test8.c	key=value	parser/CMakeLists.txt:63 spaces_before_section_name
+whitespace.in	parser/test9.c	key=value	parser/CMakeLists.txt:67 spaces_after_section_name
+whitespace.in	parser/test10.c	key1=value1 | key2=value2 | key3=value3	parser/CMakeLists.txt:70 spaces_before_middle_property_ML
+whitespace.in	parser/test11.c	key=value with whitespace inside	parser/CMakeLists.txt:74 value_with_whitespace_inside
+whitespace.in	parser/test12.c	ke y=value	parser/CMakeLists.txt:78 spaces_in_middle_key
+comments.in	parser/test3.c	key=value	parser/CMakeLists.txt:83 comment_before_props
+comments.in	parser/test4.c	key1=value1 | key2=value2	parser/CMakeLists.txt:87 comment_between_props_ML
+comments.in	parser/test5.c	key1=value; not comment | key2=value # not comment	parser/CMakeLists.txt:91 semicolon_or_hash_in_property
+comments.in	parser/test6.c	key1=value \; not comment | key2=value \# not comment	parser/CMakeLists.txt:97 backslashed_semicolon_or_hash_in_property
+comments.in	parser/test;.c	key=value	parser/CMakeLists.txt:101 escaped_semicolon_in_section
+comments.in	parser/test9.c	key=value	parser/CMakeLists.txt:105 octothorpe_comment_before_props
+comments.in	parser/test10.c	key1=value1 | key2=value2	parser/CMakeLists.txt:109 octothorpe_comment_between_props_ML
+comments.in	parser/test11.c	key=value# not comment	parser/CMakeLists.txt:113 octothorpe_in_value
+comments.in	parser/test#.c	key=value	parser/CMakeLists.txt:117 escaped_octothorpe_in_section
+bom.in	parser/a.c	key=value	parser/CMakeLists.txt:121 bom_at_head
+crlf.in	parser/a.c	key=value	parser/CMakeLists.txt:124 crlf_linesep
+limits.in	parser/test1	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=v1024	parser/CMakeLists.txt:127 min_supported_key_length
+limits.in	parser/test2	k4096=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	parser/CMakeLists.txt:129 min_supported_value_length
+limits.in	parser/test3	k1024=v1024	parser/CMakeLists.txt:131 min_supported_section_name_length
+empty.in	parser/test4	-	parser/CMakeLists.txt:135 empty_editorconfig_file
+newlines_only.in	parser/test4	-	parser/CMakeLists.txt:136 newlines_only_editorconfig_file
+comments_only.in	parser/test4	-	parser/CMakeLists.txt:137 comments_only_editorconfig_file
+comments_and_newlines.in	parser/test4	-	parser/CMakeLists.txt:138 comments_and_newlines_editorconfig_file
+empty_values.in	parser/test1	key1= | key2= | key3=	parser/CMakeLists.txt:141 key_set_to_empty_string
+leading_slash.in	parser/test1/file.java	key1=val1 | key2=val2 | key3=val3	parser/CMakeLists.txt:144 leading_slash_relevance
+tab_width_default.in	properties/test.c	indent_size=4 | indent_style=space | tab_width=4	properties/CMakeLists.txt:28 tab_width_default_ML
+tab_width_default.in	properties/test2.c	indent_size=tab | indent_style=tab	properties/CMakeLists.txt:33 tab_width_default_indent_size_tab_ML
+indent_size_default.in	properties/test.c	indent_size=tab | indent_style=tab	properties/CMakeLists.txt:38 indent_size_default_ML
+indent_size_default.in	properties/test2.c	indent_style=space	properties/CMakeLists.txt:48 indent_size_default_space
+indent_size_default.in	properties/test3.c	indent_size=2 | indent_style=tab | tab_width=2	properties/CMakeLists.txt:53 indent_size_default_with_tab_width_ML
+lowercase_values.in	properties/test1.c	end_of_line=crlf | indent_style=space	properties/CMakeLists.txt:58 lowercase_values1_ML
+lowercase_values.in	properties/test2.c	charset=utf-8 | insert_final_newline=true | trim_trailing_whitespace=false	properties/CMakeLists.txt:62 lowercase_values2_ML
+lowercase_values.in	properties/test3.c	test_property=TestValue	properties/CMakeLists.txt:66 lowercase_values3
+lowercase_names.in	properties/test.c	testproperty=testvalue	properties/CMakeLists.txt:70 lowercase_names
+parent_directory.in	filetree/parent_directory/test.a	key=value	filetree/CMakeLists.txt:28 parent_directory
+parent_directory.in	filetree/parent_directory/test.b	key1=value1 | key2=value2	filetree/CMakeLists.txt:31 parent_and_current_dir_ML
+parent_directory.in	filetree/parent_directory/test.c	key=valueB	filetree/CMakeLists.txt:36 parent_dir_overload
+parent_directory.in	filetree/parent_directory/test.d	key=value_c	filetree/CMakeLists.txt:39 parent_dir_overload_repeat
+parent_directory.in	filetree/parent_directory/test.e	key=value_g	filetree/CMakeLists.txt:42 parent_dir_overload_repeat2
+root_file.in	filetree/root_file/test.a	-	filetree/CMakeLists.txt:45 root_file
+root_file.in	filetree/root_mixed/test.a	child=true	filetree/CMakeLists.txt:48 root_file_mixed_case
+root_file.in	filetree/root	name=root	filetree/CMakeLists.txt:51 root_pattern
+path_separator.in	filetree/path/separator	key1=value1	filetree/CMakeLists.txt:54 path_separator
+path_separator.in	filetree\path\separator	-	filetree/CMakeLists.txt:63 path_separator_backslash_in_cmd_line
+path_separator.in	filetree/nested/path/separator	-	filetree/CMakeLists.txt:69 nested_path_separator
+path_separator.in	filetree/top/of/path	key2=value2	filetree/CMakeLists.txt:72 top_level_path_separator
+path_separator.in	filetree/not/top/of/path	-	filetree/CMakeLists.txt:75 top_level_path_separator_neg
+path_separator.in	filetree/windows/separator	-	filetree/CMakeLists.txt:78 windows_separator
+path_separator.in	filetree/windows/separator2	-	filetree/CMakeLists.txt:81 windows_separator2
+path_separator.in	filetree/windows\separator2	key4=value4	filetree/CMakeLists.txt:85 backslash_not_on_windows
+path_with_special_chars.in	filetree/path_with_special_[chars/test.a	key=value	filetree/CMakeLists.txt:88 path_with_special_chars
+unset.in	filetree/unset/charset.txt	charset=unset	filetree/CMakeLists.txt:92 unset_charset
+unset.in	filetree/unset/end_of_line.txt	end_of_line=unset	filetree/CMakeLists.txt:93 unset_end_of_line
+unset.in	filetree/unset/indent_size.txt	indent_size=unset | tab_width=unset	filetree/CMakeLists.txt:94 unset_indent_size_ML
+unset.in	filetree/unset/indent_style.txt	indent_style=unset	filetree/CMakeLists.txt:96 unset_indent_style
+unset.in	filetree/unset/insert_final_newline.txt	insert_final_newline=unset	filetree/CMakeLists.txt:97 unset_insert_final_newline
+unset.in	filetree/unset/tab_width.txt	tab_width=unset	filetree/CMakeLists.txt:98 unset_tab_width
+unset.in	filetree/unset/trim_trailing_whitespace.txt	trim_trailing_whitespace=unset	filetree/CMakeLists.txt:99 unset_trim_trailing_whitespace
+meta.in	meta/meta.c	answer=42	meta/CMakeLists.txt:44 meta_multiline

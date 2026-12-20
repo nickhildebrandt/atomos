@@ -1,0 +1,61 @@
+[package]
+name = "atomos-text-editor"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView"
+
+# The window, its pages and dialogs on a headless display: GTK on one
+# thread, the harness's (decision 0104).
+[[test]]
+name = "window"
+harness = false
+
+# Printing where the print portal cannot be reached: a process of its own,
+# with GTK told to use portals and no session bus (the harness's).
+[[test]]
+name = "print_without_portal"
+harness = false
+
+[dependencies]
+adw = { workspace = true }
+# The application's skeleton, translations, settings, about and shortcuts
+# dialogs every app of the atomos Desktop is built on.
+atomos-desktop-kit = { workspace = true }
+# The desktop's one way of filling a translated message's placeholders,
+# upstream's printf style (`%s`, `%d`, `%N$s`), so that every translation
+# taken over from GNOME Text Editor fills as it was written.
+atomos-gettext = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# An `.editorconfig` file opened without waiting, so that a FIFO in its
+# place holds no worker (`O_NONBLOCK`, which the standard library does not
+# name).
+atomos-syscall = { workspace = true }
+# The model: the settings a document discovers, the session, drafts and
+# recent documents, without a screen.
+atomos-text-editor-model = { workspace = true }
+# The version and commit `--version` prints (decision 0068).
+atomos-version = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+gtk = { workspace = true }
+# The documents: GtkSourceView's buffer, view, map, search, loading,
+# saving, printing and style schemes.
+sourceview5 = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The headless display, the harness, the reference pictures and the
+# accessibility trees of the UI tests (decision 0104).
+atomos-desktop-testkit = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35).
+atomos-testkit = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

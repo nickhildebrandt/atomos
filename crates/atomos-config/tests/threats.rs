@@ -853,6 +853,9 @@ fn reached_by_nobody(host: &str) -> bool {
             // `http://json-schema.org/draft-07/schema#`: a URI the draft
             // names itself by, compared as text (decision 0119).
             "json-schema.org",
+            // `https://gnome.org`: a link in the Markdown sample the Text
+            // Editor's preferences draw in the page's colours, never opened.
+            "gnome.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == host)

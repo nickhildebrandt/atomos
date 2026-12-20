@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The Text Editor's model, without a screen: GNOME Text Editor 51.0's
+//! decisions that need no widget, ported to Rust.
+//!
+//! The program (`atomos-text-editor`) shows documents in GtkSourceView; what
+//! it decides about them without a widget is decided here, unit-tested
+//! without a display, every input bounded:
+//!
+//! - which settings a document has: its [`modeline`], the [`editorconfig`]
+//!   files above it, the [`defaults`] of its language and the person's own,
+//!   layered by [`settings`];
+//! - what is kept between runs: the [`session`]'s windows and pages, its
+//!   drafts and its recent documents;
+//! - what a person names on the command line ([`arguments`]) and in the
+//!   go-to-line bar ([`position`]);
+//! - what the program shows of a document: its [`title`] before it has a
+//!   file, its [`statistics`], its path
+//!   written short ([`path`]), and whether it matches what a person types
+//!   into the open popover's search ([`fuzzy`]).
+//!
+//! The crate translates nothing and holds no message: the program says
+//! every word a person reads. The upstream files each module ports are
+//! named in its documentation and in `ATTRIBUTION.md` beside the manifest.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod arguments;
+pub mod defaults;
+pub mod editorconfig;
+pub mod fuzzy;
+pub mod modeline;
+pub mod path;
+pub mod position;
+pub mod session;
+pub mod settings;
+pub mod statistics;
+pub mod title;

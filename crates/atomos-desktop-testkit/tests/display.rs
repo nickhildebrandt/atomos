@@ -17,6 +17,9 @@ use gtk::prelude::*;
 /// `ATOMOS_BLESS=1`.
 const REFERENCE: &str = "ATOMOS_DESKTOP_TEST_REFERENCE";
 
+/// The cache directory this target names in place of the display's.
+const CACHE: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/display-cache");
+
 fn main() -> ExitCode {
     let tests = vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
@@ -35,8 +38,13 @@ fn main() -> ExitCode {
         Test::new("a_tree_is_held_to_its_golden", tree_golden),
         Test::new("a_language_is_compiled_for_the_test_s_locale", compiled),
         Test::new("a_catalogue_that_cannot_be_compiled_is_said", uncompiled),
+        Test::new(
+            "a_variable_the_target_names_replaces_the_display_s",
+            environment,
+        ),
     ];
     Harness::new(tests)
+        .environment("XDG_CACHE_HOME", CACHE)
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
@@ -399,4 +407,13 @@ fn tree_golden() {
         );
         assert!(atomos_journal::said(&differs).contains("ATOMOS_BLESS=1"));
     }
+}
+
+/// A variable the target names is the tests' process's, in place of the
+/// display's own of the name.
+fn environment() {
+    assert_eq!(
+        std::env::var_os("XDG_CACHE_HOME"),
+        Some(std::ffi::OsString::from(CACHE))
+    );
 }

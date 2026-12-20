@@ -1,0 +1,8 @@
+; nested
+[/src/**/test_{1..20}.c]
+indent_size = tab
+tab_width = 8
+
+[{[!a-c]?,\{x\}}.h]
+max_line_length = 80
+# src/x/test_7.c

@@ -137,6 +137,14 @@ fn main() -> ExitCode {
             "a_menu_is_completed_once_and_a_window_without_one_is_left",
             menu_edges,
         ),
+        Test::new(
+            "the_window_s_menu_is_completed_and_not_its_tab_overview_s",
+            menu_under_overview,
+        ),
+        Test::new(
+            "a_menu_shown_in_a_popover_menu_of_the_app_s_is_completed",
+            menu_in_popover,
+        ),
         Test::new("a_missing_manual_is_said_in_a_toast", help_missing),
         Test::new(
             "a_manual_nothing_can_show_is_said_in_a_toast",
@@ -726,6 +734,59 @@ fn menu_completed() {
         labelled,
         ["_Keyboard Shortcuts", "_Help", "_About Kit Test"]
     );
+    window.destroy();
+}
+
+fn menu_under_overview() {
+    let application = registered();
+    let menu = gio::Menu::new();
+    let first = gio::Menu::new();
+    first.append(Some("_New Window"), Some("app.new-window"));
+    menu.append_section(None, &first);
+    let window = menu_window(&application, &menu);
+    let content = window
+        .content()
+        .unwrap_or_else(|| panic!("the window has no content"));
+    let tabs = adw::TabView::new();
+    let overview = adw::TabOverview::builder().view(&tabs).build();
+    // The overview's own primary button stands before the window's in a
+    // breadth-first search; its menu is another than the window's.
+    let own = gio::Menu::new();
+    overview.set_secondary_menu(Some(&own));
+    window.set_content(Some(&overview));
+    overview.set_child(Some(&content));
+    let found = menu::primary(&window).unwrap_or_else(|| panic!("no primary menu"));
+    assert!(!menu::in_tab_overview(&found));
+    assert_eq!(found.menu_model(), Some(menu.clone().upcast()));
+    assert!(
+        atomos_desktop_testkit::menu::violations(&window)
+            .contains(&"the tab overview shows a menu other than the primary menu".to_owned())
+    );
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(
+        last_group(&menu),
+        ["app.preferences", "app.shortcuts", "app.help", "app.about"]
+    );
+    assert_eq!(own.n_items(), 0, "the overview's menu was completed");
+    window.destroy();
+}
+
+fn menu_in_popover() {
+    let application = registered();
+    let window = menu_window(&application, &gio::Menu::new());
+    let button = menu::primary(&window).unwrap_or_else(|| panic!("no primary menu"));
+    let menu = gio::Menu::new();
+    button.set_popover(Some(&gtk::PopoverMenu::from_model(Some(&menu))));
+    assert_eq!(button.menu_model(), None);
+    assert_eq!(menu::model(&button), Some(menu.clone().upcast()));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(
+        last_group(&menu),
+        ["app.preferences", "app.shortcuts", "app.help", "app.about"]
+    );
+    // A popover that is no menu shows none.
+    button.set_popover(Some(&gtk::Popover::new()));
+    assert_eq!(menu::model(&button), None);
     window.destroy();
 }
 

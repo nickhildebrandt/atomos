@@ -1,0 +1,947 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: atomos-text-editor\n"
+"PO-Revision-Date: 2022-10-04 15:57+0200\n"
+"Last-Translator: gogo\n"
+"Language-Team: Croatian\n"
+"Language: hr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Change Encoding"
+msgstr ""
+
+msgid "Search encodings"
+msgstr ""
+
+msgid "No Results Found"
+msgstr "Nema pronađenih rezultata"
+
+msgid "Try a different search"
+msgstr ""
+
+msgid "Document Type"
+msgstr "Vrsta dokumenta"
+
+msgid "Search"
+msgstr ""
+
+msgid "Search documents"
+msgstr ""
+
+msgid "Open New Document"
+msgstr ""
+
+msgid "No Recent Documents"
+msgstr "Nema nedavnih dokumenata"
+
+msgid "Recently Used Documents"
+msgstr ""
+
+msgid "Could Not Open File"
+msgstr "Nemoguće otvaranje datoteke"
+
+msgid "_Retry"
+msgstr "_Pokušaj ponovno"
+
+msgid "Open As _Administrator"
+msgstr "Otvori kao _administrator"
+
+msgid "Invalid Characters Detected"
+msgstr ""
+
+msgid "There was an encoding conversion error so a fallback character was used."
+msgstr ""
+
+msgid "Change _Encoding…"
+msgstr ""
+
+msgid "File Has Changed on Disk"
+msgstr "Datoteka je promijenjena na disku"
+
+msgid "The file has been changed by another program."
+msgstr "Datoteka je promijenjena od strane drugog programa."
+
+msgid "_Discard Changes and Reload"
+msgstr "_Odbaci promjene i ponovno učitaj"
+
+msgid "Document Restored"
+msgstr "Dokument je obnovljen"
+
+msgid "Unsaved document has been restored."
+msgstr "Nespremljeni dokument je obnovljen."
+
+msgid "Save _As…"
+msgstr "_Spremi kao…"
+
+msgid "Close"
+msgstr ""
+
+msgid "Draft Changes Restored"
+msgstr "Promjene skice su obnovljene"
+
+msgid "Unsaved changes to the document have been restored."
+msgstr "Nespremljene promjene u dokumentu su obnovljene."
+
+msgid "_Discard…"
+msgstr "_Odbaci…"
+
+msgid "_Save…"
+msgstr "_Spremi…"
+
+msgid "Loading"
+msgstr ""
+
+msgid "Go to Line"
+msgstr "Idi na redak"
+
+msgid "Go"
+msgstr "Idi"
+
+#. translators: Ln is short for "Line Number"
+msgid "Ln"
+msgstr "Redak"
+
+#. translators: Col is short for "Column"
+msgid "Col"
+msgstr "Stupac"
+
+msgid "Appearance"
+msgstr "Izgled"
+
+msgid "Custom _Font"
+msgstr ""
+
+msgid "Display _Line Numbers"
+msgstr ""
+
+msgid "_Highlight Current Line"
+msgstr ""
+
+msgid "Display _Overview Map"
+msgstr ""
+
+msgid "Line Wrap"
+msgstr ""
+
+msgid "Show _Right Margin"
+msgstr ""
+
+msgid "_Margin Position"
+msgstr ""
+
+msgid "_Wrap Lines Automatically (Alt+W)"
+msgstr ""
+
+msgid "Indentation"
+msgstr "Uvlačenje"
+
+msgid "A_uto Indentation"
+msgstr ""
+
+msgid "_Character"
+msgstr ""
+
+msgid "Spaces Per _Tab"
+msgstr ""
+
+msgid "Spaces Per _Indent"
+msgstr ""
+
+msgid "Behavior"
+msgstr "Ponašanje"
+
+msgid "_Discover Document Settings"
+msgstr ""
+
+msgid "Apply settings using modelines, editorconfig, or sensible defaults"
+msgstr "Primijeni postavke iz modela, podešavanja uređivača ili zadanih postavki jezika"
+
+msgid "_Restore Session"
+msgstr ""
+
+msgid "Return to your previous session when Text Editor is started"
+msgstr "Vrati prijašnju sesiju kada se uređivač teksta pokrene"
+
+msgid "_Clear History"
+msgstr "_Ukloni povijest"
+
+msgid "File Name"
+msgstr ""
+
+msgid "Location"
+msgstr "Lokacija"
+
+msgid "Open in File Manager"
+msgstr ""
+
+msgid "_Document Type"
+msgstr "_Vrsta dokumenta"
+
+msgid "Change Document Type"
+msgstr ""
+
+msgid "_Encoding"
+msgstr ""
+
+msgid "_Line Feed"
+msgstr ""
+
+msgid "Statistics"
+msgstr "Statistika"
+
+msgid "Lines"
+msgstr "Redova"
+
+msgid "Words"
+msgstr "Riječi"
+
+msgid "Characters, No Spaces"
+msgstr "Znakova (bez razmaka)"
+
+msgid "All Characters"
+msgstr "Svi znakovi"
+
+msgid "Remove"
+msgstr ""
+
+msgid "Replace"
+msgstr "Zamijeni"
+
+msgid "Previous Match"
+msgstr ""
+
+msgid "Next Match"
+msgstr ""
+
+msgid "Search & Replace"
+msgstr ""
+
+msgid "Search Options"
+msgstr ""
+
+msgid "Close Search"
+msgstr ""
+
+msgid "_Replace"
+msgstr "_Zamijeni"
+
+msgid "Replace _All"
+msgstr "Zamijeni _sve"
+
+msgid "Re_gular Expressions"
+msgstr ""
+
+msgid "_Case Sensitive"
+msgstr ""
+
+msgid "Match Whole _Word Only"
+msgstr ""
+
+msgid "Clear Entry"
+msgstr ""
+
+msgid "Open a Document"
+msgstr ""
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
+msgstr ""
+
+msgid "Document Modified"
+msgstr ""
+
+msgid "_Open"
+msgstr "_Otvori"
+
+msgid "New Tab"
+msgstr ""
+
+msgid "Leave Fullscreen"
+msgstr ""
+
+msgid "Main Menu"
+msgstr ""
+
+msgid "Document Properties"
+msgstr ""
+
+msgid "_New Window"
+msgstr "_Novi prozor"
+
+msgid "New _Tab"
+msgstr ""
+
+msgid "_Save"
+msgstr "_Spremi"
+
+msgid "_Discard Changes…"
+msgstr ""
+
+msgid "_Find/Replace…"
+msgstr "_Pretraži/Zamijeni…"
+
+msgid "_Print…"
+msgstr ""
+
+msgid "F_ullscreen"
+msgstr ""
+
+msgid "_Move to New Window"
+msgstr "_Premjesti u novi prozor"
+
+msgid "Close _Other Tabs"
+msgstr "Zatvori _ostale kartice"
+
+msgid "_Close"
+msgstr "_Zatvori"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Launchpad Contributions:\n"
+"  gogo https://launchpad.net/~trebelnik-stefina"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Prečaci tipkovnice"
+
+msgid "_Help"
+msgstr ""
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+#. translators: the first %s is replaced with the title, the second %s is replaced with the subtitle
+msgid "%s (%s) - Text Editor"
+msgstr "%s (%s) - Uređivač teksta"
+
+#. translators: %s is replaced with the path on the filesystem
+msgid "%s (Administrator)"
+msgstr "%s (Administrator)"
+
+#. translators: %s is replaced with the name the document will be saved as
+msgid "%s (new)"
+msgstr "%s (novo)"
+
+#. translators: the first %u is replaced with the current position, the second with the number of search results
+msgid "%u of %u"
+msgstr "%u od %u"
+
+msgid "A_bout Text Editor"
+msgstr "O u_ređivaču teksta"
+
+#. translators: %u is the number of years
+msgid "About %u year ago"
+msgid_plural "About %u years ago"
+msgstr[0] "Oko %u godine"
+msgstr[1] "Oko %u godine"
+msgstr[2] "Oko %u godina"
+
+msgid "About a year ago"
+msgstr "Oko jedne godine"
+
+msgid "An hour ago"
+msgstr "Prije jednog sata"
+
+msgid "Clear File History?"
+msgstr ""
+
+#. translators: %s is replaced with the document title
+msgid "Discard Changes to “%s”?"
+msgstr "Odbaci promjene za “%s”?"
+
+msgid "Do not restore session at startup"
+msgstr "Ne obnavljaj sesiju pri pokretanju"
+
+msgid "Draft"
+msgstr "Skica"
+
+#. translators: %s is replaced with the title of the draft
+msgid "Draft: %s"
+msgstr "Skica: %s"
+
+msgid "Failed to save document"
+msgstr "Neuspješno spremanje dokumenta"
+
+#. translators: %s is replaced with the name of the file
+msgid "File: %s"
+msgstr "Datoteka: %s"
+
+msgid "Fullscreen"
+msgstr ""
+
+msgid "Just now"
+msgstr "Upravo sada"
+
+#. translators: the first %u is the line, the second %u the column
+msgid "Ln %u, Col %u"
+msgstr "Redak %u, Stupac %u"
+
+msgid "Mac OS Classic (CR)"
+msgstr "Mac OS Classic (CR)"
+
+msgid "New Document"
+msgstr "Novi dokument"
+
+msgid "Open documents contain unsaved changes. Changes which are not saved will be permanently lost."
+msgstr "Otvoreni dokumenti sadrže nespremljene promjene. Promjene koje nisu spremljene bit će trajno izgubljene."
+
+msgid "Open provided files in a new window"
+msgstr "Otvori navedene datoteke u novom prozoru"
+
+msgid "Other Document Types"
+msgstr ""
+
+#. Translators: %N is the current page number, %Q is the total
+#. number of pages (ex. Page 2 of 10)
+msgid "Page %N of %Q"
+msgstr "Stranica %N od %Q"
+
+msgid "Plain Text"
+msgstr ""
+
+msgid "Print settings not kept"
+msgstr ""
+
+msgid "Print version information and exit"
+msgstr "Prikaži informaciju inačice i izađi"
+
+msgid "Reset Zoom"
+msgstr ""
+
+msgid "Run a new instance of Text Editor (implies --ignore-session)"
+msgstr "Pokreni novi primjerak Uređivača teksta (podrazumjeva korištenje --ignore-session)"
+
+#. translators: %s is replaced with the document title
+msgid "Save Changes to “%s”?"
+msgstr "Spremi promjene u “%s”?"
+
+msgid "Save Changes?"
+msgstr "Spremi promjene?"
+
+msgid "Space"
+msgstr ""
+
+msgid "Standard input was requested multiple times. Ignoring request."
+msgstr "Standardan unos je zatražen više puta. Zanemarujem zahtjev."
+
+msgid "Tab"
+msgstr ""
+
+msgid "Text Editor"
+msgstr "Uređivač teksta"
+
+msgid "The document could not be printed"
+msgstr ""
+
+#. translators: %s is replaced with why the settings could not be written
+msgid "The document was printed, but its print settings could not be kept: %s"
+msgstr ""
+
+msgid "The folder could not be opened"
+msgstr ""
+
+msgid "The printing system gave no reason"
+msgstr ""
+
+msgid "The session could not be saved"
+msgstr ""
+
+#. translators: the first %s is replaced with the document title, the second %s with why its changes could not be written
+msgid "The unsaved changes of “%s” could not be kept: %s"
+msgstr ""
+
+msgid "There are unsaved documents"
+msgstr "Postoje nespremljeni dokumenti"
+
+msgid "This action cannot be undone"
+msgstr ""
+
+msgid "Today"
+msgstr ""
+
+msgid "Unix/Linux (LF)"
+msgstr "Unix/Linux (LF)"
+
+msgid "Unsaved changes will be permanently lost."
+msgstr "Nespremljene promjene biti će trajno izgubljene."
+
+msgid "View and edit text files"
+msgstr "Pregledaj i uredi tekstne datoteke"
+
+msgid "Windows (CR+LF)"
+msgstr "Windows (CR+LF)"
+
+msgid "Yesterday"
+msgstr "Jučer"
+
+msgid "Zoom In"
+msgstr ""
+
+msgid "Zoom Out"
+msgstr ""
+
+msgid "Zoom in"
+msgstr "Uvećaj"
+
+msgid "Zoom out"
+msgstr "Umanji"
+
+msgid "[FILES…]"
+msgstr "[DATOTEKE…]"
+
+msgid "_Cancel"
+msgstr "_Odustani"
+
+msgid "_Clear All"
+msgstr ""
+
+msgid "_Discard"
+msgstr "_Odbaci"
+
+msgid "_Discard All"
+msgstr "_Odbaci sve"
+
+#. translators: why a document's unsaved changes could not be kept, said after the colon of the message that names the document
+msgid "the list of drafts is full; save or discard other unsaved documents"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Browse to open document"
+msgstr "Otvori dokument"
+
+msgctxt "shortcut window"
+msgid "Close document"
+msgstr "Zatvori dokument"
+
+msgctxt "shortcut window"
+msgid "Copy all to clipboard"
+msgstr "Kopiraj sve u međuspremnik"
+
+msgctxt "shortcut window"
+msgid "Copy and Paste"
+msgstr "Kopiraj i zalijepi"
+
+msgctxt "shortcut window"
+msgid "Copy current line down"
+msgstr "Kopiraj trenutni redak dolje"
+
+msgctxt "shortcut window"
+msgid "Copy selected text to clipboard"
+msgstr "Kopiraj odabrani tekst u međuspremnik"
+
+msgctxt "shortcut window"
+msgid "Cut selected text to clipboard"
+msgstr "Izreži odabrani tekst u međuspremnik"
+
+msgctxt "shortcut window"
+msgid "Decrement number at cursor"
+msgstr "Smanji broj pri pokazivaču miša"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph end"
+msgstr "Obriši od pokazivača do kraja odlomka"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to paragraph start"
+msgstr "Obriši od pokazivača do početka odlomka"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word end"
+msgstr "Obriši od pokazivača do kraja riječi"
+
+msgctxt "shortcut window"
+msgid "Delete from cursor to word start"
+msgstr "Obriši od pokazivača do početka riječi"
+
+msgctxt "shortcut window"
+msgid "Delete the current line"
+msgstr "Obriši trenutni redak"
+
+msgctxt "shortcut window"
+msgid "Deletion"
+msgstr "Brisanje"
+
+msgctxt "shortcut window"
+msgid "Documents"
+msgstr "Dokumenti"
+
+msgctxt "shortcut window"
+msgid "Editing"
+msgstr "Uređivanje"
+
+msgctxt "shortcut window"
+msgid "Find document by name"
+msgstr "Potraži dokument po nazivu"
+
+msgctxt "shortcut window"
+msgid "Find/Replace"
+msgstr "Pretraži/Zamijeni"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Go to line"
+msgstr "Idi na redak"
+
+msgctxt "shortcut window"
+msgid "Increment number at cursor"
+msgstr "Povećaj broj pri pokazivaču miša"
+
+msgctxt "shortcut window"
+msgid "Insert emoji into document"
+msgstr "Umetni emotikon u dokument"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines down"
+msgstr "Pomakni trenutni ili odabrani redak dolje"
+
+msgctxt "shortcut window"
+msgid "Move current or selected lines up"
+msgstr "Pomakni trenutni ili odabrani redak gore"
+
+msgctxt "shortcut window"
+msgid "Move document to new window"
+msgstr "Premjesti dokument u novi prozor"
+
+msgctxt "shortcut window"
+msgid "Move to beginning of document"
+msgstr "Pomakni na početak dokumenta"
+
+msgctxt "shortcut window"
+msgid "Move to end of document"
+msgstr "Pomakni na kraj dokumenta"
+
+msgctxt "shortcut window"
+msgid "Move to end of next paragraph"
+msgstr "Pomakni na kraj sljedećeg odlomka"
+
+msgctxt "shortcut window"
+msgid "Move to next tab"
+msgstr "Idi u sljedeću karticu"
+
+msgctxt "shortcut window"
+msgid "Move to previous tab"
+msgstr "Idi u prijašnju karticu"
+
+msgctxt "shortcut window"
+msgid "Move to start of previous paragraph"
+msgstr "Pomakni na početak prijašnjeg odlomka"
+
+msgctxt "shortcut window"
+msgid "Move to tab by its number"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Movements"
+msgstr "Pomicanje"
+
+msgctxt "shortcut window"
+msgid "New document"
+msgstr "Novi dokument"
+
+msgctxt "shortcut window"
+msgid "New window"
+msgstr "Novi prozor"
+
+msgctxt "shortcut window"
+msgid "Open document properties"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Paste text from clipboard"
+msgstr "Zalijepi sadržaj iz međuspremnika"
+
+msgctxt "shortcut window"
+msgid "Print"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Redo previous command"
+msgstr "Ponovi prijašnju naredbu"
+
+msgctxt "shortcut window"
+msgid "Reorder after next tab"
+msgstr "Pomakni nakon sljedeće kartice"
+
+msgctxt "shortcut window"
+msgid "Reorder before previous tab"
+msgstr "Pomakni prije prijašnje kartice"
+
+msgctxt "shortcut window"
+msgid "Reset Zoom"
+msgstr "Izvorno uvećanje"
+
+msgctxt "shortcut window"
+msgid "Restore previously closed tab"
+msgstr "Otvori prije zatvorenu karticu"
+
+msgctxt "shortcut window"
+msgid "Save"
+msgstr "Spremi"
+
+msgctxt "shortcut window"
+msgid "Save As"
+msgstr "Spremi kao"
+
+msgctxt "shortcut window"
+msgid "Search and replace within the document"
+msgstr "Pretraži i zamijeni unutar dokumenta"
+
+msgctxt "shortcut window"
+msgid "Search within the document"
+msgstr "Pretraži unutar dokumenta"
+
+msgctxt "shortcut window"
+msgid "Select all"
+msgstr "Odaberi sve"
+
+msgctxt "shortcut window"
+msgid "Select current line"
+msgstr "Odaberi trenutni redak"
+
+msgctxt "shortcut window"
+msgid "Selections"
+msgstr "Odabir"
+
+msgctxt "shortcut window"
+msgid "Show help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show keyboard shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Toggle overwrite"
+msgstr "Uklj/Isklj prebrisivanje"
+
+msgctxt "shortcut window"
+msgid "Toggle text wrapping"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Toggle visibility of insertion caret"
+msgstr "Uklj/Isklj vidljivost pokazivača teksta"
+
+msgctxt "shortcut window"
+msgid "Undo and Redo"
+msgstr "Poništi i ponovi"
+
+msgctxt "shortcut window"
+msgid "Undo previous command"
+msgstr "Poništi prijašnju naredbu"
+
+msgctxt "shortcut window"
+msgid "Windows"
+msgstr "Prozori"
+
+msgctxt "shortcut window"
+msgid "Zoom"
+msgstr "Uvećanje"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Uvećaj"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Umanji"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "write;notepad;"
+msgstr "piši;bilježnica;"
+
+msgid "New Window"
+msgstr ""
+
+msgid "Edit text files"
+msgstr "Uređivanje tekstovnih datoteka"
+
+msgid "Text Editor is a simple text editor focused on a pleasing default experience."
+msgstr ""
+
+msgid "Auto Save Delay"
+msgstr "Odgoda automatskog spremanja"
+
+msgid "The delay in seconds to wait before auto-saving a draft."
+msgstr "Odgoda u sekundama za čekanje prije automatskog spremanja skice."
+
+msgid "Indentation Style"
+msgstr "Izgled uvlačenja"
+
+msgid "Whether the editor should insert multiple spaces characters instead of tabs."
+msgstr ""
+
+msgid "Auto Indent"
+msgstr "Automatsko uvlačenje"
+
+msgid "Automatically indent new lines copying the previous line's indentation."
+msgstr "Automatski uvuci nove retke kopirajući uvlačenje prijašnjeg retka."
+
+msgid "Tab Width"
+msgstr "Širina tabulatora"
+
+msgid "The number of spaces represented by a tab."
+msgstr "Broj znakova razmaka koji se koriste za tabulator."
+
+msgid "Indent Width"
+msgstr "Širina uvlačenja"
+
+msgid "The number of spaces to indent or -1 to use tab-width."
+msgstr "Broj znakova razmaka koji se koristi za uvlačenje ili -1 za korištenje širine tabulatora."
+
+msgid "Show Line Numbers"
+msgstr "Prikaži brojeve redaka"
+
+msgid "Whether line numbers should be displayed next to each line."
+msgstr ""
+
+msgid "Show Right Margin"
+msgstr "Prikaži desni rub"
+
+msgid "Whether a margin line should be displayed on the right of the editor."
+msgstr ""
+
+msgid "Right Margin Position"
+msgstr "Položaj desnog ruba"
+
+msgid "The position in characters at which the right margin should be displayed."
+msgstr "Položaj u znakovima na kojem bi se desni rub trebao prikazati."
+
+msgid "Show Overview Map"
+msgstr "Prikaži panel pregleda"
+
+msgid "If enabled, an overview map of the file will be displayed to the side of the editor."
+msgstr "Ako je omogućeno, panel pregleda datoteke biti će prikazan u bočnoj strani uređivača."
+
+msgid "Highlight current line"
+msgstr "Istakni trenutni redak"
+
+msgid "If enabled, the current line will be highlighted."
+msgstr "Ako je omogućeno, trenutni redak će biti istaknut."
+
+msgid "Text Wrapping"
+msgstr "Prijelom teksta"
+
+msgid "Whether text should be wrapped."
+msgstr ""
+
+msgid "Use System Font"
+msgstr "Koristi slova sustava"
+
+msgid "Whether the default system monospace font should be used."
+msgstr ""
+
+msgid "Custom Font"
+msgstr "Prilagođena slova"
+
+msgid "A custom font to use in the editor."
+msgstr "Prilagođena slova za korištenje u uređivaču."
+
+msgid "Discover File Settings"
+msgstr "Otkrij postavke dokumenta"
+
+msgid "If enabled, then Text Editor will try to discover file settings from modelines, editorconfig, or per-language defaults."
+msgstr ""
+
+msgid "Restore session"
+msgstr "Obnovi sesiju"
+
+msgid "When Text Editor is running, restore the previous session."
+msgstr ""
+
+msgid "Keybindings"
+msgstr "Prečaci tipkovnice"
+
+msgid "The keybindings to use within Text Editor."
+msgstr "Prečaci tipkovnice koje koristi uređivač teksta."
+
+msgid "Last Save Directory"
+msgstr "Posljednji direktorij spremanja"
+
+msgid "The directory last used in a save or save-as dialog."
+msgstr "Posljednje korišteni direktorij za spremanje dokumenta."
+
+msgid "Draw Spaces"
+msgstr "Iscrtavanje znakova razmaka"
+
+msgid "The various types of spaces to draw in the editor."
+msgstr "Različite vrste znakova razmaka za iscrtavanje u uređivaču."
+
+msgid "Enable Snippets"
+msgstr "Omogući isječke"
+
+msgid "Enable the use of snippets registered with GtkSourceView from within the editor."
+msgstr "Omogući korištenje isječaka registriranih s GtkSourceViewa sadržanog u uređivaču."
+
+msgid "Line Height"
+msgstr "Visinu retka"
+
+msgid "The line height to use for the selected font."
+msgstr "Visina retka koja se koristi za odabrana slova."
+
+msgid "Highlight Matching Brackets"
+msgstr ""
+
+msgid "Highlight matching brackets and braces."
+msgstr ""
