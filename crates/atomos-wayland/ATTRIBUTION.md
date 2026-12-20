@@ -65,6 +65,11 @@ typed state, its `tracing` went, and each limit below was added.
   `xdg::popup`.
 - `src/wayland/socket.rs` -> `socket` (a refused `accept` pauses the
   listener and backs off instead of ending the event loop).
+- `src/wayland/seat/mod.rs`, `keyboard.rs`, `pointer.rs`,
+  `touch.rs` -> `seat`, `seat::keyboard`, `seat::pointer`,
+  `seat::touch` (the protocol and the foci only: grabs, key repeat and
+  focus policy are the compositor's; every instance bounded per client; the
+  keymap in a sealed memfd; no touch capability).
 - `src/wayland/selection/data_device/mod.rs`, `source.rs`, `device.rs` ->
   `data_device` (the protocol's bookkeeping only: sources, their bounded
   mime types and their actions; no offer, selection or drag, which need
@@ -73,7 +78,7 @@ typed state, its `tracing` went, and each limit below was added.
 ## What was left out
 
 Everything else of Smithay: its backends (`backend/`), its renderer, its
-desktop helpers (`desktop/`), its input (`input/`, `wayland/seat/`), XWayland
+desktop helpers (`desktop/`), its input backends (`input/`), XWayland
 and the X11 window manager (`xwayland/`), and every other protocol module
 of `wayland/`. Which of them come later, and as what, is in
 `docs/desktop/ports/compositor.md`.

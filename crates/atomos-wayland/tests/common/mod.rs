@@ -24,6 +24,8 @@ use wayland_client::backend::ObjectId;
 use wayland_client::backend::protocol::{Argument, Message, ProtocolError};
 use wayland_client::protocol::wl_buffer::WlBuffer;
 use wayland_client::protocol::wl_compositor::WlCompositor;
+use wayland_client::protocol::wl_keyboard::WlKeyboard;
+use wayland_client::protocol::wl_pointer::WlPointer;
 use wayland_client::protocol::wl_region::WlRegion;
 use wayland_client::protocol::wl_registry::WlRegistry;
 use wayland_client::protocol::wl_seat::WlSeat;
@@ -98,9 +100,21 @@ pub(crate) fn memory(length: u64) -> File {
 pub(crate) struct Neighbour {
     /// Why the server let it go, once it did.
     pub(crate) kept: Arc<Kept>,
+    /// The neighbour, as the server holds it.
+    pub(crate) client: Client,
     connection: Connection,
     queue: EventQueue<Heard>,
     heard: Heard,
+}
+
+/// A second client with a surface, a keyboard and a pointer.
+pub(crate) struct Seated {
+    pub(crate) neighbour: Neighbour,
+    pub(crate) surface: WlSurface,
+    /// The surface, as the server holds it.
+    pub(crate) surface_on_server: wayland_server::protocol::wl_surface::WlSurface,
+    pub(crate) keyboard: WlKeyboard,
+    pub(crate) pointer: WlPointer,
 }
 
 /// One round trip and more, both sides in this thread.
@@ -213,7 +227,8 @@ impl<S: Served> World<S> {
     pub(crate) fn neighbour(&mut self) -> Neighbour {
         let (theirs, ours) = UnixStream::pair().expect("a socket pair");
         let kept = Arc::new(Kept::default());
-        self.display
+        let client = self
+            .display
             .handle()
             .insert_client(theirs, kept.clone())
             .expect("the neighbour taken by the display");
@@ -221,6 +236,7 @@ impl<S: Served> World<S> {
         let queue = connection.new_event_queue();
         Neighbour {
             kept,
+            client,
             connection,
             queue,
             heard: Heard::default(),
@@ -259,6 +275,45 @@ impl<S: Served> World<S> {
                 .expect("the reason's lock")
                 .is_none()
         );
+    }
+
+    /// A second client of the display with a surface, a keyboard and a
+    /// pointer of the seat, bound at the version the crate serves.
+    pub(crate) fn seated_neighbour(&mut self) -> Seated {
+        let mut neighbour = self.neighbour();
+        let handle = neighbour.queue.handle();
+        let registry = neighbour.connection.display().get_registry(&handle, ());
+        self.neighbour_heard(&mut neighbour);
+        let compositor: WlCompositor = bound(&neighbour.heard, &registry, &handle, 6);
+        let seat: WlSeat = bound(&neighbour.heard, &registry, &handle, 9);
+        let surface = compositor.create_surface(&handle, ());
+        let keyboard = seat.get_keyboard(&handle, ());
+        let pointer = seat.get_pointer(&handle, ());
+        self.neighbour_heard(&mut neighbour);
+        let surface_on_server = neighbour
+            .client
+            .object_from_protocol_id(&self.handle(), surface.id().protocol_id())
+            .expect("the server holds the neighbour's surface");
+        Seated {
+            neighbour,
+            surface,
+            surface_on_server,
+            keyboard,
+            pointer,
+        }
+    }
+
+    /// The events `neighbour` heard since it was last asked, taken: both
+    /// sides pumped first.
+    pub(crate) fn neighbour_heard(&mut self, neighbour: &mut Neighbour) -> Vec<Event> {
+        pumped(
+            &mut self.display,
+            &mut self.server,
+            &neighbour.connection,
+            &mut neighbour.queue,
+            &mut neighbour.heard,
+        );
+        std::mem::take(&mut neighbour.heard.events)
     }
 
     /// Both sides pumped until each has handled what the other said.

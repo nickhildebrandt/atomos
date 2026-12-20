@@ -1,0 +1,551 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `wl_seat`, `wl_keyboard` and `wl_pointer` over a socket pair: what each
+//! version is told, the keymap's file, keys and modifiers sent to the
+//! focused client alone, the pointer's entries, buttons and scrolling, the
+//! cursor a client asks for, and every error and bound.
+
+mod common;
+
+use std::fs::File;
+use std::io::Read as _;
+use std::os::unix::fs::FileExt as _;
+
+use atomos_wayland::geometry::Point;
+use atomos_wayland::quota;
+use atomos_wayland::seat::{AxisFrame, AxisValue, CursorImage, Modifiers, SEAT_VERSION};
+use wayland_client::Proxy as _;
+use wayland_client::WEnum;
+use wayland_client::protocol::wl_keyboard::{self, WlKeyboard};
+use wayland_client::protocol::wl_pointer::Axis;
+use wayland_client::protocol::wl_pointer::{self, WlPointer};
+use wayland_client::protocol::wl_seat::{self, WlSeat};
+use wayland_server::Resource as _;
+use wayland_server::protocol::wl_pointer::AxisSource;
+use wayland_server::protocol::wl_surface::WlSurface as ServerSurface;
+
+use common::World;
+use common::client::Event;
+use common::server::{KEYMAP, REPEAT};
+
+/// The events of `wl_keyboard` the client heard, in order.
+fn keyboard_events(events: Vec<Event>) -> Vec<wl_keyboard::Event> {
+    events
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Keyboard(_, event) => Some(event),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The events of `wl_pointer` the client heard, in order.
+fn pointer_events(events: Vec<Event>) -> Vec<wl_pointer::Event> {
+    events
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::Pointer(_, event) => Some(event),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A seat bound again at `version`, with a keyboard and a pointer, and a
+/// surface on the server's side: what each test of focus starts from.
+fn seated(world: &mut World, version: u32) -> (WlKeyboard, WlPointer, ServerSurface) {
+    let seat: WlSeat = world.bind(version);
+    let keyboard = seat.get_keyboard(&world.queue(), ());
+    let pointer = seat.get_pointer(&world.queue(), ());
+    let surface = world.surface();
+    let on_server: ServerSurface = world.on_server(&surface);
+    let _ = world.heard();
+    (keyboard, pointer, on_server)
+}
+
+#[test]
+fn a_seat_has_a_keyboard_and_a_pointer_and_is_named_from_version_two() {
+    let mut world = World::new();
+    for version in 1..=SEAT_VERSION {
+        let _seat: WlSeat = world.bind(version);
+        let heard: Vec<_> = world
+            .heard()
+            .into_iter()
+            .filter_map(|event| match event {
+                Event::Seat(_, event) => Some(event),
+                _ => None,
+            })
+            .collect();
+        assert!(matches!(
+            heard[0],
+            wl_seat::Event::Capabilities { capabilities: WEnum::Value(capabilities) }
+                if capabilities == wl_seat::Capability::Keyboard | wl_seat::Capability::Pointer
+        ));
+        if version >= 2 {
+            assert!(
+                matches!(&heard[1], wl_seat::Event::Name { name } if name == "seat0"),
+                "version {version}: {heard:?}"
+            );
+        } else {
+            assert_eq!(heard.len(), 1, "version 1 has no name: {heard:?}");
+        }
+    }
+    world.assert_served();
+}
+
+#[test]
+fn a_keyboard_is_handed_the_sealed_keymap_and_from_version_four_how_keys_repeat() {
+    let mut world = World::new();
+    for version in [1, 3, 4, SEAT_VERSION] {
+        let seat: WlSeat = world.bind(version);
+        let _keyboard = seat.get_keyboard(&world.queue(), ());
+        let heard = keyboard_events(world.heard());
+        let wl_keyboard::Event::Keymap { format, fd, size } = &heard[0] else {
+            panic!("the keymap first: {heard:?}");
+        };
+        assert_eq!(*format, WEnum::Value(wl_keyboard::KeymapFormat::XkbV1));
+        assert_eq!(*size as usize, KEYMAP.len() + 1);
+        let file = File::from(fd.try_clone().expect("the descriptor again"));
+        let mut text = vec![0; *size as usize];
+        file.read_exact_at(&mut text, 0).expect("the keymap read");
+        // Clients map it, and a client that reads it finds it from the
+        // start.
+        let mut read = Vec::new();
+        (&file).read_to_end(&mut read).expect("the keymap read on");
+        assert!(read.is_empty() || read == text);
+        assert_eq!(text, [KEYMAP.as_bytes(), b"\0"].concat());
+        // No client can change what every other client reads.
+        assert!(file.write_at(b"!", 0).is_err());
+        if version >= 4 {
+            assert!(
+                matches!(
+                    &heard[1..],
+                    [wl_keyboard::Event::RepeatInfo { rate, delay }]
+                        if (*rate, *delay) == (REPEAT.rate, REPEAT.delay)
+                ),
+                "{heard:?}"
+            );
+        } else {
+            assert_eq!(heard.len(), 1, "version {version}: {heard:?}");
+        }
+    }
+    world.assert_served();
+}
+
+#[test]
+fn the_focused_client_is_told_of_its_entry_its_keys_and_its_modifiers() {
+    let mut world = World::new();
+    let (_keyboard, _pointer, surface) = seated(&mut world, SEAT_VERSION);
+    let seat = &world.server.seat;
+    // A key held before the focus came is in the entry's array.
+    assert_eq!(seat.key(1, 30, true), None);
+    seat.set_modifiers(Modifiers {
+        depressed: 1,
+        ..Modifiers::default()
+    });
+    seat.set_keyboard_focus(Some(&surface));
+    assert_eq!(seat.keyboard_focus().as_ref(), Some(&surface));
+    assert!(seat.has_keyboard(&surface));
+    // The same focus again says nothing.
+    seat.set_keyboard_focus(Some(&surface));
+    let heard = keyboard_events(world.heard());
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    let wl_keyboard::Event::Enter { serial, keys, .. } = &heard[0] else {
+        panic!("an entry: {heard:?}");
+    };
+    assert_eq!(keys, &30_u32.to_ne_bytes().to_vec());
+    assert!(matches!(
+        heard[1],
+        wl_keyboard::Event::Modifiers {
+            serial: modifiers,
+            mods_depressed: 1,
+            mods_latched: 0,
+            mods_locked: 0,
+            group: 0,
+        } if modifiers == *serial
+    ));
+    let seat = &world.server.seat;
+    let released = seat.key(20, 30, false).expect("a client told");
+    assert!(seat.key(21, 31, true).is_some());
+    // A press of a key already held is not counted twice.
+    assert!(seat.key(22, 31, true).is_some());
+    seat.set_modifiers(Modifiers {
+        locked: 2,
+        group: 1,
+        ..Modifiers::default()
+    });
+    // The same modifiers again say nothing.
+    seat.set_modifiers(Modifiers {
+        locked: 2,
+        group: 1,
+        ..Modifiers::default()
+    });
+    let heard = keyboard_events(world.heard());
+    assert!(matches!(
+        heard[0],
+        wl_keyboard::Event::Key {
+            serial,
+            time: 20,
+            key: 30,
+            state: WEnum::Value(wl_keyboard::KeyState::Released),
+        } if serial == u32::from(released)
+    ));
+    assert!(matches!(
+        heard[1],
+        wl_keyboard::Event::Key {
+            key: 31,
+            state: WEnum::Value(wl_keyboard::KeyState::Pressed),
+            ..
+        }
+    ));
+    assert!(matches!(
+        heard[3],
+        wl_keyboard::Event::Modifiers {
+            mods_locked: 2,
+            group: 1,
+            ..
+        }
+    ));
+    assert_eq!(heard.len(), 4, "{heard:?}");
+    // Leaving says so; keys and modifiers then go nowhere.
+    let seat = &world.server.seat;
+    seat.set_keyboard_focus(None);
+    assert_eq!(seat.key(30, 32, true), None);
+    seat.set_modifiers(Modifiers::default());
+    let heard = keyboard_events(world.heard());
+    assert!(
+        matches!(&heard[..], [wl_keyboard::Event::Leave { .. }]),
+        "{heard:?}"
+    );
+    world.assert_served();
+}
+
+#[test]
+fn keys_go_to_the_focused_client_alone_and_the_focus_moves_between_clients() {
+    let mut world = World::new();
+    let (_keyboard, _pointer, ours) = seated(&mut world, SEAT_VERSION);
+    let mut seated = world.seated_neighbour();
+    let _ = world.neighbour_heard(&mut seated.neighbour);
+    world.server.seat.set_keyboard_focus(Some(&ours));
+    assert!(world.server.seat.key(1, 30, true).is_some());
+    assert!(
+        keyboard_events(world.neighbour_heard(&mut seated.neighbour)).is_empty(),
+        "a key of another client's"
+    );
+    let heard = keyboard_events(world.heard());
+    assert_eq!(heard.len(), 3, "entry, modifiers and the key: {heard:?}");
+    // The key is held: the neighbour's entry carries it.
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&seated.surface_on_server));
+    assert!(matches!(
+        &keyboard_events(world.heard())[..],
+        [wl_keyboard::Event::Leave { .. }]
+    ));
+    let theirs = keyboard_events(world.neighbour_heard(&mut seated.neighbour));
+    assert!(
+        matches!(&theirs[0], wl_keyboard::Event::Enter { keys, .. } if keys == &30_u32.to_ne_bytes().to_vec()),
+        "{theirs:?}"
+    );
+    // A keyboard's devices taken away: what was held is forgotten.
+    world.server.seat.forget_keys();
+    world.server.seat.set_keyboard_focus(Some(&ours));
+    let heard = keyboard_events(world.heard());
+    assert!(
+        matches!(&heard[0], wl_keyboard::Event::Enter { keys, .. } if keys.is_empty()),
+        "{heard:?}"
+    );
+    let _ = seated.keyboard;
+    let _ = seated.pointer;
+    let _ = seated.surface;
+    world.assert_served();
+}
+
+#[test]
+fn a_keyboard_and_a_pointer_made_by_the_focused_client_are_told_they_entered() {
+    let mut world = World::new();
+    let seat: WlSeat = world.bind(SEAT_VERSION);
+    let surface = world.surface();
+    let on_server: ServerSurface = world.on_server(&surface);
+    world.server.seat.set_keyboard_focus(Some(&on_server));
+    world
+        .server
+        .seat
+        .set_pointer_focus(Some((&on_server, 3.0, 4.0)), 0);
+    let _ = world.heard();
+    let _keyboard = seat.get_keyboard(&world.queue(), ());
+    let _pointer = seat.get_pointer(&world.queue(), ());
+    let heard = world.heard();
+    let keyboard = keyboard_events(heard);
+    assert!(
+        matches!(keyboard[2], wl_keyboard::Event::Enter { .. }),
+        "keymap, repeat, entry and modifiers: {keyboard:?}"
+    );
+    assert_eq!(keyboard.len(), 4);
+    world.pump();
+    let _pointer2 = seat.get_pointer(&world.queue(), ());
+    let pointer = pointer_events(world.heard());
+    assert!(
+        matches!(pointer[0], wl_pointer::Event::Enter { surface_x, surface_y, .. } if (surface_x, surface_y) == (3.0, 4.0)),
+        "{pointer:?}"
+    );
+    assert!(matches!(pointer[1], wl_pointer::Event::Frame));
+    world.assert_served();
+}
+
+#[test]
+fn the_pointer_enters_moves_presses_and_leaves_each_version_told_its_frames() {
+    for version in [1, 4, 5, SEAT_VERSION] {
+        let mut world = World::new();
+        let (_keyboard, _pointer, surface) = seated(&mut world, version);
+        let seat = &world.server.seat;
+        assert_eq!(seat.pointer_button(1, 0x110, true), None, "no focus yet");
+        seat.set_pointer_focus(Some((&surface, 10.0, 20.5)), 2);
+        assert_eq!(seat.pointer_focus().as_ref(), Some(&surface));
+        // The same surface again is a motion.
+        seat.set_pointer_focus(Some((&surface, 11.0, 21.5)), 3);
+        let pressed = seat.pointer_button(4, 0x110, true).expect("told");
+        assert!(seat.pointer_button(5, 0x110, false).is_some());
+        seat.set_pointer_focus(None, 6);
+        seat.pointer_motion(7, 1.0, 1.0);
+        let heard = pointer_events(world.heard());
+        let frames = usize::from(version >= 5);
+        let mut expected = vec![("enter", 1 + frames)];
+        expected.push(("motion", 1 + frames));
+        expected.push(("button", 1 + frames));
+        expected.push(("button", 1 + frames));
+        expected.push(("leave", 1 + frames));
+        let total: usize = expected.iter().map(|(_, count)| count).sum();
+        assert_eq!(heard.len(), total, "version {version}: {heard:?}");
+        assert!(
+            matches!(heard[0], wl_pointer::Event::Enter { surface_x, surface_y, .. } if (surface_x, surface_y) == (10.0, 20.5))
+        );
+        assert!(heard.iter().any(|event| matches!(event, wl_pointer::Event::Motion { time: 3, surface_x, .. } if (*surface_x - 11.0).abs() < f64::EPSILON)));
+        assert!(heard.iter().any(|event| matches!(event, wl_pointer::Event::Button { serial, time: 4, button: 0x110, state: WEnum::Value(wl_pointer::ButtonState::Pressed) } if *serial == u32::from(pressed))));
+        assert!(matches!(
+            heard[total - 1 - frames],
+            wl_pointer::Event::Leave { .. }
+        ));
+        world.assert_served();
+    }
+}
+
+#[test]
+fn a_scroll_is_told_as_each_version_knows_it() {
+    let wheel = AxisFrame {
+        source: Some(AxisSource::Wheel),
+        vertical: AxisValue {
+            value: 10.0,
+            value120: 120,
+            stop: false,
+            inverted: false,
+        },
+        horizontal: AxisValue {
+            value: -5.0,
+            value120: -60,
+            stop: false,
+            inverted: true,
+        },
+    };
+    let fingers = AxisFrame {
+        source: Some(AxisSource::Finger),
+        vertical: AxisValue {
+            value: 0.0,
+            value120: 0,
+            stop: true,
+            inverted: true,
+        },
+        horizontal: AxisValue::default(),
+    };
+    for version in [1, 5, 8, SEAT_VERSION] {
+        let mut world = World::new();
+        let (_keyboard, _pointer, surface) = seated(&mut world, version);
+        let seat = &world.server.seat;
+        seat.pointer_axis(1, &wheel);
+        seat.set_pointer_focus(Some((&surface, 0.0, 0.0)), 1);
+        let _ = world.heard();
+        let seat = &world.server.seat;
+        seat.pointer_axis(2, &wheel);
+        seat.pointer_axis(3, &fingers);
+        seat.pointer_axis(4, &AxisFrame::default());
+        let heard = pointer_events(world.heard());
+        let has = |wanted: &dyn Fn(&wl_pointer::Event) -> bool| heard.iter().any(wanted);
+        assert!(has(
+            &|event| matches!(event, wl_pointer::Event::Axis { time: 2, axis: WEnum::Value(Axis::VerticalScroll), value } if (*value - 10.0).abs() < f64::EPSILON)
+        ));
+        assert!(has(
+            &|event| matches!(event, wl_pointer::Event::Axis { axis: WEnum::Value(Axis::HorizontalScroll), value, .. } if (*value + 5.0).abs() < f64::EPSILON)
+        ));
+        assert_eq!(
+            has(&|event| matches!(event, wl_pointer::Event::AxisSource { .. })),
+            version >= 5,
+            "version {version}"
+        );
+        assert_eq!(
+            has(&|event| matches!(event, wl_pointer::Event::AxisStop { time: 3, .. })),
+            version >= 5
+        );
+        // A whole click is a discrete step before version 8, and a part of
+        // one is none; from 8 both are value120.
+        assert_eq!(
+            has(&|event| matches!(event, wl_pointer::Event::AxisDiscrete { discrete: 1, .. })),
+            (5..8).contains(&version)
+        );
+        assert!(!has(&|event| matches!(
+            event,
+            wl_pointer::Event::AxisDiscrete {
+                axis: WEnum::Value(Axis::HorizontalScroll),
+                ..
+            }
+        )));
+        assert_eq!(
+            has(&|event| matches!(event, wl_pointer::Event::AxisValue120 { value120: -60, .. })),
+            version >= 8
+        );
+        assert_eq!(
+            has(&|event| matches!(
+                event,
+                wl_pointer::Event::AxisRelativeDirection {
+                    direction: WEnum::Value(wl_pointer::AxisRelativeDirection::Inverted),
+                    ..
+                }
+            )),
+            version >= 9
+        );
+        let frames = heard
+            .iter()
+            .filter(|event| matches!(event, wl_pointer::Event::Frame))
+            .count();
+        assert_eq!(
+            frames,
+            if version >= 5 { 2 } else { 0 },
+            "an empty frame says nothing"
+        );
+        world.assert_served();
+    }
+}
+
+#[test]
+fn a_cursor_is_taken_only_from_the_focused_client_for_its_latest_entry() {
+    let mut world = World::new();
+    let (_keyboard, pointer, surface) = seated(&mut world, SEAT_VERSION);
+    let cursor = world.surface();
+    // Before any entry: ignored.
+    pointer.set_cursor(1, Some(&cursor), 1, 2);
+    world.pump();
+    assert_eq!(world.server.cursors, []);
+    world
+        .server
+        .seat
+        .set_pointer_focus(Some((&surface, 0.0, 0.0)), 1);
+    let heard = pointer_events(world.heard());
+    let wl_pointer::Event::Enter { serial, .. } = heard[0] else {
+        panic!("an entry: {heard:?}");
+    };
+    pointer.set_cursor(serial.wrapping_sub(1), Some(&cursor), 1, 2);
+    world.pump();
+    assert!(world.server.cursors.is_empty(), "an older serial");
+    pointer.set_cursor(serial, Some(&cursor), 1, 2);
+    pointer.set_cursor(serial, None, 0, 0);
+    world.pump();
+    let on_server: ServerSurface = world.on_server(&cursor);
+    assert_eq!(
+        world.server.cursors,
+        [
+            CursorImage::Surface {
+                surface: on_server,
+                hotspot: Point::new(1, 2),
+            },
+            CursorImage::Hidden,
+        ]
+    );
+    // The focus gone, the client's asking is not heard.
+    world.server.seat.set_pointer_focus(None, 2);
+    pointer.set_cursor(serial, None, 0, 0);
+    world.pump();
+    assert_eq!(world.server.cursors.len(), 2);
+    world.assert_served();
+}
+
+#[test]
+fn a_cursor_surface_of_another_role_is_the_protocol_s_role_error() {
+    let mut world = World::new();
+    let (_keyboard, pointer, _surface) = seated(&mut world, SEAT_VERSION);
+    let window = world.window();
+    pointer.set_cursor(0, Some(&window.surface), 0, 0);
+    world.assert_refused("wl_pointer", wl_pointer::Error::Role as u32);
+}
+
+#[test]
+fn asking_for_a_touch_screen_the_seat_never_had_is_its_missing_capability_error() {
+    let mut world = World::new();
+    let seat: WlSeat = world.bind(SEAT_VERSION);
+    let _touch = seat.get_touch(&world.queue(), ());
+    world.assert_refused("wl_seat", wl_seat::Error::MissingCapability as u32);
+}
+
+#[test]
+fn a_client_making_more_seat_objects_than_it_may_is_ended_and_its_neighbour_is_not() {
+    let mut world = World::new();
+    let mut neighbour = world.neighbour();
+    // The world's own binding counts.
+    let seat: WlSeat = world.bind(SEAT_VERSION);
+    for _ in 0..quota::SEAT_OBJECTS - 2 {
+        let _keyboard = seat.get_keyboard(&world.queue(), ());
+    }
+    world.assert_served();
+    let _pointer = seat.get_pointer(&world.queue(), ());
+    world.assert_refused("wl_display", 2);
+    world.assert_neighbour_served(&mut neighbour);
+}
+
+#[test]
+fn seats_and_keyboards_past_the_bound_end_their_client_too() {
+    let mut world = World::new();
+    for _ in 0..quota::SEAT_OBJECTS - 1 {
+        let _seat: WlSeat = world.bind(SEAT_VERSION);
+    }
+    world.assert_served();
+    let _seat: WlSeat = world.bind(SEAT_VERSION);
+    world.assert_refused("wl_display", 2);
+    let mut world = World::new();
+    let seat: WlSeat = world.bind(SEAT_VERSION);
+    for _ in 0..quota::SEAT_OBJECTS - 2 {
+        let _pointer = seat.get_pointer(&world.queue(), ());
+    }
+    world.assert_served();
+    let _keyboard = seat.get_keyboard(&world.queue(), ());
+    world.assert_refused("wl_display", 2);
+}
+
+#[test]
+fn released_instances_are_forgotten_and_a_destroyed_focus_tells_nobody() {
+    let mut world = World::new();
+    let seat: WlSeat = world.bind(SEAT_VERSION);
+    let keyboard = seat.get_keyboard(&world.queue(), ());
+    let pointer = seat.get_pointer(&world.queue(), ());
+    let surface = world.surface();
+    let on_server: ServerSurface = world.on_server(&surface);
+    assert!(world.server.seat.has_keyboard(&on_server));
+    keyboard.release();
+    pointer.release();
+    seat.release();
+    world.pump();
+    assert!(!world.server.seat.has_keyboard(&on_server));
+    world.server.seat.set_keyboard_focus(Some(&on_server));
+    world
+        .server
+        .seat
+        .set_pointer_focus(Some((&on_server, 0.0, 0.0)), 0);
+    surface.destroy();
+    world.pump();
+    assert!(!on_server.is_alive());
+    let seat = &world.server.seat;
+    assert_eq!(seat.key(1, 30, true), None);
+    assert_eq!(seat.pointer_button(1, 0x110, true), None);
+    // Leaving a surface that is gone tells nobody, and fails nothing.
+    seat.set_keyboard_focus(None);
+    seat.set_pointer_focus(None, 2);
+    let _ = keyboard.id();
+    world.assert_served();
+}

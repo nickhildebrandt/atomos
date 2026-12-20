@@ -16,11 +16,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod cursor;
 pub mod desktop;
 pub mod frame_clock;
 pub mod headless;
+pub mod input;
 pub mod journal;
 pub mod kms;
+pub mod logind;
 pub mod paint;
 pub mod session;
 pub mod time;

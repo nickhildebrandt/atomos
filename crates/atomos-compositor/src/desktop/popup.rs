@@ -1,0 +1,562 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Popups: menus, popovers and tooltips, placed against their parent as
+//! their positioner says and kept on the output, and the grab a menu holds
+//! -- Mutter's `MetaWaylandPopup`, its grab, and the constraints of
+//! `meta-window-wayland.c`'s placement.
+//!
+//! A popup is configured at its first commit, at the place its positioner
+//! names, moved where that place leaves the output by the adjustments the
+//! positioner allows, in the protocol's order: flipped, then slid, then
+//! resized. It is stacked directly above its window, a child above its
+//! parent, and shows and takes input only inside the geometry it was
+//! configured with; a popup whose parent is no longer shown is dismissed.
+//!
+//! A popup has the grab it asks for with the last press its client was
+//! told of, while its client still has the focus of the device pressed --
+//! the pointer's for a button, the keyboard's for a key -- as Mutter's
+//! `meta_wayland_seat_get_grab_info` grants it. A press grants once: the
+//! grab granted, the focus gone to another client, or the keyboard taken by
+//! the switcher, it grants nothing more, so that a client cannot steal the
+//! focus later with an old serial. A popup of the topmost grabbing popup,
+//! asking with the serial that grab was granted for, nests in it, as
+//! menus open submenus. Granted, it takes the keyboard, its client alone
+//! has the pointer, and a press anywhere else dismisses it and every popup
+//! above it. A grab asked for otherwise is refused, and the popup
+//! dismissed, as the protocol lets a compositor do.
+
+use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
+use atomos_wayland::serial::Serial;
+use atomos_wayland::xdg::{PopupSurface, Positioner};
+use wayland_protocols::xdg::shell::server::xdg_positioner::{
+    Anchor, ConstraintAdjustment, Gravity,
+};
+use wayland_server::Resource;
+use wayland_server::backend::ClientId;
+use wayland_server::protocol::wl_surface::WlSurface;
+
+use super::Desktop;
+
+/// A popup, and where its window geometry's corner is on the output once
+/// it is shown.
+#[derive(Debug)]
+pub struct Popup {
+    /// The popup.
+    pub popup: PopupSurface,
+    /// Its place, once shown.
+    pub location: Option<Point<Logical>>,
+    /// The size it was configured with, once shown: what of it shows and
+    /// takes input.
+    pub size: Size<Logical>,
+    /// The serial its grab was granted for, while it holds the seat's grab.
+    pub grab: Option<Serial>,
+}
+
+impl Desktop {
+    /// The popups, oldest first: each above its parent.
+    #[must_use]
+    pub fn popups(&self) -> &[Popup] {
+        &self.popups
+    }
+
+    /// A new popup, to be configured at its first commit.
+    pub(super) fn popup_made(&mut self, popup: PopupSurface) {
+        self.popups.push(Popup {
+            popup,
+            location: None,
+            size: Size::default(),
+            grab: None,
+        });
+    }
+
+    /// The popup of `surface` committed: placed where it is shown,
+    /// forgotten from the screen -- its grab let go -- where it no longer
+    /// is, and configured where it is new or unmapped before.
+    pub(super) fn popup_committed(&mut self, surface: &WlSurface) {
+        let Some(index) = self.popup_index(surface) else {
+            return;
+        };
+        let popup = self.popups[index].popup.clone();
+        let configured = popup.acknowledged().unwrap_or_default().geometry;
+        let location = if popup.is_mapped() {
+            popup
+                .parent()
+                .and_then(|parent| self.corner_of(&parent))
+                .map(|corner| corner.offset(configured.location))
+        } else {
+            None
+        };
+        self.popups[index].size = configured.size;
+        if self.popups[index].location == location {
+            // Its first commit, or the first after it was unmapped.
+            if !popup.is_configure_sent() {
+                self.configure_popup(&popup);
+            }
+            return;
+        }
+        if location.is_none() {
+            self.popups[index].grab = None;
+        }
+        self.popups[index].location = location;
+        self.damaged = true;
+        self.pointer.stale = true;
+        self.dismiss_orphans();
+        self.focus_keyboard();
+    }
+
+    /// Unplaces and dismisses every popup shown whose parent is not, the
+    /// children with their parents.
+    pub(super) fn dismiss_orphans(&mut self) {
+        // Oldest first: a parent was made before its children.
+        for index in 0..self.popups.len() {
+            let popup = &self.popups[index];
+            let orphaned = popup.location.is_some()
+                && popup
+                    .popup
+                    .parent()
+                    .is_none_or(|parent| self.corner_of(&parent).is_none());
+            if orphaned {
+                let popup = &mut self.popups[index];
+                popup.location = None;
+                popup.grab = None;
+                popup.popup.send_popup_done();
+                self.damaged = true;
+                self.pointer.stale = true;
+            }
+        }
+    }
+
+    /// The surface of the window `popup` belongs to: its parent's window,
+    /// where its parent is a popup.
+    pub(super) fn window_under(&self, popup: &PopupSurface) -> Option<WlSurface> {
+        let mut parent = popup.parent()?;
+        // Each step goes to an older popup, as a parent is made before its
+        // children: the walk ends.
+        while let Some(index) = self.popup_index(&parent) {
+            parent = self.popups[index].popup.parent()?;
+        }
+        Some(parent)
+    }
+
+    /// Sends `popup` its place: its positioner's, kept on the output.
+    pub(super) fn configure_popup(&self, popup: &PopupSurface) {
+        let positioner = popup.positioner().unwrap_or_default();
+        let corner = popup
+            .parent()
+            .and_then(|parent| self.corner_of(&parent))
+            .unwrap_or_default();
+        let size = self.output.state().mode.size;
+        let bounds = Rectangle::new(
+            Point::new(corner.x.saturating_neg(), corner.y.saturating_neg()),
+            Size::new(size.width, size.height),
+        );
+        let geometry = unconstrained(&positioner, bounds);
+        popup.with_pending(|pending| pending.geometry = geometry);
+        let _serial = popup.send_configure();
+    }
+
+    /// The popup asked for the grab for the press of `serial`: granted
+    /// where that was the last press its client was told of and its client
+    /// still has the focus of what was pressed, or where the popup nests in
+    /// the topmost grab, which `serial` granted; refused, and the popup
+    /// dismissed, otherwise.
+    pub(super) fn grant_grab(&mut self, popup: &PopupSurface, serial: Serial) {
+        let client = popup.wl_surface().client().map(|client| client.id());
+        // While a client holds a grab, no other client is told of a press:
+        // its buttons are dismissing the grab, and its keys need a window
+        // focused, which ends the grab first.
+        let pressed = self.pressed.as_ref().is_some_and(|press| {
+            press.serial == serial
+                && client.as_ref() == Some(&press.client)
+                && self.has_focus(&press.client, press.button)
+        });
+        let topmost = self.popups.iter().rposition(|held| held.grab.is_some());
+        let nested = popup
+            .parent()
+            .and_then(|parent| self.popup_index(&parent))
+            .is_some_and(|parent| {
+                Some(parent) == topmost && self.popups[parent].grab == Some(serial)
+            });
+        match self.popup_index(popup.wl_surface()) {
+            Some(index) if pressed || nested => {
+                self.popups[index].grab = Some(serial);
+                // Granted once: the same press grants no other grab, but
+                // for the popups nested in this one.
+                self.pressed = None;
+            }
+            _ => popup.send_popup_done(),
+        }
+    }
+
+    /// Dismisses every popup holding a grab, the topmost first.
+    pub fn dismiss_popups(&mut self) {
+        for popup in self
+            .popups
+            .iter_mut()
+            .rev()
+            .filter(|popup| popup.grab.is_some())
+        {
+            popup.grab = None;
+            popup.popup.send_popup_done();
+        }
+        self.focus_keyboard();
+        self.pointer.stale = true;
+    }
+
+    /// The client whose popup holds the grab, where one does: from the
+    /// grab's grant, as Mutter's begins, before the popup is shown.
+    pub(super) fn grab_client(&self) -> Option<ClientId> {
+        self.popups
+            .iter()
+            .find(|popup| popup.grab.is_some())
+            .and_then(|popup| popup.popup.wl_surface().client())
+            .map(|client| client.id())
+    }
+
+    /// The popup `popup` went.
+    pub(super) fn popup_gone(&mut self, popup: &PopupSurface) {
+        self.popups.retain(|held| held.popup != *popup);
+        self.damaged = true;
+        self.pointer.stale = true;
+        self.dismiss_orphans();
+        self.focus_keyboard();
+    }
+
+    /// Where the window geometry's corner of the window or popup of
+    /// `surface` is on the output, once it is shown.
+    fn corner_of(&self, surface: &WlSurface) -> Option<Point<Logical>> {
+        match self.index_of(&surface.id()) {
+            Some(index) => self.windows[index].location,
+            None => self
+                .popup_index(surface)
+                .and_then(|index| self.popups[index].location),
+        }
+    }
+
+    fn popup_index(&self, surface: &WlSurface) -> Option<usize> {
+        self.popups
+            .iter()
+            .position(|popup| popup.popup.wl_surface() == surface)
+    }
+}
+
+/// Where a popup of `positioner` goes, relative to its parent's window
+/// geometry, kept within `bounds` -- the output, in the same space -- as far
+/// as its adjustments allow, in the protocol's order on each axis: flipped
+/// where the flip fits, slid into the bounds, and cut to them.
+#[must_use]
+fn unconstrained(positioner: &Positioner, bounds: Rectangle<Logical>) -> Rectangle<Logical> {
+    let allowed = positioner.constraint_adjustment;
+    let mut placed = positioner.geometry();
+    let (left, right) = (
+        bounds.location.x,
+        bounds.location.x.saturating_add(bounds.size.width),
+    );
+    let (top, bottom) = (
+        bounds.location.y,
+        bounds.location.y.saturating_add(bounds.size.height),
+    );
+    let fits = |start: i32, length: i32, low: i32, high: i32| {
+        start >= low && start.saturating_add(length) <= high
+    };
+    if !fits(placed.location.x, placed.size.width, left, right)
+        && allowed.contains(ConstraintAdjustment::FlipX)
+    {
+        let flipped = Positioner {
+            anchor: flip_anchor(positioner.anchor, true),
+            gravity: flip_gravity(positioner.gravity, true),
+            offset: Point::new(positioner.offset.x.saturating_neg(), positioner.offset.y),
+            ..*positioner
+        }
+        .geometry();
+        if fits(flipped.location.x, flipped.size.width, left, right) {
+            placed.location.x = flipped.location.x;
+        }
+    }
+    if !fits(placed.location.y, placed.size.height, top, bottom)
+        && allowed.contains(ConstraintAdjustment::FlipY)
+    {
+        let flipped = Positioner {
+            anchor: flip_anchor(positioner.anchor, false),
+            gravity: flip_gravity(positioner.gravity, false),
+            offset: Point::new(positioner.offset.x, positioner.offset.y.saturating_neg()),
+            ..*positioner
+        }
+        .geometry();
+        if fits(flipped.location.y, flipped.size.height, top, bottom) {
+            placed.location.y = flipped.location.y;
+        }
+    }
+    if allowed.contains(ConstraintAdjustment::SlideX) {
+        placed.location.x = slid(placed.location.x, placed.size.width, left, right);
+    }
+    if allowed.contains(ConstraintAdjustment::SlideY) {
+        placed.location.y = slid(placed.location.y, placed.size.height, top, bottom);
+    }
+    if allowed.contains(ConstraintAdjustment::ResizeX) {
+        (placed.location.x, placed.size.width) =
+            cut(placed.location.x, placed.size.width, left, right);
+    }
+    if allowed.contains(ConstraintAdjustment::ResizeY) {
+        (placed.location.y, placed.size.height) =
+            cut(placed.location.y, placed.size.height, top, bottom);
+    }
+    placed
+}
+
+/// `start` of a span of `length` moved into `low`..`high`; to `low` where
+/// it is longer than the bounds.
+fn slid(start: i32, length: i32, low: i32, high: i32) -> i32 {
+    start.min(high.saturating_sub(length)).max(low)
+}
+
+/// A span cut to `low`..`high`, where something of it is left; as it was
+/// where nothing would be.
+fn cut(start: i32, length: i32, low: i32, high: i32) -> (i32, i32) {
+    let from = start.max(low);
+    let to = start.saturating_add(length).min(high);
+    if to > from {
+        (from, to - from)
+    } else {
+        (start, length)
+    }
+}
+
+/// `anchor` mirrored across the vertical axis (`horizontal`), or the
+/// horizontal one.
+fn flip_anchor(anchor: Anchor, horizontal: bool) -> Anchor {
+    let pairs = if horizontal {
+        [
+            (Anchor::Left, Anchor::Right),
+            (Anchor::TopLeft, Anchor::TopRight),
+            (Anchor::BottomLeft, Anchor::BottomRight),
+        ]
+    } else {
+        [
+            (Anchor::Top, Anchor::Bottom),
+            (Anchor::TopLeft, Anchor::BottomLeft),
+            (Anchor::TopRight, Anchor::BottomRight),
+        ]
+    };
+    mirrored(anchor, &pairs)
+}
+
+/// `gravity` mirrored as [`flip_anchor`] mirrors an anchor.
+fn flip_gravity(gravity: Gravity, horizontal: bool) -> Gravity {
+    let pairs = if horizontal {
+        [
+            (Gravity::Left, Gravity::Right),
+            (Gravity::TopLeft, Gravity::TopRight),
+            (Gravity::BottomLeft, Gravity::BottomRight),
+        ]
+    } else {
+        [
+            (Gravity::Top, Gravity::Bottom),
+            (Gravity::TopLeft, Gravity::BottomLeft),
+            (Gravity::TopRight, Gravity::BottomRight),
+        ]
+    };
+    mirrored(gravity, &pairs)
+}
+
+/// `value`'s other half among `pairs`, or itself where it is in none.
+fn mirrored<T: Copy + PartialEq>(value: T, pairs: &[(T, T)]) -> T {
+    pairs
+        .iter()
+        .find_map(|&(one, other)| {
+            if value == one {
+                Some(other)
+            } else {
+                (value == other).then_some(one)
+            }
+        })
+        .unwrap_or(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_wayland::geometry::{Point, Rectangle, Size};
+    use atomos_wayland::xdg::Positioner;
+    use wayland_protocols::xdg::shell::server::xdg_positioner::{
+        Anchor, ConstraintAdjustment, Gravity,
+    };
+
+    use super::{cut, flip_anchor, flip_gravity, slid, unconstrained};
+
+    /// A menu of 100x200 hanging below a button at `x`, `y` of 20x10.
+    fn menu(x: i32, y: i32, allowed: ConstraintAdjustment) -> Positioner {
+        Positioner {
+            size: Size::new(100, 200),
+            anchor_rectangle: Some(Rectangle::new(Point::new(x, y), Size::new(20, 10))),
+            anchor: Anchor::BottomLeft,
+            gravity: Gravity::BottomRight,
+            constraint_adjustment: allowed,
+            ..Positioner::default()
+        }
+    }
+
+    fn screen() -> Rectangle<atomos_wayland::geometry::Logical> {
+        Rectangle::new(Point::new(0, 0), Size::new(400, 300))
+    }
+
+    #[test]
+    fn a_popup_that_fits_stays_where_its_positioner_puts_it() {
+        let placed = unconstrained(&menu(10, 10, ConstraintAdjustment::all()), screen());
+        assert_eq!(
+            placed,
+            Rectangle::new(Point::new(10, 20), Size::new(100, 200))
+        );
+    }
+
+    #[test]
+    fn a_popup_past_the_bottom_flips_above_its_anchor() {
+        let placed = unconstrained(&menu(10, 250, ConstraintAdjustment::FlipY), screen());
+        assert_eq!(placed.location, Point::new(10, 50));
+    }
+
+    #[test]
+    fn a_popup_past_the_right_edge_flips_or_slides_back() {
+        let flipped = unconstrained(&menu(350, 10, ConstraintAdjustment::FlipX), screen());
+        assert_eq!(flipped.location.x, 270);
+        let slid = unconstrained(&menu(350, 10, ConstraintAdjustment::SlideX), screen());
+        assert_eq!(slid.location.x, 300);
+        let left_alone = unconstrained(&menu(350, 10, ConstraintAdjustment::empty()), screen());
+        assert_eq!(left_alone.location.x, 350);
+    }
+
+    #[test]
+    fn a_flip_that_does_not_fit_either_is_not_taken_and_the_slide_comes_after() {
+        // Too tall for either side of an anchor in the middle.
+        let tall = Positioner {
+            size: Size::new(100, 290),
+            ..menu(
+                10,
+                150,
+                ConstraintAdjustment::FlipY | ConstraintAdjustment::SlideY,
+            )
+        };
+        let placed = unconstrained(&tall, screen());
+        assert_eq!(placed.location.y, 10);
+        let no_slide = Positioner {
+            constraint_adjustment: ConstraintAdjustment::FlipY,
+            ..tall
+        };
+        assert_eq!(unconstrained(&no_slide, screen()).location.y, 160);
+        // The same horizontally.
+        let wide = Positioner {
+            size: Size::new(390, 10),
+            ..menu(200, 10, ConstraintAdjustment::FlipX)
+        };
+        assert_eq!(unconstrained(&wide, screen()).location.x, 200);
+    }
+
+    #[test]
+    fn a_popup_larger_than_the_screen_is_cut_where_it_may_be_resized() {
+        let huge = Positioner {
+            size: Size::new(500, 400),
+            ..menu(
+                -50,
+                -50,
+                ConstraintAdjustment::ResizeX | ConstraintAdjustment::ResizeY,
+            )
+        };
+        let placed = unconstrained(&huge, screen());
+        assert_eq!(
+            placed,
+            Rectangle::new(Point::new(0, 0), Size::new(400, 300))
+        );
+        // Wholly outside: nothing is left to cut to, so it stays.
+        assert_eq!(cut(500, 10, 0, 400), (500, 10));
+        assert_eq!(slid(-10, 500, 0, 400), 0);
+    }
+
+    #[test]
+    fn every_anchor_and_gravity_flips_back_to_itself() {
+        let anchors = [
+            Anchor::None,
+            Anchor::Top,
+            Anchor::Bottom,
+            Anchor::Left,
+            Anchor::Right,
+            Anchor::TopLeft,
+            Anchor::BottomLeft,
+            Anchor::TopRight,
+            Anchor::BottomRight,
+        ];
+        for anchor in anchors {
+            for horizontal in [true, false] {
+                assert_eq!(
+                    flip_anchor(flip_anchor(anchor, horizontal), horizontal),
+                    anchor
+                );
+            }
+        }
+        let gravities = [
+            Gravity::None,
+            Gravity::Top,
+            Gravity::Bottom,
+            Gravity::Left,
+            Gravity::Right,
+            Gravity::TopLeft,
+            Gravity::BottomLeft,
+            Gravity::TopRight,
+            Gravity::BottomRight,
+        ];
+        for gravity in gravities {
+            for horizontal in [true, false] {
+                assert_eq!(
+                    flip_gravity(flip_gravity(gravity, horizontal), horizontal),
+                    gravity
+                );
+            }
+        }
+        assert_eq!(flip_anchor(Anchor::Left, true), Anchor::Right);
+        assert_eq!(flip_gravity(Gravity::Top, false), Gravity::Bottom);
+    }
+
+    mod properties {
+        //! A popup that may slide on both axes and is no larger than the
+        //! screen ends inside it, whatever its positioner says.
+
+        use atomos_wayland::geometry::{Point, Rectangle, Size};
+        use atomos_wayland::xdg::Positioner;
+        use proptest::prelude::*;
+        use wayland_protocols::xdg::shell::server::xdg_positioner::{
+            Anchor, ConstraintAdjustment, Gravity,
+        };
+
+        use super::super::unconstrained;
+
+        proptest! {
+            #[test]
+            fn a_sliding_popup_that_fits_ends_on_the_screen(
+                x in -2000i32..2000,
+                y in -2000i32..2000,
+                width in 1i32..400,
+                height in 1i32..300,
+                offset_x in -500i32..500,
+                offset_y in -500i32..500,
+                flips in any::<bool>(),
+            ) {
+                let mut allowed = ConstraintAdjustment::SlideX | ConstraintAdjustment::SlideY;
+                if flips {
+                    allowed |= ConstraintAdjustment::FlipX | ConstraintAdjustment::FlipY;
+                }
+                let positioner = Positioner {
+                    size: Size::new(width, height),
+                    anchor_rectangle: Some(Rectangle::new(Point::new(x, y), Size::new(10, 10))),
+                    anchor: Anchor::BottomRight,
+                    gravity: Gravity::BottomRight,
+                    constraint_adjustment: allowed,
+                    offset: Point::new(offset_x, offset_y),
+                    ..Positioner::default()
+                };
+                let screen = Rectangle::new(Point::new(-30, -40), Size::new(400, 300));
+                let placed = unconstrained(&positioner, screen);
+                prop_assert!(placed.location.x >= -30 && placed.location.x + width <= 370);
+                prop_assert!(placed.location.y >= -40 && placed.location.y + height <= 260);
+                prop_assert_eq!(placed.size, Size::new(width, height));
+            }
+        }
+    }
+}

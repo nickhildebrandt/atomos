@@ -12,8 +12,9 @@
 //! windows -- and each module here holds one protocol's objects and their
 //! state machines: [`compositor`] the surfaces and their subsurface trees,
 //! [`shm`] buffers in shared memory, [`output`] the screens, [`xdg`]
-//! windows and popups, [`data_device`] the bookkeeping of copy and paste,
-//! [`socket`] the listening socket. The compositor's
+//! windows and popups, [`seat`] the keyboard and the pointer,
+//! [`data_device`] the bookkeeping of copy and paste, [`socket`] the
+//! listening socket. The compositor's
 //! state type implements each module's handler trait and delegates the
 //! protocol's dispatch to the module with its `delegate_*` macro, as Smithay
 //! does.
@@ -37,6 +38,7 @@ pub mod geometry;
 mod locking;
 pub mod output;
 pub mod quota;
+pub mod seat;
 pub mod serial;
 pub mod shm;
 pub mod socket;

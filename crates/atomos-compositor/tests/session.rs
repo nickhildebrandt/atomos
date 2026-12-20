@@ -3,12 +3,12 @@
 //! A headless session showing a client's window: configured, placed,
 //! drawn on the GPU, read back, its frames paced by the display.
 
-mod harness;
+mod common;
 
 use atomos_compositor::paint::BACKGROUND;
 use atomos_compositor::time::{callback_time, now_us};
 
-use harness::{HEIGHT, WIDTH, World};
+use common::world::{HEIGHT, WIDTH, World};
 
 /// The background as the screen holds it, RGBA: `#241f31`.
 fn background() -> [u8; 4] {
@@ -43,8 +43,8 @@ fn a_window_is_configured_with_the_output_as_its_bounds() {
     assert_eq!(world.told.bounds, Some((320, 240)));
     let (width, height, states) = world.told.toplevel.last().cloned().expect("a configure");
     assert_eq!((width, height), (0, 0), "the client chooses its size");
-    // One state, activated (4), as a 32-bit word.
-    assert_eq!(states, 4_u32.to_ne_bytes());
+    // Not activated before it is shown.
+    assert_eq!(states, []);
 }
 
 #[test]
@@ -402,7 +402,9 @@ fn asking_to_be_maximised_before_the_first_commit_is_answered_by_the_first_confi
     assert_eq!(world.told.toplevel.len(), 1);
     assert_eq!(world.told.bounds, Some((320, 240)));
     let (_, _, states) = world.told.toplevel[0].clone();
-    assert_eq!(states, 4_u32.to_ne_bytes(), "activated");
+    // Neither maximised, which is not done, nor activated before it is
+    // shown.
+    assert_eq!(states, []);
 }
 
 #[test]
@@ -481,7 +483,7 @@ fn asking_to_be_maximised_or_full_screen_is_answered_with_a_configure() {
     assert_eq!(world.told.toplevel.len(), before + 4);
     let (width, height, states) = world.told.toplevel.last().cloned().expect("a configure");
     assert_eq!((width, height), (0, 0), "the window's state as it is");
-    assert_eq!(states, 4_u32.to_ne_bytes());
+    assert_eq!(states, [], "never shown, so not activated");
 }
 
 #[test]
@@ -632,6 +634,11 @@ fn a_window_without_a_buffer_is_unmapped_and_shown_again_when_it_maps() {
     let _frame = window.surface.frame(&handle, ());
     window.surface.commit();
     world.until(|told| told.done.len() == 1, "the window drawn");
+    // Shown, it is focused, and told so.
+    world.until(|told| told.configure.is_some(), "the activated configure");
+    assert_eq!(world.told.activated.last().map(|(_, on)| *on), Some(true));
+    let serial = world.told.configure.take().expect("a serial");
+    window.xdg_surface.ack_configure(serial);
     window.surface.attach(None, 0, 0);
     let _frame = window.surface.frame(&handle, ());
     window.surface.commit();
@@ -651,6 +658,9 @@ fn a_window_without_a_buffer_is_unmapped_and_shown_again_when_it_maps() {
         "the configure of the initial commit",
     );
     // It acknowledges the new configure and maps again.
+    // Unmapped, it lost the focus: its initial configure again says it
+    // is not activated.
+    assert_eq!(world.told.activated.last().map(|(_, on)| *on), Some(false));
     let serial = world.told.configure.take().expect("a serial");
     window.xdg_surface.ack_configure(serial);
     window.surface.attach(Some(&buffer), 0, 0);
@@ -693,7 +703,7 @@ fn frame_callbacks_past_the_bound_are_answered_at_once() {
 }
 
 #[test]
-fn a_popup_is_dismissed_until_popups_are_placed() {
+fn a_popup_is_configured_at_its_first_commit() {
     let mut world = World::new(60_000);
     let parent = world.window();
     let compositor: wayland_client::protocol::wl_compositor::WlCompositor =
@@ -708,7 +718,10 @@ fn a_popup_is_dismissed_until_popups_are_placed() {
     let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
     let _popup = xdg_surface.get_popup(Some(&parent.xdg_surface), &positioner, &handle, ());
     surface.commit();
-    world.until(|told| told.popups_done == 1, "the popup dismissed");
+    world.until(|told| told.placed.is_some(), "the popup configured");
+    // Below its parent's corner, which its anchor names.
+    assert_eq!(world.told.placed, Some((-5, -5, 10, 10)));
+    assert_eq!(world.told.popups_done, 0);
     // A surface destroyed before it ever committed leaves nothing to draw.
     let bare = compositor.create_surface(&handle, ());
     bare.destroy();

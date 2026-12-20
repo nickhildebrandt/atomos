@@ -6,9 +6,9 @@ name = "atomos-fuzz"
 version = "0.0.0"
 edition = "2024"
 publish = false
-# Apache-2.0 for atomos's own targets; GPL-3.0-or-later for the target that
-# feeds a crate of the atomos Desktop that ports GNOME (decision 0103), which
-# says so in its header.
+# Apache-2.0 for atomos's own targets; GPL-3.0-or-later for the targets that
+# feed a crate of the atomos Desktop that ports GNOME (decision 0103), each
+# of which says so in its header.
 license = "Apache-2.0 AND GPL-3.0-or-later"
 
 [dependencies]
@@ -88,6 +88,9 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # A client's shared-memory buffer, checked against its pool before the
 # compositor reads it (`check_shm_buffer`).
 atomos-wayland = { path = "../crates/atomos-wayland" }
+# The machine's keyboard layout and the theme's pointer image, as the
+# compositor reads them (`read_keyboard_layout`, `read_cursor`).
+atomos-compositor = { path = "../crates/atomos-compositor" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
@@ -444,6 +447,14 @@ path = "targets/check_texture_upload.rs"
 [[bin]]
 name = "check_shm_buffer"
 path = "targets/check_shm_buffer.rs"
+
+[[bin]]
+name = "read_keyboard_layout"
+path = "targets/read_keyboard_layout.rs"
+
+[[bin]]
+name = "read_cursor"
+path = "targets/read_cursor.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

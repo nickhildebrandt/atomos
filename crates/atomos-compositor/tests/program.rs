@@ -3,6 +3,8 @@
 //! The program as it is started: its arguments, its socket, its lines, and
 //! its end on SIGTERM.
 
+mod common;
+
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::os::unix::net::UnixStream;
 use std::process::{ChildStderr, Command, Stdio};
@@ -11,20 +13,35 @@ use std::time::{Duration, Instant};
 use atomos_testkit::timeout::Timeout;
 use rustix::process::{Pid, Resource, Rlimit, Signal, getrlimit, kill_process, prlimit};
 
+use common::logind::{Bus, FakeLogind, Keeping};
+
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-compositor");
 
-/// Runs the program with `arguments` to its end; its exit code and what it
-/// said on its standard error.
-fn refused(arguments: &[&str]) -> (Option<i32>, String) {
+/// A system bus nobody serves: no test reaches the machine's own.
+const NO_BUS: &str = "unix:path=/nonexistent/atomos-compositor/bus";
+
+/// Runs the program with `arguments` to its end, its system bus the one at
+/// `bus`, in logind's session 31; its exit code and its line at error
+/// priority, which is what it ended on.
+fn refused_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
     let output = Command::new(PROGRAM)
         .args(arguments)
         .env_remove("XDG_RUNTIME_DIR")
+        .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
+        .env("XDG_SESSION_ID", "31")
         .output()
         .expect("the program run");
-    (
-        output.status.code(),
-        String::from_utf8_lossy(&output.stderr).into_owned(),
-    )
+    let said = String::from_utf8_lossy(&output.stderr);
+    let last = said
+        .lines()
+        .find(|line| line.starts_with("<3>"))
+        .unwrap_or_else(|| panic!("no error said: {said}"));
+    (output.status.code(), format!("{last}\n"))
+}
+
+/// As [`refused_on`], on a system bus nobody serves.
+fn refused(arguments: &[&str]) -> (Option<i32>, String) {
+    refused_on(NO_BUS, arguments)
 }
 
 #[test]
@@ -48,20 +65,52 @@ fn a_device_needs_its_path_and_one_argument_only() {
 }
 
 #[test]
-fn a_device_that_cannot_be_opened_is_said() {
-    let (code, said) = refused(&["--device", "/nonexistent/card9"]);
+fn a_device_without_a_system_bus_is_said() {
+    let (code, said) = refused(&["--device", "/dev/dri/card0"]);
     assert_eq!(code, Some(1));
     assert!(
-        said.starts_with("<3>the DRM device /nonexistent/card9 could not be opened"),
+        said.starts_with("<3>the system bus could not be reached"),
         "{said}"
     );
+}
+
+#[test]
+fn a_device_that_cannot_be_read_is_said() {
+    let bus = Bus::start();
+    let logind = FakeLogind::start(&bus, Keeping::default());
+    let (code, said) = refused_on(&bus.address, &["--device", "/nonexistent/card9"]);
+    assert_eq!(code, Some(1));
+    assert!(
+        said.starts_with("<3>the device /nonexistent/card9 could not be read"),
+        "{said}"
+    );
+    // The seat was taken, its input devices offered and refused, before
+    // the card, which is no device to ask for.
+    assert!(
+        logind.calls().contains(&"TakeControl 0".to_owned()),
+        "{:?}",
+        logind.calls()
+    );
+}
+
+#[test]
+fn a_device_that_is_no_drm_device_is_said() {
+    // The test's logind hands over /dev/null, which answers no DRM call.
+    let bus = Bus::start();
+    let logind = FakeLogind::start(&bus, Keeping::default());
+    let (code, said) = refused_on(&bus.address, &["--device", "/dev/null"]);
+    assert_eq!(code, Some(1));
+    assert!(said.starts_with("<3>the DRM device refused to "), "{said}");
+    let calls = logind.calls();
+    assert!(calls.contains(&"TakeControl 0".to_owned()), "{calls:?}");
+    assert!(calls.contains(&"TakeDevice 1 3".to_owned()), "{calls:?}");
 }
 
 #[test]
 fn without_a_runtime_directory_no_socket_is_bound() {
     let (code, said) = refused(&["--headless"]);
     assert_eq!(code, Some(1));
-    assert!(said.starts_with("<3>"), "{said}");
+    assert!(said.contains("XDG_RUNTIME_DIR"), "{said}");
 }
 
 /// The program started headless in a runtime directory of its own.
@@ -72,22 +121,32 @@ struct Started {
     name: String,
     /// Its serving line.
     serving: String,
+    /// The lines it said before it.
+    before: String,
     /// The lines it says after it.
     lines: BufReader<ChildStderr>,
 }
 
 fn started() -> Started {
+    started_with(&[])
+}
+
+/// The program started headless, its environment's `variables` set.
+fn started_with(variables: &[(&str, &std::path::Path)]) -> Started {
     let runtime = tempfile::tempdir().expect("a runtime directory");
     let mut child = Command::new(PROGRAM)
         .arg("--headless")
         .env("XDG_RUNTIME_DIR", runtime.path())
+        .envs(variables.iter().copied())
         .stderr(Stdio::piped())
         .spawn()
         .expect("the program started");
     let mut lines = BufReader::new(child.stderr.take().expect("its lines"));
     // Mesa may say lines of its own first.
     let mut serving = String::new();
+    let mut before = String::new();
     while !serving.starts_with("<6>serving ") {
+        before.push_str(&serving);
         serving.clear();
         let read = lines.read_line(&mut serving).expect("its lines");
         assert!(read > 0, "it ended before it served");
@@ -102,6 +161,7 @@ fn started() -> Started {
         runtime,
         name,
         serving: serving.trim_end().to_owned(),
+        before,
         lines,
     }
 }
@@ -218,4 +278,21 @@ fn sigterm_as_soon_as_it_serves_stops_it_cleanly_every_time() {
             "the socket is removed"
         );
     }
+}
+
+#[test]
+fn a_cursor_theme_without_the_pointer_s_image_is_said_and_the_program_serves() {
+    let empty = tempfile::tempdir().expect("a directory of no themes");
+    let program = started_with(&[("XCURSOR_PATH", empty.path())]);
+    // Stopped first, so that a failed check leaves no program running.
+    let before = program.before.clone();
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(before.contains("<6>the keyboard's layout is "), "{before}");
+    assert!(
+        said.contains(
+            "<4>the pointer has no image of its own: the cursor theme Adwaita has no cursor default\n"
+        ),
+        "{said}"
+    );
 }

@@ -6,6 +6,7 @@
 mod common;
 
 use atomos_wayland::geometry::{Point, Rectangle, Size};
+use atomos_wayland::serial::Serial;
 use atomos_wayland::xdg::{PopupConfigure, XdgShellHandler};
 use wayland_client::Proxy;
 use wayland_protocols::xdg::shell::client::xdg_popup::{self, XdgPopup};
@@ -15,6 +16,7 @@ use wayland_server::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
+use common::server::Quiet;
 
 /// `xdg_wm_base.error`'s codes, as xdg-shell.xml numbers them.
 const NOT_THE_TOPMOST_POPUP: u32 = 2;
@@ -70,7 +72,9 @@ fn a_popup_is_placed_as_its_positioner_says() {
     assert!(held.is_alive());
     assert!(!held.is_mapped());
     assert_eq!(held.acknowledged(), None);
+    assert!(!held.is_configure_sent());
     let serial = held.send_configure().expect("a configure sent");
+    assert!(held.is_configure_sent());
     let heard = world.heard();
     assert_eq!(
         popup_heard(&heard, &popup.xdg_popup),
@@ -115,8 +119,21 @@ fn a_popup_without_a_parent_shows_no_buffer() {
 }
 
 #[test]
-fn a_grab_before_the_popup_is_shown_dismisses_it() {
+fn a_grab_before_the_popup_is_shown_is_the_compositor_s_to_grant() {
     let mut world = World::new();
+    let window = world.window();
+    let popup = world.popup(Some(&window.xdg_surface));
+    popup.xdg_popup.grab(&world.seat, 3);
+    let heard = world.heard();
+    assert_eq!(popup_heard(&heard, &popup.xdg_popup), Vec::<String>::new());
+    let on_server = world.server.popups.last().expect("the popup").clone();
+    assert_eq!(world.server.grabs, [(on_server, Serial::from(3))]);
+    world.assert_served();
+}
+
+#[test]
+fn a_compositor_that_grants_no_grab_dismisses_the_popup() {
+    let mut world = World::<Quiet>::served();
     let window = world.window();
     let popup = world.popup(Some(&window.xdg_surface));
     popup.xdg_popup.grab(&world.seat, 3);
