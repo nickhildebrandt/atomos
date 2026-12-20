@@ -1,0 +1,104 @@
+{
+  "machine": "gw01",
+  "networks": [
+    {
+      "name": "ber-ham",
+      "link": "ber-ham",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    },
+    {
+      "name": "guests",
+      "link": "guests",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    },
+    {
+      "name": "office",
+      "link": "office",
+      "addressing": "learnt",
+      "way_out": {
+        "place": null
+      },
+      "resolvers": []
+    },
+    {
+      "name": "private",
+      "link": "private",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    }
+  ],
+  "links": [
+    {
+      "name": "ber-ham",
+      "kind": {
+        "wireguard": {
+          "port": 51820,
+          "key": "wireguard_ber-ham_gw01",
+          "peers": [
+            {
+              "public": "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
+              "allowed": [
+                "192.168.20.0/24",
+                "192.168.30.0/24"
+              ],
+              "endpoint": "198.51.100.20:51820",
+              "keepalive": 25
+            }
+          ]
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "guests",
+      "kind": {
+        "vlan": {
+          "parent": "private",
+          "id": 40
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "office",
+      "kind": "wireless",
+      "master": null
+    },
+    {
+      "name": "private",
+      "kind": "ethernet",
+      "master": null
+    }
+  ],
+  "addresses": [
+    {
+      "link": "ber-ham",
+      "local": "192.168.10.1/32"
+    },
+    {
+      "link": "guests",
+      "local": "192.168.40.1/24"
+    },
+    {
+      "link": "private",
+      "local": "192.168.10.1/24"
+    }
+  ],
+  "routes": [],
+  "rules": [],
+  "sessions": [],
+  "wlans": [
+    {
+      "network": "office",
+      "link": "office",
+      "ssid": "Office 5GHz",
+      "passphrase": "office-wlan"
+    }
+  ],
+  "vrrp": []
+}

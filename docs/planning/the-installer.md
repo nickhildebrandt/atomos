@@ -44,10 +44,10 @@ the image cannot know:
 
 - **Network**: for each logical network, the socket it is on and whether
   it is tagged with that network's VLAN id or untagged. The socket is named by
-  its MAC address, and the mechanism is systemd's own: a `.link` file with
-  `[Match] MACAddress=` and `[Link] Name=`, applied by `systemd-udevd` at every
-  boot. No daemon of ours, no runtime logic, no naming scheme to defend —
-  `enp3s0` becomes `private` before anything else looks.
+  its permanent MAC address, and the mechanism is systemd's own: a `.link`
+  file with `[Match] PermanentMACAddress=` and `[Link] Name=`, applied by
+  `systemd-udevd` at every boot. No daemon of ours, no runtime logic, no
+  naming scheme to defend — `enp3s0` becomes `private` before anything else looks.
 - **Storage**: which disks make up which pool, by serial number, and which pool
   is the one being adopted rather than created.
 - **The vault's sealing**, where the image says it opens by the TPM: the

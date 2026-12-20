@@ -226,7 +226,9 @@ pub fn vlan_of(network: &str) -> String {
     derived(network, "_vlan")
 }
 
-fn derived(network: &str, suffix: &str) -> String {
+/// `network`'s name with `suffix` after it, the name shortened rather than
+/// the suffix so that the whole fits the kernel's fifteen characters.
+pub(crate) fn derived(network: &str, suffix: &str) -> String {
     let room = 15 - suffix.len();
     let cut = network
         .char_indices()
@@ -286,6 +288,26 @@ pub enum Unbound {
          give a class's device its image's name before binding it"
     )]
     Unnamed,
+    /// A value of a network's that is not of the shape its network plan
+    /// holds it in: an address without its prefix length, a link's name the
+    /// kernel would refuse, a vault entry's name the vault would.
+    #[error("the network {network} gives {value:?} where its network plan needs {expected}")]
+    Unplannable {
+        /// The network.
+        network: String,
+        /// The value, as the configuration gives it.
+        value: String,
+        /// What the plan needs there.
+        expected: &'static str,
+    },
+    /// The networks make a plan that does not hold together: two of them
+    /// that come to one link's name, as one network named as another's
+    /// port.
+    #[error("the networks make a network plan the Network Manager would refuse: {why}")]
+    Unheld {
+        /// Why it would refuse it, in its reader's words.
+        why: String,
+    },
 }
 
 /// Where the keyfiles go.
@@ -307,98 +329,63 @@ const LINKS: &str = "etc/systemd/network";
 /// [`Unbound`], naming the network: one the settings leave out or invent, one
 /// tagged without an id, or one whose profile is not built yet.
 pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>, Unbound> {
-    if let Some(stranger) = settings.networks.iter().find(|wiring| {
-        !declared
-            .iter()
-            .any(|network| network.name == wiring.network)
-    }) {
-        return Err(Unbound::NotDeclared(stranger.network.clone()));
-    }
-    // Each profile is written for the machine by its name: a class's
-    // device's, its image's, given before it is bound.
-    let machine = settings.hostname.as_deref().ok_or(Unbound::Unnamed)?;
+    let machine = named(declared, settings)?;
     let mut files = Vec::new();
     for network in declared {
-        if let Address::Tunnel(tunnel) = &network.address {
-            if settings
-                .networks
-                .iter()
-                .any(|wiring| wiring.network == network.name)
-            {
-                return Err(Unbound::TunnelBound(network.name.clone()));
-            }
-            files.push(tunnelled(machine, &network.name, tunnel));
-            continue;
-        }
-        let wiring = settings
-            .networks
-            .iter()
-            .find(|wiring| wiring.network == network.name)
-            .ok_or_else(|| Unbound::NotBound(network.name.clone()))?;
         let dialled = dialled(&network.address);
-        if dialled.is_some() && network.wlan.is_some() {
-            return Err(Unbound::WirelessPppoe(network.name.clone()));
-        }
-        let kind = if wiring.tagged {
-            if network.wlan.is_some() {
-                return Err(Unbound::TaggedWireless(network.name.clone()));
+        let kind = match bound(declared, settings, network)? {
+            Bound::Tunnel(tunnel) => {
+                files.push(tunnelled(machine, &network.name, tunnel));
+                continue;
             }
-            let id = network
-                .vlan
-                .ok_or_else(|| Unbound::TaggedWithoutId(network.name.clone()))?;
-            // The settings check has made sure the socket has an untagged
-            // network, whose name the socket answers to -- or carries only
-            // PPPoE sessions, and is named after the first.
-            let parent = device_of(declared, settings, &wiring.socket);
-            if let Some((username, authentication)) = dialled {
-                let device = vlan_of(&network.name);
-                files.push(quiet(
-                    machine,
-                    &device,
-                    &format!("[vlan]\nid={id}\nparent={parent}\nflags=1\n"),
-                ));
-                Kind::Pppoe {
-                    over: device,
-                    username,
-                    authentication,
+            Bound::Tagged { id, parent } => {
+                if let Some((username, authentication)) = dialled {
+                    let device = vlan_of(&network.name);
+                    files.push(quiet(
+                        machine,
+                        &device,
+                        &format!("[vlan]\nid={id}\nparent={parent}\nflags=1\n"),
+                    ));
+                    Kind::Pppoe {
+                        over: device,
+                        username,
+                        authentication,
+                    }
+                } else {
+                    Kind::Vlan { id, parent }
                 }
-            } else {
-                Kind::Vlan { id, parent }
             }
-        } else if let Some(bond) = settings.bond(&wiring.socket) {
-            if network.wlan.is_some() {
-                return Err(Unbound::BondedWireless(network.name.clone()));
-            }
-            let device = device_of(declared, settings, &wiring.socket);
-            files.extend(
-                bond.sockets
-                    .iter()
-                    .map(|socket| bonded(machine, &device, bond, socket)),
-            );
-            if let Some((username, authentication)) = dialled {
-                files.push(quiet(machine, &device, &bonding(bond)));
-                Kind::Pppoe {
-                    over: device,
-                    username,
-                    authentication,
+            Bound::Bonded { bond, device } => {
+                files.extend(
+                    bond.sockets
+                        .iter()
+                        .map(|socket| bonded(machine, &device, bond, socket)),
+                );
+                if let Some((username, authentication)) = dialled {
+                    files.push(quiet(machine, &device, &bonding(bond)));
+                    Kind::Pppoe {
+                        over: device,
+                        username,
+                        authentication,
+                    }
+                } else {
+                    Kind::Bond(bond)
                 }
-            } else {
-                Kind::Bond(bond)
             }
-        } else {
-            let device = device_of(declared, settings, &wiring.socket);
-            files.push(link(&device, &wiring.socket));
-            if let Some((username, authentication)) = dialled {
-                files.push(quiet(machine, &device, ""));
-                Kind::Pppoe {
-                    over: device,
-                    username,
-                    authentication,
-                }
-            } else {
-                match &network.wlan {
-                    Some(wlan) => Kind::Wireless { ssid: &wlan.ssid },
-                    None => Kind::Ethernet,
+            Bound::Socket { socket, device } => {
+                files.push(link(&device, socket));
+                if let Some((username, authentication)) = dialled {
+                    files.push(quiet(machine, &device, ""));
+                    Kind::Pppoe {
+                        over: device,
+                        username,
+                        authentication,
+                    }
+                } else {
+                    match &network.wlan {
+                        Some(wlan) => Kind::Wireless { ssid: &wlan.ssid },
+                        None => Kind::Ethernet,
+                    }
                 }
             }
         };
@@ -408,14 +395,123 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
         }
     }
     files.extend(secrets(machine, declared));
-    files.extend(sessions_only(declared, settings, machine));
+    files.extend(sessions_only_profiles(declared, settings, machine));
     files.sort_by(|one, other| one.path.cmp(&other.path));
     Ok(files)
 }
 
+/// The machine the settings bind these networks for, by its name -- once
+/// every network they bind is one the image declares.
+///
+/// # Errors
+///
+/// [`Unbound::NotDeclared`] for the first binding of a network the image
+/// does not declare, and [`Unbound::Unnamed`] for settings that name no
+/// machine.
+pub(crate) fn named<'a>(declared: &[Declared], settings: &'a Settings) -> Result<&'a str, Unbound> {
+    if let Some(stranger) = settings.networks.iter().find(|wiring| {
+        !declared
+            .iter()
+            .any(|network| network.name == wiring.network)
+    }) {
+        return Err(Unbound::NotDeclared(stranger.network.clone()));
+    }
+    // Each profile is written for the machine by its name: a class's
+    // device's, its image's, given before it is bound.
+    settings.hostname.as_deref().ok_or(Unbound::Unnamed)
+}
+
+/// Where a declared network is on this machine, once the settings bind it.
+#[derive(Debug)]
+pub(crate) enum Bound<'a> {
+    /// A `WireGuard` network of its own, which no socket carries.
+    Tunnel(&'a Tunnel),
+    /// Tagged with `id` on a socket or bond, whose device is `parent`.
+    Tagged {
+        /// The VLAN id.
+        id: u16,
+        /// The device of the socket or bond it is tagged on.
+        parent: String,
+    },
+    /// Untagged on a bond, whose device is `device`.
+    Bonded {
+        /// The bond.
+        bond: &'a Bond,
+        /// The bond's device: the network's name, or its port's.
+        device: String,
+    },
+    /// Untagged on a socket -- a card, wired or wireless -- which is
+    /// `device`.
+    Socket {
+        /// The socket, by its hardware address or its PCI slot.
+        socket: &'a str,
+        /// The socket's device: the network's name, or its port's.
+        device: String,
+    },
+}
+
+/// Where `network` is, as the settings bind it: the one reading of the
+/// wiring that the profiles and the network plan are both made from.
+///
+/// # Errors
+///
+/// [`Unbound`], naming the network: a tunnel the settings bind, a network
+/// they do not, one tagged without an id, and a wireless network tagged, on
+/// a bond or dialled.
+pub(crate) fn bound<'a>(
+    declared: &[Declared],
+    settings: &'a Settings,
+    network: &'a Declared,
+) -> Result<Bound<'a>, Unbound> {
+    if let Address::Tunnel(tunnel) = &network.address {
+        if settings
+            .networks
+            .iter()
+            .any(|wiring| wiring.network == network.name)
+        {
+            return Err(Unbound::TunnelBound(network.name.clone()));
+        }
+        return Ok(Bound::Tunnel(tunnel));
+    }
+    let wiring = settings
+        .networks
+        .iter()
+        .find(|wiring| wiring.network == network.name)
+        .ok_or_else(|| Unbound::NotBound(network.name.clone()))?;
+    let dialled = dialled(&network.address);
+    if dialled.is_some() && network.wlan.is_some() {
+        return Err(Unbound::WirelessPppoe(network.name.clone()));
+    }
+    if wiring.tagged {
+        if network.wlan.is_some() {
+            return Err(Unbound::TaggedWireless(network.name.clone()));
+        }
+        let id = network
+            .vlan
+            .ok_or_else(|| Unbound::TaggedWithoutId(network.name.clone()))?;
+        // The settings check has made sure the socket has an untagged
+        // network, whose name the socket answers to -- or carries only
+        // PPPoE sessions, and is named after the first.
+        let parent = device_of(declared, settings, &wiring.socket);
+        return Ok(Bound::Tagged { id, parent });
+    }
+    if let Some(bond) = settings.bond(&wiring.socket) {
+        if network.wlan.is_some() {
+            return Err(Unbound::BondedWireless(network.name.clone()));
+        }
+        let device = device_of(declared, settings, &wiring.socket);
+        return Ok(Bound::Bonded { bond, device });
+    }
+    let device = device_of(declared, settings, &wiring.socket);
+    Ok(Bound::Socket {
+        socket: &wiring.socket,
+        device,
+    })
+}
+
 /// The account a PPPoE session logs in as, and how it proves it: none for
 /// an address of another kind.
-fn dialled(address: &Address) -> Option<(&str, Option<Authentication>)> {
+pub(crate) fn dialled(address: &Address) -> Option<(&str, Option<Authentication>)> {
     match address {
         Address::Pppoe {
             username,
@@ -426,10 +522,10 @@ fn dialled(address: &Address) -> Option<(&str, Option<Authentication>)> {
     }
 }
 
-/// A socket that carries only PPPoE sessions, each tagged (Q-121): named
-/// after the first, and up, for the VLAN devices on it, with no address of
-/// its own.
-fn sessions_only(declared: &[Declared], settings: &Settings, machine: &str) -> Vec<File> {
+/// The sockets that carry only PPPoE sessions, each tagged (Q-121), in the
+/// order the settings first bind each: each named after the first session
+/// on it, and up for the VLAN devices on it, with no address of its own.
+pub(crate) fn sessions_only(settings: &Settings) -> Vec<&str> {
     let mut sockets: Vec<&str> = Vec::new();
     for wiring in &settings.networks {
         if wiring.tagged
@@ -439,8 +535,14 @@ fn sessions_only(declared: &[Declared], settings: &Settings, machine: &str) -> V
             sockets.push(&wiring.socket);
         }
     }
+    sockets
+}
+
+/// The profiles of the [`sessions_only`] sockets: the socket's `.link` file
+/// and a quiet profile, or a bond's ports and its quiet profile.
+fn sessions_only_profiles(declared: &[Declared], settings: &Settings, machine: &str) -> Vec<File> {
     let mut files = Vec::new();
-    for socket in sockets {
+    for socket in sessions_only(settings) {
         let device = device_of(declared, settings, socket);
         if let Some(bond) = settings.bond(socket) {
             files.extend(
@@ -462,13 +564,7 @@ fn sessions_only(declared: &[Declared], settings: &Settings, machine: &str) -> V
 /// when that network is a PPPoE session, whose own name is the session's --
 /// or, on a socket that carries only PPPoE sessions, after the first of them
 /// the image declares.
-fn device_of(declared: &[Declared], settings: &Settings, socket: &str) -> String {
-    let on_it = |network: &&Declared| {
-        settings
-            .networks
-            .iter()
-            .any(|wiring| wiring.socket == socket && wiring.network == network.name)
-    };
+pub(crate) fn device_of(declared: &[Declared], settings: &Settings, socket: &str) -> String {
     match settings.socket_is_called(socket) {
         Some(native) => {
             let session = declared.iter().any(|network| {
@@ -480,11 +576,23 @@ fn device_of(declared: &[Declared], settings: &Settings, socket: &str) -> String
                 native.to_owned()
             }
         }
-        None => declared
-            .iter()
-            .find(on_it)
-            .map_or_default(|first| port_of(&first.name)),
+        None => first_on(declared, settings, socket).map_or_default(|first| port_of(&first.name)),
     }
+}
+
+/// The first network the image declares that the settings put on `socket`:
+/// the one a socket that carries only PPPoE sessions is named after.
+pub(crate) fn first_on<'a>(
+    declared: &'a [Declared],
+    settings: &Settings,
+    socket: &str,
+) -> Option<&'a Declared> {
+    declared.iter().find(|network| {
+        settings
+            .networks
+            .iter()
+            .any(|wiring| wiring.socket == socket && wiring.network == network.name)
+    })
 }
 
 /// What a network's device is.
@@ -599,12 +707,19 @@ fn quiet(machine: &str, device: &str, section: &str) -> File {
     }
 }
 
-/// The `.link` file that gives a socket its network's name.
+/// The `.link` file that gives a socket its network's name. A socket named
+/// by its hardware address is matched by its permanent one, which the card
+/// reports and nothing changes: a bond member wears its bond's address, and
+/// a match on the current one would leave it nameless at the next udev
+/// `add` event (systemd.link(5), `PermanentMACAddress=`).
 fn link(name: &str, socket: &str) -> File {
     let (which, matched) = if crate::check::pci_path(socket) {
         ("in this PCI slot", format!("Path={socket}"))
     } else {
-        ("with this hardware address", format!("MACAddress={socket}"))
+        (
+            "with this permanent hardware address",
+            format!("PermanentMACAddress={socket}"),
+        )
     };
     File {
         path: format!("{LINKS}/10-atomos-{name}.link"),
@@ -883,7 +998,7 @@ fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
 
 /// How often a peer that nothing else reaches keeps the way to its other
 /// end open, in seconds: what `WireGuard` itself suggests behind a NAT.
-const KEEPALIVE: u16 = 25;
+pub(crate) const KEEPALIVE: u16 = 25;
 
 /// The uuid of a network's profile.
 fn network_uuid(machine: &str, network: &str) -> String {

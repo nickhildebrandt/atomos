@@ -37,6 +37,7 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_journal::notify::Supervisor;
 use atomos_journal::{Priority, said};
 
 use crate::program::{Asked, Context, say};
@@ -80,61 +81,6 @@ pub trait Watch {
     ///
     /// Where the waiting itself failed.
     fn wait(&mut self, longest: Option<Duration>) -> std::io::Result<()>;
-}
-
-/// What systemd is told of the writer, and how often it is to hear that it
-/// is alive.
-pub trait Supervisor {
-    /// `state` told: `READY=1`, `WATCHDOG=1`.
-    fn tell(&mut self, state: &str);
-
-    /// How long systemd waits to hear that it is alive, where it watches.
-    fn watchdog(&self) -> Option<Duration>;
-}
-
-/// systemd, as the writer's unit names it: `NOTIFY_SOCKET` and
-/// `WATCHDOG_USEC`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Systemd {
-    /// The socket it is told on, none where nobody listens.
-    pub socket: Option<String>,
-    /// How long it waits to hear that the writer is alive.
-    pub watchdog: Option<Duration>,
-}
-
-impl Systemd {
-    /// As the environment the process was started in names it.
-    #[must_use]
-    pub fn of_the_process() -> Self {
-        Self::named(
-            std::env::var("NOTIFY_SOCKET").ok(),
-            std::env::var("WATCHDOG_USEC").ok().as_deref(),
-        )
-    }
-
-    /// As `socket` and `watchdog`, `NOTIFY_SOCKET`'s and `WATCHDOG_USEC`'s
-    /// values, name it: a watchdog of microseconds, none where it is not a
-    /// number above nought.
-    fn named(socket: Option<String>, watchdog: Option<&str>) -> Self {
-        Self {
-            socket,
-            watchdog: watchdog
-                .and_then(|micros| micros.parse().ok())
-                .filter(|micros| *micros > 0)
-                .map(Duration::from_micros),
-        }
-    }
-}
-
-impl Supervisor for Systemd {
-    fn tell(&mut self, state: &str) {
-        // A word systemd does not take is the watchdog's to notice.
-        let _ = atomos_journal::notify::notify(self.socket.as_deref(), state);
-    }
-
-    fn watchdog(&self) -> Option<Duration> {
-        self.watchdog
-    }
 }
 
 /// The clients that hold a lease on the networks of `served`, as each
@@ -436,7 +382,9 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
-    use super::{Inotify, Supervisor, Systemd, Table, Watch, held, run, serve, wanted, written};
+    use atomos_journal::notify::Supervisor;
+
+    use super::{Inotify, Table, Watch, held, run, serve, wanted, written};
     use crate::program::Context;
     use crate::xdp::leases::Held;
     use crate::xdp::loader::source;
@@ -704,39 +652,6 @@ mod tests {
             Some(2),
         );
         assert_eq!(watch.longest, [None]);
-    }
-
-    #[test]
-    fn systemd_is_told_on_its_socket_and_its_watchdog_read_from_the_environment() {
-        let root = tempfile::tempdir().expect("a directory");
-        let path = root.path().join("notify");
-        let listening = std::os::unix::net::UnixDatagram::bind(&path).expect("a socket");
-        let mut systemd = Systemd {
-            socket: path.to_str().map(str::to_owned),
-            watchdog: Some(Duration::from_secs(1)),
-        };
-        systemd.tell("READY=1");
-        let mut heard = [0_u8; 16];
-        let length = listening.recv(&mut heard).expect("heard");
-        assert_eq!(&heard[..length], b"READY=1");
-        assert_eq!(systemd.watchdog(), Some(Duration::from_secs(1)));
-        // Nobody to tell: nothing is.
-        Systemd::default().tell("READY=1");
-        // The test runner is no unit of systemd's: neither is named.
-        let process = Systemd::of_the_process();
-        assert_eq!(process.watchdog, None);
-        // Named as systemd names them: microseconds, and none of nought or
-        // of what is no number.
-        let named = Systemd::named(Some("/run/notify".to_owned()), Some("60000000"));
-        assert_eq!(named.socket.as_deref(), Some("/run/notify"));
-        assert_eq!(named.watchdog, Some(Duration::from_mins(1)));
-        for unwatched in [Some("0"), Some("soon"), None] {
-            assert_eq!(
-                Systemd::named(None, unwatched).watchdog,
-                None,
-                "{unwatched:?}"
-            );
-        }
     }
 
     #[test]

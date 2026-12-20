@@ -29,7 +29,7 @@ fn main() -> std::process::ExitCode {
             journal,
         ),
         Some((first, rest)) if first == "clients" => {
-            let supervisor = &mut atomos_ingress::clients::Systemd::of_the_process();
+            let supervisor = &mut atomos_journal::notify::Systemd::of_the_process();
             atomos_ingress::clients::serve(rest, &context, (pinned, supervisor), journal, None)
         }
         _ => program::run(&words, &context, pinned, journal),

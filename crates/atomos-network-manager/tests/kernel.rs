@@ -1,0 +1,712 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The netlink layer and the reconciler against the kernel the tests run
+//! on: in a user and network namespace of each test's own, where it is
+//! root and every link is the namespace's, the gateway's plan is made from
+//! cards alone (pairs of virtual wire, as a container has them) and read
+//! back by `ip -json`, the oracle; a second pass and a reconciler started
+//! anew write nothing; what another made is left; the refusals the tests'
+//! own kernel (tests/common) answers with are the kernel's; and the
+//! kernel's announcements are heard, an overrun among them.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::process::Command;
+use std::time::Duration;
+
+use atomos_network_manager::intended::{Facts, Intended, intended};
+use atomos_network_manager::kernel::{
+    Action, Kernel, KernelKind, KernelRoute, MAIN, Made, PROTOCOL, Subject, UNICAST,
+};
+use atomos_network_manager::netlink::{Error, GROUPS, Rtnetlink, Socket};
+use atomos_network_manager::program::{Places, serve};
+use atomos_network_manager::reconciler::Reconciler;
+use atomos_network_plan::{BondMode, Family};
+use atomos_testkit::timeout::Timeout;
+use serde_json::Value;
+
+use common::{CARDS, KERNEL, Told, gateway, leased, prefix};
+
+/// Set where a test runs inside its namespace.
+const INSIDE: &str = "ATOMOS_NETWORK_MANAGER_KERNEL_INSIDE";
+
+/// The gateway's intended state with its lease, on a machine in a
+/// container: its cards are the ends of virtual wire pairs, as the tests'
+/// namespaces have them.
+fn contained() -> Intended {
+    intended(
+        &gateway(),
+        &Facts {
+            contained: true,
+            ..leased()
+        },
+    )
+}
+
+/// Runs `inside` as root of a user and network namespace of its own: the
+/// test `name` runs itself again there.
+fn namespaced(name: &str, inside: fn()) {
+    if std::env::var_os(INSIDE).is_some() {
+        inside();
+        return;
+    }
+    let out = Command::new("timeout")
+        .args(["90", "unshare", "--map-root-user", "--net"])
+        .arg(std::env::current_exe().expect("the test's own binary"))
+        .args(["--exact", name, "--nocapture", "--test-threads=1"])
+        .env(INSIDE, "1")
+        .output()
+        .expect("timeout and unshare are installed");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{said}");
+    assert!(said.contains("1 passed"), "{said}");
+}
+
+/// `ip` with `arguments`, which has to succeed; what it wrote.
+fn ip(arguments: &[&str]) -> String {
+    let out = Command::new("ip")
+        .args(arguments)
+        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
+        .output()
+        .expect("ip is installed");
+    assert!(
+        out.status.success(),
+        "ip {arguments:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// What `ip -json` says to `arguments`.
+fn said(arguments: &[&str]) -> Vec<Value> {
+    let mut asked = vec!["-json", "-details"];
+    asked.extend(arguments);
+    serde_json::from_str(&ip(&asked)).expect("ip's JSON")
+}
+
+/// Each link `ip` says, by name.
+fn links() -> BTreeMap<String, Value> {
+    said(&["link", "show"])
+        .into_iter()
+        .map(|link| (link["ifname"].as_str().expect("a name").to_owned(), link))
+        .collect()
+}
+
+/// Whether `link`'s flags hold `flag`.
+fn flagged(link: &Value, flag: &str) -> bool {
+    link["flags"]
+        .as_array()
+        .expect("flags")
+        .iter()
+        .any(|found| found == flag)
+}
+
+/// The gateway's cards, each one end of a pair of virtual wire whose
+/// other end is up, and a link of another's with an address and a route
+/// of its own.
+fn cabled() {
+    // The kernel's own default, which systemd's sysctl file changes on the
+    // host the namespace inherits from: a primary address taken away takes
+    // its subnet's secondaries with it.
+    for scope in ["all", "default"] {
+        std::fs::write(
+            format!("/proc/sys/net/ipv4/conf/{scope}/promote_secondaries"),
+            "0",
+        )
+        .expect("the namespace's sysctl");
+    }
+    ip(&["link", "set", "lo", "up"]);
+    for card in CARDS {
+        let peer = format!("{card}_peer");
+        ip(&["link", "add", card, "type", "veth", "peer", "name", &peer]);
+        ip(&["link", "set", &peer, "up"]);
+    }
+    // A card the firmware left up: it goes down before the bond takes it.
+    ip(&["link", "set", "lan_a", "up"]);
+    ip(&["link", "add", "docker0", "type", "dummy"]);
+    ip(&["link", "set", "docker0", "up"]);
+    ip(&["address", "add", "172.17.0.1/16", "dev", "docker0"]);
+    ip(&[
+        "route",
+        "add",
+        "172.18.0.0/16",
+        "dev",
+        "docker0",
+        "proto",
+        "static",
+    ]);
+}
+
+/// The gateway's links, as `ip` reads them: each of its kind, on and in
+/// the link it is to be, and up but for the tunnel.
+fn links_as_planned(found: &BTreeMap<String, Value>) {
+    let lan = &found["lan"]["linkinfo"];
+    assert_eq!(lan["info_kind"], "bond");
+    assert_eq!(lan["info_data"]["mode"], "802.3ad");
+    assert_eq!(lan["info_data"]["miimon"], 100);
+    assert_eq!(lan["info_data"]["ad_lacp_rate"], "fast");
+    for (member, master) in [("lan_a", "lan"), ("lan_b", "lan"), ("lab_port", "lab")] {
+        assert_eq!(found[member]["master"], master, "{member}");
+        assert!(flagged(&found[member], "UP"), "{member}");
+    }
+    let iot = &found["iot"];
+    assert_eq!(iot["link"], "lan");
+    assert_eq!(iot["linkinfo"]["info_data"]["id"], 20);
+    assert_eq!(iot["linkinfo"]["info_data"]["flags"][0], "REORDER_HDR");
+    assert_eq!(found["probe"]["link"], "uplink");
+    assert_eq!(found["probe"]["linkinfo"]["info_data"]["mode"], "private");
+    assert_eq!(found["lab"]["linkinfo"]["info_data"]["vlan_filtering"], 1);
+    assert_eq!(found["loop"]["linkinfo"]["info_kind"], "dummy");
+    assert_eq!(found["vpn"]["linkinfo"]["info_kind"], "wireguard");
+    assert!(
+        !flagged(&found["vpn"], "UP"),
+        "the tunnel waits for its writer"
+    );
+    for name in ["lan", "iot", "uplink", "probe", "lab", "loop"] {
+        assert!(flagged(&found[name], "UP"), "{name}");
+    }
+}
+
+/// Every address of the plan, marked as atomos's.
+fn addresses_as_planned() {
+    let mut addresses = Vec::new();
+    for link in said(&["address", "show"]) {
+        for address in link["addr_info"].as_array().expect("addresses") {
+            if address["protocol"] == "0xa7" {
+                addresses.push(format!(
+                    "{} {}/{}",
+                    link["ifname"].as_str().expect("a name"),
+                    address["local"].as_str().expect("an address"),
+                    address["prefixlen"]
+                ));
+            }
+        }
+    }
+    addresses.sort();
+    assert_eq!(
+        addresses,
+        [
+            "iot 192.168.20.1/24",
+            "lab 2001:db8:5::1/64",
+            "lan 192.168.10.1/24",
+            "loop 10.255.0.1/32",
+            "uplink 203.0.113.10/24",
+            "vpn 10.9.0.1/24",
+        ]
+    );
+}
+
+/// The routes and the rule of the plan, marked as atomos's.
+fn routes_and_rule_as_planned() {
+    let routes = said(&["-4", "route", "show", "table", "all", "proto", "167"]);
+    assert_eq!(routes.len(), 2, "{routes:?}");
+    let route = |destination: &str| {
+        routes
+            .iter()
+            .find(|route| route["dst"] == destination)
+            .unwrap_or_else(|| panic!("no route to {destination}: {routes:?}"))
+    };
+    assert_eq!(route("198.51.100.0/24")["gateway"], "192.168.10.254");
+    assert_eq!(route("198.51.100.0/24")["dev"], "lan");
+    assert_eq!(route("198.51.100.0/24")["metric"], 10);
+    assert_eq!(route("198.51.100.0/24")["table"], "main");
+    assert_eq!(route("default")["gateway"], "203.0.113.1");
+    assert_eq!(route("default")["dev"], "uplink");
+    assert_eq!(route("default")["table"], "1001");
+    assert_eq!(route("default")["metric"], 100);
+    let routes = said(&["-6", "route", "show", "table", "all", "proto", "167"]);
+    assert_eq!(routes.len(), 1, "{routes:?}");
+    assert_eq!(routes[0]["dst"], "2001:db8:9::/48");
+    assert_eq!(routes[0]["metric"], 1024);
+    let rule = said(&["rule", "show"])
+        .into_iter()
+        .find(|rule| rule["priority"] == 1001)
+        .expect("the rule");
+    assert_eq!(rule["table"], "1001");
+    assert_eq!(rule["suppress_prefixlen"], 0);
+    assert_eq!(rule["protocol"], "167");
+}
+
+#[test]
+fn the_gateway_s_plan_is_made_as_ip_reads_it() {
+    namespaced("the_gateway_s_plan_is_made_as_ip_reads_it", || {
+        cabled();
+        let mut kernel = Rtnetlink::new().expect("route netlink");
+        let wanted = contained();
+        let mut reconciler = Reconciler::new();
+        let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
+        assert!(pass.converged, "{pass:?}");
+        let found = links();
+        links_as_planned(&found);
+        addresses_as_planned();
+        routes_and_rule_as_planned();
+        // What another made is as it was.
+        assert!(flagged(&found["docker0"], "UP"));
+        assert!(ip(&["route", "show", "proto", "static"]).contains("172.18.0.0/16 dev docker0"));
+        assert!(ip(&["address", "show", "dev", "docker0"]).contains("172.17.0.1/16"));
+        // Read again, the kernel is as intended: nothing to write, and a
+        // reconciler started anew makes nothing again.
+        let indices: BTreeMap<String, Value> = found
+            .iter()
+            .map(|(name, link)| (name.clone(), link["ifindex"].clone()))
+            .collect();
+        let again = reconciler.pass(&mut kernel, &wanted).expect("a pass");
+        assert!(again.converged);
+        assert_eq!(again.applied, Vec::new());
+        let anew = Reconciler::new()
+            .pass(&mut kernel, &wanted)
+            .expect("a pass");
+        assert!(anew.converged);
+        assert_eq!(anew.applied, Vec::new());
+        let after: BTreeMap<String, Value> = links()
+            .iter()
+            .map(|(name, link)| (name.clone(), link["ifindex"].clone()))
+            .collect();
+        assert_eq!(after, indices);
+    });
+}
+
+/// The addresses `ip` says `link` has, each by its flags.
+fn addressed(link: &str) -> Vec<Value> {
+    said(&["address", "show", "dev", link])[0]["addr_info"]
+        .as_array()
+        .expect("addresses")
+        .clone()
+}
+
+#[test]
+fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
+    namespaced(
+        "what_the_kernel_holds_follows_the_plan_and_the_facts",
+        || {
+            cabled();
+            let mut kernel = Rtnetlink::new().expect("route netlink");
+            let mut reconciler = Reconciler::new();
+            assert!(
+                reconciler
+                    .pass(&mut kernel, &contained())
+                    .expect("a pass")
+                    .converged
+            );
+            // The plan's IPv6 address without duplicate address detection:
+            // never tentative, never failed.
+            let lab = addressed("lab");
+            let own = lab
+                .iter()
+                .find(|address| address["local"] == "2001:db8:5::1")
+                .expect("the lab's address");
+            assert_eq!(own["nodad"], true, "{own}");
+            assert!(own.get("tentative").is_none(), "{own}");
+            assert_eq!(
+                std::fs::read_to_string("/proc/sys/net/ipv4/conf/lan/promote_secondaries")
+                    .expect("the LAN's sysctl"),
+                "1\n"
+            );
+            // A changed router: the route replaced in one write.
+            let mut facts = Facts {
+                contained: true,
+                ..leased()
+            };
+            for lease in facts.leases.values_mut() {
+                lease.router = Some("203.0.113.2".parse().expect("an address"));
+            }
+            let pass = reconciler
+                .pass(&mut kernel, &intended(&gateway(), &facts))
+                .expect("a pass");
+            assert!(pass.converged, "{pass:?}");
+            assert!(
+                matches!(pass.applied.as_slice(), [Action::ReplaceRoute(..)]),
+                "{pass:?}"
+            );
+            let routes = said(&["route", "show", "table", "1001"]);
+            assert_eq!(routes.len(), 1, "{routes:?}");
+            assert_eq!(routes[0]["gateway"], "203.0.113.2");
+            // A blackhole of atomos's own goes by its type.
+            ip(&[
+                "route",
+                "add",
+                "blackhole",
+                "192.0.2.0/24",
+                "table",
+                "1003",
+                "proto",
+                "167",
+            ]);
+            let pass = reconciler
+                .pass(&mut kernel, &intended(&gateway(), &facts))
+                .expect("a pass");
+            assert!(pass.converged, "{pass:?}");
+            assert_eq!(
+                said(&["route", "show", "table", "1003"]),
+                Vec::<Value>::new()
+            );
+            // The LAN's address taken out of the plan: another's secondary
+            // address of its subnet stays.
+            ip(&["address", "add", "192.168.10.2/24", "dev", "lan"]);
+            let mut plan = gateway();
+            plan.addresses
+                .retain(|address| address.link.word() != "lan");
+            let pass = reconciler
+                .pass(&mut kernel, &intended(&plan, &facts))
+                .expect("a pass");
+            assert!(pass.converged, "{pass:?}");
+            let lan: Vec<Value> = addressed("lan")
+                .into_iter()
+                .filter(|address| address["family"] == "inet")
+                .map(|address| address["local"].clone())
+                .collect();
+            assert_eq!(lan, ["192.168.10.2"]);
+        },
+    );
+}
+
+/// A write of the reconciler's, refused with `errno`.
+fn refused(kernel: &mut Rtnetlink, action: &Action, errno: i32) {
+    match kernel.apply(action) {
+        Err(Error::Refused { what, source }) => {
+            assert_eq!(what, action.to_string());
+            assert_eq!(source.raw_os_error(), Some(errno), "{action}");
+        }
+        other => panic!("{action}: {other:?}"),
+    }
+}
+
+/// A rule added and taken away, and refused twice: once there, once gone.
+fn rules_refused(kernel: &mut Rtnetlink) {
+    let rule = atomos_network_manager::kernel::KernelRule {
+        family: Family::Ipv6,
+        priority: 1500,
+        table: 1500,
+        mark: Some(0x10),
+        suppress_prefix_length: None,
+        protocol: PROTOCOL,
+    };
+    kernel.apply(&Action::AddRule(rule)).expect("a rule");
+    let rules = kernel.observe().expect("the kernel read").rules;
+    assert!(rules.contains(&rule), "{rules:?}");
+    refused(kernel, &Action::AddRule(rule), 17);
+    kernel.apply(&Action::DeleteRule(rule)).expect("taken away");
+    refused(kernel, &Action::DeleteRule(rule), 2);
+}
+
+/// A card of the namespace's -- one end of a pair of virtual wire --, the
+/// kernel, and the card as a write names it.
+fn carded() -> (Rtnetlink, Subject) {
+    ip(&[
+        "link",
+        "add",
+        "card",
+        "type",
+        "veth",
+        "peer",
+        "name",
+        "card_peer",
+    ]);
+    let mut kernel = Rtnetlink::new().expect("route netlink");
+    let observed = kernel.observe().expect("the kernel read");
+    let card = observed.link("card").expect("the card");
+    assert_eq!(card.kind, KernelKind::Veth);
+    let subject = Subject {
+        index: card.index,
+        name: "card".to_owned(),
+    };
+    (kernel, subject)
+}
+
+#[test]
+fn the_kernel_refuses_links_as_the_tests_own_kernel_does() {
+    namespaced(
+        "the_kernel_refuses_links_as_the_tests_own_kernel_does",
+        || {
+            let (mut kernel, subject) = carded();
+            // A name taken: EEXIST.
+            refused(
+                &mut kernel,
+                &Action::Create {
+                    name: "card".to_owned(),
+                    made: Made::Dummy,
+                },
+                17,
+            );
+            // A route by a link that is down: ENETDOWN.
+            let route = KernelRoute {
+                table: MAIN,
+                destination: prefix("198.51.100.0/24"),
+                gateway: None,
+                link: Some(subject.index),
+                metric: 0,
+                protocol: PROTOCOL,
+                kind: UNICAST,
+            };
+            refused(&mut kernel, &Action::AddRoute(route, subject.clone()), 100);
+            // A card up, into a bond: EPERM.
+            kernel
+                .apply(&Action::Create {
+                    name: "bond0".to_owned(),
+                    made: Made::Bond {
+                        mode: BondMode::ActiveBackup,
+                    },
+                })
+                .expect("a bond");
+            kernel
+                .apply(&Action::SetUp {
+                    link: subject.clone(),
+                    up: true,
+                })
+                .expect("up");
+            let observed = kernel.observe().expect("the kernel read");
+            let bond = observed.link("bond0").expect("the bond");
+            assert_eq!(
+                bond.kind,
+                KernelKind::Bond {
+                    mode: Some(BondMode::ActiveBackup)
+                }
+            );
+            assert!(!bond.up, "made down");
+            refused(
+                &mut kernel,
+                &Action::Enslave {
+                    link: subject.clone(),
+                    master: Some(Subject {
+                        index: bond.index,
+                        name: "bond0".to_owned(),
+                    }),
+                },
+                1,
+            );
+        },
+    );
+}
+
+#[test]
+fn the_kernel_refuses_addresses_routes_and_rules_as_the_tests_own_kernel_does() {
+    namespaced(
+        "the_kernel_refuses_addresses_routes_and_rules_as_the_tests_own_kernel_does",
+        || {
+            let (mut kernel, subject) = carded();
+            let route = KernelRoute {
+                table: MAIN,
+                destination: prefix("2001:db8:7::/48"),
+                gateway: None,
+                link: Some(subject.index),
+                metric: 0,
+                protocol: PROTOCOL,
+                kind: UNICAST,
+            };
+            kernel
+                .apply(&Action::SetUp {
+                    link: subject.clone(),
+                    up: true,
+                })
+                .expect("up");
+            // An IPv4 address brings its network's route, the kernel's, and
+            // takes it when it goes.
+            let local = prefix("192.0.2.1/24");
+            kernel
+                .apply(&Action::AddAddress {
+                    link: subject.clone(),
+                    local,
+                })
+                .expect("an address");
+            refused(
+                &mut kernel,
+                &Action::AddAddress {
+                    link: subject.clone(),
+                    local,
+                },
+                17,
+            );
+            let kernel_s = |kernel: &mut Rtnetlink| {
+                kernel
+                    .observe()
+                    .expect("the kernel read")
+                    .routes
+                    .into_iter()
+                    .any(|route| {
+                        route.protocol == KERNEL
+                            && route.destination == prefix("192.0.2.0/24")
+                            && route.table == MAIN
+                            && route.metric == 0
+                    })
+            };
+            assert!(kernel_s(&mut kernel));
+            kernel
+                .apply(&Action::DeleteAddress {
+                    link: subject.clone(),
+                    local,
+                })
+                .expect("taken away");
+            assert!(!kernel_s(&mut kernel));
+            refused(
+                &mut kernel,
+                &Action::DeleteAddress {
+                    link: subject.clone(),
+                    local,
+                },
+                99,
+            );
+            // An IPv6 address is held on a link once, whatever its length.
+            let local = prefix("2001:db8:5::1/64");
+            kernel
+                .apply(&Action::AddAddress {
+                    link: subject.clone(),
+                    local,
+                })
+                .expect("an address");
+            refused(
+                &mut kernel,
+                &Action::AddAddress {
+                    link: subject.clone(),
+                    local: prefix("2001:db8:5::1/56"),
+                },
+                17,
+            );
+            // An IPv6 route asked with no metric has 1024.
+            kernel
+                .apply(&Action::AddRoute(route, subject.clone()))
+                .expect("a route");
+            let observed = kernel.observe().expect("the kernel read");
+            let held = observed
+                .routes
+                .iter()
+                .find(|found| found.destination == route.destination)
+                .expect("the route");
+            assert_eq!(held.metric, 1024);
+            assert_eq!(held.protocol, PROTOCOL);
+            refused(&mut kernel, &Action::AddRoute(route, subject.clone()), 17);
+            kernel
+                .apply(&Action::DeleteRoute(*held))
+                .expect("taken away");
+            refused(&mut kernel, &Action::DeleteRoute(*held), 3);
+            rules_refused(&mut kernel);
+        },
+    );
+}
+
+#[test]
+fn announcements_are_heard_and_an_overrun_is_one() {
+    namespaced("announcements_are_heard_and_an_overrun_is_one", || {
+        let mut heard = Socket::announcements(GROUPS).expect("a socket that hears");
+        assert!(!heard.wait(Some(Duration::ZERO)).expect("waited"));
+        ip(&["link", "add", "d0", "type", "dummy"]);
+        assert!(
+            heard
+                .wait(Some(Timeout::Answer.duration()))
+                .expect("waited")
+        );
+        assert!(
+            !heard.wait(Some(Duration::ZERO)).expect("waited"),
+            "all read"
+        );
+        // More announcements than the socket holds: the overrun is heard
+        // as one, and a look finds every address all the same.
+        let batch = (0..4000).fold(String::new(), |mut batch, host| {
+            let _ = writeln!(
+                batch,
+                "address add 10.{}.{}.1/32 dev d0",
+                host / 256,
+                host % 256
+            );
+            batch
+        });
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("batch");
+        std::fs::write(&path, batch).expect("the batch");
+        ip(&["-batch", path.to_str().expect("a path")]);
+        assert!(
+            heard
+                .wait(Some(Timeout::Answer.duration()))
+                .expect("an overrun is heard")
+        );
+        assert!(!heard.wait(Some(Duration::ZERO)).expect("waited"));
+        let observed = Rtnetlink::new()
+            .expect("route netlink")
+            .observe()
+            .expect("the kernel read");
+        // The loopback is down, and holds no address.
+        assert_eq!(observed.addresses.len(), 4000);
+    });
+}
+
+#[test]
+fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
+    namespaced(
+        "a_service_out_of_descriptors_cannot_reach_the_kernel",
+        || {
+            // Every descriptor the process may have, held: no socket is left.
+            let mut held = Vec::new();
+            while let Ok(file) = std::fs::File::open("/dev/null") {
+                held.push(file);
+            }
+            let mut journal = Vec::new();
+            let nowhere = std::path::Path::new("/nowhere");
+            let served = serve(
+                Places {
+                    plan: nowhere,
+                    container: nowhere,
+                    udev_queue: nowhere,
+                },
+                &mut Told::watched(Duration::from_millis(20)),
+                &mut journal,
+                Some(1),
+            );
+            drop(held);
+            assert_eq!(served, 1);
+            assert_eq!(
+                String::from_utf8(journal).expect("words"),
+                "<3>atomos-network-manager: the kernel cannot be reached: the route netlink socket \
+             failed: Too many open files (os error 24)\n"
+            );
+        },
+    );
+}
+
+#[test]
+fn the_service_makes_the_plan_and_says_it_is_ready() {
+    namespaced("the_service_makes_the_plan_and_says_it_is_ready", || {
+        cabled();
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("network-plan.json");
+        std::fs::write(&path, gateway().json()).expect("the plan");
+        // The machine runs in a container, as systemd says it.
+        let container = directory.path().join("container");
+        std::fs::write(&container, "containerd\n").expect("systemd's word");
+        let places = Places {
+            plan: &path,
+            container: &container,
+            udev_queue: &directory.path().join("queue"),
+        };
+        let mut told = Told::watched(Duration::from_millis(20));
+        let mut journal = Vec::new();
+        assert_eq!(serve(places, &mut told, &mut journal, Some(2)), 0);
+        let journal = String::from_utf8(journal).expect("words");
+        assert_eq!(
+            told.states[0],
+            "READY=1\nSTATUS=the kernel holds the network plan"
+        );
+        let line = |words: &str| {
+            journal
+                .find(&format!("<6>atomos-network-manager: {words}\n"))
+                .unwrap_or_else(|| panic!("{words} not said: {journal}"))
+        };
+        // The card the firmware left up goes down first: its bond is not
+        // there yet, and it waits for it down.
+        assert_eq!(line("setting lan_a down"), 0, "{journal}");
+        assert!(line("making the bond lan") < line("making lan_a a member of lan"));
+        // A learnt network with no engine yet holds no lease: the uplink is
+        // up, and has no address.
+        assert!(!ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
+        // Facts given, the lease's address comes.
+        let pass = Reconciler::new()
+            .pass(&mut Rtnetlink::new().expect("route netlink"), &contained())
+            .expect("a pass");
+        assert!(pass.converged);
+        assert!(ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
+    });
+}

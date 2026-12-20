@@ -47,7 +47,7 @@ decides which:
 
 | The network is | The device is | Made by |
 | --- | --- | --- |
-| **untagged** on its socket | the physical socket, *renamed* to the network's name | `systemd-udevd`, from a `.link` file with `[Match] MACAddress=` and `[Link] Name=` |
+| **untagged** on its socket | the physical socket, *renamed* to the network's name | `systemd-udevd`, from a `.link` file with `[Match] PermanentMACAddress=` and `[Link] Name=` |
 | **tagged** on its socket | a VLAN device the network's name, on top of the socket | NetworkManager, from a `vlan` connection with `parent=` and `id=` |
 
 And that is where the difficulty is. **A tagged network's parent is the

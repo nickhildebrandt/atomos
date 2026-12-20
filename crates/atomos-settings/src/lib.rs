@@ -65,10 +65,12 @@
 #![warn(missing_docs)]
 
 mod check;
+mod plan;
 mod profiles;
 mod text;
 
 pub use check::{Error, Named};
+pub use plan::plan;
 pub use profiles::{
     Address, Authentication, Declared, File, Peer, Place, Tunnel, Unbound, Wlan, port_of, profiles,
     vlan_of,

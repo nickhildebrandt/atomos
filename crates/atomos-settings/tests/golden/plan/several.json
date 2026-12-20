@@ -1,0 +1,396 @@
+{
+  "machine": "gw01",
+  "networks": [
+    {
+      "name": "attic",
+      "link": "attic",
+      "addressing": "learnt",
+      "way_out": null,
+      "resolvers": []
+    },
+    {
+      "name": "backup",
+      "link": "backup",
+      "addressing": "session",
+      "way_out": {
+        "place": {
+          "metric": 400,
+          "table": 1004
+        }
+      },
+      "resolvers": []
+    },
+    {
+      "name": "cable",
+      "link": "cable",
+      "addressing": "learnt",
+      "way_out": {
+        "place": {
+          "metric": 300,
+          "table": 1003
+        }
+      },
+      "resolvers": []
+    },
+    {
+      "name": "external",
+      "link": "external",
+      "addressing": "session",
+      "way_out": {
+        "place": {
+          "metric": 200,
+          "table": 1002
+        }
+      },
+      "resolvers": []
+    },
+    {
+      "name": "guests",
+      "link": "guests",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    },
+    {
+      "name": "lab",
+      "link": "lab",
+      "addressing": "learnt",
+      "way_out": null,
+      "resolvers": []
+    },
+    {
+      "name": "office",
+      "link": "office",
+      "addressing": "fixed",
+      "way_out": {
+        "place": {
+          "metric": 100,
+          "table": 1001
+        }
+      },
+      "resolvers": [
+        "9.9.9.9"
+      ]
+    },
+    {
+      "name": "private",
+      "link": "private",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    },
+    {
+      "name": "spare",
+      "link": "spare",
+      "addressing": "fixed",
+      "way_out": {
+        "place": {
+          "metric": 500,
+          "table": 1005
+        }
+      },
+      "resolvers": []
+    },
+    {
+      "name": "vpn",
+      "link": "vpn",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    }
+  ],
+  "links": [
+    {
+      "name": "attic",
+      "kind": "wireless",
+      "master": null
+    },
+    {
+      "name": "backup_port",
+      "kind": "ethernet",
+      "master": null
+    },
+    {
+      "name": "cable",
+      "kind": "ethernet",
+      "master": null
+    },
+    {
+      "name": "external_port",
+      "kind": {
+        "bond": {
+          "mode": "active_backup"
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "external_port_0",
+      "kind": "ethernet",
+      "master": "external_port"
+    },
+    {
+      "name": "external_port_1",
+      "kind": "ethernet",
+      "master": "external_port"
+    },
+    {
+      "name": "external_vlan",
+      "kind": {
+        "vlan": {
+          "parent": "external_port",
+          "id": 7
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "guests",
+      "kind": {
+        "vlan": {
+          "parent": "private",
+          "id": 40
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "lab",
+      "kind": "wireless",
+      "master": null
+    },
+    {
+      "name": "office",
+      "kind": "ethernet",
+      "master": null
+    },
+    {
+      "name": "private",
+      "kind": {
+        "bond": {
+          "mode": "lacp"
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "private_0",
+      "kind": "ethernet",
+      "master": "private"
+    },
+    {
+      "name": "private_1",
+      "kind": "ethernet",
+      "master": "private"
+    },
+    {
+      "name": "spare",
+      "kind": "ethernet",
+      "master": null
+    },
+    {
+      "name": "vpn",
+      "kind": {
+        "wireguard": {
+          "port": 51821,
+          "key": "wireguard_vpn",
+          "peers": [
+            {
+              "public": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+              "allowed": [
+                "10.99.0.2/32"
+              ],
+              "endpoint": null,
+              "keepalive": null
+            },
+            {
+              "public": "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
+              "allowed": [
+                "10.99.0.3/32"
+              ],
+              "endpoint": null,
+              "keepalive": null
+            }
+          ]
+        }
+      },
+      "master": null
+    }
+  ],
+  "addresses": [
+    {
+      "link": "guests",
+      "local": "192.168.40.1/24"
+    },
+    {
+      "link": "office",
+      "local": "198.51.100.20/24"
+    },
+    {
+      "link": "private",
+      "local": "192.168.10.1/24"
+    },
+    {
+      "link": "spare",
+      "local": "203.0.113.20/24"
+    },
+    {
+      "link": "vpn",
+      "local": "10.99.0.1/24"
+    }
+  ],
+  "routes": [
+    {
+      "destination": "0.0.0.0/0",
+      "gateway": "198.51.100.1",
+      "link": "office",
+      "table": 1001,
+      "metric": 100
+    },
+    {
+      "destination": "0.0.0.0/0",
+      "gateway": "203.0.113.1",
+      "link": "spare",
+      "table": 1005,
+      "metric": 500
+    }
+  ],
+  "rules": [
+    {
+      "family": "ipv4",
+      "priority": 33001,
+      "table": 1001,
+      "mark": null,
+      "suppress_prefix_length": 0
+    },
+    {
+      "family": "ipv4",
+      "priority": 33002,
+      "table": 1002,
+      "mark": null,
+      "suppress_prefix_length": 0
+    },
+    {
+      "family": "ipv4",
+      "priority": 33003,
+      "table": 1003,
+      "mark": null,
+      "suppress_prefix_length": 0
+    },
+    {
+      "family": "ipv4",
+      "priority": 33004,
+      "table": 1004,
+      "mark": null,
+      "suppress_prefix_length": 0
+    },
+    {
+      "family": "ipv4",
+      "priority": 33005,
+      "table": 1005,
+      "mark": null,
+      "suppress_prefix_length": 0
+    },
+    {
+      "family": "ipv4",
+      "priority": 34001,
+      "table": 1001,
+      "mark": 1001,
+      "suppress_prefix_length": null
+    },
+    {
+      "family": "ipv4",
+      "priority": 34002,
+      "table": 1002,
+      "mark": 1002,
+      "suppress_prefix_length": null
+    },
+    {
+      "family": "ipv4",
+      "priority": 34003,
+      "table": 1003,
+      "mark": 1003,
+      "suppress_prefix_length": null
+    },
+    {
+      "family": "ipv4",
+      "priority": 34004,
+      "table": 1004,
+      "mark": 1004,
+      "suppress_prefix_length": null
+    },
+    {
+      "family": "ipv4",
+      "priority": 34005,
+      "table": 1005,
+      "mark": 1005,
+      "suppress_prefix_length": null
+    },
+    {
+      "family": "ipv4",
+      "priority": 35001,
+      "table": 1001,
+      "mark": null,
+      "suppress_prefix_length": null
+    },
+    {
+      "family": "ipv4",
+      "priority": 35002,
+      "table": 1002,
+      "mark": null,
+      "suppress_prefix_length": null
+    },
+    {
+      "family": "ipv4",
+      "priority": 35003,
+      "table": 1003,
+      "mark": null,
+      "suppress_prefix_length": null
+    },
+    {
+      "family": "ipv4",
+      "priority": 35004,
+      "table": 1004,
+      "mark": null,
+      "suppress_prefix_length": null
+    },
+    {
+      "family": "ipv4",
+      "priority": 35005,
+      "table": 1005,
+      "mark": null,
+      "suppress_prefix_length": null
+    }
+  ],
+  "sessions": [
+    {
+      "network": "backup",
+      "over": "backup_port",
+      "username": "backup@provider",
+      "authentication": null,
+      "password": "backup"
+    },
+    {
+      "network": "external",
+      "over": "external_vlan",
+      "username": "isp-user@provider",
+      "authentication": "chap",
+      "password": "isp"
+    }
+  ],
+  "wlans": [
+    {
+      "network": "attic",
+      "link": "attic",
+      "ssid": "Attic",
+      "passphrase": "office-wlan"
+    },
+    {
+      "network": "lab",
+      "link": "lab",
+      "ssid": "Lab",
+      "passphrase": "office-wlan"
+    }
+  ],
+  "vrrp": []
+}

@@ -63,11 +63,13 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-replication | yes | yes | yes | yes |
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
-| atomos-settings | no -- a file format, held from its tests against the schema | yes | no -- fuzzed as `read_settings` | yes |
+| atomos-settings | no -- a file format, held from its tests against the schema | yes | yes | yes |
 | atomos-template | yes | yes | yes | yes |
 | atomos-testd | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
+| atomos-network-plan | yes | yes | yes | yes |
+| atomos-network-manager | yes | yes | yes | yes |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |

@@ -1,0 +1,40 @@
+[package]
+name = "atomos-network-manager"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, and telling systemd when it holds it"
+
+[dependencies]
+atomos-journal = { workspace = true }
+# The plan the reconciler drives the kernel towards: one definition, read
+# by one reader, beside its writer in atomos-settings.
+atomos-network-plan = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+# The route netlink family's messages, built and read without unsafe code
+# (decision 0121); the socket is rustix's.
+netlink-packet-core = { workspace = true }
+netlink-packet-route = { workspace = true }
+# The route netlink socket and its poll, without unsafe code (§3).
+rustix = { workspace = true, features = ["event", "net"] }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What the program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
+# Property tests over the states the kernel starts in (§7).
+proptest = { workspace = true }
+# What `ip -json` says of a namespace: the oracle the netlink layer is held
+# to (tests/kernel.rs).
+serde_json = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the plan the service reads.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

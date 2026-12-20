@@ -220,10 +220,37 @@ fn a_written_address_stays_while_the_cable_is_out_and_an_asked_one_is_asked_agai
 }
 
 #[test]
+fn the_bonding_driver_makes_no_bond_of_its_own() {
+    // The driver makes `max_bonds` bonds as it loads, one by default, and it
+    // loads with the first bond made over netlink: a `bond0` no network
+    // declared, or one in the way of a network called `bond0`.
+    let image = common::build_on(PROJECT, MACHINE, &Recording::default());
+    let path = "/etc/modprobe.d/90-atomos-bonding.conf";
+    let written = String::from_utf8(
+        image
+            .read(path)
+            .expect("the bonding driver's option is in the image")
+            .to_vec(),
+    )
+    .expect("a text file");
+    let said: Vec<&str> = written
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    assert_eq!(said, ["options bonding max_bonds=0"], "{written}");
+    assert_eq!(
+        image.entry(path).expect("there").mode & 0o777,
+        0o644,
+        "{path}"
+    );
+}
+
+#[test]
 fn a_machine_with_no_networks_at_all_does_not_get_a_backend() {
     // There is nothing for it to own, and an image carries what it needs.
     let image = common::build("", &Recording::default());
     assert!(!image.exists("/etc/NetworkManager/conf.d/90-atomos.conf"));
+    assert!(!image.exists("/etc/modprobe.d/90-atomos-bonding.conf"));
     assert!(!image.exists("/etc/systemd/system/multi-user.target.wants/NetworkManager.service"));
 }
 

@@ -1,4 +1,4 @@
-# The fifty-five crates of CONTRIBUTING.md §5, each added deliberately and
+# The fifty-seven crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -61,6 +61,8 @@ members = [
     "crates/atomos-compositor",
     "crates/atomos-cyclonedx",
     "crates/atomos-textdomain",
+    "crates/atomos-network-plan",
+    "crates/atomos-network-manager",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -143,6 +145,11 @@ input = { version = "0.10.0", default-features = false, features = ["udev", "lib
 # Clocks' engine (decision 0107).
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
 libc = "0.2.180"
+# The messages of the kernel's route netlink family and their framing, for
+# the atomos Network Manager's netlink layer (decision 0121); the socket
+# itself is rustix's.
+netlink-packet-core = "0.9.0"
+netlink-packet-route = { version = "0.34.0", default-features = false }
 # The desktop's UI tests run by a harness of their own on a headless
 # display (decision 0104).
 libtest-mimic = "0.8.2"
@@ -237,6 +244,7 @@ atomos-keyring = { path = "crates/atomos-keyring", version = "0.1.0" }
 atomos-modulekit = { path = "crates/atomos-modulekit", version = "0.1.0" }
 atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }
 atomos-mounts = { path = "crates/atomos-mounts", version = "0.1.0" }
+atomos-network-plan = { path = "crates/atomos-network-plan", version = "0.1.0" }
 atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }

@@ -404,13 +404,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All fifty-five crates are created on day one, even while empty. Cutting a grown
+All fifty-seven crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -463,12 +463,16 @@ party decides alike by, and the owner's decision of 2026-12-18
 that rewrote the GNOME desktop in Rust, [decision
 0103](docs/decisions/0103-the-desktop-s-licence-boundary.md), whose apps are
 a model and a program each, built on a kit and tested by a harness of
-their own, translated through a catalogue every side writes the one way, and
+their own, translated through a catalogue every side writes the one way,
 decisions 0119 and 0120 of 2026-12-20, which made the check of a bill of
 materials against CycloneDX's own schema a development dependency of its
 own in place of a general validator, and the C library's binding of a
 message domain the third crate that may say `unsafe`, in place of
-another's binding).
+another's binding, and [decision
+0121](docs/decisions/0121-the-network-manager-speaks-route-netlink-itself.md),
+which made the network plan a leaf the settings' writer and the Network
+Manager share, and the Network Manager, the one writer of a machine's
+links, a program of its own).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -499,6 +503,8 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-update` | A newer version of the machine written into its free slot (decision 0067): fetched over HTTPS by a process with the network alone, and written by one with the slot's two partitions and the ESP alone, which trusts nothing the first hands it |
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
+| `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
+| `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, and telling systemd when it holds it |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -611,9 +617,24 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   functions and data -- so that what the build derives, what it compiles,
   what the machine loads and what the daemon asks are one description.
 - `atomos-settings` depends on nothing of this project but
-  `atomos-cryptography`, whose digest names a profile. It is a file format,
-  and both sides of the machine's life read it: whoever may read the settings
-  may not inherit half the build through them.
+  `atomos-cryptography`, whose digest names a profile,
+  `atomos-network-plan`, the plan it writes for the Network Manager, and
+  `atomos-journal`, which says the plan's refusal whole. It is a
+  file format, and both sides of the machine's life read it: whoever may
+  read the settings may not inherit half the build through them.
+- `atomos-network-plan` depends on nothing of this project. It is the
+  network plan's one definition -- its types, its reader and its writer --
+  which the settings' writer makes at build time and the Network Manager
+  reads on the machine (decision 0121): whoever reads a plan inherits
+  nothing through it.
+- `atomos-network-manager` depends on `atomos-network-plan`, the plan it
+  drives the kernel towards, on `atomos-journal`, through which it says
+  what it does and tells systemd, and on `atomos-version`; of the
+  libraries, on `netlink-packet-route` and `netlink-packet-core`, the route
+  netlink family's messages, and on `rustix`, the socket they go over
+  (decision 0121). It runs on the target, the one writer of a machine's
+  links, their addresses, routes and rules, and nothing from the build side
+  reaches it.
 - `atomos-installer` may depend on `atomos-settings`, the file it writes, on
   `atomos-output` and `atomos-tui`, through which it shows and asks, and on
   what it needs to look at the machine in front of it, and on nothing from the

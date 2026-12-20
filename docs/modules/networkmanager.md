@@ -5,7 +5,11 @@
 The one place the network backend is installed and settled. It installs
 `network-manager`, enables `NetworkManager.service`, and writes one file of
 settings that are true of the machine rather than of any network:
-`/etc/NetworkManager/conf.d/90-atomos.conf`. It is a base module
+`/etc/NetworkManager/conf.d/90-atomos.conf`; and the bonding driver's one
+option, `/etc/modprobe.d/90-atomos-bonding.conf` (`options bonding
+max_bonds=0`), so that loading the driver -- which making any bond does --
+makes no `bond0` nobody declared, read by the module when it loads and
+nothing run at boot. It is a base module
 ([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)) with no
 steps of its own; [`networks`](networks.md) calls it once per machine, so that
 what "the backend" means is decided once (D-31, master prompt section 11).
@@ -27,7 +31,7 @@ None: the configuration cannot address this module. Three facts about the
 
 | What decides | What follows |
 | --- | --- |
-| `networks` has at least one entry | The package is installed, the service is enabled and `90-atomos.conf` is written. With no networks there is nothing for a backend to own, and none of the three happens |
+| `networks` has at least one entry | The package is installed, the service is enabled, and `90-atomos.conf` and the bonding option are written. With no networks there is nothing for a backend to own, and none of it happens |
 | At least one network has `role: provider` | The machine runs the resolver and asks itself, so NetworkManager is told the file is not its to write: `dns=none` and `rc-manager=unmanaged`. [`networks`](networks.md) writes `/etc/resolv.conf` with `nameserver 127.0.0.1`, and [`unbound`](unbound.md) listens on the loopback |
 | Every network is a `consumer` | The machine runs no resolver, so it takes what DHCP or PPPoE names, which is NetworkManager's own job: `dns=default`, and [`networks`](networks.md) makes `/etc/resolv.conf` a link to `../run/NetworkManager/resolv.conf`, the file NetworkManager writes there |
 | A wired network's `address` is written — `192.168.10.1/24` | A section `[device-atomos-written]` names its device — `match-device=interface-name:office`, each such network in one list — with `ignore-carrier=yes`: it keeps its address while its cable is out, and comes up with it before a cable is in. A network that asks for its address, by `dhcp` or a `pppoe` session, or is a WLAN, is left as NetworkManager has it: taken down six seconds after its carrier goes, and asked again when it is back, as the cable may now be in another network |

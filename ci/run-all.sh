@@ -785,7 +785,17 @@ check_dependency_direction() {
         # wiring is known in advance, and by the target at every boot. It
         # depends on nothing: whoever may read the settings may not inherit half
         # the build through them -- and the policy's digest, a leaf.
-        "atomos-settings: atomos-cryptography"
+        # And the network plan it writes for the Network Manager (decision
+        # 0121), a leaf.
+        "atomos-settings: atomos-cryptography atomos-journal atomos-network-plan"
+        # The network plan (decision 0121): its types, its reader and its
+        # writer, shared by the settings' writer and the Network Manager. A
+        # leaf: whoever reads a plan inherits nothing through it.
+        "atomos-network-plan:"
+        # The Network Manager (decision 0121): the plan it drives the kernel
+        # towards, a journal line and systemd told as every service does,
+        # and what it says to --version; nothing from the build side.
+        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version"
         # §5 lets the installer depend on atomos-settings and atomos-tui too;
         # it links neither, and the edge is added here when it does.
         "atomos-installer: atomos-output atomos-version"
@@ -4425,7 +4435,7 @@ check_one_way_of_speaking() {
     # that build says as a warning.
     # And the atomos Desktop's one journal line (§5d rule 27): every app
     # inside an image says it through the kit's `journal::say`, one file.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress)/|^crates/atomos-desktop-kit/src/journal\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager)/|^crates/atomos-desktop-kit/src/journal\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

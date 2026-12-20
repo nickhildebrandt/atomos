@@ -1,0 +1,97 @@
+{
+  "machine": "gw01",
+  "networks": [
+    {
+      "name": "external",
+      "link": "external",
+      "addressing": "session",
+      "way_out": {
+        "place": null
+      },
+      "resolvers": []
+    },
+    {
+      "name": "guests",
+      "link": "guests",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    },
+    {
+      "name": "private",
+      "link": "private",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    }
+  ],
+  "links": [
+    {
+      "name": "external_port",
+      "kind": {
+        "bond": {
+          "mode": "active_backup"
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "external_port_0",
+      "kind": "ethernet",
+      "master": "external_port"
+    },
+    {
+      "name": "external_port_1",
+      "kind": "ethernet",
+      "master": "external_port"
+    },
+    {
+      "name": "external_vlan",
+      "kind": {
+        "vlan": {
+          "parent": "external_port",
+          "id": 7
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "guests",
+      "kind": {
+        "vlan": {
+          "parent": "private",
+          "id": 40
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "private",
+      "kind": "ethernet",
+      "master": null
+    }
+  ],
+  "addresses": [
+    {
+      "link": "guests",
+      "local": "192.168.40.1/24"
+    },
+    {
+      "link": "private",
+      "local": "192.168.10.1/24"
+    }
+  ],
+  "routes": [],
+  "rules": [],
+  "sessions": [
+    {
+      "network": "external",
+      "over": "external_vlan",
+      "username": "isp-user@provider",
+      "authentication": "ms_chap_v2",
+      "password": "isp"
+    }
+  ],
+  "wlans": [],
+  "vrrp": []
+}

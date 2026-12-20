@@ -40,6 +40,11 @@ atomos-modulekit = { path = "../crates/atomos-modulekit" }
 # the image's kernel for (`read_modinfo`).
 atomos-modules = { path = "../crates/atomos-modules" }
 atomos-mounts = { path = "../crates/atomos-mounts" }
+# A machine's network plan, read (`read_plan`), and the intended
+# state and comparison the Network Manager makes of it; the kernel's route
+# netlink answers, read (`read_route_netlink`).
+atomos-network-manager = { path = "../crates/atomos-network-manager" }
+atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # An attachment of the XDP program as `atomos-ingress` reads it from its units'
 # command lines (`read_xdp_attachment`), Kea's lease file (`read_kea_leases`),
 # a link's descriptor information (`read_link_fdinfo`) and a network's
@@ -373,6 +378,14 @@ path = "targets/read_country_table.rs"
 [[bin]]
 name = "read_networks"
 path = "targets/read_networks.rs"
+
+[[bin]]
+name = "read_plan"
+path = "targets/read_plan.rs"
+
+[[bin]]
+name = "read_route_netlink"
+path = "targets/read_route_netlink.rs"
 
 [[bin]]
 name = "read_conntrack_dump"
