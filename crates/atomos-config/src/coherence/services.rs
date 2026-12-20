@@ -307,9 +307,9 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
                 ),
             }),
         // A link is the project's, a machine's backup the project derives,
-        // and a service is another service's, which the caller anchors
-        // itself.
-        Of::Link(_) | Of::Service(_) => None,
+        // a pair's failover its entry's in the project file, and a service
+        // is another service's, which the caller anchors itself.
+        Of::Link(_) | Of::Failover(_) | Of::Service(_) => None,
     }
 }
 

@@ -3,8 +3,11 @@
 **Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the builder, as
 the answer to the review of roadmap M5.4; amended the same day by the
 coordinator, secure by default: names nobody can take, and every lease's
-name in its network's own subdomain · **Paragraphs:** §5a,
-§7, §12, §12a
+name in its network's own subdomain · **Amended by:**
+[0128](0128-a-router-pair-shares-its-leases-through-kea.md) (2026-12-20): on
+a member of a router pair, each network's Kea loads ISC's High Availability
+hook and its lease commands, and speaks to its partner's alone ·
+**Paragraphs:** §5a, §7, §12, §12a
 
 ## Context
 
@@ -56,7 +59,16 @@ itself.**
 
 - **Kea**: no hook library, in no group of Unbound's, and nothing writable
   beyond its own state, runtime and log directories. What a Kea taken over
-  can do is write its own lease file.
+  can do is write its own lease file. *(Amended 2026-12-20 by [decision
+  0128](0128-a-router-pair-shares-its-leases-through-kea.md): on a member of
+  a router pair, each network's Kea loads `libdhcp_ha.so` and
+  `libdhcp_lease_cmds.so`, and sends every lease it hands out to its
+  partner's Kea and takes the partner's -- over mutual TLS on 8001/tcp,
+  from the partner's address alone, with a certificate of the pair's own
+  authority, the HA hook's commands and no other. Kea still tells Unbound
+  nothing: the partner's leases land in the member's own lease file, which
+  this decision's reader holds to the same rules. A single router's Kea
+  loads no hook.)*
 - **The narrow interface** is that file -- one per network's Kea since
   decision 0086 gave each network its own, `/var/lib/kea/kea-leases4-<network>.csv` --
   read as Kea itself reads it at its start: the file its cleanup made or the
@@ -139,6 +151,9 @@ itself.**
   and Kea still running code at every lease.
 - **Kea's `lease_cmds` hook, polled**: a control channel into Kea, which is
   one more interface of Kea's exposed, and the same validation afterwards.
+  *(Still refused for the names. A router pair loads the hook for another
+  reason, its leases shared with the partner, on a channel only the partner
+  reaches: [decision 0128](0128-a-router-pair-shares-its-leases-through-kea.md).)*
 - **DDNS (RFC 2136) from Kea to Unbound**: Unbound accepts no dynamic
   updates; it would need an authoritative server beside it.
 - **The names written into a file Unbound includes, by the reader**: a file

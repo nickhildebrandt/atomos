@@ -233,9 +233,11 @@ in the project.
 network or a site of the project, never a value of another machine's file.
 Every one is resolved before anything is built.
 
-## A single machine or a class
+## A single machine, a class or a router pair
 
-`instances: one` or `instances: many`, written on every entry, no default.
+`instances: one`, `instances: many` or `instances: pair`, written on every
+entry, no default. A pair is the third answer, for a router alone
+([below](#a-router-pair)).
 
 1. **Only a single machine provides**: a network, DNS, DHCP, time, a backup
    target, a print server, the build service, a WireGuard endpoint. A class
@@ -281,6 +283,46 @@ Rule 5: a class's device backs up to a repository of its own, under the name
 it made itself at boot. Still to come, with the installer: the runtime
 vault's key, which a class's devices derive from the one vault their image
 carries until the installer makes each device's.
+
+### A router pair
+
+`instances: pair` (Q-378, [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md))
+is one entry read as two single machines, `<name>-a` and `<name>-b`, each
+built from the pair's one file, `<name>.atomos.yaml`, each with its own
+image, vault and addresses -- every rule of a single machine holds for a
+member. The pair is one provider of each network it provides, by its name,
+so that "one provider per network" stays literally true; on each such
+network the provider's address is the pair's virtual address, which one
+member is to hold at a time (VRRP), and each member's own is derived from its
+member's name -- so a pair provides only a network with a `range` ("a
+network without a range, provided by a router pair" is refused). The
+virtual address counts as held: it lies outside the network's `dhcp` run,
+and no other machine may write it ("the router pair gw holds ..."). The
+pair's name is at most 61 characters, so that a member's is a host name; a
+member's name that is another machine's or a network's (Q-331) is refused
+at the pair's. Everything else knows the pair by its name
+(`Entry::known_as`): an administrator's right scoped `machines: [gw]` holds
+on both members, and a right never names `gw-a` or `gw-b`.
+
+A pair provides at least one network, its project has a domain, and its
+vault opens at boot. Refused on a pair until what follows the active member
+is built (roadmap M5.5): a PPPoE session, a WireGuard access on a network
+it provides, a `dyndns` block, an end of a link between sites, and a test
+that names it by `by` or `on`; and a fixed address on a network it does not
+provide, which cannot be both members'. Its members share their leases
+through Kea's own failover, and depend on no other machine of the project
+for their operation ([kea](../modules/kea.md#a-router-pair)).
+
+**Refused until roadmap M21.11 and M5.5.** What holds the virtual address
+on one member at a time is the VRRP engine of atomos's network subsystem,
+which is not built, and Kea's failover is to be gated on it, without which
+two members started apart hand one pool out twice: a pair is read,
+assembled and tested, and `atomos validate` and `atomos build` refuse a
+member at `machines.instances`, naming both rows
+(`atomos_config::project::awaiting_vrrp`); `atomos lock` and every build
+refuse it before anything is made for it, the pair's authority included,
+which `atomos vault rotate` makes today. `atomos validate <pair>` selects
+both members. A router built now is `instances: one`.
 
 ## Vaults
 

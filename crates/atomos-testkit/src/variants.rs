@@ -713,6 +713,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ),
     ("acknowledge", "said beside each level that warns"),
     (
+        "pair",
+        "a router pair's members, which no variant of one machine is and which are refused where \
+         they would be built until the VRRP engine is and gates the failover (roadmap M21.11, \
+         M5.5): the pair's own tests vary them (decision 0128)",
+    ),
+    (
         "project_dns",
         "the project's `dns` block, taken from it as it is assembled, never written by a \
          machine's file: its allowances are the threats tests' (decision 0089)",

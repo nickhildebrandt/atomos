@@ -325,7 +325,7 @@ row of each.
 | `links.port` | fact | 51820, WireGuard's own: the UDP port a router in front of the end forwards |
 | `machines` | list | Refused: a project of no machine builds nothing |
 | `machines.file` | fact | <name>.atomos.yaml, the file named after the machine |
-| `machines.instances` | fact | Refused: `one` or `many`: a wrong guess silently clones one identity or renames a server (D4) |
+| `machines.instances` | fact | Refused: `one`, `many` or `pair` -- a router pair, two machines `<name>-a` and `<name>-b` from one file (Q-378, decision 0128), read and assembled but refused where it would be built until roadmap M21.11; a member's name may be no other machine's or network's, the pair provides only networks with a `range`, and its virtual address lies outside the `dhcp` run and is no other machine's: a wrong guess silently clones one identity or renames a server (D4) |
 | `machines.name` | identity | Refused: the machine's name, its host name and its file's |
 | `machines.site` | fact | the project's one site; refused where it has several |
 | `name` | identity | Refused: what the file builds; nothing names it otherwise |

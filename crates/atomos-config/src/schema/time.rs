@@ -76,18 +76,25 @@ pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
 #[must_use]
 pub fn certified_names(config: &super::Config) -> Option<Vec<String>> {
     let domain = &config.domain.as_ref()?.value;
-    let host = config.host_name();
+    // A member of a pair is asked by the pair's name, which the member that
+    // holds the virtual address answers, and by its own.
+    let mut hosts = vec![config.served_host()];
+    if hosts[0] != config.host_name() {
+        hosts.push(config.host_name());
+    }
     let mut names = Vec::new();
-    for network in &config.networks {
-        if network.role.value != super::networks::Role::Provider {
-            continue;
-        }
-        let name = match &network.subdomain {
-            Some(subdomain) => format!("{host}.{}.{domain}", subdomain.value),
-            None => format!("{host}.{domain}"),
-        };
-        if !names.contains(&name) {
-            names.push(name);
+    for host in hosts {
+        for network in &config.networks {
+            if network.role.value != super::networks::Role::Provider {
+                continue;
+            }
+            let name = match &network.subdomain {
+                Some(subdomain) => format!("{host}.{}.{domain}", subdomain.value),
+                None => format!("{host}.{domain}"),
+            };
+            if !names.contains(&name) {
+                names.push(name);
+            }
         }
     }
     (!names.is_empty()).then_some(names)
@@ -178,7 +185,7 @@ pub fn settable(config: &super::Config) -> bool {
 #[must_use]
 pub fn served_name(config: &super::Config, network: &super::networks::Network) -> Option<String> {
     let domain = &config.domain.as_ref()?.value;
-    let host = config.host_name();
+    let host = config.served_host();
     Some(match &network.subdomain {
         Some(subdomain) => format!("{host}.{}.{domain}", subdomain.value),
         None => format!("{host}.{domain}"),

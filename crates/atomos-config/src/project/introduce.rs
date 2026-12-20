@@ -126,7 +126,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                 .enumerate()
                 .filter(|(other, _)| *other != index)
                 .filter_map(|(other, (entry, _, machine))| {
-                    let single = entry.instances.value == Instances::One;
+                    let single = entry.instances.value != Instances::Many;
                     let (there, told) = neighbour(entry, machine, on)?;
                     Some((other, there, single, told))
                 })
@@ -134,8 +134,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
             // Each told in turn who answers its name there -- and keeps its
             // clock, where it serves NTS and has a clock of its own to serve:
             // one that follows nothing is one no client selects.
-            let address = &network.address.value;
-            let resolver = address.split('/').next().unwrap_or(address);
+            let resolver = provider.served_address(network);
             let domain = provider
                 .domain
                 .as_ref()
@@ -143,7 +142,18 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
             let clock = crate::schema::time::served_names(provider)
                 .and(crate::schema::time::reached(provider))
                 .and_then(|_| crate::schema::time::served_name(provider, network));
+            let pair_of = |entry: &Entry| {
+                entry
+                    .pair
+                    .as_ref()
+                    .map(|membership| membership.pair.value.clone())
+            };
             for (other, there, ..) in &neighbours {
+                // A member of the same pair runs the network as this one
+                // does: neither is the other's provider.
+                if pair_of(runs).is_some() && pair_of(machines[*other].0) == pair_of(runs) {
+                    continue;
+                }
                 match named
                     .iter_mut()
                     .find(|(told, _, by)| *told == *other && by.entered == at(&runs.name))
@@ -354,7 +364,7 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
     let issuing: Vec<(Location, String)> = machines
         .iter()
         .filter(|(entry, _, machine)| {
-            entry.instances.value == Instances::One
+            entry.instances.value != Instances::Many
                 && crate::schema::time::served_names(machine).is_some()
         })
         .map(|(entry, _, machine)| (at(&entry.name), machine.name.value.clone()))

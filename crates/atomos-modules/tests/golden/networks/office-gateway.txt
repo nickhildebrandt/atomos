@@ -105,6 +105,10 @@ RESOLVCONF=false
     "ddns-send-updates": false,
     "hostname-char-set": "[^A-Za-z0-9.-]",
     "hostname-char-replacement": "",
+    # Packets handled by threads of their own: Kea's own default since 2.4,
+    # written as every Kea of atomos's runs, and what a pair's failover's
+    # own listener needs.
+    "multi-threading": { "enable-multi-threading": true },
     "subnet4": [
         <?include "/etc/kea/subnets/private.json"?>
     ]

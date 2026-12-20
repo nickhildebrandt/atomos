@@ -282,12 +282,35 @@ const POOLED: &str = "pooled";
 /// The step that hands addresses out on every network this machine serves
 /// with a pool: one for the machine, since Kea is one server for all of
 /// them, which each network's own step adds its part to.
-fn handing_out(networks: &[&Network]) -> Step {
+fn handing_out(config: &Config, domain: &str, networks: &[&Network]) -> Step {
     let names: Vec<&str> = networks
         .iter()
         .map(|network| network.name.value.as_str())
         .collect();
-    apt::installing(
+    // On a member of a pair, each pooled network's failover with its partner
+    // (decision 0128), a line each: its certificate for the member's own
+    // name under the instance's domain, which the pair's authority vouches
+    // for -- though the partner's server checks no name, only the authority.
+    let failovers: Vec<String> = config
+        .pair
+        .iter()
+        .flat_map(|pair| {
+            config.failovers().map(move |shared| {
+                [
+                    shared.network.as_str(),
+                    config.host_name(),
+                    pair.partner.as_str(),
+                    pair.member.word(),
+                    shared.own.as_str(),
+                    shared.partner.as_str(),
+                    &atomos_config::schema::vault::pair_authority_entry(&pair.name),
+                    &format!("{}.{domain}", config.host_name()),
+                ]
+                .join(" ")
+            })
+        })
+        .collect();
+    let step = apt::installing(
         Step::new(
             ID,
             format!("Configure DHCP (Kea) on: {}", names.join(", ")),
@@ -302,7 +325,60 @@ fn handing_out(networks: &[&Network]) -> Step {
             .and_then(|network| network.dhcp.as_ref())
             .map(|dhcp| at(&dhcp.range)),
     )
-    .with(POOLED, names.join(" "))
+    .with(POOLED, names.join(" "));
+    if failovers.is_empty() {
+        step
+    } else {
+        step.with(FAILOVER, failovers.join("\n"))
+    }
+}
+
+/// The input of the step that hands addresses out that says, on a member of
+/// a router pair, each pooled network's failover (decision 0128): a line
+/// each, of the network, the member, its partner, the member's letter, both
+/// members' addresses there, the pair's authority and the certificate's
+/// name, apart by spaces.
+const FAILOVER: &str = "failover";
+
+/// The failovers [`FAILOVER`] says.
+fn failovers(said: &str) -> Result<Vec<kea::Failover>, Error> {
+    said.lines()
+        .map(|line| {
+            let fields: Vec<&str> = line.split(' ').collect();
+            let [
+                network,
+                member,
+                partner,
+                letter,
+                own,
+                partner_address,
+                authority,
+                name,
+            ] = fields.as_slice()
+            else {
+                return Err(missing(FAILOVER));
+            };
+            // Which member it is, and nothing else: a letter of neither is
+            // no member to guess the role of.
+            let Some(primary) = atomos_config::project::Member::BOTH
+                .into_iter()
+                .find(|both| both.word() == *letter)
+                .map(|both| both == atomos_config::project::Member::A)
+            else {
+                return Err(missing(FAILOVER));
+            };
+            Ok(kea::Failover {
+                network: (*network).to_owned(),
+                member: (*member).to_owned(),
+                partner: (*partner).to_owned(),
+                primary,
+                own: (*own).to_owned(),
+                partner_address: (*partner_address).to_owned(),
+                authority: (*authority).to_owned(),
+                names: vec![(*name).to_owned()],
+            })
+        })
+        .collect()
 }
 
 /// One served network's step, so that adding a second one does not redo the
@@ -335,6 +411,17 @@ fn serving<'a>(
     .with("network", &network.name.value)
     .with("address", &network.address.value)
     .with("host", config.host_name());
+    // A pair's network: its virtual address, what its clients are told, and
+    // the pair's name, which it answers to (decision 0128).
+    if let Some((pair, shared)) = config
+        .pair
+        .as_ref()
+        .and_then(|pair| pair.on(&network.name.value).map(|shared| (pair, shared)))
+    {
+        step = step
+            .with("virtual", &shared.address)
+            .with("pair", &pair.name);
+    }
 
     if let Some(dhcp) = &network.dhcp {
         step = step.with("pool", &dhcp.range.value).writes(Place::path(
@@ -393,7 +480,8 @@ fn serving<'a>(
 /// of its own there -- in order, each once. A client asking for one is asking
 /// for a name the network's search domain finds first.
 fn given(config: &Config) -> std::collections::BTreeSet<&str> {
-    let mut names = std::collections::BTreeSet::from([config.host_name()]);
+    // A member of a pair, by its own name and its pair's.
+    let mut names = std::collections::BTreeSet::from([config.host_name(), config.served_host()]);
     for network in config
         .networks
         .iter()
@@ -632,7 +720,7 @@ impl Module for Networks {
             // them, which each network's step adds its part to.
             let pooled = pooled(config);
             if !pooled.is_empty() {
-                steps.push(handing_out(&pooled));
+                steps.push(handing_out(config, &domain.value, &pooled));
             }
             // The neighbours whose whole name a served network before the
             // next one answers already.
@@ -743,7 +831,11 @@ impl Module for Networks {
         // The step that hands addresses out, on every network with a pool.
         if let Some(pooled) = step.inputs.get(POOLED) {
             let networks: Vec<String> = pooled.split(' ').map(str::to_owned).collect();
-            return kea::hand_out(build, &networks);
+            let failovers = step
+                .inputs
+                .get(FAILOVER)
+                .map_or_else(|| Ok(Vec::new()), |said| failovers(said))?;
+            return kea::hand_out(build, &networks, &failovers);
         }
 
         serve(step, build)
@@ -776,6 +868,11 @@ fn serve(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     // network is.
     let address = address.split('/').next().unwrap_or(address).to_owned();
     let domain = step.inputs.get("domain").cloned();
+    let shared = step
+        .inputs
+        .get("pair")
+        .zip(step.inputs.get("virtual"))
+        .map(|(pair, address)| (pair.clone(), address.clone()));
     let (addressed, leasing) = match step.inputs.get("neighbours") {
         Some(told) => neighbours(told)?,
         None => (Vec::new(), Vec::new()),
@@ -792,6 +889,7 @@ fn serve(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             domain: domain.clone(),
             instance: instance.clone(),
             neighbours: addressed,
+            shared: shared.clone(),
         },
     )?;
     let Some((first, last)) = step
@@ -814,7 +912,9 @@ fn serve(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         build,
         &Pooled {
             network: network.clone(),
-            address,
+            // What a client is told its router, resolver and clock are: the
+            // pair's virtual address, where the network is a pair's.
+            address: shared.map_or(address, |(_, address)| address),
             subnet,
             pool: (first.to_owned(), last.to_owned()),
             members: members(&leasing, &before, &leased, instance),

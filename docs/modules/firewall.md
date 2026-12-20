@@ -180,6 +180,7 @@ What is opened, and from where. Nothing else is:
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
 | The keys of the clock | `tcp/4460` | each `provider` network, where the machine serves NTS | 30 a minute, by address | new connections |
 | A WireGuard access | `udp/<port>`, 51820 unless written | the exposed network | 30 a minute, by address | new flows |
+| A router pair's DHCP failover | `tcp/8001` | each network the pair hands addresses out on -- provided, with `dhcp` -- **from the partner's own address there alone** | 120 a minute, a burst of 30, by address | new connections |
 
 Why each number is what it is, as the module records it:
 
@@ -208,6 +209,32 @@ Why each number is what it is, as the module records it:
   longer than the kernel remembers the flow. Its handshakes, and everything its
   tunnel carries, ride the flow it started. Thirty a minute leaves room for
   several peers behind one address coming up together.
+- **A router pair's DHCP failover** ([kea](kea.md#a-router-pair),
+  [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)):
+  the partner's Kea keeps a connection open for each of its threads that
+  asks -- four, `kea::FAILOVER_THREADS` -- and sends its heartbeat every two
+  seconds and its leases over them. While this member's Kea is down --
+  stopped, restarted, or between renewals of its certificate -- each
+  heartbeat begins a connection anew, thirty a minute, which SSH's ceiling
+  would spend whole. So the port has a ceiling of its own,
+  `FAILOVER_RATE`, `120/minute burst 30 packets`: twice that, and a burst
+  that lets every thread's connection through with its SYN sent again a
+  few times, once the Kea is back and its partner syncs with it. Measured
+  with each member's own ruleset loaded: 2 connections begun each way to
+  reach hot standby, 6 and 7 in all through a storm of 24 clients and the
+  primary's Kea killed and started again, none refused
+  ([measurement 0114](../measurements/0114-a-router-pair-s-dhcp-failover.md#run-11-the-firewalls-ceiling-on-the-failovers-port)).
+  Accepted from one address, as the backup's endpoint is, so
+  a SYN forged from any other is dropped before the tracker and the SYN
+  proxy never answers it; TLS with a certificate of the pair's own authority
+  decides the rest. The scanner of `firewall:answers` is not answered there,
+  as it is not the partner. The address is what keeps a third holder of a
+  pair certificate out: Kea answers such a holder the failover's own
+  commands, and the third address reached no handshake with the ruleset
+  loaded. A pair is refused where it would be built until the network
+  subsystem's VRRP engine holds its virtual addresses (roadmap M21.11),
+  whose own rule for VRRP comes with it, and the failover is gated on it
+  (roadmap M5.5).
 
 Each ceiling counts into a set keyed by the client — up to 65535 clients, an
 entry forgotten after ten idle minutes — so a client that shouts takes the
@@ -533,7 +560,7 @@ Both for every ordered pair but two of the machine's several ways out
 (Q-272), which the internet joins whatever the machine forwards -- a host on
 one reaches the other without it, as the prober's world joins them; the
 prober asks a pair it stands on both of.
-| `firewall:answers/<network>` | L4 | What answers at the machine's address on the network, asked from it, is what the ruleset opens there, and nothing else — every TCP port scanned, and of UDP the ports a scanner can tell answering: the resolver and the clock, never a `WireGuard` access's, which answers nothing it is not asked in its own protocol. DHCP's `udp/67` is asked as a client asks -- whether the prober was handed an address -- since a server answers at the client's port, never at a scanner's (RFC 2131, 4.1). Round 14's security scan by default: a port nobody declared is found, whatever opened it. One list decides both, `atomos_config::openings`, which the ruleset is written from (§11c); broken by a listener of the breaker's own on one port more, opened on the network |
+| `firewall:answers/<network>` | L4 | What answers at the machine's address on the network, asked from it, is what the ruleset opens there, and nothing else — every TCP port scanned, and of UDP the ports a scanner can tell answering: the resolver and the clock, never a `WireGuard` access's, which answers nothing it is not asked in its own protocol. A port opened to one peer's address alone -- the backup's endpoint, a router pair's failover -- is closed to the scanner, and a router pair's standby is not asked for DHCP, as it answers nobody while its partner serves (hot standby, [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)). DHCP's `udp/67` is asked as a client asks -- whether the prober was handed an address -- since a server answers at the client's port, never at a scanner's (RFC 2131, 4.1). Round 14's security scan by default: a port nobody declared is found, whatever opened it. One list decides both, `atomos_config::openings`, which the ruleset is written from (§11c); broken by a listener of the breaker's own on one port more, opened on the network |
 | `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) |
 | `firewall:echo/<network>`, `firewall:no_echo/<network>` | L4 | An echo sent from the network to the machine's address on it is answered on a network it serves, and on no other (Q-255) — the claim of one the internet is behind points at its `internet` line. Broken by the echo dropped on its way in, or let in where it is not |
 | `firewall:within/<network>/<protocol>/<port>`, `firewall:within_link/…` | L2 | On a network whose `internet` is `outbound`: `nft list ruleset` holds the opening accepted from the network's IPv4 subnet, `iifname "<network>" ip saddr <subnet> <protocol> dport <port> accept`, and from IPv6 link-local, `… ip6 saddr fe80::/10 …` (Q-330). Broken by flushing the ruleset |

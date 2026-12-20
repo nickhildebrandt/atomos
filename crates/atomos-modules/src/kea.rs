@@ -52,7 +52,19 @@
 //!   fault of the hardware or of the image, the boot's assessment says
 //!   (`atomos-ingress assess`, [`crate::ingress`]).
 //!
+//! - **A router pair shares its leases through Kea's own failover**
+//!   ([decision 0128]): each network's Kea on each member loads ISC's High
+//!   Availability hook and its lease commands, in hot standby -- member `a`
+//!   serves, `b` takes every lease update and takes over once it can no
+//!   longer reach `a` *and* clients go unanswered -- over TLS on the
+//!   network itself, from the partner's address alone, each member proving
+//!   itself with a certificate of the pair's own authority, and the
+//!   listener taking the failover's commands and no other. Nothing else
+//!   runs between the members: no database, no cluster. What a client is
+//!   told is its router, resolver and clock is the pair's virtual address.
+//!
 //! [§5a]: ../../../CONTRIBUTING.md
+//! [decision 0128]: ../../../docs/decisions/0128-a-router-pair-shares-its-leases-through-kea.md
 //! [decision 0047]: ../../../docs/decisions/0047-k3s-and-the-cluster-stack.md
 
 use std::fmt::Write as _;
@@ -120,6 +132,56 @@ const RECOVERY: systemd::Recovery = systemd::Recovery {
 /// How long a lease lasts, in seconds: twelve hours.
 pub const LEASE: u32 = 12 * 60 * 60;
 
+/// How often, in milliseconds, a member's Kea asks its partner's whether
+/// it is there: every two seconds, a request of a few hundred bytes over a
+/// connection kept open (decision 0128).
+pub const HEARTBEAT: u32 = 2_000;
+
+/// How long, in milliseconds, a member's Kea goes without an answer to its
+/// heartbeat before it takes the partner's contact as lost: ten seconds,
+/// five heartbeats. A serving member that loses contact holds its answers to
+/// a client's request, which wait for the partner to take the lease, until
+/// then -- measured at eleven seconds from a blackholed channel to answers
+/// again, as each lost heartbeat waits for its own end.
+pub const UNANSWERED: u32 = 10_000;
+
+/// How long, in milliseconds, a client asks before the standby counts it as
+/// one the serving member does not answer: thirty seconds, longer than the
+/// serving member's own eleven of holding its answers back when contact is
+/// lost -- so that a channel lost while both members live never makes the
+/// standby take over, as the clients the serving member answers stop asking
+/// before they count (decision 0128, measured).
+pub const UNACKNOWLEDGED: u32 = 30_000;
+
+/// How many clients, counted as unanswered, the standby lets go before it
+/// takes over: one -- it takes over at the second. Kea's way to tell a dead
+/// partner from a lost channel; at none, which turns the count off, the
+/// standby would take over as soon as contact is lost, and a channel lost
+/// while both live would have both hand out one pool.
+pub const UNANSWERED_CLIENTS: u32 = 1;
+
+/// How many threads a member's failover asks its partner with, and answers
+/// it with: four each, whatever the machine's cores -- Kea's own default is
+/// one for each of its packet threads, as many as the machine has cores,
+/// and each thread asking keeps a connection of its own to the partner,
+/// which the partner's firewall counts (`FAILOVER_RATE`). Four carry a
+/// lease update each at once, more than a network's clients ask for
+/// (measurement 0114).
+pub const FAILOVER_THREADS: u32 = 4;
+
+/// The hook libraries the failover loads, by name, which Kea takes from the
+/// one directory it loads hooks from (2.6.3 and later): ISC's High
+/// Availability hook, and the lease commands it sends its partner its
+/// leases with -- both in Debian's `kea-common`, which the server's package
+/// brings.
+const HOOKS: (&str, &str) = ("libdhcp_lease_cmds.so", "libdhcp_ha.so");
+
+/// The credentials a network's Kea is given for its failover: its member's
+/// certificate, its key and the pair's authority's certificate, which the
+/// partner's must chain to.
+pub const FAILOVER_CREDENTIALS: [&str; 3] =
+    ["failover.pem", "failover.key", "failover-authority.pem"];
+
 /// What the package is called, and what reads these files.
 pub(crate) const PACKAGES: &[&str] = &["kea-dhcp4-server"];
 
@@ -135,7 +197,11 @@ pub(crate) const UNIT: &str = "kea-dhcp4-server.service";
 ///
 /// [`Error::Tree`] naming the file, and what [`apt::install`] says when the
 /// package cannot be installed -- in which case nothing is written.
-pub fn hand_out(build: &mut Build<'_>, networks: &[String]) -> Result<(), Error> {
+pub fn hand_out(
+    build: &mut Build<'_>,
+    networks: &[String],
+    failovers: &[Failover],
+) -> Result<(), Error> {
     if let Some(network) = networks.iter().find(|network| !interface_name(network)) {
         return Err(Error::Unsupported {
             module: ID,
@@ -147,15 +213,44 @@ pub fn hand_out(build: &mut Build<'_>, networks: &[String]) -> Result<(), Error>
     }
     apt::install(build, &Request::of(PACKAGES)?)?;
     for network in networks {
+        let failover = failovers
+            .iter()
+            .find(|failover| failover.network == *network);
         systemfile::install(
             build.image,
             &SystemFile {
                 path: kea_configuration(network),
-                contents: configuration(network),
+                contents: configuration(network, failover),
                 because: format!("networks.{network}.dhcp, which this machine hands out"),
             },
         )?;
-        systemd::install(build.image, &serving(network))?;
+        systemd::install(build.image, &serving(network, failover))?;
+        if let Some(failover) = failover {
+            systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: alone_configuration(network),
+                    contents: configuration(network, None),
+                    because: format!(
+                        "networks.{network}.dhcp, which {} serves alone where the keyring \
+                         cannot give it its certificate (decision 0128)",
+                        failover.member
+                    ),
+                },
+            )?;
+            systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: failover_table(network),
+                    contents: failover.table(),
+                    because: format!(
+                        "the certificate {network}'s DHCP server proves itself to {} with \
+                         (decision 0128)",
+                        failover.partner
+                    ),
+                },
+            )?;
+        }
     }
     build
         .image
@@ -173,11 +268,45 @@ pub fn hand_out(build: &mut Build<'_>, networks: &[String]) -> Result<(), Error>
 /// its group; its process's file in a runtime directory of its own, and no
 /// lock file -- two Kea's would share Debian's. Started again after every
 /// failure, never given up on.
-fn serving(network: &str) -> systemd::Service {
+fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
     let protected = atomos_ingress::program::instance(network);
     let configuration = kea_configuration(network);
     let runtime = format!("kea/{network}");
+    // A member of a pair is given its certificate by the keyring, as its
+    // unit starts, and starts after it -- wanting it, never requiring it: a
+    // keyring that fails or stops neither stops this Kea nor keeps it from
+    // starting (F11). What the keyring could not give is given empty, and
+    // the member's own start decides what it serves then ([`started`]).
+    let keyring = failover.map_or_else(Vec::new, |_| vec![KEYRING.to_owned()]);
+    let mut after = vec![protected.clone()];
+    after.extend(keyring.iter().cloned());
+    let mut readable = vec![configuration.clone()];
+    readable.extend(failover.map(|_| alone_configuration(network)));
+    let start = failover.map_or_else(
+        || {
+            [SERVER, "-c", configuration.as_str()]
+                .map(str::to_owned)
+                .to_vec()
+        },
+        |failover| vec![SHELL.to_owned(), "-c".to_owned(), started(failover)],
+    );
     systemd::Service {
+        start,
+        credentials: failover.map_or_else(Vec::new, |_| {
+            FAILOVER_CREDENTIALS
+                .iter()
+                .map(|credential| {
+                    (
+                        (*credential).to_owned(),
+                        atomos_config::schema::vault::GIVE.to_owned(),
+                    )
+                })
+                .collect()
+        }),
+        optional_credentials: failover.map_or_else(Vec::new, |_| {
+            FAILOVER_CREDENTIALS.map(str::to_owned).to_vec()
+        }),
+        wants: keyring,
         user: systemd::User::Fixed(ACCOUNT.to_owned()),
         capabilities: vec![
             systemd::Capability::BindPrivilegedPort,
@@ -197,15 +326,14 @@ fn serving(network: &str) -> systemd::Service {
             group_access: systemd::GroupAccess::Read,
             ..systemd::Directories::default()
         },
-        readable: vec![configuration.clone()],
+        readable,
         bound_to: vec![protected.clone()],
-        after: vec![protected.clone()],
+        after,
         wanted_by: vec![protected],
         ..systemd::Service::new(
             kea_unit(network).trim_end_matches(".service"),
             format!("Hand addresses out on {network}"),
         )
-        .running(&[SERVER, "-c", &configuration])
         .reaching(systemd::Network::Link)
     }
 }
@@ -256,10 +384,202 @@ fn interface_name(name: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+/// The keyring's unit, which gives a member's Kea its certificate.
+const KEYRING: &str = "atomos-keyring.service";
+
+/// The shell a pair member's Kea is started through ([`started`]).
+const SHELL: &str = "/bin/sh";
+
+/// The configuration a pair member's Kea on `network` serves alone with:
+/// the one a machine of no pair has, read where the keyring could not give
+/// it its certificate (decision 0128, F11).
+#[must_use]
+pub fn alone_configuration(network: &str) -> String {
+    format!("/etc/kea/kea-dhcp4-{network}-alone.conf")
+}
+
+/// How a pair member's Kea starts, as a shell's script: with its failover
+/// where the keyring gave it all three of its credentials -- and where it
+/// did not, a keyring or a vault that failed (F11), the primary serves
+/// alone, as a server of no pair, and the standby not at all: it says so
+/// and fails, and is started again until it is given them. Both serving
+/// alone would hand one pool out twice. A standby that has its own while
+/// the primary serves alone never reaches it, and serves as well once its
+/// wait is over -- the split at the start, measured (measurement 0114),
+/// which nothing in Kea prevents and gating the failover on VRRP does
+/// (roadmap M5.5); meanwhile both members fail the pair's claims.
+#[must_use]
+pub fn started(failover: &Failover) -> String {
+    let network = &failover.network;
+    let credentials = FAILOVER_CREDENTIALS.join(" ");
+    let paired = kea_configuration(network);
+    let without = if failover.primary {
+        format!(
+            "echo \"<2>{member} is given no certificate for its failover on {network}, and \
+             serves it alone as the pair's primary\" >&2; exec {SERVER} -c {alone}",
+            member = failover.member,
+            alone = alone_configuration(network),
+        )
+    } else {
+        format!(
+            "echo \"<2>{member} is given no certificate for its failover on {network}, and \
+             as the pair's standby serves nothing until it is\" >&2; exit 1",
+            member = failover.member,
+        )
+    };
+    format!(
+        "for credential in {credentials}; do \
+         if [ ! -s \"$CREDENTIALS_DIRECTORY/$credential\" ]; then {without}; fi; \
+         done; \
+         exec {SERVER} -c {paired}"
+    )
+}
+
+/// Where the keyring's table for the failover of `network`'s Kea is: what
+/// it issues that unit (decision 0128).
+#[must_use]
+pub fn failover_table(network: &str) -> String {
+    format!("/etc/atomos/credentials.d/kea-{network}")
+}
+
+/// Where systemd puts the credential `name` of `network`'s Kea, which its
+/// configuration reads.
+fn credential(network: &str, name: &str) -> String {
+    format!("/run/credentials/{}/{name}", kea_unit(network))
+}
+
+/// A network's DHCP server as one member of a router pair serves it
+/// (decision 0128): who it is, who its partner is, and where each listens.
+///
+/// The rich face (§5b): what the failover of one network needs, minus
+/// everything this module decides -- the mode, the timings, TLS, the port.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Failover {
+    /// The network, which is also its interface's name.
+    pub network: String,
+    /// This member's name: what its server is called in the failover.
+    pub member: String,
+    /// The partner's name.
+    pub partner: String,
+    /// Whether this member is the one that serves while both run: the
+    /// pair's member `a`.
+    pub primary: bool,
+    /// This member's own address on the network, without its prefix
+    /// length: where its failover listens.
+    pub own: String,
+    /// The partner's address there: where its failover is asked, and the
+    /// one address the firewall lets reach this member's.
+    pub partner_address: String,
+    /// The vault entry of the pair's authority, which this member's
+    /// certificate is issued from.
+    pub authority: String,
+    /// The names the certificate is for: this member's own, under the
+    /// network's domain.
+    pub names: Vec<String>,
+}
+
+impl Failover {
+    /// The keyring's table line that issues this member's certificate to
+    /// its network's Kea.
+    fn table(&self) -> String {
+        let [certificate, key, anchor] = FAILOVER_CREDENTIALS;
+        format!(
+            "# The certificate {}'s DHCP server on {} proves itself to {}'s with, and the\n\
+             # pair's authority, which {}'s must chain to (decision 0128).\n\
+             peer\t{}\t{certificate}\t{key}\t{anchor}\t{}\t{}\n",
+            self.member,
+            self.network,
+            self.partner,
+            self.partner,
+            kea_unit(&self.network),
+            self.authority,
+            self.names.join(","),
+        )
+    }
+
+    /// The hook libraries' part of the configuration: the lease commands,
+    /// and the failover between this member and its partner.
+    fn hooks(&self) -> String {
+        let network = &self.network;
+        let [certificate, key, anchor] = FAILOVER_CREDENTIALS;
+        let (lease_commands, failover) = HOOKS;
+        let port = atomos_config::project::FAILOVER_PORT;
+        let (primary, standby) = if self.primary {
+            (
+                (&self.member, &self.own),
+                (&self.partner, &self.partner_address),
+            )
+        } else {
+            (
+                (&self.partner, &self.partner_address),
+                (&self.member, &self.own),
+            )
+        };
+        format!(
+            "\x20   # The leases shared with {partner}, the other member of the pair (decision\n\
+             \x20   # 0128): hot standby, {first} serving and {second} taking every lease it\n\
+             \x20   # hands out, over TLS on {network} itself.\n\
+             \x20   \"hooks-libraries\": [\n\
+             \x20       {{ \"library\": \"{lease_commands}\" }},\n\
+             \x20       {{\n\
+             \x20           \"library\": \"{failover}\",\n\
+             \x20           \"parameters\": {{ \"high-availability\": [ {{\n\
+             \x20               \"this-server-name\": \"{member}\",\n\
+             \x20               \"mode\": \"hot-standby\",\n\
+             \x20               # Contact lost after {UNANSWERED} ms without an answer to a\n\
+             \x20               # heartbeat every {HEARTBEAT} ms; the standby takes over only\n\
+             \x20               # once more than {UNANSWERED_CLIENTS} client has asked for longer than\n\
+             \x20               # {UNACKNOWLEDGED} ms unanswered besides: a dead partner, not a\n\
+             \x20               # channel lost between two that had reached each other.\n\
+             \x20               \"heartbeat-delay\": {HEARTBEAT},\n\
+             \x20               \"max-response-delay\": {UNANSWERED},\n\
+             \x20               \"max-ack-delay\": {UNACKNOWLEDGED},\n\
+             \x20               \"max-unacked-clients\": {UNANSWERED_CLIENTS},\n\
+             \x20               # Its partner's certificate, of the pair's own authority, and\n\
+             \x20               # no other's; its own, which it answers and asks with.\n\
+             \x20               \"trust-anchor\": \"{trust}\",\n\
+             \x20               \"cert-file\": \"{cert}\",\n\
+             \x20               \"key-file\": \"{key_file}\",\n\
+             \x20               \"require-client-certs\": true,\n\
+             \x20               # The failover's commands, and no other, on its listener.\n\
+             \x20               \"restrict-commands\": true,\n\
+             \x20               # Its own listener, in this process: nothing else runs between\n\
+             \x20               # the members; {FAILOVER_THREADS} threads asking the partner, each with a\n\
+             \x20               # connection of its own, and {FAILOVER_THREADS} answering it.\n\
+             \x20               \"multi-threading\": {{\n\
+             \x20                   \"enable-multi-threading\": true,\n\
+             \x20                   \"http-dedicated-listener\": true,\n\
+             \x20                   \"http-client-threads\": {FAILOVER_THREADS},\n\
+             \x20                   \"http-listener-threads\": {FAILOVER_THREADS}\n\
+             \x20               }},\n\
+             \x20               \"peers\": [\n\
+             \x20                   {{ \"name\": \"{primary_name}\", \"url\": \"https://{primary_address}:{port}/\", \"role\": \"primary\", \"auto-failover\": true }},\n\
+             \x20                   {{ \"name\": \"{standby_name}\", \"url\": \"https://{standby_address}:{port}/\", \"role\": \"standby\", \"auto-failover\": true }}\n\
+             \x20               ]\n\
+             \x20           }} ] }}\n\
+             \x20       }}\n\
+             \x20   ],\n",
+            partner = self.partner,
+            first = primary.0,
+            second = standby.0,
+            member = self.member,
+            trust = credential(network, anchor),
+            cert = credential(network, certificate),
+            key_file = credential(network, key),
+            primary_name = primary.0,
+            primary_address = primary.1,
+            standby_name = standby.0,
+            standby_address = standby.1,
+        )
+    }
+}
+
 /// The configuration of the Kea of `network`: its interface alone, its
-/// lease file, and its part ([`SUBNETS`]), included.
-fn configuration(network: &str) -> String {
+/// lease file, and its part ([`SUBNETS`]), included -- and, on a member of a
+/// router pair, the failover with its partner.
+fn configuration(network: &str, failover: Option<&Failover>) -> String {
     let leases = atomos_ingress::xdp::leases::of(std::path::Path::new(STATE), network);
+    let hooks = failover.map_or_else(String::new, Failover::hooks);
     format!(
         "{{\n\
          \"Dhcp4\": {{\n\
@@ -294,6 +614,11 @@ fn configuration(network: &str) -> String {
          \x20   \"ddns-send-updates\": false,\n\
          \x20   \"hostname-char-set\": \"[^A-Za-z0-9.-]\",\n\
          \x20   \"hostname-char-replacement\": \"\",\n\
+         \x20   # Packets handled by threads of their own: Kea's own default since 2.4,\n\
+         \x20   # written as every Kea of atomos's runs, and what a pair's failover's\n\
+         \x20   # own listener needs.\n\
+         \x20   \"multi-threading\": {{ \"enable-multi-threading\": true }},\n\
+         {hooks}\
          \x20   \"subnet4\": [\n\
          \x20       <?include \"{}\"?>\n\
          \x20   ]\n\

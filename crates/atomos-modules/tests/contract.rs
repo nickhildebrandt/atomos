@@ -104,9 +104,15 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "kea",
-        claims: Claimed::Ids(&["services:dhcp"]),
+        claims: Claimed::Ids(&["services:dhcp", "dhcp:failover/"]),
         oracle: Tests(&[
             "kea_reads_every_file_this_build_writes_for_it",
+            "two_keas_of_a_pair_share_their_leases_and_the_standby_serves_once_the_primary_is_gone",
+            "a_pair_whose_channel_is_cut_is_served_by_its_primary_alone",
+            "a_pair_started_apart_serves_twice_and_comes_back_to_one_server_once_it_meets",
+            "a_pair_s_kea_refuses_a_stranger_s_certificate_a_client_without_one_and_all_but_the_failover",
+            "a_member_given_no_certificate_serves_alone_as_the_primary_and_not_at_all_as_the_standby",
+            "the_failover_lives_within_the_firewall_s_ceiling_on_its_port",
             "a_client_s_lease_is_named_as_kea_hands_it_out",
             "the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named",
             "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",

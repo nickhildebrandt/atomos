@@ -88,7 +88,8 @@ Decided here and not offered:
   on a machine of a project, each network another machine of the project
   runs and serves NTS on gives it one more server, before the others —
   `server <its name there> iburst nts prefer minpoll 4`, the name its
-  certificate is for, which its resolver answers, and asked from every
+  certificate is for -- a router pair's name, where a pair runs it -- which
+  its resolver answers, and asked from every
   sixteen seconds on: a router booted beside it answers unsynchronised at
   first. The servers every machine has stay
   behind it, for a router that is down. What a DHCP option names is not
@@ -141,7 +142,11 @@ Decided here and not offered:
   devices that speak no NTS, where the instance has a domain: its keys agreed
   over TLS on 4460/tcp, with a certificate the [keyring](../boot/atomos-keyring.md)
   issues chrony at every start from the internal CA, for its name under the
-  domain and under each subdomain of a network it runs —
+  domain and under each subdomain of a network it runs -- on a member of a
+  router pair, for the pair's name there as well as its own, since the
+  network's clients ask the pair's virtual address by the pair's name and
+  whichever member holds it answers
+  ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) —
   `ntsserverkey` and `ntsservercert` read from chrony's own credential
   directory, which a drop-in has systemd fill from the keyring. The same
   drop-in points chrony's GnuTLS at a file of its own,

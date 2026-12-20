@@ -77,6 +77,23 @@ pub fn receiver_entry(machine: &str) -> String {
     format!("receiver_{machine}")
 }
 
+/// The entry of the project's vault the authority of the router pair `pair`
+/// is (decision 0128): a root of its own, which the members' certificates
+/// for their DHCP failover are issued from, and which no other machine's
+/// certificate chains to -- Kea takes any certificate of its trust anchor's
+/// and checks no name. Made by the build, carried in both members' vaults.
+#[must_use]
+pub fn pair_authority_entry(pair: &str) -> String {
+    format!("{}{pair}", atomos_vault::authority::PAIR_ENTRY)
+}
+
+/// The file beside the project's keys the certificate of the pair `pair`'s
+/// authority is kept in ([`pair_authority_entry`]).
+#[must_use]
+pub fn pair_authority_file(pair: &str) -> String {
+    format!("pair-{pair}.crt")
+}
+
 /// The file beside the project's keys the public half of `machine`'s
 /// receiver's key is kept in ([`receiver_entry`]), a public key in PEM.
 #[must_use]

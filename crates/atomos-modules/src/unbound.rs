@@ -514,6 +514,11 @@ pub struct Served {
     /// answered by their names (round 15). One that takes its address by DHCP
     /// is answered by its lease, which [`crate::kea`] names.
     pub neighbours: Vec<Neighbour>,
+    /// Where this machine is a member of a router pair that runs the network
+    /// (decision 0128): the pair's name, and its virtual address there,
+    /// which the network's clients ask -- answered here whenever this
+    /// member holds it.
+    pub shared: Option<(String, String)>,
 }
 
 /// Another machine of the project on a served network, with an address of
@@ -547,6 +552,7 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
         domain,
         instance,
         neighbours,
+        shared,
     } = served;
     let mut out = format!(
         "server:\n\
@@ -554,6 +560,15 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
          \x20   interface: {address}\n\
          \x20   access-control: {subnet} allow\n"
     );
+    if let Some((pair, virtual_address)) = shared {
+        // Bound whether or not this member holds it now (`ip-freebind`),
+        // and answered whenever it does.
+        let _ = writeln!(
+            out,
+            "    # And on the pair {pair}'s virtual address, whichever member holds it.\n\
+             \x20   interface: {virtual_address}"
+        );
+    }
     if let Some(domain) = domain {
         let _ = writeln!(
             out,
@@ -574,6 +589,17 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     if let Some(domain) = domain {
         records.push((format!("{host}.{domain}"), address.as_str()));
     }
+    // The pair's name, at its virtual address, as this member's own is at
+    // its own.
+    if let Some((pair, virtual_address)) = shared {
+        records.push((pair.clone(), virtual_address.as_str()));
+        records.push((format!("{pair}.{instance}"), virtual_address.as_str()));
+        records.extend(
+            domain
+                .iter()
+                .map(|domain| (format!("{pair}.{domain}"), virtual_address.as_str())),
+        );
+    }
     for neighbour in neighbours {
         records.push((neighbour.name.clone(), neighbour.address.as_str()));
         records.push((
@@ -586,6 +612,12 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     }
     // An address is answered with the whole name of what has it.
     let _ = writeln!(out, "    local-data-ptr: \"{address} {TTL} {full_name}.\"");
+    if let Some((pair, virtual_address)) = shared {
+        let _ = writeln!(
+            out,
+            "    local-data-ptr: \"{virtual_address} {TTL} {pair}.{instance}.\""
+        );
+    }
     for neighbour in neighbours {
         let _ = writeln!(
             out,

@@ -3,19 +3,32 @@
 //! What the keyring issues rather than keeps (Q-201): the internal CA's
 //! servers' intermediate, issued from the root the vault holds afresh at every
 //! start -- nothing stored, nothing renewed by hand -- and given, with the
-//! root's certificate, to the units the table says may have them.
+//! root's certificate, to the units the table says may have them; and a
+//! router pair's members' certificates, issued the same way from the pair's
+//! own authority (decision 0128).
 //!
-//! Issued only where the table gives one of the CA's names to a unit: a
-//! machine whose units ask for none of them makes no key for nobody.
+//! Issued only where the table gives one of the CA's names, or a pair's
+//! certificate, to a unit: a machine whose units ask for none of them makes
+//! no key for nobody.
+//!
+//! A pair member's certificate is the one thing issued that is also kept:
+//! in the machine's runtime vault, each time it is issued, so that a vault
+//! that no longer holds the pair's authority, or one that does not issue,
+//! never leaves the member's DHCP server without the certificate it
+//! fails over with (decision 0128, F11). That one, the last issued, is
+//! given then, and said as critical until another is issued.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::time::SystemTime;
 
+use atomos_journal::Priority;
 use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, ROOT_CERTIFICATE, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
 use secrecy::{ExposeSecret as _, SecretBox};
 
-use crate::credentials::Table;
+use crate::credentials::{Peer, Table};
+use crate::runtime::Kept;
 
 /// What was issued, by the name a table gives it under, and when it is
 /// valid.
@@ -23,6 +36,11 @@ use crate::credentials::Table;
 pub struct Issued {
     given: BTreeMap<String, SecretBox<Vec<u8>>>,
     validity: Option<Validity>,
+    /// Whether a pair member's certificate is the one kept from before, as
+    /// another could not be issued.
+    kept: bool,
+    /// The vault entry of the root that ends first, of those issued from.
+    ending: Option<String>,
 }
 
 /// When the intermediate issued begins and ends, and when the root it was
@@ -55,6 +73,44 @@ impl Issued {
     pub fn validity(&self) -> Option<Validity> {
         self.validity
     }
+
+    /// Whether the keyring keeps watch over it: something issued, whose
+    /// root and intermediate end, or a pair member's certificate kept from
+    /// before, which it issues again at its next look.
+    #[must_use]
+    pub fn watched(&self) -> bool {
+        self.validity.is_some() || self.kept
+    }
+
+    /// Whether a pair member is given the certificate kept from before, as
+    /// another could not be issued: what the watch issues again at its next
+    /// look.
+    #[must_use]
+    pub fn holds_a_kept_one(&self) -> bool {
+        self.kept
+    }
+
+    /// The vault entry of the root that ends first of those it was issued
+    /// from -- the internal CA's, or a router pair's authority -- whose end
+    /// [`Validity::root_ends`] is; nothing where nothing was issued.
+    #[must_use]
+    pub fn ending_root(&self) -> Option<&str> {
+        self.ending.as_deref()
+    }
+
+    /// `validity`, of what was issued from the root in the vault entry
+    /// `root`, taken in: what is valid now lies within it as well.
+    fn valid_within(&mut self, validity: Validity, root: &str) {
+        let within = within(self.validity, validity);
+        if within.root_ends == validity.root_ends
+            && self
+                .validity
+                .is_none_or(|before| before.root_ends > validity.root_ends)
+        {
+            self.ending = Some(root.to_owned());
+        }
+        self.validity = Some(within);
+    }
 }
 
 /// The CA's names, as a table gives them.
@@ -70,12 +126,14 @@ pub fn issues(name: &str) -> bool {
 /// Why the internal CA's could not be issued, in words for the journal.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The vault holds no root.
+    /// The vault holds no root, or no pair's authority, to issue from.
     #[error(
-        "a unit is to be given the internal CA's intermediate, and the vault holds no root to \
-         issue it from ({why}): the build of a machine that needs one makes it"
+        "a unit is to be given a certificate of {entry}'s, and the vault holds none to issue it \
+         from ({why}): the build of a machine that needs one makes it"
     )]
     Rootless {
+        /// The entry the authority was to be.
+        entry: String,
         /// What the vault said.
         why: atomos_vault::Error,
     },
@@ -110,15 +168,183 @@ pub fn issued_lasting(
     now: SystemTime,
     lasts: i64,
 ) -> Result<Issued, Error> {
-    if !table.entries_given().any(issues) {
-        return Ok(Issued::default());
+    let mut issued = Issued::default();
+    rooted(table, vault, now, lasts, &mut issued)?;
+    for peer in table.peers() {
+        member(&peer, vault, now, lasts, &mut issued)?;
     }
-    let entry = vault.get(ENTRY).map_err(|why| Error::Rootless { why })?;
+    Ok(issued)
+}
+
+/// [`issued_lasting`], each part on its own (decision 0128, F11): the
+/// internal CA's, where it does not issue, given to nobody while each pair
+/// member's certificate is issued all the same -- and kept in `kept` once
+/// it is, or, where it is not, the one kept the last time given in its
+/// place. What there is to say, each line for the journal with its
+/// priority: critical where a member is given a kept certificate or none.
+pub fn issued_or_kept(
+    table: &Table,
+    vault: &Vault,
+    kept: &mut Kept,
+    now: SystemTime,
+    lasts: i64,
+) -> (Issued, Vec<(Priority, String)>) {
+    let mut issued = Issued::default();
+    let mut said = Vec::new();
+    match rooted(table, vault, now, lasts, &mut issued) {
+        Err(error) => said.push((Priority::Error, atomos_journal::said(&error))),
+        Ok(()) if issued.get(SERVERS_CERTIFICATE).is_some() => said.push((
+            Priority::Info,
+            "issued the internal CA's servers' intermediate for this boot".to_owned(),
+        )),
+        Ok(()) => {}
+    }
+    for peer in table.peers() {
+        let unit = peer.unit;
+        match member(&peer, vault, now, lasts, &mut issued) {
+            Ok(()) => {
+                if let Err(failure) = keep_member(&peer, &issued, kept) {
+                    said.push((
+                        Priority::Warning,
+                        format!(
+                            "{unit}'s certificate for its router pair was issued and could not \
+                             be kept, and an older one is given where a later one cannot be \
+                             issued: {}",
+                            atomos_journal::said(&failure)
+                        ),
+                    ));
+                }
+            }
+            Err(error) => {
+                let why = atomos_journal::said(&error);
+                said.push((
+                    Priority::Critical,
+                    given_kept(&peer, unit, kept, &mut issued, &why),
+                ));
+            }
+        }
+    }
+    (issued, said)
+}
+
+/// Each pair member's certificate in `issued` kept in `kept`, in place of
+/// the one before: what the watch does with what it issued again.
+///
+/// # Errors
+///
+/// What the runtime vault said of the first that could not be kept.
+pub fn keep_members(
+    table: &Table,
+    issued: &Issued,
+    kept: &mut Kept,
+) -> Result<(), crate::runtime::Failure> {
+    table
+        .peers()
+        .try_for_each(|peer| keep_member(&peer, issued, kept))
+}
+
+/// The name a pair member's credential `entry` -- an entry the keyring
+/// issues, `issued/<unit>/<credential>` -- is kept as in the runtime vault:
+/// `peer_`, then every letter, digit and hyphen as it is and anything else
+/// as an underscore and its two hex digits, which no two entries share.
+#[must_use]
+pub fn kept_as(entry: &str) -> String {
+    let issued = entry
+        .strip_prefix(crate::credentials::ISSUED)
+        .unwrap_or(entry);
+    let mut name = String::from(KEPT);
+    for byte in issued.bytes() {
+        if byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-' {
+            name.push(char::from(byte));
+        } else {
+            let _ = write!(name, "_{byte:02x}");
+        }
+    }
+    name
+}
+
+/// What the names a pair member's credentials are kept as begin with.
+pub const KEPT: &str = "peer_";
+
+/// The certificate, key and authority of `peer`, as the table gives them.
+fn entries(peer: &Peer<'_>) -> [String; 3] {
+    [
+        peer.certificate.to_owned(),
+        peer.key.clone(),
+        peer.anchor.clone(),
+    ]
+}
+
+/// `peer`'s credentials in `issued`, kept in `kept`.
+fn keep_member(
+    peer: &Peer<'_>,
+    issued: &Issued,
+    kept: &mut Kept,
+) -> Result<(), crate::runtime::Failure> {
+    let entries = entries(peer);
+    issued
+        .given
+        .iter()
+        .filter(|(entry, _)| entries.contains(entry))
+        .try_for_each(|(entry, secret)| kept.keep(&kept_as(entry), secret))
+}
+
+/// `peer`'s credentials, which could not be issued for `why`, given from
+/// `kept` where it holds them all: what is said of it, as critical.
+fn given_kept(peer: &Peer<'_>, unit: &str, kept: &Kept, issued: &mut Issued, why: &str) -> String {
+    let found: Option<Vec<(String, SecretBox<Vec<u8>>)>> = entries(peer)
+        .into_iter()
+        .map(|entry| {
+            let name = kept_as(&entry);
+            kept.holds(&name)
+                .then(|| kept.get(&name).ok())
+                .flatten()
+                .map(|secret| (entry, secret))
+        })
+        .collect();
+    if let Some(found) = found {
+        issued.given.extend(found);
+        issued.kept = true;
+        format!(
+            "{unit} is given the certificate for its router pair kept from when it was last \
+             issued, as another could not be: {why}. Its partner refuses it once it has ended; \
+             another is issued at the keyring's next look"
+        )
+    } else {
+        format!(
+            "{unit} is given no certificate for its router pair: none could be issued ({why}), \
+             and none is kept from before. Its partner serves alone; the pair's primary serves \
+             without its partner, its standby not at all"
+        )
+    }
+}
+
+/// The internal CA's, issued into `issued` where `table` gives a unit one
+/// of its names or a server's certificate.
+fn rooted(
+    table: &Table,
+    vault: &Vault,
+    now: SystemTime,
+    lasts: i64,
+    issued: &mut Issued,
+) -> Result<(), Error> {
     let unissued = |why| Error::Unissued { why };
+    let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
+    // The internal CA's, where a unit is given one of its names or a
+    // server's certificate.
+    let rooted =
+        table.entries_given().any(|name| NAMES.contains(&name)) || table.servers().next().is_some();
+    if !rooted {
+        return Ok(());
+    }
+    let entry = vault.get(ENTRY).map_err(|why| Error::Rootless {
+        entry: ENTRY.to_owned(),
+        why,
+    })?;
     let root = Root::read(entry.expose_secret()).map_err(unissued)?;
     let servers = root.servers_lasting(now, lasts).map_err(unissued)?;
-    let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
-    let mut given = BTreeMap::from([
+    let mut given = BTreeMap::new();
+    given.extend([
         (
             ROOT_CERTIFICATE.to_owned(),
             bytes(&root.certificate().map_err(unissued)?),
@@ -126,20 +352,70 @@ pub fn issued_lasting(
         (SERVERS_CERTIFICATE.to_owned(), bytes(servers.certificate())),
         (SERVERS_KEY.to_owned(), bytes(servers.key().expose_secret())),
     ]);
-    // Each server's certificate, from the intermediate issued just now, for
-    // as long as it lasts.
+    // Each server's certificate, from the intermediate issued just now,
+    // for as long as it lasts.
     for (certificate, key, names) in table.servers() {
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let server = servers.server(&names, now).map_err(unissued)?;
         given.insert(certificate.to_owned(), bytes(server.certificate()));
         given.insert(key, bytes(server.key().expose_secret()));
     }
-    Ok(Issued {
-        given,
-        validity: Some(Validity {
+    issued.given.extend(given);
+    issued.valid_within(
+        Validity {
             begins: servers.begins(),
             ends: servers.ends(),
             root_ends: root.ends().map_err(unissued)?,
-        }),
+        },
+        ENTRY,
+    );
+    Ok(())
+}
+
+/// A pair member's certificate (decision 0128), issued into `issued` from a
+/// peers' intermediate its pair's authority issues just now: a root of its
+/// own, which no other machine's certificate chains to.
+fn member(
+    peer: &Peer<'_>,
+    vault: &Vault,
+    now: SystemTime,
+    lasts: i64,
+    issued: &mut Issued,
+) -> Result<(), Error> {
+    let unissued = |why| Error::Unissued { why };
+    let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
+    let entry = vault.get(peer.authority).map_err(|why| Error::Rootless {
+        entry: peer.authority.to_owned(),
+        why,
+    })?;
+    let authority = Root::read(entry.expose_secret()).map_err(unissued)?;
+    let peers = authority.peers_lasting(now, lasts).map_err(unissued)?;
+    let names: Vec<&str> = peer.names.iter().map(String::as_str).collect();
+    let issued_member = peers.peer(&names, now).map_err(unissued)?;
+    let anchor = bytes(&authority.certificate().map_err(unissued)?);
+    let validity = Validity {
+        begins: peers.begins(),
+        ends: peers.ends(),
+        root_ends: authority.ends().map_err(unissued)?,
+    };
+    issued.given.extend([
+        (
+            peer.certificate.to_owned(),
+            bytes(issued_member.certificate()),
+        ),
+        (peer.key.clone(), bytes(issued_member.key().expose_secret())),
+        (peer.anchor.clone(), anchor),
+    ]);
+    issued.valid_within(validity, peer.authority);
+    Ok(())
+}
+
+/// What lies within both: of `earlier`, where something was issued before,
+/// and `these`, the later beginning and each sooner end on its own.
+fn within(earlier: Option<Validity>, these: Validity) -> Validity {
+    earlier.map_or(these, |earlier| Validity {
+        begins: earlier.begins.max(these.begins),
+        ends: earlier.ends.min(these.ends),
+        root_ends: earlier.root_ends.min(these.root_ends),
     })
 }

@@ -309,6 +309,12 @@ pub struct Config {
     /// for the warning of a lone administrator (decision 0097). Never in a
     /// file, taken from the project as the machine is assembled.
     pub administration: Option<crate::project::Administration>,
+
+    /// The router pair this machine is a member of, where it is one
+    /// (decision 0128): the pair's name, its partner, and on each network
+    /// it provides the virtual address and both members' own. Never in a
+    /// file, derived as the project is assembled.
+    pub pair: Option<crate::project::Pair>,
 }
 
 impl Config {
@@ -624,6 +630,51 @@ impl Config {
         self.hostname
             .as_ref()
             .map_or(self.name.value.as_str(), |hostname| hostname.value.as_str())
+    }
+
+    /// The name the networks it provides know it by: its pair's, where it
+    /// is a member of one (decision 0128), whose virtual address their
+    /// clients are told -- or its own host name.
+    #[must_use]
+    pub fn served_host(&self) -> &str {
+        self.pair
+            .as_ref()
+            .map_or_else(|| self.host_name(), |pair| pair.name.as_str())
+    }
+
+    /// The address the clients of `network` are told is their router,
+    /// resolver and clock, without its prefix length: its pair's virtual one
+    /// there, where it is a member of a pair, or its own.
+    #[must_use]
+    pub fn served_address<'a>(&'a self, network: &'a networks::Network) -> &'a str {
+        self.pair
+            .as_ref()
+            .and_then(|pair| pair.on(&network.name.value))
+            .map_or_else(
+                || {
+                    network
+                        .address
+                        .value
+                        .split('/')
+                        .next()
+                        .unwrap_or(&network.address.value)
+                },
+                |shared| shared.address.as_str(),
+            )
+    }
+
+    /// Each network a member of a pair hands addresses out on, as it shares
+    /// it (decision 0128): where its DHCP server fails over with its
+    /// partner's. None on a machine of no pair, and none of a network
+    /// without a pool, where no DHCP server runs.
+    pub fn failovers(&self) -> impl Iterator<Item = &crate::project::Shared> {
+        self.pair.iter().flat_map(|pair| {
+            pair.networks.iter().filter(|shared| {
+                self.networks
+                    .iter()
+                    .any(|there| there.name.value == shared.network && there.dhcp.is_some())
+            })
+        })
     }
 
     /// What a class's device is called before the digits it fills from its
@@ -1107,6 +1158,16 @@ impl Config {
                 field: "networks.role",
                 at: at(&provider.role),
                 entry: vault::CA_ROOT.into(),
+            });
+        }
+        // The authority of its pair, which the build makes in the project's
+        // vault where it lacks it, and the keyring issues the member's
+        // certificate for its DHCP failover from (decision 0128).
+        if let Some(pair) = &self.pair {
+            out.push(Reference {
+                field: "machines.instances",
+                at: pair.entered,
+                entry: vault::pair_authority_entry(&pair.name).into(),
             });
         }
         // The key its receiver answers with, which the build makes in the
