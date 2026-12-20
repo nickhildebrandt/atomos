@@ -1,0 +1,784 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The model's socket (research atomos-network-manager, section 4.7): its
+//! connections accepted, their calls read by [`crate::control`] and held
+//! to the caller's [`Scope`], answered from the model where they read it,
+//! and handed to the service where they ask for a transaction; each
+//! generation's changes sent to the subscribers of their kinds.
+//!
+//! **List and watch.** `Subscribe` answers with every object of the kinds
+//! asked for, at the model's generation; with `more`, then with each later
+//! generation's changes of those kinds, in order -- whole objects, and the
+//! keys taken away. A subscriber more than [`QUEUE`] bytes behind is not
+//! waited for: it is told `ResyncRequired` and its stream ends, and it
+//! subscribes again for a fresh snapshot. The reconciler never waits on a
+//! subscriber. Every answer names the model's lineage: a snapshot of the
+//! lineage a subscriber follows, at a generation not below the last it
+//! saw, is the whole truth of its kinds; one of another lineage, or of an
+//! earlier generation, follows a start that lost what it saw.
+//!
+//! **One call at a time.** A connection's calls are answered in order;
+//! while one is answered later -- a stream, or a transaction's -- the next
+//! is not read. A connection whose peer sends what is no call, a message
+//! longer than [`LONGEST`], or descriptors, is ended.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
+use std::os::fd::{AsFd, BorrowedFd};
+use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::net::UnixListener;
+use std::path::Path;
+
+use atomos_journal::{Priority, said};
+use atomos_network_plan::{InterfaceName, Plan};
+use atomos_syscall::event::PollFlags;
+use atomos_varlink::connection::{Connection, Descriptors, Filled, Peer};
+use atomos_varlink::message::{Message, Reply};
+use atomos_varlink::service::{Failure, Info};
+use serde_json::{Map, Value, json};
+
+use crate::control::{
+    self, DESCRIPTION, ElementRequest, Fact, INTERFACE, LONGEST, REFUSED, RESYNC_REQUIRED, Request,
+    TOO_MANY,
+};
+use crate::model::{Delta, Entry, Key, Kind, Model, Object, configured};
+use crate::scope::{CONNECTIONS, PER_ACCOUNT, QUEUE, SUBSCRIPTIONS, Scope, Scopes};
+
+/// What a caller asks the service to make a transaction of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asking {
+    /// Facts it learnt.
+    Facts(Vec<Fact>),
+    /// Enforcement it asks for.
+    Elements(Vec<ElementRequest>),
+}
+
+/// A call answered once its transaction is made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asked {
+    /// The connection it came on.
+    pub caller: u64,
+    /// Who asked: an account's name, `root`, or a uid.
+    pub who: String,
+    /// What.
+    pub asking: Asking,
+    /// Whether no reply is wanted.
+    pub oneway: bool,
+}
+
+/// A stream a connection's last call asked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stream {
+    /// The changes of these kinds.
+    Subscribed(BTreeSet<Kind>),
+    /// Whether these networks are configured, and what was said last.
+    Configured {
+        networks: Vec<InterfaceName>,
+        said: Value,
+    },
+}
+
+/// Why a connection could not be taken, or was ended.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The socket could not take a connection.
+    #[error("a connection could not be taken")]
+    Accept(#[source] io::Error),
+    /// The connection failed, or its peer sent what it may not.
+    #[error(transparent)]
+    Connection(#[from] atomos_varlink::connection::Error),
+    /// A reply came where calls are answered.
+    #[error("a reply came where calls are answered")]
+    Reply,
+}
+
+/// The calls of one connection read in one round at most: the others wait
+/// for the next, which comes at once.
+pub const CALLS: usize = 16;
+
+/// One connection, and who is on its other end.
+#[derive(Debug)]
+struct Caller {
+    connection: Connection,
+    uid: u32,
+    who: String,
+    scope: Scope,
+    /// Whether it is root or an account of the table.
+    listed: bool,
+    stream: Option<Stream>,
+    /// Whether a call of its waits for a transaction.
+    waiting: bool,
+    /// How many bytes its stream may be behind before it is cut off: the
+    /// snapshot's, and [`QUEUE`].
+    allowance: usize,
+}
+
+impl Caller {
+    /// What the model's document says of it.
+    fn described(&self) -> Value {
+        json!({
+            "who": self.who,
+            "uid": self.uid,
+            "subscribed": match &self.stream {
+                Some(Stream::Subscribed(kinds)) => {
+                    kinds.iter().map(|kind| kind.word()).collect::<Vec<_>>()
+                }
+                _ => Vec::new(),
+            },
+            "waiting": self.waiting,
+        })
+    }
+
+    /// Whether its next call may be read: no stream open, no call waiting,
+    /// and what it was sent read, but for [`QUEUE`] bytes.
+    fn idle(&self) -> bool {
+        self.stream.is_none() && !self.waiting && self.connection.queued() < QUEUE
+    }
+
+    /// `reply` queued, the last to its call unless `continues`.
+    fn reply(&mut self, mut reply: Reply, continues: bool) {
+        reply.continues = continues;
+        self.connection.send(&reply.json(), Vec::new());
+    }
+}
+
+/// The socket and its connections.
+#[derive(Debug)]
+pub struct Server {
+    listener: UnixListener,
+    scopes: Scopes,
+    callers: BTreeMap<u64, Caller>,
+    next: u64,
+    acknowledged: Option<u64>,
+    /// The latest generation each uid was sent since the start.
+    seen: BTreeMap<u32, u64>,
+    /// What happened that the journal is to hear.
+    notes: Vec<(Priority, String)>,
+}
+
+/// The service interface's answer of the Network Manager's.
+fn info() -> Info {
+    Info {
+        vendor: "atomos".to_owned(),
+        product: "atomos-network-manager".to_owned(),
+        version: atomos_version::STATED.to_owned(),
+        url: env!("CARGO_PKG_REPOSITORY").to_owned(),
+        interfaces: vec![(INTERFACE.to_owned(), DESCRIPTION.to_owned())],
+    }
+}
+
+/// An object as the interface carries it: its kind, its key, the
+/// generation it last changed in and, in the field of its kind, the
+/// object; none for one taken away.
+#[must_use]
+pub fn wire(key: &Key, generation: u64, object: Option<&Object>) -> Value {
+    let mut wired = Map::new();
+    wired.insert("kind".to_owned(), json!(key.0.word()));
+    wired.insert("key".to_owned(), json!(key.1));
+    wired.insert("generation".to_owned(), json!(generation));
+    if let Some(Value::Object(fields)) = object.and_then(|object| serde_json::to_value(object).ok())
+    {
+        wired.extend(fields);
+    }
+    Value::Object(wired)
+}
+
+/// An entry of the model as the interface carries it.
+fn wired(key: &Key, entry: &Entry) -> Value {
+    wire(key, entry.generation(), Some(&entry.object))
+}
+
+/// The parameters of `pairs`, each a field's name and its value.
+fn fields<const N: usize>(pairs: [(&str, Value); N]) -> Map<String, Value> {
+    pairs
+        .into_iter()
+        .map(|(name, value)| (name.to_owned(), value))
+        .collect()
+}
+
+/// Whether each of `networks` is configured, as the model says.
+fn readiness(model: &Model, networks: &[InterfaceName]) -> Value {
+    Value::Array(
+        networks
+            .iter()
+            .map(|network| {
+                let state = configured(&model.entries, network.word());
+                json!({
+                    "name": network.word(),
+                    "known": state.is_some(),
+                    "configured": state == Some(true),
+                })
+            })
+            .collect(),
+    )
+}
+
+/// The answer to `Subscribe` of `kinds` by `caller`, whose account holds
+/// the subscriptions `held` counts: the snapshot, and the stream where
+/// `more` asks for it.
+fn subscribed(
+    caller: &mut Caller,
+    (kinds, more): (BTreeSet<Kind>, bool),
+    held: &mut Held,
+    model: &Model,
+) -> Reply {
+    if !kinds.iter().all(|kind| caller.scope.reads(*kind)) {
+        return Failure::PermissionDenied.reply();
+    }
+    if more && !held.open(caller.uid) {
+        return too_many();
+    }
+    let objects: Vec<Value> = model
+        .entries
+        .iter()
+        .filter(|(key, _)| kinds.contains(&key.0))
+        .map(|(key, entry)| wired(key, entry))
+        .collect();
+    if more {
+        held.opened(caller.uid);
+        caller.stream = Some(Stream::Subscribed(kinds));
+    }
+    let mut reply = Reply::new(fields([
+        ("generation", json!(model.generation)),
+        ("lineage", json!(model.lineage)),
+        ("snapshot", json!(true)),
+        ("objects", json!(objects)),
+    ]));
+    reply.continues = more;
+    // The snapshot is sent whole; the stream may then fall behind by
+    // [`QUEUE`] more.
+    caller.allowance = reply.json().len() + QUEUE;
+    reply
+}
+
+/// The streams each uid holds.
+#[derive(Debug, Default)]
+struct Held(BTreeMap<u32, usize>);
+
+impl Held {
+    /// Whether `uid` may open another stream.
+    fn open(&self, uid: u32) -> bool {
+        self.0.get(&uid).copied().unwrap_or(0) < SUBSCRIPTIONS
+    }
+
+    /// Another stream of `uid`'s counted.
+    fn opened(&mut self, uid: u32) {
+        *self.0.entry(uid).or_default() += 1;
+    }
+}
+
+/// `generation` sent to a connection of `uid`'s, in `seen`: the latest an
+/// account was sent is what it may acknowledge -- the firewall's writer
+/// reads its stream on one connection and acknowledges on another.
+fn seen(seen: &mut BTreeMap<u32, u64>, uid: u32, generation: u64) {
+    let latest = seen.entry(uid).or_default();
+    *latest = (*latest).max(generation);
+}
+
+/// The most connections `uid` -- `listed`, root or an account of the table
+/// -- holds, where the connections `held`, each its uid and whether it is
+/// listed, leave it no room for another: one listed holds [`PER_ACCOUNT`]
+/// of its own, anyone else [`CONNECTIONS`] with everyone unlisted. None
+/// where there is room.
+fn full(held: &[(u32, bool)], (uid, listed): (u32, bool)) -> Option<usize> {
+    let (holds, most) = if listed {
+        let own = held.iter().filter(|(of, _)| *of == uid);
+        (own.count(), PER_ACCOUNT)
+    } else {
+        let anyone = held.iter().filter(|(_, listed)| !listed);
+        (anyone.count(), CONNECTIONS)
+    };
+    (holds >= most).then_some(most)
+}
+
+/// The refusal of a stream past [`SUBSCRIPTIONS`].
+fn too_many() -> Reply {
+    Reply::failed(TOO_MANY, fields([("limit", json!(SUBSCRIPTIONS))]))
+}
+
+/// The answer to `Explain` of `key` for a caller of `scope`: the object
+/// and the transactions that made it, where the caller reads its kind.
+fn explained(scope: Scope, key: &Key, model: &Model) -> Reply {
+    if !scope.administers && !scope.reads(key.0) {
+        return Failure::PermissionDenied.reply();
+    }
+    let entry = model.entries.get(key);
+    let transactions: Vec<Value> = model
+        .explained(key)
+        .into_iter()
+        .filter_map(|transaction| serde_json::to_value(transaction).ok())
+        .collect();
+    Reply::new(fields([
+        ("object", json!(entry.map(|entry| wired(key, entry)))),
+        ("transactions", json!(transactions)),
+    ]))
+}
+
+/// A call of `caller` -- its connection, and whether it is one-way -- that
+/// asks for a transaction: refused at once with `refusal` where its scope
+/// does not cover it, handed on as `asking` where it does.
+fn handed(
+    caller: &mut Caller,
+    (id, oneway): (u64, bool),
+    refusal: Option<String>,
+    asking: Asking,
+    asked: &mut Vec<Asked>,
+) -> Option<Reply> {
+    if let Some(reason) = refusal {
+        return Some(Reply::failed(REFUSED, fields([("reason", json!(reason))])));
+    }
+    asked.push(Asked {
+        caller: id,
+        who: caller.who.clone(),
+        asking,
+        oneway,
+    });
+    caller.waiting = !oneway;
+    None
+}
+
+/// The next connection `listener` has waiting, taken, and who is on its
+/// other end; none where none waits.
+fn taken(listener: &UnixListener) -> Result<Option<(Peer, Connection)>, Error> {
+    let stream = match listener.accept() {
+        Ok((stream, _)) => stream,
+        Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
+        Err(error) => return Err(Error::Accept(error)),
+    };
+    let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
+    let peer = connection.peer()?;
+    Ok(Some((peer, connection)))
+}
+
+/// What one round of serving reads and changes besides the connection it
+/// reads: the model and the plan, each account's subscriptions, the
+/// connections as the round began, the latest acknowledgement, what the
+/// journal is to hear, and the calls that ask for a transaction.
+struct Round<'a> {
+    model: &'a Model,
+    plan: &'a Plan,
+    held: Held,
+    seen: &'a mut BTreeMap<u32, u64>,
+    /// Whether the image has a firewall's writer to hold enforcement.
+    firewall: bool,
+    connections: Vec<Value>,
+    acknowledged: &'a mut Option<u64>,
+    notes: &'a mut Vec<(Priority, String)>,
+    asked: Vec<Asked>,
+}
+
+/// What came on connection `id`, read, and each call it may make now
+/// answered or handed on; whether the connection is still open.
+fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Error> {
+    let mut calls = 0;
+    loop {
+        if calls == CALLS {
+            return Ok(true);
+        }
+        if caller.idle()
+            && let Some(received) = caller.connection.received()?
+        {
+            calls += 1;
+            let Message::Call(call) = received.message else {
+                return Err(Error::Reply);
+            };
+            match control::called(&call) {
+                Ok(incoming) => dispatch(id, caller, incoming, round),
+                Err(failure) if call.oneway => {
+                    round.notes.push((
+                        Priority::Notice,
+                        format!("a call of {} was refused: {}", caller.who, said(&failure)),
+                    ));
+                }
+                Err(failure) => caller.reply(failure.reply(), false),
+            }
+            continue;
+        }
+        match caller.connection.fill()? {
+            Filled::Read => {}
+            Filled::Waiting => return Ok(true),
+            Filled::Ended => return Ok(false),
+        }
+    }
+}
+
+/// One call of connection `id`, answered or handed on.
+fn dispatch(id: u64, caller: &mut Caller, incoming: control::Called, round: &mut Round<'_>) {
+    let (model, plan) = (round.model, round.plan);
+    let scope = caller.scope;
+    let (more, oneway) = (incoming.more, incoming.oneway);
+    let reply = match incoming.request {
+        Request::Service(call) => info().answer(&call),
+        Request::Subscribe(kinds) => {
+            let reply = subscribed(caller, (kinds, more), &mut round.held, model);
+            if reply.error.is_none() {
+                seen(round.seen, caller.uid, model.generation);
+            }
+            Some(reply)
+        }
+        Request::Configured(networks) => Some(if more && !round.held.open(caller.uid) {
+            too_many()
+        } else {
+            let said = readiness(model, &networks);
+            let mut reply = Reply::new(fields([
+                ("generation", json!(model.generation)),
+                ("networks", said.clone()),
+            ]));
+            if more {
+                round.held.opened(caller.uid);
+                caller.stream = Some(Stream::Configured { networks, said });
+                caller.allowance = QUEUE;
+                reply.continues = true;
+            }
+            reply
+        }),
+        Request::Explain(key) => Some(explained(scope, &key, model)),
+        Request::Snapshot => Some(if scope.administers {
+            Reply::new(fields([("document", document(round))]))
+        } else {
+            Failure::PermissionDenied.reply()
+        }),
+        Request::Acknowledge(generation) => Some(if !scope.acknowledges {
+            Failure::PermissionDenied.reply()
+        } else if generation > round.seen.get(&caller.uid).copied().unwrap_or(0) {
+            // Only what its account was sent since the start: a generation
+            // of before a restart, or of a stream never sent, holds nothing.
+            Failure::InvalidParameter("generation".to_owned()).reply()
+        } else {
+            *round.acknowledged = (*round.acknowledged).max(Some(generation));
+            Reply::new(Map::new())
+        }),
+        Request::Ingest(facts) => {
+            let refusal = facts
+                .iter()
+                .find_map(|fact| scope.refusal_of_fact(fact, plan));
+            handed(
+                caller,
+                (id, oneway),
+                refusal,
+                Asking::Facts(facts),
+                &mut round.asked,
+            )
+        }
+        Request::Enforce(elements) => {
+            let refusal = elements
+                .iter()
+                .find_map(|element| scope.refusal_of_element(element))
+                .or_else(|| {
+                    (!round.firewall).then(|| {
+                        "the image has no firewall's writer (atomos-firewall) to hold it".to_owned()
+                    })
+                });
+            handed(
+                caller,
+                (id, oneway),
+                refusal,
+                Asking::Elements(elements),
+                &mut round.asked,
+            )
+        }
+    };
+    if let Some(reply) = reply.filter(|_| !oneway) {
+        let continues = reply.continues;
+        caller.reply(reply, continues);
+    }
+}
+
+/// The whole model as one document: what the program is, the plan's
+/// machine, every object, the transactions kept, and every connection as
+/// the round began.
+fn document(round: &Round<'_>) -> Value {
+    let objects: Vec<Value> = round
+        .model
+        .entries
+        .iter()
+        .map(|(key, entry)| wired(key, entry))
+        .collect();
+    json!({
+        "version": atomos_version::STATED,
+        "machine": round.plan.machine,
+        "generation": round.model.generation,
+        "lineage": round.model.lineage,
+        "objects": objects,
+        "transactions": round.model.history,
+        "connections": round.connections,
+        "acknowledged": *round.acknowledged,
+    })
+}
+
+impl Server {
+    /// The socket bound at `path`, mode 0660, whose callers `scopes` holds.
+    ///
+    /// # Errors
+    ///
+    /// Where it cannot be bound or made not to wait.
+    pub fn bind(path: &Path, scopes: Scopes) -> io::Result<Self> {
+        // A socket a stop left behind is replaced: nothing listens on it.
+        match std::fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        let listener = UnixListener::bind(path)?;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o660))?;
+        Self::listening(listener, scopes)
+    }
+
+    /// The socket `listener` listens on.
+    ///
+    /// # Errors
+    ///
+    /// Where it cannot be made not to wait.
+    pub fn listening(listener: UnixListener, scopes: Scopes) -> io::Result<Self> {
+        listener.set_nonblocking(true)?;
+        Ok(Self {
+            listener,
+            scopes,
+            callers: BTreeMap::new(),
+            next: 0,
+            acknowledged: None,
+            seen: BTreeMap::new(),
+            notes: Vec::new(),
+        })
+    }
+
+    /// The descriptors to wait on, and for what: the socket for a
+    /// connection, each connection for what it sends, and each with bytes
+    /// queued for room to send them.
+    #[must_use]
+    pub fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
+        let mut watched = vec![(self.listener.as_fd(), PollFlags::IN)];
+        for caller in self.callers.values() {
+            let mut events = PollFlags::IN;
+            if caller.connection.queued() > 0 {
+                events |= PollFlags::OUT;
+            }
+            watched.push((caller.connection.as_fd(), events));
+        }
+        watched
+    }
+
+    /// The latest generation the firewall's writer acknowledged.
+    #[must_use]
+    pub fn acknowledged(&self) -> Option<u64> {
+        self.acknowledged
+    }
+
+    /// What happened that the journal is to hear, since the last call.
+    pub fn notes(&mut self) -> Vec<(Priority, String)> {
+        std::mem::take(&mut self.notes)
+    }
+
+    /// New connections taken, every call that came read and answered where
+    /// the model answers it; the calls that ask for a transaction.
+    pub fn serve(&mut self, model: &Model, plan: &Plan) -> Vec<Asked> {
+        self.accept();
+        let mut held = Held::default();
+        for caller in self.callers.values() {
+            if caller.stream.is_some() {
+                held.opened(caller.uid);
+            }
+        }
+        let mut round = Round {
+            model,
+            plan,
+            held,
+            seen: &mut self.seen,
+            firewall: self.scopes.holds("atomos-firewall"),
+            connections: self.callers.values().map(Caller::described).collect(),
+            acknowledged: &mut self.acknowledged,
+            notes: &mut self.notes,
+            asked: Vec::new(),
+        };
+        let mut ended = BTreeMap::new();
+        for (id, caller) in &mut self.callers {
+            match read(*id, caller, &mut round) {
+                Ok(true) => {}
+                Ok(false) => {
+                    ended.insert(*id, None);
+                }
+                Err(error) => {
+                    ended.insert(*id, Some(said(&error)));
+                }
+            }
+        }
+        let asked = round.asked;
+        self.end(&ended);
+        asked
+    }
+
+    /// Every connection waiting, taken: those of root and of each account
+    /// of the table past [`PER_ACCOUNT`] of its own, and those of anyone
+    /// past [`CONNECTIONS`] together, are ended at once.
+    fn accept(&mut self) {
+        loop {
+            let (peer, connection) = match taken(&self.listener) {
+                Ok(Some(taken)) => taken,
+                Ok(None) => return,
+                Err(error) => {
+                    self.notes.push((Priority::Error, said(&error)));
+                    return;
+                }
+            };
+            let (who, scope) = self.scopes.scope(peer.uid);
+            let listed = self.scopes.listed(peer.uid);
+            let held: Vec<(u32, bool)> = self
+                .callers
+                .values()
+                .map(|caller| (caller.uid, caller.listed))
+                .collect();
+            if let Some(most) = full(&held, (peer.uid, listed)) {
+                self.notes.push((
+                    Priority::Warning,
+                    format!("a connection of {who} was ended at once: it holds {most} already"),
+                ));
+                continue;
+            }
+            self.next += 1;
+            self.callers.insert(
+                self.next,
+                Caller {
+                    connection,
+                    uid: peer.uid,
+                    who,
+                    scope,
+                    listed,
+                    stream: None,
+                    waiting: false,
+                    allowance: QUEUE,
+                },
+            );
+        }
+    }
+
+    /// Whether a connection may make a call it has sent whole: the next
+    /// round is then made at once, without waiting.
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        self.callers
+            .values()
+            .any(|caller| caller.idle() && caller.connection.holds_message())
+    }
+
+    /// `delta` sent to every subscriber of its kinds, and every stream of
+    /// readiness whose answer changed told it.
+    pub fn publish(&mut self, model: &Model, delta: &Delta) {
+        for caller in self.callers.values_mut() {
+            let parameters = match &caller.stream {
+                Some(Stream::Subscribed(kinds)) => {
+                    // Each object as this generation made it.
+                    let objects: Vec<Value> = delta
+                        .changes
+                        .iter()
+                        .filter(|change| kinds.contains(&change.key.0))
+                        .map(|change| wire(&change.key, delta.generation, change.object.as_ref()))
+                        .collect();
+                    if objects.is_empty() {
+                        continue;
+                    }
+                    fields([
+                        ("generation", json!(delta.generation)),
+                        ("lineage", json!(model.lineage)),
+                        ("snapshot", json!(false)),
+                        ("objects", json!(objects)),
+                    ])
+                }
+                Some(Stream::Configured { networks, said }) => {
+                    let now = readiness(model, networks);
+                    if now == *said {
+                        continue;
+                    }
+                    caller.stream = Some(Stream::Configured {
+                        networks: networks.clone(),
+                        said: now.clone(),
+                    });
+                    fields([("generation", json!(delta.generation)), ("networks", now)])
+                }
+                None => continue,
+            };
+            let reply = Reply::new(parameters);
+            if caller.connection.queued() + reply.json().len() > caller.allowance {
+                caller.stream = None;
+                caller.reply(
+                    Reply::failed(
+                        RESYNC_REQUIRED,
+                        fields([("generation", json!(delta.generation))]),
+                    ),
+                    false,
+                );
+                continue;
+            }
+            seen(&mut self.seen, caller.uid, delta.generation);
+            caller.reply(reply, true);
+        }
+    }
+
+    /// The call of connection `caller` that waited for a transaction,
+    /// answered with `reply`; nothing where the caller is gone.
+    pub fn answer(&mut self, caller: u64, reply: Reply) {
+        if let Some(caller) = self.callers.get_mut(&caller) {
+            caller.waiting = false;
+            caller.reply(reply, false);
+        }
+    }
+
+    /// What is queued sent as far as each socket takes it; a connection
+    /// whose socket failed, ended.
+    pub fn flush(&mut self) {
+        let failed = self
+            .callers
+            .iter_mut()
+            .filter_map(|(id, caller)| {
+                caller
+                    .connection
+                    .flush()
+                    .err()
+                    .map(|error| (*id, Some(said(&error))))
+            })
+            .collect();
+        self.end(&failed);
+    }
+
+    /// The connections of `ended` ended, each said with why where it has
+    /// one -- one whose peer hung up has nothing to say.
+    fn end(&mut self, ended: &BTreeMap<u64, Option<String>>) {
+        let (gone, kept): (BTreeMap<u64, Caller>, BTreeMap<u64, Caller>) =
+            std::mem::take(&mut self.callers)
+                .into_iter()
+                .partition(|(id, _)| ended.contains_key(id));
+        self.callers = kept;
+        for (id, caller) in gone {
+            if let Some(Some(why)) = ended.get(&id) {
+                self.notes.push((
+                    Priority::Notice,
+                    format!("the connection of {} was ended: {why}", caller.who),
+                ));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CONNECTIONS, PER_ACCOUNT, full};
+
+    #[test]
+    fn an_account_is_never_kept_out_by_the_connections_of_anyone() {
+        // Anyone's places all taken, by uids without a row.
+        let mut held: Vec<(u32, bool)> = (0..CONNECTIONS)
+            .map(|index| (2000 + u32::try_from(index).expect("small"), false))
+            .collect();
+        assert_eq!(full(&held, (3000, false)), Some(CONNECTIONS));
+        // The firewall's writer, of the table, has its own.
+        for _ in 0..PER_ACCOUNT {
+            assert_eq!(full(&held, (900, true)), None);
+            held.push((900, true));
+        }
+        assert_eq!(full(&held, (900, true)), Some(PER_ACCOUNT));
+        // Another account's, and root's, are apart from its.
+        assert_eq!(full(&held, (901, true)), None);
+        assert_eq!(full(&held, (0, true)), None);
+        // An account's connections take no place of anyone's.
+        held.retain(|(_, listed)| *listed);
+        assert_eq!(full(&held, (3000, false)), None);
+    }
+}

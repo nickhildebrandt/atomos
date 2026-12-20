@@ -197,19 +197,29 @@ impl Socket {
         }
     }
 
-    /// Waits for an announcement, `longest` at most where it says a time,
-    /// and says whether one came: every one waiting is read.
+    /// Waits for an announcement or for one of `beside` to be ready,
+    /// `longest` at most where it says a time, and says whether an
+    /// announcement came: every one waiting is read. A wait a signal
+    /// interrupts is made again.
     ///
     /// # Errors
     ///
     /// [`Error::Socket`], where the socket cannot be waited on or read.
-    pub fn wait(&mut self, longest: Option<Duration>) -> Result<bool, Error> {
+    pub fn wait(
+        &mut self,
+        beside: &[PollFd<'_>],
+        longest: Option<Duration>,
+    ) -> Result<bool, Error> {
         let timeout = longest.map(|longest| Timespec {
             tv_sec: i64::try_from(longest.as_secs()).unwrap_or(i64::MAX),
             tv_nsec: i64::from(longest.subsec_nanos()),
         });
-        let mut watched = [PollFd::new(&self.fd, PollFlags::IN)];
-        atomos_syscall::event::poll(&mut watched, timeout.as_ref()).map_err(failed)?;
+        let mut watched = vec![PollFd::new(&self.fd, PollFlags::IN)];
+        watched.extend_from_slice(beside);
+        atomos_syscall::io::retry_on_intr(|| {
+            atomos_syscall::event::poll(&mut watched, timeout.as_ref())
+        })
+        .map_err(failed)?;
         self.announced()
     }
 

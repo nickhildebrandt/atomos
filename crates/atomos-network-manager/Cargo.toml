@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, and telling systemd when it holds it"
+description = "The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136)"
 
 [dependencies]
 atomos-journal = { workspace = true }
@@ -16,13 +16,20 @@ atomos-network-plan = { workspace = true }
 # The route netlink socket and its poll, without unsafe code of its own
 # (§3, decision 0125).
 atomos-syscall = { workspace = true }
+# The model's interface, org.atomos.NetworkManager: Varlink, atomos's own
+# (decision 0136).
+atomos-varlink = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
-# (decision 0068).
+# (decision 0068), and which version wrote the model it keeps.
 atomos-version = { workspace = true }
 # The route netlink family's messages, built and read without unsafe code
 # (decision 0121); the socket is atomos-syscall's.
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
+# The model's objects, as the interface carries them and the
+# file-descriptor store keeps them (decision 0136).
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -30,9 +37,6 @@ thiserror = { workspace = true }
 atomos-testkit = { workspace = true }
 # Property tests over the states the kernel starts in (§7).
 proptest = { workspace = true }
-# What `ip -json` says of a namespace: the oracle the netlink layer is held
-# to (tests/kernel.rs).
-serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052): the plan the service reads.
 tempfile = { workspace = true }

@@ -4,7 +4,8 @@
 // contributors, under the Apache License 2.0 (ATTRIBUTION.md).
 
 //! Sockets: made, bound, connected, listened and accepted on, sent and
-//! received on; their addresses, options and protocols.
+//! received on -- with descriptors beside the bytes, over a Unix socket
+//! (`message`) --; their addresses, options and protocols.
 //!
 //! Every socket made here is closed when the process executes a program
 //! (`SOCK_CLOEXEC`), as the standard library's are: rustix's `socket` left
@@ -12,6 +13,7 @@
 //! inherited by a program it starts.
 
 mod address;
+pub(crate) mod message;
 pub mod netdevice;
 pub mod netlink;
 pub mod sockopt;
@@ -24,6 +26,7 @@ use crate::{Errno, raw};
 
 pub(crate) use address::LONGEST;
 pub use address::{SocketAddrAlg, SocketAddrAny, SocketAddrUnix, SocketAddress};
+pub use message::{MAX_DESCRIPTORS, Received, SendFlags, recvmsg, sendmsg, sendmsg_to};
 
 /// A socket's address family, `AF_*`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

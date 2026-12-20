@@ -42,7 +42,9 @@ atomos-modules = { path = "../crates/atomos-modules" }
 atomos-mounts = { path = "../crates/atomos-mounts" }
 # A machine's network plan, read (`read_plan`), and the intended
 # state and comparison the Network Manager makes of it; the kernel's route
-# netlink answers, read (`read_route_netlink`).
+# netlink answers, read (`read_route_netlink`); the calls on its socket
+# (`read_control_messages`) and the model it keeps across a restart
+# (`read_model_snapshot`).
 atomos-network-manager = { path = "../crates/atomos-network-manager" }
 atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # An attachment of the XDP program as `atomos-ingress` reads it from its units'
@@ -114,6 +116,8 @@ atomos-wayland = { path = "../crates/atomos-wayland" }
 # compositor reads them (`read_keyboard_layout`, `read_cursor`).
 atomos-compositor = { path = "../crates/atomos-compositor" }
 atomos-update = { path = "../crates/atomos-update" }
+# A Varlink message, a call or a reply (`read_varlink_message`).
+atomos-varlink = { path = "../crates/atomos-varlink" }
 atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`).
@@ -407,6 +411,18 @@ path = "targets/read_plan.rs"
 [[bin]]
 name = "read_route_netlink"
 path = "targets/read_route_netlink.rs"
+
+[[bin]]
+name = "read_control_messages"
+path = "targets/read_control_messages.rs"
+
+[[bin]]
+name = "read_varlink_message"
+path = "targets/read_varlink_message.rs"
+
+[[bin]]
+name = "read_model_snapshot"
+path = "targets/read_model_snapshot.rs"
 
 [[bin]]
 name = "read_conntrack_dump"

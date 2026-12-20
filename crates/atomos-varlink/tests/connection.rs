@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A connection over a socket pair, against the kernel: messages cut at
+//! their NUL however the bytes come, each with the descriptors sent with
+//! it and no other's, what is sent queued and sent as the socket takes it,
+//! and every bound refused -- a message too long, descriptors where none
+//! are taken, with no message's first byte, or too many at once, a peer
+//! gone in the middle of a message.
+
+use std::fs::File;
+use std::io::Write as _;
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::net::UnixStream;
+use std::time::{Duration, Instant};
+
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::net::{MAX_DESCRIPTORS, SendFlags, sendmsg};
+use atomos_syscall::time::Timespec;
+use atomos_testkit::timeout::Timeout;
+use atomos_varlink::connection::{Connection, Descriptors, Error, Filled, Received};
+use atomos_varlink::message::{Call, Message, Reply};
+use serde_json::Map;
+
+/// A connection that takes descriptors at one end, and the plain socket of
+/// the other.
+fn pair(taken: Descriptors, limit: usize) -> (Connection, UnixStream) {
+    let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+    (Connection::new(ours, limit, taken), theirs)
+}
+
+/// Waits until `connection` has something to read.
+fn readable(connection: &Connection) {
+    let left = Timeout::Answer.duration();
+    let timeout = Timespec {
+        tv_sec: i64::try_from(left.as_secs()).expect("seconds"),
+        tv_nsec: 0,
+    };
+    let mut watched = [PollFd::new(connection, PollFlags::IN)];
+    let ready = atomos_syscall::event::poll(&mut watched, Some(&timeout)).expect("waited");
+    assert_eq!(ready, 1, "nothing came within {left:?}");
+}
+
+/// The next message, read as it comes.
+fn received(connection: &mut Connection) -> Received {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    loop {
+        if let Some(received) = connection.received().expect("read") {
+            return received;
+        }
+        assert!(Instant::now() < deadline, "no message came");
+        if connection.fill().expect("filled") == Filled::Waiting {
+            readable(connection);
+        }
+    }
+}
+
+/// A file of the test's own, with `content`.
+fn file(content: &[u8]) -> File {
+    let mut file = tempfile::tempfile().expect("a file");
+    file.write_all(content).expect("written");
+    file
+}
+
+/// Whether `descriptor` is the same file as `file`.
+fn same(descriptor: OwnedFd, file: &File) -> bool {
+    let theirs = File::from(descriptor).metadata().expect("its metadata");
+    let ours = file.metadata().expect("its metadata");
+    (theirs.dev(), theirs.ino()) == (ours.dev(), ours.ino())
+}
+
+fn call(method: &str) -> Vec<u8> {
+    Call::new(method, Map::new()).json()
+}
+
+#[test]
+fn messages_are_cut_at_their_nul_however_the_bytes_come() {
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 1024);
+    assert_eq!(connection.fill().expect("nothing yet"), Filled::Waiting);
+    let mut bytes = call("a.b.First");
+    bytes.push(0);
+    bytes.extend_from_slice(&call("a.b.Second"));
+    bytes.push(0);
+    let (head, tail) = bytes.split_at(7);
+    theirs.write_all(head).expect("sent");
+    assert_eq!(connection.fill().expect("read"), Filled::Read);
+    assert!(connection.received().expect("not whole yet").is_none());
+    theirs.write_all(tail).expect("sent");
+    let first = received(&mut connection);
+    let second = received(&mut connection);
+    let method = |received: Received| match received.message {
+        Message::Call(call) => call.method,
+        Message::Reply(reply) => panic!("a reply: {reply:?}"),
+    };
+    assert_eq!(method(first), "a.b.First");
+    assert_eq!(method(second), "a.b.Second");
+    drop(theirs);
+    assert_eq!(connection.fill().expect("ended"), Filled::Ended);
+}
+
+#[test]
+fn a_message_s_descriptors_come_with_it_and_with_no_other() {
+    let (sending, receiving) = UnixStream::pair().expect("a socket pair");
+    let mut sending = Connection::new(sending, 1024, Descriptors::Taken);
+    let mut receiving = Connection::new(receiving, 1024, Descriptors::Taken);
+    let one = file(b"one");
+    let two = file(b"two");
+    // Three messages before the other end reads any: the first without
+    // descriptors, the second with two, the third with one.
+    sending.send(&call("a.b.Plain"), Vec::new());
+    sending.send(
+        &call("a.b.Two"),
+        vec![
+            one.as_fd().try_clone_to_owned().expect("a copy"),
+            two.as_fd().try_clone_to_owned().expect("a copy"),
+        ],
+    );
+    sending.send(
+        &Reply::new(Map::new()).json(),
+        vec![two.as_fd().try_clone_to_owned().expect("a copy")],
+    );
+    assert!(sending.queued() > 0);
+    assert!(sending.flush().expect("sent"));
+    assert_eq!(sending.queued(), 0);
+    let plain = received(&mut receiving);
+    assert!(plain.descriptors.is_empty());
+    let two_of_them = received(&mut receiving);
+    let mut descriptors = two_of_them.descriptors.into_iter();
+    assert!(same(descriptors.next().expect("the first"), &one));
+    assert!(same(descriptors.next().expect("the second"), &two));
+    assert!(descriptors.next().is_none());
+    let reply = received(&mut receiving);
+    assert!(matches!(reply.message, Message::Reply(_)));
+    assert_eq!(reply.descriptors.len(), 1);
+    assert!(same(
+        reply.descriptors.into_iter().next().expect("one"),
+        &two
+    ));
+}
+
+#[test]
+fn what_the_socket_does_not_take_waits_and_is_sent_later() {
+    let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
+    let mut sending = Connection::new(ours, 1 << 24, Descriptors::Refused);
+    // A message larger than the socket's buffer: sent in parts.
+    let parameters = serde_json::json!({ "filler": "x".repeat(1 << 21) });
+    let serde_json::Value::Object(parameters) = parameters else {
+        panic!("an object");
+    };
+    let big = Call::new("a.b.Big", parameters).json();
+    sending.send(&big, vec![file(b"x").into()]);
+    assert!(!sending.flush().expect("in part"));
+    assert!(sending.queued() > 0);
+    let mut read = Vec::new();
+    let mut chunk = vec![0; 1 << 16];
+    while read.len() < big.len() + 1 {
+        let count = std::io::Read::read(&mut theirs, &mut chunk).expect("read");
+        read.extend_from_slice(&chunk[..count]);
+        sending.flush().expect("on");
+    }
+    assert_eq!(&read[..big.len()], &big[..]);
+    assert_eq!(read[big.len()], 0);
+    assert_eq!(sending.queued(), 0);
+}
+
+#[test]
+fn a_message_longer_than_the_connection_takes_is_refused() {
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 8);
+    theirs.write_all(b"{\"parameters\":{}}\0").expect("sent");
+    readable(&connection);
+    assert_eq!(connection.fill().expect("read"), Filled::Read);
+    assert!(matches!(connection.received(), Err(Error::TooLong(8))));
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 8);
+    theirs.write_all(b"123456789").expect("sent");
+    readable(&connection);
+    // Refused before it is held whole.
+    assert!(matches!(connection.fill(), Err(Error::TooLong(8))));
+}
+
+#[test]
+fn messages_sent_ahead_of_their_answers_are_held_to_a_bound() {
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 8);
+    // Each message within the limit, more of them than are held.
+    let ahead = b"{}\0".repeat(atomos_varlink::connection::AHEAD * 9 / 3 + 1);
+    theirs.write_all(&ahead).expect("sent");
+    readable(&connection);
+    let error = loop {
+        match connection.fill() {
+            Ok(Filled::Read) => {}
+            Ok(other) => panic!("{other:?}"),
+            Err(error) => break error,
+        }
+    };
+    assert!(matches!(error, Error::Ahead(36)));
+    assert_eq!(
+        error.to_string(),
+        "more than 36 bytes were sent ahead of their answers"
+    );
+    assert!(connection.holds_message());
+}
+
+#[test]
+fn what_is_not_a_message_ends_the_connection() {
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 64);
+    theirs.write_all(b"[]\0").expect("sent");
+    let error = loop {
+        match connection.received() {
+            Err(error) => break error,
+            Ok(Some(received)) => panic!("read: {received:?}"),
+            Ok(None) => {
+                readable(&connection);
+                connection.fill().expect("read");
+            }
+        }
+    };
+    assert_eq!(error.to_string(), "a message could not be read");
+    assert!(matches!(error, Error::Message(_)));
+}
+
+#[test]
+fn a_peer_gone_in_the_middle_of_a_message_is_said_so() {
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 64);
+    theirs.write_all(b"{\"par").expect("sent");
+    drop(theirs);
+    readable(&connection);
+    assert_eq!(connection.fill().expect("read"), Filled::Read);
+    assert!(matches!(connection.fill(), Err(Error::EndedInMessage)));
+}
+
+/// `data` sent on `socket` with `descriptors`, in one write.
+fn sent_with(socket: &UnixStream, data: &[u8], descriptors: &[BorrowedFd<'_>]) {
+    let count = sendmsg(socket, data, descriptors, SendFlags::NOSIGNAL).expect("sent");
+    assert_eq!(count, data.len());
+}
+
+#[test]
+fn descriptors_where_none_are_taken_end_the_connection() {
+    let (mut connection, theirs) = pair(Descriptors::Refused, 64);
+    let one = file(b"one");
+    sent_with(&theirs, b"{}\0", &[one.as_fd()]);
+    readable(&connection);
+    assert!(matches!(connection.fill(), Err(Error::Descriptors)));
+}
+
+#[test]
+fn descriptors_with_no_message_s_first_byte_end_the_connection() {
+    let (mut connection, theirs) = pair(Descriptors::Taken, 64);
+    sent_with(&theirs, b"{\"par", &[]);
+    readable(&connection);
+    assert_eq!(connection.fill().expect("read"), Filled::Read);
+    let one = file(b"one");
+    sent_with(&theirs, b"ameters\":{}}\0", &[one.as_fd()]);
+    readable(&connection);
+    let error = connection.fill().expect_err("refused");
+    assert!(matches!(error, Error::Misplaced));
+    assert_eq!(
+        error.to_string(),
+        "descriptors came with no message's first byte"
+    );
+}
+
+#[test]
+fn more_descriptors_than_wait_at_once_end_the_connection() {
+    let (mut connection, theirs) = pair(Descriptors::Taken, 64);
+    let one = file(b"one");
+    let many = vec![one.as_fd(); 200];
+    sent_with(&theirs, b"{}\0", &many);
+    readable(&connection);
+    assert_eq!(connection.fill().expect("read"), Filled::Read);
+    sent_with(&theirs, b"{}\0", &many[..MAX_DESCRIPTORS - 199]);
+    readable(&connection);
+    let error = connection.fill().expect_err("refused");
+    assert_eq!(
+        error.to_string(),
+        format!("more than {MAX_DESCRIPTORS} descriptors came to wait at once")
+    );
+}
+
+#[test]
+fn the_peer_is_the_kernel_s_word_for_it() {
+    let (connection, _theirs) = pair(Descriptors::Refused, 64);
+    let peer = connection.peer().expect("the peer");
+    assert_eq!(peer.uid, atomos_syscall::process::getuid().as_raw());
+    assert_eq!(peer.gid, atomos_syscall::process::getgid().as_raw());
+}
+
+#[test]
+fn a_connection_whose_peer_is_gone_fails_to_send() {
+    let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+    let mut connection = Connection::new(ours, 64, Descriptors::Refused);
+    drop(theirs);
+    connection.send(&call("a.b.C"), Vec::new());
+    let error = connection.flush().expect_err("no peer");
+    assert_eq!(error.to_string(), "the connection's socket failed");
+    // A failed wait, of no time at all, is a timeout.
+    let waited = Duration::ZERO;
+    assert_eq!(
+        Error::TimedOut(waited).to_string(),
+        "no answer came within 0ns"
+    );
+}
+
+#[test]
+fn a_peer_that_hangs_up_with_what_it_was_sent_unread_resets_the_connection() {
+    let (ours, theirs) = UnixStream::pair().expect("a socket pair");
+    let mut connection = Connection::new(ours, 64, Descriptors::Refused);
+    connection.send(&Call::new("a.b.C", Map::new()).json(), Vec::new());
+    assert!(connection.flush().expect("sent"));
+    // Closed with our call in its queue: the kernel tells us it was reset.
+    drop(theirs);
+    let error = connection.fill().expect_err("reset");
+    assert!(matches!(
+        error,
+        Error::Socket(errno) if errno.kind() == std::io::ErrorKind::ConnectionReset
+    ));
+    assert_eq!(error.to_string(), "the connection's socket failed");
+}

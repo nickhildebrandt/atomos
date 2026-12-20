@@ -72,6 +72,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-network-plan | yes | yes | yes | yes |
 | atomos-network-manager | yes | yes | yes | yes |
+| atomos-varlink | yes | yes | yes | yes |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
 | atomos-update | yes | yes | yes | yes |
 | atomos-vault | yes | yes | yes | yes |

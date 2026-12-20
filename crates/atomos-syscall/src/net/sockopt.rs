@@ -36,8 +36,11 @@ impl Timeout {
 /// connected (`SO_PEERCRED`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UCred {
-    /// Its ID.
-    pub pid: Pid,
+    /// Its ID, where it is in the reader's PID namespace; `None` where it
+    /// is not -- a process in a container, or every one once the reader
+    /// runs in a namespace of its own (`PrivatePIDs=`) --, which the kernel
+    /// says as process nought.
+    pub pid: Option<Pid>,
     /// Its effective user.
     pub uid: Uid,
     /// Its effective group.
@@ -192,13 +195,23 @@ pub fn socket_domain(socket: impl AsFd) -> Result<AddressFamily, Errno> {
 ///
 /// # Errors
 ///
-/// [`Errno::INVAL`] for a socket with no peer, which the kernel says as
-/// process nought; what the kernel answered.
+/// [`Errno::INVAL`] for a socket with no peer; what the kernel answered.
 pub fn socket_peercred(socket: impl AsFd) -> Result<UCred, Errno> {
     let peer: libc::ucred =
         raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED)?;
+    credentials(peer)
+}
+
+/// What `SO_PEERCRED` answered, read: a socket with no peer the kernel says
+/// as user and group -1 (`cred_to_ucred`), which no process holds -- one
+/// whose user the reader's user namespace does not map is said as the
+/// overflow user instead.
+fn credentials(peer: libc::ucred) -> Result<UCred, Errno> {
+    if peer.uid == u32::MAX {
+        return Err(Errno::INVAL);
+    }
     Ok(UCred {
-        pid: Pid::from_raw(peer.pid).ok_or(Errno::INVAL)?,
+        pid: Pid::from_raw(peer.pid),
         uid: Uid::from_raw(peer.uid),
         gid: Gid::from_raw(peer.gid),
     })
@@ -339,14 +352,15 @@ mod tests {
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         let peer = super::socket_peercred(&ours).expect("its peer");
         assert_eq!(
-            peer.pid.as_raw_nonzero().get().cast_unsigned(),
-            std::process::id()
+            peer.pid
+                .map(|pid| pid.as_raw_nonzero().get().cast_unsigned()),
+            Some(std::process::id())
         );
         assert_eq!(peer.uid, crate::process::geteuid());
         assert_eq!(peer.gid, crate::process::getegid());
         drop(theirs);
-        // A socket never connected has no peer: the kernel says process
-        // nought, which is no process.
+        // A socket never connected has no peer: the kernel says user -1,
+        // which no process is.
         let lone = crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
         assert_eq!(super::socket_peercred(&lone).map(drop), Err(Errno::INVAL));
         let datagrams =
@@ -359,6 +373,42 @@ mod tests {
         assert_eq!(
             super::socket_peercred(&pipe).map(drop),
             Err(Errno::from_raw_os_error(libc::ENOTSOCK))
+        );
+    }
+
+    #[test]
+    fn a_peer_outside_the_reader_s_pid_namespace_is_still_its_user() {
+        // A child in user and PID namespaces of its own reads a socket whose
+        // peer, its parent, is in a PID namespace it cannot see.
+        let status = crate::raw::process::forked(|| {
+            let (ours, _theirs) = UnixStream::pair().expect("a pair");
+            if !(crate::thread::in_namespaces()
+                && crate::thread::unshare(crate::thread::UnshareFlags::NEWPID).is_ok())
+            {
+                return false;
+            }
+            crate::raw::process::forked(|| {
+                super::socket_peercred(&ours).is_ok_and(|peer| {
+                    peer.pid.is_none() && peer.uid.is_root() && peer.gid.as_raw() == 0
+                })
+            }) == 0
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn what_the_kernel_says_of_no_peer_is_refused_and_of_an_unseen_one_kept() {
+        let said = |pid, uid, gid| super::credentials(libc::ucred { pid, uid, gid });
+        assert_eq!(said(0, u32::MAX, u32::MAX).map(drop), Err(Errno::INVAL));
+        let unseen = said(0, 65534, 65534).expect("a peer");
+        assert_eq!(unseen.pid, None);
+        assert_eq!(unseen.uid.as_raw(), 65534);
+        assert_eq!(
+            said(7, 0, 0)
+                .expect("a peer")
+                .pid
+                .map(|pid| pid.as_raw_nonzero().get()),
+            Some(7)
         );
     }
 }

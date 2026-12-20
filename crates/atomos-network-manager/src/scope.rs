@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Who may do what on the model's socket (research atomos-network-manager,
+//! section 4.7, item 4): a table of the build's, by account, looked up by
+//! the uid the kernel says the peer had when it connected (`SO_PEERCRED`),
+//! never by its process -- a process's number is reused, and a unit found
+//! from one is a guess (the `zbus_polkit` advisory).
+//!
+//! - **The socket itself** is mode 0660 in a group every agent's unit names
+//!   (`atomos-network-manager-clients`): the kernel checks that at
+//!   `connect()`, before this table is read.
+//! - **An account of [`ACCOUNTS`]** reads the kinds of its row, tells the
+//!   facts of its row about the networks the plan gives that kind of fact,
+//!   asks for elements of the sets of its row, and the firewall's writer
+//!   acknowledges.
+//! - **Root** reads everything, and alone asks for the whole model
+//!   (`Snapshot`): it is the administrator. It writes nothing: what an
+//!   administrator reaches on this socket only reads (A-10).
+//! - **Anyone else** in the group -- a readiness unit, a user of the
+//!   moment -- asks only whether a network is configured.
+//!
+//! Each uid holds at most [`SUBSCRIPTIONS`] subscriptions, and the socket at
+//! most [`CONNECTIONS`] connections, each sent at most [`QUEUE`] bytes ahead
+//! of what it read: the reconciler's memory stays bounded whatever a peer
+//! does.
+
+use std::collections::BTreeMap;
+
+use atomos_network_plan::{Addressing, Plan};
+
+use crate::control::{ElementRequest, Fact};
+use crate::model::Kind;
+
+/// The streams -- subscriptions and readiness -- one uid holds at most.
+pub const SUBSCRIPTIONS: usize = 4;
+
+/// The connections the socket holds at most of the uids the table has no
+/// row for, together: anyone in the socket's group.
+pub const CONNECTIONS: usize = 64;
+
+/// The connections root and each account of the table hold at most, each
+/// apart from the others and from anyone: no caller keeps the firewall's
+/// writer or an agent out.
+pub const PER_ACCOUNT: usize = 8;
+
+/// The bytes a connection is sent ahead of what it read at most: a
+/// subscriber further behind is cut off with `ResyncRequired`.
+pub const QUEUE: usize = 1024 * 1024;
+
+/// What a peer may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scope {
+    /// The kinds it reads: subscribes to, and has explained.
+    pub reads: &'static [Kind],
+    /// The kinds of facts it tells.
+    pub tells: &'static [Kind],
+    /// The sets it asks for elements of.
+    pub sets: &'static [&'static str],
+    /// Whether it acknowledges the enforcement it holds: the firewall's
+    /// writer.
+    pub acknowledges: bool,
+    /// Whether it is the administrator: root.
+    pub administers: bool,
+}
+
+/// What anyone in the socket's group may do: ask whether a network is
+/// configured, and nothing else.
+pub const ANYONE: Scope = Scope {
+    reads: &[],
+    tells: &[],
+    sets: &[],
+    acknowledges: false,
+    administers: false,
+};
+
+/// What root may do: read everything, and nothing else.
+pub const ROOT: Scope = Scope {
+    reads: &Kind::ALL,
+    administers: true,
+    ..ANYONE
+};
+
+/// The accounts of the agents, and what each may do (research section
+/// 4.7's table; a row whose account the image does not have grants
+/// nothing). The engines are not here: their identity is the connection
+/// the reconciler itself opened (roadmap M21.6).
+pub const ACCOUNTS: &[(&str, Scope)] = &[
+    // The front of NetworkManager's D-Bus interface (M21.15): the whole
+    // model; its requests come with the desktop's profiles (M21.31).
+    (
+        "atomos-network-manager-front",
+        Scope {
+            reads: &Kind::ALL,
+            ..ANYONE
+        },
+    ),
+    // The firewall's writer (M21.19): the enforcement it writes, and the
+    // barriers it acknowledges.
+    (
+        "atomos-firewall",
+        Scope {
+            reads: &[Kind::Enforcement],
+            acknowledges: true,
+            ..ANYONE
+        },
+    ),
+    // Kea's one lease reader (M21.21): the leases of the networks the
+    // machine serves.
+    (
+        "atomos-kea-leases",
+        Scope {
+            tells: &[Kind::ServedLease],
+            ..ANYONE
+        },
+    ),
+    // The IDS's responder (M5.58): the destinations it blocks and the
+    // clients it quarantines, its two sets of the ruleset's.
+    (
+        "atomos-respond",
+        Scope {
+            sets: &["respond.destinations", "respond.quarantined"],
+            ..ANYONE
+        },
+    ),
+    // The clients' teller and the lease names (M21.21): the served leases.
+    (
+        "atomos-ingress-clients",
+        Scope {
+            reads: &[Kind::ServedLease],
+            ..ANYONE
+        },
+    ),
+    (
+        "atomos-lease-names",
+        Scope {
+            reads: &[Kind::ServedLease],
+            ..ANYONE
+        },
+    ),
+    // dyndns and the time adapter (M21.22): the networks, the ways out
+    // among them, and their leases.
+    (
+        "atomos-dyndns",
+        Scope {
+            reads: &[Kind::Network, Kind::Lease],
+            ..ANYONE
+        },
+    ),
+    (
+        "atomos-time-adapter",
+        Scope {
+            reads: &[Kind::Network],
+            ..ANYONE
+        },
+    ),
+    // The node agent's telemetry (M7.19): the whole model.
+    (
+        "atomos-node",
+        Scope {
+            reads: &Kind::ALL,
+            ..ANYONE
+        },
+    ),
+];
+
+impl Scope {
+    /// Whether it reads `kind`.
+    #[must_use]
+    pub fn reads(&self, kind: Kind) -> bool {
+        self.reads.contains(&kind)
+    }
+
+    /// Why it may not tell `fact`, where it may not: a kind of fact not
+    /// its own, or a network the plan gives no such fact -- a served lease
+    /// is of a network the machine is the authority of, a lease of one it
+    /// learns.
+    #[must_use]
+    pub fn refusal_of_fact(&self, fact: &Fact, plan: &Plan) -> Option<String> {
+        if !self.tells.contains(&fact.kind()) {
+            return Some(format!(
+                "the caller does not tell facts of the kind {}",
+                fact.kind().word()
+            ));
+        }
+        let addressing = match fact.kind() {
+            Kind::Lease => Addressing::Learnt,
+            _ => Addressing::Fixed,
+        };
+        let network = fact.network();
+        if plan
+            .networks
+            .iter()
+            .any(|planned| planned.name == *network && planned.addressing == addressing)
+        {
+            return None;
+        }
+        Some(format!(
+            "the plan has no network {network} that a fact of the kind {} is about",
+            fact.kind().word()
+        ))
+    }
+
+    /// Why it may not ask for `element`, where it may not.
+    #[must_use]
+    pub fn refusal_of_element(&self, element: &ElementRequest) -> Option<String> {
+        (!self.sets.contains(&element.set.as_str())).then(|| {
+            format!(
+                "the caller does not ask for elements of the set {}",
+                element.set
+            )
+        })
+    }
+}
+
+/// The uid of `account` in `passwd`, the text of `/etc/passwd`: the third
+/// field of the line whose first is the account.
+#[must_use]
+pub fn uid_of(passwd: &str, account: &str) -> Option<u32> {
+    passwd.lines().find_map(|line| {
+        let mut fields = line.split(':');
+        (fields.next() == Some(account))
+            .then(|| fields.nth(1).and_then(|uid| uid.parse().ok()))
+            .flatten()
+    })
+}
+
+/// The table, by uid.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Scopes {
+    by_uid: BTreeMap<u32, (&'static str, Scope)>,
+    shared: Vec<(u32, Vec<&'static str>)>,
+}
+
+impl Scopes {
+    /// The rows of `accounts` whose accounts `passwd` -- the text of
+    /// `/etc/passwd` -- has, by their uids. An account the image does not
+    /// have is no row; root's uid is never a row's. Accounts that share a
+    /// uid are no rows either: a connection says its uid alone, never which
+    /// of them called, so neither is granted its scope ([`Scopes::shared`]).
+    #[must_use]
+    pub fn of(passwd: &str, accounts: &[(&'static str, Scope)]) -> Self {
+        let mut rows: BTreeMap<u32, Vec<(&'static str, Scope)>> = BTreeMap::new();
+        for (account, scope) in accounts {
+            if let Some(uid) = uid_of(passwd, account).filter(|uid| *uid != 0) {
+                rows.entry(uid).or_default().push((*account, *scope));
+            }
+        }
+        let (alone, shared): (BTreeMap<_, _>, BTreeMap<_, _>) =
+            rows.into_iter().partition(|(_, rows)| rows.len() == 1);
+        Self {
+            by_uid: alone
+                .into_iter()
+                .flat_map(|(uid, rows)| rows.into_iter().map(move |row| (uid, row)))
+                .collect(),
+            shared: shared
+                .into_iter()
+                .map(|(uid, rows)| (uid, rows.into_iter().map(|(account, _)| account).collect()))
+                .collect(),
+        }
+    }
+
+    /// The uids two or more accounts of the table share, each with its
+    /// accounts, in the table's order: an image built wrong, granted
+    /// nothing, and said in the journal.
+    #[must_use]
+    pub fn shared(&self) -> &[(u32, Vec<&'static str>)] {
+        &self.shared
+    }
+
+    /// Whether the image has `account`.
+    #[must_use]
+    pub fn holds(&self, account: &str) -> bool {
+        self.by_uid.values().any(|(name, _)| *name == account)
+    }
+
+    /// Whether `uid` is root or an account of the table: one whose
+    /// connections are counted apart.
+    #[must_use]
+    pub fn listed(&self, uid: u32) -> bool {
+        uid == 0 || self.by_uid.contains_key(&uid)
+    }
+
+    /// Who `uid` is, and what it may do: root, an account of the table, or
+    /// anyone.
+    #[must_use]
+    pub fn scope(&self, uid: u32) -> (String, Scope) {
+        if uid == 0 {
+            return ("root".to_owned(), ROOT);
+        }
+        match self.by_uid.get(&uid) {
+            Some((account, scope)) => ((*account).to_owned(), *scope),
+            None => (format!("uid {uid}"), ANYONE),
+        }
+    }
+}

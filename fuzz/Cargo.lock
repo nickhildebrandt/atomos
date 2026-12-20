@@ -241,6 +241,7 @@ dependencies = [
  "atomos-testd",
  "atomos-testkit",
  "atomos-update",
+ "atomos-varlink",
  "atomos-vault",
  "atomos-wayland",
  "atomos-world",
@@ -375,9 +376,12 @@ dependencies = [
  "atomos-journal",
  "atomos-network-plan",
  "atomos-syscall",
+ "atomos-varlink",
  "atomos-version",
  "netlink-packet-core",
  "netlink-packet-route",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -558,6 +562,15 @@ dependencies = [
  "hex",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-varlink"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

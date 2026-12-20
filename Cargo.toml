@@ -1,4 +1,4 @@
-# The sixty-one crates of CONTRIBUTING.md §5, each added deliberately and
+# The sixty-two crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -65,6 +65,7 @@ members = [
     "crates/atomos-textdomain",
     "crates/atomos-network-plan",
     "crates/atomos-network-manager",
+    "crates/atomos-varlink",
     "crates/atomos-syscall",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
@@ -262,6 +263,7 @@ atomos-template = { path = "crates/atomos-template", version = "0.1.0" }
 atomos-testkit = { path = "crates/atomos-testkit", version = "0.1.0" }
 atomos-textdomain = { path = "crates/atomos-textdomain", version = "0.1.0" }
 atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
+atomos-varlink = { path = "crates/atomos-varlink", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
 atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }

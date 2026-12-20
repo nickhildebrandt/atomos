@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The client against a server thread of the test's own: a call answered,
+//! further replies to a call that asked for more, descriptors both ways,
+//! and every wait bounded -- a service that does not answer is a timeout,
+//! one that ends the connection is said so, and one that calls back is
+//! refused.
+
+use std::fs::File;
+use std::io::{Read as _, Seek as _, Write as _};
+use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::Path;
+use std::thread;
+use std::time::Duration;
+
+use atomos_testkit::timeout::Timeout;
+use atomos_varlink::client::Client;
+use atomos_varlink::connection::{Connection, Descriptors, Error, Filled, Received};
+use atomos_varlink::message::{Call, Message, Reply};
+use serde_json::{Map, Value, json};
+
+/// The next message on the server's side, waiting as it must.
+fn next(connection: &mut Connection) -> Option<Received> {
+    loop {
+        if let Some(received) = connection.received().expect("read") {
+            return Some(received);
+        }
+        match connection.fill().expect("filled") {
+            Filled::Ended => return None,
+            Filled::Read => {}
+            Filled::Waiting => thread::yield_now(),
+        }
+    }
+}
+
+/// How a test's server answers a call and the descriptors it came with.
+type Answering = fn(&Call, Vec<OwnedFd>) -> Vec<(Reply, Vec<OwnedFd>)>;
+
+/// A server on the other end of a pair that answers each call with
+/// `answer`, until the client is gone.
+fn served(answer: Answering) -> Client {
+    let (client, server) = UnixStream::pair().expect("a socket pair");
+    thread::spawn(move || {
+        let mut connection = Connection::new(server, 1 << 16, Descriptors::Taken);
+        while let Some(received) = next(&mut connection) {
+            let Message::Call(call) = received.message else {
+                panic!("a reply came to the server");
+            };
+            for (reply, descriptors) in answer(&call, received.descriptors) {
+                connection.send(&reply.json(), descriptors);
+            }
+            while !connection.flush().expect("sent") {
+                thread::yield_now();
+            }
+        }
+    });
+    Client::over(client, 1 << 16)
+}
+
+fn object(value: Value) -> Map<String, Value> {
+    let Value::Object(object) = value else {
+        panic!("an object");
+    };
+    object
+}
+
+#[test]
+fn a_call_is_answered_and_further_replies_come_where_more_was_asked() {
+    let mut client = served(|call, _| {
+        let count = call.parameters["count"].as_u64().expect("a count");
+        (0..count)
+            .map(|index| {
+                let mut reply = Reply::new(object(json!({ "index": index })));
+                reply.continues = index + 1 < count;
+                (reply, Vec::new())
+            })
+            .collect()
+    });
+    let within = Timeout::Answer.duration();
+    let mut call = Call::new("org.example.Thing.Count", object(json!({"count": 3})));
+    call.more = true;
+    let first = client.call(&call, Vec::new(), within).expect("answered");
+    assert_eq!(first.reply.parameters["index"], 0);
+    assert!(first.reply.continues);
+    assert!(client.receive(within).expect("the second").reply.continues);
+    let last = client.receive(within).expect("the last");
+    assert_eq!(last.reply.parameters["index"], 2);
+    assert!(!last.reply.continues);
+}
+
+#[test]
+fn descriptors_go_with_a_call_and_come_back_with_its_reply() {
+    let mut client = served(|_, descriptors| {
+        // The file handed in is written to, and handed back.
+        let mut file = File::from(descriptors.into_iter().next().expect("one"));
+        file.write_all(b"written by the server").expect("written");
+        vec![(Reply::new(Map::new()), vec![OwnedFd::from(file)])]
+    });
+    let file = tempfile::tempfile().expect("a file");
+    let answer = client
+        .call(
+            &Call::new("org.example.Thing.Write", Map::new()),
+            vec![file.as_fd().try_clone_to_owned().expect("a copy")],
+            Timeout::Answer.duration(),
+        )
+        .expect("answered");
+    let mut back = File::from(answer.descriptors.into_iter().next().expect("one back"));
+    back.rewind().expect("rewound");
+    let mut written = String::new();
+    back.read_to_string(&mut written).expect("read");
+    assert_eq!(written, "written by the server");
+}
+
+#[test]
+fn a_service_that_does_not_answer_is_a_timeout() {
+    let mut client = served(|_, _| Vec::new());
+    let error = client
+        .call(
+            &Call::new("org.example.Thing.Silent", Map::new()),
+            Vec::new(),
+            Duration::ZERO,
+        )
+        .expect_err("no answer");
+    assert!(matches!(error, Error::TimedOut(_)));
+    assert_eq!(error.to_string(), "no answer came within 0ns");
+}
+
+#[test]
+fn a_call_the_service_does_not_take_is_a_timeout_of_the_time_it_was_given() {
+    // A peer that reads nothing: a call larger than the socket's buffer
+    // waits for room, and the wait ends with the time the call was given.
+    let (client, _service) = UnixStream::pair().expect("a socket pair");
+    let mut client = Client::over(client, 64);
+    let within = Duration::from_millis(50);
+    let error = client
+        .send(
+            &Call::new(
+                "org.example.Thing.Large",
+                json!({ "filler": "x".repeat(1 << 22) })
+                    .as_object()
+                    .cloned()
+                    .expect("an object"),
+            ),
+            Vec::new(),
+            within,
+        )
+        .expect_err("no room");
+    assert!(matches!(error, Error::TimedOut(waited) if waited == within));
+    assert_eq!(error.to_string(), "no answer came within 50ms");
+}
+
+#[test]
+fn a_service_that_ends_the_connection_is_said_so() {
+    let (client, server) = UnixStream::pair().expect("a socket pair");
+    drop(server);
+    let mut client = Client::over(client, 64);
+    let error = client
+        .receive(Timeout::Answer.duration())
+        .expect_err("ended");
+    assert_eq!(error.to_string(), "the peer ended the connection");
+}
+
+#[test]
+fn a_call_where_a_reply_was_awaited_is_refused() {
+    let (client, mut server) = UnixStream::pair().expect("a socket pair");
+    let mut call = Call::new("org.example.Thing.Back", Map::new()).json();
+    call.push(0);
+    server.write_all(&call).expect("sent");
+    let mut client = Client::over(client, 64);
+    let error = client
+        .receive(Timeout::Answer.duration())
+        .expect_err("refused");
+    assert_eq!(error.to_string(), "a call came where none is answered");
+}
+
+#[test]
+fn a_service_not_there_cannot_be_connected_to() {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-varlink-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    // Through the directory's open descriptor, as its own path may be
+    // longer than a socket's address holds where the checkout lies deep.
+    let open = File::open(directory.path()).expect("the directory");
+    let place = format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&open));
+    let error = Client::connect(&Path::new(&place).join("absent"), 64).expect_err("absent");
+    assert_eq!(error.to_string(), "the connection's socket failed");
+    // And one that is there can.
+    let path = Path::new(&place).join("there");
+    let _listening = UnixListener::bind(&path).expect("bound");
+    Client::connect(&path, 64).expect("connected");
+}

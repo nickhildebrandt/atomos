@@ -6,7 +6,7 @@
 
 //! A descriptor's own calls: reading, duplicating, its flags.
 
-use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};
 
 use super::{checked, counted, owned};
 use crate::Errno;
@@ -31,6 +31,55 @@ pub(crate) fn dup(file: BorrowedFd<'_>) -> Result<OwnedFd, Errno> {
 pub(crate) fn fcntl_getfd(file: BorrowedFd<'_>) -> Result<libc::c_int, Errno> {
     // SAFETY: SC-2; the command takes no argument and writes no memory.
     checked(unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFD) })
+}
+
+/// `fcntl(F_GETFD)` of a descriptor number no Rust value holds: its own
+/// flags, or [`Errno::BADF`] where the number is no open descriptor.
+pub(crate) fn fcntl_getfd_number(number: libc::c_int) -> Result<libc::c_int, Errno> {
+    // SAFETY: an integer, which the kernel looks up in the process's table
+    // and answers `EBADF` for where nothing is open; the command writes no
+    // memory and changes nothing.
+    checked(unsafe { libc::fcntl(number, libc::F_GETFD) })
+}
+
+/// `fcntl(F_SETFD)` of a descriptor number no Rust value holds: its own
+/// flags set to `flags`.
+pub(crate) fn fcntl_setfd_number(number: libc::c_int, flags: libc::c_int) -> Result<(), Errno> {
+    // SAFETY: integers, which the kernel looks up in the process's table and
+    // answers `EBADF` for where nothing is open; the command writes no
+    // memory and changes the flags of the number alone.
+    checked(unsafe { libc::fcntl(number, libc::F_SETFD, flags) }).map(drop)
+}
+
+/// A descriptor systemd handed the service at its start, owned.
+pub(crate) fn inherited(number: libc::c_int) -> OwnedFd {
+    // SAFETY: SC-11 -- `io::take_inherited` checked `number` open and not
+    // close-on-exec, so no descriptor this crate or the standard library
+    // made, and takes the numbers once a process; owned here once.
+    unsafe { OwnedFd::from_raw_fd(number) }
+}
+
+/// A copy of `file` at `number`, not closed on `exec`: a descriptor as
+/// systemd hands one to a service, made in a test's child.
+#[cfg(test)]
+pub(crate) fn place_inherited(file: BorrowedFd<'_>, number: libc::c_int) {
+    // SAFETY: SC-2 for `file`; `number` is one the forked child's test
+    // chose above its standard streams, which no `OwnedFd` of the child
+    // holds -- `take_inherited` owning it is the test.
+    let placed = unsafe { libc::dup2(file.as_raw_fd(), number) };
+    assert_eq!(placed, number, "dup2: {}", Errno::last());
+}
+
+/// Every descriptor above the standard streams closed (`close_range(2)`):
+/// a test's child made as bare as a service systemd just started, so that
+/// the numbers it puts descriptors at are known.
+#[cfg(test)]
+pub(crate) fn close_above_standard_streams() {
+    // SAFETY: SC-2 -- in a forked child, whose descriptors above 2 belong
+    // to values of the parent's other threads, which the child never runs
+    // or drops; closing them is the test's setup.
+    let closed = unsafe { libc::close_range(3, libc::c_uint::MAX, 0) };
+    assert_eq!(closed, 0, "close_range: {}", Errno::last());
 }
 
 /// `dup2(2)` of `file` onto one of the three standard streams.
