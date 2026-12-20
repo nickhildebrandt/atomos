@@ -11,6 +11,10 @@ description = "The open vault on a running machine (Q-115), and the runtime Unix
 [dependencies]
 # The cost an early key is sealed at (decision 0001), the policy's.
 atomos-cryptography = { workspace = true }
+# NetworkManager asks for a profile's secret over D-Bus (decision 0032), and
+# systemd is asked to restart a unit: atomos's own client, synchronous, on
+# the keyring's own thread (decision 0150, amending decision 0041).
+atomos-dbus = { workspace = true }
 atomos-journal = { workspace = true }
 # The kernel's word on who is at the other end of a socket, and the
 # filesystem the runtime vault is on (decision 0033).
@@ -19,10 +23,6 @@ atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# NetworkManager asks for a profile's secret over D-Bus (decision 0032),
-# answered through Debian's libdbus, synchronous, on the keyring's own thread
-# (decision 0041).
-dbus = { workspace = true }
 # The passphrase, from whoever gives it, held as the vault holds its keys:
 # never printed by accident, wiped when it goes (decision 0012).
 secrecy = { workspace = true }

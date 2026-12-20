@@ -7,7 +7,7 @@
 //! Sockets: made, bound, connected, listened on, accepted, sent and
 //! received on, their options, and a network card's index.
 
-use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::{AsRawFd as _, BorrowedFd, FromRawFd as _, OwnedFd};
 
 use super::{Zeroable, checked, counted, owned, zeroed};
 use crate::Errno;
@@ -123,6 +123,90 @@ pub(crate) fn recvfrom(
         )
     })?;
     Ok((received, usize::try_from(length).unwrap_or(0)))
+}
+
+/// `sendmsg(2)` of `data`, with `descriptors` beside it as one
+/// `SCM_RIGHTS` message where there are any, to `address` where one is
+/// given: how many bytes were sent.
+pub(crate) fn sendmsg(
+    socket: BorrowedFd<'_>,
+    data: &[u8],
+    descriptors: &[BorrowedFd<'_>],
+    address: Option<&[u8]>,
+    flags: i32,
+) -> Result<usize, Errno> {
+    let numbers: Vec<libc::c_int> = descriptors
+        .iter()
+        .map(std::os::fd::AsRawFd::as_raw_fd)
+        .collect();
+    let control = crate::net::message::rights(&numbers);
+    let mut vector = libc::iovec {
+        iov_base: data.as_ptr().cast_mut().cast(),
+        iov_len: data.len(),
+    };
+    let mut message: libc::msghdr = zeroed();
+    message.msg_iov = &raw mut vector;
+    message.msg_iovlen = 1;
+    if !control.is_empty() {
+        message.msg_control = control.as_ptr().cast_mut().cast();
+        message.msg_controllen = control.len();
+    }
+    if let Some(address) = address {
+        message.msg_name = address.as_ptr().cast_mut().cast();
+        message.msg_namelen = length(address)?;
+    }
+    // SAFETY: SC-2 for the socket and for every descriptor the control data
+    // names, each borrowed for the call; SC-4 -- a `msghdr` of this frame
+    // whose pointers are the data's slice and its one `iovec`, the control
+    // data and the address, each borrowed for the call with its length,
+    // and which the kernel only reads; SC-6 for the address; SC-10 for the
+    // control data, written by `net::message::rights` from the numbers of
+    // the borrowed descriptors above.
+    counted(unsafe { libc::sendmsg(socket.as_raw_fd(), &raw const message, flags) })
+}
+
+/// `recvmsg(2)` into `buffer`, with `MSG_CMSG_CLOEXEC`: how many bytes
+/// came, at most the buffer's length, every descriptor an `SCM_RIGHTS`
+/// message of the control data brought, owned, and the message's flags.
+pub(crate) fn recvmsg(
+    socket: BorrowedFd<'_>,
+    buffer: &mut [u8],
+    flags: i32,
+) -> Result<(usize, Vec<OwnedFd>, i32), Errno> {
+    let mut control = vec![0_u8; crate::net::message::CONTROL];
+    let mut vector = libc::iovec {
+        iov_base: buffer.as_mut_ptr().cast(),
+        iov_len: buffer.len(),
+    };
+    let mut message: libc::msghdr = zeroed();
+    message.msg_iov = &raw mut vector;
+    message.msg_iovlen = 1;
+    message.msg_control = control.as_mut_ptr().cast();
+    message.msg_controllen = control.len();
+    // SAFETY: SC-2; SC-3 -- the one `iovec` is the buffer and its length;
+    // SC-4 -- a `msghdr` of this frame, its name null (not asked for), its
+    // control data a buffer of this frame and its length, which the kernel
+    // writes no further than and sets to what it wrote (clamped below);
+    // SC-10.
+    let received = counted(unsafe {
+        libc::recvmsg(
+            socket.as_raw_fd(),
+            &raw mut message,
+            flags | libc::MSG_CMSG_CLOEXEC,
+        )
+    })?;
+    let written = message.msg_controllen.min(control.len());
+    let descriptors = crate::net::message::rights_in(&control[..written])
+        .into_iter()
+        .map(|number| {
+            // SAFETY: SC-10 -- a number of an `SCM_RIGHTS` message the
+            // kernel wrote into this call's control data: a descriptor it
+            // installed for this call, which nothing else owns, owned here
+            // once, as `rights_in` lists each number it read once.
+            unsafe { OwnedFd::from_raw_fd(number) }
+        })
+        .collect();
+    Ok((received.min(buffer.len()), descriptors, message.msg_flags))
 }
 
 /// A value an option of `setsockopt(2)` and `getsockopt(2)` is.

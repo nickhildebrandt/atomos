@@ -64,10 +64,8 @@ crates/atomos-https/src/tcp.rs	Duration::from_secs(1)	what ureq makes of a timeo
 crates/atomos-https/src/tcp.rs	Duration::from_secs(10)	the time to connect the shares are computed from, which no connection waits
 crates/atomos-https/src/tcp.rs	Duration::from_secs(2)	the least the last of four addresses is left of three seconds, which no connection waits
 crates/atomos-https/src/tcp.rs	Duration::from_secs(3)	the time to connect the shares are made of, which no connection waits
-crates/atomos-keyring/tests/networkmanager.rs	Duration::from_millis(100)	a look's length within a wait that has its own timeout
 crates/atomos-keyring/tests/runtime.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-keyring/tests/runtime.rs	Duration::from_hours(365 * 24)	how much earlier one authority was made than the other, so that it ends first
-crates/atomos-keyring/tests/watch.rs	Duration::from_millis(100)	a look's length, for as long as the bus is there
 crates/atomos-keyring/tests/watch.rs	Duration::from_hours(3)	how far a clock ran ahead of the time it is set back to, a moment the watch is told
 crates/atomos-keyring/tests/watch.rs	Duration::from_mins(1)	the watch's next look, a moment it is told
 crates/atomos-keyring/src/keep.rs	Duration::from_millis(50)	the bound under test, which a keyring that never reads or answers outlasts
@@ -162,6 +160,9 @@ crates/atomos-archive-manager-model/tests/failures.rs	Duration::from_hours(24 * 
 crates/atomos-compositor/tests/common/logind.rs	Duration::from_millis(5)	how long the test's logind waits on its bus for a call before it looks at what the test asks it to say; a poll interval, ended by the test hanging up
 crates/atomos-compositor/tests/common/world.rs	Duration::from_millis(2)	the longest one sleep between the harness's exchanges lasts, so that a frame due sooner is not overslept; a poll interval, bounded by PATIENCE
 crates/atomos-compositor/tests/screen.rs	Duration::from_millis(10)	the pause a refused accept carries, which the session is handed and passes over
+crates/atomos-dbus/tests/bus.rs	Duration::from_millis(200)	the deadline a call is given, which the client is to end the call at, and the error to name
+crates/atomos-dbus/tests/refusals.rs	Duration::from_millis(200)	the deadline an opening or a send is given, which the client is to end it at, and the error to name
+crates/atomos-dbus/tests/refusals.rs	Duration::from_secs(2)	a deadline the error says, which its text is held to
 crates/atomos-replication/src/clock.rs	Duration::from_secs(15)	a span a moment is moved by and measured back
 crates/atomos-replication/src/clock.rs	Duration::from_secs(90)	a moment on the boot clock, ninety seconds after boot
 crates/atomos-replication/src/interval.rs	Duration::from_mins(15)	the interval expected of a copy at another site

@@ -12,6 +12,9 @@ use std::sync::{Arc, RwLock, mpsc};
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::password::Cost;
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::names::ObjectPath;
+use atomos_dbus::value::Value;
 use atomos_journal::Priority;
 use atomos_keyring::credentials::Table;
 use atomos_keyring::issue::{self, Issued};
@@ -20,9 +23,6 @@ use atomos_keyring::watch::Watch;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
-use dbus::Message;
-use dbus::channel::{MatchingReceiver as _, Sender as _};
-use dbus::message::MatchRule;
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use common::Bus;
@@ -83,27 +83,43 @@ fn systemd(bus: &Bus, restarted: mpsc::Sender<(String, String)>) {
     let address = bus.address.clone();
     let (there, is_there) = mpsc::channel();
     std::thread::spawn(move || {
-        let connection = common::connected(&address);
-        connection
-            .request_name("org.freedesktop.systemd1", false, true, true)
-            .expect("the name");
-        connection.start_receive(
-            MatchRule::new_method_call()
-                .with_path("/org/freedesktop/systemd1")
-                .with_interface("org.freedesktop.systemd1.Manager"),
-            Box::new(move |call: Message, connection| {
-                if call.member().as_deref() == Some("TryRestartUnit") {
-                    let (unit, mode) = call.read2::<String, String>().expect("a unit and a mode");
-                    let _ = restarted.send((unit, mode));
-                    let job = dbus::Path::new("/org/freedesktop/systemd1/job/1").expect("a path");
-                    let _ = connection.send(call.method_return().append1(job));
-                }
-                true
-            }),
+        let mut connection = common::connected(&address);
+        // Replacing whoever holds it, and not queued: the primary owner.
+        assert_eq!(
+            connection
+                .request_name("org.freedesktop.systemd1", 2 | 4, PATIENCE)
+                .expect("the name"),
+            1
         );
         let _ = there.send(());
         // Until the bus goes, with the test.
-        while connection.process(Duration::from_millis(100)).is_ok() {}
+        while let Ok(received) = connection.receive(PATIENCE) {
+            let Some(call) = received else {
+                continue;
+            };
+            let asked = call.kind() == Kind::MethodCall
+                && call
+                    .path()
+                    .is_some_and(|path| *path == "/org/freedesktop/systemd1")
+                && call
+                    .interface()
+                    .is_some_and(|interface| *interface == "org.freedesktop.systemd1.Manager")
+                && call
+                    .member()
+                    .is_some_and(|member| *member == "TryRestartUnit");
+            if let ([unit, mode], true) = (call.body().expect("its body"), asked) {
+                let (unit, mode) = (
+                    unit.string().expect("a unit"),
+                    mode.string().expect("a mode"),
+                );
+                let _ = restarted.send((unit.to_owned(), mode.to_owned()));
+                let job = ObjectPath::read("/org/freedesktop/systemd1/job/1").expect("a path");
+                let answer = Message::method_return(&call)
+                    .and_then(|answer| answer.with_body(vec![Value::from(job)]))
+                    .expect("an answer");
+                let _ = connection.send(&answer, PATIENCE);
+            }
+        }
     });
     is_there.recv_timeout(PATIENCE).expect("systemd is there");
 }

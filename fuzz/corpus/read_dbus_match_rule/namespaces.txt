@@ -1,0 +1,1 @@
+type='method_call',path_namespace='/org/atomos',destination=':1.7',arg0namespace='org.atomos',arg1path='/org/'

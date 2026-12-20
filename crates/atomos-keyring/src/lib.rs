@@ -28,10 +28,9 @@ pub const VAULT: &str = "/usr/lib/atomos/vault";
 /// Debian's, by the names decision 0039 gives them. The program's own test
 /// holds it to them, and the keyring module's oracle asks Debian which
 /// package carries each.
-pub const LINKED: [&str; 5] = [
+pub const LINKED: [&str; 4] = [
     "libc.so.6",
     "libcrypto.so.3",
-    "libdbus-1.so.3",
     "libgcc_s.so.1",
     "libssl.so.3",
 ];

@@ -1,0 +1,529 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The names of D-Bus and their grammars: a bus name, an interface, a
+//! member, an error and an object path, each a type that holds only text
+//! its grammar admits ("Message Protocol", "Valid Names", of the D-Bus
+//! Specification 0.43).
+//!
+//! - **A bus name** is at most 255 bytes of two or more elements apart by
+//!   `.`, each of ASCII letters, digits, `_` and `-`. A unique name -- the
+//!   one the bus gives a connection -- begins with `:`, and its elements may
+//!   begin with a digit; a well-known name's may not.
+//! - **An interface** and **an error** are at most 255 bytes of two or more
+//!   elements apart by `.`, each of ASCII letters, digits and `_`, none
+//!   beginning with a digit.
+//! - **A member** -- a method's or a signal's name -- is one such element,
+//!   at most 255 bytes.
+//! - **An object path** begins with `/` and is elements apart by `/`, each of
+//!   ASCII letters, digits and `_`; no element is empty, so it has no `//`
+//!   and ends with `/` only where it is the root, `/`.
+//!
+//! The spec's limit of 255 bytes is the whole name's; a path has none of
+//! its own beyond a message's.
+
+use std::fmt;
+
+/// The longest a bus name, an interface, a member or an error is, in bytes.
+pub const LONGEST: usize = 255;
+
+/// Why a text is no name of its kind.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// It has no character.
+    #[error("an empty {kind} is none")]
+    Empty {
+        /// What it was read as.
+        kind: Kind,
+    },
+    /// It is longer than a name of its kind may be.
+    #[error("a {kind} of {length} bytes is longer than the 255 a name may have")]
+    TooLong {
+        /// What it was read as.
+        kind: Kind,
+        /// How long it is.
+        length: usize,
+    },
+    /// It breaks the grammar of its kind.
+    #[error("{text:?} is no {kind}: {why}")]
+    Malformed {
+        /// What it was read as.
+        kind: Kind,
+        /// The text.
+        text: String,
+        /// What of the grammar it breaks.
+        why: &'static str,
+    },
+}
+
+/// The kinds of name, for what an error says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// A bus name, unique or well-known.
+    Bus,
+    /// The namespace of bus names a match rule's `arg0namespace` names.
+    Namespace,
+    /// An interface.
+    Interface,
+    /// A method's or a signal's name.
+    Member,
+    /// An error's name.
+    Error,
+    /// An object path.
+    ObjectPath,
+}
+
+impl fmt::Display for Kind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Bus => "bus name",
+            Self::Namespace => "namespace of names",
+            Self::Interface => "interface name",
+            Self::Member => "member name",
+            Self::Error => "error name",
+            Self::ObjectPath => "object path",
+        })
+    }
+}
+
+/// A name of one kind, its text checked once: the types below.
+macro_rules! name {
+    ($(#[$meta:meta])* $type:ident, $kind:expr, $check:path) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+        pub struct $type(String);
+
+        impl $type {
+            /// The name `text` is.
+            ///
+            /// # Errors
+            ///
+            /// [`Error`] where it breaks the grammar.
+            pub fn read(text: &str) -> Result<Self, Error> {
+                $check($kind, text).map(|()| Self(text.to_owned()))
+            }
+        }
+
+        impl AsRef<str> for $type {
+            fn as_ref(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl std::ops::Deref for $type {
+            type Target = str;
+
+            fn deref(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl fmt::Display for $type {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(&self.0)
+            }
+        }
+
+        impl PartialEq<str> for $type {
+            fn eq(&self, other: &str) -> bool {
+                self.0 == other
+            }
+        }
+
+        impl PartialEq<&str> for $type {
+            fn eq(&self, other: &&str) -> bool {
+                self.0 == *other
+            }
+        }
+    };
+}
+
+name!(
+    /// A bus name: a connection's unique name (`:1.42`) or a well-known one
+    /// (`org.freedesktop.NetworkManager`).
+    BusName,
+    Kind::Bus,
+    bus
+);
+
+name!(
+    /// An interface's name (`org.freedesktop.DBus.Properties`).
+    InterfaceName,
+    Kind::Interface,
+    dotted
+);
+
+name!(
+    /// A method's or a signal's name (`GetNameOwner`).
+    MemberName,
+    Kind::Member,
+    member
+);
+
+name!(
+    /// An error's name (`org.freedesktop.DBus.Error.UnknownMethod`): an
+    /// interface's grammar.
+    ErrorName,
+    Kind::Error,
+    dotted
+);
+
+name!(
+    /// An object path (`/org/freedesktop/DBus`).
+    ObjectPath,
+    Kind::ObjectPath,
+    path
+);
+
+impl BusName {
+    /// Whether it is a connection's unique name, which the bus gives.
+    #[must_use]
+    pub fn is_unique(&self) -> bool {
+        self.0.starts_with(':')
+    }
+}
+
+impl ObjectPath {
+    /// The root, `/`.
+    #[must_use]
+    pub fn root() -> Self {
+        Self("/".to_owned())
+    }
+
+    /// Whether `other` is this path or below it: what a match rule's
+    /// `path_namespace` matches.
+    #[must_use]
+    pub fn contains(&self, other: &str) -> bool {
+        self.0 == "/"
+            || other
+                .strip_prefix(self.0.as_str())
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    }
+}
+
+/// The error a malformed `text` of `kind` is.
+fn malformed(kind: Kind, text: &str, why: &'static str) -> Error {
+    Error::Malformed {
+        kind,
+        text: text.to_owned(),
+        why,
+    }
+}
+
+/// `text` empty, or longer than [`LONGEST`], refused.
+fn bounded(kind: Kind, text: &str) -> Result<(), Error> {
+    if text.is_empty() {
+        return Err(Error::Empty { kind });
+    }
+    if text.len() > LONGEST {
+        return Err(Error::TooLong {
+            kind,
+            length: text.len(),
+        });
+    }
+    Ok(())
+}
+
+/// Whether `byte` may stand in an element of an interface, an error, a
+/// member or a path.
+const fn element_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// The elements of `part` of the name `text` apart by `.`, at least
+/// `fewest` of them, each of the bytes `allowed` admits and none empty; one
+/// beginning with a digit refused unless `digit_first`.
+fn elements(
+    kind: Kind,
+    (text, part): (&str, &str),
+    fewest: usize,
+    allowed: fn(u8) -> bool,
+    digit_first: bool,
+) -> Result<(), Error> {
+    let mut count = 0;
+    for element in part.split('.') {
+        count += 1;
+        let Some(&first) = element.as_bytes().first() else {
+            return Err(malformed(kind, text, "it has an empty element"));
+        };
+        if !digit_first && first.is_ascii_digit() {
+            return Err(malformed(kind, text, "an element begins with a digit"));
+        }
+        if !element.bytes().all(allowed) {
+            return Err(malformed(kind, text, "it holds a character no name may"));
+        }
+    }
+    if count < fewest {
+        return Err(malformed(kind, text, "it has fewer than two elements"));
+    }
+    Ok(())
+}
+
+/// A bus name's grammar.
+fn bus(kind: Kind, text: &str) -> Result<(), Error> {
+    bounded(kind, text)?;
+    let bus_byte = |byte: u8| element_byte(byte) || byte == b'-';
+    match text.strip_prefix(':') {
+        Some(unique) => elements(kind, (text, unique), 2, bus_byte, true),
+        None => elements(kind, (text, text), 2, bus_byte, false),
+    }
+}
+
+/// A namespace of bus names: a well-known name's grammar, but of one
+/// element or more (`com` matches `com.example.Service`).
+pub(crate) fn namespace(text: &str) -> Result<(), Error> {
+    let kind = Kind::Namespace;
+    bounded(kind, text)?;
+    elements(
+        kind,
+        (text, text),
+        1,
+        |byte| element_byte(byte) || byte == b'-',
+        false,
+    )
+}
+
+/// An interface's and an error's grammar.
+fn dotted(kind: Kind, text: &str) -> Result<(), Error> {
+    bounded(kind, text)?;
+    elements(kind, (text, text), 2, element_byte, false)
+}
+
+/// A member's grammar.
+fn member(kind: Kind, text: &str) -> Result<(), Error> {
+    bounded(kind, text)?;
+    if text.contains('.') {
+        return Err(malformed(kind, text, "a member has no `.`"));
+    }
+    elements(kind, (text, text), 1, element_byte, false)
+}
+
+/// An object path's grammar.
+fn path(kind: Kind, text: &str) -> Result<(), Error> {
+    let Some(rest) = text.strip_prefix('/') else {
+        return Err(if text.is_empty() {
+            Error::Empty { kind }
+        } else {
+            malformed(kind, text, "it does not begin with `/`")
+        });
+    };
+    if rest.is_empty() {
+        return Ok(());
+    }
+    for element in rest.split('/') {
+        if element.is_empty() {
+            return Err(malformed(kind, text, "it has an empty element"));
+        }
+        if !element.bytes().all(element_byte) {
+            return Err(malformed(
+                kind,
+                text,
+                "it holds a character no path element may",
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::{prop_assert, proptest};
+
+    use super::{BusName, Error, ErrorName, InterfaceName, Kind, MemberName, ObjectPath};
+
+    /// What the grammar says of `text` as a bus name.
+    fn bus(text: &str) -> Result<BusName, Error> {
+        BusName::read(text)
+    }
+
+    #[test]
+    fn bus_names_unique_and_well_known_are_read_by_their_grammar() {
+        for good in [
+            ":1.42",
+            ":1.0",
+            "org.freedesktop.DBus",
+            "org.atomos.vault",
+            "com.example-service.a_b",
+            "_a.b",
+        ] {
+            assert_eq!(bus(good).map(|name| name.to_string()), Ok(good.to_owned()));
+        }
+        assert!(bus(":1.42").expect("unique").is_unique());
+        assert!(!bus("org.freedesktop.DBus").expect("known").is_unique());
+        assert_eq!(bus(""), Err(Error::Empty { kind: Kind::Bus }));
+        for (bad, why) in [
+            ("org", "it has fewer than two elements"),
+            (":1", "it has fewer than two elements"),
+            ("org..freedesktop", "it has an empty element"),
+            (".org.freedesktop", "it has an empty element"),
+            ("org.freedesktop.", "it has an empty element"),
+            ("org.1freedesktop", "an element begins with a digit"),
+            ("org.free desktop", "it holds a character no name may"),
+            ("org.free/desktop", "it holds a character no name may"),
+        ] {
+            assert_eq!(
+                bus(bad),
+                Err(Error::Malformed {
+                    kind: Kind::Bus,
+                    text: bad.to_owned(),
+                    why
+                }),
+                "{bad}"
+            );
+        }
+        let long = format!("a.{}", "b".repeat(254));
+        assert_eq!(
+            bus(&long),
+            Err(Error::TooLong {
+                kind: Kind::Bus,
+                length: 256
+            })
+        );
+        assert!(bus(&long[..255]).is_ok());
+    }
+
+    #[test]
+    fn interfaces_and_errors_refuse_a_dash_that_a_bus_name_takes() {
+        assert!(InterfaceName::read("org.freedesktop.DBus.Properties").is_ok());
+        assert!(ErrorName::read("org.freedesktop.DBus.Error.Failed").is_ok());
+        for bad in ["org.free-desktop", "org", ":1.2", "org.2a"] {
+            assert!(InterfaceName::read(bad).is_err(), "{bad}");
+            assert!(ErrorName::read(bad).is_err(), "{bad}");
+        }
+        assert_eq!(
+            InterfaceName::read("org.free-desktop")
+                .expect_err("refused")
+                .to_string(),
+            "\"org.free-desktop\" is no interface name: it holds a character no name may"
+        );
+    }
+
+    #[test]
+    fn a_member_is_one_element_that_does_not_begin_with_a_digit() {
+        assert_eq!(
+            MemberName::read("GetNameOwner").expect("good").as_ref(),
+            "GetNameOwner"
+        );
+        assert!(MemberName::read("_private2").is_ok());
+        assert_eq!(
+            MemberName::read("Get.Name"),
+            Err(Error::Malformed {
+                kind: Kind::Member,
+                text: "Get.Name".to_owned(),
+                why: "a member has no `.`"
+            })
+        );
+        assert!(MemberName::read("2Get").is_err());
+        assert!(MemberName::read("Get-Name").is_err());
+        assert_eq!(
+            MemberName::read(""),
+            Err(Error::Empty { kind: Kind::Member })
+        );
+        assert!(MemberName::read(&"a".repeat(256)).is_err());
+    }
+
+    #[test]
+    fn an_object_path_is_elements_after_a_slash_and_never_ends_in_one() {
+        for good in ["/", "/org", "/org/freedesktop/DBus", "/a_1/2b"] {
+            let path = ObjectPath::read(good).expect("good");
+            assert_eq!(path, good);
+            assert_eq!(&*path, good);
+        }
+        assert_eq!(ObjectPath::root(), "/");
+        assert_eq!(
+            ObjectPath::read(""),
+            Err(Error::Empty {
+                kind: Kind::ObjectPath
+            })
+        );
+        for (bad, why) in [
+            ("org", "it does not begin with `/`"),
+            ("/org/", "it has an empty element"),
+            ("//", "it has an empty element"),
+            ("/org//a", "it has an empty element"),
+            ("/org/a-b", "it holds a character no path element may"),
+            ("/org/a.b", "it holds a character no path element may"),
+        ] {
+            assert_eq!(
+                ObjectPath::read(bad),
+                Err(Error::Malformed {
+                    kind: Kind::ObjectPath,
+                    text: bad.to_owned(),
+                    why
+                }),
+                "{bad}"
+            );
+        }
+        // No length of its own: a path is as long as a message lets it be.
+        assert!(ObjectPath::read(&format!("/{}", "a".repeat(1000))).is_ok());
+    }
+
+    #[test]
+    fn a_path_contains_itself_and_what_is_below_it_alone() {
+        let namespace = ObjectPath::read("/org/a").expect("good");
+        assert!(namespace.contains("/org/a"));
+        assert!(namespace.contains("/org/a/b"));
+        assert!(!namespace.contains("/org/ab"));
+        assert!(!namespace.contains("/org"));
+        assert!(ObjectPath::root().contains("/anything"));
+    }
+
+    #[test]
+    fn a_namespace_may_be_one_element() {
+        assert_eq!(super::namespace("com"), Ok(()));
+        assert_eq!(super::namespace("com.example-a"), Ok(()));
+        assert!(super::namespace("com.").is_err());
+        assert!(super::namespace(":1.2").is_err());
+        assert!(super::namespace("").is_err());
+    }
+
+    #[test]
+    fn every_kind_says_its_words() {
+        let said: Vec<String> = [
+            Kind::Bus,
+            Kind::Namespace,
+            Kind::Interface,
+            Kind::Member,
+            Kind::Error,
+            Kind::ObjectPath,
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "bus name",
+                "namespace of names",
+                "interface name",
+                "member name",
+                "error name",
+                "object path"
+            ]
+        );
+        assert_eq!(
+            BusName::read(&"a.".repeat(200))
+                .expect_err("long")
+                .to_string(),
+            "a bus name of 400 bytes is longer than the 255 a name may have"
+        );
+        assert_eq!(
+            ObjectPath::read("").expect_err("empty").to_string(),
+            "an empty object path is none"
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn a_name_read_is_its_text_and_never_a_panic(text in "\\PC{0,40}") {
+            for read in [
+                BusName::read(&text).map(|name| name.to_string()),
+                InterfaceName::read(&text).map(|name| name.to_string()),
+                MemberName::read(&text).map(|name| name.to_string()),
+                ErrorName::read(&text).map(|name| name.to_string()),
+                ObjectPath::read(&text).map(|name| name.to_string()),
+            ].into_iter().flatten() {
+                prop_assert!(read == text && read.is_ascii());
+            }
+        }
+    }
+}

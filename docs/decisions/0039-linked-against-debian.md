@@ -6,7 +6,8 @@ restored by [0069](0069-a-debian-package-for-debian-13.md); accepted,
 being built — libzstd, liblzma, zlib, jemalloc and OpenSSL are linked, every program is built for the GNU
 target, `atomos-init`'s initramfs carrying its loader and libraries, and each
 program's libraries are checked, libdbus the keyring's
-([0041](0041-libdbus.md)); `ring` goes with
+([0041](0041-libdbus.md)) until [0150](0150-atomos-dbus.md) and the
+compositor's since ([0116](0116-the-compositor-s-input-through-logind-and-libinput.md)); `ring` goes with
 [Q-237](../QUESTIONS.md#settled) · **Paragraphs:** §3, §4, §5 ·
 the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203
 
@@ -38,7 +39,7 @@ libraries Debian ships, as shared objects:**
 | zlib | `zlib1g` (`zlib1g-dev`) | `flate2`, feature `zlib` | `miniz_oxide`, in Rust |
 | jemalloc | `libjemalloc2` (`libjemalloc-dev`) | the linker, for `atomos` alone | `tikv-jemalloc-sys`'s bundled sources |
 | libcrypto, libssl | `libssl3t64` (`libssl-dev`) | `openssl` ([0040](0040-openssl-everywhere.md)) | `ring`, `rustls`, RustCrypto |
-| libdbus | `libdbus-1-3` (`libdbus-1-dev`) | `dbus` ([0041](0041-libdbus.md)) | `zbus`, in Rust |
+| libdbus | `libdbus-1-3` (`libdbus-1-dev`) | `dbus` ([0041](0041-libdbus.md)), the compositor's alone since [0150](0150-atomos-dbus.md) | `zbus`, in Rust; atomos's own `atomos-dbus` ([0150](0150-atomos-dbus.md)) |
 
 - **The build machine is Debian 13** (§2), with `ci/host-setup.sh`'s packages:
   `atomos` runs against the libraries it was linked with, and so does every

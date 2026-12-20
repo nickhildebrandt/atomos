@@ -20,8 +20,11 @@ bitflags! {
     pub struct PollFlags: u16 {
         /// `POLLIN`: there is something to read.
         const IN = libc::POLLIN as u16;
+        /// `POLLOUT`: something can be written without waiting.
+        const OUT = libc::POLLOUT as u16;
 
-        // What the kernel answers keeps every bit it set (`POLLHUP`).
+        // What the kernel answers keeps every bit it set, the ones it says
+        // unasked (`POLLERR`, `POLLHUP`) too.
         const _ = !0;
     }
 }
@@ -106,10 +109,9 @@ mod tests {
         let mut buffer = [0_u8; 1];
         assert_eq!(crate::io::read(&reader, &mut buffer), Ok(1));
         assert_eq!(super::poll(&mut asked[..1], None), Ok(1));
-        assert!(
-            asked[0]
-                .revents()
-                .contains(PollFlags::from_bits_retain(libc::POLLHUP.cast_unsigned()))
+        assert_eq!(
+            u32::from(asked[0].revents().bits()),
+            linux_raw_sys::general::POLLHUP
         );
         let wrong = Timespec {
             tv_sec: 0,
@@ -119,10 +121,36 @@ mod tests {
     }
 
     #[test]
-    fn the_flags_are_the_kernel_s() {
+    fn a_descriptor_that_can_be_written_is_ready_for_it_and_a_full_one_is_not() {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let mut asked = [PollFd::new(&writer, PollFlags::OUT)];
+        assert_eq!(super::poll(&mut asked, None), Ok(1));
+        assert_eq!(asked[0].revents(), PollFlags::OUT);
+        crate::fs::fcntl_setfl(&writer, crate::fs::OFlags::NONBLOCK).expect("set");
+        while writer.write(&[0_u8; 4096]).is_ok() {}
+        let none = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        let mut asked = [PollFd::new(&writer, PollFlags::OUT)];
+        assert_eq!(super::poll(&mut asked, Some(&none)), Ok(0));
+        // The reader gone: the writer is ready, with the error said unasked.
+        drop(reader);
+        assert_eq!(super::poll(&mut asked, None), Ok(1));
         assert_eq!(
-            u32::from(PollFlags::IN.bits()),
-            linux_raw_sys::general::POLLIN
+            u32::from(asked[0].revents().bits()) & linux_raw_sys::general::POLLERR,
+            linux_raw_sys::general::POLLERR
         );
+    }
+
+    #[test]
+    fn the_flags_are_the_kernel_s() {
+        use linux_raw_sys::general as kernel;
+        for (ours, theirs) in [
+            (PollFlags::IN, kernel::POLLIN),
+            (PollFlags::OUT, kernel::POLLOUT),
+        ] {
+            assert_eq!(u32::from(ours.bits()), theirs);
+        }
     }
 }

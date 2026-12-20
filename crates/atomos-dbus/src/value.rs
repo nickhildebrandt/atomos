@@ -1,0 +1,480 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A D-Bus value: one of each type of [`Type`], an array holding the type
+//! of its elements so that an empty one still says it.
+
+use crate::names::ObjectPath;
+use crate::signature::{Signature, Type};
+
+/// Why values could not be made.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// An array's element is not of the array's element type.
+    #[error("an array of {element} was handed a value of {found}")]
+    ElementType {
+        /// The array's element type, as its signature.
+        element: String,
+        /// The value's type, as its signature.
+        found: String,
+    },
+    /// A dictionary's key is no basic type.
+    #[error("a dictionary's key of {key} is no basic type")]
+    Key {
+        /// The key's type, as its signature.
+        key: String,
+    },
+}
+
+/// A value of a D-Bus type.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    /// `y`.
+    Byte(u8),
+    /// `b`.
+    Boolean(bool),
+    /// `n`.
+    Int16(i16),
+    /// `q`.
+    Uint16(u16),
+    /// `i`.
+    Int32(i32),
+    /// `u`.
+    Uint32(u32),
+    /// `x`.
+    Int64(i64),
+    /// `t`.
+    Uint64(u64),
+    /// `d`.
+    Double(f64),
+    /// `s`.
+    String(String),
+    /// `o`.
+    ObjectPath(ObjectPath),
+    /// `g`.
+    Signature(Signature),
+    /// `h`: the index of a descriptor among those its message carries.
+    UnixFd(u32),
+    /// `a`.
+    Array(Array),
+    /// `(...)`: its fields, one or more.
+    Struct(Vec<Value>),
+    /// `{..}`: a key and a value, only ever an element of an array.
+    DictEntry(Box<(Value, Value)>),
+    /// `v`: a value with its own type.
+    Variant(Box<Value>),
+}
+
+/// An array: its element type, and elements of that type alone.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Array {
+    element: Type,
+    items: Vec<Value>,
+}
+
+impl Array {
+    /// An array of `element`s holding `items`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::ElementType`] where an item is of another type.
+    pub fn new(element: Type, items: Vec<Value>) -> Result<Self, Error> {
+        if let Some(stranger) = items.iter().find(|item| item.type_of() != element) {
+            return Err(Error::ElementType {
+                element: element.to_string(),
+                found: stranger.type_of().to_string(),
+            });
+        }
+        Ok(Self { element, items })
+    }
+
+    /// A dictionary: an array of entries of a `key` and a `value` type,
+    /// holding `entries`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Key`] where `key` is no basic type, and
+    /// [`Error::ElementType`] where an entry's key or value is of another
+    /// type.
+    pub fn dictionary(key: Type, value: Type, entries: Vec<(Value, Value)>) -> Result<Self, Error> {
+        if !key.is_basic() {
+            return Err(Error::Key {
+                key: key.to_string(),
+            });
+        }
+        Self::new(
+            Type::DictEntry(Box::new(key), Box::new(value)),
+            entries
+                .into_iter()
+                .map(|entry| Value::DictEntry(Box::new(entry)))
+                .collect(),
+        )
+    }
+
+    /// An array of `element`s holding `items` the wire's reader read as
+    /// that type: held to it by the reading, not again.
+    pub(crate) const fn decoded(element: Type, items: Vec<Value>) -> Self {
+        Self { element, items }
+    }
+
+    /// The type of its elements.
+    #[must_use]
+    pub const fn element(&self) -> &Type {
+        &self.element
+    }
+
+    /// Its elements, in order.
+    #[must_use]
+    pub fn items(&self) -> &[Value] {
+        &self.items
+    }
+
+    /// Its elements, taken.
+    #[must_use]
+    pub fn into_items(self) -> Vec<Value> {
+        self.items
+    }
+
+    /// The value of the dictionary entry whose key is the text `key`: the
+    /// first, where a sender wrote several.
+    #[must_use]
+    pub fn entry(&self, key: &str) -> Option<&Value> {
+        self.items.iter().find_map(|item| match item {
+            Value::DictEntry(entry) if entry.0.string() == Some(key) => Some(&entry.1),
+            _ => None,
+        })
+    }
+}
+
+impl Value {
+    /// The value's type.
+    #[must_use]
+    pub fn type_of(&self) -> Type {
+        match self {
+            Self::Byte(_) => Type::Byte,
+            Self::Boolean(_) => Type::Boolean,
+            Self::Int16(_) => Type::Int16,
+            Self::Uint16(_) => Type::Uint16,
+            Self::Int32(_) => Type::Int32,
+            Self::Uint32(_) => Type::Uint32,
+            Self::Int64(_) => Type::Int64,
+            Self::Uint64(_) => Type::Uint64,
+            Self::Double(_) => Type::Double,
+            Self::String(_) => Type::String,
+            Self::ObjectPath(_) => Type::ObjectPath,
+            Self::Signature(_) => Type::Signature,
+            Self::UnixFd(_) => Type::UnixFd,
+            Self::Array(array) => Type::Array(Box::new(array.element.clone())),
+            Self::Struct(fields) => Type::Struct(fields.iter().map(Self::type_of).collect()),
+            Self::DictEntry(entry) => {
+                Type::DictEntry(Box::new(entry.0.type_of()), Box::new(entry.1.type_of()))
+            }
+            Self::Variant(_) => Type::Variant,
+        }
+    }
+
+    /// The text of a `s`.
+    #[must_use]
+    pub fn string(&self) -> Option<&str> {
+        match self {
+            Self::String(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The text of a `s` or an `o`: what a match rule's `argNpath` reads.
+    #[must_use]
+    pub fn string_or_path(&self) -> Option<&str> {
+        match self {
+            Self::String(text) => Some(text),
+            Self::ObjectPath(path) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// The path of an `o`.
+    #[must_use]
+    pub const fn object_path(&self) -> Option<&ObjectPath> {
+        match self {
+            Self::ObjectPath(path) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// The truth of a `b`.
+    #[must_use]
+    pub const fn boolean(&self) -> Option<bool> {
+        match self {
+            Self::Boolean(truth) => Some(*truth),
+            _ => None,
+        }
+    }
+
+    /// The number of a `u`.
+    #[must_use]
+    pub const fn uint32(&self) -> Option<u32> {
+        match self {
+            Self::Uint32(number) => Some(*number),
+            _ => None,
+        }
+    }
+
+    /// The index of an `h`.
+    #[must_use]
+    pub const fn unix_fd(&self) -> Option<u32> {
+        match self {
+            Self::UnixFd(index) => Some(*index),
+            _ => None,
+        }
+    }
+
+    /// The elements of an `a`.
+    #[must_use]
+    pub const fn array(&self) -> Option<&Array> {
+        match self {
+            Self::Array(array) => Some(array),
+            _ => None,
+        }
+    }
+
+    /// The fields of a `(...)`.
+    #[must_use]
+    pub fn fields(&self) -> Option<&[Self]> {
+        match self {
+            Self::Struct(fields) => Some(fields),
+            _ => None,
+        }
+    }
+
+    /// The value inside a `v`.
+    #[must_use]
+    pub fn variant(&self) -> Option<&Self> {
+        match self {
+            Self::Variant(inner) => Some(inner),
+            _ => None,
+        }
+    }
+}
+
+impl From<u8> for Value {
+    fn from(value: u8) -> Self {
+        Self::Byte(value)
+    }
+}
+
+impl From<bool> for Value {
+    fn from(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+}
+
+impl From<i16> for Value {
+    fn from(value: i16) -> Self {
+        Self::Int16(value)
+    }
+}
+
+impl From<u16> for Value {
+    fn from(value: u16) -> Self {
+        Self::Uint16(value)
+    }
+}
+
+impl From<i32> for Value {
+    fn from(value: i32) -> Self {
+        Self::Int32(value)
+    }
+}
+
+impl From<u32> for Value {
+    fn from(value: u32) -> Self {
+        Self::Uint32(value)
+    }
+}
+
+impl From<i64> for Value {
+    fn from(value: i64) -> Self {
+        Self::Int64(value)
+    }
+}
+
+impl From<u64> for Value {
+    fn from(value: u64) -> Self {
+        Self::Uint64(value)
+    }
+}
+
+impl From<f64> for Value {
+    fn from(value: f64) -> Self {
+        Self::Double(value)
+    }
+}
+
+impl From<&str> for Value {
+    fn from(value: &str) -> Self {
+        Self::String(value.to_owned())
+    }
+}
+
+impl From<String> for Value {
+    fn from(value: String) -> Self {
+        Self::String(value)
+    }
+}
+
+impl From<ObjectPath> for Value {
+    fn from(value: ObjectPath) -> Self {
+        Self::ObjectPath(value)
+    }
+}
+
+impl From<Signature> for Value {
+    fn from(value: Signature) -> Self {
+        Self::Signature(value)
+    }
+}
+
+impl From<Array> for Value {
+    fn from(value: Array) -> Self {
+        Self::Array(value)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Array, Error, Value};
+    use crate::names::ObjectPath;
+    use crate::signature::{Signature, Type};
+
+    #[test]
+    fn every_value_says_its_type() {
+        let path = ObjectPath::read("/a").expect("good");
+        let signature = Signature::read("as").expect("good");
+        let values: Vec<Value> = vec![
+            7_u8.into(),
+            true.into(),
+            (-2_i16).into(),
+            2_u16.into(),
+            (-4_i32).into(),
+            4_u32.into(),
+            (-8_i64).into(),
+            8_u64.into(),
+            0.5_f64.into(),
+            "text".into(),
+            String::from("owned").into(),
+            path.clone().into(),
+            signature.clone().into(),
+            Value::UnixFd(0),
+            Array::new(Type::Int32, vec![1_i32.into()])
+                .expect("one type")
+                .into(),
+            Value::Struct(vec![1_u8.into(), "a".into()]),
+            Value::Variant(Box::new(1_u32.into())),
+        ];
+        let types: String = values
+            .iter()
+            .map(|value| value.type_of().to_string())
+            .collect();
+        assert_eq!(types, "ybnqiuxtdssoghai(ys)v");
+        let entry = Value::DictEntry(Box::new(("k".into(), 1_u32.into())));
+        assert_eq!(entry.type_of().to_string(), "{su}");
+    }
+
+    #[test]
+    fn an_array_holds_its_element_type_alone() {
+        assert_eq!(
+            Array::new(Type::String, vec!["a".into(), 1_u32.into()]),
+            Err(Error::ElementType {
+                element: "s".to_owned(),
+                found: "u".to_owned()
+            })
+        );
+        let empty = Array::new(Type::ObjectPath, Vec::new()).expect("empty");
+        assert_eq!(empty.element(), &Type::ObjectPath);
+        assert_eq!(empty.items(), []);
+        let array = Array::new(Type::Byte, vec![1_u8.into(), 2_u8.into()]).expect("bytes");
+        assert_eq!(array.clone().into_items(), [Value::Byte(1), Value::Byte(2)]);
+        assert_eq!(
+            Array::new(Type::Byte, vec![1_u32.into()])
+                .expect_err("refused")
+                .to_string(),
+            "an array of y was handed a value of u"
+        );
+    }
+
+    #[test]
+    fn a_dictionary_has_basic_keys_and_finds_an_entry_by_its_text() {
+        let dictionary = Array::dictionary(
+            Type::String,
+            Type::Variant,
+            vec![
+                ("Active".into(), Value::Variant(Box::new(true.into()))),
+                ("Active".into(), Value::Variant(Box::new(false.into()))),
+            ],
+        )
+        .expect("good");
+        assert_eq!(
+            dictionary.entry("Active").and_then(Value::variant),
+            Some(&Value::Boolean(true))
+        );
+        assert_eq!(dictionary.entry("Name"), None);
+        let numbered = Array::dictionary(
+            Type::Uint32,
+            Type::Uint32,
+            vec![(1_u32.into(), 2_u32.into())],
+        )
+        .expect("good");
+        assert_eq!(numbered.entry("1"), None);
+        assert_eq!(
+            Array::dictionary(Type::Variant, Type::String, Vec::new()),
+            Err(Error::Key {
+                key: "v".to_owned()
+            })
+        );
+        assert_eq!(
+            Array::dictionary(Type::Variant, Type::String, Vec::new())
+                .expect_err("refused")
+                .to_string(),
+            "a dictionary's key of v is no basic type"
+        );
+        assert_eq!(
+            Array::dictionary(Type::String, Type::String, vec![("a".into(), 1_u8.into())]),
+            Err(Error::ElementType {
+                element: "{ss}".to_owned(),
+                found: "{sy}".to_owned()
+            })
+        );
+    }
+
+    #[test]
+    fn each_accessor_answers_its_own_type_alone() {
+        let path = ObjectPath::read("/a").expect("good");
+        let text = Value::from("t");
+        let object = Value::from(path.clone());
+        assert_eq!(text.string(), Some("t"));
+        assert_eq!(object.string(), None);
+        assert_eq!(text.string_or_path(), Some("t"));
+        assert_eq!(object.string_or_path(), Some("/a"));
+        assert_eq!(Value::Byte(1).string_or_path(), None);
+        assert_eq!(object.object_path(), Some(&path));
+        assert_eq!(text.object_path(), None);
+        assert_eq!(Value::Boolean(true).boolean(), Some(true));
+        assert_eq!(text.boolean(), None);
+        assert_eq!(Value::Uint32(3).uint32(), Some(3));
+        assert_eq!(text.uint32(), None);
+        assert_eq!(Value::UnixFd(2).unix_fd(), Some(2));
+        assert_eq!(text.unix_fd(), None);
+        let array = Array::new(Type::Byte, Vec::new()).expect("empty");
+        assert_eq!(Value::from(array.clone()).array(), Some(&array));
+        assert_eq!(text.array(), None);
+        assert_eq!(
+            Value::Struct(vec![text.clone()]).fields(),
+            Some(&[text.clone()][..])
+        );
+        assert_eq!(text.fields(), None);
+        assert_eq!(
+            Value::Variant(Box::new(text.clone())).variant(),
+            Some(&text)
+        );
+        assert_eq!(text.variant(), None);
+    }
+}

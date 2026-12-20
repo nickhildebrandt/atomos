@@ -133,6 +133,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-dbus"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "bitflags",
+ "hex",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
@@ -210,6 +220,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-cyclonedx",
+ "atomos-dbus",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-feeds",

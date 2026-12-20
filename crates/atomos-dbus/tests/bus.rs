@@ -1,0 +1,384 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The client on a bus of the test's own, Debian's `dbus-daemon` 1.16, the
+//! reference implementation: every message it sends is one the reference
+//! takes, and every one it reads is one the reference wrote or passed on --
+//! names, calls between two connections with values of every type in both
+//! byte orders, descriptors through the bus both ways, signals by match
+//! rule, errors, properties, a message larger than the socket holds, and a
+//! bus that goes away.
+
+mod common;
+
+use std::os::fd::AsFd as _;
+use std::time::Duration;
+
+use atomos_dbus::connection::{Connection, Error};
+use atomos_dbus::marshalling::Endianness;
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::names::ObjectPath;
+use atomos_dbus::signature::{Signature, Type};
+use atomos_dbus::value::{Array, Value};
+
+use common::bus::{Bus, PATIENCE};
+use common::fake::{contents, file};
+
+/// The name the serving connection holds.
+const SERVICE: &str = "org.atomos.Test";
+
+/// `RequestName`'s `DO_NOT_QUEUE`.
+const DO_NOT_QUEUE: u32 = 4;
+
+/// A value of every type.
+fn every_type() -> Vec<Value> {
+    vec![
+        Value::Byte(200),
+        Value::Boolean(true),
+        Value::Int16(-2),
+        Value::Uint16(2),
+        Value::Int32(-4),
+        Value::Uint32(4),
+        Value::Int64(-8),
+        Value::Uint64(8),
+        Value::Double(0.25),
+        Value::from("text"),
+        ObjectPath::read("/org/atomos/a").expect("good").into(),
+        Signature::read("a{sv}").expect("good").into(),
+        Array::dictionary(
+            Type::String,
+            Type::Variant,
+            vec![
+                ("one".into(), Value::Variant(Box::new(Value::Uint32(1)))),
+                (
+                    "nested".into(),
+                    Value::Variant(Box::new(Value::Struct(vec![
+                        Value::Byte(1),
+                        Value::Variant(Box::new(Value::from("deep"))),
+                    ]))),
+                ),
+            ],
+        )
+        .expect("a dictionary")
+        .into(),
+        Value::Struct(vec![Value::Int64(1), Value::from("")]),
+        Array::new(Type::Uint64, Vec::new()).expect("empty").into(),
+    ]
+}
+
+/// A connection that holds [`SERVICE`].
+fn service(bus: &Bus) -> Connection {
+    let mut service = bus.connect();
+    assert_eq!(
+        service
+            .request_name(SERVICE, DO_NOT_QUEUE, PATIENCE)
+            .expect("asked"),
+        1
+    );
+    service
+}
+
+/// The next call `service` is sent, waited for.
+fn next_call(service: &mut Connection) -> Message {
+    loop {
+        let message = service
+            .receive(PATIENCE)
+            .expect("received")
+            .expect("a message in time");
+        if message.kind() == Kind::MethodCall {
+            return message;
+        }
+    }
+}
+
+/// A call of `member` on `/a` of [`SERVICE`], of `body`.
+fn call(member: &str, body: Vec<Value>) -> Message {
+    Message::method_call("/a", member)
+        .and_then(|call| call.with_interface("org.atomos.Test"))
+        .and_then(|call| call.with_destination(SERVICE))
+        .and_then(|call| call.with_body(body))
+        .expect("a call")
+}
+
+#[test]
+fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
+    let bus = Bus::start();
+    let mut first = bus.connect();
+    assert!(first.unique_name().is_unique(), "{}", first.unique_name());
+    assert!(first.unix_fds());
+    assert_eq!(
+        first
+            .request_name(SERVICE, DO_NOT_QUEUE, PATIENCE)
+            .expect("asked"),
+        1
+    );
+    let mut second = bus.connect();
+    assert_ne!(second.unique_name(), first.unique_name());
+    assert_eq!(
+        second
+            .request_name(SERVICE, DO_NOT_QUEUE, PATIENCE)
+            .expect("asked"),
+        3
+    );
+    assert_eq!(
+        second
+            .name_owner(SERVICE, PATIENCE)
+            .expect("asked")
+            .as_ref(),
+        Some(first.unique_name())
+    );
+    assert_eq!(
+        second
+            .name_owner("org.atomos.Nobody", PATIENCE)
+            .expect("asked"),
+        None
+    );
+    // A name of no grammar's is the bus's to refuse, and is said as it
+    // refused it.
+    let refused = second
+        .request_name("not a name", DO_NOT_QUEUE, PATIENCE)
+        .expect_err("refused");
+    assert!(
+        matches!(&refused, Error::Refused { name, .. }
+            if name == "org.freedesktop.DBus.Error.InvalidArgs"),
+        "{refused:?}"
+    );
+}
+
+#[test]
+fn a_call_with_every_type_is_answered_in_both_byte_orders() {
+    let bus = Bus::start();
+    let mut server = service(&bus);
+    let mut client = bus.connect();
+    let answering = std::thread::spawn(move || {
+        for order in [Endianness::Big, Endianness::Little] {
+            let asked = next_call(&mut server);
+            assert_eq!(asked.endianness(), order, "the bus passes the order on");
+            assert_eq!(asked.body().expect("its body"), every_type());
+            let answer = Message::method_return(&asked)
+                .and_then(|answer| answer.with_body(asked.body().expect("its body").to_vec()))
+                .expect("an answer")
+                .with_endianness(Endianness::Big);
+            server.send(&answer, PATIENCE).expect("answered");
+        }
+    });
+    for order in [Endianness::Big, Endianness::Little] {
+        let answer = client
+            .call(&call("Echo", every_type()).with_endianness(order), PATIENCE)
+            .expect("answered");
+        assert_eq!(answer.endianness(), Endianness::Big);
+        assert_eq!(answer.body().expect("its body"), every_type());
+        assert_eq!(answer.signature().to_string(), "ybnqiuxtdsoga{sv}(xs)at");
+    }
+    answering.join().expect("the server answered");
+}
+
+#[test]
+fn descriptors_pass_through_the_bus_both_ways() {
+    let bus = Bus::start();
+    let mut server = service(&bus);
+    let mut client = bus.connect();
+    let answering = std::thread::spawn(move || {
+        let mut asked = next_call(&mut server);
+        assert_eq!(
+            asked.body().expect("its body"),
+            [Value::UnixFd(0), Value::UnixFd(1)]
+        );
+        let mut fds = asked.take_fds().into_iter();
+        let first = contents(fds.next().expect("the first"));
+        let second = contents(fds.next().expect("the second"));
+        let answer = Message::method_return(&asked)
+            .and_then(|answer| answer.with_body(vec![Value::UnixFd(0)]))
+            .expect("an answer")
+            .with_fds(vec![file(&[first, second].concat())]);
+        server.send(&answer, PATIENCE).expect("answered");
+    });
+    let asked = call("Join", vec![Value::UnixFd(0), Value::UnixFd(1)])
+        .with_fds(vec![file(b"one,"), file(b"two")]);
+    let mut answer = client.call(&asked, PATIENCE).expect("answered");
+    assert_eq!(answer.body().expect("its body"), [Value::UnixFd(0)]);
+    let joined = answer.take_fds().into_iter().next().expect("a descriptor");
+    assert_eq!(contents(joined), b"one,two");
+    answering.join().expect("the server answered");
+}
+
+#[test]
+fn a_signal_reaches_the_connection_whose_rule_matches_it_alone() {
+    let bus = Bus::start();
+    let mut listener = bus.connect();
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .interface("org.atomos.Test")
+        .and_then(|rule| rule.argument(0, "wanted"))
+        .expect("a rule");
+    listener.add_match(&rule, PATIENCE).expect("asked for");
+    let mut emitter = bus.connect();
+    let signal = |argument: &str| {
+        Message::signal("/a", "org.atomos.Test", "Changed")
+            .and_then(|signal| signal.with_body(vec![argument.into()]))
+            .expect("a signal")
+    };
+    emitter.send(&signal("unwanted"), PATIENCE).expect("sent");
+    emitter.send(&signal("wanted"), PATIENCE).expect("sent");
+    // The bus keeps a sender's order: the first signal to arrive is the
+    // wanted one only where the unwanted one never does. NameAcquired, the
+    // bus's own, is sent to every connection without a rule.
+    let arrived = loop {
+        let message = listener
+            .receive(PATIENCE)
+            .expect("received")
+            .expect("in time");
+        if message.member().is_some_and(|member| member == "Changed") {
+            break message;
+        }
+        assert_eq!(message.member().map(AsRef::as_ref), Some("NameAcquired"));
+    };
+    assert_eq!(arrived.body().expect("its body"), [Value::from("wanted")]);
+    assert_eq!(arrived.sender(), Some(emitter.unique_name()));
+    assert!(rule.matches(&arrived));
+}
+
+#[test]
+fn an_answer_that_is_an_error_is_said_with_its_name() {
+    let bus = Bus::start();
+    let mut client = bus.connect();
+    let unknown = Message::method_call("/org/freedesktop/DBus", "NoSuchMethod")
+        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+        .expect("a call");
+    match client.call(&unknown, PATIENCE) {
+        Err(Error::Refused { name, text }) => {
+            assert_eq!(name, "org.freedesktop.DBus.Error.UnknownMethod");
+            assert!(text.contains("NoSuchMethod"), "{text}");
+        }
+        other => panic!("refused, not {other:?}"),
+    }
+    // A rule that asks to eavesdrop, which this bus's policy allows.
+    let eavesdropping = MatchRule::new()
+        .eavesdrop(true)
+        .argument(0, "x")
+        .expect("a rule");
+    assert!(client.add_match(&eavesdropping, PATIENCE).is_ok());
+}
+
+#[test]
+fn a_property_is_read_out_of_its_variant() {
+    let bus = Bus::start();
+    let mut server = service(&bus);
+    let mut client = bus.connect();
+    let answering = std::thread::spawn(move || {
+        let asked = next_call(&mut server);
+        assert_eq!(
+            asked.interface().map(AsRef::as_ref),
+            Some("org.freedesktop.DBus.Properties")
+        );
+        assert_eq!(
+            asked.body().expect("its body"),
+            [Value::from("org.atomos.Test"), Value::from("Active")]
+        );
+        let answer = Message::method_return(&asked)
+            .and_then(|answer| {
+                answer.with_body(vec![Value::Variant(Box::new(Value::Boolean(true)))])
+            })
+            .expect("an answer");
+        server.send(&answer, PATIENCE).expect("answered");
+    });
+    assert_eq!(
+        client
+            .property(SERVICE, "/a", "org.atomos.Test", "Active", PATIENCE)
+            .expect("read"),
+        Value::Boolean(true)
+    );
+    answering.join().expect("the server answered");
+}
+
+#[test]
+fn what_arrives_while_a_call_waits_is_kept_in_order_and_said_pending() {
+    let bus = Bus::start();
+    let mut server = service(&bus);
+    let mut client = bus.connect();
+    // NameAcquired, which the bus sent at once, read away first.
+    let acquired = client
+        .receive(PATIENCE)
+        .expect("received")
+        .expect("in time");
+    assert_eq!(acquired.member().map(AsRef::as_ref), Some("NameAcquired"));
+    assert!(!client.pending());
+    let unique = client.unique_name().to_string();
+    let answering = std::thread::spawn(move || {
+        let asked = next_call(&mut server);
+        for number in [1_u32, 2] {
+            let signal = Message::signal("/a", "org.atomos.Test", "Before")
+                .and_then(|signal| signal.with_destination(&unique))
+                .and_then(|signal| signal.with_body(vec![number.into()]))
+                .expect("a signal");
+            server.send(&signal, PATIENCE).expect("sent");
+        }
+        let answer = Message::method_return(&asked).expect("an answer");
+        server.send(&answer, PATIENCE).expect("answered");
+    });
+    client
+        .call(&call("Ping", Vec::new()), PATIENCE)
+        .expect("answered");
+    answering.join().expect("the server answered");
+    assert!(client.pending());
+    for number in [1_u32, 2] {
+        let kept = client
+            .receive(Duration::ZERO)
+            .expect("received")
+            .expect("kept");
+        assert_eq!(kept.body().expect("its body"), [Value::Uint32(number)]);
+    }
+    assert!(!client.pending());
+    assert!(client.as_fd().try_clone_to_owned().is_ok());
+}
+
+#[test]
+fn a_message_larger_than_the_socket_holds_crosses_whole() {
+    let bus = Bus::start();
+    let mut server = service(&bus);
+    let mut client = bus.connect();
+    let large: Vec<Value> = (0_u8..=255)
+        .cycle()
+        .take(4 << 20)
+        .map(Value::Byte)
+        .collect();
+    let large = Array::new(Type::Byte, large).expect("bytes");
+    let expected = large.clone();
+    let answering = std::thread::spawn(move || {
+        let asked = next_call(&mut server);
+        assert_eq!(asked.body().expect("its body"), [Value::Array(expected)]);
+        let answer = Message::method_return(&asked)
+            .and_then(|answer| answer.with_body(asked.body().expect("its body").to_vec()))
+            .expect("an answer");
+        server.send(&answer, PATIENCE).expect("answered");
+    });
+    let answer = client
+        .call(&call("Echo", vec![large.clone().into()]), PATIENCE)
+        .expect("answered");
+    assert_eq!(answer.body().expect("its body"), [Value::Array(large)]);
+    answering.join().expect("the server answered");
+}
+
+#[test]
+fn a_bus_that_goes_away_ends_the_connection_and_a_call_waits_its_time() {
+    let mut bus = Bus::start();
+    let mut client = bus.connect();
+    let _server = service(&bus);
+    // A call the holder never answers waits as long as it was given.
+    let given = Duration::from_millis(200);
+    assert!(matches!(
+        client.call(&call("Ignored", Vec::new()), given),
+        Err(Error::TimedOut(within)) if within == given
+    ));
+    // Nothing comes, in no time at all.
+    while client.receive(Duration::ZERO).expect("received").is_some() {}
+    bus.stop();
+    let ended = loop {
+        match client.receive(PATIENCE) {
+            Ok(Some(_)) => {}
+            outcome => break outcome,
+        }
+    };
+    assert!(matches!(ended, Err(Error::Closed)), "{ended:?}");
+}
