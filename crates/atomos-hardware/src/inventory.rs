@@ -11,7 +11,7 @@
 //! | Processors | `/sys/devices/system/cpu/online` | The logical processors the scheduler runs on |
 //! | The processor's capabilities | the CPUID instruction ([`crate::cpuid`]) | The processor's own answer, which needs no file of the kernel's |
 //! | Virtualisation | `/sys/class/misc/kvm` | The kernel registers `/dev/kvm` only where VT-x or AMD-V is there and the firmware left it on |
-//! | An IOMMU | an entry in `/sys/kernel/iommu_groups` | The kernel makes groups only where it uses an IOMMU -- one it found and left off, as Debian's kernel leaves Intel's without `intel_iommu=on`, makes none |
+//! | An IOMMU | an entry in `/sys/kernel/iommu_groups` | The kernel makes groups only where it uses an IOMMU -- none where the firmware describes none or the command line turns it off. Debian's kernel uses Intel's and AMD's by default, and groups Intel's integrated GPU too, in a one-to-one domain |
 //! | TPM 2.0 | `tpm_version_major` of a TPM in `/sys/class/tpm` | The kernel's own word on the TPM's version |
 //! | UEFI | `/sys/firmware/efi` | The kernel makes it where UEFI started it |
 //! | Secure Boot | the variables `SecureBoot` and `SetupMode` in efivarfs | The firmware's word on whether it has Secure Boot, and whether it enforces it ([`SecureBoot`]) |

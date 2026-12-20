@@ -79,6 +79,6 @@ Every build derives what its image needs of a machine from the machine's configu
 | the journal, the vault and the updater | journald's, the keyring's and `atomos-update`'s memory: to be measured as each one's peak in the acceptance runs | built, not measured yet: roadmap M3.14 |
 | the IDS | Suricata's memory and processors, per network it watches: measured on the router's hardware when it is built | not built yet: roadmap M5.58 |
 | containers | k3s's memory and processors: measured when the module is built | not built yet: roadmap M5.1 |
-| virtual machines | VT-x or AMD-V and an IOMMU the kernel uses (`intel_iommu=on` on Intel) at the minimum, and each guest's memory and processors: KubeVirt in k3s | not built yet: roadmap M11.1 |
+| virtual machines | VT-x or AMD-V and an IOMMU the kernel uses at the minimum, and each guest's memory and processors: KubeVirt in k3s | not built yet: roadmap M11.1 |
 | Ceph | Three machines, each OSD's disk and memory: measured when Rook/Ceph is built | not built yet: roadmap M5.10 |
 | monitoring | VictoriaMetrics', VictoriaLogs' and Grafana's memory, by what they keep: measured when they are built | not built yet: roadmap M7.6 |

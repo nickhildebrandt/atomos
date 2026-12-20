@@ -128,7 +128,10 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // No page of code at the same address in every process; Debian's default.
     "vsyscall=none",
     // What a device reads and writes goes through the IOMMU, and a mapping
-    // taken back is gone at once rather than at the next batch.
+    // taken back is gone at once rather than at the next batch. Intel's
+    // integrated GPU is the exception: Debian's kernel gives it a one-to-one
+    // domain, which `iommu.passthrough=0` does not reach; `intel_iommu=on`
+    // would translate it, and is to be measured per hardware.
     "iommu.passthrough=0",
     "iommu.strict=1",
     // Nothing writes through `/proc/<pid>/mem` to what a process mapped
