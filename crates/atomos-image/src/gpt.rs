@@ -392,7 +392,7 @@ impl Written {
 /// disk, two on the same sectors, a name that would have to be cut.
 pub fn write(table: &Table) -> Result<Written, Error> {
     let sector = table.sector;
-    let needed = first_usable(sector) * 2;
+    let needed = first_usable(sector) + Written::reserved_at_the_end(sector) + 1;
     if table.sectors < needed {
         return Err(Error::TooSmall {
             sectors: table.sectors,
