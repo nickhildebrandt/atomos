@@ -36,6 +36,9 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# A package's files told apart by kind, as the build's reader of its data.tar
+# gives them (decision 0135).
+atomos-archive = { workspace = true }
 # The configuration of the machine whose finished build a guest installs,
 # read as the build reads it, for what its record says the image needs.
 atomos-config = { workspace = true }

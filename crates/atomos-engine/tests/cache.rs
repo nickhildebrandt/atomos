@@ -1012,3 +1012,69 @@ fn the_first_step_to_run_is_the_first_whose_result_is_not_kept() {
     plan.steps[1].module = "unregistered";
     assert_eq!(run::first_to_run(&plan, &registry, &cache, None), 1);
 }
+
+/// Each list of sources the build script hashes into a kept result's name:
+/// its name and its string literals.
+fn epoch_lists() -> Vec<(String, Vec<String>)> {
+    let script = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/build.rs"))
+        .expect("the build script");
+    script
+        .split("\nconst ")
+        .skip(1)
+        .filter_map(|item| item.split_once(": &[&str] = &["))
+        .map(|(name, rest)| {
+            let list = rest.split("];").next().unwrap_or_default();
+            let sources = list
+                .split('"')
+                .skip(1)
+                .step_by(2)
+                .map(str::to_owned)
+                .collect();
+            (name.to_owned(), sources)
+        })
+        .collect()
+}
+
+#[test]
+fn a_kept_result_read_through_the_tar_reader_is_named_by_the_reader_too() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let lists = epoch_lists();
+    assert!(lists.len() >= 4, "the lists read: {lists:?}");
+    // The archive crate's sources a kept step is named by: the reader the
+    // package steps read their packages with.
+    let archive = |sources: &[String]| -> Vec<String> {
+        sources
+            .iter()
+            .filter(|source| source.starts_with("../atomos-archive/"))
+            .cloned()
+            .collect()
+    };
+    let step = lists
+        .iter()
+        .find(|(name, _)| name == "MAKES_A_STEP")
+        .map(|(_, sources)| archive(sources))
+        .expect("the step's list");
+    assert!(!step.is_empty(), "a step is named by the tar reader");
+    for (name, sources) in &lists {
+        let reads_tar = sources
+            .iter()
+            .filter(|source| {
+                source.starts_with("src/")
+                    && std::path::Path::new(source)
+                        .extension()
+                        .is_some_and(|extension| extension == "rs")
+            })
+            .any(|source| {
+                fs::read_to_string(root.join(source))
+                    .unwrap_or_else(|error| panic!("{source}: {}", atomos_journal::said(&error)))
+                    .contains("atomos_archive::tar")
+            });
+        if reads_tar {
+            assert_eq!(
+                archive(sources),
+                step,
+                "{name} reads tar and is not named by the reader: {sources:?}"
+            );
+        }
+    }
+}

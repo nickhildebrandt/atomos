@@ -1,0 +1,182 @@
+# 0135 -- tar and ZIP are atomos's own
+
+**Date:** 2026-12-20 · **Status:** accepted (the owner, 2026-12-20: tar and
+ZIP written by atomos itself, replacing the `tar` and `zip` crates; deflate
+through Debian's zlib by `flate2`, as [decision 0039](0039-linked-against-debian.md)
+has it) · **Amends:** [0114](0114-the-archive-manager-reads-archives-in-rust.md)'s
+crates, [0007](0007-initial-dependencies.md)'s `tar` · **Paragraphs:** §4,
+§5, §7 · **Measured:**
+[0124](../measurements/0124-the-archive-formats-against-tar-and-zip.md) ·
+**Question:** Q-537 (decided: the owner's Q6 of 2026-12-20)
+
+## Context
+
+atomos read and wrote tar in three places and ZIP in two. `atomos-oci` had
+its own streaming tar reader, which the layer reader, the package reader
+and the rescue shell went through; `atomos-modules` wrote a package's two
+tar archives with a ustar writer of its own; the Archive Manager's model
+took the `tar` crate (0.4.46) for both, and the `zip` crate (9.10.0) for
+ZIP; and the vulnerability scan read OSV's ZIP archive with a reader of its
+own. Five implementations of two formats, each with its own idea of what a
+hostile archive is, against the rule of one way (CONTRIBUTING §1) and the
+owner's rule of 2026-12-20 that every reader of an archive is held to one
+set of bounds (roadmap M4.80). The `zip` crate brought fourteen crates to
+the lock, among them `wasm-bindgen`'s five, a SHA-1, an AES and a key
+derivation atomos never asks for and has to keep out of the cryptography
+rule's way (`ci/cryptography-crates.tsv`); the dependency tables of
+2026-12-20 rated it the hardest dependency to keep (pain 4) and the `tar`
+crate's three days to write.
+
+## Decision
+
+**`atomos-archive`, a leaf crate of the workspace, depending on nothing of
+the project, is the one tar and the one ZIP of atomos.** Every reader and
+writer of either goes through it: the layer reader, the package reader and
+writer, the rescue shell, the engine's integrity check, the Archive
+Manager's model and the vulnerability scan. `tar` and `zip` leave both
+lock files.
+
+1. **tar.** `Reader` reads a stream member by member: ustar, pax (extended
+   headers, their `path`, `linkpath`, `uid`, `gid`, `uname`, `gname`,
+   `size` and `mtime` over the header's own; `hdrcharset`), GNU's long
+   names and links, GNU's base-256 numbers and negative times, v7's
+   directories, and sparse files in GNU's old form -- its map continued in
+   the blocks after the header -- and pax's 0.0, 0.1 and 1.0, read as the
+   file they were, holes as zeros. A global pax header is handed over as a
+   member of its own, its records unapplied, as Go's `archive/tar` and
+   libarchive hand it; `atomos-oci` refuses it in a layer. Every header's
+   checksum, every number's digits, every record's length and every sparse
+   map's order is checked before it is believed; a stream that ends inside
+   a member is an error. The headers before a member -- pax's, GNU's long
+   name and link, however many -- are held to the metadata bound together,
+   each pax record counted as what holding it costs too, and pax 1.0's map
+   is read a block at a time, each byte once; a pax map, 0.1's and 1.0's,
+   is held to the metadata bound with what holding its numbers costs (16
+   bytes each), not by its digits alone.
+2. **The tar writer** writes ustar; where ustar cannot hold a member -- a
+   name past its prefix and name, a link past a hundred bytes, an owner, a
+   size or a time past its digits, an owner's name past thirty-one bytes --
+   `Format::Pax` puts a pax header before it, named `PaxHeaders/` and the
+   member's last part, dated as the member is, with `hdrcharset=BINARY`
+   where a value is no UTF-8; `Format::Ustar` refuses it by what it is (a
+   Debian package's archives, which dpkg reads without pax). A name, link
+   or owner with a zero byte, a device number past seven octal digits and a
+   kind no writer writes are refused in both. Nothing written depends on the
+   clock, the machine or a process: the same members in the same order are
+   the same bytes. The order is the caller's -- the package writer sorts,
+   the Archive Manager writes what it was given in its order -- and so are
+   the owners' names: the package writer writes `root`, the Archive
+   Manager none.
+3. **ZIP.** `read` reads from the archive's end, as the format is read:
+   the end record whose comment reaches the end -- an archive with a
+   second such record, in the first one's comment, is refused, since a
+   reader of either end reads another archive -- ZIP64's end by its
+   locator -- or,
+   as Info-ZIP's zip writes to a pipe with `-fz`, none where only the
+   directory's offset is ZIP64's to say, which can only be right before the
+   end -- the central directory lying whole between the entries and the
+   end, holding exactly the records its end counts. Each entry's local
+   header must say what its directory record says: the name -- its bytes,
+   and the name a local Unicode Path field gives, which libarchive's
+   streaming reader takes, or none where the directory's gives none --
+   the method, the flags that change how its bytes are read, and the
+   CRC-32 and sizes
+   -- or, with a data descriptor (with or without its signature, sizes of
+   eight bytes where the entry is ZIP64's and of four otherwise, the other
+   width taken too where every value is the directory's), nought or the
+   directory's value in each, as Info-ZIP writes them. Two entries of one
+   name -- as a reader goes by it, decoded, a backslash a slash where the
+   system parts names so -- are refused (Android's "Master Key",
+   CVE-2013-4787), and so are two whose bytes overlap (Fifield's bomb,
+   CVE-2019-13232), a spanned archive and a masked directory. Names
+   are UTF-8 where bit 11 or a matching Unicode Path field (0x7075) says
+   so; IBM's code page 437 where a system of Microsoft's or IBM's made the
+   entry and the bytes are no UTF-8; the bytes as written, UTF-8 where they
+   are, where another made it -- as Info-ZIP's unzip, libarchive and 7-Zip
+   read a name Info-ZIP's zip and macOS write unflagged.
+4. **ZIP data.** `Entry::data` decodes stored and deflated entries, through
+   Debian's zlib, held to the size and CRC-32 the directory names
+   (`Checked`): data that ends early, goes on past its size or sums to
+   another CRC-32 is an error of its own. Another method's bytes are
+   `Entry::raw`, for a caller's decoder under the same check: the Archive
+   Manager decodes bzip2 and zstd with Debian's libbz2 and libzstd as
+   before. **An encrypted entry -- ZipCrypto, WinZip's AE-1 and AE-2,
+   PKWARE's strong encryption -- is listed with its encryption and its data
+   refused by name.** The owner decided it (Q6 of 2026-12-20, recorded as
+   Q-537): ZIP's AES and ZipCrypto are read only and never written, and
+   encrypted archives are written as 7z's AES-256 alone. Reading them
+   belongs to the sandboxed archive reader and the formats' read
+   exceptions in `atomos-cryptography` (roadmap M12.24, M12.26, M12.29),
+   not to this crate; no encrypted ZIP writer is built, here or later.
+   The default ratio, deflate's, holds every method: bzip2, LZMA and
+   Zstandard expand further than deflate can, so a caller that reads them
+   raises `Limits::ratio` and holds them by the size bounds -- the Archive
+   Manager does.
+5. **The ZIP writer** writes entries stored or deflated, each with its
+   permission bits, MS-DOS's time and Info-ZIP's extended timestamp, UTF-8
+   names flagged where they are not ASCII, in ZIP64 where a size, an offset
+   or the count needs it -- decided before the data from deflate's bound,
+   so that a local header never has to grow -- and copies an entry of
+   another archive as it is stored, encrypted or not, under a new name --
+   except an entry of PKWARE's strong encryption, whose decryption records
+   a copy does not carry, which is refused rather than written unreadable.
+   A name ZIP cannot hold, a repeated name and a method it does not write
+   are refused.
+6. **One set of bounds.** `Limits` -- entries, a name's bytes, metadata
+   held in memory, one entry's size, all entries' sizes, and a compressed
+   entry's ratio, deflate's at most 1032, the most deflate can expand -- is
+   every reader's, each refusal an error that names the bound. A caller
+   sets its own: OSV's archive its 64 MiB entry and 2 GiB total, a layer
+   its 1 MiB of metadata, the Archive Manager its count of entries alone,
+   since its extraction refuses, before a byte is written, what the
+   destination cannot hold.
+7. **Where names become paths is the caller's.** The crate hands over a
+   name as the archive says it; refusing `..`, an absolute name or a link
+   that leads out stays where a name becomes a path: the Archive Manager's
+   `EntryPath` and its `openat2` destination, the layer reader, the package
+   reader -- each with its own tests, unchanged by this decision.
+
+## Consequences
+
+- Verified against implementations that are not it (§7): the crate reads
+  twenty-nine archives GNU tar 1.35, bsdtar 3.7.4, Info-ZIP's zip 3.0 and 7-Zip
+  25.01 wrote, in every format they write, as the tree they were made from
+  (`tests/fixtures/*/make-fixtures.sh`, which reproduce them byte for
+  byte); the oracles extract and list what the writers write with the
+  pinned GNU tar and bsdtar, and test and extract it with unzip, 7-Zip and
+  bsdtar, and read what the pinned zip writes today. The Python oracles of
+  `atomos-oci`'s reader went with it.
+- A package's bytes are those the old writer wrote: a package of every
+  kind of member, a divided long name among them, keeps its 16,064 bytes
+  and its SHA-256 (`atomos-modules`, `a_package_keeps_the_bytes_the_writer_of_decision_0056_wrote`).
+  No product code writes an OCI layer; the tests' layers are written by the
+  same writer.
+- Fuzz targets `read_tar` (retargeted) and `read_zip` (new); OSV's archive
+  in `read_vulnerability_feeds` is read by the same reader.
+- The lock loses fourteen crates (`tar`, `zip`, `filetime`, `xattr`,
+  `typed-path`, `constant_time_eq`, `zeroize_derive`, `bumpalo`, `js-sys`
+  and `wasm-bindgen`'s five), and the cryptography list two rows.
+- Measured ([0124](../measurements/0124-the-archive-formats-against-tar-and-zip.md)):
+  36 % less binary than the two crates, a dependency set of 11 crates
+  instead of 25, the same speed but for writing a stored ZIP (0.64 to 0.67
+  of the crate's).
+- M12.25's two defences (overlapping entries, a local header that differs)
+  are built here, with M4.80's shared bounds type for tar and ZIP.
+
+## Alternatives
+
+- **Keep the crates.** Five implementations, `zip`'s cryptography and
+  `wasm-bindgen` in the lock, and three readers whose bounds differ.
+- **libarchive through a binding.** Refused by decision 0114 for the
+  Archive Manager -- C in the process, issue 326's links followed -- and
+  more so for the build, which reads every package of an image.
+- **Grow `atomos-oci`'s reader.** It was the best of the three tars, and
+  is this crate's beginning; but a layer's crate is no place for the
+  Archive Manager's or the scan's ZIP, and the model may not depend on it.
+
+## Cost of dropping it
+
+Some 7,000 lines of the crate and its tests, and its fixtures: going back
+means the `tar` and `zip` crates in the model, the scan and the tests again,
+oci's own reader and modules' own writer back, and five places to hold to
+one idea of a hostile archive.

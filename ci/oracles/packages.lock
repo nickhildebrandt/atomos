@@ -3,22 +3,23 @@
 # against. Written by atomos -- a build adds what it installs, `atomos lock
 # update` raises it to the archive as it is now -- and kept in the project's
 # repository. Not edited by hand.
-archive 66633276461223ce23fd0d46a3cff30398e1ef4bae56f82f8eabe520041c139f
+archive 35f21d55f3185c75e55ce40ba2d096b1831e1ad0a0eb69ea8169d6e533cd8169
 release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1797604440
+release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1797754444
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1797544424
-index main/binary-amd64/Packages 6e4324048b4681d12da7430e9784ec2630a5ec62e73acc50d69fd4a210cabe0c 2371707
+release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1797763992
+index main/binary-amd64/Packages ec8cd1a37c92c98d6958da07efbcf487437a70a73aea19ca34f24af5d9485d18 2371707
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
+package 7zip 25.01+dfsg-1~deb13u2 amd64 b2cb210bee3be6a10230b38b8645d71846d19364b157f44fd08e1a54cae1652f 1573700 http://deb.debian.org/debian/pool/main/7/7zip/7zip_25.01+dfsg-1~deb13u2_amd64.deb oracles
 package adduser 3.152 all e50984d2e1ef6300e3fd51303839842189a077b10cb5cadff1923df10c61c493 190932 http://deb.debian.org/debian/pool/main/a/adduser/adduser_3.152_all.deb oracles
 package apt 3.0.4 amd64 15c2030e0fb46580af4f1b4cc303f4bd26da781b004e99763bc9eff7cf8e19b8 1453228 http://deb.debian.org/debian/pool/main/a/apt/apt_3.0.4_amd64.deb oracles
 package base-files 13.8+deb13u8 amd64 f5a0546098f38bad5843380521781fe7214e5a283d3bed63f79c505545f262af 88324 http://deb.debian.org/debian/pool/main/b/base-files/base-files_13.8+deb13u8_amd64.deb oracles
@@ -55,6 +56,8 @@ package kea-dhcp4-server 2.6.3-1+deb13u1 amd64 4d1a5317f0061833bc51a2648ee4413a7
 package libacl1 2.3.2-2+b1 amd64 08074f01e384bc07c0c2d79a58cf4a6523f71cf75d1808101c79617656c9a39d 32860 http://deb.debian.org/debian/pool/main/a/acl/libacl1_2.3.2-2+b1_amd64.deb oracles
 package libapparmor1 4.1.0-1 amd64 4158976c77038b93021967f425b4cc505df18c4f5e3f444732399e7ed4af4419 43688 http://deb.debian.org/debian/pool/main/a/apparmor/libapparmor1_4.1.0-1_amd64.deb oracles
 package libapt-pkg7.0 3.0.4 amd64 577eb8f489de419290102364892dbd13ca256297b61f96d61b114fd4ac18be41 1113872 http://deb.debian.org/debian/pool/main/a/apt/libapt-pkg7.0_3.0.4_amd64.deb oracles
+package libarchive-tools 3.7.4-4+deb13u1 amd64 2b5a2e176e77aa2939d9144d3422f5e291f713ec62281a6c9699cd49fdd80e3e 87620 http://deb.debian.org/debian/pool/main/liba/libarchive/libarchive-tools_3.7.4-4+deb13u1_amd64.deb oracles
+package libarchive13t64 3.7.4-4+deb13u1 amd64 12e06195a899e8db371803ed70111fc7302573d3ed84e967d3d48ef2d543ace8 350192 http://deb.debian.org/debian/pool/main/liba/libarchive/libarchive13t64_3.7.4-4+deb13u1_amd64.deb oracles
 package libatomic1 14.2.0-19 amd64 212b399aae2f7299203d261a57e49372e09565a9a5ea971905f94a3960366c05 9308 http://deb.debian.org/debian/pool/main/g/gcc-14/libatomic1_14.2.0-19_amd64.deb oracles
 package libattr1 1:2.5.2-3 amd64 606b5ee12ea2786be607a17f40c1fb5e65c76ceaff66665bdf8f8c6c1b71d1fb 22876 http://deb.debian.org/debian/pool/main/a/attr/libattr1_2.5.2-3_amd64.deb oracles
 package libaudit-common 1:4.0.2-2+deb13u1 all b9d32e5ff04fd747aacb7d6b3ebbbbf734ddefb2f1695f0b1b2a4b5e51b1052e 12812 http://deb.debian.org/debian/pool/main/a/audit/libaudit-common_4.0.2-2+deb13u1_all.deb oracles
@@ -188,4 +191,5 @@ package unbound 1.26.3-0+deb13u1 amd64 be65bf1f2e4c35c9a97b93152c5a3b3c6ff7958b3
 package unzip 6.0-29+deb13u1 amd64 fc11f8736bdec6fc46a6864f75bce0c8206a790df37dbcab5ddb25b1bf0f58f0 172916 http://deb.debian.org/debian/pool/main/u/unzip/unzip_6.0-29+deb13u1_amd64.deb oracles
 package util-linux 2.41.5-0+deb13u1 amd64 7d5b1176cc3d8cc6b290b3ec17af458f362d9200845f30da22057a8198744430 1242392 http://deb.debian.org/debian/pool/main/u/util-linux/util-linux_2.41.5-0+deb13u1_amd64.deb oracles
 package xz-utils 5.8.1-1+deb13u2 amd64 66b060ef2f09722c947ba019da5e9a63f6bac9d7bf90b32339a72c0390acc53f 659760 http://deb.debian.org/debian/pool/main/x/xz-utils/xz-utils_5.8.1-1+deb13u2_amd64.deb oracles
+package zip 3.0-15+deb13u1 amd64 35b7ee1f2afbced2c356d5f7486ff5a05a961628fe7c7f08c582b6b2843e6489 234964 http://deb.debian.org/debian/pool/main/z/zip/zip_3.0-15+deb13u1_amd64.deb oracles
 package zlib1g 1:1.3.dfsg+really1.3.1-1+deb13u1 amd64 8c27c342230503b73dfde629642c3b352e87b554e06d60cf58772f236a305ceb 88720 http://deb.debian.org/debian/pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+deb13u1_amd64.deb oracles

@@ -9,7 +9,8 @@ parser boundary):
 | `read_metadata` | A squashfs metadata block | An image on a disk |
 | `read_registry_answer` | An image index or manifest, under the media type it claims | A registry |
 | `read_layer` | A layer: gzip, then tar, then folded | A registry |
-| `read_tar` | A tar archive, before its compression: every member and its contents | A registry's layers, Debian's packages |
+| `read_tar` | A tar archive, before its compression: ustar, pax and GNU's, sparse files among them; every member and its contents | A registry's layers, Debian's packages, a file the Archive Manager opens |
+| `read_zip` | A ZIP archive: its end and ZIP64's, its central directory, each local header held to it, and every entry's data inflated and checked | A file the Archive Manager opens, OSV's archive of advisories |
 | `read_deb` | A Debian package: the `ar` archive, its `data.tar` in each form, and each file's kind, mode and owners | Debian's archive, through the package cache |
 | `read_modinfo` | A kernel module's ELF object: its section headers, extended numbering included, and the `key=value` strings of its `.modinfo` | Debian's kernel package, through dpkg |
 | `read_names` | An image reference, a digest, a token challenge | A configuration, a registry |

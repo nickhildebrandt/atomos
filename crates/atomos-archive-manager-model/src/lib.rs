@@ -8,9 +8,11 @@
 //!
 //! Upstream hands most formats to libarchive and the rest to some twenty
 //! command-line programs it starts. This engine starts nothing (the
-//! desktop's rulebook, R22.16): tar, ZIP and the single compressed files are
-//! read and written by memory-safe Rust crates, their codecs Debian's zlib,
-//! libbz2, liblzma and libzstd (decision 0114).
+//! desktop's rulebook, R22.16): tar and ZIP are read and written by
+//! atomos's own memory-safe readers and writers, `atomos-archive` (decision
+//! 0135, in place of the crates decision 0114 took), and every codec, of
+//! the single compressed files too, is Debian's zlib, libbz2, liblzma or
+//! libzstd (decision 0114).
 //!
 //! Every operation is bounded and can be stopped: a [`control::Control`]
 //! carries the cancel flag the program pulls and the progress it shows, and

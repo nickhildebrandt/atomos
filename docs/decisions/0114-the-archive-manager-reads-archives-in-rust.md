@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-18 · **Status:** proposed (the File Roller port's, within
 the owner's decision that GNOME's apps are ported to Rust on GTK 4 and
-libadwaita; numbered from 0114 for QA to renumber) · **Paragraphs:** §3, §4,
+libadwaita; numbered from 0114 for QA to renumber) · **Amended by:**
+[0135](0135-tar-and-zip-are-atomos-s-own.md), whose `atomos-archive` replaced
+the `tar` and `zip` crates · **Paragraphs:** §3, §4,
 rules R22.16 ·
 [porting specification](../desktop/ports/file-roller.md)
 

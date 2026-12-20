@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! tar archives, plain or compressed: listed and read by the `tar` crate,
-//! which reads pax's and GNU's long names and sparse files, through the
-//! decoder of their compression.
+//! tar archives, plain or compressed: listed and read by atomos's own tar
+//! reader (`atomos_archive::tar`, decision 0135), which reads pax's and
+//! GNU's long names and sparse files, through the decoder of their
+//! compression.
 
 use std::collections::BTreeMap;
 use std::io::{BufReader, Read};
 use std::path::Path;
+
+use atomos_archive::tar::{Kind, Member, Reader};
 
 use super::{Archive, Data, damaged};
 use crate::codec;
@@ -17,32 +20,40 @@ use crate::format::Compression;
 use crate::path::EntryPath;
 use crate::time::Modified;
 
-/// What an entry of a tar archive is; nothing for the headers that only
-/// say something of the next entry or of the archive.
-fn kind(entry: &::tar::Entry<'_, impl Read>, limits: &Limits) -> Option<EntryKind> {
-    use ::tar::EntryType;
-    Some(match entry.header().entry_type() {
-        EntryType::Regular | EntryType::Continuous | EntryType::GNUSparse => EntryKind::File,
-        EntryType::Directory => EntryKind::Folder,
-        EntryType::Symlink => match entry.link_name_bytes() {
-            Some(target) if !target.is_empty() && target.len() <= limits.link_bytes => {
-                EntryKind::SymbolicLink(target.into_owned())
+/// What an entry of a tar archive is; nothing for a global pax header,
+/// which only says something of the members after it.
+fn kind(member: &Member, limits: &Limits) -> Option<EntryKind> {
+    Some(match member.kind {
+        Kind::Regular | Kind::Contiguous => EntryKind::File,
+        Kind::Directory => EntryKind::Folder,
+        Kind::Symlink => {
+            if !member.link.is_empty() && member.link.len() <= limits.link_bytes {
+                EntryKind::SymbolicLink(member.link.clone())
+            } else {
+                EntryKind::Special
             }
-            _ => EntryKind::Special,
+        }
+        Kind::HardLink => match EntryPath::read(&member.link, limits) {
+            Ok(target) => EntryKind::HardLink(target),
+            Err(_) => EntryKind::Special,
         },
-        EntryType::Link => match entry
-            .link_name_bytes()
-            .map(|target| EntryPath::read(&target, limits))
-        {
-            Some(Ok(target)) => EntryKind::HardLink(target),
-            _ => EntryKind::Special,
-        },
-        EntryType::XGlobalHeader
-        | EntryType::XHeader
-        | EntryType::GNULongName
-        | EntryType::GNULongLink => return None,
-        _ => EntryKind::Special,
+        Kind::GlobalHeader => return None,
+        Kind::CharacterDevice | Kind::BlockDevice | Kind::Fifo | Kind::Other(_) => {
+            EntryKind::Special
+        }
     })
+}
+
+/// The reader's error, as the engine says a damaged archive.
+fn unreadable(path: &Path) -> impl Fn(atomos_archive::tar::Error) -> Error + '_ {
+    move |error| match error {
+        atomos_archive::tar::Error::Read(source) => damaged(path, source),
+        atomos_archive::tar::Error::Entries { limit } => Error::TooManyEntries { limit },
+        other => damaged(
+            path,
+            std::io::Error::new(std::io::ErrorKind::InvalidData, other),
+        ),
+    }
 }
 
 /// The entries of the tar archive read from `reader`, and those whose
@@ -54,46 +65,39 @@ pub(super) fn list(
     limits: &Limits,
     control: &Control,
 ) -> Result<(Vec<Entry>, Vec<Refused>), Error> {
-    let unreadable = |source| damaged(path, source);
-    let mut archive = ::tar::Archive::new(codec::decoder(compression, BufReader::new(reader)));
+    let unreadable = unreadable(path);
+    let mut archive = Reader::bounded(
+        codec::decoder(compression, BufReader::new(reader)),
+        super::bounds(limits),
+    );
     let mut entries = Vec::new();
     let mut refused = Vec::new();
-    let read = archive.entries().map_err(unreadable)?;
-    for (position, item) in read.enumerate() {
+    let mut position = 0;
+    while let Some(member) = archive.next_member().map_err(&unreadable)? {
         control.checked()?;
-        let item = item.map_err(unreadable)?;
-        let Some(kind) = kind(&item, limits) else {
+        let at = position;
+        position += 1;
+        let Some(kind) = kind(&member, limits) else {
             continue;
         };
-        if entries.len() + refused.len() >= limits.entries {
-            return Err(Error::TooManyEntries {
-                limit: limits.entries,
-            });
-        }
-        let name = item.path_bytes();
-        match EntryPath::read(&name, limits) {
+        match EntryPath::read(&member.name, limits) {
             Ok(entry_path) => {
-                let header = item.header();
                 let folder = kind == EntryKind::Folder;
                 entries.push(Entry {
                     path: entry_path,
-                    size: (!folder).then(|| item.size()),
+                    size: (!folder).then_some(member.size),
                     packed: None,
-                    modified: header
-                        .mtime()
-                        .ok()
-                        .and_then(|seconds| i64::try_from(seconds).ok())
-                        .map(Modified::Unix),
-                    mode: header.mode().ok(),
+                    modified: Some(Modified::Unix(member.mtime)),
+                    mode: Some(member.mode),
                     encrypted: false,
-                    position,
+                    position: at,
                     kind,
                 });
             }
             Err(refusal) => refused.push(Refused {
-                name: String::from_utf8_lossy(&name).into_owned(),
+                name: String::from_utf8_lossy(&member.name).into_owned(),
                 refusal,
-                position,
+                position: at,
             }),
         }
     }
@@ -101,7 +105,8 @@ pub(super) fn list(
 }
 
 /// Hands `visitor` each entry of `positions` with its data, reading the
-/// archive from its start.
+/// archive from its start; one that ends before them was changed since it
+/// was listed.
 pub(super) fn visit<T>(
     archive: &Archive,
     reader: impl Read,
@@ -109,26 +114,35 @@ pub(super) fn visit<T>(
     control: &Control,
     visitor: &mut dyn FnMut(&Entry, &T, &mut Data<'_>) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let unreadable = |source| damaged(&archive.path, source);
+    let unreadable = unreadable(&archive.path);
     let decoded = codec::decoder(archive.format.compression, BufReader::new(reader));
-    let mut reader = ::tar::Archive::new(decoded);
-    let read = reader.entries().map_err(unreadable)?;
+    // No bound on the entries: listing held the archive to it already.
+    let mut reader = Reader::bounded(
+        decoded,
+        atomos_archive::limits::Limits {
+            entries: usize::MAX,
+            ..super::bounds(&Limits::default())
+        },
+    );
     // The entries chosen, by their places, which the archive's stream
     // reaches in order: it is read no further than the last of them.
     let mut wanted = chosen
         .iter()
         .filter_map(|(position, value)| archive.listing.at(*position).map(|entry| (entry, value)))
         .peekable();
-    for (position, item) in read.enumerate() {
+    let mut position = 0;
+    while wanted.peek().is_some() {
         control.checked()?;
-        let mut item = item.map_err(unreadable)?;
-        let Some((entry, value)) = wanted.next_if(|(entry, _)| entry.position == position) else {
+        if reader.next_member().map_err(&unreadable)?.is_none() {
+            // It ends before an entry it was listed with.
+            return Err(super::changed(&archive.path));
+        }
+        let at = position;
+        position += 1;
+        let Some((entry, value)) = wanted.next_if(|(entry, _)| entry.position == at) else {
             continue;
         };
-        visitor(entry, value, &mut item)?;
-        if wanted.peek().is_none() {
-            break;
-        }
+        visitor(entry, value, &mut reader.data())?;
     }
     Ok(())
 }

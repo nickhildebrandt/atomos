@@ -10,7 +10,7 @@ use atomos_cache::{Payload, Store};
 
 use super::Error;
 use super::arrival::{ARRIVING, Digesting, UNPACKED};
-use crate::feeds::{Form, Kept, osv, zip};
+use crate::feeds::{Form, Kept, osv};
 
 /// A reader that digests what it reads, bounded.
 struct Hashing<R> {
@@ -147,7 +147,8 @@ pub(super) fn records(
     }
     // Read again from its start, by a reader of its own.
     let mut archive = BufReader::new(self::payload(store, kept)?);
-    let read = zip::read(&mut archive).map_err(|error| unread(atomos_journal::said(&error)))?;
+    let read = atomos_archive::zip::read(&mut archive, &osv::bounds())
+        .map_err(|error| unread(atomos_journal::said(&error)))?;
     let mut records = Vec::new();
     for entry in &read.entries {
         let contents = entry

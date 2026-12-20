@@ -26,8 +26,6 @@ use std::io::BufReader;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use ::zip::ZipArchive;
-
 use crate::codec::Level;
 use crate::control::Control;
 use crate::entry::{Entry, EntryKind};
@@ -311,34 +309,51 @@ fn copy_zip(
     clock: &dyn Clock,
     control: &Control,
 ) -> Result<(), Error> {
-    // Each entry is copied whole by the zip crate, through a reader that
-    // stops when the operation does.
-    let unreadable = |error: ::zip::result::ZipError| {
-        reading::settled(control, damaged(&archive.path, error.into()))
-    };
-    let source = Stoppable {
+    // Each entry is copied whole as it is stored, read through a reader
+    // that stops when the operation does.
+    let mut source = BufReader::new(Stoppable {
         inner: reading::opened(&archive.path)?,
         control,
+    });
+    let unbounded = crate::control::Limits {
+        entries: usize::MAX,
+        ..crate::control::Limits::default()
     };
-    let mut reader = ZipArchive::new(BufReader::new(source)).map_err(unreadable)?;
-    let mut writer = ::zip::ZipWriter::new(file);
+    let read = reading::zip::opened(&archive.path, &mut source, &unbounded)
+        .map_err(|error| reading::settled(control, error))?;
+    let failed = |error| copy_failed(control, &archive.path, target, error);
+    let mut writer = atomos_archive::zip::Writer::new(file).map_err(&failed)?;
     for (entry, path) in kept {
         control.checked()?;
-        let stored = reader.by_index_raw(entry.position).map_err(unreadable)?;
-        // A ZIP archive says a folder by the slash its name ends in.
-        let name = if entry.is_folder() {
-            format!("{path}/")
-        } else {
-            path.to_string()
-        };
+        let stored = reading::zip::stored(archive, &read, entry.position)?;
         writer
-            .raw_copy_file_rename(stored, name)
-            .map_err(unreadable)?;
+            .copy(&mut source, stored, &path.to_string())
+            .map_err(&failed)?;
         control.advance(entry.size.unwrap_or(0));
     }
     let mut sink = sink::zip(writer, level, target, clock, control);
     put_additions(sink.as_mut(), additions)?;
     sink.finish()
+}
+
+/// What a failure of copying a ZIP archive's entries from `source` into
+/// `target` is said as: [`Error::Cancelled`] where `control` was
+/// cancelled; a failure to write, or an entry the new archive cannot hold,
+/// the new archive's; anything else, the old one's, read through.
+fn copy_failed(
+    control: &Control,
+    source: &Path,
+    target: &Path,
+    error: atomos_archive::zip::Error,
+) -> Error {
+    reading::settled(
+        control,
+        match error {
+            atomos_archive::zip::Error::Write(_)
+            | atomos_archive::zip::Error::Unwritable { .. } => sink::zip_error(target, error),
+            other => reading::zip::unreadable(source)(other),
+        },
+    )
 }
 
 /// A hard link kept whose file an addition replaces, put after the
@@ -556,13 +571,18 @@ fn settle(
 #[cfg(test)]
 mod tests {
     use std::fs::{self, File};
-    use std::io::Read;
+    use std::io::{self, Read};
+    use std::path::Path;
 
-    use super::relink;
+    use atomos_archive::zip;
+
     use super::sink::{self, Holder, Meta};
+    use super::{copy_failed, copy_zip, relink};
     use crate::codec::Level;
     use crate::control::{Control, Limits};
+    use crate::error::Error;
     use crate::path::EntryPath;
+    use crate::reading;
     use crate::sources::{Addition, AdditionKind};
     use crate::time::Utc;
 
@@ -600,16 +620,104 @@ mod tests {
         relink(zip.as_mut(), &[(entry_path("again"), meta, &addition)])
             .and_then(|()| zip.finish())
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-        let mut archive = ::zip::ZipArchive::new(
-            File::open(&target).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let mut input =
+            File::open(&target).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let archive =
+            atomos_archive::zip::read(&mut input, &atomos_archive::limits::Limits::default())
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let again = archive
+            .entries
+            .iter()
+            .find(|entry| entry.name == "again")
+            .unwrap_or_else(|| panic!("no entry `again`"));
         let mut copied = String::new();
-        archive
-            .by_name("again")
+        again
+            .data(&mut input)
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
             .read_to_string(&mut copied)
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert_eq!(copied, "new");
+    }
+
+    #[test]
+    fn a_failure_of_copying_a_zip_archive_is_said_as_the_archive_s_it_is() {
+        let (source, target) = (Path::new("old.zip"), Path::new("new.zip"));
+        let control = Control::new();
+        for (error, new) in [
+            (zip::Error::Write(io::ErrorKind::StorageFull.into()), true),
+            (
+                zip::Error::Unwritable {
+                    name: "a".to_owned(),
+                    why: "has a name ZIP cannot hold",
+                },
+                true,
+            ),
+            (zip::Error::Short("entry"), false),
+        ] {
+            let said = copy_failed(&control, source, target, error);
+            let whose = match &said {
+                Error::Write { path, .. } => Some((path.as_path(), true)),
+                Error::Damaged { path, .. } => Some((path.as_path(), false)),
+                _ => None,
+            };
+            let expected = if new { target } else { source };
+            assert_eq!(
+                whose,
+                Some((expected, new)),
+                "{}",
+                atomos_journal::said(&said)
+            );
+        }
+        control.cancel();
+        let stopped = copy_failed(
+            &control,
+            source,
+            target,
+            zip::Error::Read(io::Error::other("the operation was stopped")),
+        );
+        assert!(
+            matches!(stopped, Error::Cancelled),
+            "{}",
+            atomos_journal::said(&stopped)
+        );
+    }
+
+    #[test]
+    fn a_zip_archive_copied_into_a_file_that_cannot_be_written_is_said_as_the_new_one_s() {
+        let folder =
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let old = folder.path().join("old.zip");
+        let mut writer = zip::Writer::new(
+            File::create(&old).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        writer
+            .put(&zip::Header::file("a"), &mut &b"a"[..], 1)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        writer
+            .finish()
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let archive = reading::open(&old, &Limits::default(), &Control::new())
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let entry = &archive.listing.entries()[0];
+        // The new archive's file, opened for reading alone.
+        let target = folder.path().join("new.zip");
+        fs::write(&target, b"").unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let file =
+            File::open(&target).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let result = copy_zip(
+            &archive,
+            file,
+            &target,
+            Level::Fast,
+            &[(entry, entry.path.clone())],
+            &[],
+            &Utc,
+            &Control::new(),
+        );
+        assert!(
+            matches!(&result, Err(Error::Write { path, .. }) if *path == target),
+            "{result:?}"
+        );
     }
 }

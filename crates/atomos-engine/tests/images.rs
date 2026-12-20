@@ -10,6 +10,7 @@ mod common;
 
 use std::io::Write as _;
 
+use atomos_archive::tar;
 use atomos_engine::images;
 use atomos_engine::store::Cache;
 use atomos_oci::digest::Digest;
@@ -21,18 +22,13 @@ fn digest(bytes: &[u8]) -> String {
 
 /// A layer holding these files, compressed as a registry serves one.
 fn layer(files: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut tar = tar::Builder::new(Vec::new());
-    for (path, contents) in files {
-        let mut header = tar::Header::new_gnu();
-        header.set_entry_type(tar::EntryType::Regular);
-        header.set_mode(0o644);
-        header.set_size(contents.len() as u64);
-        header.set_cksum();
-        tar.append_data(&mut header, path, *contents)
-            .expect("added");
+    let mut archive = tar::Writer::new(Vec::new(), tar::Format::Pax);
+    for (path, mut contents) in files.iter().copied() {
+        let header = tar::Header::file(path.as_bytes(), contents.len() as u64);
+        archive.put(&header, &mut contents).expect("added");
     }
     let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-    gzip.write_all(&tar.into_inner().expect("a tar"))
+    gzip.write_all(&archive.finish().expect("a tar"))
         .expect("compressed");
     gzip.finish().expect("compressed")
 }

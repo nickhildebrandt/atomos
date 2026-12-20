@@ -18,6 +18,8 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use atomos_archive::tar::{self, Format, Header, Writer};
+use atomos_archive::zip;
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::destination::{Destination, Kind};
@@ -31,13 +33,12 @@ use atomos_archive_manager_model::writing;
 
 use common::{Node, entry_path, opened, said, scratch, tree};
 
-/// One member of a tar archive made by hand: its name as raw bytes, which
-/// the `tar` crate's own setters would refuse.
+/// One member of a tar archive made by hand: its name as raw bytes.
 struct Member<'a> {
     /// The name, as written.
     name: &'a [u8],
     /// What it is.
-    kind: tar::EntryType,
+    kind: tar::Kind,
     /// Its link's target, for a link.
     link: &'a [u8],
     /// Its permission bits.
@@ -50,7 +51,7 @@ struct Member<'a> {
 fn file<'a>(name: &'a [u8], data: &'a [u8]) -> Member<'a> {
     Member {
         name,
-        kind: tar::EntryType::Regular,
+        kind: tar::Kind::Regular,
         link: b"",
         mode: 0o644,
         data,
@@ -59,22 +60,21 @@ fn file<'a>(name: &'a [u8], data: &'a [u8]) -> Member<'a> {
 
 /// A tar archive of `members` at `path`.
 fn tar_of(path: &Path, members: &[Member<'_>]) {
-    let mut builder = tar::Builder::new(Vec::new());
+    let mut writer = Writer::new(Vec::new(), Format::Pax);
     for member in members {
-        let mut header = tar::Header::new_old();
-        header.as_old_mut().name[..member.name.len()].copy_from_slice(member.name);
-        header.as_old_mut().linkname[..member.link.len()].copy_from_slice(member.link);
-        header.set_entry_type(member.kind);
-        header.set_mode(member.mode);
-        header.set_size(u64::try_from(member.data.len()).unwrap_or(0));
-        header.set_mtime(1_700_000_000);
-        header.set_cksum();
-        builder
-            .append(&header, member.data)
+        let header = Header {
+            kind: member.kind,
+            mode: member.mode,
+            mtime: 1_700_000_000,
+            link: member.link,
+            ..Header::file(member.name, u64::try_from(member.data.len()).unwrap_or(0))
+        };
+        writer
+            .put(&header, &mut &*member.data)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
-    let bytes = builder
-        .into_inner()
+    let bytes = writer
+        .finish()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     fs::write(path, bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
 }
@@ -166,7 +166,7 @@ fn a_link_the_archive_makes_is_never_written_through() {
         &[
             Member {
                 name: b"escape",
-                kind: tar::EntryType::Symlink,
+                kind: tar::Kind::Symlink,
                 link: target.as_bytes(),
                 mode: 0o777,
                 data: b"",
@@ -203,14 +203,14 @@ fn no_file_gets_a_set_user_id_bit_and_no_device_is_made() {
             },
             Member {
                 name: b"null",
-                kind: tar::EntryType::Char,
+                kind: tar::Kind::CharacterDevice,
                 link: b"",
                 mode: 0o666,
                 data: b"",
             },
             Member {
                 name: b"pipe",
-                kind: tar::EntryType::Fifo,
+                kind: tar::Kind::Fifo,
                 link: b"",
                 mode: 0o666,
                 data: b"",
@@ -240,7 +240,7 @@ fn a_hard_link_out_of_the_archive_is_never_made() {
         &path,
         &[Member {
             name: b"passwd",
-            kind: tar::EntryType::Link,
+            kind: tar::Kind::HardLink,
             link: b"../../etc/passwd",
             mode: 0o644,
             data: b"",
@@ -259,14 +259,13 @@ fn a_hard_link_out_of_the_archive_is_never_made() {
 fn a_zip_name_that_climbs_out_is_refused() {
     let root = scratch();
     let path = root.path().join("climb.zip");
-    let mut writer = zip::ZipWriter::new(
+    let mut writer = zip::Writer::new(
         fs::File::create(&path).unwrap_or_else(|error| panic!("{}", said(&error))),
-    );
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     for name in ["../evil.txt", "fine.txt"] {
         writer
-            .start_file(name, zip::write::SimpleFileOptions::default())
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        std::io::Write::write_all(&mut writer, b"x")
+            .put(&zip::Header::file(name), &mut &b"x"[..], 1)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     writer
@@ -281,25 +280,8 @@ fn a_zip_name_that_climbs_out_is_refused() {
 fn a_size_the_destination_cannot_hold_is_refused_before_anything_is_written() {
     let root = scratch();
     let path = root.path().join("bomb.zip");
-    let mut writer = zip::ZipWriter::new(
-        fs::File::create(&path).unwrap_or_else(|error| panic!("{}", said(&error))),
-    );
-    writer
-        .start_file(
-            "huge.bin",
-            zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Stored)
-                .large_file(true),
-        )
+    fs::write(&path, declaring("huge.bin", b"tiny", 1 << 62))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::io::Write::write_all(&mut writer, b"tiny")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    writer
-        .finish()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut bytes = fs::read(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
-    declare_size(&mut bytes, 1 << 62);
-    fs::write(&path, &bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
     let archive = opened(&path);
     assert_eq!(archive.listing.entries()[0].size, Some(1 << 62));
     let out = root.path().join("out");
@@ -312,25 +294,69 @@ fn a_size_the_destination_cannot_hold_is_refused_before_anything_is_written() {
     assert_eq!(tree(&out), BTreeMap::new());
 }
 
-/// Writes `size` as the uncompressed size the ZIP64 field of the archive's
-/// central directory says of its one entry.
-fn declare_size(bytes: &mut [u8], size: u64) {
-    let central = bytes
-        .windows(4)
-        .position(|window| window == b"PK\x01\x02")
-        .unwrap_or_else(|| panic!("no central directory"));
-    let field = |at: usize| usize::from(u16::from_le_bytes([bytes[at], bytes[at + 1]]));
-    let name = field(central + 28);
-    let mut extra = central + 46 + name;
-    let end = extra + field(central + 30);
-    while extra < end {
-        if field(extra) == 1 {
-            bytes[extra + 4..extra + 12].copy_from_slice(&size.to_le_bytes());
-            return;
-        }
-        extra += 4 + field(extra + 2);
+/// A ZIP archive of one entry, `name`, whose header says it expands to
+/// `size` bytes, its sizes in ZIP64's fields, and which holds `data`,
+/// compressed by Zstandard as it says: a bomb no writer would make.
+fn declaring(name: &str, data: &[u8], size: u64) -> Vec<u8> {
+    /// ZIP64's extra field: its tag, its length, then the uncompressed
+    /// and the compressed size.
+    fn wide(size: u64, compressed: u64) -> Vec<u8> {
+        [
+            &1u16.to_le_bytes()[..],
+            &16u16.to_le_bytes(),
+            &size.to_le_bytes(),
+            &compressed.to_le_bytes(),
+        ]
+        .concat()
     }
-    panic!("no ZIP64 field");
+    let length = |bytes: usize| u16::try_from(bytes).unwrap_or(u16::MAX).to_le_bytes();
+    let compressed = u64::try_from(data.len()).unwrap_or(u64::MAX);
+    let extra = wide(size, compressed);
+    // Version 4.5, no flags, method 93 (Zstandard), 1980-01-01 00:00, no
+    // CRC-32, both sizes in the ZIP64 field.
+    let common = [
+        &45u16.to_le_bytes()[..],
+        &0u16.to_le_bytes(),
+        &93u16.to_le_bytes(),
+        &0u16.to_le_bytes(),
+        &0x21u16.to_le_bytes(),
+        &0u32.to_le_bytes(),
+        &u32::MAX.to_le_bytes(),
+        &u32::MAX.to_le_bytes(),
+        &length(name.len()),
+        &length(extra.len()),
+    ]
+    .concat();
+    let local = [&b"PK\x03\x04"[..], &common, name.as_bytes(), &extra, data].concat();
+    let central = [
+        &b"PK\x01\x02"[..],
+        // Made on Unix (3), by version 4.5.
+        &[45u8, 3],
+        &common,
+        &0u16.to_le_bytes(),
+        &0u16.to_le_bytes(),
+        &0u16.to_le_bytes(),
+        &(0o100_644u32 << 16).to_le_bytes(),
+        &0u32.to_le_bytes(),
+        name.as_bytes(),
+        &extra,
+    ]
+    .concat();
+    let offset = u32::try_from(local.len()).unwrap_or(u32::MAX);
+    let end = [
+        &b"PK\x05\x06"[..],
+        &0u16.to_le_bytes(),
+        &0u16.to_le_bytes(),
+        &1u16.to_le_bytes(),
+        &1u16.to_le_bytes(),
+        &u32::try_from(central.len())
+            .unwrap_or(u32::MAX)
+            .to_le_bytes(),
+        &offset.to_le_bytes(),
+        &0u16.to_le_bytes(),
+    ]
+    .concat();
+    [local, central, end].concat()
 }
 
 #[test]
@@ -368,14 +394,14 @@ fn a_member_is_found_as_what_it_is_through_no_link() {
             file(b"docs/notes.txt", b"notes"),
             Member {
                 name: b"notes.pdf",
-                kind: tar::EntryType::Symlink,
+                kind: tar::Kind::Symlink,
                 link: target.as_bytes(),
                 mode: 0o777,
                 data: b"",
             },
             Member {
                 name: b"docs-link",
-                kind: tar::EntryType::Symlink,
+                kind: tar::Kind::Symlink,
                 link: b"docs",
                 mode: 0o777,
                 data: b"",
@@ -422,7 +448,7 @@ fn a_link_replaces_a_file_and_is_never_written_through() {
         &path,
         &[Member {
             name: b"notes.pdf",
-            kind: tar::EntryType::Symlink,
+            kind: tar::Kind::Symlink,
             link: target.as_bytes(),
             mode: 0o777,
             data: b"",

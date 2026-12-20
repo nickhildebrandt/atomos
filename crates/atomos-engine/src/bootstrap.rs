@@ -25,9 +25,9 @@
 
 use std::collections::BTreeSet;
 
+use atomos_archive::tar::{self, Kind};
 use atomos_image::squashfs::{self, Attribute, Node};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-use atomos_oci::tar::Kind;
 
 /// What can go wrong laying the essential packages, or packing the tree.
 #[derive(Debug, thiserror::Error)]
@@ -42,14 +42,16 @@ pub enum Error {
         why: crate::deb::Error,
     },
     /// A package's contents stop being a tar part of the way.
-    #[error("{name}: its contents do not read: {why}")]
+    #[error("{name}: its contents do not read")]
     Contents {
         /// Its file's name.
         name: String,
         /// What reading them said.
-        why: std::io::Error,
+        #[source]
+        why: tar::Error,
     },
-    /// A package holds what a package may not: a device, a pipe.
+    /// A package holds what a package may not: a device, a pipe, a sparse
+    /// file.
     #[error("{name} holds /{path}, which is no file, directory or link: dpkg installs none")]
     Unshippable {
         /// Its file's name.
@@ -105,7 +107,9 @@ fn members(name: &str, deb: &[u8]) -> Result<Vec<Laid>, Error> {
             continue;
         }
         let contents = match member.kind {
-            Kind::Regular => archive.contents(LARGEST_FILE).map_err(unread)?,
+            // A sparse file is refused with the kinds below, as dpkg refuses
+            // it: its holes would be laid as zeros no package ships.
+            Kind::Regular if !member.sparse => archive.contents(LARGEST_FILE).map_err(unread)?,
             Kind::Directory | Kind::Symlink | Kind::HardLink => Vec::new(),
             _ => {
                 return Err(Error::Unshippable {
@@ -427,6 +431,40 @@ mod tests {
             extract(&mut Rootfs::new(), &[("d.deb".to_owned(), b"no".to_vec())]),
             Err(Error::Package { name, .. }) if name == "d.deb"
         ));
+    }
+
+    #[test]
+    fn a_sparse_file_is_refused_in_gnu_s_form_and_in_pax_s() {
+        // GNU's: the flag `S`, its map in the header -- here, no segments.
+        let gnu = package(&[("./var/hole", b'S', 0o644, ("root", "root"), b"")]);
+        // pax's 1.0: its records, and its map at the start of the data.
+        let records: Vec<u8> = [
+            "GNU.sparse.major=1",
+            "GNU.sparse.minor=0",
+            "GNU.sparse.realsize=0",
+        ]
+        .iter()
+        .flat_map(|record| {
+            let length = record.len() + 4;
+            format!("{length} {record}\n").into_bytes()
+        })
+        .collect();
+        let mut map = b"0\n".to_vec();
+        map.resize(512, 0);
+        let pax = package(&[
+            ("./PaxHeaders/hole", b'x', 0o644, ("root", "root"), &records),
+            ("./var/hole", b'0', 0o644, ("root", "root"), &map),
+        ]);
+        for (name, deb) in [("gnu.deb", gnu), ("pax.deb", pax)] {
+            let refused = extract(&mut Rootfs::new(), &[(name.to_owned(), deb)]);
+            assert!(
+                matches!(
+                    &refused,
+                    Err(Error::Unshippable { name: said, path }) if said == name && path == "var/hole"
+                ),
+                "{name}: {refused:?}"
+            );
+        }
     }
 
     #[test]

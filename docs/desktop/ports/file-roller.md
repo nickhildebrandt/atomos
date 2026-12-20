@@ -96,9 +96,10 @@ on every machine (F21), read and written in the program's own process:
   257, or a pre-POSIX header whose checksum holds). The name decides only
   what the bytes cannot: raw LZMA, which has no magic number, and an empty tar
   archive, whose first block is its end.
-- **Tar** is written in GNU format (long names and link targets of any
-  length), read in every format the `tar` crate reads (v7, ustar, GNU, pax
-  with its extended headers). Hard links, symbolic links, folders and
+- **Tar** is written as ustar, with a pax header where ustar cannot hold a
+  member (long names and link targets of any length), and read in every
+  format `atomos-archive` reads (v7, ustar, GNU, pax with its extended
+  headers, sparse files; decision 0135). Hard links, symbolic links, folders and
   modification times are kept; owners are not (F6).
 - **ZIP** names are UTF-8 where the flag says so, else CP437 (APPNOTE
   Appendix D), the Info-ZIP Unicode Path field preferred where present (F29);
@@ -338,7 +339,7 @@ Upstream has no other tests. The port adds:
 | Dropped | Why |
 |---|---|
 | The archiver programs (`fr-command-*`, `fr-process.c`) | R22.16 and §3: an app runs no program. The formats they served are D2. |
-| Encryption and passwords | §4: OpenSSL is the one cryptography library; the `zip` crate's AES and ZipCrypto would be a second. D3. |
+| Encryption and passwords | Decided by the owner (Q6 of 2026-12-20, Q-537): ZIP's AES and ZipCrypto are read only and never written; encrypted archives are written as 7z AES-256 alone. Until the formats' read exceptions in `atomos-cryptography` and the sandboxed reader arrive (M12.29), `atomos-archive` lists an encrypted ZIP entry with its encryption and refuses its data. D3. |
 | Volumes | written only by 7-Zip and RAR programs. D4. |
 | The D-Bus service `org.gnome.ArchiveManager1` and its test | R14.2's GDBus amendment is pending; Nautilus, its client, is not on the atomos Desktop. |
 | The Nautilus extension | no Nautilus. |
@@ -528,7 +529,7 @@ is decided.
 |---|---|---|---|
 | D1 | `.jar`, `.ear`, `.war`, `.apk`, `.epub` are read, not changed; `.jar` package-path rewriting [#325, #47] | changed through `zip` and `java-utils.c` | keep read-only; a jar is a ZIP, rename it to change it |
 | D2 | Formats beyond §2: 7z, RAR, ISO, cpio, rpm, deb, ar, CAB, LHA and the rare ones | read through programs or libarchive | read-only 7z, ISO 9660, cpio, rpm and deb by memory-safe Rust readers once each has its decision; drop the rare ones and RAR writing |
-| D3 | Encryption (ZIP AES / ZipCrypto, 7z AES) [#293, #25, #286] | by whichever program is installed | a decision whether OpenSSL may serve ZIP's AE-2 through our own code, or the `zip` crate's `aes-crypto` admitted as a second library for archives |
+| D3 | Encryption (ZIP AES / ZipCrypto, 7z AES) [#293, #25, #286] | by whichever program is installed | decided (owner, Q6 of 2026-12-20; Q-537): ZIP AES and ZipCrypto read only, ZipCrypto behind a weak-protection banner; 7z AES-256 read and written, the only encrypted write; the key derivations and ciphers in `atomos-cryptography` as format-interoperability read exceptions (M12.29) |
 | D4 | Volumes | 7-Zip and RAR only | drop |
 | D5 | Symbolic links that point outside the destination are made as the archive says [#326] | made | skip by default, name them in the result, an "Allow links that point outside" switch |
 | D6 | Drag and drop out of and into the window [#4, 53 votes] | into the window only; out of it broken in GTK 4 | both, out of it by `GdkFileList` extracted on demand |

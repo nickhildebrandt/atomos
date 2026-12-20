@@ -9,8 +9,8 @@ use std::io::{self, Read};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use ::zip::write::{FullFileOptions, SimpleFileOptions};
-use ::zip::{CompressionMethod, DateTime, ZipWriter};
+use atomos_archive::tar::{self, Kind};
+use atomos_archive::zip::{self, Method};
 
 use crate::codec::{Encoder, Level};
 use crate::control::{Control, copied};
@@ -98,15 +98,19 @@ pub(crate) fn sink<'a>(
     Ok(match holder {
         Holder::Tar(compression) => {
             let encoder = Encoder::new(compression, level, file).map_err(writer_error(path))?;
-            let mut builder = ::tar::Builder::new(encoder);
-            builder.follow_symlinks(false);
             Box::new(Tar {
-                builder,
+                writer: tar::Writer::new(encoder, tar::Format::Pax),
                 path: path.to_owned(),
                 control,
             })
         }
-        Holder::Zip => zip(ZipWriter::new(file), level, path, clock, control),
+        Holder::Zip => zip(
+            zip::Writer::new(file).map_err(|error| zip_error(path, error))?,
+            level,
+            path,
+            clock,
+            control,
+        ),
     })
 }
 
@@ -145,7 +149,7 @@ pub(crate) fn compressed(
 /// The sink of a ZIP archive already being written by `writer`: a rewrite
 /// copies the entries it keeps first, as they are stored.
 pub(crate) fn zip<'a>(
-    writer: ZipWriter<File>,
+    writer: zip::Writer<File>,
     level: Level,
     path: &Path,
     clock: &'a dyn Clock,
@@ -168,6 +172,23 @@ pub(crate) fn writer_error(path: &Path) -> impl Fn(io::Error) -> Error + '_ {
     }
 }
 
+/// What a failure of the ZIP writer at `path` is said as: the archive not
+/// written, with the writer's error under it.
+pub(crate) fn zip_error(path: &Path, error: zip::Error) -> Error {
+    Error::Write {
+        path: path.to_owned(),
+        source: io::Error::other(error),
+    }
+}
+
+/// What a failure of the tar writer at `path` is said as.
+fn tar_error(path: &Path, error: tar::Error) -> Error {
+    Error::Write {
+        path: path.to_owned(),
+        source: io::Error::other(error),
+    }
+}
+
 /// An entry's name as a path, its bytes as they are.
 fn as_path(path: &EntryPath) -> &Path {
     Path::new(OsStr::from_bytes(path.as_bytes()))
@@ -176,65 +197,92 @@ fn as_path(path: &EntryPath) -> &Path {
 /// A tar archive being written.
 struct Tar<'a> {
     /// The archive, through its compression.
-    builder: ::tar::Builder<Encoder<File>>,
+    writer: tar::Writer<Encoder<File>>,
     /// Its path.
     path: PathBuf,
     /// The operation's control.
     control: &'a Control,
 }
 
+/// A file's data, and what a failure to read it is.
+type Data<'d> = (&'d mut dyn Read, &'d dyn Fn(io::Error) -> Error);
+
 impl Tar<'_> {
-    /// A header of `kind` with `meta`.
-    fn header(kind: ::tar::EntryType, meta: Meta, size: u64) -> ::tar::Header {
-        let mut header = ::tar::Header::new_gnu();
-        header.set_entry_type(kind);
-        header.set_mode(meta.mode & 0o7777);
-        header.set_mtime(u64::try_from(meta.modified).unwrap_or(0));
-        header.set_size(size);
-        header
+    /// Writes the member `header` says at `path`, with `data` where it is a
+    /// file: read to the size `header` says, no more and no less.
+    fn put_member(
+        &mut self,
+        path: &EntryPath,
+        header: &tar::Header<'_>,
+        data: Option<Data<'_>>,
+    ) -> Result<(), Error> {
+        let Some((data, unreadable)) = data else {
+            return self
+                .writer
+                .put(header, &mut io::empty())
+                .map_err(|error| tar_error(&self.path, error));
+        };
+        let mut counted = Bounded {
+            inner: data,
+            left: header.size,
+            control: self.control,
+            failure: None,
+        };
+        let result = self.writer.put(header, &mut counted);
+        if let Some(failure) = counted.failure.take() {
+            return Err(failure.into_error(unreadable));
+        }
+        // Data that ends before the size its header said changed since.
+        result.map_err(|error| match error {
+            tar::Error::Short { .. } => Error::Changed {
+                path: as_path(path).to_owned(),
+            },
+            other => tar_error(&self.path, other),
+        })
+    }
+}
+
+/// A header of `kind` named `path`, with `meta`: owned by nobody named,
+/// as the archive's reader on another machine would map a name to another
+/// account.
+fn tar_header(path: &EntryPath, kind: Kind, meta: Meta) -> tar::Header<'_> {
+    tar::Header {
+        kind,
+        mode: meta.mode & 0o7777,
+        mtime: meta.modified,
+        ..tar::Header::file(path.as_bytes(), 0)
     }
 }
 
 impl Sink for Tar<'_> {
     fn put(&mut self, path: &EntryPath, meta: Meta, payload: Payload<'_>) -> Result<(), Error> {
-        let unwritable = writer_error(&self.path);
         match payload {
             Payload::Folder => {
-                let mut header = Self::header(::tar::EntryType::Directory, meta, 0);
-                self.builder
-                    .append_data(&mut header, as_path(path), io::empty())
-                    .map_err(unwritable)
+                let mut name = path.as_bytes().to_vec();
+                name.push(b'/');
+                let header = tar::Header {
+                    name: &name,
+                    ..tar_header(path, Kind::Directory, meta)
+                };
+                self.put_member(path, &header, None)
             }
             Payload::File {
                 size,
                 data,
                 unreadable,
             } => {
-                let mut header = Self::header(::tar::EntryType::Regular, meta, size);
-                let mut counted = Bounded {
-                    inner: data,
-                    left: size,
-                    control: self.control,
-                    failure: None,
+                let header = tar::Header {
+                    size,
+                    ..tar_header(path, Kind::Regular, meta)
                 };
-                let result = self
-                    .builder
-                    .append_data(&mut header, as_path(path), &mut counted);
-                if let Some(failure) = counted.failure.take() {
-                    return Err(failure.into_error(unreadable));
-                }
-                if counted.left != 0 {
-                    return Err(Error::Changed {
-                        path: as_path(path).to_owned(),
-                    });
-                }
-                result.map_err(unwritable)
+                self.put_member(path, &header, Some((data, unreadable)))
             }
             Payload::Link(target) => {
-                let mut header = Self::header(::tar::EntryType::Symlink, meta, 0);
-                self.builder
-                    .append_link(&mut header, as_path(path), OsStr::from_bytes(target))
-                    .map_err(unwritable)
+                let header = tar::Header {
+                    link: target,
+                    ..tar_header(path, Kind::Symlink, meta)
+                };
+                self.put_member(path, &header, None)
             }
         }
     }
@@ -245,16 +293,19 @@ impl Sink for Tar<'_> {
         meta: Meta,
         original: &EntryPath,
     ) -> Result<bool, Error> {
-        let mut header = Self::header(::tar::EntryType::Link, meta, 0);
-        self.builder
-            .append_link(&mut header, as_path(path), as_path(original))
-            .map(|()| true)
-            .map_err(writer_error(&self.path))
+        let header = tar::Header {
+            link: original.as_bytes(),
+            ..tar_header(path, Kind::HardLink, meta)
+        };
+        self.put_member(path, &header, None).map(|()| true)
     }
 
     fn finish(self: Box<Self>) -> Result<(), Error> {
         let unwritable = writer_error(&self.path);
-        let encoder = self.builder.into_inner().map_err(&unwritable)?;
+        let encoder = self
+            .writer
+            .finish()
+            .map_err(|error| tar_error(&self.path, error))?;
         encoder
             .finish()
             .map_err(&unwritable)?
@@ -263,7 +314,7 @@ impl Sink for Tar<'_> {
     }
 }
 
-/// Why reading an entry's data for a tar archive stopped.
+/// Why reading an entry's data for an archive's writer stopped.
 enum Failure {
     /// The person stopped it.
     Cancelled,
@@ -281,13 +332,13 @@ impl Failure {
     }
 }
 
-/// An entry's data handed to the tar writer: at most the size its header
-/// says, counted, and stopped where the operation is cancelled. A failure
-/// is kept, so that it is said as itself and not as the writer's.
+/// An entry's data handed to an archive's writer: at most the size its
+/// header says, counted, and stopped where the operation is cancelled. A
+/// failure is kept, so that it is said as itself and not as the writer's.
 struct Bounded<'a, 'b> {
     /// The data.
     inner: &'a mut dyn Read,
-    /// The bytes the header still promises.
+    /// The bytes the header still promises: no more are read.
     left: u64,
     /// The operation's control.
     control: &'b Control,
@@ -297,7 +348,7 @@ struct Bounded<'a, 'b> {
 
 impl Read for Bounded<'_, '_> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        // Not `Interrupted`: the tar writer's copy reads again after an
+        // Not `Interrupted`: a writer's copy reads again after an
         // interruption, and would never stop.
         if self.control.is_cancelled() {
             self.failure = Some(Failure::Cancelled);
@@ -306,9 +357,6 @@ impl Read for Bounded<'_, '_> {
         let room = usize::try_from(self.left)
             .unwrap_or(usize::MAX)
             .min(buffer.len());
-        if room == 0 {
-            return Ok(0);
-        }
         match self.inner.read(&mut buffer[..room]) {
             Ok(read) => {
                 let read_bytes = u64::try_from(read).unwrap_or(u64::MAX);
@@ -328,7 +376,7 @@ impl Read for Bounded<'_, '_> {
 /// A ZIP archive being written.
 struct Zip<'a> {
     /// The archive.
-    writer: ZipWriter<File>,
+    writer: zip::Writer<File>,
     /// How hard it compresses.
     level: Level,
     /// Its path.
@@ -340,79 +388,78 @@ struct Zip<'a> {
 }
 
 impl Zip<'_> {
-    /// The options of an entry with `meta`: deflated at the level, its
-    /// MS-DOS time in the person's time zone and its extended timestamp in
-    /// UTC, which every reader of this century prefers.
-    fn options(&self, meta: Meta, size: u64) -> FullFileOptions<'static, 'static> {
-        let simple = SimpleFileOptions::default()
-            .compression_method(CompressionMethod::Deflated)
-            .compression_level(Some(i64::from(self.level.deflate())))
-            .unix_permissions(meta.mode & 0o7777)
-            .large_file(size >= u64::from(u32::MAX));
-        let simple = match self.clock.civil(meta.modified).and_then(|civil| {
-            DateTime::from_date_and_time(
-                civil.year,
-                civil.month,
-                civil.day,
-                civil.hour,
-                civil.minute,
-                civil.second,
-            )
-            .ok()
-        }) {
-            Some(time) => simple.last_modified_time(time),
-            None => simple,
-        };
-        let full = simple.into_full_options();
-        match u32::try_from(meta.modified) {
-            Ok(seconds) => full
-                .clone()
-                .with_extended_timestamp(Some(seconds), None, None)
-                .unwrap_or(full),
-            Err(_) => full,
+    /// The header of the entry `name` of `kind` with `meta`: deflated at
+    /// the level, its MS-DOS time in the person's time zone and its
+    /// extended timestamp in UTC, which every reader of this century
+    /// prefers.
+    fn header<'b>(&self, name: &'b str, kind: zip::Kind, meta: Meta) -> zip::Header<'b> {
+        zip::Header {
+            name,
+            kind,
+            mode: meta.mode & 0o7777,
+            mtime: meta.modified,
+            civil: self.clock.civil(meta.modified).map(|civil| zip::Civil {
+                year: civil.year,
+                month: civil.month,
+                day: civil.day,
+                hour: civil.hour,
+                minute: civil.minute,
+                second: civil.second,
+            }),
+            method: if kind == zip::Kind::File {
+                Method::Deflated
+            } else {
+                Method::Stored
+            },
+            level: self.level.deflate(),
         }
     }
 }
 
 impl Sink for Zip<'_> {
     fn put(&mut self, path: &EntryPath, meta: Meta, payload: Payload<'_>) -> Result<(), Error> {
-        let unwritable = writer_error(&self.path);
         let name = utf8(path, path.as_bytes())?;
         match payload {
-            Payload::Folder => self
-                .writer
-                .add_directory(name, self.options(meta, 0))
-                .map_err(|error| unwritable(error.into())),
+            Payload::Folder => {
+                let header = self.header(&name, zip::Kind::Directory, meta);
+                self.writer
+                    .put(&header, &mut io::empty(), 0)
+                    .map_err(|error| zip_error(&self.path, error))
+            }
             Payload::File {
                 size,
                 data,
                 unreadable,
             } => {
-                self.writer
-                    .start_file(name, self.options(meta, size))
-                    .map_err(|error| unwritable(error.into()))?;
-                let written = copied(
-                    data,
-                    &mut self.writer,
-                    Some(size),
-                    self.control,
-                    unreadable,
-                    &unwritable,
-                )?;
-                if written == size {
-                    Ok(())
-                } else {
-                    Err(Error::Changed {
-                        path: as_path(path).to_owned(),
-                    })
+                let header = self.header(&name, zip::Kind::File, meta);
+                let mut counted = Bounded {
+                    inner: data,
+                    left: size,
+                    control: self.control,
+                    failure: None,
+                };
+                let result = self.writer.put(&header, &mut counted, size);
+                if let Some(failure) = counted.failure.take() {
+                    return Err(failure.into_error(unreadable));
                 }
+                // Data that ends before the size its header said changed
+                // since.
+                result.map_err(|error| match error {
+                    zip::Error::Size { .. } => Error::Changed {
+                        path: as_path(path).to_owned(),
+                    },
+                    other => zip_error(&self.path, other),
+                })
             }
             // A ZIP archive's link target is UTF-8 too: one that is not is
             // refused as a name is, never written as another (F23).
-            Payload::Link(target) => self
-                .writer
-                .add_symlink(name, utf8(path, target)?, self.options(meta, 0))
-                .map_err(|error| unwritable(error.into())),
+            Payload::Link(target) => {
+                let target = utf8(path, target)?;
+                let header = self.header(&name, zip::Kind::Symlink, meta);
+                self.writer
+                    .put(&header, &mut target.as_bytes(), target.len() as u64)
+                    .map_err(|error| zip_error(&self.path, error))
+            }
         }
     }
 
@@ -420,8 +467,8 @@ impl Sink for Zip<'_> {
         let unwritable = writer_error(&self.path);
         self.writer
             .finish()
-            .map_err(io::Error::from)
-            .and_then(|file| file.sync_all())
+            .map_err(|error| zip_error(&self.path, error))?
+            .sync_all()
             .map_err(unwritable)
     }
 
@@ -441,6 +488,7 @@ fn utf8(path: &EntryPath, bytes: &[u8]) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs::File;
     use std::io::{self, Read};
     use std::path::Path;
 
@@ -540,5 +588,54 @@ mod tests {
         control.cancel();
         let result = put(sink.as_mut(), 5, &mut &b"words"[..]);
         assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+    }
+
+    /// A sink of `holder` into a file opened for reading alone, which every
+    /// write fails.
+    fn unwritable<'a>(holder: Holder, control: &'a Control) -> Box<dyn Sink + 'a> {
+        let named = tempfile::NamedTempFile::new()
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let file = File::open(named.path())
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        sink(
+            holder,
+            Level::Fast,
+            file,
+            Path::new("archive"),
+            &Utc,
+            control,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    }
+
+    #[test]
+    fn every_write_that_fails_is_said_as_the_archive_s() {
+        let meta = Meta {
+            mode: 0o644,
+            modified: 0,
+        };
+        for holder in [Holder::Tar(Compression::None), Holder::Zip] {
+            let control = Control::new();
+            let results = [
+                unwritable(holder, &control).put(&name(), meta, Payload::Folder),
+                put(unwritable(holder, &control).as_mut(), 1, &mut &b"a"[..]),
+                unwritable(holder, &control).put(&name(), meta, Payload::Link(b"b")),
+                unwritable(holder, &control)
+                    .hard_link(&name(), meta, &name())
+                    .map(drop),
+                unwritable(holder, &control).finish(),
+            ];
+            for (at, result) in results.iter().enumerate() {
+                // A ZIP archive holds no hard link: nothing is written.
+                if matches!(holder, Holder::Zip) && at == 3 {
+                    assert!(result.is_ok(), "{holder:?}: {result:?}");
+                    continue;
+                }
+                assert!(
+                    matches!(result, Err(Error::Write { path, .. }) if path == Path::new("archive")),
+                    "{holder:?} {at}: {result:?}"
+                );
+            }
+        }
     }
 }

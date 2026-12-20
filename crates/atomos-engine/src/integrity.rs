@@ -26,8 +26,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use atomos_archive::tar::Kind;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-use atomos_oci::tar::Kind;
 
 use crate::deb::Shipped;
 
@@ -75,11 +75,12 @@ pub enum Error {
         file: String,
     },
     /// The `.deb` is the one the index names, and does not read.
-    #[error("{file}: {why}")]
+    #[error("{file}")]
     Package {
         /// Its name in the cache.
         file: String,
         /// Why it does not read.
+        #[source]
         why: crate::deb::Error,
     },
 }
@@ -442,8 +443,8 @@ fn diversions(image: &Rootfs) -> BTreeMap<String, (String, String)> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_archive::tar::Kind;
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-    use atomos_oci::tar::Kind;
 
     use super::{
         Behind, Installed, Unlike, held_to_their_packages, installed, packages_behind, said,
@@ -722,7 +723,7 @@ mod tests {
             let said = held(catalogue);
             assert!(
                 said.as_ref()
-                    .is_err_and(|said| said.to_string().contains(why)),
+                    .is_err_and(|said| atomos_journal::said(said).contains(why)),
                 "{said:?}"
             );
         };

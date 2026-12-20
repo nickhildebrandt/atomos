@@ -34,7 +34,8 @@ const MAKES_A_STEP: &[&str] = &[
     "src/resolve.rs",
     "src/bootstrap.rs",
     "src/deb.rs",
-    "../atomos-oci/src/tar.rs",
+    "../atomos-archive/src/tar",
+    "../atomos-archive/src/limits.rs",
     "../atomos-modulekit/src",
 ];
 
@@ -42,8 +43,12 @@ const MAKES_A_STEP: &[&str] = &[
 const READS_AN_INDEX: &[&str] = &["src/index.rs"];
 
 /// The source that decides what is kept of a rescue shell's package: how the
-/// program is taken out of it.
-const TAKES_THE_RESCUE_SHELL: &[&str] = &["src/rescue.rs"];
+/// program is taken out of it, and the tar reader it is read with.
+const TAKES_THE_RESCUE_SHELL: &[&str] = &[
+    "src/rescue.rs",
+    "../atomos-archive/src/tar",
+    "../atomos-archive/src/limits.rs",
+];
 
 /// The source that decides a kept compressed block besides libzstd's version
 /// and the level, which its name already says: the compressor that calls

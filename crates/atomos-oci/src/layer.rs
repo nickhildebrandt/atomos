@@ -28,7 +28,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 
-use crate::tar;
+use atomos_archive::limits::Limits;
+use atomos_archive::tar;
 
 /// The prefix that marks a deletion.
 const WHITEOUT: &str = ".wh.";
@@ -152,7 +153,7 @@ pub enum Kind {
 pub enum Error {
     /// The bytes are not a gzip stream, or the tar inside is malformed.
     #[error("reading a layer")]
-    Malformed(#[from] std::io::Error),
+    Malformed(#[from] tar::Error),
 
     /// The image unpacks to more than two gigabytes.
     #[error(
@@ -279,7 +280,7 @@ fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<(Vec<Entry>, u64), 
     let read = entries(&mut stream).and_then(|out| {
         // What follows the archive's end counts too: the ceiling is on the
         // whole stream.
-        std::io::copy(&mut stream, &mut std::io::sink())?;
+        std::io::copy(&mut stream, &mut std::io::sink()).map_err(tar::Error::Read)?;
         Ok(out)
     });
     // Past the ceiling, whatever the reader made of where it was cut off -- a
@@ -293,7 +294,14 @@ fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<(Vec<Entry>, u64), 
 /// The entries of a tar, as they come.
 fn entries(bytes: impl Read) -> Result<Vec<Entry>, Error> {
     let mut out = Vec::new();
-    let mut archive = tar::Reader::new(bytes);
+    // A pax header or a long name of a megabyte at most: a name is at most
+    // `PATH_MAX`, and no header of extended attributes a root filesystem
+    // has comes near it.
+    let limits = Limits {
+        metadata_bytes: 1 << 20,
+        ..Limits::default()
+    };
+    let mut archive = tar::Reader::bounded(bytes, limits);
     while let Some(member) = archive.next_member()? {
         let path = normalise(&text(&member.name, "name")?)?;
         if let Some(entry) = whiteout(&path) {
@@ -317,7 +325,9 @@ fn entries(bytes: impl Read) -> Result<Vec<Entry>, Error> {
             tar::Kind::HardLink => {
                 Kind::HardLink(normalise(&text(&member.link, "link's target")?)?)
             }
-            tar::Kind::Regular => Kind::File(archive.contents(u64::MAX)?),
+            // A sparse file is refused with the kinds below: its holes would
+            // be zeros the ceiling never counted.
+            tar::Kind::Regular if !member.sparse => Kind::File(archive.contents(u64::MAX)?),
             // A PAX header for one entry never arrives here: the reader applies
             // it to the entry that follows and hands that one over. A global
             // one does arrive, and is refused by name.
@@ -419,10 +429,10 @@ fn said(kind: tar::Kind) -> &'static str {
         tar::Kind::CharacterDevice => "character device",
         tar::Kind::Fifo => "named pipe",
         tar::Kind::GlobalHeader => {
-            "global PAX header, whose defaults for every entry after it this reader does not \
-             apply"
+            "global PAX header, whose defaults reach every entry after it, which a layer does \
+             not take"
         }
-        // Continuous files, sparse entries and flags no format defines. None
+        // Contiguous files, sparse files and flags no format defines. None
         // of them belongs in a root filesystem, and naming each would be a
         // list that has to be kept up with the format.
         _ => "kind of file atomos does not carry",
