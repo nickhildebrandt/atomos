@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
 
-use atomos_network_plan::{Addressing, Family, InterfaceName, LinkKind, Plan, Prefix};
+use atomos_network_plan::{Addressing, Family, InterfaceName, LinkKind, Network, Plan, Prefix};
 
 use crate::kernel::MAIN;
 
@@ -32,14 +32,48 @@ pub struct Facts {
 }
 
 /// A lease a learnt network's engine holds (RFC 2131), as the intended
-/// state reads it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// state reads it: what `atomos_dhcp`'s policy took of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lease {
     /// The address it gives the machine, and its network's prefix length.
     pub local: Prefix,
-    /// The router it names, of the address's family.
+    /// The router of its default route, of the address's family.
     pub router: Option<IpAddr>,
+    /// Its other routes (option 121, RFC 3442), in the order it named them.
+    pub routes: Vec<LeaseRoute>,
 }
+
+/// A route a lease names but the default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LeaseRoute {
+    /// Where to.
+    pub destination: Prefix,
+    /// The router it goes through; none where the destination is on the
+    /// link.
+    pub gateway: Option<IpAddr>,
+}
+
+/// The first table a learnt network without a place among several ways out
+/// keeps its lease's routes in, the next network the next: after every
+/// way out's (`ROUTE_TABLES`, 1,000, and a place's priority, a byte).
+pub const LEARNT_TABLES: u32 = 2_000;
+
+/// The rule that asks a learnt network's own table, the next network the
+/// next: after `main` (32,766), so that a route the plan wrote or the kernel
+/// made for a subnet is asked first, and before every way out's place
+/// (`RULE_NEIGHBOURS`, 33,000), so that a lease's route to a network is
+/// asked before another link's default. A machine learns on fewer than two
+/// hundred networks, which keeps the rules below the places'.
+///
+/// Rules are asked in order and the first table with a route answers, so
+/// a lease's route asked early would carry what a narrower route of a table
+/// asked later is for -- a split tunnel's subnet in its way out's place
+/// (`TunnelVision`, CVE-2024-3661). No rule's place keeps the longest prefix
+/// across tables; [`intended`] refuses such a lease's route instead.
+pub const RULE_LEARNT: u32 = 32_800;
+
+/// The kernel's own rule that asks `main`.
+const RULE_MAIN: u32 = 32_766;
 
 /// The intended state.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -129,6 +163,14 @@ pub struct IntendedRule {
 }
 
 /// The intended state of `plan`, given what the machine learnt.
+///
+/// A route a lease names is left out where it overlaps a route of another
+/// table -- the plan's, another lease's -- that a rule asks as late or
+/// later: wider, it would carry the other's narrower subnet; the same, it
+/// would take the other's place; narrower, it would carve a piece out of
+/// it. Each is how a rogue server on one network takes what a split
+/// tunnel's way out or another network is for (`TunnelVision`,
+/// CVE-2024-3661; decision 0137), and none is a server's to decide.
 #[must_use]
 pub fn intended(plan: &Plan, facts: &Facts) -> Intended {
     let mut intended = Intended {
@@ -165,33 +207,168 @@ pub fn intended(plan: &Plan, facts: &Facts) -> Intended {
             })
             .collect(),
     };
-    // A learnt network's address and, where it is a way out, its default
-    // route: the lease's, as long as it holds one.
-    for network in &plan.networks {
-        let Some(lease) = facts.leases.get(&network.name) else {
-            continue;
-        };
-        if network.addressing != Addressing::Learnt {
+    let learnt: Vec<Learnt> = plan
+        .networks
+        .iter()
+        .filter(|network| network.addressing == Addressing::Learnt)
+        .enumerate()
+        .filter_map(|(index, network)| {
+            let lease = facts.leases.get(&network.name)?;
+            intended.addresses.push(IntendedAddress {
+                link: network.link.clone(),
+                local: lease.local,
+            });
+            Some(learnt(network, lease, index))
+        })
+        .collect();
+    // Every table and the rules that ask it known first: a lease's route is
+    // weighed against the plan's routes and every other lease's at once,
+    // whichever network was learnt first.
+    let rules: Vec<IntendedRule> = intended
+        .rules
+        .iter()
+        .copied()
+        .chain(learnt.iter().filter_map(|learnt| learnt.rule))
+        .collect();
+    let others: Vec<&IntendedRoute> = intended
+        .routes
+        .iter()
+        .chain(learnt.iter().flat_map(|learnt| &learnt.routes))
+        .chain(learnt.iter().flat_map(|learnt| &learnt.named))
+        .collect();
+    let mut taken = Vec::new();
+    for learnt in &learnt {
+        let mut routes = learnt.routes.clone();
+        routes.extend(
+            learnt
+                .named
+                .iter()
+                .filter(|route| !outranks(route, &others, &rules))
+                .cloned(),
+        );
+        if routes.is_empty() {
             continue;
         }
-        intended.addresses.push(IntendedAddress {
-            link: network.link.clone(),
-            local: lease.local,
-        });
-        if let (Some(way_out), Some(router)) = (network.way_out, lease.router) {
-            intended.routes.push(IntendedRoute {
-                destination: Prefix::every(lease.local.family()),
-                gateway: Some(router),
-                link: network.link.clone(),
-                table: way_out.place.map_or(MAIN, |place| place.table),
-                metric: lease
-                    .local
-                    .family()
-                    .held_metric(way_out.place.map_or(0, |place| place.metric)),
-            });
+        intended.rules.extend(learnt.rule);
+        taken.extend(routes);
+    }
+    intended.routes.extend(taken);
+    intended
+}
+
+/// What a learnt network's lease asks: the routes the plan makes of it --
+/// the default and the route to its router --, the routes the lease names,
+/// and the rule that asks its table where it has a table of its own.
+struct Learnt {
+    routes: Vec<IntendedRoute>,
+    named: Vec<IntendedRoute>,
+    rule: Option<IntendedRule>,
+}
+
+/// Whether `route`, one a lease names, would carry what a route of another
+/// table is for: the two overlap -- either wider, or the same --, and the
+/// other's table is asked as late as `route`'s or later, so that `route`
+/// answers first. A default is never such a route: a place's neighbours'
+/// rule passes over it, and a narrower route is what a default leaves to
+/// others. `main`, asked before every learnt table, is never outranked.
+fn outranks(route: &IntendedRoute, others: &[&IntendedRoute], rules: &[IntendedRule]) -> bool {
+    let Some(asked) = asked_at(route, rules) else {
+        return false;
+    };
+    others.iter().any(|other| {
+        other.table != route.table
+            && other.destination.length() > 0
+            && overlap(route.destination, other.destination)
+            && asked_at(other, rules).is_some_and(|other_asked| other_asked >= asked)
+    })
+}
+
+/// When `route` is first asked for a packet no firewall marked: the
+/// earliest rule of its family that asks its table and does not pass over
+/// a prefix as short as its own -- the kernel's for `main`. None where no
+/// rule asks it.
+fn asked_at(route: &IntendedRoute, rules: &[IntendedRule]) -> Option<u32> {
+    let family = route.destination.family();
+    let length = route.destination.length();
+    rules
+        .iter()
+        .filter(|rule| {
+            rule.table == route.table
+                && rule.family == family
+                && rule.mark.is_none()
+                && rule
+                    .suppress_prefix_length
+                    .is_none_or(|suppressed| length > suppressed)
+        })
+        .map(|rule| rule.priority)
+        .chain((route.table == MAIN).then_some(RULE_MAIN))
+        .min()
+}
+
+/// Whether two prefixes share an address: of one family, one holds the
+/// other's network.
+fn overlap(one: Prefix, other: Prefix) -> bool {
+    one.contains(other.address()) || other.contains(one.address())
+}
+
+/// A learnt network's lease, `index` among the plan's learnt networks: its
+/// routes in a table of the link's own -- never `main`,
+/// where a route of a rogue server's would precede a full tunnel's rule
+/// (`TunnelVision`, CVE-2024-3661; decision 0137): a way out's place's
+/// table, whose rules ask it already, or a table of the network's own,
+/// asked by a rule after `main`. The default route only where the plan
+/// makes the network a way out, and a route to a router off the lease's
+/// own network on the link first, as a router is reached. What routes a
+/// lease may name -- none wider than a /8, none beyond the private ranges
+/// where the network is no way out -- is `atomos_dhcp`'s policy's; which
+/// of them stand beside the other tables' routes, [`intended`]'s.
+fn learnt(network: &Network, lease: &Lease, index: usize) -> Learnt {
+    let family = lease.local.family();
+    let place = network.way_out.and_then(|way_out| way_out.place);
+    // Fewer than two hundred learnt networks, as `RULE_LEARNT` says.
+    let index = u32::try_from(index).unwrap_or(u32::MAX);
+    let table = place.map_or(LEARNT_TABLES.saturating_add(index), |place| place.table);
+    let metric = family.held_metric(place.map_or(0, |place| place.metric));
+    let route = |destination: Prefix, gateway: Option<IpAddr>| IntendedRoute {
+        destination: destination.network(),
+        gateway,
+        link: network.link.clone(),
+        table,
+        metric,
+    };
+    let mut routes = Vec::new();
+    if let (Some(_), Some(router)) = (network.way_out, lease.router) {
+        if !lease.local.contains(router) {
+            routes.push(route(Prefix::host(router), None));
+        }
+        routes.push(route(Prefix::every(family), Some(router)));
+    }
+    // One route to a destination: two in one table at one metric are one
+    // route to the kernel, which each would replace with itself on every
+    // pass. The first stands -- the route to the router before any the
+    // lease names there.
+    let mut named: Vec<IntendedRoute> = Vec::new();
+    for leased in &lease.routes {
+        let wanted = route(leased.destination, leased.gateway);
+        if !routes
+            .iter()
+            .chain(&named)
+            .any(|taken| taken.destination == wanted.destination)
+        {
+            named.push(wanted);
         }
     }
-    intended
+    Learnt {
+        routes,
+        named,
+        rule: place.is_none().then_some(IntendedRule {
+            family,
+            priority: RULE_LEARNT.saturating_add(index),
+            table,
+            mark: None,
+            suppress_prefix_length: None,
+        }),
+    }
 }
 
 /// The links of `links` that carry a network of `plan`'s the machine

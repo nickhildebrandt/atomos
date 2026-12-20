@@ -100,7 +100,7 @@ crates/atomos-qemu/src/monitor.rs	5
 crates/atomos-testd/src/answer.rs	67
 crates/atomos-testd/src/asked.rs	27
 crates/atomos-testd/src/breaking.rs	34
-crates/atomos-testd/src/dhcp.rs	8
+crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	7
 crates/atomos-testd/src/full.rs	35
 crates/atomos-testd/src/handshake.rs	3

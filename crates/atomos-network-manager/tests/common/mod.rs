@@ -547,6 +547,7 @@ pub(crate) fn leased() -> Facts {
             Lease {
                 local: prefix("203.0.113.10/24"),
                 router: Some(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 1))),
+                routes: Vec::new(),
             },
         )]
         .into_iter()

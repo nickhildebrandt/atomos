@@ -17,33 +17,9 @@
 
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 
+use atomos_dhcp::message::{self, CLIENT_PORT, Kind, Message, Op, SERVER_PORT};
+use atomos_dhcp::option;
 use atomos_journal::said;
-
-/// The port a server is asked on, and the one a client is answered on.
-const SERVER_PORT: u16 = 67;
-const CLIENT_PORT: u16 = 68;
-
-/// The four bytes after the fixed header that say the rest are options.
-const COOKIE: [u8; 4] = [99, 130, 83, 99];
-
-/// Where the options begin: the fixed header, and the cookie.
-const OPTIONS: usize = 240;
-
-const DISCOVER: u8 = 1;
-const OFFER: u8 = 2;
-const REQUEST: u8 = 3;
-const ACK: u8 = 5;
-const NAK: u8 = 6;
-
-const SUBNET_MASK: u8 = 1;
-const ROUTER: u8 = 3;
-const DOMAIN_NAME_SERVER: u8 = 6;
-const REQUESTED_ADDRESS: u8 = 50;
-const LEASE_TIME: u8 = 51;
-const MESSAGE_TYPE: u8 = 53;
-const SERVER_ID: u8 = 54;
-const END: u8 = 255;
-const PAD: u8 = 0;
 
 /// How long an address is handed out for: a minute, which a client renews
 /// every half of -- so that a server gone for longer, as a disturbance
@@ -61,106 +37,61 @@ pub(crate) struct Offer {
     pub(crate) prefix: u8,
 }
 
-/// What a client sent, as far as the server needs it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Asked {
-    kind: u8,
-    /// The client's hardware address, which the answer is addressed to.
-    pub(crate) hardware: [u8; 6],
-    /// The address it asks for, if it names one.
-    requested: Option<Ipv4Addr>,
-    /// The server it answers, if it names one.
-    server: Option<Ipv4Addr>,
-}
-
-/// What a client's message asks, or `None` for one that is not a client's
-/// DHCP message.
-pub(crate) fn asked(message: &[u8]) -> Option<Asked> {
-    // A request from a client on Ethernet, with the cookie where it belongs.
-    if message.len() < OPTIONS || message[0] != 1 || message[1] != 1 || message[2] != 6 {
-        return None;
-    }
-    if message[236..OPTIONS] != COOKIE {
-        return None;
-    }
-    let mut asked = Asked {
-        kind: 0,
-        hardware: message[28..34].try_into().ok()?,
-        requested: None,
-        server: None,
-    };
-    let mut at = OPTIONS;
-    while at < message.len() {
-        let code = message[at];
-        if code == END {
-            break;
-        }
-        if code == PAD {
-            at += 1;
-            continue;
-        }
-        let length = usize::from(*message.get(at + 1)?);
-        let value = message.get(at + 2..at + 2 + length)?;
-        let address = || <[u8; 4]>::try_from(value).ok().map(Ipv4Addr::from);
-        match code {
-            MESSAGE_TYPE => asked.kind = *value.first()?,
-            REQUESTED_ADDRESS => asked.requested = address(),
-            SERVER_ID => asked.server = address(),
-            _ => {}
-        }
-        at += 2 + length;
-    }
-    (asked.kind != 0).then_some(asked)
-}
-
 /// The answer to what a client asked, if it gets one: an offer to a
 /// discover, an acknowledgement or a refusal to a request meant for this
-/// server, and nothing to anything else.
-pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Vec<u8>> {
-    let asked = asked(message)?;
+/// server, and nothing to anything else -- a server's message, one that is
+/// none (atomos-dhcp's reader says which), a release, a decline, an inform.
+pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Message> {
+    let asked = message::read(message)
+        .ok()
+        .filter(|asked| asked.op == Op::Request)?;
     let kind = match asked.kind {
-        DISCOVER => OFFER,
-        REQUEST if asked.server.is_some_and(|server| server != offer.own) => return None,
-        REQUEST => {
+        Kind::Discover => Kind::Offer,
+        Kind::Request
+            if asked
+                .options
+                .server_identifier()
+                .is_some_and(|server| server != Ok(offer.own)) =>
+        {
+            return None;
+        }
+        Kind::Request => {
             // A request names the address it takes, as an option while it
             // selects one and as its own address while it renews.
-            let renewing = Ipv4Addr::from(<[u8; 4]>::try_from(&message[12..16]).ok()?);
-            let wanted = asked.requested.unwrap_or(renewing);
-            if wanted == offer.address { ACK } else { NAK }
+            let wanted = match asked.options.requested_address() {
+                Some(Ok(requested)) => requested,
+                _ => asked.client_address,
+            };
+            if wanted == offer.address {
+                Kind::Ack
+            } else {
+                Kind::Nak
+            }
         }
         _ => return None,
     };
-
-    let mut reply = vec![0u8; OPTIONS];
-    reply[0] = 2; // from a server
-    reply[1] = 1; // on Ethernet
-    reply[2] = 6;
-    reply[4..8].copy_from_slice(&message[4..8]); // the client's transaction
-    reply[10..12].copy_from_slice(&message[10..12]); // and its flags
-    if kind != NAK {
-        reply[16..20].copy_from_slice(&offer.address.octets());
+    let mut reply = Message::new(kind, asked.transaction, asked.hardware);
+    // The client's flags: an answer by broadcast where it asked for one.
+    reply.broadcast = asked.broadcast;
+    reply.server_address = offer.own;
+    reply
+        .options
+        .insert(option::SERVER_IDENTIFIER, offer.own.octets().to_vec());
+    if kind != Kind::Nak {
+        reply.your_address = offer.address;
+        reply
+            .options
+            .insert(option::LEASE_TIME, LEASE.to_be_bytes().to_vec());
+        reply
+            .options
+            .insert(option::SUBNET_MASK, option::mask(offer.prefix).to_vec());
+        reply
+            .options
+            .insert(option::ROUTER, offer.own.octets().to_vec());
+        reply
+            .options
+            .insert(option::DOMAIN_NAME_SERVER, offer.own.octets().to_vec());
     }
-    reply[20..24].copy_from_slice(&offer.own.octets());
-    reply[28..44].copy_from_slice(&message[28..44]);
-    reply[236..OPTIONS].copy_from_slice(&COOKIE);
-
-    let mask = u32::MAX
-        .checked_shl(32 - u32::from(offer.prefix))
-        .unwrap_or(0);
-    let mut option = |code: u8, value: &[u8]| {
-        reply.push(code);
-        reply.push(u8::try_from(value.len()).unwrap_or(u8::MAX));
-        reply.extend_from_slice(value);
-    };
-    option(MESSAGE_TYPE, &[kind]);
-    option(SERVER_ID, &offer.own.octets());
-    if kind != NAK {
-        option(LEASE_TIME, &LEASE.to_be_bytes());
-        option(SUBNET_MASK, &mask.to_be_bytes());
-        option(ROUTER, &offer.own.octets());
-        option(DOMAIN_NAME_SERVER, &offer.own.octets());
-    }
-    reply.push(END);
     Some(reply)
 }
 
@@ -206,10 +137,9 @@ fn served(
             continue;
         };
         socket
-            .send_to(&reply, to)
+            .send_to(&reply.bytes(), to)
             .map_err(|error| failed("answering", error))?;
-        // The message type is the first option the reply carries.
-        if reply.get(OPTIONS + 2) == Some(&ACK) {
+        if reply.kind == Kind::Ack {
             std::fs::write(taken, format!("{}\n", offer.address))
                 .map_err(|error| failed(&taken.display().to_string(), error))?;
         }
@@ -238,9 +168,11 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_dhcp::message::{self, HardwareAddress, Kind, Message, Op};
+    use atomos_dhcp::option;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{ACK, DISCOVER, NAK, OFFER, OPTIONS, Offer, REQUEST, answer, asked};
+    use super::{Offer, answer};
 
     const OFFERED: Offer = Offer {
         own: Ipv4Addr::new(10, 100, 0, 1),
@@ -248,85 +180,90 @@ mod tests {
         prefix: 24,
     };
 
-    const HARDWARE: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x30, 0x01];
+    const HARDWARE: HardwareAddress = HardwareAddress([0x52, 0x54, 0x00, 0x00, 0x30, 0x01]);
 
-    /// A client's message of this kind, with these options after its type.
-    fn client(kind: u8, options: &[(u8, &[u8])]) -> Vec<u8> {
-        let mut message = vec![0u8; OPTIONS];
-        message[0] = 1;
-        message[1] = 1;
-        message[2] = 6;
-        message[4..8].copy_from_slice(&[0xde, 0xad, 0xbe, 0xef]);
-        message[10] = 0x80; // answer by broadcast
-        message[28..34].copy_from_slice(&HARDWARE);
-        message[236..OPTIONS].copy_from_slice(&[99, 130, 83, 99]);
-        message.extend_from_slice(&[53, 1, kind]);
+    /// A client's message of this kind, asking to be answered by broadcast,
+    /// with these options after its type: as atomos-dhcp writes it.
+    fn client(kind: Kind, options: &[(u8, [u8; 4])]) -> Message {
+        let mut message = Message::new(kind, 0xdead_beef, HARDWARE);
+        message.broadcast = true;
         for (code, value) in options {
-            message.push(*code);
-            message.push(u8::try_from(value.len()).expect("short"));
-            message.extend_from_slice(value);
+            message.options.insert(*code, value.to_vec());
         }
-        message.push(255);
         message
     }
 
-    /// The options of a server's reply, by code.
-    fn options(reply: &[u8]) -> std::collections::BTreeMap<u8, Vec<u8>> {
-        let mut found = std::collections::BTreeMap::new();
-        let mut at = OPTIONS;
-        while reply[at] != 255 {
-            let length = usize::from(reply[at + 1]);
-            found.insert(reply[at], reply[at + 2..at + 2 + length].to_vec());
-            at += 2 + length;
-        }
-        found
+    /// The server's answer to `asked`, read back as a client reads it.
+    fn answered(asked: &Message) -> Option<Message> {
+        answer(&asked.bytes(), OFFERED).map(|reply| {
+            message::read(&reply.bytes()).unwrap_or_else(|error| {
+                panic!("the server's own answer: {}", atomos_journal::said(&error))
+            })
+        })
     }
 
     #[test]
     fn a_discover_is_offered_the_address_the_mask_the_way_out_whom_to_ask_and_how_long() {
-        let reply = answer(&client(DISCOVER, &[]), OFFERED).expect("an offer");
-        assert_eq!(reply[0], 2, "from a server");
+        let reply = answered(&client(Kind::Discover, &[])).expect("an offer");
+        assert_eq!(reply.op, Op::Reply, "from a server");
+        assert_eq!(reply.kind, Kind::Offer);
+        assert_eq!(reply.transaction, 0xdead_beef, "the client's transaction");
+        assert!(reply.broadcast, "its flags");
+        assert_eq!(reply.your_address, OFFERED.address, "the address offered");
+        assert_eq!(reply.server_address, OFFERED.own);
+        assert_eq!(reply.hardware, HARDWARE, "to the client that asked");
+        let options = &reply.options;
         assert_eq!(
-            &reply[4..8],
-            &[0xde, 0xad, 0xbe, 0xef],
-            "the client's transaction"
+            options.get(option::SERVER_IDENTIFIER),
+            Some(&[10, 100, 0, 1][..])
         );
-        assert_eq!(reply[10], 0x80, "its flags");
-        assert_eq!(&reply[16..20], &[10, 100, 0, 10], "the address offered");
-        assert_eq!(&reply[28..34], &HARDWARE, "to the client that asked");
-        let options = options(&reply);
-        assert_eq!(options[&53], [OFFER]);
-        assert_eq!(options[&54], [10, 100, 0, 1]);
-        assert_eq!(options[&1], [255, 255, 255, 0]);
-        assert_eq!(options[&3], [10, 100, 0, 1]);
         assert_eq!(
-            options[&6],
-            [10, 100, 0, 1],
+            options.get(option::SUBNET_MASK),
+            Some(&[255, 255, 255, 0][..])
+        );
+        assert_eq!(options.get(option::ROUTER), Some(&[10, 100, 0, 1][..]));
+        assert_eq!(
+            options.get(option::DOMAIN_NAME_SERVER),
+            Some(&[10, 100, 0, 1][..]),
             "names are asked of the network"
         );
-        assert_eq!(options[&51], 60u32.to_be_bytes(), "a lease of a minute");
+        assert_eq!(
+            options.get(option::LEASE_TIME),
+            Some(&60u32.to_be_bytes()[..]),
+            "a lease of a minute"
+        );
     }
 
     #[test]
     fn a_request_for_the_offered_address_is_acknowledged_and_any_other_refused() {
-        let taking = client(REQUEST, &[(50, &[10, 100, 0, 10]), (54, &[10, 100, 0, 1])]);
-        let reply = answer(&taking, OFFERED).expect("an acknowledgement");
-        assert_eq!(options(&reply)[&53], [ACK]);
-        assert_eq!(&reply[16..20], &[10, 100, 0, 10]);
+        let taking = client(
+            Kind::Request,
+            &[
+                (option::REQUESTED_ADDRESS, [10, 100, 0, 10]),
+                (option::SERVER_IDENTIFIER, [10, 100, 0, 1]),
+            ],
+        );
+        let reply = answered(&taking).expect("an acknowledgement");
+        assert_eq!(reply.kind, Kind::Ack);
+        assert_eq!(reply.your_address, OFFERED.address);
 
-        let other = client(REQUEST, &[(50, &[10, 100, 0, 77])]);
-        let reply = answer(&other, OFFERED).expect("a refusal");
-        assert_eq!(options(&reply)[&53], [NAK]);
-        assert_eq!(&reply[16..20], &[0, 0, 0, 0], "a refusal hands out nothing");
-        assert!(!options(&reply).contains_key(&3));
+        let other = client(
+            Kind::Request,
+            &[(option::REQUESTED_ADDRESS, [10, 100, 0, 77])],
+        );
+        let reply = answered(&other).expect("a refusal");
+        assert_eq!(reply.kind, Kind::Nak);
+        assert_eq!(
+            reply.your_address,
+            Ipv4Addr::UNSPECIFIED,
+            "a refusal hands out nothing"
+        );
+        assert!(!reply.options.contains(option::ROUTER));
 
         // Renewing: no option, the address it holds where its own goes.
-        let mut renewing = client(REQUEST, &[]);
-        renewing[12..16].copy_from_slice(&[10, 100, 0, 10]);
-        assert_eq!(
-            options(&answer(&renewing, OFFERED).expect("renewed"))[&53],
-            [ACK]
-        );
+        let mut renewing = client(Kind::Request, &[]);
+        renewing.client_address = OFFERED.address;
+        assert_eq!(answered(&renewing).expect("renewed").kind, Kind::Ack);
     }
 
     #[test]
@@ -350,16 +287,21 @@ mod tests {
         std::thread::spawn(move || super::served(&socket, at, (OFFERED, &path)));
         let mut reply = [0u8; 1500];
         for (kind, with, then) in [
-            (DISCOVER, &[][..], OFFER),
-            (REQUEST, &[(50, &[10, 100, 0, 10][..])][..], ACK),
+            (Kind::Discover, &[][..], Kind::Offer),
+            (
+                Kind::Request,
+                &[(option::REQUESTED_ADDRESS, [10, 100, 0, 10])][..],
+                Kind::Ack,
+            ),
         ] {
             asking
-                .send_to(&client(kind, with), (Ipv4Addr::LOCALHOST, port))
+                .send_to(&client(kind, with).bytes(), (Ipv4Addr::LOCALHOST, port))
                 .expect("asked");
             let (length, _) = Uninterrupted::new(&asking, Timeout::Answer.duration())
                 .received(|socket| socket.recv_from(&mut reply))
                 .expect("answered");
-            assert_eq!(options(&reply[..length])[&53], [then], "{kind}");
+            let answer = message::read(&reply[..length]).expect("a DHCP message");
+            assert_eq!(answer.kind, then, "{kind}");
         }
         // Written as the acknowledgement left, which the client may hear
         // first.
@@ -387,25 +329,28 @@ mod tests {
 
     #[test]
     fn a_request_to_another_server_and_what_is_not_a_request_are_left_alone() {
-        let elsewhere = client(REQUEST, &[(50, &[10, 100, 0, 10]), (54, &[10, 100, 0, 2])]);
-        assert_eq!(answer(&elsewhere, OFFERED), None);
+        let elsewhere = client(
+            Kind::Request,
+            &[
+                (option::REQUESTED_ADDRESS, [10, 100, 0, 10]),
+                (option::SERVER_IDENTIFIER, [10, 100, 0, 2]),
+            ],
+        );
+        assert_eq!(answered(&elsewhere), None);
         // A release, a decline, an inform: nothing a single lease needs.
-        for kind in [4, 7, 8] {
-            assert_eq!(answer(&client(kind, &[]), OFFERED), None, "{kind}");
+        for kind in [Kind::Release, Kind::Decline, Kind::Inform] {
+            assert_eq!(answered(&client(kind, &[])), None, "{kind}");
         }
         // A server's own message, a truncated one, one without the cookie.
-        let mut from_a_server = client(DISCOVER, &[]);
-        from_a_server[0] = 2;
-        assert_eq!(answer(&from_a_server, OFFERED), None);
-        assert_eq!(answer(&client(DISCOVER, &[])[..200], OFFERED), None);
-        let mut uncooked = client(DISCOVER, &[]);
+        assert_eq!(answered(&Message::new(Kind::Offer, 1, HARDWARE)), None);
+        let bytes = client(Kind::Discover, &[]).bytes();
+        assert_eq!(answer(&bytes[..200], OFFERED), None);
+        let mut uncooked = bytes.clone();
         uncooked[236] = 0;
         assert_eq!(answer(&uncooked, OFFERED), None);
-        // An option that says it runs past the end is not read past it, and
-        // the message is not one.
-        let mut overrun = client(DISCOVER, &[]);
-        overrun.truncate(overrun.len() - 1);
+        // An option that says it runs past the end refuses the message.
+        let mut overrun = bytes[..243].to_vec();
         overrun.extend_from_slice(&[50, 4, 10]);
-        assert_eq!(asked(&overrun), None);
+        assert_eq!(answer(&overrun, OFFERED), None);
     }
 }

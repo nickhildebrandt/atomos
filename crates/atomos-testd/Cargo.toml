@@ -14,6 +14,10 @@ description = "Assertion daemon running inside the guest"
 # (decision 0074). libssl3t64, which it links, is in every image:
 # systemd depends on it.
 atomos-cryptography = { workspace = true }
+# DHCP's messages, read and written by the one codec the machine's client
+# speaks (decision 0137): the server a breaker and the prober run, and the
+# flood's discoveries and the offers they are answered with.
+atomos-dhcp = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
