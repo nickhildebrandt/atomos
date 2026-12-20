@@ -87,17 +87,21 @@ fn every_block(pages: &[PathBuf]) -> Vec<Block> {
         .collect()
 }
 
-/// Whether a command reads and writes nothing but the files it names: the
-/// only commands a transcript run here shows.
+/// Whether a command reads and writes nothing but the files it names, and
+/// says what a page shows: the only commands a transcript run here shows.
+/// `--version` says the revision the build was stated (decision 0068); a
+/// build stated none -- a plain `cargo test` -- says `unknown`, which no
+/// page shows, and its transcript is named as not run.
 fn runnable(command: &[String]) -> bool {
     match command {
-        [atomos, rest @ ..] if atomos == "atomos" => matches!(
-            rest.iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>()
-                .as_slice(),
-            ["validate", ..] | ["settings", "check", ..] | ["--version" | "-V"]
-        ),
+        [atomos, rest @ ..] if atomos == "atomos" => {
+            let words = rest.iter().map(String::as_str).collect::<Vec<_>>();
+            matches!(
+                words.as_slice(),
+                ["validate", ..] | ["settings", "check", ..]
+            ) || (matches!(words.as_slice(), ["--version" | "-V"])
+                && atomos_version::COMMIT.is_some())
+        }
         _ => false,
     }
 }
@@ -229,7 +233,10 @@ fn every_transcript_the_documentation_shows_is_run_or_named() {
     }
     // What is not run here, by name: never a silent count (§10).
     for named in &elsewhere {
-        println!("not run here, as it builds, boots or writes: {named}");
+        println!(
+            "not run here, as it builds, boots or writes, or says a revision this build was not \
+             stated: {named}"
+        );
     }
     println!("{run_here} transcripts run, and each says what the program says");
     assert!(run_here > 0, "the documentation shows no transcript to run");
@@ -248,10 +255,15 @@ fn a_transcript_is_run_where_its_commands_read_nothing_but_files() {
         "atomos validate",
         "atomos validate examples/ci --plan",
         "atomos settings check gw01.settings.yaml",
-        "atomos --version",
-        "atomos -V",
     ] {
         assert!(runnable(&words(command)), "{command}");
+    }
+    for command in ["atomos --version", "atomos -V"] {
+        assert_eq!(
+            runnable(&words(command)),
+            atomos_version::COMMIT.is_some(),
+            "{command}: run where the build was stated its revision"
+        );
     }
     for command in [
         "atomos build x.yaml",
@@ -363,5 +375,20 @@ fn a_transcript_that_cannot_be_run_or_says_another_thing_is_named() {
         "a field is one field and never the rest of the line: {}",
         wide[0]
     );
-    assert_eq!(run_transcript(&found[2], &found), Vec::<String>::new());
+    // The line of a build stated its revision; a build stated none says
+    // `unknown`, which the page does not show.
+    let stated = run_transcript(&found[2], &found);
+    if atomos_version::COMMIT.is_some() {
+        assert_eq!(stated, Vec::<String>::new());
+    } else {
+        assert_eq!(stated.len(), 1, "{stated:#?}");
+        assert!(
+            stated[0].starts_with(&format!(
+                "{}: `atomos --version` says something else than the page shows",
+                found[2].at
+            )),
+            "{}",
+            stated[0]
+        );
+    }
 }

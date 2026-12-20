@@ -200,12 +200,36 @@ fn manual_pages(
         .collect()
 }
 
+/// A build no revision was stated for -- a plain `cargo test` -- writes no
+/// manual page, since a page is dated by its commit's day: `atomos __manual`
+/// refuses, and says how to state one (decision 0068).
+fn refused_without_a_day(name: &str) {
+    assert_eq!(atomos_version::DAY, None, "a build that knows its day");
+    let pages = Workspace::new(name);
+    let out = ran(&["__manual", &pages.display().to_string()]);
+    assert!(
+        !out.status.success()
+            && stderr(&out).contains("does not know the commit it was built from")
+            && stderr(&out).contains("ATOMOS_COMMIT_DATE"),
+        "{}",
+        stderr(&out)
+    );
+    assert_eq!(
+        std::fs::read_dir(&*pages).expect("read").count(),
+        0,
+        "no page is written"
+    );
+}
+
 #[test]
 fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() {
+    let Some(day) = atomos_version::DAY else {
+        refused_without_a_day("manual");
+        return;
+    };
     let written = manual_pages("manual", &[]);
     let page = |name: &str| String::from_utf8_lossy(&written[name]).into_owned();
     let root = page("atomos.1");
-    let day = atomos_version::DAY.expect("a test is built in its repository");
     assert!(
         root.starts_with(".ie \\n(.g .ds Aq \\(aq")
             && root.contains(&format!(
@@ -293,6 +317,10 @@ fn the_manual_has_a_page_for_every_command_for_people_and_none_for_the_others() 
 
 #[test]
 fn the_manual_pages_are_the_same_bytes_whatever_the_clock_the_zone_or_the_language() {
+    if atomos_version::DAY.is_none() {
+        refused_without_a_day("manual-unknown");
+        return;
+    }
     // Two runs in two directories, with what a build machine's environment
     // could differ in: the time a packager states, the zone, the language.
     let first = manual_pages(

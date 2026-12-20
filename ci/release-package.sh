@@ -33,8 +33,8 @@
 #
 # The maintainer, "<name> <address>" as Debian's policy asks for (5.6.2), is
 # the metadata's, which the changelog's trailer names as well. The
-# changelog names the commit, and says so where the checkout differs from
-# it.
+# changelog names the commit, and says so where the checkout is not shown
+# to be it -- ci/revision.py's judgement, the one the programs say.
 #
 # Exit 0: made. 1: something failed, or cargo would have compiled. 2: it
 # could not run here -- a tool missing, or not the version it is held to.
@@ -83,13 +83,19 @@ dpkg --validate-version "$debian_version" 2>/dev/null || {
     echo "release-package: $version gives $debian_version, which is not a Debian version" >&2
     exit 1
 }
-commit="$(git rev-parse HEAD)"
+# The revision the programs say (decision 0068), computed here as
+# ci/release-flags.sh states it to cargo below: the changelog says it by the
+# same definition of a tree with changes.
+stated="$(python3 -I ci/revision.py "$REPO_ROOT")" || {
+    echo "release-package: the revision cannot be stated; ci/revision.py says why above" >&2
+    exit 1
+}
+commit="${stated%%$'\n'*}"
+commit="${commit#ATOMOS_COMMIT=}"
 # Within the 80 columns a changelog's line has (lintian).
-built_from="    built from commit $commit."
-# git diff, not git status: status writes the index back when it refreshes
-# it, and the programs' identity watches the index (decision 0068).
-if ! git diff --quiet HEAD --; then
-    built_from="    built from commit $commit,"$'\n'"    with changes to it not committed."
+built_from="    built from commit ${commit%-dirty}."
+if [ "${commit%-dirty}" != "$commit" ]; then
+    built_from="    built from commit ${commit%-dirty},"$'\n'"    with changes to it not committed."
 fi
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct HEAD)}"
 # Nothing of the caller's locale, zone or file mask reaches the package.
@@ -102,7 +108,11 @@ umask 022
 release_config=()
 # shellcheck source=ci/release-flags.sh
 . "$REPO_ROOT/ci/release-flags.sh"
-mapfile -t release_config < <(release_build_config "$REPO_ROOT")
+configured="$(release_build_config "$REPO_ROOT")" || {
+    echo "release-package: the release's build arguments could not be made" >&2
+    exit 1
+}
+mapfile -t release_config <<<"$configured"
 # The programs of a release, as the effect stage builds them: the packages
 # of ci/release-flags.sh's one list.
 shipped="$(release_programs "$REPO_ROOT")" || {

@@ -15,8 +15,8 @@ metadata.cargo-machete.ignored = ["atomos-journal", "atomos-revision"]
 # A failure the build script stops on, said with every cause under it
 # (§5d rule 39).
 atomos-journal = { workspace = true }
-# The commit this build is made from, read from the repository's own files
-# where it is not stated (decision 0068): only ever a build dependency.
+# The commit this build is made from, as the tooling states it, read and
+# its form checked (decision 0068): only ever a build dependency.
 atomos-revision = { workspace = true }
 
 [lints]

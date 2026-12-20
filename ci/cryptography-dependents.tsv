@@ -59,9 +59,6 @@ dependency	atomos-oci/openssl	dev	phase 2, item 10	the registry a test stands fo
 file	crates/atomos-oci/src/client/mod.rs	test	phase 2, item 10	the registry a test stands for, until test acceptors take the policy's server profile
 dependency	atomos-pppoe/openssl	normal	EX-5	CHAP's MD5 (RFC 1994), which the provider the simulator plays dictates
 file	crates/atomos-pppoe/src/provider.rs	code	EX-5	CHAP's MD5 (RFC 1994), which the provider the simulator plays dictates
-dependency	atomos-revision/openssl	dev	EX-7	SHA-1, which names every object a test writes into a repository as Git does
-file	crates/atomos-revision/tests/common/mod.rs	test	EX-7	a repository's index and pack sealed as Git seals them
-file	crates/atomos-revision/tests/found.rs	test	EX-7	a repository written as Git writes it, its objects named by SHA-1
 dependency	atomos-testd/openssl	normal	audit	the TLS checker's handshake, which offers what the policy refuses, and the certificates it judges: their keys, signatures, names and lifetimes
 file	crates/atomos-testd/src/handshake.rs	code	audit	the TLS checker's handshake at OpenSSL's security level nought, in a program no crate can depend on
 file	crates/atomos-testd/src/tls.rs	code	audit	the TLS checker judges the certificates a handshake met: their keys, signatures, names and lifetimes
@@ -80,6 +77,3 @@ dependency	rand_xorshift/rand_core	normal	non-security	proptest's fast generator
 dependency	mdbook-html/sha2	normal	non-security	the manual's files fingerprinted for a browser's cache (atomos-xtask, never shipped)
 dependency	phf_generator/fastrand	normal	non-security	the seed a perfect hash is searched from, at compile time
 dependency	phf_shared/siphasher	normal	non-security	the perfect hash of a table built at compile time
-dependency	gix-hash/sha1dc	normal	EX-7	Git's SHA-1 object names, collisions detected, read from atomos's own repository at build time
-dependency	gix-utils/fastrand	normal	non-security	the jitter of a retried lock, and a temporary file's name
-dependency	gix-utils/getrandom	normal	non-security	the seed of the jitter of a retried lock

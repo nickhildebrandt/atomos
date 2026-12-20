@@ -6,8 +6,16 @@
 #
 #   . ci/release-flags.sh; release_build_config <checkout>
 #
-# prints one cargo argument a line. What it adds to .cargo/config.toml's
-# flags (cargo joins the two lists): the paths of the machine that built them
+# prints one cargo argument a line, and exits 1 where the revision cannot be
+# stated. First the revision the programs say (decision 0068): ci/revision.py
+# computes it from the checkout with Git itself and refuses an
+# ATOMOS_COMMIT or ATOMOS_COMMIT_DATE already set that says otherwise, and
+# cargo sets the two for the build (`--config env.*`), so that every build
+# made with these arguments -- the effect stage's, the release step's, the
+# reproducibility check's second one, a rebuild of a release -- says the
+# same revision without anything else setting it. Then what it adds to
+# .cargo/config.toml's flags (cargo joins the two lists): the paths of the
+# machine that built them
 # written as neutral ones, so that no program carries the checkout's place,
 # cargo's or rustup's home, or the name of the account in them -- what
 # rustc would otherwise write into every panic's location and debug path.
@@ -24,7 +32,11 @@
 release_build_config() {
     local checkout="$1"
     local cargo_home="${CARGO_HOME:-$HOME/.cargo}" rustup_home="${RUSTUP_HOME:-$HOME/.rustup}"
-    local sysroot commit
+    local sysroot commit stated line
+    stated="$(python3 -I "$checkout/ci/revision.py" "$checkout")" || return 1
+    while IFS= read -r line; do
+        printf -- '--config\nenv.%s="%s"\n' "${line%%=*}" "${line#*=}"
+    done <<<"$stated"
     sysroot="$(cd "$checkout" && rustc --print sysroot)"
     commit="$(cd "$checkout" && rustc -vV | sed -n 's/^commit-hash: //p')"
     printf -- '--config\n'

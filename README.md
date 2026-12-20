@@ -167,8 +167,10 @@ target/release/atomos --version
 ```
 
 The programs run from `target/release`, side by side; nothing is installed.
-[Building atomos](docs/building.md) explains the toolchain, the host
-setup, reproducible release builds and the checks.
+Built so, they say `(unknown)` in place of the commit they were built from;
+the package below, and a release build as [Building atomos](docs/building.md)
+shows it, state the commit and say it. That page explains the toolchain,
+the host setup, reproducible release builds and the checks.
 
 ## Build the Debian package
 

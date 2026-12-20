@@ -837,12 +837,11 @@ check_dependency_direction() {
         "atomos-epoch:"
         # What every program says to --version (decision 0068): a leaf, so
         # that every program may say it; its build script alone reads the
-        # commit, through atomos-revision -- only ever a build dependency --
-        # which reads a commit with the vault's reader of one and says an
-        # error as the journal's one line does (§5d rule 28), as the build
-        # script says the one it stops on (§5d rule 39).
+        # revision the tooling states, through atomos-revision -- only ever a
+        # build dependency, and a leaf -- and says the error it stops on as
+        # the journal's one line does (§5d rule 39).
         "atomos-version: atomos-revision atomos-journal"
-        "atomos-revision: atomos-vault atomos-journal"
+        "atomos-revision:"
         # The one place atomos's own code chooses cryptography (decision
         # 0074): a leaf every crate but PID 1 may reach, and which reaches
         # nothing of this project but the journal's leaf, whose one form it
@@ -5113,30 +5112,6 @@ PYEOF
     [ "$wrong" -eq 0 ] || action "name the crate in [bans] deny, its wrappers atomos-xtask or crates of the same exception (decision 0070)"
 }
 
-# Decision 0068: gitoxide, and the SHA-1 and zlib of its own it brings --
-# sha1dc and zlib-rs, beside OpenSSL's and Debian's (§4, decision 0039) --
-# are a build script's alone. deny.toml's bans keep each to the crate that
-# wraps it, and the `contract` stage keeps atomos-revision under
-# [build-dependencies]; this holds the rest: no crate of the workspace but
-# atomos-revision links any of them, through any crate, by anything but a
-# build dependency -- so no program atomos ships has them in it.
-check_build_time_only() {
-    local tree found
-    if ! tree="$(cargo tree --workspace --exclude atomos-revision -e normal --target all \
-                 --prefix none --format '{p}' 2>&1)"; then
-        fail "cargo tree cannot list what the workspace links"
-        note "$tree"
-        return
-    fi
-    found="$(awk '{print $1}' <<<"$tree" | grep -Ex 'gix|sha1dc|zlib-rs' | sort -u | tr '\n' ' ')"
-    if [ -n "$found" ]; then
-        fail "a crate other than atomos-revision links ${found% }, which a build script alone may (decision 0068)"
-        action "depend on atomos-revision under [build-dependencies] alone, as atomos-version does"
-        return
-    fi
-    note "gitoxide, sha1dc and zlib-rs are linked by atomos-revision alone, a build dependency"
-}
-
 # §11 and decision 0103: the atomos Desktop's crates that port GNOME are
 # GPL-3.0-or-later, and nothing of atomos's Apache-2.0 links them.
 # ci/licence-boundary.py holds it on what Cargo resolved for both workspaces
@@ -5301,7 +5276,6 @@ stage_deps() {
     check_linked_from_debian
     check_licence_fence
     check_licence_boundary
-    check_build_time_only
     cargo_step "cargo deny"  cargo-deny  cargo deny check || true
     cargo_step "cargo audit" cargo-audit cargo audit || true
     # cargo-machete rather than cargo-udeps: the latter needs nightly, which §2
@@ -5758,6 +5732,7 @@ manual_style_of() {
 stage_docbuild() {
     check_documented_examples
     check_documented_transcripts
+    check_revision_statement
     check_version_identity
     check_manual
 
@@ -5833,25 +5808,21 @@ check_documented_transcripts() {
 # was built from, and a release is held to one pattern, ci/release-identity.ere,
 # which the release step reads too -- one pattern in one place. Every program
 # that answers --version is built and asked, and what each says is held to
-# Git itself: the commit is HEAD, `-dirty` after it exactly where `git status`
-# sees anything -- a change to a tracked file or the index, or a file nothing
-# the repository says ignores (its .gitignore files, its info/exclude; never
-# a user's own core.excludesFile) -- the day is the commit's at UTC, and the
-# version the workspace's. That is gitoxide, as atomos-revision reads with it,
-# held to Git on this repository's own checkout, on every run; Git reads the
-# repository's own configuration alone, as gitoxide does, and none of the
-# machine's or the user's (core.autocrlf, core.attributesFile, core.checkStat).
+# the revision this run stated (state_the_revision), and that revision held
+# to Git: ci/revision.py, asked again now, states the same -- the tree did
+# not change under the run -- its commit is `git rev-parse HEAD`, its day
+# the commit's at UTC, and it is -dirty exactly where `git status` sees
+# anything, Git reading the repository's own configuration alone (no
+# core.excludesFile, core.autocrlf or core.checkStat of the machine's or
+# the user's). ci/revision.py is stricter than `git status` where a clone's
+# own configuration weakens Git's comparison (its breakers show each way);
+# in such a clone the two part, and the check fails rather than passes.
 # Then the pattern itself: the line a clean build of each says matches it,
 # and neither a dirty build's nor an unknown one's does. And what the build
-# script watches: a file the repository ignores, new beside the fuzz targets
-# as a profiling run leaves one, builds nothing again -- no directory of the
-# working tree is watched, as Cargo would watch everything beneath it -- and
-# neither does `git status` writing the index again, as it does on the first
-# status after a checkout, its entries racily clean: the index is never
-# watched. The breaker makes every entry racy -- the index given a time
-# before every file it records -- and lets Git write it again, rather than
-# switching the checkout away and back, which would build every program and
-# leave the tree elsewhere if the stage were stopped between.
+# script of atomos-version tells Cargo it depends on: the two variables of
+# the statement and nothing else -- no file of the working tree, so that an
+# edit to one builds no program anew -- read from the output Cargo keeps of
+# its last run.
 #
 # The programs asked are the ones a release ships, ci/release-flags.sh's one
 # list, but those that take no --version -- each named here with why, and
@@ -5889,31 +5860,45 @@ check_version_identity() {
         programs+=("$program")
         packages+=(-p "${elsewhere[$program]}")
     done
-    if ! cargo_step "building the programs that say their version" cargo \
-         cargo build --quiet "${packages[@]}"; then
+    if [ -z "${ATOMOS_COMMIT:-}" ] || [ -z "${ATOMOS_COMMIT_DATE:-}" ]; then
+        fail "version identity: the run stated no revision (state_the_revision, decision 0068)"
         return
     fi
-    local commit
-    if ! commit="$(git -C "$REPO_ROOT" rev-parse --verify --quiet HEAD)"; then
-        skip "version identity: $REPO_ROOT is no Git checkout to hold the programs' commit to"
+    local built
+    if ! built="$(cargo build --quiet --message-format=json "${packages[@]}" 2>&1)"; then
+        fail "version identity: the programs that say their version did not build"
+        note "$(grep -v '^{' <<<"$built" | tail -n 20)"
         return
     fi
-    local day version dirty="" program said expected wrong=0
-    day="$(TZ=UTC git -C "$REPO_ROOT" log -1 --format=%cd --date=format-local:%Y-%m-%d HEAD)"
+    local commit day version dirty="" said expected wrong=0
+    # Asked again: it refuses where the tree no longer is what was stated.
+    if ! python3 -I "$REPO_ROOT/ci/revision.py" "$REPO_ROOT" >/dev/null; then
+        fail "version identity: ci/revision.py, asked again, does not state $ATOMOS_COMMIT of $ATOMOS_COMMIT_DATE; it says why above"
+        action "the tree changed under the run: run it again on a tree nobody writes to"
+        return
+    fi
+    commit="$(git -C "$REPO_ROOT" rev-parse --verify --quiet HEAD)"
+    day="$(TZ=UTC git -C "$REPO_ROOT" log -1 --no-show-signature --format=%cd --date=format-local:%Y-%m-%d HEAD)"
     version="$(python3 -I -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["workspace"]["package"]["version"])' "$REPO_ROOT/Cargo.toml")"
-    # Without writing the index: what is read here is only read; the breaker
-    # below writes it, on purpose.
+    # Without writing the index: what is read here is only read.
     if [ -n "$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$REPO_ROOT" -c core.excludesFile=/dev/null --no-optional-locks status --porcelain)" ]; then
         dirty="-dirty"
     fi
+    if [ "$ATOMOS_COMMIT $ATOMOS_COMMIT_DATE" != "$commit$dirty $day" ]; then
+        fail "ci/revision.py states what Git does not (decision 0068)"
+        note "  stated: $ATOMOS_COMMIT $ATOMOS_COMMIT_DATE"
+        note "  Git:    $commit$dirty $day (git rev-parse HEAD, git status --porcelain, the commit's day at UTC)"
+        action "find where ci/revision.py and Git part; its breakers (ci/revision.py check) show each case it is held to"
+        return
+    fi
     for program in "${programs[@]}"; do
         said="$("$REPO_ROOT/target/debug/$program" --version)"
-        expected="$program $version ($commit$dirty $day)"
+        expected="$program $version ($ATOMOS_COMMIT $ATOMOS_COMMIT_DATE)"
         if [ "$said" != "$expected" ]; then
-            fail "$program --version says what Git does not (decision 0068)"
+            fail "$program --version says another revision than the run stated (decision 0068)"
             note "  said:     $said"
             note "  expected: $expected"
-            action "the build script of atomos-version reads the commit through atomos-revision, by gitoxide; find where it and Git part"
+            action "the build script of atomos-version says ATOMOS_COMMIT and ATOMOS_COMMIT_DATE as stated; find what built $program without them"
             wrong=1
             continue
         fi
@@ -5932,44 +5917,58 @@ check_version_identity() {
             fi
         done
     done
-    [ "$wrong" -eq 0 ] && note "${#programs[@]} programs name $commit$dirty of $day, as Git does, and the release pattern takes only a clean build's"
-    local probe="$REPO_ROOT/fuzz/atomos-identity-probe.profraw" built
-    if [ -e "$probe" ]; then
-        fail "$probe is there before the identity check writes it"
+    [ "$wrong" -eq 0 ] && note "${#programs[@]} programs name $ATOMOS_COMMIT of $ATOMOS_COMMIT_DATE, as Git does, and the release pattern takes only a clean build's"
+    # What the build script tells Cargo it depends on, from the output Cargo
+    # keeps of its run -- beside its out directory, as cargo 1.100 lays a
+    # unit out, run/stdout: the statement's two variables, and no file.
+    local output watched
+    output="$(python3 -I -c '
+import json, os, sys
+for line in sys.stdin:
+    if not line.startswith("{"):
+        continue
+    message = json.loads(line)
+    if message.get("reason") == "build-script-executed" and "/crates/atomos-version#" in message["package_id"]:
+        print(os.path.join(os.path.dirname(message["out_dir"]), "run", "stdout"))' <<<"$built")"
+    if [ -z "$output" ] || [ ! -f "$output" ]; then
+        fail "version identity: Cargo named no output of atomos-version's build script"
         return
     fi
-    printf 'ignored\n' >"$probe"
-    built="$(cargo build --message-format=json "${packages[@]}" 2>/dev/null)"
-    rm -f "$probe"
-    if grep -q '"fresh":false' <<<"$built"; then
-        fail "a file the repository ignores, new under fuzz/, built programs again (decision 0068)"
-        note "  $(grep -o '"name":"[^"]*"' <<<"$(grep '"fresh":false' <<<"$built")" | sort -u | tr '\n' ' ')"
-        action "the build script of atomos-version watches a directory of the working tree; it is to watch files alone"
+    watched="$(grep -E '^cargo::?rerun-if' "$output" | sort | paste -sd' ')"
+    if [ "$watched" != "cargo:rerun-if-env-changed=ATOMOS_COMMIT cargo:rerun-if-env-changed=ATOMOS_COMMIT_DATE" ]; then
+        fail "the build script of atomos-version depends on more than the revision stated (decision 0068)"
+        note "  $watched"
+        action "it reads ATOMOS_COMMIT and ATOMOS_COMMIT_DATE, and watches no file: an edit to one would build every program anew"
     else
-        note "a file the repository ignores, new under fuzz/, builds nothing again"
+        note "the build script of atomos-version depends on ATOMOS_COMMIT and ATOMOS_COMMIT_DATE alone"
     fi
-    local index
-    index="$(git -C "$REPO_ROOT" rev-parse --path-format=absolute --git-path index)"
-    if [ ! -f "$index" ]; then
-        skip "version identity: $REPO_ROOT has no index to write again"
+}
+
+# Decision 0068: ci/revision.py, which states the revision every build of
+# the pipeline says, is held to its cases -- each a repository of its own,
+# made by Git: every way a tree may differ from its commit, and each key and
+# attribute by which Git's own comparison reads such a tree clean, read
+# dirty; ignored files and an empty directory read clean; no program the
+# repository's configuration names run; nothing of the caller's environment
+# or a user's configuration read; reftable references read, a SHA-256
+# repository and no repository refused; and a statement already set that
+# differs refused.
+check_revision_statement() {
+    have_python "the revision's statement" || return
+    local said status=0 kind text
+    said="$(timeout 300 python3 -I "$REPO_ROOT/ci/revision.py" check </dev/null)" || status=$?
+    if [ "$status" -ne 0 ] && ! grep -q '^FAIL' <<<"$said"; then
+        fail "the revision's statement: ci/revision.py check failed; its error is above"
         return
     fi
-    touch -d @1600000000 "$index"
-    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$REPO_ROOT" \
-        -c core.excludesFile=/dev/null status --porcelain >/dev/null
-    if [ "$(stat -c %Y "$index")" -le 1600000000 ]; then
-        fail "git status did not write the index again, and the breaker did not fire (decision 0068)"
-        action "find what holds $index.lock, or what keeps Git from refreshing the index"
-        return
-    fi
-    built="$(cargo build --message-format=json "${packages[@]}" 2>/dev/null)"
-    if grep -q '"fresh":false' <<<"$built"; then
-        fail "git status writing the index again built programs again (decision 0068)"
-        note "  $(grep -o '"name":"[^"]*"' <<<"$(grep '"fresh":false' <<<"$built")" | sort -u | tr '\n' ' ')"
-        action "the build script of atomos-version watches the index; it is to watch the files the index and the commit track"
-    else
-        note "git status writing the index again builds nothing again"
-    fi
+    while IFS=$'\t' read -r kind text; do
+        case "$kind" in
+            FAIL)
+                fail "the revision's statement: $text"
+                action "ci/revision.py's cases say what it must state; mend the rule, not the case (decision 0068)" ;;
+            NOTE) note "$text" ;;
+        esac
+    done <<<"$said"
 }
 
 check_documented_examples() {
@@ -6735,15 +6734,6 @@ oracle_groups() {
         # The JUnit report atomos test writes, read by Python's XML parser as
         # a CI's reader reads it.
         "atomos-cli:python3:python_s_xml_reader"
-        # The commit a build is made from, read by gitoxide without Git and
-        # held to Git on repositories it writes: every version of the index,
-        # a split one, packs with deltas by offset and by name, packed-refs,
-        # a linked worktree, and what it ignores (decision 0068).
-        "atomos-revision:git"
-        # And, in namespaces of the tests' own, Git's ownership rule -- a
-        # .git given to a subordinate id through newuidmap is not read -- and
-        # the file system's edge, a tmpfs mounted beneath a repository.
-        "atomos-revision:unshare newuidmap:in_a_namespace_"
     )
 }
 
@@ -7838,10 +7828,14 @@ stage_effect() {
     # stage built is (2026-12-17): the stage is whole on a checkout of its
     # own. Built as a release ships them, with ci/release-flags.sh's flags:
     # the release step takes these very bytes.
-    local release_config=() shipped packages=() program
+    local release_config=() configured shipped packages=() program
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
-    mapfile -t release_config < <(release_build_config "$REPO_ROOT")
+    if ! configured="$(release_build_config "$REPO_ROOT")"; then
+        fail "L3-L4 tests: the release's build arguments could not be made; ci/revision.py says why above"
+        return
+    fi
+    mapfile -t release_config <<<"$configured"
     if ! shipped="$(release_programs "$REPO_ROOT")" || [ -z "$shipped" ]; then
         fail "L3-L4 tests: the programs a release ships could not be read from crates/atomos-cli/Cargo.toml"
         action "every asset of [package.metadata.deb] under target/release/ names a program of the workspace"
@@ -8592,6 +8586,25 @@ hold_build_directories() {
     fi
 }
 
+# The revision this run builds (decision 0068), stated once, before any
+# stage: ci/revision.py computes it with Git itself -- the commit HEAD names,
+# its day at UTC, and -dirty unless the tree is shown byte for byte to be
+# that commit -- and refuses an ATOMOS_COMMIT or ATOMOS_COMMIT_DATE already
+# set that says otherwise, as one left in a shell, or carried to a build
+# machine, would. Every cargo the run starts compiles atomos-version with the
+# two, so every program it builds says them; a run that cannot state them
+# does not start.
+state_the_revision() {
+    local said
+    if ! said="$(python3 -I "$REPO_ROOT/ci/revision.py" "$REPO_ROOT")"; then
+        printf '  %sFAIL%s  the revision this run builds could not be stated; ci/revision.py says why above (decision 0068)\n' \
+            "$RED" "$OFF" >&2
+        exit 1
+    fi
+    export "${said%%$'\n'*}" "${said#*$'\n'}"
+    note "building $ATOMOS_COMMIT of $ATOMOS_COMMIT_DATE"
+}
+
 run_stage() {
     local stage="$1"; shift
     local began took
@@ -8703,6 +8716,7 @@ if [ $# -eq 0 ]; then
     printf '\n'
     sweep_build_directories
     hold_build_directories
+    state_the_revision
     RUN_BEGAN="$(date +%s.%N)"
     for stage in "${STAGES[@]}"; do
         if ! runs_in_tier "$stage"; then
@@ -8734,6 +8748,9 @@ is_stage() {
 if [ $# -ge 2 ] && is_stage "$1" && ! is_stage "$2"; then
     stage="$1"; shift
     hold_build_directories
+    # The hook's check of a commit message builds nothing, and runs while
+    # Git writes the commit.
+    [ "$stage" = commit ] || state_the_revision
     run_stage "$stage" "$@" || exit 1
     [ "${#SKIPPED_STAGES[@]}" -gt 0 ] && exit 2
     exit 0
@@ -8751,6 +8768,7 @@ for stage in "$@"; do
 done
 
 hold_build_directories
+state_the_revision
 for stage in "$@"; do
     run_stage "$stage" || exit 1
 done

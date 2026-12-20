@@ -196,6 +196,15 @@ fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_
         &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
     );
     assert!(!ok, "{said}");
+    if atomos_version::COMMIT.is_none() {
+        // A build stated no revision -- a plain `cargo test` -- holds no
+        // record, its own neither, before anything else (decision 0068).
+        assert!(
+            said.contains("not as recorded: the record names no commit of the atomos"),
+            "{said}"
+        );
+        return;
+    }
     assert!(
         said.contains("Hold the plan to the record gw.manifest.json"),
         "{said}"

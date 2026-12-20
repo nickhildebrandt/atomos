@@ -100,18 +100,41 @@ target/release/atomos --version
 The programs are in `target/release`, beside each other, and run from there;
 nothing is installed.
 
-**What they say they are.** Every program names the commit it was built
-from ([decision 0068](decisions/0068-every-program-names-its-commit.md)),
-read from the Git checkout without running Git, `-dirty` after it where the
-tree is not that commit. Built from a source archive, which no repository
-holds, the commit and its date are stated with `ATOMOS_COMMIT` and
-`ATOMOS_COMMIT_DATE`; without them the programs say the commit is unknown,
-and `--from-record` holds no build to one of them.
+**What they say they are.** Every program names its version and the commit
+it was built from ([decision 0068](decisions/0068-every-program-names-its-commit.md)),
+`-dirty` after it where the tree was not shown to be that commit. The build
+reads no repository: the commit and its day are stated to it in
+`ATOMOS_COMMIT` and `ATOMOS_COMMIT_DATE`, which `ci/revision.py` computes
+from the checkout with Git itself:
+
+```sh
+$ python3 ci/revision.py .
+ATOMOS_COMMIT=7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf
+ATOMOS_COMMIT_DATE=2026-12-13
+```
+
+Built as above, with neither stated, the programs say `(unknown)` in place
+of the commit, and `--from-record` holds no build to one of them, nor does
+`atomos __manual` write pages it could not date. The pipeline, the Debian
+package and the release build below state the two; to state them for a
+build by hand, `env $(python3 ci/revision.py .) cargo build ...`. Builds with
+and without them in one `target/` compile the programs anew at each switch.
+`ci/revision.py` refuses an `ATOMOS_COMMIT` or `ATOMOS_COMMIT_DATE` already
+set that says otherwise, so that a value left in a shell never names a build.
+It states only the top of a working tree of its own repository: a source
+archive unpacked inside another checkout has no revision, and is refused
+rather than stated as that checkout's commit.
+`-dirty` is exact: every tracked file's bytes, kind and owner's executable bit
+are held to the commit whatever the clone's configuration or attributes
+say, and a file nobody added that the repository does not ignore counts.
 
 **The release's bytes.** A release is built with the flags of
 [`ci/release-flags.sh`](../ci/release-flags.sh) besides: the checkout's
 path, cargo's and rustup's written as neutral ones, so that no program
-carries the place it was built in or the builder's account. Built with them,
+carries the place it was built in or the builder's account, and the
+revision stated, which `release_build_config` computes as `ci/revision.py`
+does and hands cargo as `--config env.ATOMOS_COMMIT` and
+`--config env.ATOMOS_COMMIT_DATE`. Built with them,
 the same commit gives the same programs wherever it is checked out, which
 the package's check holds it to (section 6). The programs are the Debian
 package's, one list -- the assets it puts in `/usr/lib/atomos` --
@@ -121,7 +144,7 @@ and the release step packs:
 
 ```sh
 . ci/release-flags.sh
-mapfile -t release_config < <(release_build_config "$PWD")
+configured="$(release_build_config "$PWD")" && mapfile -t release_config <<<"$configured"
 packages=()
 while read -r package _; do packages+=(-p "$package"); done < <(release_programs "$PWD")
 cargo build --locked --release "${release_config[@]}" "${packages[@]}"
