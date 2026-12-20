@@ -75,12 +75,14 @@ prove itself.
 | Vulnerability scan of an image's bill of materials (`atomos scan`) | In progress <!-- roadmap: M4.3 --> |
 | Gateways: DHCP and DNS with Kea and Unbound, bonding, several uplinks, DNS threat feeds, IP reputation, flood limits | In progress <!-- roadmap: M5.4 M5.6 M5.53 M5.55 M4.55 --> |
 | Storage on ZFS, and backup from its snapshots | In progress <!-- roadmap: M19.4 M19.5 M19.6 M10.24 --> |
-| Installation on physical machines (`atomos install`, `atomos write-image`) | In progress <!-- roadmap: M8.3 M8.6 M8.15 --> |
+| Installation on physical machines (`atomos install`, `atomos write-image`) | In progress <!-- roadmap: M8.24 M8.6 M8.15 --> |
 | Kiosk and desktop images | In progress <!-- roadmap: M20.6 M12.1 --> |
+| The atomos Desktop: GNOME's shell and apps ported to Rust, every app confined in its own service | In progress <!-- roadmap: M22.5 M22.3 M12.12 M12.13 --> |
+| The atomos Network Manager: one reconciler for links, addresses and routes, and `atomos-firewall` for the packet filter, in place of NetworkManager, pppd and keepalived | Planned <!-- roadmap: M21.1 M21.27 --> |
 | Signed releases: a Debian package for Debian 13, with its bill of materials and provenance | In progress <!-- roadmap: M2.4 M2.9 --> |
 | The atomos Manual | In progress <!-- roadmap: M14.4 M14.12 --> |
-| Management Server: builds, signs and rolls out a project's versions | Planned <!-- roadmap: M9.2 M9.4 --> |
-| Cluster services: k3s, PostgreSQL through CloudNativePG, Ceph | Planned <!-- roadmap: M5.1 M5.9 M5.10 --> |
+| Management Plane: builds, signs and rolls out a project's versions | Planned <!-- roadmap: M9.2 M9.4 --> |
+| Cluster services: k3s, PostgreSQL through CloudNativePG, atomos's own S3 | Planned <!-- roadmap: M5.1 M5.9 M23.1 --> |
 | Virtual machines on KubeVirt | Planned <!-- roadmap: M11.1 M11.2 --> |
 | Identity management: atomos Identity, derived from Kanidm | Planned <!-- roadmap: M6.5 M6.6 --> |
 | Certificate authority and device identity | Planned <!-- roadmap: M18.2 M18.7 --> |
