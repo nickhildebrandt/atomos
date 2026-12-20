@@ -1,0 +1,15 @@
+name: gw01
+network:
+  interfaces:
+    - name: wan
+      addresses:
+        - 192.0.2.1/24
+    - name: lan
+      vlan: 10
+  routes:
+  - to: default
+    via: 192.0.2.254
+empty-list: []
+empty-table: {}
+nothing: ~
+also-nothing: null

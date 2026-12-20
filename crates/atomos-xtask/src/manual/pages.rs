@@ -126,7 +126,7 @@ pub(super) fn read(page: &str) -> Result<(FrontMatter, &str), Malformed> {
             .map(|at| at + 1)
             .ok_or(Malformed::Unclosed)?
     };
-    let front = serde_saphyr::from_str(&rest[..end])
+    let front = atomos_yaml::read(&rest[..end])
         .map_err(|error| Malformed::Unreadable(atomos_journal::said(&error)))?;
     Ok((front, &rest[end + "---\n".len()..]))
 }

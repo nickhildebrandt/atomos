@@ -13,8 +13,8 @@
 //!
 //! IPv4 only. IPv6 is not partially supported; it is off.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use super::firewall::{Connections, Rated};

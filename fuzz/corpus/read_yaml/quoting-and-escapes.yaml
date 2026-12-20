@@ -1,0 +1,11 @@
+plain: it's a:b, a#b and [c]
+single: 'it''s ''quoted'' # here'
+double: "\0\a\b\t\	\n\v\f\r\e\ \"\/\\\N\_\L\P"
+hexadecimal: "\x41\u00e9\U0001F600\ud83d\ude00"
+held-only-escaped: "\x7f\u0085\ufeff\ufffe\uffff\x01"
+'quoted key': 1
+"double key\t": 2
+empty-single: ''
+empty-double: ""
+unicode: "\u00e9t\u00e9 \u2028 \U0001F600"
+raw-symbols: € 😀 ½ §

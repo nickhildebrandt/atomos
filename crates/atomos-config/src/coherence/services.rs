@@ -46,7 +46,7 @@ fn reached_from_a_declared_network(
     path: &str,
     config: &Config,
     service: &Service,
-    wanted: &serde_saphyr::Spanned<String>,
+    wanted: &atomos_yaml::Spanned<String>,
 ) -> Result<(), Error> {
     let name = &service.name.value;
     let primary = Anchor {
@@ -137,7 +137,7 @@ fn its_countries_narrow_no_port_the_machine_sends_from(
     path: &str,
     config: &Config,
     service: &Service,
-    (port, written): (Port, &serde_saphyr::Spanned<String>),
+    (port, written): (Port, &atomos_yaml::Spanned<String>),
     openings: &[Opening],
 ) -> Result<(), Error> {
     let Some(first) = service.countries.first() else {
@@ -187,7 +187,7 @@ fn a_port_is_one_thing_s(
     path: &str,
     config: &Config,
     (index, service): (usize, &Service),
-    (port, written): (Port, &serde_saphyr::Spanned<String>),
+    (port, written): (Port, &atomos_yaml::Spanned<String>),
     openings: &[Opening],
 ) -> Result<(), Error> {
     let name = &service.name.value;

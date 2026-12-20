@@ -6,8 +6,9 @@
 //! joins only as a device; and an answer asked to be authenticated of a
 //! resolver that checks none.
 
+use atomos_yaml::Spanned;
+
 use super::Anchor;
-use crate::Spanned;
 use crate::error::{Contradiction, Error};
 use crate::schema::{Config, at as location};
 

@@ -30,7 +30,7 @@
 //!
 //! [decision 0128]: ../../../../docs/decisions/0128-a-router-pair-shares-its-leases-through-kea.md
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use super::{Entry, Instances, MachineFile, Project, refused};
 use crate::error::{Error, Location};
@@ -191,13 +191,9 @@ pub(super) fn expanded(
                 ));
             }
             out.push(Entry {
-                name: Spanned::new(name, entry.name.referenced, entry.name.defined),
+                name: Spanned::new(name, entry.name.defined),
                 file: Some(Spanned::new(
                     entry.file(),
-                    entry
-                        .file
-                        .as_ref()
-                        .map_or(entry.name.referenced, |file| file.referenced),
                     entry
                         .file
                         .as_ref()

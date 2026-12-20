@@ -16,7 +16,7 @@
 //! command on them, the same proposal written into the files as lines
 //! ([`write()`]).
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use crate::choices::{Fill, gathered};
 use crate::error::Error;
@@ -102,11 +102,7 @@ pub fn assembled(
 
 /// A value written at no line of a file: line 0.
 fn nowhere<T>(value: T) -> Spanned<T> {
-    Spanned::new(
-        value,
-        serde_saphyr::Location::UNKNOWN,
-        serde_saphyr::Location::UNKNOWN,
-    )
+    Spanned::new(value, atomos_yaml::Location::UNKNOWN)
 }
 
 /// The refusal of a machine the project has no entry for.

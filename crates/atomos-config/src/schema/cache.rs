@@ -24,8 +24,8 @@
 //! bounds the whole cache with `--cache-size` or `ATOMOS_CACHE_SIZE`
 //! (Q-213), beside it: each cap is met by taking what it bounds.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::Size;

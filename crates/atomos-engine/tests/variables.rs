@@ -12,10 +12,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atomos_config::Spanned;
 use atomos_config::schema::variables::Variable;
 use atomos_engine::variables::{self, Resolved};
 use atomos_template::Value;
+use atomos_yaml::Spanned;
 
 /// A text value, as a test writes one.
 fn text(value: &str) -> Value {

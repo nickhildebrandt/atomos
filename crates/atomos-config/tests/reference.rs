@@ -30,6 +30,8 @@ use std::path::Path;
 
 use atomos_config::error::Error;
 use atomos_config::project::{self, MachineFile, Project};
+use atomos_yaml::Span;
+use atomos_yaml::events::Event;
 use serde::de::{self, DeserializeOwned, DeserializeSeed, IntoDeserializer, MapAccess, SeqAccess};
 use serde::{Deserialize, Deserializer};
 
@@ -192,12 +194,20 @@ impl<'de> Deserializer<'de> for Walker<'_> {
         }
     }
 
+    /// A block -- or a value with where it was written, `Spanned`, which
+    /// wraps the same place, written nowhere.
     fn deserialize_struct<V: de::Visitor<'de>>(
         self,
-        _: &'static str,
+        name: &'static str,
         _: &'static [&'static str],
         visitor: V,
     ) -> Result<V::Value, Halt> {
+        if name == atomos_yaml::SPANNED_NAME {
+            return visitor.visit_map(Wrapped {
+                value: Some(self),
+                placed: false,
+            });
+        }
         self.map(visitor)
     }
 
@@ -365,6 +375,42 @@ impl<'de> MapAccess<'de> for Entry<'_> {
     }
 
     fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, Halt> {
+        let value = self
+            .value
+            .take()
+            .ok_or_else(|| Halt("one value".to_owned()))?;
+        seed.deserialize(value)
+    }
+}
+
+/// A value with where it was written: nowhere, and then the same place.
+struct Wrapped<'a> {
+    value: Option<Walker<'a>>,
+    /// Whether the place it was written was handed out.
+    placed: bool,
+}
+
+impl<'de> MapAccess<'de> for Wrapped<'_> {
+    type Error = Halt;
+
+    fn next_key_seed<K: DeserializeSeed<'de>>(
+        &mut self,
+        seed: K,
+    ) -> Result<Option<K::Value>, Halt> {
+        let key = if self.placed {
+            atomos_yaml::SPANNED_VALUE
+        } else {
+            atomos_yaml::SPANNED_DEFINED
+        };
+        seed.deserialize(key.into_deserializer()).map(Some)
+    }
+
+    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, Halt> {
+        if !self.placed {
+            self.placed = true;
+            let nowhere = [0_u64; 3].into_iter();
+            return seed.deserialize(de::value::SeqDeserializer::new(nowhere));
+        }
         let value = self
             .value
             .take()
@@ -572,13 +618,14 @@ fn reference(kind: Kind) -> BTreeSet<Vec<String>> {
     let mut out = BTreeSet::new();
     for file in files {
         let text = std::fs::read_to_string(&file).expect("readable");
-        let tree: Tree = serde_saphyr::from_str(&text).unwrap_or_else(|error| {
+        let read = atomos_yaml::events::read(&text).unwrap_or_else(|error| {
             panic!(
                 "{} does not read: {}",
                 file.display(),
                 atomos_journal::said(&error)
             )
         });
+        let tree = Tree::of(&read, &mut 0);
         keys(&tree, &[], &mut out);
     }
     out
@@ -592,78 +639,46 @@ enum Tree {
     Scalar,
 }
 
-/// A key of a file, as text.
-struct Key(String);
-
-impl<'de> Deserialize<'de> for Key {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Text;
-        impl de::Visitor<'_> for Text {
-            type Value = Key;
-            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                formatter.write_str("a key")
+impl Tree {
+    /// The node of `read`, the events of a file, from `at`, comments passed
+    /// over; `at` moved past it. Its shape alone: a key is its text, and a
+    /// scalar whatever it says -- a field's type reads it, and a value of
+    /// any kind would refuse a word another reader of YAML types (Q-525).
+    fn of(read: &[(Event<'_>, Span)], at: &mut usize) -> Self {
+        let next = |at: &mut usize| loop {
+            let (event, _) = &read[*at];
+            *at += 1;
+            if !matches!(event, Event::Comment(_)) {
+                return event;
             }
-            fn visit_str<E: de::Error>(self, key: &str) -> Result<Key, E> {
-                Ok(Key(key.to_owned()))
-            }
-            fn visit_u64<E: de::Error>(self, key: u64) -> Result<Key, E> {
-                Ok(Key(key.to_string()))
-            }
-            fn visit_i64<E: de::Error>(self, key: i64) -> Result<Key, E> {
-                Ok(Key(key.to_string()))
-            }
-            fn visit_bool<E: de::Error>(self, key: bool) -> Result<Key, E> {
-                Ok(Key(key.to_string()))
-            }
-        }
-        // As text, as a field's name is read: `on` is a key, where a value
-        // the parser reads as it pleases could be a yes.
-        deserializer.deserialize_string(Text)
-    }
-}
-
-impl<'de> Deserialize<'de> for Tree {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Read;
-        impl<'de> de::Visitor<'de> for Read {
-            type Value = Tree;
-            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                formatter.write_str("YAML")
-            }
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Tree, A::Error> {
-                let mut entries = Vec::new();
-                while let Some((Key(key), value)) = map.next_entry::<Key, Tree>()? {
-                    entries.push((key, value));
+        };
+        match next(at) {
+            Event::Scalar { .. } => Self::Scalar,
+            Event::SequenceStart(_) => {
+                let mut items = Vec::new();
+                loop {
+                    let before = *at;
+                    if matches!(next(at), Event::SequenceEnd) {
+                        return Self::List(items);
+                    }
+                    *at = before;
+                    items.push(Self::of(read, at));
                 }
-                Ok(Tree::Map(entries))
             }
-            fn visit_seq<A: SeqAccess<'de>>(self, mut list: A) -> Result<Tree, A::Error> {
+            Event::MappingStart(_) => {
                 let mut entries = Vec::new();
-                while let Some(entry) = list.next_element::<Tree>()? {
-                    entries.push(entry);
+                loop {
+                    match next(at) {
+                        Event::MappingEnd => return Self::Map(entries),
+                        Event::Scalar { text, .. } => {
+                            entries.push((text.to_string(), Self::of(read, at)));
+                        }
+                        other => panic!("a key where {other:?} stands"),
+                    }
                 }
-                Ok(Tree::List(entries))
             }
-            fn visit_bool<E: de::Error>(self, _: bool) -> Result<Tree, E> {
-                Ok(Tree::Scalar)
-            }
-            fn visit_i64<E: de::Error>(self, _: i64) -> Result<Tree, E> {
-                Ok(Tree::Scalar)
-            }
-            fn visit_u64<E: de::Error>(self, _: u64) -> Result<Tree, E> {
-                Ok(Tree::Scalar)
-            }
-            fn visit_f64<E: de::Error>(self, _: f64) -> Result<Tree, E> {
-                Ok(Tree::Scalar)
-            }
-            fn visit_str<E: de::Error>(self, _: &str) -> Result<Tree, E> {
-                Ok(Tree::Scalar)
-            }
-            fn visit_unit<E: de::Error>(self) -> Result<Tree, E> {
-                Ok(Tree::Scalar)
-            }
+            other => panic!("a node where {other:?} stands"),
         }
-        deserializer.deserialize_any(Read)
     }
 }
 
@@ -1108,7 +1123,7 @@ fn the_walk_finds_a_field_added_to_a_block() {
     #[serde(deny_unknown_fields)]
     #[expect(dead_code, reason = "read by the walk, never by a test")]
     struct Inner {
-        deep: Option<atomos_config::Spanned<String>>,
+        deep: Option<atomos_yaml::Spanned<String>>,
     }
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -1116,7 +1131,7 @@ fn the_walk_finds_a_field_added_to_a_block() {
     struct Outer {
         #[serde(rename = "renamed")]
         plain: u8,
-        inner: Option<atomos_config::Spanned<Inner>>,
+        inner: Option<atomos_yaml::Spanned<Inner>>,
         list: Vec<Inner>,
         named: std::collections::BTreeMap<String, Inner>,
         #[serde(skip)]
@@ -1174,7 +1189,7 @@ fn the_walk_finds_what_a_variant_carries() {
     #[expect(dead_code, reason = "read by the walk, never by a test")]
     struct Machine {
         boot: Boot,
-        role: Option<atomos_config::Spanned<Role>>,
+        role: Option<atomos_yaml::Spanned<Role>>,
     }
     let (fields, named) = schema::<Machine>();
     assert_eq!(named, BTreeSet::new());

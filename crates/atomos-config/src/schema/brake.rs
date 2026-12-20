@@ -32,8 +32,8 @@
 
 use atomos_brake::class::Class;
 use atomos_brake::limits::{Limit, Limits, Scope, Window};
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::{Counted, Per, Rate};
@@ -383,7 +383,7 @@ mod tests {
 
     /// The block `text` writes, as the project file's reader reads it.
     fn brake(text: &str) -> Brake {
-        serde_saphyr::from_str(text).expect("it reads")
+        atomos_yaml::read(text).expect("it reads")
     }
 
     /// Why `text` is refused, said whole.
@@ -498,11 +498,10 @@ mod tests {
             refused("project:\n  deletions: [2/s]\n")
                 .contains("every administrator together may make")
         );
-        let unknown = serde_saphyr::from_str::<Brake>("everything: [1/h]\n");
+        let unknown = atomos_yaml::read::<Brake>("everything: [1/h]\n");
         assert!(unknown.is_err());
         // The project's block holds no block of its own.
-        let nested =
-            serde_saphyr::from_str::<Brake>("project:\n  project:\n    deletions: [2/h]\n");
+        let nested = atomos_yaml::read::<Brake>("project:\n  project:\n    deletions: [2/h]\n");
         assert!(nested.is_err());
     }
 

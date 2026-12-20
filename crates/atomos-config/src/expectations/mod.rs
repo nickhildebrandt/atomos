@@ -159,7 +159,7 @@ impl Origin {
     /// An expectation derived from a declared value, by its place in the
     /// file: its line and its column.
     #[must_use]
-    pub fn placed<T>(field: &str, value: &serde_saphyr::Spanned<T>) -> Self {
+    pub fn placed<T>(field: &str, value: &atomos_yaml::Spanned<T>) -> Self {
         Self {
             field: field.to_owned(),
             line: Some(value.defined.line()),
@@ -1523,7 +1523,7 @@ fn of_a_project(config: &Config) -> bool {
 fn system_or_site<T>(
     config: &Config,
     (own, site): (&str, &str),
-    value: &serde_saphyr::Spanned<T>,
+    value: &atomos_yaml::Spanned<T>,
 ) -> Origin {
     let line = value.defined.line();
     if of_a_project(config) {

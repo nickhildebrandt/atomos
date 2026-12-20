@@ -199,11 +199,18 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
     for (value, said) in [
         ("[1, ~]", "a null"),
         ("{a: }", "a null"),
-        (".nan", "is not a finite number"),
-        // One past the largest whole number, written as one and as a decimal:
-        // either would be rounded, and print as another number.
+        // One past the largest whole number, written as one and as a decimal,
+        // and past what 64 bits hold either way: each would be rounded, and
+        // print as another number.
         ("9223372036854775808", "in quotes it is text"),
         ("-1e19", "in quotes it is text"),
+        ("18446744073709551616", "in quotes it is text"),
+        ("-9223372036854775809", "in quotes it is text"),
+        // A decimal past every one is no number at all.
+        (
+            "1e999",
+            "expected a number here, and found a number past those bounds",
+        ),
     ] {
         let source = format!("variables:\n  v:\n    value: {value}\n");
         let error = block_of(FILE, &source).expect_err("no value a variable can hold");
@@ -214,6 +221,22 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
             "for {value}: {message}"
         );
     }
+
+    // What another reader of YAML takes for a number that is no finite one
+    // is refused where a value of any kind goes, to be quoted (Q-525); in
+    // quotes, it is the text it says, and printed as written.
+    let said = atomos_journal::said(
+        &block_of(FILE, "variables:\n  v:\n    value: .nan\n").expect_err("typed"),
+    );
+    assert!(
+        said.contains(
+            "`.nan` is text to atomos, but YAML 1.1 and 1.2 read it as a number: where a value \
+             of any kind goes, write it in quotes -- \".nan\""
+        ),
+        "{said}"
+    );
+    let nan = block_of(FILE, "variables:\n  v:\n    value: '.nan'\n").expect("text");
+    assert!(format!("{nan:?}").contains("Text(\".nan\")"), "{nan:?}");
 
     // Something YAML does not make, offered by another reader: refused, with
     // what a value may be instead.
@@ -381,12 +404,20 @@ fn only_output_is_parsed_and_only_as_yaml() {
 
 #[test]
 fn a_command_s_structured_output_is_read_by_the_configuration_s_own_rules() {
-    // YAML 1.2's yes and no (Q-521): a command that prints `yes` printed
-    // text, which a template renders as `yes` and a field of a yes or no
-    // refuses -- never `true`, the consent nobody wrote.
+    // YAML 1.2's yes and no (Q-521): a command that prints `yes` never
+    // gives `true`, the consent nobody wrote. Nor its text: a value of any
+    // kind, it is refused, YAML 1.1 reading a truth value there (Q-525);
+    // printed in quotes, it is the text.
     use atomos_config::schema::variables::{Datum, structured};
     for printed in ["yes", "on", "y", "no", "off"] {
-        let read = structured(printed).expect("text is structured output");
+        let refused = structured(printed).expect_err("typed by YAML 1.1");
+        assert!(
+            atomos_journal::said(&refused).contains(&format!(
+                "`{printed}` is text to atomos, but YAML 1.1 reads it as a truth value"
+            )),
+            "{printed}: {refused:?}"
+        );
+        let read = structured(&format!("'{printed}'")).expect("quoted text");
         assert!(
             matches!(&read, Datum::Text(text) if text == printed),
             "{printed}: {read:?}"

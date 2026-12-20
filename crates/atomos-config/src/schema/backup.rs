@@ -15,8 +15,8 @@
 //! [Q-454]: ../../../../docs/QUESTIONS.md
 //! [decision 0058]: ../../../../docs/decisions/0058-the-backup-role.md
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::Duration;

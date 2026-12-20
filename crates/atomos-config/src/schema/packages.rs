@@ -7,7 +7,7 @@
 //! RAM overlay model, memory that is spent immediately. What a system needs is
 //! written down.
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use super::at;
 use crate::error::Error;

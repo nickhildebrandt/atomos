@@ -44,130 +44,39 @@ pub mod threats;
 pub mod unbuilt;
 pub mod warnings;
 
-use std::borrow::Cow;
-
 use crate::error::{Error, Location};
 
-/// A value with where it is written. The parser's own type, re-exported here
-/// because every field of the schema is one, and a caller that hands a field
-/// on has to be able to say so without depending on the parser.
-pub use serde_saphyr::Spanned;
-
-/// What the parser said, for the person who wrote the file: the position
-/// stated once, and in the file's terms ([`InTheFileSTerms`]).
+/// What the reader said, for the person who wrote the file: its reason
+/// alone, in the file's terms, as `atomos-yaml` says every refusal -- the
+/// position goes in front with the file's name -- but for the keys offered
+/// where a key is unknown: a key that left the language is read only to be
+/// refused, and offered nowhere, and a near miss of one its block refuses
+/// says why it went (`schema::removed`).
 ///
-/// Without the lines the parser would quote around the mistake. Any of them
-/// can be a secret written where a reference belongs -- under a misspelled
-/// key, in a flow mapping, as a block scalar, with the key in quotes -- and a
-/// parse error goes to a terminal, a CI log, a screenshot. Recognising each
-/// shape a secret can take is a list that is never finished; the position is
-/// enough to find the line, in the file the person has open.
-pub(crate) fn parser_said(error: &serde_saphyr::Error) -> String {
-    let said = error
-        .without_snippet()
-        .render_with_formatter(&InTheFileSTerms);
-    // The library ends its message with the position, and the caller puts it
-    // in front with the file's name: said once, where every error says it.
-    let said = error
-        .location()
-        .and_then(|at| {
-            said.strip_suffix(&format!(" at line {}, column {}", at.line(), at.column()))
-        })
-        .unwrap_or(&said);
-    strip_restated_location(said)
-}
-
-/// The parser's words for a person rather than for the program calling it.
-///
-/// Its own formatter for people already leaves out its advice to its caller
-/// -- an option to set, a function to call instead, a type to use -- which
-/// the person reading the error has none of. What remains is YAML's grammar:
-/// "expected mapping start" is accurate, and names nothing anybody typed.
-/// Those few are said here as the file is written, and every other error in
-/// the library's own words for people. The settings reader keeps the same
-/// few lines (`atomos-settings`, which depends on nothing of this project).
-struct InTheFileSTerms;
-
-impl serde_saphyr::MessageFormatter for InTheFileSTerms {
-    fn format_message<'a>(&self, error: &'a serde_saphyr::Error) -> Cow<'a, str> {
-        use serde_saphyr::Error;
-        match error {
-            Error::Unexpected {
-                expected: "mapping start",
-                ..
-            } => "expected `key: value` lines here, and found a list or a single value".into(),
-            Error::Unexpected {
-                expected: "sequence start",
-                ..
-            } => "expected a list here, and found `key: value` lines or a single value".into(),
-            Error::Unexpected {
-                expected: "string scalar",
-                ..
-            } => "expected a single value here, and found a list or `key: value` lines".into(),
-            Error::NullIntoString { .. } => {
-                "expected a value here, and found none: nothing written, `~` and `null` all \
-                 mean no value"
-                    .into()
-            }
-            // Named by the type it was to become, which is this program's word.
-            // Only the widths this file has: another falls back to the
-            // library's words rather than to a line no file reaches.
-            // And where YAML 1.2's rules refuse what YAML 1.1 took, `yes` or
-            // `on` (`project::read`).
-            Error::InvalidScalar { ty: "boolean", .. } | Error::InvalidBooleanStrict { .. } => {
-                "expected true or false here".into()
-            }
-            // The library's words, but for the keys offered: a key that left
-            // the language is read only to be refused, and offered nowhere;
-            // a near miss of one its block refuses says why it went
-            // (`schema::removed`).
-            Error::SerdeUnknownField {
-                field, expected, ..
-            } => {
-                let offered = expected
-                    .iter()
-                    .filter(|key| !crate::schema::removed::is_removed(key, expected))
-                    .copied()
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                match crate::schema::removed::meant(field, expected) {
-                    Some(why) => {
-                        format!("unknown field `{field}`, expected one of {offered}; {why}").into()
-                    }
-                    None => format!("unknown field `{field}`, expected one of {offered}").into(),
-                }
-            }
-            Error::InvalidScalar { ty: "u16", .. } => up_to(u16::MAX.into()),
-            Error::InvalidScalar { ty: "u32", .. } => up_to(u32::MAX.into()),
-            _ => serde_saphyr::UserMessageFormatter.format_message(error),
-        }
+/// The reader quotes no line around a mistake: any of them can be a secret
+/// written where a reference belongs, and a parse error goes to a terminal,
+/// a CI log, a screenshot (§6).
+pub(crate) fn parser_said(error: &atomos_yaml::Error) -> String {
+    let atomos_yaml::Kind::UnknownField { field, expected } = error.kind() else {
+        return error.kind().to_string();
+    };
+    let offered = expected
+        .iter()
+        .filter(|key| !crate::schema::removed::is_removed(key, expected))
+        .copied()
+        .collect::<Vec<_>>()
+        .join(", ");
+    match crate::schema::removed::meant(field, expected) {
+        Some(why) => format!("unknown field `{field}`, expected one of {offered}; {why}"),
+        None => format!("unknown field `{field}`, expected one of {offered}"),
     }
 }
 
-/// What a field of a whole number type takes.
-fn up_to(largest: u64) -> Cow<'static, str> {
-    format!("expected a whole number from 0 to {largest} here").into()
-}
-
-/// The library states the position in its own message, and we state it too --
-/// with the file name, which it does not have. Printing both gives
-/// `gw.yaml:7:3: error: line 7 column 3: ...`, so the restatement is removed
-/// and ours kept.
-fn strip_restated_location(message: &str) -> String {
-    let mut lines = message.lines();
-    let Some(first) = lines.next() else {
-        return message.to_owned();
-    };
-    let trimmed = first.strip_prefix("error: ").unwrap_or(first);
-    let head = match trimmed.split_once(": ") {
-        Some((position, rest)) if position.starts_with("line ") => rest,
-        _ => trimmed,
-    };
-    let rest: Vec<&str> = lines.collect();
-    if rest.is_empty() {
-        head.to_owned()
-    } else {
-        format!("{head}\n{}", rest.join("\n"))
+/// Where the reader refused a text, as the configuration's errors say it.
+pub(crate) const fn parser_location(error: &atomos_yaml::Error) -> Location {
+    Location {
+        line: error.location().line(),
+        column: error.location().column(),
     }
 }
 
@@ -255,31 +164,4 @@ fn nothing_written(path: &str, source: &str) -> Result<(), Error> {
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::strip_restated_location;
-
-    #[test]
-    fn the_parser_s_restated_position_is_taken_off_its_first_line_alone() {
-        assert_eq!(
-            strip_restated_location("error: line 7 column 3: a list was expected"),
-            "a list was expected"
-        );
-        // What follows the first line is the parser's too, and kept.
-        assert_eq!(
-            strip_restated_location(
-                "line 2 column 1: unknown field `nmae`\nexpected one of `name`"
-            ),
-            "unknown field `nmae`\nexpected one of `name`"
-        );
-        // A first line that names no position is left whole, and nothing
-        // said is nothing.
-        assert_eq!(
-            strip_restated_location("error: invalid type: integer"),
-            "invalid type: integer"
-        );
-        assert_eq!(strip_restated_location(""), "");
-    }
 }

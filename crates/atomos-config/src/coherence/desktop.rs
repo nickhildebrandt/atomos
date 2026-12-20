@@ -3,8 +3,9 @@
 //! The desktop session against the rest of the file (Q-465): whom it is for,
 //! and what it cannot share the screen with.
 
+use atomos_yaml::Spanned;
+
 use super::Anchor;
-use crate::Spanned;
 use crate::error::{Contradiction, Error};
 use crate::schema::desktop::Desktop;
 use crate::schema::{Config, at as location};

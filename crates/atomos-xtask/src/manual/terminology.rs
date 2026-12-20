@@ -69,7 +69,7 @@ pub(super) enum Malformed {
 /// [`Malformed`]: what cannot be read, a term twice, a definition that is
 /// no sentence, a word both to use and to avoid.
 pub(super) fn read(text: &str) -> Result<Vec<Entry>, Malformed> {
-    let terms: Vec<Entry> = serde_saphyr::from_str(text)
+    let terms: Vec<Entry> = atomos_yaml::read(text)
         .map_err(|error| Malformed::Unreadable(atomos_journal::said(&error)))?;
     let mut used = BTreeSet::new();
     for term in &terms {

@@ -17,7 +17,7 @@
 //! lines in a report and one fact. The name chosen is in each case the one the
 //! category would be useless without.
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::hardware::Hardware;

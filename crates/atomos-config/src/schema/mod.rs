@@ -45,7 +45,8 @@ mod vault_ref;
 pub mod vm;
 pub mod wireguard;
 
-use crate::Spanned;
+use atomos_yaml::Spanned;
+
 use crate::error::{Error, Location};
 use dns::Dns;
 use firewall::Firewall;

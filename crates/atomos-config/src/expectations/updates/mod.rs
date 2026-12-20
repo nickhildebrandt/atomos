@@ -1919,7 +1919,7 @@ mod tests {
         }
         let mut config = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         config.brake = Some(
-            serde_saphyr::from_str("\n\ndeletions: [3/h, 7/d]\nproject:\n  publications: [9/h]\n")
+            atomos_yaml::read("\n\ndeletions: [3/h, 7/d]\nproject:\n  publications: [9/h]\n")
                 .expect("it reads"),
         );
         let limits = crate::schema::brake::limits("p", config.brake.as_ref()).expect("limits");

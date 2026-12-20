@@ -8,7 +8,7 @@
 //! behaves that way. The second is the one that matters — reading back a file
 //! the builder just wrote proves only that the builder can write files (§7).
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::Config;

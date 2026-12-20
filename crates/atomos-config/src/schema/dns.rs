@@ -43,8 +43,8 @@
 //! through on every machine of it. Which feeds, and a keyed feed's key, the
 //! project's `threats` says ([`super::threats`]).
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use super::removed::{ClientGroups, FeedsKey, Removed, ThreatProtection};
@@ -190,11 +190,7 @@ impl Dns {
             Some(written) => Some(written.clone()),
             None => {
                 let first = self.upstream.first()?;
-                Some(Spanned::new(
-                    self.known_name()?.to_owned(),
-                    first.referenced,
-                    first.defined,
-                ))
+                Some(Spanned::new(self.known_name()?.to_owned(), first.defined))
             }
         }
     }

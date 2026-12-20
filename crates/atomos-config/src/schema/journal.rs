@@ -27,8 +27,8 @@
 //! atomos's standard and no field: journald's own rule, a tenth of the pool,
 //! at most 4 GiB, and always 15 % of it free.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use super::removed::{JournalSize, Removed};

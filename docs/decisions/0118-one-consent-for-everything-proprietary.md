@@ -68,7 +68,11 @@ proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: pr
   consent. Everything read with the configuration's reader reads by the
   same rules: the variables block, a command's structured output a
   template renders -- which would otherwise turn a printed `yes` into
-  `true` -- and the editor's check of what a value means.
+  `true` -- and the editor's check of what a value means. Amended by
+  [decision 0126](0126-atomos-yaml.md): atomos's own reader reads every
+  file so by itself, `strict_booleans` gone with `serde-saphyr`; and where
+  a value of any kind goes -- a variable, a command's structured output --
+  a plain `yes` is refused rather than read as text (Q-525).
 
 ### What it takes, by what atomos knows of the hardware
 

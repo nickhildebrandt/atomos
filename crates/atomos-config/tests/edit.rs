@@ -8,9 +8,11 @@
 //! the change, and every byte outside what it replaced is as it was
 //! (the explicit-choices design §2.5, its round-trip proofs 1 and 2).
 //!
-//! The judge is independent of the editor's model: the reading is
-//! `serde-saphyr`'s own, into a tree of JSON's values, held to the reading
-//! before with the change; the comments are the parser's own events, held to
+//! The judge is independent of the editor's model: the reading is the
+//! configuration's reader's own, `atomos_yaml::read` into a tree of JSON's
+//! values, held to the reading before with the change -- the editor lays a
+//! file out from that reader's events, and what is tested is what it plans
+//! and splices; the comments are the reader's own events, held to
 //! the rule of what each operation may take and change -- a removed child
 //! takes its own lines alone, and every comment kept stands beside the same
 //! text, but on the lines of the node the operation is made on. And an entry
@@ -25,7 +27,8 @@ use atomos_config::edit::{
     self, Document, Error, Kind, Operation, Path, Placement, Scalar, Segment, Splice, Substitution,
     Value,
 };
-use granit_parser::{Event, Parser, StructureStyle};
+use atomos_yaml::Resolution;
+use atomos_yaml::events::{self, Event, Notation, Style};
 use proptest::prelude::*;
 use serde_json::Value as Json;
 
@@ -182,13 +185,63 @@ fn documents() -> Vec<(String, String, Document)> {
     read
 }
 
-/// `text` as the configuration's reader reads it.
+/// `text` as the configuration's reader reads it: each plain scalar by
+/// atomos-yaml's resolution, as a field of its kind reads it -- not as a
+/// value of any kind, which refuses a word other readers type (Q-525), a
+/// file may hold all the same where a field of text takes it.
 fn reading(text: &str) -> Json {
     if text.lines().all(holds_no_node) {
         return Json::Object(serde_json::Map::new());
     }
-    serde_saphyr::from_str(text)
-        .unwrap_or_else(|error| panic!("unread: {}\n{text}", atomos_journal::said(&error)))
+    let read = events::read(text)
+        .unwrap_or_else(|error| panic!("unread: {}\n{text}", atomos_journal::said(&error)));
+    let nodes: Vec<Event<'_>> = read
+        .into_iter()
+        .map(|(event, _)| event)
+        .filter(|event| !matches!(event, Event::Comment(_)))
+        .collect();
+    json_from(&nodes, &mut 0)
+}
+
+/// The node of `nodes` at `at`, as JSON; `at` moved past it.
+fn json_from(nodes: &[Event<'_>], at: &mut usize) -> Json {
+    let node = &nodes[*at];
+    *at += 1;
+    match node {
+        Event::Scalar {
+            text,
+            style: Style::Plain,
+        } => match atomos_yaml::resolution(text) {
+            Resolution::Null => Json::Null,
+            Resolution::Boolean(truth) => Json::Bool(truth),
+            Resolution::Integer | Resolution::Float => {
+                serde_json::from_str(text).unwrap_or_else(|_| Json::String(text.to_string()))
+            }
+            Resolution::Text => Json::String(text.to_string()),
+        },
+        Event::Scalar { text, .. } => Json::String(text.to_string()),
+        Event::SequenceStart(_) => {
+            let mut items = Vec::new();
+            while !matches!(nodes[*at], Event::SequenceEnd) {
+                items.push(json_from(nodes, at));
+            }
+            *at += 1;
+            Json::Array(items)
+        }
+        Event::MappingStart(_) => {
+            let mut entries = serde_json::Map::new();
+            while !matches!(nodes[*at], Event::MappingEnd) {
+                let key = match json_from(nodes, at) {
+                    Json::String(key) => key,
+                    other => other.to_string(),
+                };
+                entries.insert(key, json_from(nodes, at));
+            }
+            *at += 1;
+            Json::Object(entries)
+        }
+        other => panic!("a node where {other:?} stands"),
+    }
 }
 
 /// Whether `line` holds no node: blank, a comment, or a document's marker
@@ -293,15 +346,6 @@ fn expected(before: &Json, operation: &Operation) -> Json {
     json
 }
 
-/// The byte offset of each character of `text`, which the parser counts
-/// in, and the text's length after them.
-fn offsets(text: &str) -> Vec<usize> {
-    text.char_indices()
-        .map(|(at, _)| at)
-        .chain(std::iter::once(text.len()))
-        .collect()
-}
-
 /// Where the line holding `at` of `text` begins.
 fn line_start(text: &str, at: usize) -> usize {
     text[..at].rfind('\n').map_or(0, |found| found + 1)
@@ -312,19 +356,15 @@ fn line_end(text: &str, at: usize) -> usize {
     text[at..].find('\n').map_or(text.len(), |found| at + found)
 }
 
-/// The comments of `text`, as the parser's own events say them: where each
+/// The comments of `text`, as the reader's own events say them: where each
 /// begins, and its text.
 fn comments(text: &str) -> Vec<(usize, String)> {
-    let offsets = offsets(text);
-    let mut parser = Parser::new_from_str(text);
-    let mut found = Vec::new();
-    while let Some(Ok((event, span))) = parser.next_event() {
-        if let Event::Comment(..) = event {
-            let at = offsets[span.start.index()];
-            found.push((at, text[at..line_end(text, at)].trim_end().to_owned()));
-        }
-    }
-    found
+    events::prefix(text)
+        .events
+        .into_iter()
+        .filter(|(event, _)| matches!(event, Event::Comment(..)))
+        .map(|(_, span)| (span.start, text[span.range()].trim_end().to_owned()))
+        .collect()
 }
 
 /// A node as the parser's events place it: where it begins and ends, and
@@ -340,58 +380,43 @@ struct Placed {
     children: Vec<(Option<String>, usize, Placed)>,
 }
 
-/// The nodes of `text`, from the parser's events.
+/// The nodes of `text`, from the reader's events.
 fn placed(text: &str) -> Option<Placed> {
-    let offsets = offsets(text);
-    let mut parser = Parser::new_from_str(text);
-    let mut events = Vec::new();
-    while let Some(Ok((event, span))) = parser.next_event() {
-        match event {
-            Event::Comment(..)
-            | Event::StreamStart
-            | Event::StreamEnd
-            | Event::DocumentStart(..)
-            | Event::DocumentEnd => {}
-            other => events.push((
-                other,
-                offsets[span.start.index()]..offsets[span.end.index()],
-            )),
-        }
-    }
+    let events: Vec<_> = events::prefix(text)
+        .events
+        .into_iter()
+        .filter(|(event, _)| !matches!(event, Event::Comment(..)))
+        .map(|(event, span)| (event, span.range()))
+        .collect();
     let mut at = 0;
     (!events.is_empty()).then(|| build(text, &events, &mut at))
 }
 
-/// The node whose events begin at `at` of `events`, in `text`.
+/// The node whose events begin at `at` of `events`, in `text`: a null
+/// written as nothing where the reader places it, right after its `:` or
+/// its dash.
 fn build(text: &str, events: &[(Event<'_>, Range<usize>)], at: &mut usize) -> Placed {
     let (event, range) = &events[*at];
     *at += 1;
-    let flow = match event {
-        Event::Scalar(..) => {
-            let end = text[..range.end].trim_end().len().max(range.start);
-            return Placed {
-                start: range.start,
-                end,
-                children: Vec::new(),
-            };
-        }
-        Event::MappingStart(style, ..) | Event::SequenceStart(style, ..) => {
-            *style == StructureStyle::Flow
-        }
+    if let Event::Scalar { .. } = event {
+        let end = text[..range.end].trim_end().len().max(range.start);
+        return Placed {
+            start: range.start,
+            end,
+            children: Vec::new(),
+        };
+    }
+    let (mapping, flow) = match event {
+        Event::MappingStart(notation) => (true, *notation == Notation::Flow),
+        Event::SequenceStart(notation) => (false, *notation == Notation::Flow),
         other => panic!("{other:?} where a node begins"),
     };
-    let mapping = matches!(event, Event::MappingStart(..));
     let mut children = Vec::new();
     loop {
         if let (Event::MappingEnd | Event::SequenceEnd, close) = &events[*at] {
             *at += 1;
-            let end = if flow {
-                close.end
-            } else {
-                children
-                    .last()
-                    .map_or(range.start, |(_, _, child): &(_, _, Placed)| child.end)
-            };
+            // A block collection is its children: from the first one's
+            // start, its key's or its own, to where the last one ends.
             let start = if flow {
                 range.start
             } else {
@@ -399,12 +424,12 @@ fn build(text: &str, events: &[(Event<'_>, Range<usize>)], at: &mut usize) -> Pl
             };
             return Placed {
                 start,
-                end,
+                end: close.end,
                 children,
             };
         }
         if mapping {
-            let Event::Scalar(key, ..) = &events[*at].0 else {
+            let Event::Scalar { text: key, .. } = &events[*at].0 else {
                 panic!("a key that is no scalar");
             };
             let key = key.to_string();
@@ -413,28 +438,7 @@ fn build(text: &str, events: &[(Event<'_>, Range<usize>)], at: &mut usize) -> Pl
             let value = build(text, events, at);
             children.push((Some(key), key_start, value));
         } else {
-            let after = children.last().map_or_else(
-                || line_start(text, range.start),
-                |(_, _, child): &(_, _, Placed)| child.end,
-            );
-            let mut item = build(text, events, at);
-            // Nothing written after a dash, whatever the parser places it
-            // at, is an item at its dash: the last outside a comment.
-            if !flow && item.start == item.end {
-                let mut dash = None;
-                let mut comment = false;
-                for (offset, character) in text[after..item.start].char_indices() {
-                    match character {
-                        '\n' => comment = false,
-                        '#' => comment = true,
-                        '-' if !comment => dash = Some(after + offset + 1),
-                        _ => {}
-                    }
-                }
-                if let Some(dash) = dash {
-                    (item.start, item.end) = (dash, dash);
-                }
-            }
+            let item = build(text, events, at);
             children.push((None, item.start, item));
         }
     }
@@ -1142,7 +1146,7 @@ proptest! {
         let Ok(document) = edit::read(&text) else {
             // A generated file the editor refuses is one the reader refuses
             // too: nothing to edit.
-            prop_assert!(serde_saphyr::from_str::<Json>(&text).is_err(), "{text}");
+            prop_assert!(atomos_yaml::read::<Json>(&text).is_err(), "{text}");
             return Ok(());
         };
         let before = reading(&text);
@@ -1260,7 +1264,7 @@ fn reading_a_mapping_of_many_entries_costs_time_linear_in_them() {
         );
         for (shape, text) in [("block", &block), ("flow", &flow)] {
             let began = std::time::Instant::now();
-            let _: Json = serde_saphyr::from_str(text).expect("read");
+            let _: Json = atomos_yaml::read(text).expect("read");
             let reader = began.elapsed();
             let began = std::time::Instant::now();
             let mut document = edit::read(text).expect("read");
@@ -1332,6 +1336,11 @@ fn ordered(keys: &[&str]) -> Placement {
     Placement::Ordered(keys.iter().map(|key| (*key).to_owned()).collect())
 }
 
+/// What a comment holding a character the file holds only escaped is
+/// refused with.
+const REFUSED_COMMENT: &str = "a: a comment is one line, of no character written only escaped: no \
+                               control character, no separator, no byte order mark";
+
 /// Each of `cases` -- a file, an operation on it, and what it is to write
 /// or why it is refused -- on a file of its own: the text exactly, the
 /// reading as intended, and a refused file unchanged.
@@ -1362,6 +1371,36 @@ fn written_as_intended(cases: Vec<(&str, Operation, Result<&str, &str>)>) {
             );
         }
     }
+}
+
+#[test]
+fn a_comment_of_a_character_the_file_holds_only_escaped_is_refused_unchanged() {
+    written_as_intended(vec![
+        (
+            "a: 1\n",
+            Operation::Comment {
+                path: at("a"),
+                text: "a\u{7}".to_owned(),
+            },
+            Err(REFUSED_COMMENT),
+        ),
+        (
+            "a: 1\n",
+            Operation::Comment {
+                path: at("a"),
+                text: "\u{feff}x".to_owned(),
+            },
+            Err(REFUSED_COMMENT),
+        ),
+        (
+            "a: 1\n",
+            Operation::Comment {
+                path: at("a"),
+                text: "x\u{2028}".to_owned(),
+            },
+            Err(REFUSED_COMMENT),
+        ),
+    ]);
 }
 
 #[test]
@@ -1433,14 +1472,6 @@ fn a_place_of_another_kind_or_a_key_there_already_is_refused_unchanged() {
         ),
         (
             "a: 1\n",
-            Operation::Comment {
-                path: at("a"),
-                text: "a\u{7}".to_owned(),
-            },
-            Err("a: a comment is one line, of no control character"),
-        ),
-        (
-            "a: 1\n",
             Operation::Set {
                 path: at("a"),
                 value: Scalar::Plain("x: y".to_owned()),
@@ -1452,6 +1483,19 @@ fn a_place_of_another_kind_or_a_key_there_already_is_refused_unchanged() {
             "a: [~]\n",
             inserting("a[0]", "x\ny", Value::text("v")),
             Err("a[0]: a key of several lines is not written"),
+        ),
+        // A null inside brackets becomes a table in braces where it is; one
+        // written as nothing gets a space after its colon, and the space
+        // that was there stays after it.
+        (
+            "a: [~]\n",
+            inserting("a[0]", "k", Value::text("v")),
+            Ok("a: [{k: v}]\n"),
+        ),
+        (
+            "a: {b: }\n",
+            inserting("a.b", "k", Value::text("v")),
+            Ok("a: {b: {k: v} }\n"),
         ),
         (
             "a:\nb: 2\n",
@@ -1609,7 +1653,8 @@ fn a_value_is_written_plain_quoted_or_as_a_block_as_it_reads_back() {
         ),
         ("a: [x]\n", setting("a[0]", "a\nb"), Ok("a: [\"a\\nb\"]\n")),
         ("a: [x]\n", setting("a[0]", "-["), Ok("a: ['-[']\n")),
-        ("a: [x]\n", setting("a[0]", "?x"), Ok("a: [?x]\n")),
+        ("a: [x]\n", setting("a[0]", "?x"), Ok("a: ['?x']\n")),
+        ("a: 1\n", setting("a", "?x"), Ok("a: ?x\n")),
         (
             "a: 1\n",
             setting("a", "a\u{2028}b"),
@@ -1800,11 +1845,6 @@ fn an_entry_inserted_or_emptied_keeps_the_comments_around_it() {
             },
             Ok("# The office's project file.\nzz: 1\nname: office\n"),
         ),
-        (
-            "---\n# A header.\nname: office\nx: 1\n",
-            Operation::Remove { path: at("name") },
-            Ok("---\n# A header.\nx: 1\n"),
-        ),
     ]);
 }
 
@@ -1818,17 +1858,6 @@ fn what_the_editor_planned_wrong_before_is_written_as_intended() {
             Ok("a: |\n  y\n  z\nb: 1\n"),
         ),
         ("a: |\n  x  \nb: 1\n", setting("a", "w"), Ok("a: w\nb: 1\n")),
-        // An entry of a flow mapping written without its value.
-        (
-            "m: {a, b: 1}\n",
-            setting("m.a", "v"),
-            Ok("m: {a: v, b: 1}\n"),
-        ),
-        (
-            "m: {a, b: 1}\n",
-            inserting("m.a", "k", Value::text("v")),
-            Ok("m: {a: {k: v}, b: 1}\n"),
-        ),
         // An item of nothing but a comment.
         (
             "a:\n  - # note\n  - x\n",
@@ -1905,16 +1934,9 @@ fn what_the_editor_planned_wrong_before_is_written_as_intended() {
 #[test]
 fn what_the_fuzz_target_found_is_written_as_intended_or_refused_up_front() {
     written_as_intended(vec![
-        // A root block scalar of no text, and one after an implicit start
-        // whose text stands at the first column.
-        (">\n", setting("", "v"), Ok("v\n")),
+        // A root block scalar after an implicit start whose text stands at
+        // the first column.
         (" |+\n'x'\n", setting("", "Off"), Ok(" 'Off'\n")),
-        // A root written after `---`.
-        (
-            "---\n",
-            inserting("", "k", Value::text("v")),
-            Ok("---\nk: v\n"),
-        ),
         // A comment between two children of a flow collection that neither
         // owns stays where it is.
         (
@@ -1956,6 +1978,45 @@ fn what_the_fuzz_target_found_is_written_as_intended_or_refused_up_front() {
                 value: Value::text("v"),
             },
             Ok("list: [a, b, # about b\n       v\n]\n"),
+        ),
+    ]);
+}
+
+#[test]
+fn a_null_written_as_nothing_in_braces_keeps_a_space_after_its_colon() {
+    written_as_intended(vec![
+        // The entry after it is written so that no `:` stands against a
+        // comma -- beside a comment, on a line of its own, and on the
+        // null's line -- and one removed after it leaves the space.
+        (
+            "{a: # c\n}\n",
+            inserting("", "v", Value::text("v")),
+            Ok("{a: , # c\n v: v\n}\n"),
+        ),
+        (
+            "{\n  a:\n}\n",
+            inserting("", "v", Value::text("v")),
+            Ok("{\n  a: ,\n  v: v\n}\n"),
+        ),
+        (
+            "{a: }\n",
+            inserting("", "v", Value::text("v")),
+            Ok("{a: , v: v }\n"),
+        ),
+        (
+            "{a: , b: 1}\n",
+            Operation::Remove { path: at("b") },
+            Ok("{a: }\n"),
+        ),
+        (
+            "{\n  a: , # c\n  b: 1\n}\n",
+            Operation::Remove { path: at("b") },
+            Ok("{\n  a: # c\n}\n"),
+        ),
+        (
+            "{b: 1, a: }\n",
+            Operation::Remove { path: at("b") },
+            Ok("{a: }\n"),
         ),
     ]);
 }
@@ -2044,6 +2105,10 @@ fn what_the_fuzz_target_found_beside_blocks_and_ends_is_written_as_intended() {
             Ok("a:\n  - - |\n      two\n      lines\n"),
         ),
         ("a: x", setting("a", "y\nz\n"), Ok("a: |\n  y\n  z\n")),
+        // A last line of white space alone would make a block an edit could
+        // not tell the end of: quoted instead, as the reader reads it back.
+        ("a: x", setting("a", "y\n  \n"), Ok("a: \"y\\n  \\n\"")),
+        ("a: x", setting("a", "y\n \t"), Ok("a: \"y\\n \\t\"")),
         (
             "a:\n  - ",
             Operation::Append {
@@ -2056,24 +2121,8 @@ fn what_the_fuzz_target_found_beside_blocks_and_ends_is_written_as_intended() {
 }
 
 #[test]
-fn what_the_fuzz_target_found_around_markers_and_comments_is_written_as_intended() {
+fn what_the_fuzz_target_found_around_comments_is_written_as_intended() {
     written_as_intended(vec![
-        // A comment after `---` keeps its place when the root is given.
-        (
-            "--- # c\n",
-            Operation::Append {
-                path: at(""),
-                value: Value::text("v"),
-            },
-            Ok("--- # c\n- v\n"),
-        ),
-        // After `---` an empty document is a null: the emptied root says
-        // `{}`.
-        (
-            "---\nvalue: 1\n",
-            Operation::Remove { path: at("value") },
-            Ok("---\n{}\n"),
-        ),
         // A comment between two children of a flow mapping, neither's,
         // stays above the child it stood above.
         (
@@ -2144,11 +2193,12 @@ fn what_a_block_text_would_take_in_is_refused_up_front() {
             Operation::Remove { path: at("b") },
             Ok("t: |\n  x\n\nc: 2\n"),
         ),
-        // Or a line of white space with a tab, after which it is no YAML.
+        // But not a line of white space that starts with a tab, which no
+        // block text takes in: a tab is never indentation.
         (
             "m: |1\nb: 1\n\t\t \nc: 2\n",
             Operation::Remove { path: at("b") },
-            Err("b: a block text before what is written would take in the lines after it"),
+            Ok("m: |1\n\t\t \nc: 2\n"),
         ),
         // A blank line a kept block would take in goes with the entry.
         (
@@ -2177,24 +2227,18 @@ fn what_a_block_text_would_take_in_is_refused_up_front() {
             Operation::Remove { path: at("n") },
             Ok("k: |+\n  x\n"),
         ),
-        // White space at the end a block would take in, the entry before it
-        // removed.
+        // White space at the end that a clipped block takes in as an empty
+        // line, the entry before it removed: the block's text is the same.
         (
             "t: |1\n x\nb:\n ",
             Operation::Remove { path: at("b") },
-            Err("b: a block text before what is written would take in the lines after it"),
+            Ok("t: |1\n x\n "),
         ),
         // A null below a comment on the line after its key.
         (
             "a:\n  # c\n  ~\n",
             inserting("a", "k", Value::text("v")),
             Err("a: its null stands below a comment on the lines after its key"),
-        ),
-        // The only entry of a document that ends with its marker.
-        (
-            "a: 1\n...\n",
-            Operation::Remove { path: at("a") },
-            Ok("...\n"),
         ),
         // A block text written before a line of white space deeper than it.
         (
@@ -2228,14 +2272,14 @@ fn a_flow_child_removed_takes_its_own_comma_and_white_space() {
             Ok("a: []\n"),
         ),
         (
-            "a: [\nx\t]\n",
+            "a: [\n x\t]\n",
             Operation::Remove { path: at("a[0]") },
-            Ok("a: [\n]\n"),
+            Ok("a: [\n ]\n"),
         ),
         (
-            "a: [w,\nx\t]\n",
+            "a: [w,\n x\t]\n",
             Operation::Remove { path: at("a[1]") },
-            Ok("a: [w,\n]\n"),
+            Ok("a: [w,\n ]\n"),
         ),
         // Two children of a flow list on a line, no space between them.
         (

@@ -26,8 +26,8 @@
 //! carries, and nothing here can loosen it (§12, §5b). Its own configuration
 //! file comes through `files`, as every file the operator ships does.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::firewall::{Port, parse_port};
 use super::units::{NAME, Program, named};

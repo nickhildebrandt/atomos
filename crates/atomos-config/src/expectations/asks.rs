@@ -14,8 +14,9 @@
 //! not answered, a certificate served and not trusted, a page answered
 //! otherwise, a name not answered so.
 
+use atomos_yaml::Spanned;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
-use crate::Spanned;
 use crate::schema::Config;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
@@ -439,7 +440,7 @@ mod tests {
         // machine: only a port, a certificate, a page or a name is asked.
         let config = crate::recommended::alone("desk.atomos.yaml", "desk", "").expect("a machine");
         let test: Test =
-            serde_saphyr::from_str("name: t\nfile: /etc/hostname\nby: desk\n").expect("a test");
+            atomos_yaml::read("name: t\nfile: /etc/hostname\nby: desk\n").expect("a test");
         assert!(asked(&config, &test).is_none());
     }
 

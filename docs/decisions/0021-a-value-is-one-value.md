@@ -3,7 +3,9 @@
 **Date:** 2026-10-06
 **Status:** accepted (Q-101) — amends [0017](0017-the-whole-template-language.md)
 in how a value is printed, and nothing else of it; the count of values bounded
-by Q-129, and `| raw` taken out by Q-126 (both 2026-10-16)
+by Q-129, and `| raw` taken out by Q-126 (both 2026-10-16); the parser a
+printed value is placed by superseded by atomos's own,
+[0126](0126-atomos-yaml.md) (2026-12-20)
 **Paragraphs:** §6, §12, §14b
 
 ## Context

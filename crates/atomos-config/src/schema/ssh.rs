@@ -16,8 +16,8 @@
 //! difference between a system where access is declared and one where it
 //! accumulates.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;
@@ -79,11 +79,7 @@ impl SshUser {
 /// What an `ssh` block that names no network is reached from: nowhere, written
 /// nowhere.
 fn reached_from_nowhere() -> Spanned<Vec<Spanned<String>>> {
-    Spanned::new(
-        Vec::new(),
-        serde_saphyr::Location::UNKNOWN,
-        serde_saphyr::Location::UNKNOWN,
-    )
+    Spanned::new(Vec::new(), atomos_yaml::Location::UNKNOWN)
 }
 
 /// Check the block on its own terms. Whether the accounts exist is coherence,

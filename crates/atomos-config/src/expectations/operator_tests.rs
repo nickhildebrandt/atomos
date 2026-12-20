@@ -14,10 +14,11 @@
 //! machine's own daemon has answered, which is when the machine has come up
 //! (docs/boot/testd.md).
 
+use atomos_yaml::Spanned;
+
 use super::{
     Breaker, CertFrom, Check, Expectation, Level, NameFrom, Origin, PageFrom, PathKind, Why,
 };
-use crate::Spanned;
 use crate::schema::Config;
 use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};

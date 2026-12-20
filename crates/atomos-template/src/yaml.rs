@@ -13,27 +13,35 @@
 //! | Where it lands | What it becomes |
 //! | --- | --- |
 //! | Where a value goes: after `key: `, after `- `, as a key, or in `[…]` and `{…}` | One whole scalar: text in double quotes, escaped; a number or `true`/`false` bare; `null` for none; a list or a table as `[…]` or `{…}` of those |
-//! | Inside `"…"` | The text, escaped for the double quotes |
-//! | Inside `'…'` | The text, a quote doubled; refused with a line break, which single quotes fold away |
-//! | In a block scalar, `\|` or `>` | The text, every further line at the block's indentation; refused with a line break in `>`, which folds it away |
+//! | Inside `"…"` | The text, escaped for the double quotes, a line break as `\n` |
+//! | Inside `'…'` | The text, a quote doubled; refused with a line break, which would carry the quotes past their one line |
+//! | In a literal block scalar, `\|` | The text, every further line at the block's indentation |
 //! | In a comment | The text, on the comment's one line |
 //! | Anywhere else -- against unquoted text, `gw-{{ site }}` | Refused, with what to write instead |
 //!
+//! What the reader refuses -- a folded block scalar `>`, an anchor, a tag, an
+//! alias, quotes over several lines -- it reads as no value at all: a value
+//! printed there goes in whole and stays unread, and the configuration is
+//! refused at that place as it would be without the value.
+//!
 //! Where it lands is read from the rendered text rather than from the
 //! template, so that a value a loop prints is placed by the line the loop
-//! wrote, and it is read by the parser the configuration is read with, so that
-//! where this module thinks a value is and where YAML puts it cannot differ.
-//! The renderer prints a mark for each value; [`placed`] replaces the marks
-//! once the whole text is there, and reads the result again to hold it to what
-//! the marks meant.
+//! wrote, and it is read by the reader the configuration is read with
+//! (decision 0126), so that where this module thinks a value is and where YAML
+//! puts it cannot differ. The renderer prints a mark for each value; [`placed`]
+//! replaces the marks once the whole text is there, and reads the result again
+//! to hold it to what the marks meant.
 //!
 //! Text is never read as structure, whatever it holds -- and a refusal is the
 //! answer wherever this reader cannot be sure what YAML will make of a place,
 //! because the other answer is a value that changed the configuration.
 
+use std::cell::OnceCell;
 use std::fmt::Write as _;
+use std::ops::Range;
 
-use granit_parser::{Event, Parser, ScalarStyle, StructureStyle};
+use atomos_yaml::Span;
+use atomos_yaml::events::{Event, Notation, Prefix, Style, prefix};
 
 /// Why a value cannot be printed into a configuration at all.
 #[derive(Debug, thiserror::Error)]
@@ -44,6 +52,13 @@ pub(crate) enum Unprintable {
     /// One value past [`MOST_VALUES`].
     #[error("it prints more than {MOST_VALUES} values, which no configuration comes near")]
     Many,
+    /// A number that is no finite one, which atomos's YAML has no spelling
+    /// for (decision 0126): placed, it would be read as text.
+    #[error(
+        "a number that is no finite one -- not a number, or an infinity -- which a configuration \
+         has no spelling for"
+    )]
+    NotFinite,
     /// A value the engine cannot go through.
     #[error("a value that cannot be walked: {why}")]
     Unwalkable {
@@ -53,7 +68,7 @@ pub(crate) enum Unprintable {
 }
 
 /// Why a value cannot go where it landed, and what to write instead.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub(crate) enum Misplaced {
     /// The value finishes an escape, or a backslash escapes it.
     #[error(
@@ -62,33 +77,16 @@ pub(crate) enum Misplaced {
          backslash as `\\\\`"
     )]
     Unescaped {
-        /// What the parser said.
-        error: granit_parser::ScanError,
+        /// What the reader said: boxed, a refusal being rare and the
+        /// reader's error large beside every other.
+        error: Box<atomos_yaml::Error>,
     },
-    /// In an anchor, a tag or an alias.
-    #[error(
-        "a value where YAML has no value for it -- in an anchor, a tag or an alias: print it \
-         where a value goes, or inside quotes"
-    )]
-    Valueless,
     /// Against unquoted text.
     #[error(
         "a value against unquoted text, where it could be read as more than one value: put the \
          text in quotes and the value inside them -- `name: \"gw-{{{{ site }}}}\"`"
     )]
     AgainstText,
-    /// Spaces at an edge, in single quotes over several lines.
-    #[error(
-        "a value that starts or ends with a space, inside single quotes over several lines, where \
-         YAML folds such spaces away: use double quotes"
-    )]
-    FoldedSpaces,
-    /// Line breaks in a folded block scalar.
-    #[error(
-        "a value with line breaks in a folded block scalar (`>`), which YAML folds into spaces: \
-         use a literal one (`|`)"
-    )]
-    FoldedBreaks,
     /// None, inside a scalar.
     #[error(
         "a value that is none, inside {inside}: say what it should be there -- `{{{{ x if x is \
@@ -172,15 +170,20 @@ pub(crate) const OPEN: char = '\u{e000}';
 /// Where a mark ends.
 pub(crate) const CLOSE: char = '\u{e001}';
 
-/// How deep a value may be nested: far past any configuration, and short of a
-/// stack that runs out.
-const DEEPEST: usize = 64;
+/// How deep a value may be nested: far past any configuration, and half as
+/// deep as the reader reads a text, so that a value nested as deep as it may
+/// be is still read where a configuration nests it -- the configuration
+/// around it takes the other half, and needs a tenth of it.
+const DEEPEST: usize = atomos_yaml::MOST_DEPTH / 2;
 
 /// The most values a configuration prints, all its prints together: every
 /// item of a list or a table, and the list or the table itself (Q-129). What
-/// a printed value costs is mostly its count -- the parser that holds the
-/// result to what was meant (0021) keeps an account of every one, several
-/// hundred bytes each -- so the count is bounded where the bytes are not.
+/// a printed value costs is mostly its count, not its bytes: each is walked
+/// into a [`Printed`] and read again as an event of its own when the result
+/// is held to what was meant, some eighty bytes however short its text -- so
+/// the count is bounded where the bytes are not. A tenth of what the reader
+/// reads in one text ([`atomos_yaml::MOST_VALUES`]), which leaves the
+/// configuration around the values the rest.
 pub(crate) const MOST_VALUES: usize = 100_000;
 
 /// What the values a configuration prints add up to, as they are walked.
@@ -198,7 +201,8 @@ pub(crate) struct Tally {
 /// # Errors
 ///
 /// [`Unprintable`], for a value nested past [`DEEPEST`], one past
-/// [`MOST_VALUES`], or one the engine cannot walk.
+/// [`MOST_VALUES`], a number that is no finite one, or one the engine cannot
+/// walk.
 pub(crate) fn printed(
     value: &atomos_jinja::Value,
     tally: &mut Tally,
@@ -227,7 +231,14 @@ fn of(
     Ok(match value.kind() {
         ValueKind::Undefined | ValueKind::None => Printed::Nothing,
         ValueKind::Bool => Printed::Truth(value.is_true()),
-        ValueKind::Number => Printed::Number(value.to_string()),
+        ValueKind::Number => {
+            // As the engine writes them, which is as Python does.
+            let number = value.to_string();
+            if matches!(number.as_str(), "nan" | "inf" | "-inf") {
+                return Err(Unprintable::NotFinite);
+            }
+            Printed::Number(number)
+        }
         ValueKind::Seq | ValueKind::Iterable => Printed::List(
             value
                 .try_iter()
@@ -258,7 +269,7 @@ fn of(
 }
 
 /// Why a value could not be placed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Unplaceable {
     /// Which mark: the value's place among those that reached the text, or
     /// none for a fault that is no value's.
@@ -275,11 +286,8 @@ pub(crate) struct Unplaceable {
 struct Mark {
     /// The value it stands for.
     number: usize,
-    /// Where it starts and ends, in bytes.
-    bytes: std::ops::Range<usize>,
-    /// Where it starts and how long it is, in characters -- the parser's unit.
-    at: usize,
-    length: usize,
+    /// Where it starts and ends, in bytes -- the reader's unit.
+    bytes: Range<usize>,
     /// Where it is, for a person: the line and the column, from one.
     line: usize,
     column: usize,
@@ -299,31 +307,59 @@ enum Placement {
     Comment,
 }
 
-/// A scalar of the rendered text, as the parser read it.
-struct Scalar {
-    style: ScalarStyle,
-    /// Where it is, in characters: the quotes of a quoted one included.
-    span: std::ops::Range<usize>,
-    /// The lines it is on, from one.
-    lines: std::ops::RangeInclusive<usize>,
-    /// How far its content is indented, for a block scalar a value is in.
-    indentation: std::cell::OnceCell<usize>,
+/// A scalar of the rendered text, as the reader read it.
+struct Scalar<'r> {
+    style: Style,
+    /// Where it is, in bytes: the quotes of a quoted one included, and a
+    /// block scalar from its `|` to the end of its last line.
+    span: Range<usize>,
+    /// What the reader read it as.
+    text: &'r str,
+    /// For a block scalar a value is in: how its text is indented, read once
+    /// however many values are in it.
+    block: OnceCell<Block>,
+}
+
+/// What a value in a literal block scalar needs to know of the block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Block {
+    /// How far its text is indented.
+    indentation: usize,
+    /// Where its first line of text begins, past the indentation, when the
+    /// reader took the indentation from that line: its header gives none.
+    first: Option<usize>,
+}
+
+impl Scalar<'_> {
+    /// The stretch of the text a value in this scalar is in: all of it, and
+    /// for a block scalar its lines after the header -- a comment on the
+    /// header's line is a comment's, not the block's.
+    fn holding(&self, rendered: &str) -> Range<usize> {
+        if self.style == Style::Literal {
+            line_end(rendered, self.span.start) + 1..self.span.end
+        } else {
+            self.span.clone()
+        }
+    }
 }
 
 /// The rendered text with every mark replaced by the value it stands for.
 ///
-/// Where each value landed is the parser's answer, not this module's guess:
-/// the configuration's own YAML parser reads the rendered text with the marks
-/// in it, and a mark is inside a plain scalar, a quoted one, a block scalar,
-/// or nothing -- a comment. Then the result is read again and held to what
-/// was meant: the same structure, event for event, every scalar that holds a
-/// value holding exactly that value's text, and a value placed where a value
-/// goes being exactly that value. Anything else is refused, at the value.
+/// Where each value landed is the reader's answer, not this module's guess:
+/// the configuration's own reader reads the rendered text with the marks in
+/// it, and a mark is inside a plain scalar, a quoted one, a block scalar, a
+/// comment, or nothing it read -- text past where it stopped, or in what it
+/// stopped at. Then the result is read again and held to what was meant: the
+/// same structure, event for event, every scalar that holds a value holding
+/// exactly that value's text, and a value placed where a value goes being
+/// exactly that value. Anything else is refused, at the value.
 ///
 /// # Errors
 ///
 /// [`Unplaceable`] where a value lands in a way that would let it be more than
-/// one value, or text YAML cannot hold where it lands.
+/// one value, or text YAML cannot hold where it lands. A result longer than
+/// the reader reads ([`atomos_yaml::MOST_BYTES`]) is not read again: it is
+/// the caller's to refuse for its length.
 pub(crate) fn placed(rendered: &str, printed: &[Printed]) -> Result<String, Unplaceable> {
     let marks = marks_in(rendered, printed)?;
     if marks.is_empty() {
@@ -336,41 +372,38 @@ pub(crate) fn placed(rendered: &str, printed: &[Printed]) -> Result<String, Unpl
         why,
     };
 
-    // As far as the parser reads: a configuration's parser reads a document
-    // as far as it needs, so what comes before a fault is what matters, and
-    // what comes after one is never read as anything.
-    let (read, broken) = as_far_as_it_reads(rendered);
-    if let Some(error) = &broken {
-        let stopped = error.marker().index();
-        // The longest escape is ten characters, `\U0001F600`: a fault at a
-        // value is the value finishing an escape, or one escaping it.
+    // As far as the reader reads: the configuration's reader reads a text as
+    // far as it can, so what comes before a fault is what matters, and what
+    // comes after one is never read as anything.
+    let Prefix {
+        events: read,
+        stopped,
+    } = prefix(rendered);
+    if let Some(error) = stopped
+        && *error.kind() == atomos_yaml::Kind::Escape
+    {
+        // An escape is refused at its backslash: a value that starts within
+        // an escape's length after it finishes the escape, or is escaped by
+        // a backslash right before it.
+        let backslash = error.location().offset();
         if let Some(mark) = marks
             .iter()
-            .find(|mark| mark.at <= stopped + 10 && stopped <= mark.at + mark.length)
+            .find(|mark| (backslash + 1..backslash + LONGEST_ESCAPE).contains(&mark.bytes.start))
         {
             return Err(refuse(
                 mark,
                 Misplaced::Unescaped {
-                    error: error.clone(),
+                    error: Box::new(error),
                 },
             ));
         }
     }
-    let unread_from = broken
-        .as_ref()
-        .map_or(usize::MAX, |error| error.marker().index());
     let parsed = Parsed::of(rendered, &read, &marks);
     let mut placements = Vec::with_capacity(marks.len());
     for (mark, place) in marks.iter().zip(&parsed.places) {
-        // Past the fault nothing is read, and the value goes in whole; what
-        // it may not do is make that part readable, which is checked below.
-        let placement = if mark.at >= unread_from {
-            Placement::Whole
-        } else {
-            parsed
-                .placement(*place, mark, &printed[mark.number])
-                .map_err(|error| refuse(mark, error))?
-        };
+        let placement = parsed
+            .placement(*place, mark, &printed[mark.number])
+            .map_err(|error| refuse(mark, error))?;
         placements.push(placement);
     }
 
@@ -380,67 +413,72 @@ pub(crate) fn placed(rendered: &str, printed: &[Printed]) -> Result<String, Unpl
         at += 1;
         placement
     })?;
-    held_to_what_was_meant(&read, &marks, printed, &out)?;
+    // Longer than the reader reads, the text is no configuration whatever
+    // the values in it: the caller refuses it for its length, which says so
+    // better than a reread that stops at once.
+    if out.len() <= atomos_yaml::MOST_BYTES {
+        held_to_what_was_meant(&read, &marks, printed, &out)?;
+    }
     Ok(out)
 }
 
-/// What the parser made of the rendered text, as far as it read it, and
+/// The longest escape double quotes hold, in bytes: a character past the
+/// Basic Multilingual Plane as JSON writes it, a surrogate pair --
+/// `\uD83D\uDE00`.
+const LONGEST_ESCAPE: usize = 12;
+
+/// What the reader made of the rendered text, as far as it read it, and
 /// where in it each mark is.
-struct Parsed<'a> {
-    scalars: Vec<Scalar>,
+struct Parsed<'r> {
+    rendered: &'r str,
+    scalars: Vec<Scalar<'r>>,
     /// Where each mark is, in the order of the marks.
     places: Vec<Place>,
-    lines: Vec<&'a str>,
 }
 
-/// Where a mark is in what the parser read.
+/// Where a mark is in what the reader read.
 #[derive(Debug, Clone, Copy)]
 enum Place {
     /// Whole in a scalar, by its place among the scalars.
     Scalar(usize),
     /// In a comment.
     Comment,
-    /// In neither: in an anchor, a tag or an alias.
-    Neither,
+    /// In nothing the reader handed on: in text past the fault it stopped
+    /// at, or in what it read up to that fault without handing it on -- a
+    /// plain scalar inside brackets that goes on to the next line, which it
+    /// refuses there, or a comment it held for the next value when it
+    /// stopped.
+    Unread,
 }
 
-impl<'a> Parsed<'a> {
+impl<'r> Parsed<'r> {
     /// Each scalar and comment is asked only about the marks that start in
     /// it: as many steps as there are marks and events, where asking each
     /// mark about every scalar took that many again for each value. Scalars
     /// and comments are stretches of the text that do not overlap, so a mark
     /// is in one of them at most -- and the events need not come in the order
     /// of the text, which a comment after a block scalar's header does not.
-    fn of(rendered: &'a str, read: &[(Event<'_>, granit_parser::Span)], marks: &[Mark]) -> Self {
+    fn of(rendered: &'r str, read: &'r [(Event<'r>, Span)], marks: &[Mark]) -> Self {
         let mut scalars = Vec::new();
-        let mut places = vec![Place::Neither; marks.len()];
+        let mut places = vec![Place::Unread; marks.len()];
         for (event, span) in read {
-            let characters = span.start.index()..span.end.index();
             match event {
-                Event::Scalar(_, style, ..) => {
-                    for index in starting_in(marks, &characters) {
-                        if marks[index].at + marks[index].length <= characters.end {
+                Event::Scalar { text, style } => {
+                    let scalar = Scalar {
+                        style: *style,
+                        span: span.range(),
+                        text,
+                        block: OnceCell::new(),
+                    };
+                    for index in starting_in(marks, &scalar.holding(rendered)) {
+                        if marks[index].bytes.end <= span.end {
                             places[index] = Place::Scalar(scalars.len());
                         }
                     }
-                    // A block scalar's span takes its last line break with
-                    // it, and so ends at the start of the line after it --
-                    // which holds nothing of the scalar's, and a key there at
-                    // the parent's indentation is not the block's.
-                    let last = if span.end.col() == 0 {
-                        span.end.line().saturating_sub(1)
-                    } else {
-                        span.end.line()
-                    };
-                    scalars.push(Scalar {
-                        style: *style,
-                        span: characters,
-                        lines: span.start.line()..=last,
-                        indentation: std::cell::OnceCell::new(),
-                    });
+                    scalars.push(scalar);
                 }
                 Event::Comment(..) => {
-                    for index in starting_in(marks, &characters) {
+                    for index in starting_in(marks, &span.range()) {
                         places[index] = Place::Comment;
                     }
                 }
@@ -448,9 +486,9 @@ impl<'a> Parsed<'a> {
             }
         }
         Self {
+            rendered,
             scalars,
             places,
-            lines: rendered.lines().collect(),
         }
     }
 
@@ -469,69 +507,70 @@ impl<'a> Parsed<'a> {
         let scalar = match place {
             Place::Scalar(index) => &self.scalars[index],
             Place::Comment => return Ok(Placement::Comment),
-            Place::Neither => return Err(Misplaced::Valueless),
+            // Nothing reads it as anything, and the value goes in whole;
+            // what it may not do is make that text readable, which the
+            // reread refuses.
+            Place::Unread => return Ok(Placement::Whole),
         };
         Ok(match scalar.style {
-            ScalarStyle::Plain => {
-                if scalar.span != (mark.at..mark.at + mark.length) {
+            Style::Plain => {
+                if scalar.span != mark.bytes {
                     return Err(Misplaced::AgainstText);
                 }
                 Placement::Whole
             }
-            ScalarStyle::DoubleQuoted => Placement::Double,
-            ScalarStyle::SingleQuoted => {
-                let text = text_of(value, "single quotes")?;
-                if scalar.lines.start() != scalar.lines.end()
-                    && text != text.trim_matches([' ', '\t'])
-                {
-                    return Err(Misplaced::FoldedSpaces);
-                }
-                Placement::Single
-            }
-            ScalarStyle::Literal | ScalarStyle::Folded => {
-                if scalar.style == ScalarStyle::Folded
-                    && text_of(value, "a block scalar").is_ok_and(|text| text.contains('\n'))
-                {
-                    return Err(Misplaced::FoldedBreaks);
-                }
-                if mark.at == scalar.span.start {
+            Style::DoubleQuoted => Placement::Double,
+            Style::SingleQuoted => Placement::Single,
+            Style::Literal => {
+                let block = *scalar.block.get_or_init(|| block_of(self.rendered, scalar));
+                if block.first == Some(mark.bytes.start) {
                     decides_no_indentation(value)?;
                 }
-                // Read once for the scalar, however many values are in it.
-                Placement::Block(
-                    *scalar
-                        .indentation
-                        .get_or_init(|| indentation(&self.lines, scalar)),
-                )
+                Placement::Block(block.indentation)
             }
         })
     }
 }
 
-/// The marks that start in `span`, a stretch of the text in characters, by
-/// their places among the marks: found by halving, the marks being in the
-/// order of the text.
-fn starting_in(marks: &[Mark], span: &std::ops::Range<usize>) -> std::ops::Range<usize> {
-    let first = marks.partition_point(|mark| mark.at < span.start);
-    first..first + marks[first..].partition_point(|mark| mark.at < span.end)
+/// The marks that start in `span`, a stretch of the text in bytes, by their
+/// places among the marks: found by halving, the marks being in the order of
+/// the text.
+fn starting_in(marks: &[Mark], span: &Range<usize>) -> Range<usize> {
+    let first = marks.partition_point(|mark| mark.bytes.start < span.start);
+    first..first + marks[first..].partition_point(|mark| mark.bytes.start < span.end)
 }
 
-/// The events of a text as far as the parser reads it, and the fault it
-/// stopped at, if it stopped.
-fn as_far_as_it_reads(
-    text: &str,
-) -> (
-    Vec<(Event<'_>, granit_parser::Span)>,
-    Option<granit_parser::ScanError>,
-) {
-    let mut read = Vec::new();
-    for event in Parser::new_from_str(text) {
-        match event {
-            Ok(event) => read.push(event),
-            Err(error) => return (read, Some(error)),
-        }
+/// Where the line holding the byte `at` ends: its line feed, or the end of
+/// the text.
+fn line_end(text: &str, at: usize) -> usize {
+    text.get(at..)
+        .and_then(|rest| rest.find('\n'))
+        .map_or(text.len(), |offset| at + offset)
+}
+
+/// A literal block scalar's indentation, and where it was taken from: each
+/// line of the text the reader read is the block's line with the
+/// indentation taken away, so the first that holds anything says how much
+/// that is.
+fn block_of(rendered: &str, scalar: &Scalar<'_>) -> Block {
+    let header = &rendered[scalar.span.start..line_end(rendered, scalar.span.start)];
+    let given = header
+        .bytes()
+        .skip(1)
+        .take_while(|byte| matches!(byte, b'+' | b'-' | b'1'..=b'9'))
+        .any(|byte| byte.is_ascii_digit());
+    let mut start = scalar.holding(rendered).start;
+    let first = scalar.text.split('\n').find_map(|read| {
+        let end = line_end(rendered, start);
+        let found = (!read.is_empty()).then(|| (start, (end - start).saturating_sub(read.len())));
+        start = end + 1;
+        found
+    });
+    let (line, indentation) = first.unwrap_or_default();
+    Block {
+        indentation,
+        first: (!given).then_some(line + indentation),
     }
-    (read, None)
 }
 
 /// Every mark in the rendered text, in order. A mark that stands for no
@@ -539,13 +578,13 @@ fn as_far_as_it_reads(
 /// and refused rather than read.
 fn marks_in(rendered: &str, printed: &[Printed]) -> Result<Vec<Mark>, Unplaceable> {
     let mut marks = Vec::new();
-    let (mut line, mut column, mut characters) = (1, 1, 0);
-    let mut open: Option<(usize, usize, usize, usize)> = None;
+    let (mut line, mut column) = (1, 1);
+    let mut open: Option<(usize, usize, usize)> = None;
     for (offset, character) in rendered.char_indices() {
         match character {
-            OPEN => open = Some((offset, characters, line, column)),
+            OPEN => open = Some((offset, line, column)),
             CLOSE => {
-                let Some((start, at, line, column)) = open.take() else {
+                let Some((start, line, column)) = open.take() else {
                     return Err(Unplaceable {
                         mark: usize::MAX,
                         line,
@@ -567,8 +606,6 @@ fn marks_in(rendered: &str, printed: &[Printed]) -> Result<Vec<Mark>, Unplaceabl
                 marks.push(Mark {
                     number,
                     bytes: start..offset + CLOSE.len_utf8(),
-                    at,
-                    length: characters + 1 - at,
                     line,
                     column,
                 });
@@ -579,7 +616,6 @@ fn marks_in(rendered: &str, printed: &[Printed]) -> Result<Vec<Mark>, Unplaceabl
             }
             _ => {}
         }
-        characters += 1;
         column += 1;
     }
     Ok(marks)
@@ -616,25 +652,12 @@ fn with_values(
     Ok(out)
 }
 
-/// How far a block scalar's content is indented: the least of its lines that
-/// hold anything, which is YAML's indentation for it.
-fn indentation(lines: &[&str], scalar: &Scalar) -> usize {
-    lines
-        .iter()
-        .skip(scalar.lines.start().saturating_sub(1))
-        .take(scalar.lines.end() + 1 - scalar.lines.start())
-        .filter(|line| !line.trim().is_empty())
-        .map(|line| line.len() - line.trim_start_matches(' ').len())
-        .min()
-        .unwrap_or_default()
-}
-
 /// The text with the values in it, held to what was meant: read again, it
 /// has the structure the text with the marks had, every scalar a value went
 /// into holds exactly that value's text, and a value placed where a value
 /// goes is exactly that value.
 fn held_to_what_was_meant(
-    read: &[(Event<'_>, granit_parser::Span)],
+    read: &[(Event<'_>, Span)],
     marks: &[Mark],
     printed: &[Printed],
     out: &str,
@@ -643,7 +666,7 @@ fn held_to_what_was_meant(
         let mark = marks
             .iter()
             .rev()
-            .find(|mark| mark.at <= at)
+            .find(|mark| mark.bytes.start <= at)
             .unwrap_or(&marks[0]);
         Unplaceable {
             mark: mark.number,
@@ -652,63 +675,58 @@ fn held_to_what_was_meant(
             why: Misplaced::Reread,
         }
     };
-    let (again, _) = as_far_as_it_reads(out);
+    let again = prefix(out).events;
     let mut theirs = again.iter().map(|(event, _)| event);
     for (event, span) in read {
-        let within = &marks[starting_in(marks, &(span.start.index()..span.end.index()))];
+        let within = &marks[starting_in(marks, &span.range())];
         let held = match (event, within) {
-            (Event::Scalar(value, style, anchor, tag), [mark])
-                if *style == ScalarStyle::Plain
-                    && span.end.index() - span.start.index() == mark.length =>
-            {
-                is(&printed[mark.number], *anchor, tag.as_deref(), &mut theirs)
-            }
-            (Event::Comment(said, placement), [_, ..]) => {
+            (
+                Event::Scalar {
+                    style: Style::Plain,
+                    ..
+                },
+                [mark],
+            ) if span.range() == mark.bytes => is(&printed[mark.number], &mut theirs),
+            (Event::Comment(said), [_, ..]) => {
                 let meant = with_marks_as(said, within, |mark| on_one_line(&printed[mark.number]));
-                matches!(
-                    theirs.next(),
-                    Some(Event::Comment(again, again_placement))
-                        if *again == meant && again_placement == placement
-                )
+                matches!(theirs.next(), Some(Event::Comment(again)) if *again == meant)
             }
-            (Event::Scalar(value, style, anchor, tag), [_, ..]) => {
-                let meant = with_marks_as(value, within, |mark| {
+            (Event::Scalar { text, style }, [_, ..]) => {
+                let meant = with_marks_as(text, within, |mark| {
                     text_of(&printed[mark.number], "a scalar").unwrap_or_default()
                 });
-                // A block's last line breaks are its chomping's, whatever is
-                // on the line before them: compared without them, the text is
-                // the value's or it is refused.
-                let block = matches!(style, ScalarStyle::Literal | ScalarStyle::Folded);
-                let end = |text: &str| -> String {
-                    if block {
-                        text.trim_end_matches('\n').to_owned()
-                    } else {
-                        text.to_owned()
-                    }
-                };
                 matches!(
                     theirs.next(),
-                    Some(Event::Scalar(again, again_style, again_anchor, again_tag))
-                        if end(again) == end(&meant)
+                    Some(Event::Scalar { text: again, style: again_style })
+                        if unchomped(again, *style) == unchomped(&meant, *style)
                             && again_style == style
-                            && again_anchor == anchor
-                            && again_tag == tag
                 )
             }
             (event, _) => theirs.next() == Some(event),
         };
         if !held {
-            return Err(culprit(span.start.index()));
+            return Err(culprit(span.start));
         }
     }
     // Read no further than before, which would be a value making YAML of
     // what was not. No less is held above, event for event -- and with the
-    // same events, the parser stops where it stopped before, or ends where it
+    // same events, the reader stops where it stopped before, or ends where it
     // ended.
     if theirs.next().is_some() {
         return Err(culprit(usize::MAX));
     }
     Ok(())
+}
+
+/// A scalar's text without what its chomping decides: a block's last line
+/// breaks are its chomping's, whatever is on the line before them, and
+/// compared without them the text is the value's or it is refused.
+fn unchomped(text: &str, style: Style) -> &str {
+    if style == Style::Literal {
+        text.trim_end_matches('\n')
+    } else {
+        text
+    }
 }
 
 /// How a mark is written.
@@ -739,38 +757,29 @@ fn with_marks_as<T: AsRef<str>>(
 }
 
 /// Whether the next events are exactly `value`, placed whole.
-fn is<'e, 'a: 'e>(
-    value: &Printed,
-    anchor: usize,
-    tag: Option<&granit_parser::Tag>,
-    theirs: &mut impl Iterator<Item = &'e Event<'a>>,
-) -> bool {
-    let scalar = |expected: &str,
-                  expected_style: ScalarStyle,
-                  theirs: &mut dyn Iterator<Item = &'e Event<'a>>| {
-        matches!(
-            theirs.next(),
-            Some(Event::Scalar(again, style, again_anchor, again_tag))
-                if again == expected
-                    && *style == expected_style
-                    && *again_anchor == anchor
-                    && again_tag.as_deref() == tag
-        )
-    };
+fn is<'e, 'a: 'e>(value: &Printed, theirs: &mut impl Iterator<Item = &'e Event<'a>>) -> bool {
+    let scalar =
+        |expected: &str, expected_style: Style, theirs: &mut dyn Iterator<Item = &'e Event<'a>>| {
+            matches!(
+                theirs.next(),
+                Some(Event::Scalar { text, style })
+                    if text.as_ref() == expected && *style == expected_style
+            )
+        };
     match value {
-        Printed::Text(text) => scalar(text, ScalarStyle::DoubleQuoted, theirs),
+        Printed::Text(text) => scalar(text, Style::DoubleQuoted, theirs),
         Printed::Number(_) | Printed::Truth(_) | Printed::Nothing => {
-            scalar(&whole(value), ScalarStyle::Plain, theirs)
+            scalar(&whole(value), Style::Plain, theirs)
         }
         Printed::List(values) => {
-            matches!(theirs.next(), Some(Event::SequenceStart(StructureStyle::Flow, again, again_tag)) if *again == anchor && again_tag.as_deref() == tag)
-                && values.iter().all(|value| is(value, 0, None, theirs))
+            matches!(theirs.next(), Some(Event::SequenceStart(Notation::Flow)))
+                && values.iter().all(|value| is(value, theirs))
                 && matches!(theirs.next(), Some(Event::SequenceEnd))
         }
         Printed::Table(entries) => {
-            matches!(theirs.next(), Some(Event::MappingStart(StructureStyle::Flow, again, again_tag)) if *again == anchor && again_tag.as_deref() == tag)
+            matches!(theirs.next(), Some(Event::MappingStart(Notation::Flow)))
                 && entries.iter().all(|(key, value)| {
-                    is(&Printed::Text(key.clone()), 0, None, theirs) && is(value, 0, None, theirs)
+                    scalar(key, Style::DoubleQuoted, theirs) && is(value, theirs)
                 })
                 && matches!(theirs.next(), Some(Event::MappingEnd))
         }
@@ -781,13 +790,7 @@ fn is<'e, 'a: 'e>(
 fn whole(value: &Printed) -> String {
     match value {
         Printed::Text(text) => format!("\"{}\"", escaped(text)),
-        Printed::Number(number) => match number.as_str() {
-            // As the engine writes them, which is as Python does.
-            "nan" => ".nan".to_owned(),
-            "inf" => ".inf".to_owned(),
-            "-inf" => "-.inf".to_owned(),
-            _ => number.clone(),
-        },
+        Printed::Number(number) => number.clone(),
         Printed::Truth(truth) => truth.to_string(),
         Printed::Nothing => "null".to_owned(),
         Printed::List(values) => {
@@ -833,29 +836,10 @@ fn text_of<'a>(
     }
 }
 
-/// A value inside double quotes -- its spaces and tabs at either end escaped
-/// too, so that a value at the edge of a line of quotes spanning lines keeps
-/// what YAML would otherwise fold away.
+/// A value inside double quotes, every character they cannot hold as it is
+/// escaped -- a line break as `\n`, which keeps the quotes on their one line.
 fn in_double(value: &Printed) -> Result<String, Misplaced> {
-    let text = text_of(value, "double quotes")?;
-    let inner = text.trim_matches([' ', '\t']);
-    let edge = |part: &str| -> String {
-        part.chars()
-            .map(|character| if character == '\t' { "\\t" } else { "\\x20" })
-            .collect()
-    };
-    let (start, end) = if inner.is_empty() {
-        (text.len(), text.len())
-    } else {
-        let start = text.len() - text.trim_start_matches([' ', '\t']).len();
-        (start, start + inner.len())
-    };
-    Ok(format!(
-        "{}{}{}",
-        edge(&text[..start]),
-        escaped(&text[start..end]),
-        edge(&text[end..])
-    ))
+    text_of(value, "double quotes").map(|text| escaped(&text))
 }
 
 /// A value inside single quotes, where the only escape is a quote twice.
@@ -967,9 +951,11 @@ fn escaped(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use atomos_yaml::events::prefix;
+
     use super::{
-        CLOSE, Mark, OPEN, Parsed, Place, Printed, as_far_as_it_reads, held_to_what_was_meant,
-        placed, starting_in,
+        Block, CLOSE, Mark, OPEN, Parsed, Place, Placement, Printed, block_of,
+        held_to_what_was_meant, placed, starting_in,
     };
 
     fn mark(number: usize) -> String {
@@ -980,23 +966,34 @@ mod tests {
         Printed::Text(value.to_owned())
     }
 
-    fn place(template: &str, values: &[Printed]) -> Result<String, String> {
+    /// The template with each `@` made the mark of the next value.
+    fn marked(template: &str, values: &[Printed]) -> String {
         let mut rendered = template.to_owned();
         for number in 0..values.len() {
             rendered = rendered.replacen('@', &mark(number), 1);
         }
-        placed(&rendered, values).map_err(|unplaceable| unplaceable.why.to_string())
+        rendered
+    }
+
+    fn place(template: &str, values: &[Printed]) -> Result<String, String> {
+        placed(&marked(template, values), values).map_err(|unplaceable| unplaceable.why.to_string())
     }
 
     /// Where a value that cannot be placed is said to be, in what was
     /// rendered.
     fn refused_at(template: &str, values: &[Printed]) -> (usize, usize) {
-        let mut rendered = template.to_owned();
-        for number in 0..values.len() {
-            rendered = rendered.replacen('@', &mark(number), 1);
-        }
-        let refused = placed(&rendered, values).expect_err("refused");
+        let refused = placed(&marked(template, values), values).expect_err("refused");
         (refused.line, refused.column)
+    }
+
+    /// A mark made by hand, at the bytes `bytes`.
+    fn at(number: usize, bytes: std::ops::Range<usize>, line: usize) -> Mark {
+        Mark {
+            number,
+            column: bytes.start + 1,
+            bytes,
+            line,
+        }
     }
 
     #[test]
@@ -1043,13 +1040,6 @@ mod tests {
             ),
             ("key: @\n", Printed::Truth(true), "key: true\n"),
             ("key: @\n", Printed::Nothing, "key: null\n"),
-            ("key: @\n", Printed::Number("inf".to_owned()), "key: .inf\n"),
-            (
-                "key: @\n",
-                Printed::Number("-inf".to_owned()),
-                "key: -.inf\n",
-            ),
-            ("key: @\n", Printed::Number("nan".to_owned()), "key: .nan\n"),
             (
                 "key: @\n",
                 Printed::List(vec![text("a"), Printed::Number("1".to_owned())]),
@@ -1083,14 +1073,10 @@ mod tests {
             ),
             ("key: 'it@'\n", text("'s"), "key: 'it''s'\n"),
             ("key: '''@'\n", text("x"), "key: '''x'\n"),
-            // Spaces at its ends on one line, which nothing folds away.
+            // Spaces and tabs at its ends, which quotes on one line keep.
             ("key: 'a @'\n", text(" x "), "key: 'a  x '\n"),
+            ("key: \"@\"\n", text(" \tx "), "key: \" \\tx \"\n"),
             ("key: \"a\\\"@\"\n", text("x"), "key: \"a\\\"x\"\n"),
-            (
-                "key: \"two\n  lines @\"\n",
-                text("\""),
-                "key: \"two\n  lines \\\"\"\n",
-            ),
             ("key: \"@\"\n", Printed::Truth(false), "key: \"false\"\n"),
         ] {
             assert_eq!(
@@ -1114,15 +1100,22 @@ mod tests {
                 text("a\nb"),
                 "run: |\n  x\n    a\n  b\n",
             ),
-            ("- >-\n  @\n", text("a"), "- >-\n  a\n"),
+            ("- |-\n  @\n", text("a"), "- |-\n  a\n"),
             (
                 "- k: |\n    @\n- k: @\n",
                 text("a"),
                 "- k: |\n    a\n- k: \"a\"\n",
             ),
             ("run: |2\n    @\n", text(" a"), "run: |2\n     a\n"),
-            // The block's indentation is its least indented line, the last
-            // one too, and nothing after the block's end.
+            // The indentation the header gives, however deep the lines
+            // under it are: the value's further lines are at the block's
+            // indentation, not at its own line's.
+            ("run: |2\n  @\n", text(""), "run: |2\n  \n"),
+            (
+                "run: |2\n    x\n    @\n",
+                text("a\nb"),
+                "run: |2\n    x\n    a\n  b\n",
+            ),
             (
                 "run: |2\n    x\n  @\n",
                 text("a\nb"),
@@ -1170,6 +1163,36 @@ mod tests {
     }
 
     #[test]
+    fn a_block_s_indentation_is_read_from_its_first_line_of_text() {
+        // From the text the reader read: its first line that holds anything
+        // is the block's line with the indentation taken away.
+        let rendered = "run: |\n\n    x\n     y\n";
+        let read = prefix(rendered).events;
+        let marks: [Mark; 0] = [];
+        let parsed = Parsed::of(rendered, &read, &marks);
+        let block = block_of(rendered, &parsed.scalars[1]);
+        assert_eq!(
+            block,
+            Block {
+                indentation: 4,
+                first: Some(12)
+            }
+        );
+        // A block with no text has none to read it from, and no line a value
+        // would set it from.
+        let rendered = "run: |2\nnext: 1\n";
+        let read = prefix(rendered).events;
+        let parsed = Parsed::of(rendered, &read, &marks);
+        assert_eq!(
+            block_of(rendered, &parsed.scalars[1]),
+            Block {
+                indentation: 0,
+                first: None
+            }
+        );
+    }
+
+    #[test]
     fn a_comment_holds_a_value_on_its_one_line() {
         assert_eq!(
             place("a: b # @\n", &[text("x\ny: z")]).as_deref(),
@@ -1178,6 +1201,12 @@ mod tests {
         assert_eq!(
             place("# @\n", &[Printed::Number("2".to_owned())]).as_deref(),
             Ok("# 2\n")
+        );
+        // On a block scalar's header, a value is the comment's, not the
+        // block's.
+        assert_eq!(
+            place("run: | # @\n  x\n", &[text("a\nb")]).as_deref(),
+            Ok("run: | # a b\n  x\n")
         );
     }
 
@@ -1189,7 +1218,6 @@ mod tests {
             ("name: a - @\n", text("x"), "against unquoted text"),
             ("name: a, @\n", text("x"), "against unquoted text"),
             ("name:@\n", text("x"), "against unquoted text"),
-            ("text\n  @\n", text("x"), "against unquoted text"),
             ("name: @@\n", text("x"), "against unquoted text"),
             (
                 "name: '@'\n",
@@ -1218,19 +1246,21 @@ mod tests {
                 text("n"),
                 "no YAML once the value is in it",
             ),
+            (
+                "name: \"\\U0001F60@\"\n",
+                text("0"),
+                "no YAML once the value is in it",
+            ),
+            (
+                "name: \"\\ud83d\\ude0@\"\n",
+                text("0"),
+                "no YAML once the value is in it",
+            ),
             ("name: '@'\n", text("\u{7}"), "holding U+0007"),
             ("key: [a b@]\n", text("x"), "against unquoted text"),
-            ("key: a |\n  @\n", text("x"), "against unquoted text"),
-            (
-                "name: 'a\n  @'\n",
-                text(" x"),
-                "starts or ends with a space, inside single quotes",
-            ),
-            (
-                "run: >\n  x @\n",
-                text("a\nb"),
-                "line breaks in a folded block scalar",
-            ),
+            // Text a value would let the reader read further into than it
+            // reads without it.
+            ("key: [a@\n  b]\n", text("x: y"), "read as something else"),
         ] {
             let values = vec![value; template.matches('@').count()];
             let why = place(template, &values).expect_err(template);
@@ -1239,49 +1269,59 @@ mod tests {
     }
 
     #[test]
+    fn a_value_where_the_reader_reads_no_value_goes_in_whole_and_stays_unread() {
+        // What the reader refuses it reads as no value: a value printed there
+        // goes in whole, and the text is refused where it was without it.
+        for (template, expected) in [
+            ("key: >\n  x @\n", "key: >\n  x \"v\"\n"),
+            ("key: &a @\n", "key: &a \"v\"\n"),
+            ("key: !t @\n", "key: !t \"v\"\n"),
+            ("key: *@\n", "key: *\"v\"\n"),
+            ("key: 'a\n  @'\n", "key: 'a\n  \"v\"'\n"),
+            ("key: \"a\n  @\"\n", "key: \"a\n  \"v\"\"\n"),
+            ("text\n  @\n", "text\n  \"v\"\n"),
+            // Read up to the fault and never handed on: a plain scalar in
+            // brackets that goes on to the next line.
+            ("key: [a@\n  b]\n", "key: [a\"v\"\n  b]\n"),
+            // A comment read before the fault is handed on, and a value in
+            // it is the comment's.
+            ("a: 1 # @\n  b: 2\n", "a: 1 # v\n  b: 2\n"),
+            ("a: | # @\n  x\n b: 1\n", "a: | # v\n  x\n b: 1\n"),
+        ] {
+            let out = place(template, &[text("v")]);
+            assert_eq!(out.as_deref(), Ok(expected), "{template:?}");
+            let marked = marked(template, &[text("v")]);
+            let (before, after) = (prefix(&marked), prefix(expected));
+            assert!(after.stopped.is_some(), "{template:?}");
+            assert_eq!(
+                before.stopped.map(|error| error.kind().clone()),
+                after.stopped.map(|error| error.kind().clone()),
+                "{template:?}"
+            );
+        }
+    }
+
+    #[test]
     fn a_value_that_lets_yaml_read_further_than_before_is_refused() {
         // A fault the text had before the values went in, and that they took
         // away: what YAML did not read then, it would read now. Held to by
         // hand, because no value placed here does that.
-        let (read, broken) = as_far_as_it_reads("a: [b\n");
-        assert!(broken.is_some());
-        let marks = [Mark {
-            number: 0,
-            bytes: 0..0,
-            at: 100,
-            length: 3,
-            line: 1,
-            column: 1,
-        }];
-        let refused = held_to_what_was_meant(&read, &marks, &[text("v")], "a: [b]\n")
+        let read = prefix("a: [b\n");
+        assert!(read.stopped.is_some());
+        let marks = [at(0, 100..103, 1)];
+        let refused = held_to_what_was_meant(&read.events, &marks, &[text("v")], "a: [b]\n")
             .expect_err("read further");
         assert!(
             refused.why.to_string().contains("read as something else"),
             "{refused:?}"
         );
-        assert!(held_to_what_was_meant(&read, &marks, &[text("v")], "a: [b\n").is_ok());
+        assert!(held_to_what_was_meant(&read.events, &marks, &[text("v")], "a: [b\n").is_ok());
 
         // Past the end of what was read, the value said is the last one.
-        let two = [
-            Mark {
-                number: 0,
-                bytes: 0..0,
-                at: 100,
-                length: 3,
-                line: 1,
-                column: 1,
-            },
-            Mark {
-                number: 1,
-                bytes: 0..0,
-                at: 200,
-                length: 3,
-                line: 2,
-                column: 1,
-            },
-        ];
-        let refused = held_to_what_was_meant(&read, &two, &[text("v"), text("w")], "a: [b]\n")
-            .expect_err("read further");
+        let two = [at(0, 100..103, 1), at(1, 200..203, 2)];
+        let refused =
+            held_to_what_was_meant(&read.events, &two, &[text("v"), text("w")], "a: [b]\n")
+                .expect_err("read further");
         assert_eq!((refused.mark, refused.line), (1, 2));
     }
 
@@ -1290,17 +1330,10 @@ mod tests {
         // Read again, the text has another structure than it had with the
         // marks in it -- a list where a scalar was: the value said is the
         // one at or before where the two part.
-        let (read, broken) = as_far_as_it_reads("a: b\nc: d\n");
-        assert!(broken.is_none());
-        let marks = [Mark {
-            number: 0,
-            bytes: 0..0,
-            at: 0,
-            length: 3,
-            line: 1,
-            column: 1,
-        }];
-        let refused = held_to_what_was_meant(&read, &marks, &[text("v")], "a: [b]\nc: d\n")
+        let read = prefix("a: b\nc: d\n");
+        assert!(read.stopped.is_none());
+        let marks = [at(0, 0..3, 1)];
+        let refused = held_to_what_was_meant(&read.events, &marks, &[text("v")], "a: [b]\nc: d\n")
             .expect_err("another structure");
         assert!(
             refused.why.to_string().contains("read as something else"),
@@ -1311,15 +1344,7 @@ mod tests {
 
     #[test]
     fn the_marks_that_start_in_a_stretch_are_those_from_its_start_to_before_its_end() {
-        let at = |at: usize, number: usize| Mark {
-            number,
-            bytes: 0..0,
-            at,
-            length: 3,
-            line: 1,
-            column: at + 1,
-        };
-        let marks = [at(0, 0), at(5, 1), at(9, 2)];
+        let marks = [at(0, 0..3, 1), at(1, 5..8, 1), at(2, 9..12, 1)];
         assert_eq!(starting_in(&marks, &(0..5)), 0..1);
         assert_eq!(starting_in(&marks, &(1..10)), 1..3);
         assert_eq!(starting_in(&marks, &(5..9)), 1..2);
@@ -1346,50 +1371,36 @@ mod tests {
     }
 
     #[test]
-    fn a_mark_that_runs_past_the_scalar_it_starts_in_is_not_placed_in_it() {
+    fn a_mark_that_runs_past_the_scalar_it_starts_in_is_in_nothing_read() {
         // A mark is whole in a scalar or in none: one the scalar ends inside
-        // is held to nothing, and placing it is refused rather than guessed.
-        let (read, broken) = as_far_as_it_reads("k: xy\n");
-        assert!(broken.is_none());
-        let marks = [Mark {
-            number: 0,
-            bytes: 3..9,
-            at: 3,
-            length: 6,
-            line: 1,
-            column: 4,
-        }];
-        let parsed = Parsed::of("k: xy\n", &read, &marks);
+        // is in nothing the reader handed on, and goes in whole -- the
+        // reread holds it to making nothing readable.
+        let read = prefix("k: xy\n");
+        assert!(read.stopped.is_none());
+        let marks = [at(0, 3..9, 1)];
+        let parsed = Parsed::of("k: xy\n", &read.events, &marks);
         assert!(
-            matches!(parsed.places[..], [Place::Neither]),
+            matches!(parsed.places[..], [Place::Unread]),
             "{:?}",
             parsed.places
         );
-        let why = parsed
-            .placement(parsed.places[0], &marks[0], &Printed::Nothing)
-            .err()
-            .expect("refused")
-            .to_string();
-        assert!(why.contains("where YAML has no value for it"), "{why}");
+        assert!(matches!(
+            parsed.placement(parsed.places[0], &marks[0], &Printed::Nothing),
+            Ok(Placement::Whole)
+        ));
     }
 
     #[test]
     fn a_plain_scalar_with_text_beside_a_value_is_held_to_the_text_with_the_value_in_it() {
-        // Not refused by the re-read: it is the same scalar, the value's text
+        // Not refused by the reread: it is the same scalar, the value's text
         // in it -- whether text beside a value is allowed is placement's to
         // say, before.
         let template = format!("k: x{}\n", mark(0));
-        let (read, broken) = as_far_as_it_reads(&template);
-        assert!(broken.is_none());
-        let marks = [Mark {
-            number: 0,
-            bytes: 4..4 + mark(0).len(),
-            at: 4,
-            length: 3,
-            line: 1,
-            column: 5,
-        }];
-        held_to_what_was_meant(&read, &marks, &[text("v")], "k: xv\n").expect("the same scalar");
+        let read = prefix(&template);
+        assert!(read.stopped.is_none());
+        let marks = [at(0, 4..4 + mark(0).len(), 1)];
+        held_to_what_was_meant(&read.events, &marks, &[text("v")], "k: xv\n")
+            .expect("the same scalar");
     }
 
     #[test]

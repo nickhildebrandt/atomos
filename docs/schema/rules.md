@@ -57,8 +57,14 @@ every rule below serves:
   tests between machines -- are the project file's. Nothing is said in both.
 - **A machine's file is named after the machine**, `<name>.atomos.yaml`,
   and its entry writes no `file` where it is.
-- A file is YAML, read by YAML 1.2's rules: `true` and `false` are the only
-  yes and no, and `yes`, `on` or `y` are text.
+- A file is YAML, atomos's subset of YAML 1.2 (decision 0126), read by
+  atomos's own reader: one spelling for each kind of value -- `true` and
+  `false` the only yes and no, a number in decimal digits, `~` or `null` or
+  nothing for no value -- and everything else text; `yes`, `on`, `0x1f` and
+  `+5` are text, and refused where a yes or no or a number goes. No anchors,
+  aliases, tags, document markers or folded text (`>`); text over several
+  lines is a literal block (`|`). A refusal names its line and column and
+  what to write instead.
 - A file is rendered before it is read ([the template language](README.md#the-whole-template-language)):
   its `variables` are looked up and printed into it. What the rest of atomos
   reads is the rendered text, so nothing below meets a template.
@@ -620,7 +626,7 @@ And the values, which are words of the language as much as the keys are:
 
 | Rule | Held by |
 | --- | --- |
-| Values' forms | The schema's types: one type and one reader for each kind of value; a yes or no by YAML 1.2's rules, `true` or `false` alone, as the project's reader reads every file and everything read with it -- the variables block, a command's structured output, the editor's check (`strict_booleans`, `project::yaml_1_2`, Q-521) |
+| Values' forms | The schema's types: one type and one reader for each kind of value; a yes or no by YAML 1.2's rules, `true` or `false` alone, as the project's reader reads every file and everything read with it -- the variables block, a command's structured output, the editor's check (`atomos-yaml`'s resolution, decision 0126, Q-521); where a value of any kind goes, a plain word YAML 1.1 or 1.2 reads as another kind -- `yes`, `NULL`, `0644`, `1:30`, `.inf`, `2026-12-20` -- refused, to be written in quotes (Q-525) |
 | Names' grammar | One reader for every name |
 | Keys in `snake_case`, the glossary's words | The contract stage, walking every field of the schema (`check_schema_words`) |
 | No former spelling read | The schema's types: every block refuses a key it does not take, naming the keys it does (`tests/spellings.rs` refuses each spelling withdrawn) |

@@ -102,7 +102,6 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::Spanned;
 use atomos_config::filtering::{self, WINDOW_SCALE};
 use atomos_config::openings::Of;
 use atomos_config::schema::Config;
@@ -117,6 +116,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
+use atomos_yaml::Spanned;
 
 use crate::apt::{self, Request};
 use crate::networkmanager;

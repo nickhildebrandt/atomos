@@ -277,9 +277,10 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
             "expected true or false here",
         ),
         ("hostname: box\nnetworks: wan\n", "expected a list here"),
-        ("hostname: [box\n", "expected a single value here"),
+        ("hostname: [box\n", "a `[` that is never closed"),
+        ("hostname: [box]\n", "expected a single value here"),
         ("hostname:\n", "expected a value here, and found none"),
-        ("hostname: box\n---\n", "multiple found"),
+        ("hostname: box\n---\n", "a file is one document"),
     ] {
         let Err(error) = Settings::read(written) else {
             panic!("{written:?} is no settings file");

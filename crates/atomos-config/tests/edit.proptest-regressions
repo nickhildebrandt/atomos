@@ -12,3 +12,4 @@ cc b7bdc8e8ea25dd5ffe56826befa41ce9eaf27dda9af253aa296471dc4506db1d # shrinks to
 cc 95476d16b53c8dd659bda4526947a6e0e6578f9e6951345d7d373a9e6e45b37b # shrinks to text = "\n# about a\na:\n  - a: x\n\n# about b\nb:\n- [\n      p, # about p\n      q ]\n- # lone\n", pick = 17141134800360907610, kind = 37, written = "v"
 cc ae021969a82e8872c0b014cedaede0535ee7c67a026a8d5f4b3449b3777a5c28 # shrinks to text = "\n# about zz\nzz: x\n\n# about a\na: # lone\nname: x\nb:\n- # lone\n- x\n- x\n", pick = 6418730159398376778, kind = 72, written = "v"
 cc e6cea6633643051a5a543384675aa2648fa48babaaf341a696e2d7ab276e57e2 # shrinks to text = "\n# about a\na:\n- # lone\n", pick = 2587245220839962507, kind = 177, written = "v"
+cc c2cac131190fe03ce0a8d29e39fdf51d60d90a8ccd582c9e82a2334ec492781c # shrinks to text = "\n# about a\na:\n- x\n", pick = 45771795183030803, kind = 194, written = "\u{feff}x"

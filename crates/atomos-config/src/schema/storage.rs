@@ -15,8 +15,8 @@
 //!
 //! [decision 0054]: ../../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;
@@ -839,11 +839,7 @@ impl super::Config {
 /// tells a default apart from something the file actually says — and why a
 /// failure derived from a default says so instead of pointing at a line.
 fn default_mirrored() -> Spanned<bool> {
-    Spanned::new(
-        true,
-        serde_saphyr::Location::UNKNOWN,
-        serde_saphyr::Location::UNKNOWN,
-    )
+    Spanned::new(true, atomos_yaml::Location::UNKNOWN)
 }
 
 /// Paths the image owns, with everything inside them. The root filesystem is

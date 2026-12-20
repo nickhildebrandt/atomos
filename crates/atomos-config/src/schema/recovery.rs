@@ -53,8 +53,8 @@
 use atomos_vault::administrator::{
     self, Acknowledgement, Day, PublicKey, RecoveryUse, Rotation, Signature,
 };
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::administrators::{Administrator, Admission, invalid};
 use super::at;

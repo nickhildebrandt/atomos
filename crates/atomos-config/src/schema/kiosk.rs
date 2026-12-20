@@ -26,8 +26,8 @@
 //! keyboard is the machine's keyboard. Which graphics stack draws it is the
 //! machine's `drivers`.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::Program;

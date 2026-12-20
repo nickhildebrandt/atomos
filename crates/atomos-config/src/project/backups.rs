@@ -15,7 +15,7 @@
 //! What a hub receives is ciphertext only if what it is sent is: every pool
 //! of a machine its hub pulls is encrypted, or the project is refused.
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use super::{Entry, Instances, Project, at, refused};
 use crate::error::{Error, Location};

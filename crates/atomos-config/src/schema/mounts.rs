@@ -18,8 +18,8 @@
 
 use std::fmt::Write as _;
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;
@@ -303,7 +303,7 @@ mod tests {
     #[test]
     fn a_mount_is_found_by_its_uuid_before_its_label_and_by_nothing_with_neither() {
         // Read as written, before the file's checks refuse both and neither.
-        let read = |text: &str| serde_saphyr::from_str::<Mount>(text).expect("a mount");
+        let read = |text: &str| atomos_yaml::read::<Mount>(text).expect("a mount");
         let both = read("path: /srv\nuuid: ABCD-1234\nlabel: data\n");
         assert_eq!(both.found(), Some(Found::Uuid("ABCD-1234")));
         let label = read("path: /srv\nlabel: data\n");

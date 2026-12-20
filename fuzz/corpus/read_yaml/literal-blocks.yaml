@@ -1,0 +1,27 @@
+clip: |
+  first
+    indented
+
+  last
+
+
+strip: |-
+  no break at the end
+keep: |+
+  every break kept
+
+
+given: |2
+    two more than given
+  at the given
+stripped-given: |-1
+  one space kept
+header-comment: | # why
+  text
+spaces-before: |
+
+  after a blank line
+list:
+  - |
+    in a list
+  - |+

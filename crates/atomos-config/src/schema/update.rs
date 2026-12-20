@@ -23,7 +23,7 @@
 //! versions reach the machine by an installer stick alone, which weakens it
 //! (`updates-by-stick-alone`) and so is acknowledged with why.
 
-use crate::Spanned;
+use atomos_yaml::Spanned;
 
 /// Where versions reach a machine of a project that admits an
 /// administrator from (decision 0098): a block of one field, a choice

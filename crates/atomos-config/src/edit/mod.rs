@@ -4,14 +4,14 @@
 //! does not touch stay as they were, and every change is proved by reading
 //! the result again ([decision 0101](../../../../docs/decisions/0101-the-configuration-editor.md)).
 //!
-//! A file is [`read`] with the parser `serde-saphyr` reads every
-//! configuration with, `granit-parser`, into a [`Document`]: the file's text
-//! and its layout -- each node's place, its style, the indentation around it
-//! -- taken from the parser's own events and their byte ranges, so that the
-//! editor and `validate` cannot disagree about what the file says. An
+//! A file is [`read`] with the grammar every configuration is read with,
+//! `atomos-yaml`'s, into a [`Document`]: the file's text and its layout --
+//! each node's place, its style, the indentation around it -- taken from the
+//! reader's own events and their byte ranges, so that the editor and
+//! `validate` cannot disagree about what the file says. An
 //! [`Operation`] is turned into one replacement of a range of the text,
 //! written in the file's own indentation and sequence style. The result is
-//! then read again by the same parser and its meaning compared with the
+//! then read again by the same reader and its meaning compared with the
 //! meaning before plus the intended change: any other difference refuses the
 //! operation, and the document stays as it was.
 //!
@@ -325,14 +325,15 @@ pub struct Document {
 ///
 /// # Errors
 ///
-/// Text that is no YAML as written -- a template statement in it, or a
-/// syntax error -- or YAML the editor does not edit: several documents,
-/// anchors and aliases, merge keys, a key that is not a single value, a
-/// key written twice, a tag on a collection, a carriage return.
+/// [`Error::Template`] for a template statement or an expression outside
+/// a value; [`Error::Syntax`] for text that is no YAML atomos reads, as
+/// `atomos-yaml` refuses it -- several documents, anchors, aliases and tags
+/// among it; and [`Error::Unsupported`] for a layout the editor cannot
+/// place an edit in: a null key, a tab or a comma that begins a line of a
+/// flow collection, a block scalar of nothing but white space.
 pub fn read(text: &str) -> Result<Document, Error> {
     let body = &text[mark(text)..];
     let layout = layout::read(body)?;
-    meaning::agreed(text, &layout)?;
     let meaning = meaning::of(&layout);
     let style = Style::of(body, &layout);
     Ok(Document {
@@ -480,7 +481,6 @@ impl Document {
         if !comment_there || !comments_kept {
             return Err(unverified());
         }
-        meaning::agreed(&text, &layout).map_err(|_| unverified())?;
         let splice = Splice {
             range: mark + planned.range.start..mark + planned.range.end,
             written: planned.text.len(),
@@ -496,14 +496,14 @@ impl Document {
 /// Why a document could not be read or edited, or files not written.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The text is no YAML.
+    /// The text is no YAML atomos reads: what `atomos-yaml` refused, where.
     #[error("line {line}, column {column}: {why}")]
     Syntax {
-        /// Where the parser stopped, one-based.
+        /// Where the reader stopped, one-based.
         line: usize,
         /// Its column, one-based.
         column: usize,
-        /// What the parser said.
+        /// What the reader said.
         why: String,
     },
     /// A template statement, or an expression outside a value: the text is
@@ -521,23 +521,9 @@ pub enum Error {
     Unsupported {
         /// Where, one-based.
         line: usize,
-        /// What: "an alias", "several documents".
+        /// What: "a key that is a null", "a block scalar of nothing but white
+        /// space".
         what: &'static str,
-    },
-    /// A key written twice in one mapping, which the reader refuses too.
-    #[error("line {line}: the key `{key}` is written twice in its mapping")]
-    Duplicate {
-        /// The second, one-based.
-        line: usize,
-        /// The key.
-        key: String,
-    },
-    /// Text the configuration's reader, `serde-saphyr`, does not read: the
-    /// editor edits no file `validate` refuses.
-    #[error("the configuration's reader does not read it: {why}")]
-    Unread {
-        /// What the reader said, whole.
-        why: String,
     },
     /// Nothing at the path.
     #[error("{path}: nothing is there")]

@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The configuration language (manual/src/concepts/the-configuration-language.md,
+// decision 0126): how atomos's own reader reads a value written in a file --
+// what YAML it refuses before any field reads it, what a plain value is by
+// its characters alone, and what the field it is written in takes of it.
+
+digraph "How atomos reads a value written in a file" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    written [label="A value in a file\nafter its variables are printed into it"];
+    left_out [label="YAML atomos leaves out\nan anchor, an alias, a tag, ---,\na folded block, a tab as indentation,\na carriage return, a key written twice", class="refused"];
+
+    subgraph cluster_scalar {
+        label="What the value is, the same for every reader";
+        quoted [label="In quotes, or a literal block\ntext, whatever it says"];
+        plain [label="Plain\nits characters decide", class="accent"];
+        nothing [label="Nothing, ~ or null\nno value"];
+        truth [label="true or false\na yes or a no"];
+        number [label="Decimal digits, or JSON's fraction\na number"];
+        text [label="Anything else\ntext: yes, on, True, 0644, 0x1f, +5"];
+    }
+
+    subgraph cluster_field {
+        label="What the field it is written in takes";
+        field_text [label="A field of text\nany of them, as written"];
+        field_kind [label="A field of a yes or no, or of a number\nits own kind, written plain, alone"];
+    }
+
+    refused [label="Refused at its line and column\nwhat was expected and found, what to write", class="refused"];
+
+    written -> left_out [label="refused before\nany field reads it"];
+    written -> quoted;
+    written -> plain;
+    plain -> nothing;
+    plain -> truth;
+    plain -> number;
+    plain -> text;
+    quoted -> field_text;
+    truth -> field_text [label="as the text written"];
+    number -> field_text [label="as the text written"];
+    text -> field_text;
+    truth -> field_kind [label="a yes or no"];
+    number -> field_kind [label="a number"];
+    text -> refused [label="in a field of a kind"];
+    quoted -> refused [label="in a field of a kind"];
+    nothing -> refused [label="where a value is needed"];
+    left_out -> refused;
+}

@@ -9,8 +9,8 @@
 //! how it opens: no way is the default while the TPM's opens nothing at boot
 //! (M8.4).
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 /// The dataset of a machine's state pool its runtime vault is kept in
 /// (Q-128): the keyring's alone, made where the pool is made. A name atomos

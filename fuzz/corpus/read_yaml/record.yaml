@@ -1,0 +1,23 @@
+name: gw01
+word: "borrowed or not"
+port: 8080
+offset: -9223372036854775808
+ratio: 0.25
+enabled: true
+letter: "\u00e9"
+tags: [a, 'b', "c"]
+pair: [1, two]
+choice:
+  fields:
+    at: -2147483648
+either: [1, x]
+nothing:
+any: {k: [1, null, {x: y}]}
+nested:
+  inner:
+    name: deep
+    choice: {pair: [1, 2]}
+    nested:
+      innermost:
+        name: deeper
+        choice: alone

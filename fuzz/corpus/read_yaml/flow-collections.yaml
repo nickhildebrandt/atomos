@@ -1,0 +1,8 @@
+list: [a, 'b', "c", 1, -2, 3.5, true, null, ~]
+table: {a: 1, 'b': two, "c": [x, y], d: {e: f}, g: }
+nested: [[1, [2, [3]]], {k: [v]}]
+over-lines: [
+    one,
+    two
+  ]
+json-key: {"a":1,"b":[true,false]}

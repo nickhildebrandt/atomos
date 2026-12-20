@@ -33,7 +33,7 @@ build is what the lock list pins, nothing besides.
   implements; **`mdbook-markdown`** gives the same pulldown-cmark parser,
   with the same options, that mdBook renders with, so that a page's
   outline is read as it is rendered. The preprocessor reads each page's
-  front matter (`serde-saphyr`, decision 0007's YAML reader), holds the
+  front matter (`atomos-yaml`, decision 0126's YAML reader), holds the
   page to the shape of its kind, marks a planned page as one, and attaches
   the generated pages: the command reference (decision 0071), the
   configuration reference (a stub until M14.7) and the glossary.

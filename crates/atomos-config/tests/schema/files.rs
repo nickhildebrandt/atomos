@@ -90,20 +90,26 @@ fn a_tree_never_replaces_what_atomos_writes() {
 
 #[test]
 fn an_unquoted_mode_is_refused_as_it_is_read() {
-    // Q-337: YAML reads `0644` as octal, as decimal or -- as the reader here
-    // does -- as the number 644.0, by its version; a mode is quoted text, and
-    // a number is refused at its line rather than read as some other mode.
-    for unquoted in ["0644", "644", "755"] {
+    // Q-337: a mode is text, octal. A number is refused at its line rather
+    // than read as some other mode: `644` is decimal.
+    for unquoted in ["644", "755"] {
         let said = expect_unreadable(&format!(
             "files:\n  - from: ./motd\n    to: /etc/motd\n    mode: {unquoted}\n"
         ));
         assert!(
-            said.contains("write it quoted, as octal"),
+            said.contains("which is decimal where a mode is octal: write it quoted, as octal"),
             "{unquoted}: {said}"
         );
     }
-    // A negative number is one too, and what is no scalar at all is no mode.
-    for (written, says) in [("-644", "write it quoted"), ("[644]", "octal and quoted")] {
+    // A negative number is one too, a number with a fraction as well, and
+    // what is no scalar at all is no mode.
+    for (written, says) in [
+        ("-644", "write it quoted"),
+        ("6.44", "write it quoted"),
+        ("18446744073709551616", "past every mode: write it quoted"),
+        ("-9223372036854775809", "past every mode: write it quoted"),
+        ("[644]", "octal and quoted"),
+    ] {
         let said = expect_unreadable(&format!(
             "files:\n  - from: ./motd\n    to: /etc/motd\n    mode: {written}\n"
         ));
@@ -112,6 +118,31 @@ fn an_unquoted_mode_is_refused_as_it_is_read() {
     let config =
         alone("files:\n  - from: ./motd\n    to: /etc/motd\n    mode: \"0644\"\n").expect("quoted");
     assert_eq!(config.files[0].declared_mode(), Some(0o644));
+}
+
+#[test]
+fn an_unquoted_octal_mode_is_refused_naming_its_quoted_form() {
+    // The owner's F22 b (2026-12-10, Q-337): a mode is quoted octal text,
+    // and an unquoted number is refused with a clear message. `0644`
+    // unquoted is a number to YAML 1.1 and 1.2 alike -- 420 and 644 --
+    // whatever atomos's own reading of it, so it is refused, with the
+    // spelling that reads the same everywhere (Q-525).
+    for (unquoted, quoted) in [
+        ("0644", "\"0644\""),
+        ("0755", "\"0755\""),
+        ("0600", "\"0600\""),
+    ] {
+        let said = expect_unreadable(&format!(
+            "files:\n  - from: ./motd\n    to: /etc/motd\n    mode: {unquoted}\n"
+        ));
+        assert!(
+            said.contains(&format!(
+                "`{unquoted}` is text to atomos, but YAML 1.1 and 1.2 read it as a number: \
+                 where a value of any kind goes, write it in quotes -- {quoted}"
+            )),
+            "{unquoted}: {said}"
+        );
+    }
 }
 
 #[test]

@@ -7,8 +7,8 @@
 //! target's. `outputs` sits last in the file on purpose: it is the last thing a
 //! reader wants to know, after what the system *is*.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 /// How this system reaches the machine it runs on: the one machine type
 /// atomos supports, an x86-64 PC booting by UEFI from its disks (Q-405,

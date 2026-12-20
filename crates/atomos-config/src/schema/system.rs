@@ -8,8 +8,8 @@
 //! country are its site's, in the project's file; the host name follows from
 //! the machine's name. What each recommends is [`crate::choices`]'.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;

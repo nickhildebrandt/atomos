@@ -1,0 +1,41 @@
+# The Berlin office: what its machines share. Each machine says in a file of its
+# own what it is; this file says once what they are on -- the domain, the
+# place, the networks -- and which machines there are (docs/planning/projects.md).
+
+name: office
+description: The Berlin office
+
+# One domain, inside and out. Networks take subdomains below it.
+domain: office.example.com
+
+# Where the machines are: their clocks are the site's.
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+
+# Every network once, with what is the network's own. A machine says only that
+# it is on one, and what it is there.
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+
+  # Somebody else's: the provider's line, the internet behind it.
+  - name: external
+    internet: exposed
+
+# Each machine, once: its name is its host name, and its file is named after
+# it (gw01.atomos.yaml). The gateway runs `private` and is told of every other
+# machine on it, which it answers by name there.
+machines:
+  - name: gw01
+    instances: one
+  - name: files
+    instances: one
+time:
+  servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]  # keepers of legal time in two countries, so one that lies is outvoted
+threats:
+  - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
+  - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations

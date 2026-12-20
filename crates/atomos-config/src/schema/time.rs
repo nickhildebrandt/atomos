@@ -24,8 +24,8 @@
 //! whether they speak NTS: what proves it is the handshake, on the machine,
 //! and a claim asks whether the clock follows one that did.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;

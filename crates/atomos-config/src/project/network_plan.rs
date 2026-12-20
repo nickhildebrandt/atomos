@@ -26,7 +26,7 @@
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use super::{Attachment, Entry, Instances, MachineFile, Member, Project, ProjectNetwork};
 use crate::error::{Anchor, Contradiction, Error, Location};
@@ -478,7 +478,6 @@ pub(super) fn addresses_from_names(
                 attachment: there,
                 address: Spanned::new(
                     format!("{}/{}", Ipv4Addr::from(host), cidr.1),
-                    entry.name.referenced,
                     entry.name.defined,
                 ),
                 told: AddressFromName {

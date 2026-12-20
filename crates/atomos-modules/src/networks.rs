@@ -212,7 +212,7 @@ fn pooled(config: &Config) -> Vec<&Network> {
 
 /// The step that says where this machine asks about names it does not
 /// serve, and what it checks of the answers before it passes them on.
-fn forwarding(block: &atomos_config::Spanned<atomos_config::schema::dns::Dns>) -> Step {
+fn forwarding(block: &atomos_yaml::Spanned<atomos_config::schema::dns::Dns>) -> Step {
     let resolvers: Vec<&str> = block
         .value
         .upstream

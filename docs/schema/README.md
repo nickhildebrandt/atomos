@@ -1141,9 +1141,14 @@ the expectation set would then depend on the machine that derived it (§13).
 
 ### The mode, and what is never carried
 
-Write it octally, and quoted: `"0644"` (Q-337). YAML reads an unquoted
-`0644` as octal or as decimal by its version, so a number is refused as the
-file is read. The symbolic form `ls` prints, `rw-r--r--`, is refused: one
+Write it octally, and quoted: `"0644"` (Q-337, F22 b). A number -- `644`,
+`-644`, `0644` -- is refused as the file is read, naming the quoted form:
+`644` is decimal where a mode is octal, and an unquoted `0644` is a number
+to every other reader of YAML -- 420 to YAML 1.1, 644 to 1.2 -- which
+atomos's own reader refuses where a value of any kind goes (Q-525). The
+quoted mode is the text
+it is (decision 0126), and the quotes keep every other reader of the file
+there too. The symbolic form `ls` prints, `rw-r--r--`, is refused: one
 spelling for one thing. Relative forms like `u+x` are an error besides: they
 need a starting value, and here that would be whatever the source file happens
 to have — a mode that means something different depending on a file nobody
