@@ -439,7 +439,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ proprietary  both vendors' processor         because the project's `proprietary: true`, line 10  │
 │              microcode, loaded early; the    of its file                                         │
 │              general firmware                                                                    │
-│ outputs      uki                             because `target: installation`, line 12: an         │
+│ built        uki                             because `target: installation`, line 12: an         │
 │                                              installation boots its UKI, which the installer     │
 │                                              lays onto the machine's disks                       │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
@@ -553,7 +553,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │                                               Kea's packet socket sees a frame before the        │
 │                                               ruleset, and broadcast and multicast where this    │
 │                                               machine provides the network (decision 0086)       │
-│ outputs       uki                             because `target: installation`, line 83: an        │
+│ built         uki                             because `target: installation`, line 83: an        │
 │                                               installation boots its UKI, which the installer    │
 │                                               lays onto the machine's disks                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
@@ -1037,8 +1037,9 @@ Build examples/office/gw01.atomos.yaml · 54 steps
 │                                              by their names                                      │
 │ exposure     nothing                         because the internet reaches into external, and     │
 │                                              reaches what is named for it there                  │
-│ outputs      uki                             because `outputs` is not written, and a machine is  │
-│                                              booted from that                                    │
+│ built        uki                             because `target: installation`, line 83: an         │
+│                                              installation boots its UKI, which the installer     │
+│                                              lays onto the machine's disks                       │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     46.6 MiB (48822936 bytes)    gw.efi                                                      │
 │ system  254.1 MiB (266403840 bytes)  gw.root.raw                                                 │
@@ -1067,9 +1068,13 @@ directly ([the UKI](output/uki.md)). Copy it to an EFI System Partition as
 reads it and, in brackets, to the byte. Then one row per
 file the build wrote: the system image and its verity partition, which an
 installer and an update write into a slot -- the root hash the UKI's command
-line carries is in the record ([decision 0061](decisions/0061-the-system-on-partitions-of-its-own.md)), the UKI here, and for a configuration whose `outputs`
-names disks, each disk — written from the one system, at once, each a step of
-its own on the route ([the disks](output/disks.md)).
+line carries is in the record ([decision 0061](decisions/0061-the-system-on-partitions-of-its-own.md)), the UKI, and the boot loader that starts it
+from a slot. A build writes no disk, for an installation or a virtual
+machine: a disk is laid out by the installer, in the sectors of where it goes
+-- an installation's by [`atomos install`](#atomos-install-config---settings-file),
+a medium and a virtual machine's disk, in the format its hypervisor takes, by
+[`atomos installer write`](#atomos-installer-write-destination-config)
+([decision 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)).
 
 It checks the configuration first, exactly as `validate` does — a build that
 checked less than the check step would be a build that succeeds on a
@@ -1113,9 +1118,9 @@ admit or one past its days, and once the UKI is signed for Secure Boot signs
 the manifest of its version: the project, the machine, the version, the root
 hash and each part's size and SHA-256, expiring the day it is signed --
 a proof, signed as one (`atomos-proof 1`), never taken as an update. It
-lies beside the UKI on every disk the build writes,
-`EFI/Linux/atomos_<version>.manifest`, and beside the images as
-`<name>.update-manifest`, which `atomos install` copies onto every disk.
+lies beside the images as `<name>.update-manifest`, and the installer lays it
+beside the UKI on every disk it writes, `EFI/Linux/atomos_<version>.manifest`
+-- an installation's, a medium, a virtual machine's.
 No machine believes the name of a UKI without it once a version it proves
 was marked good; publishing a version stays
 [`atomos publish`](#atomos-publish-config---at-address)'s.
@@ -1284,19 +1289,6 @@ image would let in. So does the public half of a key whose private half is gone,
 and so does a key file that appears while a build is making that key: the
 image would trust a key nobody has, and is not put in place.
 
-A virtual machine whose disk marks members of its pools derives their
-partitions' GUIDs from a key of its own, as the machine takes a member only
-by the GUID its ESP lists (Q-370, [storage](modules/storage.md#created-at-the-first-start-never-forced-never-degraded)):
-its vault's, where the build opens the machine's vault — a machine of a
-project whose vault opens at boot — and otherwise **`pool-members.key`** in
-the machine's directory of the project's keys, `atomos.project.keys/<machine>/`
-whatever `--keys` says, sixty-four hexadecimal digits at 0600, made from the
-system's randomness by the first build that needs it and read, trusted as
-every private key there is, by every build after: never beside a
-configuration, in a working tree, and the secrets scan names a file of that
-name wherever else it is. A rebuild lists the same GUIDs; nobody without the
-key foresees them.
-
 `validate` makes no key, which is why it can be run on a machine that is not
 allowed to hold one.
 
@@ -1339,7 +1331,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 
 | Option | |
 | --- | --- |
-| `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, for a machine that takes updates the manifest that proves its version, `gw.update-manifest`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
+| `--output`, `-o` | What to name the files, before their endings: the UKI, `gw.efi`, the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, for a machine that takes updates the manifest that proves its version, `gw.update-manifest`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. The UKI's ending is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The summary's `Cache` row says what each collection freed and under which cap |
@@ -1641,16 +1633,16 @@ failed, not asked or not built; a failed one fails the command. The file is an
 image, or a [configuration](#a-configuration) whose image is built first.
 
 ```
-$ atomos test gw.qcow2
+$ atomos test gw.efi
 Build /home/nick/.cache/atomos/prober/prober.atomos.yaml · 34 steps
  ✓ [ 1/34] Read configuration and resolve variables                                            0.0 s
  ...
  ✓ [33/34] Move outputs into place                                                             0.2 s
  ✓ [34/34] Collect the cache                                                                   0.0 s
-Test gw.qcow2 · 4 steps
+Test gw.efi · 4 steps
 note: 136 claims, each said as it is answered
  ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
- ✓ [2/4] Start gw.qcow2                                                                        0.0 s
+ ✓ [2/4] Start gw.efi                                                                          0.0 s
      ✓ system:hostname/live [hostname:4] 1 of 136
      ✓ hardening:ptrace [hardening:-] 2 of 136
      ...
@@ -1659,7 +1651,7 @@ note: 136 claims, each said as it is answered
      ...
  ✓ [4/4] Wait for the prober's answers from every network                                     36.6 s
 ┌─ Test passed ────────────────────────────────────────────────────────────────────────────────────┐
-│ Image      gw.qcow2                                                                              │
+│ Image      gw.efi                                                                                │
 │ Asked      from inside, by its daemon, and from its 3 networks                                   │
 │ Claims     136                                                                                   │
 │ Held       136                                                                                   │
@@ -1690,14 +1682,17 @@ next; a failure with why and where it was declared; a claim not asked or not
 built skipped, saying which. The report is written whether the test passed or
 not, whole or not at all.
 
-**Any file a build wrote**, built on this machine or another: the UKI, or a
-disk in any of the four formats. What is asked travels in the image — its UKI
-carries the claims, its networks and what it expects of the world in sections
-of their own ([the UKI](output/uki.md#reading-a-section-back)), and a disk's
-UKI is read off its ESP ([read back](output/disks.md#read-back)). The format is
-what the file is, never what its name ends in. **Nothing is written to the
-image**: its disk is a snapshot QEMU throws away, and a UKI is booted from a
-disk written around it.
+**The UKI a build wrote, or a disk the installer wrote**, on this machine or
+another: a virtual machine's disk in any of its four formats and either sector
+size ([decision 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)).
+What is asked travels in the image — its UKI carries the claims, its networks
+and what it expects of the world in sections of their own ([the
+UKI](output/uki.md#reading-a-section-back)), and a disk's UKI is read off its
+ESP ([read back](output/disks.md#read-back)). A disk's format is what the file
+is, never what its name ends in. **Nothing is written to the image**: a disk is
+booted beneath a snapshot QEMU throws away, and a UKI from a disk laid out
+around it -- a virtual machine's pools as partitions of that disk, as the
+installer lays them out.
 
 ### A configuration
 
@@ -1844,7 +1839,7 @@ more — and every claim that held before has to hold again, within five
 minutes. A route of its own, a step each, and a summary:
 
 ```
-Disturb gw.qcow2 · 5 steps
+Disturb gw.efi · 5 steps
  ✓ [1/5] Pull every cable out and plug it back, and ask every claim again                     1 min 4 s
  ✓ [2/5] Take DHCP away for longer than a lease, and ask every claim again                    2 min 1 s
  ✓ [3/5] Take the world's resolvers away a while, and ask every claim again                     58.7 s
@@ -1881,7 +1876,7 @@ claims the image makes is refused before anything boots: a mistyped id would
 leave out nothing.
 
 ```text
-atomos test gw.qcow2 --leave-out time:nts_audited/ --leave-out tests:nightly-check
+atomos test gw.efi --leave-out time:nts_audited/ --leave-out tests:nightly-check
 ```
 
 ### What crossed the wires
@@ -1929,9 +1924,9 @@ inside, since that dials a session again, whose new address the prober does
 not know. A line each as it comes, and a summary:
 
 ```
-Break what gw.qcow2 claims · 6 steps
+Break what gw.efi claims · 6 steps
  ✓ [1/6] Start the prober on 3 wires                                                           6.1 s
- ✓ [2/6] Start gw.qcow2 again                                                                  0.0 s
+ ✓ [2/6] Start gw.efi again                                                                    0.0 s
  ✓ [3/6] Wait for its answers                                                                 17.2 s
  ✓ [4/6] Wait for the prober's answers                                                        31.0 s
 note: 131 claims, each said as it is broken
@@ -2073,9 +2068,13 @@ Writes the project's **installer medium** onto a stick or a disk, or into a
 file standing for one
 ([decision 0133](decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
 Q-324): every machine of the project whose target is an installation, on
-one medium. It is laid out for the disk it is written onto, never copied
-from an image laid out for no disk in particular. Building it and writing it
-are two acts, so this is a command and nothing in a configuration.
+one medium. Named for one virtual machine, it writes that machine's disk
+into a file instead, in the format its hypervisor takes ([a virtual
+machine's disk](#a-virtual-machines-disk), [decision
+0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)). Either
+is laid out for the disk it is written onto, never copied from an image laid
+out for no disk in particular. Building it and writing it are two acts, so
+this is a command and nothing in a configuration.
 
 ```text
 atomos installer write <destination> [config] [--images DIR] [--keys DIR] [--cache DIR] [--sector-size BYTES]
@@ -2085,22 +2084,23 @@ atomos installer write <destination> [config] [--images DIR] [--keys DIR] [--cac
 atomos build office/atomos.project.yaml
 sudo atomos installer write /dev/sdb office/atomos.project.yaml
 atomos installer write office-medium.img office --sector-size 4096
+atomos installer write runner.qcow2 examples/ci/runner.atomos.yaml --images build
 ```
 
 | Option | |
 | --- | --- |
-| `<destination>` | The disk, by the name the kernel gives it -- `/dev/sdb`, never a partition of it nor a link to it -- or a file, made or written over |
-| `[config]` | The project, its directory, or one of its machines, whose project is meant; the project in the working directory where none is named |
+| `<destination>` | The disk, by the name the kernel gives it -- `/dev/sdb`, never a partition of it nor a link to it -- or a file, made or written over; a virtual machine's disk only a file, its ending naming the format |
+| `[config]` | The project, its directory, or one of its machines, whose project is meant -- but a virtual machine, which names its own disk; the project in the working directory where none is named |
 | `--images <dir>` | Where the machines' finished builds are, each `<machine>.efi` with its system and record beside it, as `atomos build` writes them; the working directory where none is named |
 | `--keys <dir>` | Where the project's db certificate is found; each machine's own keys, `atomos.project.keys/<machine>/`, where none is named |
 | `--cache <dir>` | Where the image written onto a device is laid out first; the user cache where none is named |
-| `--sector-size <bytes>` | For a file: 512, where it is not given, or 4096 for a 4Kn disk the file is written onto later. A device answers for itself and is refused it |
+| `--sector-size <bytes>` | For a file: 512, where it is not given, or 4096 for a 4Kn disk the file is written onto later, or for a hypervisor told to present a virtual machine's disk in 4096-byte sectors. A device answers for itself and is refused it |
 
 - **The project's machines, each installed.** Every machine of the project
   whose target is an installation goes onto the medium, in the project's
   order; naming one machine names its project. A virtual machine is no
-  machine a medium carries -- its disk image is still its build's output
-  (roadmap M8.28) -- and a project of virtual machines alone is refused.
+  machine a medium carries: naming one writes its disk, and a project of
+  virtual machines alone has no medium -- the command says to name one.
 - **What each build is, is held to its record** before anything is
   written, as [`atomos install`](#atomos-install-config---settings-file)
   holds it: the record beside the UKI is the machine's, every file it names
@@ -2197,13 +2197,91 @@ backup at its end, which the summary says: written onto a larger stick
 later, the backup is not at the stick's end. A stick or a disk is written
 by naming its device, for which the medium is laid out whole.
 
+### A virtual machine's disk
+
+A virtual machine is started by a hypervisor from a disk image it imports,
+and the installer writes that image, laid out for the hypervisor that starts
+it, from the machine's finished build
+([decision 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)).
+A build writes no disk: what format and what sectors a hypervisor takes is
+known when the machine is delivered, not when it is built, and a second
+format is a second `write` of the same build, never a second build.
+
+```text
+atomos build examples/ci/runner.atomos.yaml --output build/runner
+atomos installer write runner.qcow2 examples/ci/runner.atomos.yaml --images build
+atomos installer write runner.vhd examples/ci/runner.atomos.yaml --images build
+atomos installer write runner-4k.qcow2 examples/ci/runner.atomos.yaml --images build --sector-size 4096
+```
+
+- **The machine named.** A virtual machine named alone -- by its file, or by
+  its name in the project's directory -- is its disk, never a medium. A
+  project whose machines are all virtual machines has no medium, and the
+  command says to name one.
+- **The format, by the file's ending**, as a hypervisor's import tells it,
+  each written by atomos's own writer ([the disks](output/disks.md)):
+
+  | Ending | Format | Taken by |
+  | --- | --- | --- |
+  | `.qcow2` | qcow2, version 3 | QEMU, libvirt, Proxmox |
+  | `.vmdk` | a stream-optimised VMDK | VMware, VirtualBox |
+  | `.vhd` | a fixed VHD | Hyper-V, Azure |
+  | `.img`, `.raw` | the disk byte for byte, sparse | every one of them |
+
+  Any other ending is refused before anything is read, naming the endings;
+  a disk larger than its format describes -- a VHD's 2040 GiB -- before
+  anything is written.
+- **The sectors, by `--sector-size`.** 512 bytes where it is not given, as a
+  hypervisor presents a virtual disk unless it is told otherwise; 4096 for a
+  hypervisor told to present the disk in them -- QEMU's
+  `logical_block_size=4096`. None of the four formats records a logical
+  sector size: the hypervisor is told it apart from the file, and finds the
+  partition table only where it presents the sectors the disk is laid out
+  in. One parametric path lays out both
+  ([decision 0133](decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)).
+- **Into a file only.** A device is refused as the destination, before
+  anything is written: a hypervisor imports a file. A file there is written
+  over; one of the build it is written from is refused. A medium, which is
+  a raw disk, is refused a file named for another format -- `.qcow2`,
+  `.vmdk`, `.vhd` -- which a hypervisor would read as no such disk.
+- **What the build is, is held** before a byte is written, as for a medium:
+  the build in `--images`, `<machine>.efi` with its system, its boot loader
+  and its record beside it, to its record, every file by its SHA-256, and
+  the UKI and the boot loader to the db certificate in `--keys`, or in the
+  machine's own keys where none is named. The installer needs no vault and
+  no private key.
+- **What is on it.** The layout every disk of atomos's has
+  ([the disks](output/disks.md)): a protective MBR and a GPT; an ESP holding
+  systemd-boot, the UKI, the manifest that proves its version where the
+  machine takes updates, and the list of the pools' members; slot A with the
+  system and its verity partition; slot B, empty, for the first update; and
+  a partition for each pool's member, marked by a GUID drawn as it is
+  written -- as `atomos install` draws an installed machine's (Q-543) -- and
+  named by it in the list, empty, which the machine creates its pool on at
+  its first start ([storage](modules/storage.md)). Whole, it is as large as a disk of
+  atomos's is held to be ([decision 0099](decisions/0099-hardware-requirements-per-image.md)),
+  in whole mebibytes, as Azure takes a VHD of no other size, and the file
+  holds only what is written, wherever the format keeps holes.
+- **Read back** through the file it was written to, in its format: the UKI
+  its ESP holds is the build's, systemd-boot starts it, and the list of
+  members on it is the one drawn for it, each member a partition of its
+  table.
+
+The summary, `Virtual machine's disk written`, names the machine and its
+version (`Machine`), the file (`Written to`), its format (`Format`), the
+sectors it is laid out in and, for 4096, what the hypervisor has to be told
+(`Laid out in`), its size to the machine and in the file (`Size`), each
+pool's partition and its size, or none (`Pools`), and how long it took
+(`Took`). [`atomos test`](#atomos-test-file) boots the file as it was
+written, in any of its formats and either sector size.
+
 ## `atomos install [config] --settings <file>`
 
 A machine whose wiring is known in advance, installed onto its disks without
 the installer's screens (Q-139, [the installer](planning/the-installer.md),
 V4): built as `atomos build --settings` builds it -- its networks bound to its
-sockets -- and written, a disk at a time, as a virtual machine's disk is
-written: the partition table, an ESP with the UKI, the machine's ID and the
+sockets -- and written, a disk at a time, by the one layout every disk of
+atomos's is laid out by ([decision 0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)): the partition table, an ESP with the UKI, the machine's ID and the
 copy of its settings beside it, the system in slot A -- the
 `<name>.root.raw` and `<name>.root-verity.raw` its build wrote, held as the
 UKI's command line names them, slot B empty
@@ -2213,7 +2291,10 @@ pool's `n`th member, which the machine creates
 the pool on at its first start (Q-370) -- every disk a pool declares, its
 number among them its order in the settings. A class's device is installed the same
 way, its settings without a `hostname`: it is named at boot by its class and
-the machine ID written here, and said meanwhile by its class's name.
+the machine ID written here, and said meanwhile by its class's name. A
+virtual machine is refused before anything is built: its disk is written
+into a file by [`atomos installer write`](#a-virtual-machines-disk), one way
+for each delivery.
 
 ```text
 atomos install box.atomos.yaml --settings box.settings.yaml --disk S3Z8NB0KA12345=/srv/images/box.raw
@@ -2999,7 +3080,7 @@ $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
 Validate docs/listings/refused/misspelled/gw.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables                                             [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, journal, file_cache, target, updates, acknowledge, outputs
+error: docs/listings/refused/misspelled/gw.atomos.yaml:3:1: unknown field `keybord`, expected one of description, variables, keyboard, locale, sleep, packages, files, users, networks, bonds, hardware, dns, firewall, tests, kiosk, desktop, ssh, dyndns, services, vault, pools, mounts, journal, file_cache, target, updates, acknowledge
 ```
 
 The lines around a mistake are not quoted. Any of them could be a secret written

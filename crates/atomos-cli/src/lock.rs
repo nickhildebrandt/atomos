@@ -1089,8 +1089,7 @@ mod tests {
                     matches!(inputs.lock, Taken::Raising(lock) if *lock == Lock::default()),
                 ));
                 Ok(crate::build::Made {
-                    first: None,
-                    written: Vec::new(),
+                    uki: std::path::PathBuf::new(),
                     warnings: Vec::new(),
                     vault: None,
                     class: None,

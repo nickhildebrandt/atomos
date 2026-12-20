@@ -7,11 +7,10 @@
 //! would see. Everything in the footer is big-endian, as the specification
 //! (Microsoft's *Virtual Hard Disk Image Format Specification*, 2006) has it.
 //!
-//! **Nothing in it changes from one build to the next.** The specification
+//! **Nothing in it changes from one write to the next.** The specification
 //! asks for the time it was made and an identifier nobody else has; the time is
-//! the format's epoch, and the identifier is derived from the configuration by
-//! the caller, as a partition's GUID is -- two builds of one machine are one
-//! file (§13).
+//! the format's epoch, and the identifier is derived from the machine by the
+//! caller, as the disk's GUID is -- one disk written twice is one file (§13).
 
 use std::io::SeekFrom;
 
@@ -70,8 +69,8 @@ pub fn footer(bytes: u64, id: [u8; 16]) -> [u8; 512] {
     footer[12..16].copy_from_slice(&0x0001_0000u32.to_be_bytes());
     // No dynamic header: a fixed disk's data offset is all ones.
     footer[16..24].copy_from_slice(&u64::MAX.to_be_bytes());
-    // 24..28: made at the format's epoch, 2000-01-01, so that two builds are
-    // one file.
+    // 24..28: made at the format's epoch, 2000-01-01, so that one disk
+    // written twice is one file.
     footer[28..32].copy_from_slice(b"atom");
     footer[32..36].copy_from_slice(&0x0001_0000u32.to_be_bytes());
     // The host it was made on: the specification knows two, and every tool

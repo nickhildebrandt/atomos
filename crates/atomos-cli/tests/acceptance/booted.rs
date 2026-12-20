@@ -369,7 +369,7 @@ pub(crate) fn pool_disks(at: &std::path::Path, pool: &str, disks: u32) -> Vec<st
             let written = atomos_image::disk::member_disk(
                 (guid(1), guid(2)),
                 (pool, number),
-                (BYTES / 512, atomos_engine::outputs::VIRTUAL_DISK_SECTOR),
+                (BYTES / 512, atomos_image::sector::Size::Bytes512),
             )
             .expect("a member's table");
             let path = at.join(format!("member-{pool}-{number}.raw"));

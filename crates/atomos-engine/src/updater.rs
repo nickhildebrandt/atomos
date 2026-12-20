@@ -186,12 +186,8 @@ mod tests {
     /// they may ([`atomos_config::schema::time::settable`]) -- signed for
     /// where `published`.
     fn written(published: bool, update: Option<&[u8]>) -> Result<Rootfs, Error> {
-        let mut config = atomos_config::recommended::alone(
-            "gw.atomos.yaml",
-            "gw",
-            "target: vm\noutputs: [qcow2]\n",
-        )
-        .expect("it reads");
+        let mut config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
+            .expect("it reads");
         assert!(atomos_config::schema::time::settable(&config));
         if published {
             pushed_to(&mut config);

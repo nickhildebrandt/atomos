@@ -169,8 +169,7 @@ impl Held {
 /// verified, whatever is put at its names meanwhile.
 #[derive(Debug)]
 pub(crate) struct Build {
-    /// The UKI -- the file, or the one a disk of it holds -- as it was held
-    /// to the db certificate.
+    /// The UKI, as it was held to its record and the db certificate.
     pub(crate) uki: Vec<u8>,
     /// The boot loader beside it, as it was held to its record and the db
     /// certificate.
@@ -221,8 +220,8 @@ impl Build {
         let held = route.add(format!("Hold it to {}", record_at.display()));
         let signed = route.add(format!("Hold its UKI to {}", certificate.display()));
         route.plan();
-        let files = route.run(held, || held_to(&record, (uki, &record_at), &machine))?;
-        let [file, loader, image, verity] = files;
+        let [file, loader, image, verity] =
+            route.run(held, || held_to(&record, (uki, &record_at), &machine))?;
         let signed = route.run(signed, || signed_by((&file, &loader), &certificate, output))?;
         Ok(Self {
             uki: signed.uki,
@@ -250,9 +249,9 @@ fn held_to(record: &str, (uki, record_at): (&Path, &Path), machine: &str) -> Res
             record.configuration
         );
     }
-    // The file named is of one of the formats the configuration names; the
-    // system, its verity partition and the boot loader are the record's
-    // `root`, `root-verity` and `loader`.
+    // The file named is the record's `uki`; the system, its verity
+    // partition and the boot loader are its `root`, `root-verity` and
+    // `loader`.
     let held = |file: PathBuf, names: Vec<&str>| -> Result<Held> {
         let opened = Held::opened(&file)?;
         if !names.contains(&opened.sha256.as_str()) {
@@ -267,10 +266,7 @@ fn held_to(record: &str, (uki, record_at): (&Path, &Path), machine: &str) -> Res
         Ok(opened)
     };
     Ok([
-        held(
-            uki.to_path_buf(),
-            record.sha256s(|format| !["root", "root-verity", "loader"].contains(&format)),
-        )?,
+        held(uki.to_path_buf(), record.sha256s(|format| format == "uki"))?,
         held(
             uki.with_extension("loader.efi"),
             record.sha256s(|format| format == "loader"),
@@ -297,9 +293,10 @@ struct Signed {
     certificate: Option<Vec<u8>>,
 }
 
-/// The UKI `file` holds -- the file, or the one a disk of it holds -- and
-/// the boot loader `loader`, which the firmware starts, read through what
-/// was opened and each held to the key of the db certificate at
+/// The UKI `file` is and the boot loader `loader`, which the firmware
+/// starts, read through what was opened -- each held again to what the
+/// record names as it is read -- and each held to the key of the db
+/// certificate at
 /// `certificate`, where there is one; said where there is none, and not
 /// checked. What is answered is what was held: the two read once, and the
 /// certificate as it was read.
@@ -308,20 +305,7 @@ fn signed_by(
     certificate: &Path,
     output: &Output,
 ) -> Result<Signed> {
-    let image = std::io::Seek::rewind(&mut &file.file)
-        .map_err(anyhow::Error::from)
-        .and_then(|()| {
-            atomos_image::read::from_reader(&file.file, file.bytes, &file.path)
-                .map_err(anyhow::Error::from)
-        })
-        .with_context(|| format!("reading the UKI out of {}", file.path.display()))?;
-    // A UKI is the file itself: held again to what the record names, as it
-    // was read to be held to the key.
-    if image.format == atomos_image::read::Format::Uki {
-        let read = atomos_engine::manifest::digest_of(&mut image.uki.as_slice())?;
-        file.unchanged(&read)?;
-    }
-    let (uki, loader_bytes) = (image.uki, loader.read()?);
+    let (uki, loader_bytes) = (file.read()?, loader.read()?);
     let Ok(text) = std::fs::read_to_string(certificate) else {
         output.note(&format!(
             "{} is not there: the signatures of the UKI and the boot loader are not checked -- \
@@ -521,7 +505,8 @@ pub(crate) mod tests {
             .expect_err("no UKI")
         );
         assert!(
-            said.contains(&format!("reading the UKI out of {}", none.display())),
+            said.contains(&format!("{} is not one the db key of", none.display()))
+                && said.contains("not an image a signature can cover"),
             "{said}"
         );
     }

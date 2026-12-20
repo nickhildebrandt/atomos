@@ -446,9 +446,9 @@ fn every_removal_is_refused_at_paths_ending_in_its_key_and_listed_once() {
 fn a_pool_s_size_is_no_key_and_capacity_is_said() {
     // An extent, the partition the pool is on: its capacity.
     no_key(
-        "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    size: 8GiB\n",
+        "target: vm\npools:\n  - name: data\n    disks: 1\n    size: 8GiB\n",
         "size",
-        6,
+        5,
         "capacity",
     );
 }

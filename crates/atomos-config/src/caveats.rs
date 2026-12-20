@@ -584,8 +584,7 @@ mod tests {
              path: /srv\n"
         );
         assert_eq!(said(&pooled), Vec::<String>::new());
-        let alone = crate::recommended::on("domain: home.arpa\n", "target: vm\noutputs: [qcow2]\n")
-            .expect("parses");
+        let alone = crate::recommended::on("domain: home.arpa\n", "target: vm\n").expect("parses");
         assert_eq!(alone.state_places(), Vec::<&crate::state::Place>::new());
         assert!(
             super::derive(&alone)

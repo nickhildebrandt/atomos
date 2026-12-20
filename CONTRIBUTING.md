@@ -1940,7 +1940,7 @@ asking is mandatory:
 | An ESP another system made, atomos's files written into it | `fsck.fat -n` finds nothing wrong, and `mtype` reads atomos's files and the other system's as they are |
 | The firmware's boot entry atomos writes beside another system (decision 0061) | `efibootdump` decodes it as naming atomos's loader on its ESP, and it matches the entry `efibootmgr` writes for the same loader byte for byte |
 | The DHCP server a breaker or the prober stands for in a test (`atomos-testd serve-dhcp`) | busybox's `udhcpc` in a network namespace of its own, alone and beside a way out with a default route, is handed the lease on its own network |
-| A qcow2 disk | `qemu-img check`, `info` and `convert` — no fault in the file, and the disk it describes holds exactly what was written |
+| A virtual machine's disk in each format the installer writes it in -- qcow2, VMDK, VHD, raw -- in 512- and 4096-byte sectors | `qemu-img check` where the format has tables to check, `info`, `convert` and `compare` — no fault in the file, and the disk it describes holds exactly what was written, every sector the same as the qcow2's |
 | A whole virtual machine's disk | `qemu-img`, `partx` and `mtype` together — firmware and a kernel would read it the way it was meant |
 | A reference table copied into the tree (tzdata's) | The build machine's own copy — the one in the tree has not drifted |
 | The archive's signature, as our own verifier reads it (Q-083) | `sqv`, the verifier apt runs, and `gpgv`, on Debian's own release files with random edits — never more lenient than either |
@@ -4270,7 +4270,7 @@ somebody works around:
 | Target | What it is optimised for |
 | --- | --- |
 | `installation` | Real hardware: the drivers a physical machine needs, and an installer that makes its pools on the disks in front of it |
-| `vm` | The same PC on a hypervisor, with a vTPM: `virtio` rather than emulated hardware, the console where a pipeline reads it, and none of the ballast a physical machine needs; delivered as a disk image rather than through the installer |
+| `vm` | The same PC on a hypervisor, with a vTPM: `virtio` rather than emulated hardware, the console where a pipeline reads it, and none of the ballast a physical machine needs; delivered as a disk image the installer writes in its hypervisor's format and sectors (decision 0141) |
 
 The list is closed and each entry is one module's business, which is what keeps
 this from becoming a set of switches: a target is asked for by name, and what
@@ -4284,8 +4284,9 @@ it is one. That is derived, not configured, and — like every derived decision
 
 ### One layout, the same sizes on every boot disk
 
-Every boot disk atomos makes -- a virtual machine's disk, the disks an
-installer partitions, whatever writes one next -- is **one layout of fixed
+Every boot disk atomos makes -- a virtual machine's disk and the disks of an
+installed machine, each laid out by the installer, whatever writes one
+next -- is **one layout of fixed
 sizes** (Q-403, [decision
 0061](docs/decisions/0061-the-system-on-partitions-of-its-own.md)): an EFI
 System Partition of 1 GiB, two slots for the system of 8 GiB with a verity

@@ -573,7 +573,7 @@ fn a_transcript_runs_where_its_reader_is_after_atomos_init() {
     // And a listing's machine for a mistake, over the same project.
     common::manual::overlaid("refused/first-image-mistake", &project);
     let mistake = std::fs::read_to_string(project.join("first-image.atomos.yaml")).expect("read");
-    assert!(mistake.contains("qcow3"), "{mistake}");
+    assert!(mistake.contains("sleep: alowed"), "{mistake}");
     let again = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("written");
     assert_eq!(again.matches("administrators:").count(), 1, "{again}");
 }

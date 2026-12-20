@@ -9,7 +9,6 @@
 # the same slots.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: private

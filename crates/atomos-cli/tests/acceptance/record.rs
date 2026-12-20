@@ -10,9 +10,8 @@ use super::building::output;
 use crate::common::summary::report_line;
 
 /// Every file the build wrote is the one its record names, by size and by
-/// hash -- the raw disk's holes included, which is what `sha256sum` reads --
-/// and the report names it (Q-085): each format the configuration names, and
-/// the system for a slot and its verity partition (decision 0061).
+/// hash, and the report names it: the UKI, the system for a slot and its
+/// verity partition (decision 0061), and the boot loader.
 pub(crate) fn every_file_is_the_one_the_record_names(record: &str, at: &Path, said: &str) {
     let manifest: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
     let outputs = manifest["outputs"].as_array().expect("a list of files");
@@ -43,7 +42,6 @@ pub(crate) fn every_file_is_the_one_the_record_names(record: &str, at: &Path, sa
 fn named_for(format: &str) -> (&str, &str) {
     match format {
         "uki" => ("efi", format),
-        "raw" => ("img", format),
         "root" => ("root.raw", "system"),
         "root-verity" => ("root-verity.raw", "verity"),
         "loader" => ("loader.efi", "loader"),
@@ -119,7 +117,7 @@ pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str) {
         .iter()
         .chain(record["initramfs"].as_array().expect("the initramfs's"))
         .collect();
-    let disks = record["outputs"]
+    let beside = record["outputs"]
         .as_array()
         .expect("a list of files")
         .iter()
@@ -127,8 +125,8 @@ pub(crate) fn the_sbom_is_the_records(sbom: &str, record: &str) {
         .count();
     assert_eq!(
         packages.len(),
-        recorded.len() + disks,
-        "every disk the image is written in, and every package"
+        recorded.len() + beside,
+        "every file that goes with the image, and every package"
     );
     assert_eq!(
         sbom["metadata"]["component"]["hashes"][0]["content"],

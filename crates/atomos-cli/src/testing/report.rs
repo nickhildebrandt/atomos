@@ -50,17 +50,14 @@ enum Said {
 /// Every claim in `claims` -- the image's claims file -- with its answer from
 /// what the image said and what the prober said.
 ///
-/// `written` are the files known to be there, by their formats as a
-/// configuration names them in `outputs`: the one `atomos test` was handed,
-/// or every one a build just placed. The claim that the build wrote one of
-/// them is answered by the file being there; the claims about the others are
-/// not asked. A claim in `left` the run left out (Q-187), by the
-/// `--leave-out` given: neither machine asked it. One in `here` the run
-/// answered itself, as it is there.
+/// The claim that the build wrote the UKI is answered by the UKI the image
+/// started: the file `atomos test` was handed, or the one a disk carries,
+/// which is there (decision 0141). A claim in `left` the run left out
+/// (Q-187), by the `--leave-out` given: neither machine asked it. One in
+/// `here` the run answered itself, as it is there.
 pub(crate) fn answers(
     claims: &str,
     (image, prober): (&str, &str),
-    written: &[&str],
     (left, here): (
         &std::collections::BTreeMap<String, String>,
         &std::collections::BTreeMap<String, Answer>,
@@ -74,10 +71,7 @@ pub(crate) fn answers(
             let mut fields = line.split('\t');
             let id = fields.next()?.to_owned();
             let origin = fields.nth(1)?.to_owned();
-            let artefact = match (fields.next(), fields.next()) {
-                (Some("artefact"), Some(kind)) => Some(kind),
-                _ => None,
-            };
+            let artefact = fields.next() == Some("artefact");
             // The prober's answer where it asked, and otherwise the image's.
             let said = match from_the_prober.get(&id) {
                 Some(asked @ (Said::Ok | Said::Failed(_))) => Some(asked),
@@ -92,21 +86,13 @@ pub(crate) fn answers(
                 return Some(Claim { id, origin, answer });
             }
             let answer = match (said, artefact) {
-                (Some(Said::Elsewhere(_)) | None, Some(kind)) if written.contains(&kind) => {
-                    Answer::Held
-                }
-                (Some(Said::Elsewhere(_)) | None, Some(kind)) => Answer::Unasked(format!(
-                    "about the {kind} the build wrote, and this command was handed the {}: \
-                     `atomos build --test` asks it",
-                    written.join(" and ")
-                )),
-                (Some(Said::Ok), _) => Answer::Held,
+                (Some(Said::Elsewhere(_)) | None, true) | (Some(Said::Ok), _) => Answer::Held,
                 (Some(Said::Failed(why)), _) => Answer::Failed(why.clone()),
                 (Some(Said::Unbuilt(why)), _) => Answer::Unbuilt(why.clone()),
-                (Some(Said::Elsewhere(why)), None) => {
+                (Some(Said::Elsewhere(why)), false) => {
                     Answer::Unasked(format!("{why}, and the prober did not ask it"))
                 }
-                (None, None) => Answer::Unasked("neither daemon answered it".to_owned()),
+                (None, false) => Answer::Unasked("neither daemon answered it".to_owned()),
             };
             Some(Claim { id, origin, answer })
         })
@@ -406,8 +392,7 @@ mod tests {
         ssh:reachable/uplink\t4\tssh.reachable_from:20\tport-closed\tuplink\ttcp/22\tuplink\n\
         vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
         services:ntp/dmz\t4\tnetworks.role:31\tport-open\tdmz\tudp/123\tdmz\n\
-        output:built/qcow2\t1\toutput:-\tartefact\tqcow2\n\
-        output:built/raw\t1\toutput:-\tartefact\traw\n";
+        output:built/uki\t1\ttarget:2\tartefact\tuki\n";
 
     /// What the image said, as the document shows it, with what a console
     /// puts around it: the kernel's time, the journal's line again.
@@ -418,8 +403,7 @@ mod tests {
         TESTD elsewhere ssh:reachable/uplink [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
         TESTD elsewhere services:ntp/dmz [networks.role:31]\ta port is answered from a network, not from here\n\
         TESTD unbuilt vault:sealed [vault.unlock:-]\tthe TPM's seal waits for the installer\n\
-        TESTD elsewhere output:built/qcow2 [output:-]\twhat the build produced is beside the build\n\
-        TESTD elsewhere output:built/raw [output:-]\twhat the build produced is beside the build\n\
+        TESTD elsewhere output:built/uki [target:2]\twhat the build produced is beside the build\n\
         TESTD summary 1 answered, 1 failed, 3 elsewhere, 1 unbuilt\n";
 
     /// The prober's report, with its own machine's claims before it, which
@@ -469,12 +453,7 @@ mod tests {
             "dns:reaches/9.9.9.9".to_owned(),
             "left out: --leave-out dns:reaches/".to_owned(),
         )]);
-        let claims = answers(
-            CLAIMS,
-            (IMAGE, PROBER),
-            &["qcow2"],
-            (&left, &BTreeMap::new()),
-        );
+        let claims = answers(CLAIMS, (IMAGE, PROBER), (&left, &BTreeMap::new()));
         assert_eq!(
             answer(&claims, "dns:reaches/9.9.9.9"),
             &Answer::Unasked("left out: --leave-out dns:reaches/".to_owned())
@@ -487,19 +466,14 @@ mod tests {
         let claims = answers(
             CLAIMS,
             (IMAGE, PROBER),
-            &["qcow2"],
             (&BTreeMap::new(), &BTreeMap::new()),
         );
-        assert_eq!(claims.len(), 8, "one per claim the image carries");
+        assert_eq!(claims.len(), 7, "one per claim the image carries");
         assert_eq!(
-            answer(&claims, "output:built/qcow2"),
+            answer(&claims, "output:built/uki"),
             &Answer::Held,
-            "the file the command was handed is there"
+            "the UKI the image started is there"
         );
-        assert!(matches!(
-            answer(&claims, "output:built/raw"),
-            Answer::Unasked(why) if why.contains("`atomos build --test` asks it")
-        ));
         assert_eq!(answer(&claims, "system:hostname/live"), &Answer::Held);
         assert_eq!(
             answer(&claims, "dns:reaches/9.9.9.9"),
@@ -533,31 +507,12 @@ mod tests {
     }
 
     #[test]
-    fn after_a_build_every_file_it_placed_is_there() {
-        // `atomos build --test`: the build placed every format the
-        // configuration names, so every claim that it wrote one holds.
-        let claims = answers(
-            CLAIMS,
-            (IMAGE, PROBER),
-            &["qcow2", "raw"],
-            (&BTreeMap::new(), &BTreeMap::new()),
-        );
-        assert_eq!(answer(&claims, "output:built/qcow2"), &Answer::Held);
-        assert_eq!(answer(&claims, "output:built/raw"), &Answer::Held);
-    }
-
-    #[test]
     fn a_claim_answered_twice_is_answered_by_its_last_line() {
         let said = "TESTD failed system:hostname/live [hostname:4]\tnot yet\n\
                     TESTD ok system:hostname/live [hostname:4]\n";
         assert_eq!(
             answer(
-                &answers(
-                    CLAIMS,
-                    (said, ""),
-                    &["qcow2"],
-                    (&BTreeMap::new(), &BTreeMap::new())
-                ),
+                &answers(CLAIMS, (said, ""), (&BTreeMap::new(), &BTreeMap::new())),
                 "system:hostname/live"
             ),
             &Answer::Held
@@ -640,7 +595,6 @@ mod tests {
         answers(
             CLAIMS,
             (IMAGE, PROBER),
-            &["qcow2"],
             (&BTreeMap::new(), &BTreeMap::new()),
         )
     }
@@ -655,8 +609,8 @@ mod tests {
         assert!(report.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"));
         assert!(
             report.contains(
-                "<testsuite name=\"gw &lt;1&gt;.qcow2\" tests=\"8\" failures=\"2\" errors=\"0\" \
-                 skipped=\"3\" time=\"61.250\">"
+                "<testsuite name=\"gw &lt;1&gt;.qcow2\" tests=\"7\" failures=\"2\" errors=\"0\" \
+                 skipped=\"2\" time=\"61.250\">"
             ),
             "{report}"
         );
@@ -666,7 +620,7 @@ mod tests {
         ));
         assert!(report.contains("<testcase classname=\"system\" name=\"system:hostname/live\"/>"));
         assert!(report.contains("<skipped message=\"not built: the TPM&apos;s seal waits"));
-        assert!(report.contains("<skipped message=\"not asked: about the raw"));
+        assert!(report.contains("<testcase classname=\"output\" name=\"output:built/uki\"/>"));
     }
 
     #[test]
@@ -724,7 +678,7 @@ mod tests {
             String::from_utf8_lossy(&out.stderr)
         );
         let lines: Vec<&str> = said.lines().collect();
-        assert_eq!(lines[0], "9 3 3", "{said}");
+        assert_eq!(lines[0], "8 3 2", "{said}");
         assert!(lines.contains(&"dns dns:reaches/9.9.9.9 failure"), "{said}");
         assert!(
             lines.contains(&"system system:hostname/live held"),

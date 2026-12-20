@@ -1,8 +1,7 @@
-# A virtual machine with nothing else to it, written as a disk and as its UKI
-# on its own: the image Secure Boot is tested with, signed by the db key.
+# A virtual machine with nothing else to it, its disk the installer's: the
+# image Secure Boot is tested with, signed by the db key.
 
 target: vm
-outputs: [qcow2, uki]
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed

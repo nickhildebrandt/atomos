@@ -277,7 +277,10 @@ or `uuid`, the name, the subvolume it mounts or `-`, and the path, for which
 for each pool of a machine that is not virtual, `pool`, its name, how many
 disks it is and the least bytes each member's partition is, for each of
 which `atomos test` stands in a disk marked as its member (Q-370, Q-287,
-[the world's disks](#the-worlds-disks));
+[the world's disks](#the-worlds-disks)); for each pool of a virtual machine,
+`partition`, its name and its partition's bytes, which `atomos test` lays
+out on the disk around the image as the installer lays the machine's own
+disk out, marked as its member (decision 0141);
 for each way out it is on at a fixed address, `gateway`, the network
 and the provider's router that address leaves through (Q-275), which the
 prober stands at as the world;
@@ -1146,8 +1149,25 @@ atomos's pool member type and named `<pool>:<n>` -- what the installer
 writes on a disk beside the one that boots
 (`atomos_image::disk::member_disk`) -- and hands it to the image after its
 cards. The machine finds every member there and empty, creates the pool, and
-its claims `storage:*` are answered on a real pool. A virtual machine's pools
-are partitions of its own disk, which the build marks so, and have no line.
+its claims `storage:*` are answered on a real pool.
+
+A virtual machine's pools are partitions of its own disk, which the installer
+lays out and marks as members by GUIDs it draws as it writes (decision
+0141, Q-543).
+The world file has a line for each, `partition`, its name and its
+partition's bytes -- its `capacity`, or the least a virtual machine's pool
+is:
+
+```
+partition	data	1073741824
+```
+
+The prober reads past it. `atomos test` of a virtual machine's UKI lays out
+the disk around it with a partition of that size for each, of atomos's pool
+member type, named `<pool>:1` and listed on the ESP by a GUID of the run's
+own, as the installer lays the machine's disk out; the machine creates each
+pool there at its first start. A disk the installer wrote carries its
+partitions already, and nothing is stood in for them.
 
 A disk `atomos install` wrote carries its pool's member already, listed on
 its own ESP by its GUID. Each member that list names whose partition the

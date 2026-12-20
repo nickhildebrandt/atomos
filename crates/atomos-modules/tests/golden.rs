@@ -46,7 +46,7 @@ fn timezone_writes_its_goldens() {
 fn time_writes_its_goldens() {
     // A virtual machine's clock (round 16, M5.7): the hypervisor's first,
     // where that is KVM, and the unit that hands it to chrony.
-    built("target: vm\noutputs: [qcow2]\n").golden("time", "time/kvm-guest");
+    built("target: vm\n").golden("time", "time/kvm-guest");
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn updates_writes_its_goldens() {
     // Every machine, each on a disk with its slots (decisions 0061 and
     // 0063), the virtual machine's among them.
     built("").golden("updates", "updates/on-a-disk");
-    let virtual_machine = built("target: vm\noutputs: [qcow2]\n");
+    let virtual_machine = built("target: vm\n");
     assert!(virtual_machine.writers().contains(&"updates"));
 }
 

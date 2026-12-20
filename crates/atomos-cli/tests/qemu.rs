@@ -47,8 +47,8 @@ use atomos_testkit::timeout::Timeout;
 use acceptance::atomos_test::{
     DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS, LOSES_ITS_POWER, TESTED_CONFIGURATION,
     atomos_test_run, atomos_test_told, broke_as_it_should, broken_and_mended, declined_for,
-    held_when_first_told, hung_up, its_mounts_held, names_in, provider_saw, release_tier,
-    shared_with_every_test, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
+    held_when_first_told, hung_up, installed_and_booted, its_mounts_held, names_in, provider_saw,
+    release_tier, tested_elsewhere_it_places_nothing, the_prober_held_its_own_claims,
     zfs_loaded_under_secure_boot,
 };
 use acceptance::booted::{
@@ -58,8 +58,8 @@ use acceptance::booted::{
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, around, atomos_build, build_for, build_from, build_the_image,
     built, built_answering, built_with_its_manual, created_on_its_member, enrolled_firmware,
-    every_machine_keyed, every_program, flagship_in, listed_on, machine_keys, output, shipped,
-    signed_as_built, signing_keys, started_from, the_flagship_is_as_checked_out, the_keys_of, wire,
+    flagship_in, listed_on, output, shipped, signed_as_built, signing_keys, started_from,
+    the_flagship_is_as_checked_out, the_keys_of, wire,
 };
 use acceptance::kept::{
     KEPT_CLAIMS, agent_and_sshd_after, host_keys_at, kept_in_its_project, machine_id, said_times,
@@ -81,8 +81,8 @@ use acceptance::prober::{
     handed_to_the_prober, the_prober_asked_every_one,
 };
 use acceptance::projects::{
-    BACKED_UP, BEHIND, INSTALLED, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS,
-    UPLINKS_CLAIMS, with_its_vault, with_its_vault_one_named_again,
+    BACKED_UP, BEHIND, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, UPLINKS_CLAIMS,
+    with_its_vault, with_its_vault_one_named_again,
 };
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::reproducible::{
@@ -95,22 +95,21 @@ use acceptance::router::{
     UPLINK_CARD, cables_pulled_and_reset, router_and_client_built,
 };
 use acceptance::slots::{
-    Started, Update, after_the_last, fell_back_after_three_tries, held_with_the_updater,
-    installed_beside_another_system, read_at, until_said, updated, updated_on,
-    with_its_system_spoiled, writes_said,
+    Laying, Started, Update, fell_back_after_three_tries, installed_beside_another_system,
+    pushed_started_and_marked_good, read_at, until_said, updated, with_its_system_spoiled,
 };
 use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, PASSPHRASE, RADIO_CONFIGURATION,
-    VAULTED_CLAIMS, admitted, atomos_installed, atomos_typed, its_provider, named,
-    the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it, vaulted,
-    vaulted_built, vaulted_card, vaulted_office,
+    VAULTED_CLAIMS, admitted, atomos_typed, its_provider, named, the_sensor_is_handed_its_file,
+    the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
+    vaulted_office,
 };
 use acceptance::vm::{
     ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, alone_in_a_project, assembled,
     broken_again, changed_in_its_project, empty_disk, filesystem, in_its_project, root_logs_in,
-    smartd_watches_both, the_watchdog_is_kept,
+    smartd_watches_both, the_watchdog_is_kept, written_in_each_format_and_booted,
 };
 use common::fixtures::edited;
 
@@ -189,11 +188,13 @@ fn a_configuration_becomes_a_machine_that_starts() {
 // --- the vm target -------------------------------------------------------
 
 #[test]
-fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
-    // The vm target end to end (Q-070, Q-071): the configuration becomes one
-    // qcow2 file, and a hypervisor with nothing but that file on a virtio disk
-    // starts it -- firmware, partition table, ESP, UKI, kernel, systemd -- and
-    // the machine answers its own claims, including its console.
+fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
+    // The vm target end to end (Q-070, Q-071, decision 0141): the
+    // configuration is built, the installer writes its disk from the build
+    // into one qcow2 file, and a hypervisor with nothing but that file on a
+    // virtio disk starts it -- firmware, partition table, ESP, UKI, kernel,
+    // systemd -- and the machine answers its own claims, including its
+    // console.
     let at = workspace("built-vm");
     // The runner as it ships, and two filesystems somebody else made for it,
     // mounted by what they are (Q-114): one by its UUID, and a subvolume of a
@@ -242,23 +243,6 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     let file = at.join("runner.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
-    // The same disk in every other format, which the hypervisors that take
-    // them read as this one, byte for byte (Q-085).
-    for (format, ending) in [("vmdk", "vmdk"), ("vpc", "vhd"), ("raw", "img")] {
-        let compared = Command::new("qemu-img")
-            .args(["compare", "-f", "qcow2", "-F", format])
-            .arg(output(&at, "qcow2"))
-            .arg(output(&at, ending))
-            .output()
-            .expect("qemu-img runs");
-        assert!(
-            compared.status.success(),
-            "the {format} disk is not the qcow2 one: {}{}",
-            String::from_utf8_lossy(&compared.stdout),
-            String::from_utf8_lossy(&compared.stderr)
-        );
-    }
-
     let (sata, nvme) = (empty_disk(&at, "sata.img"), empty_disk(&at, "nvme.img"));
     let beside = [
         qemu::beside(&cache, Bus::Virtio, 0),
@@ -301,8 +285,8 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
             tail(&said)
         );
     }
-    // The pool created on the partition the build marked as its member, at
-    // this first start (Q-370), and nothing failed to start: every mount was
+    // The pool created on the partition the installer marked as its member,
+    // at this first start (Q-370), and nothing failed to start: every mount was
     // made, the pool's and both filesystems somebody else made.
     created_on_its_member(&said, "data", &file, "/dev/vda");
     nothing_failed_to_start(&said);
@@ -314,6 +298,30 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // Booted once more, made to break what it claims (Q-230): the
     // filesystems somebody else made, the kiosk on its console.
     broken_again(&file, &beside, &at);
+}
+
+#[test]
+fn a_virtual_machine_s_disk_the_installer_wrote_in_each_format_boots() {
+    // Decision 0141, M8.28: the disk a hypervisor takes, written by `atomos
+    // installer write` from the build in each format -- qcow2, vmdk, vhd,
+    // raw -- told by the file's ending, in the 512-byte sectors a hypervisor
+    // presents a disk in unless told otherwise; each read back by QEMU, and
+    // a machine started from each.
+    written_in_each_format_and_booted(
+        &workspace("vm-disk-formats"),
+        atomos_image::sector::Size::Bytes512,
+    );
+}
+
+#[test]
+fn a_virtual_machine_s_disk_of_4096_byte_sectors_in_each_format_boots() {
+    // Decisions 0133 and 0141: the same, laid out in 4096-byte sectors
+    // (`--sector-size 4096`) for a hypervisor told to present the disk in
+    // them, and presented so.
+    written_in_each_format_and_booted(
+        &workspace("vm-disk-formats-4kn"),
+        atomos_image::sector::Size::Bytes4096,
+    );
 }
 
 // --- a desktop session --------------------------------------------------------
@@ -1462,7 +1470,8 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     let configuration = changed_in_its_project(&at, SIGNED_CONFIGURATION, |fixture| fixture);
     built(&at, &configuration.display().to_string(), false, None);
 
-    // The disk as the build wrote it, signed: it starts, and comes up.
+    // The disk the installer wrote from the build, signed: it starts, and
+    // comes up.
     let shipped_at = at.join("shipped-machine");
     std::fs::create_dir_all(&shipped_at).expect("a directory for the machine");
     let machine = Machine::start(
@@ -1790,7 +1799,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     assert!(said.contains("from inside, by its daemon"), "{said}");
     assert!(
         said.contains("Not asked  0"),
-        "every file the build placed is there, the UKI beside the disk tested:\n{said}"
+        "every file the build placed is there, the UKI tested on a disk around it:\n{said}"
     );
     assert!(!said.contains("warning[not-tested]"), "{said}");
     // Each claim as its answer arrived, counted against how many the run
@@ -1835,9 +1844,10 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
             .any(|window| window == layer.as_bytes()),
         "no test's parts in what ships"
     );
-    // Neither written to by the test, nor anything else beside them: the
-    // disk, and what an update into the other slot is made of -- the UKI, the
-    // system, its verity and the boot loader (decision 0061).
+    // Neither written to by the test, nor anything else beside them: what an
+    // update into the other slot is made of -- the UKI, the system, its
+    // verity and the boot loader (decision 0061) -- and no disk, which is the
+    // installer's to write (decision 0141).
     let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
     every_file_is_the_one_the_record_names(&record, &at, &said);
     assert_eq!(
@@ -1850,7 +1860,6 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
             "image.efi",
             "image.loader.efi",
             "image.manifest.json",
-            "image.qcow2",
             "image.root-verity.raw",
             "image.root.raw"
         ]
@@ -2198,7 +2207,10 @@ fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
     // Decisions 0061, 0067 and 0098, stage 3: a newer version pushed with
     // `atomos publish`, written, started by systemd-boot after the restart,
     // marked good, kept -- and the publication waits for it.
-    pushed_started_and_marked_good("slot-update", atomos_image::sector::Size::Bytes512);
+    pushed_started_and_marked_good(
+        &workspace("slot-update"),
+        (atomos_image::sector::Size::Bytes512, Laying::ByTheTest),
+    );
 }
 
 #[test]
@@ -2207,65 +2219,33 @@ fn a_version_pushed_onto_a_disk_of_4096_byte_sectors_starts_and_is_marked_good()
     // daemon reads the table in the disk's own, writes the free slot through
     // its partition and its ESP through the kernel's FAT -- on a disk laid
     // out in 4096-byte sectors and presented to the machine in them.
-    pushed_started_and_marked_good("slot-update-4kn", atomos_image::sector::Size::Bytes4096);
+    pushed_started_and_marked_good(
+        &workspace("slot-update-4kn"),
+        (atomos_image::sector::Size::Bytes4096, Laying::ByTheTest),
+    );
 }
 
-/// A newer version pushed onto a machine whose disk is laid out in, and
-/// presented in, `sector` sectors: written, started after the restart,
-/// marked good and kept, the publication waiting for it.
-fn pushed_started_and_marked_good(name: &str, sector: atomos_image::sector::Size) {
-    let at = workspace(name);
-    let update = updated_on(&at, Update::AsBuilt, sector);
-    let Started { machine, port } = update.started(&at);
-    let line = |version: &str| format!("atomos-init: the version is {version}");
-    let (before, started) = (line(&update.before), line(&update.after));
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    let publishing = update.publishing(port);
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        let said = plain(said);
-        said.contains(&started) || said.matches(&before).count() > 1
-    }));
-    let (first, after) = (said.find(&before), said.find(&started));
-    let again = format!(
-        "restarted into {} again, not {}",
-        update.before, update.after
+#[test]
+fn a_version_pushed_onto_a_virtual_machine_s_disk_the_installer_wrote_is_marked_good() {
+    // Decision 0141, M8.28: the virtual machine's disk as `atomos installer
+    // write` writes it from the build -- installed -- started, and a newer
+    // version pushed onto it, started after the restart and marked good.
+    pushed_started_and_marked_good(
+        &workspace("vm-disk-update"),
+        (atomos_image::sector::Size::Bytes512, Laying::ByTheInstaller),
     );
-    assert!(after.is_some(), "{again}:\n{}", tail(&said));
-    assert!(first.is_some() && first < after, "{}", tail(&said));
-    let wrote = format!(
-        "{}, pushed and signed by tester, is written into",
-        update.after
-    );
-    assert!(said.contains(&wrote), "{}", tail(&said));
-    let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
-        after_the_last(&plain(said), &started).contains("TESTD summary")
-    });
-    let booted = after_the_last(&plain(&said), &started).to_owned();
-    held_with_the_updater(
-        &booted,
-        &[
-            "updates:slot",
-            "updates:blessed",
-            "updates:floor",
-            "updates:recorded",
-            "updates:unpinned",
-            "target:root/slot",
-        ],
-    );
-    assert!(
-        !booted.contains("reboot: Restarting system"),
-        "{}",
-        tail(&booted)
-    );
-    assert_eq!(writes_said(&plain(&said)), 1);
-    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
-    assert!(published, "{publication}");
-    assert!(
-        publication.contains(&format!(
-            "flipped runs {}, proven and marked good",
-            update.after
-        )),
-        "{publication}"
+}
+
+#[test]
+fn a_version_pushed_onto_a_vm_disk_of_4096_byte_sectors_the_installer_wrote_is_marked_good() {
+    // Decisions 0133 and 0141: the same on the disk the installer laid out
+    // in 4096-byte sectors, presented to the machine in them.
+    pushed_started_and_marked_good(
+        &workspace("vm-disk-update-4kn"),
+        (
+            atomos_image::sector::Size::Bytes4096,
+            Laying::ByTheInstaller,
+        ),
     );
 }
 
@@ -2639,7 +2619,10 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
     // standing for it, named by its serial -- written as a disk of its own,
     // the system in slot A, and booted as `atomos test` boots a disk image:
     // every claim holds on what was installed.
-    installed_and_booted("atomos-install", atomos_image::sector::Size::Bytes512);
+    installed_and_booted(
+        &workspace("atomos-install"),
+        atomos_image::sector::Size::Bytes512,
+    );
 }
 
 #[test]
@@ -2649,95 +2632,10 @@ fn atomos_install_lays_a_disk_of_4096_byte_sectors_out_in_its_own_and_the_disk_b
     // disk of 4096-byte sectors as one of 512, by the one path; and the
     // firmware, the kernel and every claim on it read it in them, the disk
     // presented to the machine in 4096-byte sectors.
-    installed_and_booted("atomos-install-4kn", atomos_image::sector::Size::Bytes4096);
-}
-
-/// `atomos install` of the installed fixture onto a disk that is a file,
-/// laid out in `sector` sectors (`--sector-size`, given only where they are
-/// not 512, the default), its build-PC warning
-/// said, and the disk booted in those sectors by `atomos test`: every
-/// claim holds.
-fn installed_and_booted(name: &str, sector: atomos_image::sector::Size) {
-    let at = workspace(name);
-    let project = at.join("box");
-    std::fs::create_dir_all(&project).expect("a directory for the project");
-    for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
-        std::fs::copy(Path::new(INSTALLED).join(file), project.join(file)).expect("the fixture");
-    }
-    // Its db key where the project keeps it, which the install signs with.
-    every_machine_keyed(&project);
-    shared_with_every_test(&at.join("cache"));
-    // A boot disk holds the ESP and both slots before its pool (decision
-    // 0061): sparse, so it takes on the host what was written.
-    let disk = at.join("disk.raw");
-    std::fs::File::create(&disk)
-        .and_then(|file| file.set_len(24 << 30))
-        .expect("a disk of twenty-four gibibytes");
-    let named = format!("TEST-DISK-1={}", disk.display());
-    let (machine, settings) = (
-        project.join("box.atomos.yaml"),
-        project.join("settings.yaml"),
+    installed_and_booted(
+        &workspace("atomos-install-4kn"),
+        atomos_image::sector::Size::Bytes4096,
     );
-    let (cache, programs) = (at.join("cache"), every_program("install"));
-    let bytes = sector.bytes().to_string();
-    let mut arguments: Vec<&std::ffi::OsStr> = vec![
-        "install".as_ref(),
-        machine.as_os_str(),
-        "--settings".as_ref(),
-        settings.as_os_str(),
-        "--disk".as_ref(),
-        named.as_ref(),
-        "--cache".as_ref(),
-        cache.as_os_str(),
-    ];
-    // 512 where nothing is said: only a disk of other sectors is named so.
-    if sector != atomos_image::sector::Size::Bytes512 {
-        arguments.extend([std::ffi::OsStr::new("--sector-size"), bytes.as_ref()]);
-    }
-    arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
-    let said = atomos_installed(&arguments);
-    assert!(said.contains("Installed"), "{said}");
-    assert!(said.contains("Read every disk back"), "{said}");
-    // Installed from the build PC onto a disk that is a file: the hardware
-    // selection is the machine's settings', and said to be not detected
-    // here, with what to check on the machine (decision 0133).
-    assert!(
-        said.contains("hardware-selection-not-detected")
-            && said.contains("was NOT DETECTED on the machine installing it")
-            && said.contains("the disks are for another machine"),
-        "the build PC's install did not say its selection was not detected:\n{said}"
-    );
-    // Laid out in the sectors asked for: the GPT's header in the second of
-    // them, the ESP's FAT counting in them.
-    assert_eq!(
-        atomos_image::read::sector(&disk).expect("a disk laid out"),
-        sector,
-        "the disk's sectors"
-    );
-    let esp = atomos_image::read::esp(&disk).expect("the disk's ESP");
-    assert_eq!(esp.sector, sector, "the ESP's sectors");
-    // What was installed is what the firmware starts: the UKI on the disk's
-    // ESP, the machine's ID beside it.
-    let read = atomos_image::read::image(&disk).expect("a disk image with a UKI");
-    assert_eq!(read.format, atomos_image::read::Format::Raw);
-    // Under the keys it was installed with, whose db certificate signed its
-    // boot loader (commit 91718bcc).
-    let keys = machine_keys(&project, "box").display().to_string();
-    let (said, passed) = atomos_test_told(
-        &disk,
-        &at,
-        &[
-            "--keys",
-            &keys,
-            "--yes",
-            "--leave-out",
-            "breaking",
-            "--leave-out",
-            "disturbing",
-        ],
-        &[],
-    );
-    assert!(passed, "the claims did not all hold:\n{said}");
 }
 
 #[test]

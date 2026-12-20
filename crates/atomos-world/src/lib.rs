@@ -82,6 +82,11 @@ pub enum Kind {
     /// A pool on disks of its own: its name, how many disks it is and the
     /// least bytes each member's partition is.
     Pool,
+    /// A pool on a partition of the machine's own disk, a virtual
+    /// machine's: its name, and how many bytes the partition is -- which a
+    /// test lays on the disk it starts the machine from, as the installer
+    /// lays it (decision 0141).
+    Partition,
     /// The provider of a domain the machine keeps: the protocol, the server,
     /// the domain, the account or key's name, the vault entry the secret is
     /// in, and where the address is taken from, or `-`.
@@ -100,7 +105,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Resolver,
         Self::Clock,
         Self::Page,
@@ -111,6 +116,7 @@ impl Kind {
         Self::Name,
         Self::Mount,
         Self::Pool,
+        Self::Partition,
         Self::Dyndns,
         Self::Radio,
         Self::Feed,
@@ -131,6 +137,7 @@ impl Kind {
             Self::Name => "name",
             Self::Mount => "mount",
             Self::Pool => "pool",
+            Self::Partition => "partition",
             Self::Dyndns => "dyndns",
             Self::Radio => "radio",
             Self::Feed => "feed",
@@ -143,7 +150,7 @@ impl Kind {
     pub const fn fields(self) -> usize {
         match self {
             Self::Clock | Self::Vault => 1,
-            Self::Resolver | Self::Gateway | Self::Name | Self::Feed => 2,
+            Self::Resolver | Self::Gateway | Self::Name | Self::Feed | Self::Partition => 2,
             Self::Provider | Self::Pool | Self::Radio => 3,
             Self::Tunnel | Self::Mount => 4,
             Self::Page | Self::Hub => 5,
@@ -361,6 +368,25 @@ mod tests {
     }
 
     #[test]
+    fn a_virtual_machine_s_pool_is_its_name_and_its_partition_s_bytes() {
+        assert_eq!(
+            read("partition\tdata\t8589934592\n"),
+            Ok(vec![Line {
+                kind: Kind::Partition,
+                fields: vec!["data".to_owned(), "8589934592".to_owned()],
+            }])
+        );
+        assert_eq!(
+            read("partition\tdata\t1\t8589934592\n"),
+            Err(Error::Fields {
+                line: 1,
+                kind: Kind::Partition,
+                given: 3
+            })
+        );
+    }
+
+    #[test]
     fn a_line_of_no_kind_or_of_another_length_is_refused_where_it_is() {
         assert_eq!(read(""), Ok(Vec::new()));
         // An empty line holds nothing, and is counted.
@@ -416,7 +442,7 @@ mod tests {
         assert_eq!(
             Kind::listed(),
             "`resolver`, `clock`, `page`, `tunnel`, `gateway`, `vault`, `provider`, `name`, \
-             `mount`, `pool`, `dyndns`, `radio`, `feed` or `hub`"
+             `mount`, `pool`, `partition`, `dyndns`, `radio`, `feed` or `hub`"
         );
     }
 

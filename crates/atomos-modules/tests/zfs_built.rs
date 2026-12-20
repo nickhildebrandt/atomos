@@ -37,7 +37,7 @@ use atomos_modulekit::sources::Sources;
 const SENTINEL: &str = "__sandbox";
 
 /// A machine with one pool: what gets OpenZFS.
-const POOLED: &str = "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    \
+const POOLED: &str = "target: vm\npools:\n  - name: data\n    \
                       disks: 1\n    mirrored: false\n    capacity: 2GiB\n    datasets:\n      \
                       - name: srv\n        path: /srv\nacknowledge:\n  \
                       - warning: pool-without-integrity\n    because: a test of OpenZFS's build\n";

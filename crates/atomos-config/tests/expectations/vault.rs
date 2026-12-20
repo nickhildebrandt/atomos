@@ -15,13 +15,7 @@ fn vaulted(target: &str, unlock: &str) -> atomos_config::schema::Config {
         "networks:\n  - name: wan\n    internet: none\n",
         &format!(
             "target: {target}\nnetworks:\n  - network: wan\n    pppoe:\n      username: u\n      \
-             password: vault:isp\nvault:\n  unlock: {unlock}\n{}",
-            // A virtual machine's disk, after the lines the claims point at.
-            if target == "vm" {
-                "outputs: [qcow2]\n"
-            } else {
-                ""
-            }
+             password: vault:isp\nvault:\n  unlock: {unlock}\n"
         ),
     )
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_journal::said(&error)))
@@ -147,7 +141,6 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
         "},
         indoc! {"
             target: vm
-            outputs: [qcow2]
             hardware: [wifi]
             networks:
               - network: office

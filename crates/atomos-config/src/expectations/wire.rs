@@ -314,6 +314,11 @@ pub struct World {
     /// the machine creates the pool on (Q-370). None for a virtual
     /// machine, whose pools are its own disk's.
     pub pools: Vec<Members>,
+    /// The pools of a virtual machine, each a partition of its own disk: a
+    /// test lays each on the disk it starts the machine from, as the
+    /// installer lays it (decision 0141). None for a machine that is not
+    /// virtual.
+    pub partitions: Vec<Partition>,
     /// The WLANs it joins, whose access points a test stands for on radios
     /// of its own.
     pub radios: Vec<Radio>,
@@ -402,6 +407,16 @@ pub struct Members {
     /// [`Config::least_member`], so that the machine can keep there what it
     /// reserves (Q-287).
     pub least: u64,
+}
+
+/// A virtual machine's pool, as the world says it: a partition of the
+/// machine's own disk, of the bytes the configuration gives it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Partition {
+    /// The pool, by its name.
+    pub pool: String,
+    /// How large its partition is, in bytes.
+    pub bytes: u64,
 }
 
 /// A WLAN the machine joins: what an access point of the test's own
@@ -544,6 +559,10 @@ pub fn world_read(text: &str) -> Result<World, Error> {
             (Kind::Pool, [name, disks, least]) => {
                 read.pools.push(pool_read(index + 1, name, disks, least)?);
             }
+            (Kind::Partition, [name, bytes]) => {
+                read.partitions
+                    .push(partition_read(index + 1, name, bytes)?);
+            }
             (Kind::Page, [host, port, path, status, contains]) => {
                 read.pages
                     .push(page_read(index + 1, host, (port, path), status, contains)?);
@@ -615,6 +634,19 @@ pub fn world_read(text: &str) -> Result<World, Error> {
         }
     }
     Ok(read)
+}
+
+/// A `partition` line of the world, the `line`th, read: the pool `name`
+/// and its partition's `bytes` (decision 0141).
+fn partition_read(line: usize, name: &str, bytes: &str) -> Result<Partition, Error> {
+    Ok(Partition {
+        pool: name.to_owned(),
+        bytes: bytes.parse().map_err(|_| Error::Unnumbered {
+            line,
+            field: bytes.to_owned(),
+            what: "size of a partition",
+        })?,
+    })
 }
 
 /// A `dyndns` line of the world, the `line`th, read: the protocol, the
@@ -808,13 +840,22 @@ pub fn world(config: &Config) -> String {
     out
 }
 
-/// A `pool` line for each pool of a machine that is not virtual (Q-370): a
-/// virtual machine's pools are partitions of its own disk, which the build
-/// writes (§14a); another's are disks of their own, which a test stands in,
-/// each with room for what the pool reserves (Q-287). A pool no partition
-/// holds is none a test stands a disk in for: the least `u64` says it.
+/// A `pool` line for each pool of a machine that is not virtual (Q-370),
+/// disks of their own, which a test stands in, each with room for what the
+/// pool reserves (Q-287) -- a pool no partition holds is none a test stands
+/// a disk in for: the least `u64` says it; and a `partition` line for each
+/// of a virtual machine's, a partition of its own disk of the capacity the
+/// pool gives it, or the least a pool is, which a test lays on the disk it
+/// starts the machine from as the installer lays it (§14a, decision 0141).
 fn pools_on_disks(out: &mut String, config: &Config) {
     if config.target.value == crate::schema::Target::Vm {
+        for partition in config.virtual_partitions() {
+            world_line(
+                out,
+                Kind::Partition,
+                &[&partition.pool, &partition.bytes.to_string()],
+            );
+        }
         return;
     }
     for pool in &config.pools {
@@ -1431,7 +1472,7 @@ mod tests {
     fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
         let config = on(
             "networks:\n  - name: uplink\n    internet: exposed\n",
-            "target: vm\noutputs: [qcow2]\nnetworks:\n  - network: uplink\n    socket: pci-0000:00:10.0\n    \
+            "target: vm\nnetworks:\n  - network: uplink\n    socket: pci-0000:00:10.0\n    \
              tagged: false\n",
         )
         .expect("parses");
@@ -1572,7 +1613,7 @@ mod tests {
             "sites:\n  - name: here\n    timezone: UTC\n    country: AT\nnetworks:\n  - name: \
              shop\n    internet: outbound\n    wifi:\n      ssid: \
              'Cafe\\Guest'\n      passphrase: vault:wifi\n",
-            "target: vm\noutputs: [qcow2]\nnetworks:\n  - network: shop\nhardware: [wifi]\nvault:\n  unlock: \
+            "target: vm\nnetworks:\n  - network: shop\nhardware: [wifi]\nvault:\n  unlock: \
              hypervisor\n",
         )
         .expect("parses");
@@ -1664,8 +1705,8 @@ mod tests {
     #[test]
     fn a_pool_of_a_machine_that_is_not_virtual_is_a_pool_line_of_the_world() {
         // Q-370: a test stands in a marked disk for each of its disks; a
-        // virtual machine's pools are on its own disk, which the build
-        // writes.
+        // virtual machine's pools are partitions of its own disk, which a
+        // test lays on it as the installer does (decision 0141).
         let pools = "pools:\n  - name: data\n    disks: 2\n    datasets:\n      \
                      - name: srv\n        path: /srv\n  - name: logs\n    disks: 1\n    \
                      mirrored: false\n    datasets:\n      - name: logs\n        \
@@ -1689,13 +1730,33 @@ mod tests {
             ])
         );
         let vm = alone(&format!(
-            "target: vm\noutputs: [qcow2]\n{}",
+            "target: vm\n{}",
             pools
                 .replace("disks: 2\n", "disks: 1\n    mirrored: false\n")
                 .replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n")
         ))
         .expect("parses");
-        assert_eq!(super::world(&vm), "");
+        let world = super::world(&vm);
+        assert_eq!(
+            world,
+            "partition\tdata\t1073741824\npartition\tlogs\t1073741824\n"
+        );
+        let read = super::world_read(&world).expect("read");
+        assert_eq!(
+            read.partitions,
+            [
+                super::Partition {
+                    pool: "data".to_owned(),
+                    bytes: 1 << 30
+                },
+                super::Partition {
+                    pool: "logs".to_owned(),
+                    bytes: 1 << 30
+                }
+            ]
+        );
+        assert_eq!(read.pools, []);
+        assert!(super::world_read("partition\tdata\tlarge").is_err());
         assert!(super::world_read("pool\tdata\ttwo\t536870912").is_err());
         assert!(super::world_read("pool\tdata\t2\tlarge").is_err());
         assert!(super::world_read("pool\tdata\t2").is_err());
@@ -1759,7 +1820,7 @@ mod tests {
                 "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  \
                  - name: private\n    range: 192.168.10.0/24\n    vlan: 10\n",
                 &format!(
-                    "target: vm\noutputs: [qcow2]\nnetworks:\n  - network: uplink\n  - \
+                    "target: vm\nnetworks:\n  - network: uplink\n  - \
                      network: private\n    role: provider\ndns:\n  upstream: [192.0.2.53, \
                      192.0.2.54]\n  tls_name: {written}\nvault:\n  unlock: hypervisor\n"
                 ),
@@ -1784,21 +1845,19 @@ mod tests {
 
     #[test]
     fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
-        let vaulted =
-            |target: &str, unlock: &str| {
-                on(
+        let vaulted = |target: &str, unlock: &str| {
+            on(
                 "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
                  private\n    range: 192.168.10.0/24\n    vlan: 10\n",
                 &format!(
-                    "target: {target}\n{}networks:\n  - network: uplink\n    pppoe:\n      \
+                    "target: {target}\nnetworks:\n  - network: uplink\n    pppoe:\n      \
                      username: office@isp.example\n      password: vault:isp\n  - network: \
                      private\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-                     vault:\n  unlock: {unlock}\n",
-                    if target == "vm" { "outputs: [qcow2]\n" } else { "" }
+                     vault:\n  unlock: {unlock}\n"
                 ),
             )
             .unwrap_or_else(|error| panic!("{unlock}: {}", atomos_journal::said(&error)))
-            };
+        };
         let documented: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
             .lines()
             .skip_while(|line| !line.starts_with("resolver\t"))
@@ -1841,6 +1900,7 @@ mod tests {
                 pages: Vec::new(),
                 mounts: Vec::new(),
                 pools: Vec::new(),
+                partitions: Vec::new(),
                 radios: Vec::new(),
                 gateways: Vec::new(),
                 feeds: vec![super::Fed {

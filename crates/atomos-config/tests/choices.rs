@@ -624,30 +624,6 @@ fn pools_that_all_hold_backups_ask_for_no_state_and_are_refused_as_two_hubs() {
 }
 
 #[test]
-fn a_virtual_machine_names_its_disk_and_an_installation_its_uki_never() {
-    let site = "sites:\n  - name: here\n    timezone: UTC\nproprietary: true\n";
-    let solo = format!("name: solo\n{site}machines:\n  - name: solo\n    instances: one\n");
-    let chosen = "keyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n";
-    let vm = refused_where_it_does_not_apply(&solo, &[&format!("{chosen}target: vm\n")]);
-    assert_eq!(vm.field, "outputs", "{vm:?}");
-    let uki = refused_where_it_does_not_apply(
-        &solo,
-        &[&format!("{chosen}target: installation\noutputs: [uki]\n")],
-    );
-    assert_eq!(
-        (uki.field.as_str(), uki.location.line),
-        ("outputs", 6),
-        "{uki:?}"
-    );
-    let machines = validated(&solo, &[&format!("{chosen}target: vm\noutputs: [qcow2]\n")])
-        .expect("a virtual machine's disk");
-    assert_eq!(
-        machines[0].artefacts(),
-        [atomos_config::schema::Artefact::Qcow2]
-    );
-}
-
-#[test]
 fn how_versions_reach_a_machine_is_refused_where_none_is_pushed_to_it() {
     // Decision 0098, amended by 0100: `updates` is a choice on a single
     // machine on a network of a project that pushes versions -- written

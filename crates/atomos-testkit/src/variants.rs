@@ -293,8 +293,8 @@ impl Draft {
             self.top
                 .push(format!("vault:\n  unlock: {}\n", self.unlock));
         }
-        // A virtual machine's pool is a partition of the disk the build
-        // makes, as large as the pool says (Q-070).
+        // A virtual machine's pool is a partition of the disk the
+        // installer writes, as large as the pool says (Q-070, decision 0141).
         if pooled && has(&self.top, "target: vm") {
             for block in self
                 .top
@@ -389,7 +389,7 @@ const FACTORS: &[Factor] = &[
             // A virtual machine names the disk format its hypervisor takes
             // (decision 0100).
             ("vm", |d| {
-                d.top.push("target: vm\noutputs: [qcow2]\n".into());
+                d.top.push("target: vm\n".into());
             }),
             ("installation", |d| {
                 d.top.push("target: installation\n".into());
@@ -742,11 +742,6 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "checked and not run yet: varied once the snapshot and the run are built (V6)",
     ),
     (
-        "outputs",
-        "qcow2 beside `target: vm`, the disk format a virtual machine names; an \
-         installation's uki follows from its target",
-    ),
-    (
         "domain",
         "a name the networks' and dyndns' records are given under",
     ),
@@ -997,7 +992,7 @@ mod tests {
             left_out: true,
             ..Draft::default()
         };
-        draft.top.push("target: vm\noutputs: [qcow2]\n".to_owned());
+        draft.top.push("target: vm\n".to_owned());
         let (project, _) = draft.written("bare");
         assert!(project.contains("proprietary: false\n"), "{project}");
         assert!(!project.contains("acknowledge:"), "{project}");

@@ -193,6 +193,10 @@ struct Carried {
     /// which the test stands a marked disk in for (Q-370): their GUIDs drawn
     /// once a test.
     members: Vec<stand_in::Member>,
+    /// The pools of a virtual machine, each a partition of the disk the
+    /// test lays around its UKI as the installer lays it (decision 0141):
+    /// their GUIDs drawn once a test.
+    partitions: Vec<atomos_image::disk::Data>,
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135).
     keeper: Option<atomos_config::expectations::wire::Keeper>,
@@ -221,13 +225,14 @@ impl Carried {
     /// pools' members (Q-370): those it lists of its own disk, and the disks
     /// the test stands in for the rest, as the installer lists them. An
     /// image that is a UKI is written around, its system in slot A, which it
-    /// boots from as it does on a machine ([`building::around`], decision
-    /// 0061). An image that is a disk, at `image`, is started from itself,
-    /// beneath an overlay that holds its ESP again ([`building::over`]):
-    /// one disk, its own, as the machine has once installed. With the
-    /// logical sector it is laid out in, which QEMU presents it in: a
-    /// virtual machine's for a disk written around, the image's own for a
-    /// disk image (decision 0133).
+    /// boots from as it does on a machine, and a virtual machine's pools
+    /// partitions beside it, as the installer lays its disk
+    /// ([`building::around`], decisions 0061 and 0141). An image that is a
+    /// disk, at `image`, is started from itself, beneath an overlay that
+    /// holds its ESP again ([`building::over`]): one disk, its own, as the
+    /// machine has once installed. With the logical sector it is laid out
+    /// in, which QEMU presents it in: a test's own for a disk written
+    /// around, the image's own for a disk image (decision 0133).
     fn disk(
         &self,
         run: &Path,
@@ -236,10 +241,20 @@ impl Carried {
     ) -> Result<(PathBuf, atomos_image::sector::Size)> {
         let mut members = self.image.members.clone().unwrap_or_default();
         members.extend(stand_in::listed(&self.members).into_bytes());
+        members.extend(
+            atomos_engine::disks::listed(&self.partitions, atomos_image::disk::Transport::Internal)
+                .into_bytes(),
+        );
         match &self.system {
             Some(system) => Ok((
-                building::around(run, machine, uki, (&members, system.in_its_slot()))?,
-                atomos_engine::outputs::VIRTUAL_DISK_SECTOR,
+                building::around(
+                    run,
+                    machine,
+                    uki,
+                    (&members, system.in_its_slot()),
+                    &self.partitions,
+                )?,
+                building::SECTOR,
             )),
             None => Ok((
                 building::over(run, machine, image, (uki, &members))?,
@@ -341,12 +356,10 @@ pub(crate) fn test(
         return built_then_tested(place, asked, output);
     }
     let carried = carried(path)?;
-    let handed = [artefact(carried.image.format)];
     let run = workspace(&crate::cache_root(asked.building.cache)?, path)?;
     tested(
         (path, &path.display().to_string()),
         &carried,
-        &handed,
         &run,
         asked,
         output,
@@ -369,12 +382,10 @@ pub(crate) fn a_configuration(start: &[u8]) -> bool {
     !text.is_empty() && !text.contains('\0')
 }
 
-/// One machine built for its test: the place it was built from, where its
-/// build is kept, what the build made and the image carries, and what its
-/// test is handed of the build's -- the vault beside it, its keys, the
-/// instance's root.
+/// One machine built for its test: where its build is kept, what the build
+/// made and the image carries, and what its test is handed of the build's
+/// -- the vault beside it, its keys, the instance's root.
 struct Built {
-    path: PathBuf,
     /// The file it is described in: what its test is called.
     file: PathBuf,
     run: PathBuf,
@@ -422,7 +433,6 @@ fn built_for_a_test(
         Afterwards::Told,
     )?;
     Ok(Built {
-        path: path.to_owned(),
         file: place.file().to_owned(),
         run,
         made,
@@ -463,23 +473,16 @@ impl Built {
             hub,
             ..*asked
         };
-        let path = &self.path;
-        let tested = match self.made.first.as_deref() {
-            Some(first) => carried(first).and_then(|carried| {
-                tested(
-                    (first, &self.file.display().to_string()),
-                    &carried,
-                    &self.made.written,
-                    run,
-                    asked,
-                    output,
-                )
-            }),
-            None => Err(anyhow!(
-                "{}: the build wrote no file a machine starts from, so there is nothing to test",
-                path.display()
-            )),
-        };
+        let uki = &self.made.uki;
+        let tested = carried(uki).and_then(|carried| {
+            tested(
+                (uki, &self.file.display().to_string()),
+                &carried,
+                run,
+                asked,
+                output,
+            )
+        });
         crate::reading::warned(output, &self.made.warnings);
         tested
     }
@@ -493,10 +496,10 @@ impl Built {
     /// on: the prober hands the one address it has to whoever asks, and two
     /// devices on a network of its would be handed the same.
     fn sampled(&self, mut neighbours: Vec<Neighbour>, output: &Output) -> Result<Vec<Neighbour>> {
-        let (Some(class), Some(first)) = (&self.made.class, self.made.first.as_deref()) else {
+        let Some(class) = &self.made.class else {
             return Ok(neighbours);
         };
-        let own = carried(first)?;
+        let own = carried(&self.made.uki)?;
         let unrun: Vec<&str> = own
             .networks
             .lines()
@@ -524,17 +527,11 @@ impl Built {
 
     /// It, as another machine of its project boots it beside one under test.
     fn beside(&self, name: &str) -> Result<Neighbour> {
-        let first = self.made.first.as_deref().ok_or_else(|| {
-            anyhow!(
-                "{}: the build wrote no file a machine starts from, so it cannot be booted \
-                 beside another",
-                self.path.display()
-            )
-        })?;
+        let uki = &self.made.uki;
         Ok(Neighbour {
             name: name.to_owned(),
-            carried: carried(first)?,
-            path: first.to_owned(),
+            carried: carried(uki)?,
+            path: uki.clone(),
             passphrase: self
                 .made
                 .vault
@@ -610,8 +607,8 @@ pub(crate) fn project(
         if under_test.is_some_and(|only| only != *name) {
             continue;
         }
-        let own = machine.made.first.as_deref().map(carried).transpose()?;
-        let hub = own.as_ref().and_then(|own| own.hub.as_ref());
+        let own = carried(&machine.made.uki)?;
+        let hub = own.hub.as_ref();
         let mut neighbours = built
             .iter()
             .enumerate()
@@ -651,17 +648,11 @@ pub(crate) fn project(
 /// # Errors
 ///
 /// As [`test()`], but for what this machine lacks.
-pub(crate) fn after_a_build(
-    placed: Option<&Path>,
-    written: &[&str],
-    asked: &Asked<'_>,
-    output: &Output,
-) -> Result<()> {
+pub(crate) fn after_a_build(placed: &Path, asked: &Asked<'_>, output: &Output) -> Result<()> {
     match testable(placed, &qemu::missing()) {
         Ok(path) => tested(
             (path, &path.display().to_string()),
             &carried(path)?,
-            written,
             &workspace(&crate::cache_root(asked.building.cache)?, path)?,
             asked,
             output,
@@ -673,15 +664,9 @@ pub(crate) fn after_a_build(
     }
 }
 
-/// The file a build placed that its test starts, or why there is none to
-/// test here: no such file, or what this machine lacks to start one.
-fn testable<'a>(placed: Option<&'a Path>, missing: &[String]) -> Result<&'a Path, Warning> {
-    let Some(path) = placed else {
-        return Err(Warning::new(
-            &warnings::NOT_TESTED,
-            "the image was built and not tested: the build wrote no file a machine starts from",
-        ));
-    };
+/// The UKI a build placed, which its test starts, or why it is not tested
+/// here: what this machine lacks to start one.
+fn testable<'a>(path: &'a Path, missing: &[String]) -> Result<&'a Path, Warning> {
     if missing.is_empty() {
         Ok(path)
     } else {
@@ -874,6 +859,13 @@ fn carried(path: &Path) -> Result<Carried> {
     let mut wires = plan::wires(&on_wires).map_err(|why| anyhow!("{display}: {why}"))?;
     let radios = plan::radios(&stood_in.radios, &on_radios, &mut wires)
         .map_err(|why| anyhow!("{display}: {why}"))?;
+    // A virtual machine's pools are partitions of the disk laid around its
+    // UKI; a disk -- one the installer wrote -- holds its own.
+    let partitions = if system.is_some() {
+        stand_in::partitions(&stood_in.partitions)?
+    } else {
+        Vec::new()
+    };
     Ok(Carried {
         image,
         system,
@@ -888,6 +880,7 @@ fn carried(path: &Path) -> Result<Carried> {
         pages: stood_in.pages.into_iter().map(|page| page.host).collect(),
         mounts: stood_in.mounts,
         members: stand_in::drawn(&stood_in.pools, &own)?,
+        partitions,
         keeper: stood_in.keeper,
         tunnels: stood_in.tunnels,
         names: stood_in
@@ -909,19 +902,6 @@ fn carried(path: &Path) -> Result<Carried> {
         hub: stood_in.hub,
         wires,
     })
-}
-
-/// What a configuration's `outputs` calls a file of this format.
-fn artefact(format: Format) -> &'static str {
-    use atomos_config::schema::Artefact;
-    match format {
-        Format::Uki => Artefact::Uki,
-        Format::Qcow2 => Artefact::Qcow2,
-        Format::Raw => Artefact::Raw,
-        Format::Vhd => Artefact::Vhd,
-        Format::Vmdk => Artefact::Vmdk,
-    }
-    .word()
 }
 
 /// Whether the prober said a claim about itself does not hold.
@@ -997,7 +977,7 @@ mod tests {
 
     use super::report::{Answer, Claim};
     use super::running::lines_of;
-    use super::{Report, a_configuration, artefact, prober_doubts_itself, summary, testable};
+    use super::{Report, a_configuration, prober_doubts_itself, summary, testable};
 
     /// An image that carries `networks` and `claims` and is wired by
     /// `wires`, and nothing else: a UKI of no bytes.
@@ -1027,6 +1007,7 @@ mod tests {
             pages: Vec::new(),
             mounts: Vec::new(),
             members: Vec::new(),
+            partitions: Vec::new(),
             keeper: None,
             tunnels: Vec::new(),
             names: Vec::new(),
@@ -1134,19 +1115,7 @@ mod tests {
     }
 
     #[test]
-    fn an_image_is_named_by_its_output_and_ids_a_line_each() {
-        use atomos_image::read::Format;
-        // Each the word a configuration's `outputs` names it by, and each
-        // its own.
-        let named = [
-            Format::Uki,
-            Format::Qcow2,
-            Format::Raw,
-            Format::Vhd,
-            Format::Vmdk,
-        ]
-        .map(artefact);
-        assert_eq!(named, ["uki", "qcow2", "raw", "vhd", "vmdk"]);
+    fn ids_are_a_line_each_and_a_prober_doubts_itself_by_a_failure() {
         let ids = ["mounts:mounted/srv".to_owned(), "ssh:runs".to_owned()];
         assert_eq!(lines_of(ids.iter()), "mounts:mounted/srv\nssh:runs\n");
         assert_eq!(lines_of(std::iter::empty()), "");
@@ -1170,7 +1139,7 @@ mod tests {
 
     #[test]
     fn a_configuration_is_told_from_an_image_by_what_it_is() {
-        assert!(a_configuration(b"target: vm\noutputs: [qcow2]\n"));
+        assert!(a_configuration(b"target: vm\n"));
         // Cut where the reading stopped, in the middle of a character.
         let cut = "description: Stra\u{df}e\n".as_bytes();
         assert!(a_configuration(&cut[..cut.len() - 3]));
@@ -1187,19 +1156,16 @@ mod tests {
     fn a_build_is_tested_where_this_machine_can_start_it_and_otherwise_said_untested() {
         // Q-185: a build asked for its test is built either way; where it
         // cannot be tested, it says so -- by its warning, naming why.
-        let image = Path::new("gw.qcow2");
-        assert_eq!(testable(Some(image), &[]), Ok(image));
+        let image = Path::new("gw.efi");
+        assert_eq!(testable(image, &[]), Ok(image));
         let lacking = ["/dev/kvm cannot be opened".to_owned()];
-        let untested = testable(Some(image), &lacking).expect_err("not here");
+        let untested = testable(image, &lacking).expect_err("not here");
         assert_eq!(untested.id(), "not-tested");
         assert!(
-            untested.text.contains("gw.qcow2") && untested.text.contains("/dev/kvm"),
+            untested.text.contains("gw.efi") && untested.text.contains("/dev/kvm"),
             "{}",
             untested.text
         );
-        let nothing = testable(None, &[]).expect_err("nothing to start");
-        assert_eq!(nothing.id(), "not-tested");
-        assert!(nothing.text.contains("no file a machine starts from"));
     }
 
     fn claim(id: &str, answer: Answer) -> Claim {
@@ -1296,6 +1262,81 @@ mod tests {
     }
 
     #[test]
+    fn a_virtual_machine_s_pools_are_partitions_of_the_disk_laid_around_its_uki() {
+        // Decision 0141: no disk stood in beside it -- its pools are on its
+        // own disk, laid out around its UKI as the installer lays it, each
+        // by a GUID drawn for the test and listed for the machine to find.
+        let world = "partition\tdata\t1073741824\npartition\tcache\t536870912\n";
+        let directory = tempfile::tempdir().expect("a directory");
+        let (uki_of, _) = an_image_carrying(directory.path());
+        let uki = uki_of(world);
+        let path = directory.path().join("image.efi");
+        std::fs::write(&path, &uki).expect("written");
+        let carried = super::carried(&path).expect("carried");
+        assert!(carried.members.is_empty(), "no disk stood in");
+        let laid: Vec<(&str, u64)> = carried
+            .partitions
+            .iter()
+            .map(|data| (data.name.as_str(), data.bytes))
+            .collect();
+        assert_eq!(laid, [("data:1", 1 << 30), ("cache:1", 512 << 20)]);
+        assert_ne!(carried.partitions[0].guid, carried.partitions[1].guid);
+        let (started, sector) = carried
+            .disk(directory.path(), "image", (&path, &uki))
+            .expect("written");
+        assert_eq!(sector, super::building::SECTOR);
+        let read = atomos_image::read::image(&started).expect("read back");
+        for data in &carried.partitions {
+            assert!(
+                read.partitions.contains(&data.guid.bytes()),
+                "{}",
+                data.name
+            );
+        }
+        let listed = atomos_pools::members::read(
+            &String::from_utf8(read.members.expect("listed")).expect("text"),
+        )
+        .expect("a list");
+        let listed: Vec<(String, u32, atomos_pools::members::Transport)> = listed
+            .into_iter()
+            .map(|member| (member.pool, member.number, member.transport))
+            .collect();
+        assert_eq!(
+            listed,
+            [
+                (
+                    "data".to_owned(),
+                    1,
+                    atomos_pools::members::Transport::Internal
+                ),
+                (
+                    "cache".to_owned(),
+                    1,
+                    atomos_pools::members::Transport::Internal
+                )
+            ]
+        );
+        // The disk so laid, tested as a disk -- as one the installer wrote:
+        // its partitions are its own, none drawn again, and the list the
+        // machine reads names each member once.
+        let again = super::carried(&started).expect("carried");
+        assert!(again.partitions.is_empty(), "nothing drawn for a disk");
+        assert!(again.members.is_empty(), "no disk stood in");
+        // So the list over it is the disk's own, which names each once.
+        let own = atomos_pools::members::read(
+            &String::from_utf8(again.image.members.clone().expect("listed")).expect("text"),
+        )
+        .expect("a list that names each member once");
+        assert_eq!(own.len(), 2, "{own:?}");
+        again
+            .disk(directory.path(), "disk", (&started, &uki))
+            .expect("written");
+        // A size that is no number is no world.
+        std::fs::write(&path, uki_of("partition\tdata\tlarge\n")).expect("written");
+        assert!(super::carried(&path).is_err());
+    }
+
+    #[test]
     fn an_image_carries_its_claims_networks_world_and_the_disks_of_its_pools() {
         let world = "pool\tdata\t2\t536870912\npool\ttank\t1\t536870912\n";
         let directory = tempfile::tempdir().expect("a directory");
@@ -1327,7 +1368,7 @@ mod tests {
         let (started, sector) = carried
             .disk(directory.path(), "image", (&path, &uki))
             .expect("written");
-        assert_eq!(sector, atomos_engine::outputs::VIRTUAL_DISK_SECTOR);
+        assert_eq!(sector, super::building::SECTOR);
         let read = atomos_image::read::image(&started).expect("read back");
         assert_eq!(read.uki, uki);
         assert_eq!(
@@ -1550,9 +1591,14 @@ mod tests {
         .expect("written");
         crate::slot::tests::booted_beside(directory.path(), "gw", (b"MZ uki", &written.verity));
         let slot = crate::slot::Slot::beside(&path, &line).expect("read");
-        let disk =
-            super::building::around(directory.path(), "gw", b"MZ uki", (b"", slot.in_its_slot()))
-                .expect("written");
+        let disk = super::building::around(
+            directory.path(),
+            "gw",
+            b"MZ uki",
+            (b"", slot.in_its_slot()),
+            &[],
+        )
+        .expect("written");
         let read = atomos_image::read::image(&disk).expect("read");
         assert_eq!(read.uki, b"MZ uki");
         // The boot loader the firmware has to trust: the one beside the UKI,

@@ -657,7 +657,6 @@ fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
         at,
         "runner",
         "target: vm
-outputs: [qcow2]
 networks:
   - network: wan
     pppoe:

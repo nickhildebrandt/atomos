@@ -8,11 +8,10 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Context as _, Result, bail};
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Reference;
-use atomos_image::read::{self};
 use atomos_output::Output;
 
 use super::enrolling::Enrolled;
@@ -20,11 +19,20 @@ use super::{Asked, PROBER};
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
 
+/// The logical sector of every disk a test lays out itself -- around a UKI,
+/// a pool's stand-in -- and that QEMU presents it in: 512 bytes, as QEMU
+/// presents a disk unless it is told otherwise (decision 0133). A disk
+/// image handed to a test is presented in the sectors its table is laid out
+/// in ([`laid_in`]).
+pub(super) const SECTOR: atomos_image::sector::Size = atomos_image::sector::Size::Bytes512;
+
 /// The prober as a test starts it ([`prober`]): a machine of its own keys,
 /// started as any machine of a project is.
 pub(super) struct Prober {
-    /// Its disk, as its build wrote it.
-    pub(super) disk: PathBuf,
+    /// The system its build wrote beside its UKI, for slot A of the disk it
+    /// is started from: laid out around its test image as a virtual
+    /// machine's disk is (decision 0141).
+    pub(super) system: crate::slot::Slot,
     /// The UKI of the image made from it for a test, signed with the run's
     /// key its firmware trusts: what its disk is started with in place of
     /// the one it ships.
@@ -34,8 +42,27 @@ pub(super) struct Prober {
     pub(super) enrolled: Enrolled,
 }
 
+impl Prober {
+    /// The disk it is started from, in `at`: its test image's UKI with its
+    /// system in slot A, laid out around them as a virtual machine's disk of
+    /// no pools is (decision 0141), started by its systemd-boot.
+    ///
+    /// # Errors
+    ///
+    /// What writing the disk said.
+    pub(super) fn disk(&self, at: &Path) -> Result<PathBuf> {
+        around(
+            at,
+            "prober",
+            &self.uki,
+            (&[], self.system.in_its_slot()),
+            &[],
+        )
+    }
+}
+
 /// The prober, built from [`PROBER`] into `prober/` under the cache: quick
-/// once its steps are kept, like any build. Its disk, and the UKI of the
+/// once its steps are kept, like any build. Its system, and the UKI of the
 /// image made from it for a test, which it is started from: the daemon that
 /// asks is laid over it as over any image tested.
 pub(super) fn prober(
@@ -46,7 +73,7 @@ pub(super) fn prober(
 ) -> Result<Prober> {
     let at = root.join("prober");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
-    // Held until the prober's test image is made from its disk.
+    // Held until the prober's test image is made from its UKI.
     let _taken = taken(&at.join("prober.lock"), || {
         output.note("another test is building the prober on this cache; waiting for it");
     })?;
@@ -74,22 +101,19 @@ pub(super) fn prober(
     )
     .context("building the prober")?;
     shared_with(root, &made.record, &made.cached)?;
-    let disk = made
-        .first
-        .ok_or_else(|| anyhow!("the prober's build wrote no disk"))?;
-    let shipped = read::image(&disk)?;
-    let fitted = fitted_for_a_test(root, (&disk, &shipped.uki), testd)?;
-    under_its_own(disk, fitted, &keys)
+    let (shipped, system) = crate::slot::read(&made.uki)?;
+    let fitted = fitted_for_a_test(root, (&made.uki, &shipped), testd)?;
+    under_its_own(system, fitted, &keys)
 }
 
-/// The prober whose disk is `disk`, started from its test image `fitted`
-/// signed by a key of the run's own, on firmware that enrolls that key's
-/// certificate beside the db certificate of its own `keys` -- as any machine
-/// whose keys are named is tested (`super::enrolling`).
-fn under_its_own(disk: PathBuf, fitted: Vec<u8>, keys: &Path) -> Result<Prober> {
+/// The prober whose system is `system`, started from its test image
+/// `fitted` signed by a key of the run's own, on firmware that enrolls that
+/// key's certificate beside the db certificate of its own `keys` -- as any
+/// machine whose keys are named is tested (`super::enrolling`).
+fn under_its_own(system: crate::slot::Slot, fitted: Vec<u8>, keys: &Path) -> Result<Prober> {
     let enrolled = super::enrolling::enrolled(Some(keys), "the prober")?;
     Ok(Prober {
-        disk,
+        system,
         uki: enrolled.signed(fitted)?,
         enrolled,
     })
@@ -365,19 +389,20 @@ fn kept_runs(root: &Path, now: std::time::SystemTime, passed: Option<&[u8]>) {
 
 /// A disk around a UKI, for a machine to start from: an ESP with the
 /// build's systemd-boot at the fallback path and the UKI under `EFI/Linux/`,
-/// named for its version, the system in slot A, and beside it `listed` --
+/// named for its version, the system in slot A, `data` -- a virtual
+/// machine's pools, partitions of its own disk -- and beside it `listed`,
 /// the partitions the machine may create its pools on, where it has any
-/// (Q-370) -- written by the build's own disk writer as a machine's own disk
-/// is (decision 0061), as large as a disk of atomos's is held to be
-/// (decision 0099), and named after the machine.
+/// (Q-370): laid out by the one layout the installer lays every disk out by
+/// (decisions 0061 and 0141), in [`SECTOR`], as large as a disk of atomos's
+/// is held to be (decision 0099), and named after the machine.
 pub(super) fn around(
     run: &Path,
     machine: &str,
     uki: &[u8],
     (listed, system): (&[u8], atomos_image::disk::System<'_>),
+    data: &[atomos_image::disk::Data],
 ) -> Result<PathBuf> {
-    use atomos_image::disk::{self, Layout};
-    use atomos_image::gpt::Guid;
+    use atomos_image::disk;
     let path = disk_of(run, machine);
     let mut file =
         std::fs::File::create(&path).with_context(|| format!("creating {}", path.display()))?;
@@ -389,19 +414,13 @@ pub(super) fn around(
         .into_iter()
         .collect();
     disk::write(
-        &Layout {
-            sector: atomos_engine::outputs::VIRTUAL_DISK_SECTOR,
-            guid: Guid::from_bytes(*b"atomos test disk"),
-            esp: Guid::from_bytes(*b"atomos test esp "),
-            uki,
-            beside: &beside,
-            system: Some(system),
-            data: Vec::new(),
-            whole: Some(atomos_engine::outputs::held_whole(
-                &[],
-                atomos_engine::outputs::VIRTUAL_DISK_SECTOR,
-            )),
-        },
+        &atomos_engine::disks::around_the_uki(
+            machine,
+            (uki, &beside),
+            system,
+            data.to_vec(),
+            SECTOR,
+        ),
         &mut file,
     )
     .with_context(|| format!("writing a disk around the UKI to {}", path.display()))?;
@@ -605,8 +624,12 @@ mod tests {
         let image = vec![7; 2 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
         let system = a_system(&image, &written);
-        let path = around(temporary.path(), "gw", &uki, (b"", system)).expect("written");
+        let path = around(temporary.path(), "gw", &uki, (b"", system), &[]).expect("written");
         assert_eq!(path, temporary.path().join("gw.disk.qcow2"));
+        assert_eq!(
+            atomos_image::read::sector(&path).expect("a table"),
+            super::SECTOR
+        );
         let read = atomos_image::read::image(&path).expect("a disk");
         assert_eq!(read.format, atomos_image::read::Format::Qcow2);
         assert!(read.uki == uki, "the UKI it was written around");
@@ -622,19 +645,115 @@ mod tests {
             })
         );
         let listed = b"data:1 00000000-0000-0000-0000-000000000000\n";
-        let path = around(temporary.path(), "gw", &uki, (listed, system)).expect("written");
+        let path = around(temporary.path(), "gw", &uki, (listed, system), &[]).expect("written");
         let read = atomos_image::read::image(&path).expect("a disk");
         assert_eq!(read.members.as_deref(), Some(listed.as_slice()));
-        assert!(around(&temporary.path().join("absent"), "gw", &uki, (b"", system)).is_err());
+        // A virtual machine's pools, partitions of its own disk as the
+        // installer lays them (decision 0141): each after the slots, by its
+        // name and GUID, of its size -- the disk the larger for them.
+        let guid = atomos_image::gpt::Guid::from_bytes([9; 16]);
+        let data = [atomos_image::disk::Data {
+            name: "data:1".to_owned(),
+            bytes: 24 << 30,
+            guid,
+        }];
+        let path = around(temporary.path(), "gw", &uki, (listed, system), &data).expect("written");
+        let read = atomos_image::read::image(&path).expect("a disk");
+        assert!(
+            read.partitions.contains(&guid.bytes()),
+            "{:?}",
+            read.partitions
+        );
+        assert_eq!(
+            read.partitions.len(),
+            6,
+            "the ESP, two slots of two each, and the pool's"
+        );
+        assert!(
+            around(
+                &temporary.path().join("absent"),
+                "gw",
+                &uki,
+                (b"", system),
+                &[]
+            )
+            .is_err()
+        );
     }
 
     #[test]
-    fn the_prober_starts_its_test_image_from_its_own_disk_as_a_machine_does() {
+    fn a_test_lays_a_virtual_machine_s_disk_out_as_the_installer_does() {
+        // Decision 0141: one layout. The disk a test lays around a virtual
+        // machine's UKI is the disk the installer writes for the same
+        // machine: its pools are the partitions the installer lays out --
+        // the world's are the configuration's, sizes and order -- and with
+        // the same members drawn, the two are one disk byte for byte: the
+        // disk's and the ESP's identifiers, the partitions and the whole
+        // size. Only the members' GUIDs differ from one write to the next
+        // (Q-543).
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-one-layout-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let config = atomos_config::recommended::alone(
+            "runner.atomos.yaml",
+            "runner",
+            "target: vm\npools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
+             mirrored: false\n    datasets: [{ name: work, path: /srv/work }]\n  - name: \
+             cache\n    capacity: 1GiB\n    disks: 1\n    mirrored: false\n    datasets: [{ \
+             name: cache, path: /var/cache/runner }]\n",
+        )
+        .expect("the machine reads");
+        let world = atomos_config::expectations::wire::world_read(
+            &atomos_config::expectations::wire::world(&config),
+        )
+        .expect("its world");
+        assert_eq!(world.partitions, config.virtual_partitions());
+        assert_eq!(world.partitions.len(), 2, "{:?}", world.partitions);
+        let data = crate::testing::stand_in::partitions(&world.partitions).expect("drawn");
+        let listed = atomos_engine::disks::listed(&data, atomos_image::disk::Transport::Internal);
+        let mut uki = vec![0x5A; 3 * 4096 + 17];
+        uki[..2].copy_from_slice(b"MZ");
+        let image = vec![7; 2 * atomos_image::verity::BLOCK];
+        let written = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let system = a_system(&image, &written);
+        let tested = around(
+            temporary.path(),
+            "runner",
+            &uki,
+            (listed.as_bytes(), system),
+            &data,
+        )
+        .expect("written");
+        let beside = [atomos_image::fat::File {
+            path: atomos_image::disk::MEMBERS_FILE,
+            contents: listed.as_bytes(),
+        }];
+        let installed = temporary.path().join("installed.raw");
+        atomos_image::disk::write(
+            &atomos_engine::disks::around_the_uki(
+                &config.name.value,
+                (&uki, &beside),
+                system,
+                data,
+                super::SECTOR,
+            ),
+            &mut std::fs::File::create(&installed).expect("created"),
+        )
+        .expect("written");
+        assert!(
+            std::fs::read(&tested).expect("read") == std::fs::read(&installed).expect("read"),
+            "the test's disk is not the installer's"
+        );
+    }
+
+    #[test]
+    fn a_disk_image_starts_its_test_image_from_its_own_disk_as_a_machine_does() {
         // Stage 3 of 46a2735c: the prober was started from a second disk
         // with its UKI at the fallback path, and its claim `updates:blessed`
         // failed in every run -- no systemd-boot counted it, and `/efi`
-        // held no version. Its own disk is what it starts from, as any disk
-        // image's: the test image under the version's name its disk has,
+        // held no version. A disk image's own disk is what it starts from:
+        // the test image under the version's name its disk has,
         // its boot counter with it, started by its own systemd-boot at the
         // fallback path, every partition of its disk its own -- the ESP the
         // firmware names the one its slot is on (decision 0067).
@@ -1027,10 +1146,30 @@ mod tests {
             .expect("a directory of the test's own");
         let config = temporary.path().join("prober").join("prober.atomos.yaml");
         let keys = super::own_keys(&config).expect("made");
-        let disk = temporary.path().join("prober.qcow2");
+        // Its system, as its build wrote it beside its UKI.
+        let system = || {
+            let root = vec![7; atomos_image::verity::BLOCK];
+            let written = atomos_image::verity::write(&root, [1; 32], [2; 16]).expect("held");
+            std::fs::write(temporary.path().join("prober.root.raw"), &root).expect("written");
+            std::fs::write(
+                temporary.path().join("prober.root-verity.raw"),
+                &written.partition,
+            )
+            .expect("written");
+            crate::slot::tests::booted_beside(
+                temporary.path(),
+                "prober",
+                (b"MZ uki", &written.verity),
+            );
+            crate::slot::Slot::beside(
+                &temporary.path().join("prober.efi"),
+                &written.verity.cmdline(),
+            )
+            .expect("its system")
+        };
         let image = crate::testing::enrolling::tests::an_image();
-        let prober = super::under_its_own(disk.clone(), image.clone(), &keys).expect("enrolled");
-        assert_eq!(prober.disk, disk);
+        let prober = super::under_its_own(system(), image.clone(), &keys).expect("enrolled");
+        assert_eq!(prober.system.loader(), b"MZ, systemd-boot");
         assert!(prober.uki.len() > image.len(), "a signature hangs from it");
         let (_, certificate) = crate::material::secure_boot(&keys).expect("a db key");
         let own = openssl::x509::X509::from_pem(certificate.as_bytes())
@@ -1044,10 +1183,17 @@ mod tests {
             .expect("db")
             .data;
         assert_eq!(&db[44..44 + own.len()], own.as_slice(), "its own first");
+        // The disk it starts from: its test image on the ESP, started by
+        // its systemd-boot, its system in slot A, and no pool listed.
+        let disk = prober.disk(temporary.path()).expect("written");
+        let read = atomos_image::read::image(&disk).expect("read back");
+        assert_eq!(read.uki, prober.uki);
+        assert!(read.started.is_some());
+        assert_eq!(read.members, None);
         // What is no image is refused as the run's key refuses it.
         let said = format!(
             "{:#}",
-            super::under_its_own(disk, b"MZ".to_vec(), &keys)
+            super::under_its_own(system(), b"MZ".to_vec(), &keys)
                 .err()
                 .expect("no image")
         );

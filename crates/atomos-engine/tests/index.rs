@@ -225,7 +225,7 @@ fn record() -> atomos_engine::manifest::Manifest {
                     sha256: "ab".repeat(32),
                 },
                 atomos_engine::manifest::Output {
-                    format: "qcow2",
+                    format: "root",
                     bytes: 2,
                     sha256: "ef".repeat(32),
                 },
@@ -362,15 +362,15 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     assert_eq!(
         components.len(),
         5,
-        "the qcow2 that holds the image, three packages installed and the one the \
+        "the system that goes with the image, three packages installed and the one the \
          initramfs carries"
     );
-    let qcow2 = components
+    let system = components
         .iter()
-        .find(|component| component["bom-ref"] == "output-qcow2")
-        .expect("the disk is in it");
-    assert_eq!(qcow2["type"], "file");
-    assert_eq!(qcow2["hashes"][0]["content"], "ef".repeat(32));
+        .find(|component| component["bom-ref"] == "output-root")
+        .expect("the system is in it");
+    assert_eq!(system["type"], "file");
+    assert_eq!(system["hashes"][0]["content"], "ef".repeat(32));
     let busybox = components
         .iter()
         .find(|component| component["name"] == "busybox-static")
@@ -415,7 +415,8 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
         zfs["externalReferences"],
         serde_json::json!([{"type": "source-distribution", "url": BUILT_FROM}])
     );
-    // The image holds each package; the disk holds the image. Every reference named is one the document has.
+    // The image holds each package; the system goes with the image. Every
+    // reference named is one the document has.
     let dependencies = sbom["dependencies"].as_array().expect("dependencies");
     assert_eq!(dependencies.len(), 2);
     assert_eq!(dependencies[0]["ref"], "image");
@@ -426,7 +427,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
             .len(),
         4
     );
-    assert_eq!(dependencies[1]["ref"], "output-qcow2");
+    assert_eq!(dependencies[1]["ref"], "output-root");
     assert_eq!(dependencies[1]["dependsOn"], serde_json::json!(["image"]));
     let known: Vec<&serde_json::Value> = components
         .iter()

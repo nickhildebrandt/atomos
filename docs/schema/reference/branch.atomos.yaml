@@ -5,7 +5,8 @@
 # reference.atomos.yaml; what is said here is the alternative.
 
 # How the image reaches its machine: `installation`, onto its own disks, or
-# `vm`, a virtual machine built as its disk. Default: installation.
+# `vm`, a virtual machine, whose disk the installer writes in its hypervisor's
+# format (decision 0141). Default: installation.
 target: vm
 
 networks:
@@ -51,7 +52,7 @@ dyndns:
 
 pools:
   - name: data
-    # The pool's partition on the disk the build makes. Required with
+    # The pool's partition on the disk the installer writes. Required with
     # `target: vm`, and refused with any other.
     capacity: 8GiB
     disks: 1
@@ -83,7 +84,6 @@ acknowledge:
   - warning: updates-by-stick-alone
     because: the branch's owner forbids any server on it, and its hypervisor is handed each version
 
-outputs: [qcow2, vmdk, vhd, raw]
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed

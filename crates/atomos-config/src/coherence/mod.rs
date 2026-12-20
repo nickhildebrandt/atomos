@@ -83,7 +83,6 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     kiosk::validate(path, config)?;
     desktop::validate(path, config)?;
 
-    artefacts_are_asked_for_once(path, config)?;
     updates_name_its_networks(path, config)?;
     a_vm_is_sized_by_its_image(path, config)?;
     vault::validate(path, config)?;
@@ -1098,37 +1097,6 @@ fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(),
 
 // --- firewall ----------------------------------------------------------
 
-// --- delivery ----------------------------------------------------------
-
-/// The same artefact twice. Harmless to build and a sign the reader and the
-/// writer disagree about what the list means.
-fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), Error> {
-    let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
-    for artefact in &config.outputs {
-        let name = artefact.value.word();
-        if let Some(there) = seen.get(name) {
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!("{name} is asked for twice"),
-                primary: Anchor {
-                    location: location(artefact),
-                    field: "outputs".to_owned(),
-                    note: name.to_owned(),
-                },
-                related: vec![Anchor {
-                    location: *there,
-                    field: "outputs".to_owned(),
-                    note: "already listed here".to_owned(),
-                }],
-                remedy: "the list says what to build, not how many times".to_owned(),
-            }
-            .at());
-        }
-        seen.insert(name, location(artefact));
-    }
-    Ok(())
-}
-
 /// Each network `updates.reachable_from` names is one the machine is on:
 /// the choice is written only where it applies ([`crate::choices`]), on a
 /// single machine on a network of a project that pushes versions.
@@ -1166,21 +1134,19 @@ fn updates_name_its_networks(path: &str, config: &Config) -> Result<(), Error> {
     Ok(())
 }
 
-/// A virtual machine's disk is made by the build, so its pools are sized at the
-/// level of the image; every other target's pools are sized by real disks
-/// (Q-070). Everything that would contradict that is refused here.
+/// A virtual machine's disk is laid out whole for it, its pools partitions of
+/// the sizes the configuration gives them; every other target's pools are
+/// sized by real disks (Q-070). Everything that would contradict that is refused here.
 fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), Error> {
     a_pool_is_sized_on_a_vm_alone(path, config)?;
-    the_outputs_fit_the_target(path, config)?;
     if config.target.value == Target::Vm {
         every_vm_pool_is_one_sized_partition(path, config)?;
-        every_vm_pool_is_one_the_build_can_make(path, config)?;
         no_vm_pool_is_external(path, config)?;
     }
     Ok(())
 }
 
-/// A virtual machine's pool is on the disk the build makes, which the
+/// A virtual machine's pool is on the disk the installer writes, which the
 /// hypervisor attaches as one of the machine's own, and the build lists its
 /// member `internal` (Q-370): `external: true` there says what the image
 /// never does.
@@ -1196,8 +1162,8 @@ fn no_vm_pool_is_external(path: &str, config: &Config) -> Result<(), Error> {
         path: path.to_owned(),
         location: location(external),
         field: "pools.external".to_owned(),
-        problem: "a virtual machine's pool is on the disk the build makes, which the hypervisor \
-                  attaches as one of the machine's own"
+        problem: "a virtual machine's pool is on the disk the installer writes, which the \
+                  hypervisor attaches as one of the machine's own"
             .to_owned(),
         expected: "false, or nothing".to_owned(),
         found: "true".to_owned(),
@@ -1205,65 +1171,6 @@ fn no_vm_pool_is_external(path: &str, config: &Config) -> Result<(), Error> {
             .to_owned(),
     }
     .at())
-}
-
-/// The most datasets a virtual machine's pool has: what one leaf of each of
-/// its trees holds with names as long as a name gets, which is the filesystem
-/// the build writes (Q-118).
-const VM_DATASETS: usize = 16;
-
-/// A virtual machine's pool is made by the build (Q-114, Q-118): an empty
-/// filesystem with its datasets, and no more datasets than the
-/// filesystem it writes holds. An encrypted one is the machine's to make, as
-/// every pool is since Q-370 -- with keys the vault derives and the early
-/// key the machine makes (Q-399), none of which the build ever holds -- and
-/// its keys reach it the way its vault opens, from the hypervisor.
-fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Result<(), Error> {
-    for pool in &config.pools {
-        // The state pool holds atomos's own beside them: the journal's
-        // (Q-136), and the runtime vault's where the vault opens at boot
-        // (Q-128).
-        let first = |kept: Option<&crate::schema::storage::Pool>| {
-            kept.is_some_and(|first| std::ptr::eq(first, pool))
-        };
-        let ours: Vec<&str> = [
-            first(config.journal_pool()).then_some("the journal's"),
-            first(config.runtime_vault_pool()).then_some("the runtime vault's"),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        let most = VM_DATASETS - ours.len();
-        if pool.datasets.len() > most {
-            return Err(crate::error::Invalid {
-                path: path.to_owned(),
-                location: location(&pool.datasets[most].name),
-                field: "pools.datasets".to_owned(),
-                problem: "more datasets than a virtual machine's pool is made with".to_owned(),
-                expected: if ours.is_empty() {
-                    format!("at most {VM_DATASETS}")
-                } else {
-                    format!(
-                        "at most {most}: of the {VM_DATASETS} the pool is made with, {} {} \
-                         atomos's",
-                        match ours.split_last() {
-                            Some((last, before)) if !before.is_empty() => {
-                                format!("{} and {last}", before.join(", "))
-                            }
-                            _ => ours.join(""),
-                        },
-                        if ours.len() == 1 { "is" } else { "are" }
-                    )
-                },
-                found: pool.datasets.len().to_string(),
-                remedy: "the build makes the pool's filesystem with each of its trees in one \
-                         block; put the rest in a second pool"
-                    .to_owned(),
-            }
-            .at());
-        }
-    }
-    Ok(())
 }
 
 /// Where the target is written, for a message about it.
@@ -1276,7 +1183,7 @@ fn target_anchor(config: &Config, note: &str) -> Vec<Anchor> {
 }
 
 /// A pool's `capacity` only means something for a virtual machine, whose disk
-/// the build makes.
+/// the installer writes (decision 0141).
 fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Error> {
     if config.target.value == Target::Vm {
         return Ok(());
@@ -1288,7 +1195,8 @@ fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Erro
             primary: Anchor {
                 location: location(size),
                 field: "pools.capacity".to_owned(),
-                note: "how large the pool's partition is on a disk the build makes".to_owned(),
+                note: "how large the pool's partition is on the disk the installer writes"
+                    .to_owned(),
             },
             related: target_anchor(
                 config,
@@ -1306,41 +1214,6 @@ fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Erro
     }
 
     Ok(())
-}
-
-/// What each target is built as (Q-085, decision 0133). A virtual machine
-/// is built as its disk -- in any of the formats a hypervisor takes, as many
-/// as are listed, one at least ([`crate::schema::delivery::validate`]); a
-/// machine that is not virtual has no use for a disk a build writes: its
-/// disks are laid out by the installer, in the sectors of each, and so is
-/// its installer medium.
-fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), Error> {
-    if config.target.value == Target::Vm {
-        return Ok(());
-    }
-    let Some(artefact) = config
-        .outputs
-        .iter()
-        .find(|artefact| artefact.value.is_disk())
-    else {
-        return Ok(());
-    };
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: "a virtual machine's disk asked for a machine that is not virtual".to_owned(),
-        primary: Anchor {
-            location: location(artefact),
-            field: "outputs".to_owned(),
-            note: artefact.value.word().to_owned(),
-        },
-        related: target_anchor(config, config.target.value.word()),
-        remedy: "qcow2, vmdk, vhd and raw are a virtual machine's disks; a real machine is built \
-                 as its UKI, its disks are written by `atomos install` and its installer medium \
-                 by `atomos installer write`, each laid out in the sectors of the disk it goes \
-                 onto (decision 0133): take it out of `outputs`"
-            .to_owned(),
-    }
-    .at())
 }
 
 /// One partition per pool, each with a capacity, and no capacity without a pool.
@@ -1377,7 +1250,7 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
             },
             related: target_anchor(
                 config,
-                "vm: the build makes the disk, so it needs the capacity",
+                "vm: the installer writes the disk, so it needs the capacity",
             ),
             remedy: "write the partition's capacity on the pool: `capacity: 8GiB`".to_owned(),
         }

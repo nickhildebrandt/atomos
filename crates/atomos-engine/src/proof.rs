@@ -6,9 +6,9 @@
 //! only where the manifest an administrator signed for that version lies
 //! beside it. No UKI is laid without one: the build of such a machine is
 //! handed a [`Prover`], which signs the version once the UKI is signed for
-//! Secure Boot, and the manifest goes beside the UKI on every disk the build
-//! writes ([`atomos_image::disk::System::proof`]) and beside the images,
-//! for an installation to copy onto every disk it writes.
+//! Secure Boot, and the manifest goes beside the images, which the installer
+//! lays beside the UKI on every disk it writes from them
+//! ([`atomos_image::disk::System::proof`]).
 //!
 //! The engine holds no administrator's key and knows no manifest's form:
 //! the key is a person's, opened by the command line, and the form is

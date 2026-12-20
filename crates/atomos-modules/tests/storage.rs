@@ -737,7 +737,7 @@ fn zed_is_started_confined_with_its_state_where_it_may_write() {
 #[test]
 fn a_virtual_machine_s_pool_is_imported_as_an_installation_s_is() {
     let image = build(
-        "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    \
+        "target: vm\npools:\n  - name: data\n    \
          disks: 1\n    mirrored: false\n    capacity: 2GiB\n    datasets:\n      - name: work\n        \
          path: /srv/work\n",
         &Recording::default(),
@@ -927,7 +927,7 @@ fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_ins
     // A runner VM with no pools: the one storage it has (Q-114).
     let sandbox = Recording::default();
     let image = build(
-        "target: vm\noutputs: [qcow2]\nmounts:\n  - path: /srv/cache\n    uuid: \
+        "target: vm\nmounts:\n  - path: /srv/cache\n    uuid: \
          0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  - path: /var/lib/builds\n    label: scratch\n    \
          subvolume: data/builds\n",
         &sandbox,

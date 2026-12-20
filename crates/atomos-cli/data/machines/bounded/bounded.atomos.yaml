@@ -2,7 +2,6 @@
 # key, which the test replaces with a key it makes for the occasion.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lan

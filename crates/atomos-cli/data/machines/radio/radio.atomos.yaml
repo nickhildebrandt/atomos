@@ -6,7 +6,6 @@
 # world beyond is the prober's, on the wire.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: office

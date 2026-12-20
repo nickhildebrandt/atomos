@@ -822,7 +822,7 @@ pub enum Check {
     /// the running system cannot see which files came out of the build that
     /// made it.
     ArtefactExists {
-        /// The artefact name, as the configuration spells it.
+        /// The artefact, as the build's record names its format: `uki`.
         kind: String,
     },
     /// The machine's own idea of local time is this zone's.

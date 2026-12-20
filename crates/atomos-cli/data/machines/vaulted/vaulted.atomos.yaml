@@ -16,7 +16,6 @@
 # own, which the hypervisor is handed.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: external

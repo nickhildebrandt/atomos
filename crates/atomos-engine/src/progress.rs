@@ -14,7 +14,6 @@
 //! watching; what a build says for a person working out what it did goes
 //! through `tracing`.
 
-use atomos_config::schema::Artefact;
 use atomos_modulekit::limit::Limit;
 
 use crate::plan::Plan;
@@ -131,15 +130,14 @@ pub(crate) struct At {
     pub(crate) tooling: usize,
     pub(crate) pack: usize,
     pub(crate) boot: usize,
-    /// The first file written; one stage per format.
+    /// Writing the UKI.
     pub(crate) outputs: usize,
 }
 
 impl Stages {
     /// The stages of a build of this plan, carrying a vault or not -- and with
-    /// it `atomos-dyndns`, whose secret the keyring gives it, or not --
-    /// written in these formats.
-    pub(crate) fn of(plan: &Plan, (vaulted, dyndns): (bool, bool), artefacts: &[Artefact]) -> Self {
+    /// it `atomos-dyndns`, whose secret the keyring gives it, or not.
+    pub(crate) fn of(plan: &Plan, (vaulted, dyndns): (bool, bool)) -> Self {
         let mut listed = Listed::default();
         let mut next = |name: &str, limit| listed.phase(name.to_owned(), limit);
         let sandbox = plan
@@ -190,10 +188,7 @@ impl Stages {
         let tooling = next("Remove package tooling", limits::TOOLING);
         let pack = next("Compress root filesystem (squashfs, zstd)", limits::PACK);
         let boot = next("Assemble initramfs and unified kernel image", limits::BOOT);
-        let outputs = listed.names.len();
-        for artefact in artefacts {
-            listed.phase(format!("Write {artefact}"), limits::OUTPUT);
-        }
+        let outputs = next("Write unified kernel image", limits::OUTPUT);
         let Listed { names, bounds } = listed;
         Self {
             names,

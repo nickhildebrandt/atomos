@@ -112,7 +112,8 @@ pub struct Built {
     /// The record of this build, which the caller writes beside the image
     /// (§13).
     pub manifest: Manifest,
-    /// Every file written, one per format (Q-085).
+    /// Every file written, as the record names it: the UKI, and the system
+    /// for its slot beside it (decisions 0061 and 0141).
     pub outputs: Vec<manifest::Output>,
     /// The project's lock list as this build leaves it, for a build that
     /// keeps it -- which the caller writes where it is kept -- and none for
@@ -215,7 +216,7 @@ pub enum Error {
     #[error(transparent)]
     Tooling(#[from] tooling::Refusal),
 
-    /// A file could not be written in one of the formats asked for.
+    /// The UKI could not be written.
     #[error(transparent)]
     Output(#[from] crate::outputs::Error),
 
@@ -391,9 +392,6 @@ pub struct Delivery<'a> {
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
-    /// The key a virtual machine's disk derives the GUIDs of its pools'
-    /// members with (Q-370), for a disk that marks any.
-    pub members: Option<&'a crate::outputs::MembersKey>,
     /// The variables the configuration was rendered with, for the record.
     pub variables: &'a [crate::variables::Filled],
     /// The commit the atomos that builds was built from, as it says it to
@@ -446,7 +444,6 @@ impl std::fmt::Debug for Delivery<'_> {
             .field("manual", &self.manual)
             .field("vault", &self.vault)
             .field("prover", &self.prover.is_some())
-            .field("members", &self.members)
             .field("variables", &self.variables)
             .field("commit", &self.commit)
             .field("signer", self.signer)
@@ -519,7 +516,6 @@ impl Prepared {
                     .is_some_and(|vault| vault.value.unlock.value.opens_at_boot()),
                 config.dyndns.is_some(),
             ),
-            &config.artefacts(),
         )
     }
 }
@@ -700,18 +696,17 @@ fn held(
         packing.elapsed()
     );
 
-    // Every format the configuration names, each on a thread of its own: a
-    // virtual machine as its disk, a UKI as itself (Q-085, Q-110).
+    // The UKI, of every target: a virtual machine's disk is the
+    // installer's (decision 0141).
     let written = std::time::Instant::now();
-    let mut files = crate::outputs::write(
-        config,
-        (&bootable, system.in_its_slot(), delivery.members),
+    let mut files = vec![crate::outputs::write(
+        &bootable,
         outputs,
         &Shifted {
             first: at.outputs,
             to: watching,
         },
-    )?;
+    )?];
     tracing::info!(
         "wrote {} in {:.1?}",
         what_was_written(&files),
@@ -806,9 +801,8 @@ pub struct System {
     /// systemd-boot, signed where the UKI is.
     pub loader: Vec<u8>,
     /// The manifest an administrator signed for the version, for a machine
-    /// that takes updates (decision 0078): laid beside the UKI on every disk
-    /// the build writes, and written beside the images for an installation
-    /// to copy.
+    /// that takes updates (decision 0078): written beside the images, and
+    /// laid beside the UKI on every disk the installer writes from them.
     pub proof: Option<String>,
 }
 

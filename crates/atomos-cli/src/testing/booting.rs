@@ -13,7 +13,7 @@ use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress, Network};
 use secrecy::{ExposeSecret as _, SecretBox};
 
-use super::building::{fitted_for_a_test, over};
+use super::building::fitted_for_a_test;
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
 use super::qemu::Running;
@@ -335,13 +335,12 @@ impl Boot<'_> {
         // -- and the disks stood in for its pools listed there (Q-370).
         let uki = fitted.as_deref().unwrap_or(&carried.image.uki);
         let (disk, sector) = carried.disk(at, "image", (self.path, uki))?;
-        // And the prober the same way: its own disk, its test image's UKI
-        // on its ESP, started by its systemd-boot.
+        // And the prober the same way: its test image's UKI with its system
+        // in slot A, started by its systemd-boot from a disk laid out around
+        // them -- a virtual machine's of no pools (decision 0141).
         let prober = self
             .prober
-            .map(|prober| {
-                over(at, "prober", &prober.disk, (&prober.uki, &[])).map(|disk| (prober, disk))
-            })
+            .map(|prober| prober.disk(at).map(|disk| (prober, disk)))
             .transpose()?;
         let credential = at.join("vault.credential");
         let opened = self
@@ -719,8 +718,8 @@ fn machines<'a>(
         Some((disk, firmware, asking, keys)) => Some(qemu::Machine {
             name: "prober",
             disk,
-            // The prober's own disk, a virtual machine's the build wrote.
-            sector: atomos_engine::outputs::VIRTUAL_DISK_SECTOR,
+            // The disk the test laid around the prober's UKI.
+            sector: super::building::SECTOR,
             memory: PROBER_MEMORY,
             clock: qemu::Clock::Real,
             firmware,

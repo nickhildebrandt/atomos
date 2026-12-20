@@ -91,7 +91,7 @@ fn a_variant_on_no_network_its_project_runs_acknowledges_versions_by_stick_alone
         project: "name: stick\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: \
                   wan\n    internet: exposed\nmachines:\n  - name: stick\n    instances: one\n"
             .to_owned(),
-        machine: "target: vm\noutputs: [qcow2]\nvault:\n  unlock: passphrase\nnetworks:\n  - \
+        machine: "target: vm\nvault:\n  unlock: passphrase\nnetworks:\n  - \
                   network: wan\n    socket: pci-0000:00:10.0\n    tagged: false\n    pppoe:\n      \
                   username: office@isp.example\n      password: vault:isp\n"
             .to_owned(),

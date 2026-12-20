@@ -189,7 +189,7 @@ fn a_real_machine_of_a_project_that_consents_gets_both_vendors_microcode_and_the
 fn a_virtual_machine_gets_no_microcode_and_no_firmware_blobs() {
     // The kernel loads no microcode under a hypervisor, and virtual hardware
     // needs no firmware (Q-521): neither, whatever the project consents to.
-    let asked = asked_of("proprietary: true\n", "target: vm\noutputs: [qcow2]\n");
+    let asked = asked_of("proprietary: true\n", "target: vm\n");
     assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
     for package in PROPRIETARY {
         assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");

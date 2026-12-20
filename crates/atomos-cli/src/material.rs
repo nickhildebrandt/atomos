@@ -183,48 +183,6 @@ pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool> 
     Ok(true)
 }
 
-/// What a machine without a vault the build opens calls the key its pools'
-/// members' GUIDs are derived with (Q-370), in its directory of its
-/// project's keys -- never beside a configuration, in a working tree.
-pub(crate) const MEMBERS_KEY: &str = "pool-members.key";
-
-/// The key the GUIDs of the members of the pools of a virtual machine are
-/// derived with (Q-370), for one whose vault the build does not open: kept
-/// as [`MEMBERS_KEY`] in `directory`, read as every private key here is --
-/// sixty-four hexadecimal digits and a line break -- or made the first time
-/// from the system's randomness and kept, never over one that is there, in
-/// a directory nobody else may write to.
-///
-/// # Errors
-///
-/// If the directory or the file is there and cannot be trusted or read, or
-/// the file is no key; or no key could be made or kept.
-pub(crate) fn members_key(directory: &Path) -> Result<Zeroizing<[u8; 32]>> {
-    given(directory, &[])?;
-    let path = directory.join(MEMBERS_KEY);
-    let contents = if let Some(contents) = private(&path)? {
-        contents
-    } else {
-        let mut key = Zeroizing::new([0u8; 32]);
-        atomos_cryptography::random::private(key.as_mut_slice())
-            .context("the key of the pools' members")?;
-        let mut written = Zeroizing::new(hex::encode(key.as_slice()));
-        written.push('\n');
-        keep_file(directory, MEMBERS_KEY, &written, 0o600)?;
-        // Read back: what another build kept meanwhile is the key, not the
-        // one made here.
-        private(&path)?.context("the key of the pools' members, kept just now, is gone")?
-    };
-    let mut key = Zeroizing::new([0u8; 32]);
-    hex::decode_to_slice(contents.trim_end_matches('\n'), key.as_mut_slice()).map_err(|_| {
-        anyhow::anyhow!(
-            "{} is no key of the pools' members: sixty-four hexadecimal digits are",
-            path.display()
-        )
-    })?;
-    Ok(key)
-}
-
 /// What a machine's PCR policy key is kept as, in its directory of its
 /// project's keys (decision 0065).
 pub(crate) const PCR_POLICY_KEY: &str = "pcr-policy.key";
@@ -729,52 +687,6 @@ mod tests {
             0,
             "and nothing left in it by the check"
         );
-    }
-
-    #[test]
-    fn the_key_of_the_pools_members_is_made_once_kept_as_the_builder_s_and_read_again() {
-        // Q-370: a machine without a vault the build opens keeps the key its
-        // members' GUIDs are derived with beside its configuration -- made
-        // from the system's randomness the first time, the builder's alone,
-        // and the same key at every build after.
-        use std::os::unix::fs::PermissionsExt as _;
-        let directory = Directory::new("members");
-        let made = super::members_key(&directory.path).expect("made");
-        let path = directory.path.join(super::MEMBERS_KEY);
-        assert_eq!(mode(&path), 0o600);
-        assert_eq!(mode(&directory.path), 0o700);
-        assert_eq!(
-            std::fs::read_to_string(&path).expect("kept"),
-            format!("{}\n", hex::encode(made.as_slice()))
-        );
-        assert_eq!(*super::members_key(&directory.path).expect("read"), *made);
-        let other = Directory::new("members-other");
-        assert_ne!(*super::members_key(&other.path).expect("made"), *made);
-        // One others may read is not trusted; one that is no key is said.
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("chmod");
-        let said = format!(
-            "{:#}",
-            super::members_key(&directory.path).expect_err("read by others")
-        );
-        assert!(said.contains("can be read by others"), "{said}");
-        std::fs::remove_file(&path).expect("removed");
-        super::keep_file(&directory.path, super::MEMBERS_KEY, "not a key\n", 0o600).expect("kept");
-        let said = format!(
-            "{:#}",
-            super::members_key(&directory.path).expect_err("no key")
-        );
-        assert!(
-            said.ends_with("sixty-four hexadecimal digits are"),
-            "{said}"
-        );
-        // A link in its place is not followed.
-        std::fs::remove_file(&path).expect("removed");
-        std::os::unix::fs::symlink(&other.path, &path).expect("a link");
-        let said = format!(
-            "{:#}",
-            super::members_key(&directory.path).expect_err("a link")
-        );
-        assert!(said.contains("is a link"), "{said}");
     }
 
     #[test]

@@ -49,7 +49,7 @@ use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
     Starting, around, around_in, built_as, enrolled_firmware, every_machine_keyed, every_program,
-    machine_keys, output, shipped, signed_as_built, the_keys_of,
+    installer_written, machine_keys, output, shipped, signed_as_built, the_keys_of,
 };
 use super::kept::vault_secret;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
@@ -577,21 +577,43 @@ pub(crate) fn updated(at: &Path, update: Update) -> Updated {
 /// [`updated`], the first version's daemon and the second's breaking each
 /// claim once it asked them all, as `breaking` says of each.
 pub(crate) fn updated_breaking(at: &Path, update: Update, breaking: [bool; 2]) -> Updated {
-    updated_from(at, (update, breaking), (&versions()[1], Size::Bytes512))
+    updated_from(
+        at,
+        (update, breaking),
+        (&versions()[1], Size::Bytes512, Laying::ByTheTest),
+    )
+}
+
+/// Who lays out the disk the first version is on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Laying {
+    /// The test, around the test image, as `atomos test` lays a disk out
+    /// ([`laid`]).
+    ByTheTest,
+    /// The installer: the virtual machine's disk `atomos installer write`
+    /// writes from the build (decision 0141), the test image on its ESP in
+    /// place of the build's UKI ([`installed`]).
+    ByTheInstaller,
 }
 
 /// [`updated`], on a disk of `sector` sectors, laid out in them as the
-/// installer lays such a disk out (decision 0133) and presented in them.
-pub(crate) fn updated_on(at: &Path, update: Update, sector: Size) -> Updated {
-    updated_from(at, (update, [false, false]), (&versions()[1], sector))
+/// installer lays such a disk out (decision 0133) -- by the installer
+/// itself, where `laying` says so -- and presented in them.
+pub(crate) fn updated_on(at: &Path, update: Update, (sector, laying): (Size, Laying)) -> Updated {
+    updated_from(
+        at,
+        (update, [false, false]),
+        (&versions()[1], sector, laying),
+    )
 }
 
 /// [`updated_breaking`], the version on the disk `earlier`: a build of that
-/// moment, its proof signed today, on a disk of `sector` sectors.
+/// moment, its proof signed today, on a disk of `sector` sectors laid out
+/// as `laying` says.
 fn updated_from(
     at: &Path,
     (update, breaking): (Update, [bool; 2]),
-    (earlier, sector): (&str, Size),
+    (earlier, sector, laying): (&str, Size, Laying),
 ) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, _, later] = versions();
@@ -607,7 +629,10 @@ fn updated_from(
         (earlier, later.as_str()),
         "the versions asked for"
     );
-    let disk = laid(at, &first, (&fitted, &before), sector);
+    let disk = match laying {
+        Laying::ByTheTest => laid(at, &first, (&fitted, &before), sector),
+        Laying::ByTheInstaller => installed(at, &first, (&fitted, &before), sector),
+    };
     let image = publishable(&second, &tested, None);
     if update == Update::Spoiled {
         let system_at = image.with_extension("root.raw");
@@ -919,6 +944,46 @@ fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size)
         &[(
             "/usr/bin/mcopy",
             vec![
+                kept.display().to_string(),
+                format!("::/{}", atomos_image::disk::boot_manifest(version)),
+            ],
+        )],
+    );
+    std::fs::remove_file(&kept).expect("the copy removed");
+    disk
+}
+
+/// The disk of the build in `first`, of `version`, as `atomos installer
+/// write` writes the virtual machine's into `at/installed.qcow2`, laid out
+/// in `sector` sectors (decision 0141) -- and over it, as `atomos test`
+/// starts a disk, its ESP again with the test image `fitted` in place of
+/// the build's UKI, proven by a manifest signed for it in place of the
+/// build's: what a machine there starts from, as one disk.
+fn installed(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size) -> PathBuf {
+    let written = at.join("installed.qcow2");
+    let said = installer_written(
+        first,
+        (&first.join("flipped.atomos.yaml"), "flipped"),
+        (&written, sector),
+    );
+    assert!(said.contains(&format!("flipped {version}")), "{said}");
+    assert_eq!(
+        atomos_image::read::esp(&written)
+            .expect("the ESP of the disk written")
+            .sector,
+        sector,
+        "the sectors the disk is laid out in"
+    );
+    let disk = at.join("disk.qcow2");
+    around(&disk, fitted, b"", Starting::Disk(&written));
+    let kept = at.join("kept.manifest");
+    std::fs::write(&kept, signed_for(first, version, fitted)).expect("the manifest");
+    on_the_esp(
+        &disk,
+        &[(
+            "/usr/bin/mcopy",
+            vec![
+                "-o".to_owned(),
                 kept.display().to_string(),
                 format!("::/{}", atomos_image::disk::boot_manifest(version)),
             ],
@@ -1898,7 +1963,11 @@ pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
     let update = updated_from(
         at,
         (Update::AsBuilt, [false, false]),
-        (&days_before(&versions()[0], 2), Size::Bytes512),
+        (
+            &days_before(&versions()[0], 2),
+            Size::Bytes512,
+            Laying::ByTheTest,
+        ),
     );
     minimum_kept(at, &days_before(&update.before, -31));
     record_written_elsewhere(at, &update.before);
@@ -2373,4 +2442,63 @@ impl Updated {
     pub(crate) fn publishing_of(&self, image: &Path, port: u16) -> Publishing {
         Publishing::of(&self.second.join("flipped.atomos.yaml"), image, port)
     }
+}
+
+/// A newer version pushed onto a machine whose disk is laid out in, and
+/// presented in, `sector` sectors -- by the installer, where `laying` says
+/// so: written, started after the restart, marked good and kept, the
+/// publication waiting for it.
+pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
+    let update = updated_on(at, Update::AsBuilt, laid);
+    let Started { machine, port } = update.started(at);
+    let line = |version: &str| format!("atomos-init: the version is {version}");
+    let (before, started) = (line(&update.before), line(&update.after));
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let publishing = update.publishing(port);
+    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
+        let said = plain(said);
+        said.contains(&started) || said.matches(&before).count() > 1
+    }));
+    let (first, after) = (said.find(&before), said.find(&started));
+    let again = format!(
+        "restarted into {} again, not {}",
+        update.before, update.after
+    );
+    assert!(after.is_some(), "{again}:\n{}", tail(&said));
+    assert!(first.is_some() && first < after, "{}", tail(&said));
+    let wrote = format!(
+        "{}, pushed and signed by tester, is written into",
+        update.after
+    );
+    assert!(said.contains(&wrote), "{}", tail(&said));
+    let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
+        after_the_last(&plain(said), &started).contains("TESTD summary")
+    });
+    let booted = after_the_last(&plain(&said), &started).to_owned();
+    held_with_the_updater(
+        &booted,
+        &[
+            "updates:slot",
+            "updates:blessed",
+            "updates:floor",
+            "updates:recorded",
+            "updates:unpinned",
+            "target:root/slot",
+        ],
+    );
+    assert!(
+        !booted.contains("reboot: Restarting system"),
+        "{}",
+        tail(&booted)
+    );
+    assert_eq!(writes_said(&plain(&said)), 1);
+    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    assert!(published, "{publication}");
+    assert!(
+        publication.contains(&format!(
+            "flipped runs {}, proven and marked good",
+            update.after
+        )),
+        "{publication}"
+    );
 }

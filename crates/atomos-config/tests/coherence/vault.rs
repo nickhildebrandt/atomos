@@ -4,9 +4,7 @@
 //! what the machine makes.
 
 use super::{accepts, accepts_on, pool};
-use crate::common::refusals::{
-    expect_contradiction, expect_contradiction_on, expect_invalid, expect_invalid_on,
-};
+use crate::common::refusals::{expect_contradiction, expect_contradiction_on, expect_invalid};
 
 /// The project of a machine that dials: its network, `wan`.
 const WAN: &str = "networks:\n  - name: wan\n    internet: none\n";
@@ -43,7 +41,7 @@ fn a_referenced_secret_s_vault_says_how_it_opens() {
     // Q-405, D4: no way is a default -- the TPM opens nothing until the
     // installer seals a vault to it -- so the refusal points at what needs
     // the vault, on any target.
-    for target in ["", "target: vm\noutputs: [qcow2]\n"] {
+    for target in ["", "target: vm\n"] {
         let c = expect_contradiction_on(WAN, &dialled(target));
         assert_eq!(c.primary.field, "networks.pppoe.password", "{target}");
         assert_eq!(c.primary.location.line, 5, "{target}");
@@ -67,11 +65,11 @@ fn an_encrypted_pool_s_key_is_in_a_vault_that_says_how_it_opens() {
     accepts(&format!("{encrypted}vault:\n  unlock: passphrase\n"));
     // On a virtual machine likewise.
     let sized = encrypted.replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n");
-    let c = expect_contradiction(&format!("{sized}target: vm\noutputs: [qcow2]\n"));
+    let c = expect_contradiction(&format!("{sized}target: vm\n"));
     assert_eq!(c.primary.field, "pools.encrypted");
     assert_eq!(c.primary.location.line, 6);
     accepts(&format!(
-        "{sized}target: vm\noutputs: [qcow2]\nvault:\n  unlock: hypervisor\n"
+        "{sized}target: vm\nvault:\n  unlock: hypervisor\n"
     ));
     // Not encrypted, the pool needs none.
     accepts(&encrypted.replace("encrypted: true", "encrypted: false"));
@@ -115,7 +113,7 @@ fn a_host_key_kept_is_in_a_vault_that_says_how_it_opens() {
     accepts_on(LAN, &keeping("vault:\n  unlock: passphrase\n"));
     accepts_on(
         LAN,
-        &keeping("target: vm\noutputs: [qcow2]\nvault:\n  unlock: hypervisor\n")
+        &keeping("target: vm\nvault:\n  unlock: hypervisor\n")
             .replace("mirrored: false\n", "mirrored: false\n    capacity: 1GiB\n"),
     );
     // Without a pool there is nothing to keep it on, and no vault is needed.
@@ -150,10 +148,12 @@ fn the_runtime_vault_s_dataset_is_one_no_configuration_can_declare() {
 }
 
 #[test]
-fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vault() {
-    // Sixteen datasets a pool. The first pool holds the journal's always
-    // (Q-136), and the runtime vault's where the vault opens at boot (Q-128);
-    // a second pool holds the configuration's alone.
+fn a_virtual_machine_s_pool_has_as_many_datasets_as_an_installed_machine_s() {
+    // Decision 0141: the machine creates its pools and their datasets at its
+    // first start (Q-370), and the disk the installer writes lays out no
+    // filesystem -- so no count bounds a virtual machine's datasets, on the
+    // first pool, which holds the journal's and the runtime vault's beside
+    // them, or on a second.
     let datasets = |count: usize| {
         use std::fmt::Write as _;
         (0..count).fold(String::new(), |mut out, i| {
@@ -163,37 +163,23 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
     };
     let machine = |count: usize, vault: &str| {
         format!(
-            "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    \
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
              mirrored: false\n    capacity: 1GiB\n    datasets:\n{}{vault}",
             datasets(count)
         )
     };
-    accepts(&machine(15, ""));
-    let refused = expect_invalid(&machine(16, ""));
-    assert_eq!(
-        refused.expected,
-        "at most 15: of the 16 the pool is made with, the journal's is atomos's"
+    accepts(&machine(40, ""));
+    accepts_on(
+        WAN,
+        &machine(40, &dialled("vault:\n  unlock: hypervisor\n")),
     );
-    let dialled = dialled("vault:\n  unlock: hypervisor\n");
-    accepts_on(WAN, &machine(14, &dialled));
-    let refused = expect_invalid_on(WAN, &machine(15, &dialled));
-    assert_eq!(
-        refused.expected,
-        "at most 14: of the 16 the pool is made with, the journal's and the runtime vault's \
-         are atomos's"
+    let second = format!(
+        "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+         capacity: 1GiB\n    datasets:\n      - name: srv\n        path: /srv\n  - name: \
+         more\n    disks: 1\n    mirrored: false\n    capacity: 1GiB\n    datasets:\n{}",
+        datasets(40).replace("/srv/", "/var/lib/")
     );
-    // The second pool is the configuration's alone.
-    let second = |count: usize| {
-        format!(
-            "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    \
-             mirrored: false\n    capacity: 1GiB\n    datasets:\n      - name: srv\n        \
-             path: /srv\n  - name: more\n    disks: 1\n    mirrored: false\n    \
-             capacity: 1GiB\n    datasets:\n{}",
-            datasets(count).replace("/srv/", "/var/lib/")
-        )
-    };
-    accepts(&second(16));
-    expect_invalid(&second(17));
+    accepts(&second);
 }
 
 #[test]
@@ -208,14 +194,7 @@ fn a_tpm_is_an_installations_and_a_hypervisor_a_virtual_machines() {
         ("installation", "passphrase", false),
         ("vm", "passphrase", false),
     ] {
-        let outputs = if target == "vm" {
-            "outputs: [qcow2]\n"
-        } else {
-            ""
-        };
-        let source = dialled(&format!(
-            "target: {target}\n{outputs}vault:\n  unlock: {unlock}\n"
-        ));
+        let source = dialled(&format!("target: {target}\nvault:\n  unlock: {unlock}\n"));
         if !refused {
             accepts_on(WAN, &source);
             continue;

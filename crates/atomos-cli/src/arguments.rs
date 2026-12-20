@@ -87,7 +87,8 @@ pub enum Command {
 
     /// Make the project's installer medium: a stick or a disk carrying
     /// every machine the project installs, or a file standing for one
-    /// (decision 0133, Q-324).
+    /// (decision 0133, Q-324) -- or a virtual machine's disk, in the format
+    /// its hypervisor takes (decision 0141).
     Installer {
         /// What to do.
         #[command(subcommand)]
@@ -1370,8 +1371,11 @@ pub enum Medium {
     /// (decision 0133, Q-324). atomos Setup, which every image carries
     /// (M8.24), is to install the chosen machine from it; until Setup is
     /// built, the medium starts the chosen machine's system and installs
-    /// nothing. A virtual machine is no machine a medium carries: its disk
-    /// image is its build's output until the installer lays it out (M8.28).
+    /// nothing. A virtual machine is no machine a medium carries: named, its
+    /// own disk is written instead, into a file in the format its
+    /// hypervisor takes -- told by the file's ending, `.qcow2`, `.vmdk`,
+    /// `.vhd`, or `.img` or `.raw` -- laid out in the sectors the
+    /// hypervisor presents it in (decision 0141).
     /// Everything that would stop it is asked first: whether this is root,
     /// which a device needs, whether the device is a whole disk, large
     /// enough and in use by nothing. Then the disk is named -- its name,
@@ -1381,12 +1385,15 @@ pub enum Medium {
         /// The disk to write it onto, by the name the kernel gives it --
         /// `/dev/sdb`, never a partition of it nor a link to it -- or a file,
         /// which is made or written over: a file is laid out for a disk of
-        /// exactly its size, so a stick is written by naming its device.
+        /// exactly its size, so a stick is written by naming its device. A
+        /// virtual machine's disk goes into a file alone, of the ending of
+        /// its format.
         destination: PathBuf,
 
         /// The project, its directory, or one of its machines, whose project
         /// is meant -- by its file, or in the project's directory by its
         /// name; the project in the working directory where none is named.
+        /// A virtual machine named is its own disk, not a medium.
         config: Option<PathBuf>,
 
         /// Where the machines' finished builds are: each machine's UKI
@@ -1411,8 +1418,10 @@ pub enum Medium {
 
         /// The logical sector size, in bytes, of a file it is written into:
         /// 512 -- where it is not given -- or 4096 for a disk of native
-        /// 4096-byte sectors (4Kn) the file is written onto later. A device
-        /// answers for itself, as the kernel says it, and is refused this.
+        /// 4096-byte sectors (4Kn) the file is written onto later, or a
+        /// virtual machine's disk its hypervisor is to present in them. A
+        /// device answers for itself, as the kernel says it, and is refused
+        /// this.
         #[arg(long, value_name = "BYTES", value_parser = a_sector_size)]
         sector_size: Option<atomos_image::sector::Size>,
     },

@@ -384,23 +384,84 @@ impl Onto {
             Self::New {
                 directory, name, ..
             } => {
-                let mut file = atomos_syscall::fs::openat(
-                    &directory,
-                    &name,
-                    OFlags::RDWR
-                        | OFlags::CREATE
-                        | OFlags::EXCL
-                        | OFlags::NOFOLLOW
-                        | OFlags::CLOEXEC,
-                    Mode::from_raw_mode(0o644),
-                )
-                .map(std::fs::File::from)
-                .with_context(|| format!("cannot write {}", at.display()))?;
+                let mut file = made_in(&directory, &name, at)?;
                 raw_into(&mut file, at, laid)?;
                 Ok((at.display().to_string(), file))
             }
         }
     }
+
+    /// The file at `at`, which `what` -- a virtual machine's disk, in a
+    /// format of its own (decision 0141) -- is written into: found and
+    /// opened as every destination is, and refused where it is a device,
+    /// which no format but the disk itself is written onto. Nothing is
+    /// written to it yet.
+    ///
+    /// # Errors
+    ///
+    /// A device.
+    pub(crate) fn into_file(self, at: &Path, what: &str) -> Result<IntoFile> {
+        match self {
+            Self::Device(device) => anyhow::bail!(
+                "{} is the disk {}, and {what} goes into a file its hypervisor imports: name a \
+                 file -- nothing has been written",
+                at.display(),
+                device.name
+            ),
+            Self::File { file, .. } => Ok(IntoFile::There(file)),
+            Self::New {
+                directory, name, ..
+            } => Ok(IntoFile::New { directory, name }),
+        }
+    }
+}
+
+/// A file a disk is written into in a format of its own, found and opened
+/// as [`Onto`] finds it, and not written to yet.
+#[derive(Debug)]
+pub(crate) enum IntoFile {
+    /// A regular file there, opened: emptied and written through what was
+    /// opened.
+    There(std::fs::File),
+    /// Nothing there yet: made in the directory found.
+    New {
+        /// The directory, opened as a path.
+        directory: OwnedFd,
+        /// The name in it.
+        name: std::ffi::OsString,
+    },
+}
+
+impl IntoFile {
+    /// The file, at `at`, empty and ready to be written: what it held
+    /// before gone, or made new where nothing was -- never through a link.
+    ///
+    /// # Errors
+    ///
+    /// A file that cannot be emptied, or made.
+    pub(crate) fn emptied(self, at: &Path) -> Result<std::fs::File> {
+        match self {
+            Self::There(file) => {
+                file.set_len(0)
+                    .with_context(|| format!("cannot write {}", at.display()))?;
+                Ok(file)
+            }
+            Self::New { directory, name } => made_in(&directory, &name, at),
+        }
+    }
+}
+
+/// The file `name` made in `directory`, opened as a path, for `at`: never
+/// one there already, nor through a link.
+fn made_in(directory: &OwnedFd, name: &std::ffi::OsStr, at: &Path) -> Result<std::fs::File> {
+    atomos_syscall::fs::openat(
+        directory,
+        name,
+        OFlags::RDWR | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::from_raw_mode(0o644),
+    )
+    .map(std::fs::File::from)
+    .with_context(|| format!("cannot write {}", at.display()))
 }
 
 /// What `found` opened as a path is, opened again through its descriptor
@@ -1107,14 +1168,37 @@ pub(crate) mod tests {
     use atomos_image::sector;
 
     use super::{
-        Device, Laid, Onto, Out, alone, in_use, mounted, named, said, sector_of, sector_of_disk,
-        sector_said, unopened,
+        Device, IntoFile, Laid, Onto, Out, alone, in_use, mounted, named, said, sector_of,
+        sector_of_disk, sector_said, unopened,
     };
     use crate::direct::Alignment;
 
     /// A block of the writes a test makes: a page, a multiple of every
     /// logical block a disk of Linux 6.12 has on x86-64.
     const ALIGNED: usize = 4096;
+
+    #[test]
+    fn a_file_that_cannot_be_emptied_is_said_and_one_that_can_is_empty() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path().join("runner.qcow2");
+        std::fs::write(&at, b"what it held").expect("written");
+        // Opened for reading alone, it cannot be cut short.
+        let read_only = std::fs::File::open(&at).expect("opened");
+        let refused = IntoFile::There(read_only)
+            .emptied(&at)
+            .expect_err("refused");
+        let said = atomos_journal::said(refused.as_ref());
+        assert!(
+            said.contains(&format!("cannot write {}", at.display())),
+            "{said}"
+        );
+        let writable = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&at)
+            .expect("opened");
+        let emptied = IntoFile::There(writable).emptied(&at).expect("emptied");
+        assert_eq!(emptied.metadata().expect("there").len(), 0);
+    }
 
     #[test]
     fn a_device_s_sectors_are_the_kernel_s_and_a_size_no_disk_has_is_refused() {
