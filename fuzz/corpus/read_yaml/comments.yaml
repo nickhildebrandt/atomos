@@ -1,0 +1,13 @@
+# a file's head
+a: 1 # after a value
+# between entries
+b:
+  # before a nested table
+  c: 'x' # after quotes
+  d: [1, 2] # after brackets
+list:
+  # before an item
+  - one # after an item
+  - two
+#
+# the end

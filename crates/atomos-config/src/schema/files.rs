@@ -32,8 +32,8 @@
 //! saying so, taking them along ships a `.git` directory into the image. The
 //! configuration has to say which it meant.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;
@@ -156,15 +156,29 @@ impl<'de> Deserialize<'de> for Quoted {
 
             fn visit_u64<E: serde::de::Error>(self, number: u64) -> Result<Quoted, E> {
                 Err(E::custom(format!(
-                    "a mode written as the unquoted number {number}, which YAML reads as octal \
-                     or as decimal by its version: write it quoted, as octal -- \"0644\""
+                    "a mode written as the unquoted number {number}, which is decimal where a \
+                     mode is octal: write it quoted, as octal -- \"0644\""
+                )))
+            }
+
+            fn visit_u128<E: serde::de::Error>(self, number: u128) -> Result<Quoted, E> {
+                Err(E::custom(format!(
+                    "a mode written as the unquoted number {number}, past every mode: write it \
+                     quoted, as octal -- \"0644\""
+                )))
+            }
+
+            fn visit_i128<E: serde::de::Error>(self, number: i128) -> Result<Quoted, E> {
+                Err(E::custom(format!(
+                    "a mode written as the unquoted number {number}, past every mode: write it \
+                     quoted, as octal -- \"0644\""
                 )))
             }
 
             fn visit_f64<E: serde::de::Error>(self, number: f64) -> Result<Quoted, E> {
                 Err(E::custom(format!(
-                    "a mode written as an unquoted number, which YAML reads as {number} -- as \
-                     octal or as decimal by its version: write it quoted, as octal -- \"0644\""
+                    "a mode written as the unquoted number {number}, with a fraction no mode \
+                     has: write it quoted, as octal -- \"0644\""
                 )))
             }
 
@@ -185,7 +199,7 @@ fn quoted<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> Result<Option<Spanned<String>>, D::Error> {
     Option::<Spanned<Quoted>>::deserialize(deserializer)
-        .map(|mode| mode.map(|mode| Spanned::new(mode.value.0, mode.referenced, mode.defined)))
+        .map(|mode| mode.map(|mode| Spanned::new(mode.value.0, mode.defined)))
 }
 
 /// Permission bits from octal notation, three or four digits: `0644`,

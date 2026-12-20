@@ -25,8 +25,8 @@
 //! upstream or forwards -- and refused where none does ([`crate::choices`]).
 
 use atomos_feeds::feed::Feed;
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use super::vault_ref::VaultRef;

@@ -4,8 +4,8 @@
 //! read as a document to edit, and any operation at any of its places --
 //! set, insert, remove, append, rename, comment -- either refused, the
 //! document unchanged, or made so that an independent judge agrees: the
-//! configuration's reader, `serde-saphyr`, reads the result as the text
-//! before with the intended change, and the parser's own comment events
+//! configuration's reader, `atomos-yaml` (decision 0126), reads the result
+//! as the text before with the intended change, and its own comment events
 //! are those before -- in order, but for those a removal takes and the one
 //! a comment writes (the explicit-choices design §2.5, round-trip proof 4).
 //! A text the editor reads, the reader reads too. A result the editor
@@ -22,7 +22,7 @@
 use atomos_config::edit::{
     self, Error, Operation, Placement, Scalar, Segment, Substitution, Value,
 };
-use granit_parser::{Event, Parser};
+use atomos_yaml::events::{self as yaml, Event};
 use serde_json::Value as Json;
 
 /// The values an operation writes, the selector byte picking one: plain
@@ -56,28 +56,17 @@ const WRITTEN: [&str; 24] = [
 ];
 
 /// `text` as the configuration's reader reads it: a document of nothing but
-/// comments as an empty mapping, as the editor takes one.
+/// comments and blank lines -- no event but comments -- as an empty
+/// mapping, as the editor takes one.
 fn reading(text: &str) -> Option<Json> {
-    if text.lines().all(holds_no_node) {
+    let events = yaml::read(text).ok()?;
+    if events
+        .iter()
+        .all(|(event, _)| matches!(event, Event::Comment(_)))
+    {
         return Some(Json::Object(serde_json::Map::new()));
     }
-    serde_saphyr::from_str(text).ok()
-}
-
-/// Whether `line` holds no node: blank, a comment, or a document's marker
-/// with nothing after it but a comment -- a file of nothing else is read as
-/// an empty mapping.
-fn holds_no_node(line: &str) -> bool {
-    let line = line.trim_end();
-    let rest = ["---", "..."]
-        .iter()
-        .find_map(|marker| {
-            line.strip_prefix(marker)
-                .filter(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
-        })
-        .unwrap_or(line)
-        .trim();
-    rest.is_empty() || rest.starts_with('#')
+    atomos_yaml::read(text).ok()
 }
 
 /// `value` as the reader reads it, written.
@@ -152,24 +141,15 @@ fn expected(before: &Json, operation: &Operation) -> Option<Json> {
     Some(json)
 }
 
-/// The text of each comment of `text`, in order, as the parser's events say
-/// them.
+/// The text of each comment of `text` -- its `#` to the end of its line --
+/// in order, as the reader's events say them, as far as the text reads.
 fn comments(text: &str) -> Vec<String> {
-    let offsets: Vec<usize> = text
-        .char_indices()
-        .map(|(at, _)| at)
-        .chain(std::iter::once(text.len()))
-        .collect();
-    let mut parser = Parser::new_from_str(text);
-    let mut found = Vec::new();
-    while let Some(Ok((event, span))) = parser.next_event() {
-        if let Event::Comment(..) = event {
-            let at = offsets[span.start.index()];
-            let end = text[at..].find('\n').map_or(text.len(), |end| at + end);
-            found.push(text[at..end].trim_end().to_owned());
-        }
-    }
-    found
+    yaml::prefix(text)
+        .events
+        .into_iter()
+        .filter(|(event, _)| matches!(event, Event::Comment(_)))
+        .map(|(_, span)| text[span.range()].trim_end().to_owned())
+        .collect()
 }
 
 /// Whether `shorter` is `longer` with some of its items left out.
@@ -238,7 +218,13 @@ fn exercise(data: &[u8]) {
     let Ok(document) = edit::read(text) else {
         return;
     };
-    let before = reading(text).expect("a text the editor reads, the reader reads too");
+    let before = match reading(text) {
+        Some(before) => before,
+        // Read, and a value JSON holds no more of -- a whole number past
+        // 64 bits: no judge here for an edit of it.
+        None if yaml::read(text).is_ok() => return,
+        None => panic!("a text the editor reads, the reader reads too"),
+    };
     let paths = document.paths();
     let Some(path) = paths.get(usize::from(*pick) % paths.len().max(1)).cloned() else {
         return;

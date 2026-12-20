@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A document's layout, as the parser read it: each node with where its
-//! text is, built from `granit-parser`'s events and their places, and the
+//! A document's layout, as the reader read it: each node with where its
+//! text is, built from `atomos-yaml`'s events and their places, and the
 //! file's own indentation and sequence style. What a line is, where an entry
 //! begins and ends with the comments it owns, is read from the text around
 //! those places.
 
-use std::collections::BTreeSet;
 use std::ops::Range;
 
-use granit_parser::{Event, Parser, ScalarStyle, ScanError, Span, StructureStyle};
+use atomos_yaml::events::{Event, Notation, Style as Written};
 
 use super::{Error, Kind, Path};
 
@@ -68,7 +67,7 @@ pub(super) enum Shape {
         /// Its text, after the parser's escapes.
         text: String,
         /// How it is written.
-        style: ScalarStyle,
+        style: Written,
     },
     /// A mapping.
     Mapping {
@@ -124,7 +123,7 @@ impl Node {
 
     /// Whether it is a null: nothing written, `~`, or `null`.
     pub(super) fn is_null(&self) -> bool {
-        matches!(&self.shape, Shape::Scalar { text, style: ScalarStyle::Plain }
+        matches!(&self.shape, Shape::Scalar { text, style: Written::Plain }
             if super::meaning::is_null(text))
     }
 
@@ -136,12 +135,12 @@ impl Node {
         )
     }
 
-    /// Whether it is a block scalar, `|` or `>`.
+    /// Whether it is a block scalar, `|`.
     pub(super) fn is_block_scalar(&self) -> bool {
         matches!(
             self.shape,
             Shape::Scalar {
-                style: ScalarStyle::Literal | ScalarStyle::Folded,
+                style: Written::Literal,
                 ..
             }
         )
@@ -261,12 +260,6 @@ pub(super) fn paths(node: &Node, path: &mut Path, paths: &mut Vec<Path>) {
 /// `text` read: its layout, every comment's place, and every place a
 /// template expression may stand checked.
 pub(super) fn read(text: &str) -> Result<Layout, Error> {
-    if let Some(at) = text.find('\r') {
-        return Err(Error::Unsupported {
-            line: line(text, at),
-            what: "a carriage return",
-        });
-    }
     if let Some(at) = TEMPLATE_STATEMENTS
         .iter()
         .filter_map(|opening| text.find(opening))
@@ -276,25 +269,12 @@ pub(super) fn read(text: &str) -> Result<Layout, Error> {
             line: line(text, at),
         });
     }
-    let offsets = Offsets::of(text);
-    let mut parser = Parser::new_from_str(text);
     let mut events = Vec::new();
     let mut comments = Vec::new();
-    while let Some(next) = parser.next_event() {
-        let (event, span) = next.map_err(|error| syntax(&error))?;
-        let range = offsets.range(span);
+    for (event, span) in atomos_yaml::events::read(text).map_err(|error| syntax(text, &error))? {
         match event {
-            Event::Comment(..) => comments.push(range.start),
-            Event::StreamStart | Event::StreamEnd | Event::DocumentEnd => {}
-            // Refused as it is read: its anchor, refused where the node is
-            // built, comes before it.
-            Event::Alias(..) => {
-                return Err(Error::Unsupported {
-                    line: line(text, range.start),
-                    what: "an alias",
-                });
-            }
-            other => events.push((other, range)),
+            Event::Comment(_) => comments.push(span.start),
+            other => events.push((other, span.range())),
         }
     }
     let mut builder = Builder {
@@ -304,7 +284,11 @@ pub(super) fn read(text: &str) -> Result<Layout, Error> {
         last: 0,
         blocks: Vec::new(),
     };
-    let root = builder.document()?;
+    let root = if builder.events.is_empty() {
+        None
+    } else {
+        Some(builder.node()?)
+    };
     Ok(Layout {
         root,
         comments,
@@ -312,115 +296,41 @@ pub(super) fn read(text: &str) -> Result<Layout, Error> {
     })
 }
 
-/// What the parser said, where.
-fn syntax(error: &ScanError) -> Error {
+/// What the reader said, where -- but for two braces opened together,
+/// which the reader refuses as a table for a key at the one or the other:
+/// a template expression written outside a value, `{{ x }}`, which the
+/// template engine would read as structure. Nowhere else does `{{` stand
+/// outside a scalar and a comment.
+fn syntax(text: &str, error: &atomos_yaml::Error) -> Error {
+    let at = error.location().offset();
+    if text[at..].starts_with("{{") || text[at..].starts_with('{') && text[..at].ends_with('{') {
+        return Error::Template {
+            line: line(text, at),
+        };
+    }
     Error::Syntax {
-        line: error.marker().line(),
-        column: error.marker().col() + 1,
-        why: error.info(),
+        line: usize::try_from(error.location().line()).unwrap_or(usize::MAX),
+        column: usize::try_from(error.location().column()).unwrap_or(usize::MAX),
+        why: error.kind().to_string(),
     }
 }
 
-/// The byte offsets of a text's characters, which the parser counts in.
-struct Offsets {
-    /// Each character's byte offset and the text's length after them; none
-    /// where every character is one byte.
-    table: Option<Vec<usize>>,
-}
-
-impl Offsets {
-    /// The offsets of `text`.
-    fn of(text: &str) -> Self {
-        Self {
-            table: (!text.is_ascii()).then(|| {
-                text.char_indices()
-                    .map(|(at, _)| at)
-                    .chain(std::iter::once(text.len()))
-                    .collect()
-            }),
-        }
-    }
-
-    /// The bytes `span` covers.
-    fn range(&self, span: Span) -> Range<usize> {
-        self.byte(span.start.index())..self.byte(span.end.index())
-    }
-
-    /// The byte offset of the character at `index`.
-    fn byte(&self, index: usize) -> usize {
-        match &self.table {
-            None => index,
-            Some(table) => table[index.min(table.len() - 1)],
-        }
-    }
-}
-
-/// The builder of a layout from the parser's events.
+/// The builder of a layout from the reader's events.
 struct Builder<'t> {
     /// The text.
     text: &'t str,
-    /// The events, but for comments and the stream's.
+    /// The events, but for comments.
     events: Vec<(Event<'t>, Range<usize>)>,
     /// The next event.
     at: usize,
     /// Where the last token read ends: what lies between it and the next is
-    /// white space, comments, and the indicators `:`, `-`, `|` and `>`.
+    /// white space, comments, and the indicators `:` and `-`.
     last: usize,
     /// Each block scalar's reach.
     blocks: Vec<Range<usize>>,
 }
 
 impl Builder<'_> {
-    /// The document's root, after refusing a second document.
-    fn document(&mut self) -> Result<Option<Node>, Error> {
-        let mut root = None;
-        let mut documents = 0;
-        while let Some((event, range)) = self.events.get(self.at) {
-            if let Event::DocumentStart(explicit, ..) = event {
-                documents += 1;
-                if documents > 1 {
-                    return Err(self.unsupported(range.start, "several documents"));
-                }
-                // After `---`; an implicit start's range is its first node's,
-                // which a block scalar's indicator stands before.
-                if *explicit {
-                    self.last = range.end;
-                }
-                self.at += 1;
-                continue;
-            }
-            root = Some(self.node()?);
-        }
-        Ok(root)
-    }
-
-    /// Whether a tab stands before `at` -- a block's key or dash -- on its
-    /// line: YAML reads none as indentation, and the editor would count it
-    /// as a column.
-    fn tabbed(&self, at: usize) -> bool {
-        self.text[line_start(self.text, at)..at].contains('\t')
-    }
-
-    /// Refused where `node`, a child of a flow collection, is a plain
-    /// scalar over several lines: where its lines end, and what is its own
-    /// beside them, changes with what an edit writes around it.
-    fn on_one_line(&self, node: &Node) -> Result<(), Error> {
-        let plain = matches!(
-            node.shape,
-            Shape::Scalar {
-                style: ScalarStyle::Plain,
-                ..
-            }
-        );
-        if plain && self.text[node.start..node.end].contains('\n') {
-            return Err(self.unsupported(
-                node.start,
-                "a plain value over several lines in a flow collection",
-            ));
-        }
-        Ok(())
-    }
-
     /// Refused at `at` as `what`.
     fn unsupported(&self, at: usize, what: &'static str) -> Error {
         Error::Unsupported {
@@ -435,21 +345,15 @@ impl Builder<'_> {
         let range = range.clone();
         self.at += 1;
         match event {
-            Event::Scalar(value, style, anchor, tag) => {
-                if *anchor != 0 {
-                    return Err(self.unsupported(range.start, "an anchor"));
-                }
-                if tag.is_some() {
-                    return Err(self.unsupported(range.start, "a tag"));
-                }
-                let (text, style) = (value.to_string(), *style);
+            Event::Scalar { text, style } => {
+                let (text, style) = (text.to_string(), *style);
                 // A block scalar's lines of white space at its end are its
                 // text, but the line they end is not where an edit can tell
                 // it ends.
                 // So are the lines of one of no text, which decide how deep
                 // the text an edit brings under it must stand.
                 let white = |line: &str| !line.is_empty() && line.trim().is_empty();
-                if matches!(style, ScalarStyle::Literal | ScalarStyle::Folded) {
+                if style == Written::Literal {
                     if text
                         .trim_end_matches('\n')
                         .rsplit('\n')
@@ -461,13 +365,12 @@ impl Builder<'_> {
                             "a block scalar whose last line is white space",
                         ));
                     }
-                    // Its lines: after its indicator's, up to where the
-                    // parser's range ends, but for the next line's
-                    // indentation.
-                    let header = indicator(self.text, self.last, range.start);
-                    let lines = (line_end(self.text, header) + 1).min(range.end);
+                    // Its lines: after its indicator's, up to the end of
+                    // the reader's range and the break that ends it.
+                    let lines = (line_end(self.text, range.start) + 1).min(range.end);
+                    let reach = (range.end + 1).min(self.text.len());
                     if text.trim().is_empty()
-                        && self.text[lines..range.end]
+                        && self.text[lines..reach]
                             .trim_end_matches(' ')
                             .split('\n')
                             .any(white)
@@ -480,69 +383,51 @@ impl Builder<'_> {
                 }
                 Ok(self.scalar(text, style, range))
             }
-            Event::MappingStart(_, anchor, tag) | Event::SequenceStart(_, anchor, tag)
-                if *anchor != 0 || tag.is_some() =>
-            {
-                let what = if *anchor == 0 { "a tag" } else { "an anchor" };
-                Err(self.unsupported(range.start, what))
-            }
-            Event::MappingStart(style, ..) => {
-                let flow = *style == StructureStyle::Flow;
+            Event::MappingStart(notation) => {
+                let flow = *notation == Notation::Flow;
                 self.mapping(flow, range)
             }
-            // A sequence: an alias was refused as it was read, the parser
-            // ends every collection it starts, and starts no document
-            // inside a node.
+            // A sequence: the reader ends every collection it starts, so
+            // that no end comes where a node does.
             _ => {
-                let flow = matches!(event, Event::SequenceStart(StructureStyle::Flow, ..));
+                let flow = matches!(event, Event::SequenceStart(Notation::Flow));
                 self.sequence(flow, range)
             }
         }
     }
 
-    /// A scalar of `text`, written in `style`, whose parser's range is
+    /// A scalar of `text`, written in `style`, whose reader's range is
     /// `range`.
-    fn scalar(&mut self, text: String, style: ScalarStyle, range: Range<usize>) -> Node {
+    fn scalar(&mut self, text: String, style: Written, range: Range<usize>) -> Node {
         let source = self.text;
-        let (start, end, tail) = match style {
-            ScalarStyle::Literal | ScalarStyle::Folded => {
-                // The parser's range begins at the text's first line and
-                // runs past its last line break, over the blank lines after
-                // it: the node begins at its indicator, and ends with its
-                // last line of text -- or, keeping its line breaks, where
-                // the parser's range does.
-                let header = indicator(source, self.last, range.start);
-                let header_end = header
-                    + source[header..]
-                        .find(|character: char| !"|>+-0123456789".contains(character))
-                        .unwrap_or(source.len() - header);
-                // Its last line of text ends with what stands on it -- a
-                // literal's trailing spaces are its text too.
-                let last = source[..range.end].trim_end().len();
-                let trimmed = if last > line_end(source, header) {
-                    line_end(source, last)
-                } else {
-                    last.max(header_end)
-                };
-                // Its range runs on over the next line's indentation.
-                let kept = source[..range.end].trim_end_matches(' ').len().max(trimmed);
-                let keeps = source[header..header_end].contains('+');
-                let tail = if keeps { kept } else { trimmed };
-                self.blocks.push(header..tail);
-                (header, trimmed, tail)
-            }
-            ScalarStyle::Plain if range.is_empty() => {
-                // Nothing written: the parser places it at the colon of its
-                // entry, or after the dash of its item. It stands after the
-                // colon.
-                let at = if source[range.start..].starts_with(':') {
-                    range.start + 1
-                } else {
-                    range.start
-                };
-                (at, at, at)
-            }
-            _ => (range.start, range.end, range.end),
+        let (start, end, tail) = if style == Written::Literal {
+            // The reader's range runs from its indicator to the end of its
+            // last line -- of text, or of the blank lines a `|+` keeps. The
+            // node ends with its last line of text; what it owns, for one
+            // that keeps its line breaks, with the break of its last line.
+            let header = range.start;
+            let header_end = header
+                + 1
+                + source[header + 1..]
+                    .bytes()
+                    .take_while(|byte| b"+-123456789".contains(byte))
+                    .count();
+            let last = source[..range.end].trim_end().len();
+            let end = if last > line_end(source, header) {
+                line_end(source, last)
+            } else {
+                last.max(header_end)
+            };
+            let keeps = source[header..header_end].contains('+');
+            let tail = if keeps {
+                range.end + usize::from(source[range.end..].starts_with('\n'))
+            } else {
+                end
+            };
+            self.blocks.push(header..tail);
+            (header, end, tail)
+        } else {
+            (range.start, range.end, range.end)
         };
         self.last = end.max(self.last);
         Node {
@@ -557,30 +442,9 @@ impl Builder<'_> {
     /// its end.
     fn mapping(&mut self, flow: bool, opening: Range<usize>) -> Result<Node, Error> {
         if flow {
-            // A mapping of one entry written in a flow list without its
-            // braces, `[a: 1]`, has no brackets to keep an empty one in.
-            if !self.text[opening.start..].starts_with('{') {
-                return Err(
-                    self.unsupported(opening.start, "a flow list's entry without its braces")
-                );
-            }
-            // Two flow mappings opened together, the outer's first key the
-            // inner: a template expression written outside a value, which
-            // the template engine would read as structure. Nowhere else does
-            // `{{` stand outside a scalar and a comment.
-            if self.text[..opening.start].ends_with('{') {
-                return Err(Error::Template {
-                    line: line(self.text, opening.start),
-                });
-            }
             self.last = opening.end;
         }
         let mut entries: Vec<Entry> = Vec::new();
-        // The keys read so far: a key written twice is found in a look of
-        // logarithmic cost, so that a mapping of many entries reads in time
-        // all but linear in them -- in an order of their own, never the
-        // process's random one, so that a fuzz target's run repeats.
-        let mut keys: BTreeSet<String> = BTreeSet::new();
         loop {
             if let (Event::MappingEnd, close) = &self.events[self.at] {
                 let close = close.clone();
@@ -595,63 +459,13 @@ impl Builder<'_> {
                     (first, last),
                 );
             }
-            let before = self.last;
+            // The reader reads a key as a scalar on its line, written once
+            // in its mapping.
             let key = self.node()?;
-            // An explicit key, `? key`, whose value may stand on a line of
-            // its own after `: ` -- or be missing, a null with no colon to
-            // write one after.
-            if last_outside_comments(self.text, before, key.start, |character| character == '?')
-                .is_some()
-            {
-                return Err(self.unsupported(key.start, "an explicit key, written `? `"));
-            }
-            if !flow && self.tabbed(key.start) {
-                return Err(self.unsupported(key.start, "a tab that indents a line of a block"));
-            }
-            let Some(word) = key.text() else {
-                return Err(self.unsupported(key.start, "a key that is not a single value"));
-            };
-            let plain = matches!(
-                key.shape,
-                Shape::Scalar {
-                    style: ScalarStyle::Plain,
-                    ..
-                }
-            );
-            if plain && word == "<<" {
-                return Err(self.unsupported(key.start, "a merge key"));
-            }
-            if plain && super::meaning::is_null(word) {
+            if key.is_null() {
                 return Err(self.unsupported(key.start, "a key that is a null"));
             }
-            // A key is read on its line (YAML 1.2, 7.4.2): one over several
-            // lines is read only in a flow mapping, and the parser's reading
-            // there changes with what an edit writes around it.
-            if self.text[key.start..key.end].contains('\n') {
-                return Err(self.unsupported(key.start, "a key over several lines"));
-            }
-            if !keys.insert(word.to_owned()) {
-                return Err(Error::Duplicate {
-                    line: line(self.text, key.start),
-                    key: word.to_owned(),
-                });
-            }
-            let mut value = self.node()?;
-            // A key of a flow mapping with no colon after it, `{a, b: 1}`,
-            // has a null the parser places at what follows it -- on a later
-            // line, perhaps. It stands right after its key, where a value is
-            // written with its colon.
-            if flow
-                && last_outside_comments(self.text, key.end, value.start, |character| {
-                    character == ':'
-                })
-                .is_none()
-            {
-                (value.start, value.end, value.tail) = (key.end, key.end, key.end);
-            }
-            if flow {
-                self.on_one_line(&value)?;
-            }
+            let value = self.node()?;
             entries.push(Entry { key, value });
         }
     }
@@ -675,25 +489,8 @@ impl Builder<'_> {
                 );
             }
             let before = self.last;
-            let mut node = self.node()?;
-            if flow {
-                self.on_one_line(&node)?;
-            }
+            let node = self.node()?;
             let dash = (!flow).then(|| dash(self.text, before, node.start));
-            if let Some(at) = dash
-                && self.tabbed(at)
-            {
-                return Err(self.unsupported(at, "a tab that indents a line of a block"));
-            }
-            // Nothing written after a dash -- a comment, perhaps -- stands
-            // right after the dash, wherever the parser places it.
-            if let Some(at) = dash
-                && node.start == node.end
-                && node.is_null()
-            {
-                (node.start, node.end, node.tail) = (at + 1, at + 1, at + 1);
-                self.last = self.last.max(at + 1);
-            }
             items.push(Item { dash, node });
         }
     }
@@ -732,7 +529,7 @@ impl Builder<'_> {
                 tail: end,
             });
         }
-        // A block collection has an entry or an item: the parser reads
+        // A block collection has an entry or an item: the reader reads
         // nothing else as one.
         let (end, tail) = last.unwrap_or((self.last, self.last));
         Ok(Node {
@@ -742,16 +539,6 @@ impl Builder<'_> {
             tail,
         })
     }
-}
-
-/// Where the indicator of the block scalar whose text begins at `text_start`
-/// is: the last `|` or `>` outside a comment between `from`, where the token
-/// before it ends, and there.
-fn indicator(text: &str, from: usize, text_start: usize) -> usize {
-    last_outside_comments(text, from, text_start, |character| {
-        character == '|' || character == '>'
-    })
-    .unwrap_or(text_start)
 }
 
 /// Where the dash of the block list item whose text begins at `start` is:
@@ -879,72 +666,71 @@ mod tests {
         );
     }
 
+    /// Every text of `cases` refused as said beside it, every one that is
+    /// not listed.
+    fn refused_as_said(cases: &[(&str, &str)]) {
+        let wrong: Vec<String> = cases
+            .iter()
+            .filter_map(|(text, said)| {
+                let refused =
+                    read(text).map_or_else(|error| atomos_journal::said(&error), |_| "read".into());
+                (refused != *said).then(|| format!("{text:?}: {refused}"))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
     #[test]
-    fn what_the_editor_does_not_edit_is_refused_at_its_line() {
+    fn what_the_reader_refuses_is_refused_at_its_place_in_its_words() {
+        // The reader's own words, each kind of refusal tested in full in
+        // atomos-yaml; here, that they come through placed and whole.
+        refused_as_said(&[
+            (
+                "a: 1\r\n",
+                "line 1, column 5: a carriage return: atomos reads lines that end with a line \
+                 feed alone, as Unix writes them -- save the file with Unix line endings",
+            ),
+            (
+                "a: 1\n---\nb: 2\n",
+                "line 2, column 1: a document marker (`---` or `...`): a file is one document, \
+                 with nothing before or after it",
+            ),
+            (
+                "a: &x 1\n",
+                "line 1, column 4: an anchor (`&`): atomos's YAML has no anchors and aliases -- \
+                 write the value where it is used",
+            ),
+            (
+                "{[a]: 1}\n",
+                "line 1, column 2: a list or a table as a key: a key is one word or one quoted \
+                 text",
+            ),
+            (
+                "a: 1\na: 2\n",
+                "line 2, column 1: the key `a` is written twice in one table, first on line 1",
+            ),
+            ("a: [\n", "line 1, column 4: a `[` that is never closed"),
+            (
+                "a: [b,\n\tc]\n",
+                "line 2, column 2: a line inside brackets indented no deeper than the key or \
+                 the dash the brackets belong to: indent it deeper, with spaces",
+            ),
+            (
+                "\tname: x\n",
+                "line 1, column 1: a tab where YAML counts the indentation: indent with spaces",
+            ),
+        ]);
+    }
+
+    #[test]
+    fn a_template_s_syntax_outside_a_value_is_refused_at_its_line() {
         let refused = |text: &str| read(text).expect_err("refused").to_string();
-        assert_eq!(
-            refused("a: 1\r\n"),
-            "line 1: a carriage return, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: 1\n---\nb: 2\n"),
-            "line 2: several documents, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: &x 1\n"),
-            "line 1: an anchor, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: !!str 1\n"),
-            "line 1: a tag, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: &x [1]\n"),
-            "line 1: an anchor, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: !!seq [1]\n"),
-            "line 1: a tag, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: &x 1\nb: *x\n"),
-            "line 2: an alias, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("? [a]\n: 1\n"),
-            "line 1: an explicit key, written `? `, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: 1\n? b\nc: 2\n"),
-            "line 2: an explicit key, written `? `, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("{[a]: 1}\n"),
-            "line 1: a key that is not a single value, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("<<: {a: 1}\n"),
-            "line 1: a merge key, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: 1\na: 2\n"),
-            "line 2: the key `a` is written twice in its mapping"
-        );
-        assert!(
-            refused("a: [\n").starts_with("line 1, column 4: "),
-            "{}",
-            refused("a: [\n")
-        );
         let template = "line 2: a template's syntax outside a value";
         assert!(refused("a: 1\n{% if x %}\n").starts_with(template));
         assert!(refused("a: 1\n# {# x #}\n").starts_with(template));
         assert!(refused("a: 1\nb: {{ x }}\n").starts_with(template));
         assert!(refused("a: 1\nb: [1, {{ x }}]\n").starts_with(template));
         assert!(refused("a: 1\n{{ x }}: 1\n").starts_with(template));
-        assert_eq!(
-            refused("a: 1\nb: { {x}: 1 }\n"),
-            "line 2: a key that is not a single value, which the editor does not edit"
-        );
         let Err(Error::Template { line }) = read("a: [\n{% for %}\n") else {
             panic!("a template refused before the syntax");
         };
@@ -953,56 +739,35 @@ mod tests {
 
     #[test]
     fn a_layout_the_editor_cannot_place_in_is_refused_at_its_line() {
-        let refused = |text: &str| read(text).expect_err("refused").to_string();
-        assert_eq!(
-            refused("a: [b: 1]\n"),
-            "line 1: a flow list's entry without its braces, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: [b,\n\tc]\n"),
-            "line 1: a tab that indents a line of a flow collection, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("\tname: x\n"),
-            "line 1: a tab that indents a line of a block, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: [b\n  c, d]\n"),
-            "line 1: a plain value over several lines in a flow collection, which the editor does \
-             not edit"
-        );
-        assert_eq!(
-            refused("a: {b: c\n  d}\n"),
-            "line 1: a plain value over several lines in a flow collection, which the editor does \
-             not edit"
-        );
-        assert_eq!(
-            refused("a:\n  \t - x\n"),
-            "line 2: a tab that indents a line of a block, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: |+\n     \nb: 1\n"),
-            "line 3: a block scalar of nothing but white space, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: [\n  b\n  , c]\n"),
-            "line 1: a flow collection's comma that begins a line, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: {b\n  c: 1}\n"),
-            "line 1: a key over several lines, which the editor does not edit"
-        );
-        assert_eq!(
-            refused("a: |\n  x\n   \nb: 1\n"),
-            "line 2: a block scalar whose last line is white space, which the editor does not edit"
-        );
-        // A colon with nothing after it is a key's own.
-        for text in [
-            "a: {b: , c: 1}\n",
-            "a: {b:}\n",
-            "a: {\"b\":1}\n",
-            "a: {b, c: 1}\n",
-        ] {
+        refused_as_said(&[
+            (
+                "a: [b,\n \tc]\n",
+                "line 1: a tab that indents a line of a flow collection, which the editor does \
+                 not edit",
+            ),
+            (
+                "a: |+\n  x\n     \nb: 1\n",
+                "line 1: a block scalar whose last line is white space, which the editor does \
+                 not edit",
+            ),
+            (
+                "a: |+\n     \nb: 1\n",
+                "line 1: a block scalar of nothing but white space, which the editor does not \
+                 edit",
+            ),
+            (
+                "a: [\n  b\n  , c]\n",
+                "line 1: a flow collection's comma that begins a line, which the editor does not \
+                 edit",
+            ),
+            (
+                "~: 1\n",
+                "line 1: a key that is a null, which the editor does not edit",
+            ),
+        ]);
+        // A colon with nothing after it is a key's own; a quoted key's may
+        // have its value right after it, as JSON writes one.
+        for text in ["a: {b: , c: 1}\n", "a: {b: }\n", "a: {\"b\":1}\n"] {
             assert!(read(text).is_ok(), "{text}");
         }
     }

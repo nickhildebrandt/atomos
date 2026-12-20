@@ -14,8 +14,8 @@
 //! What is checked here is each declaration on its own terms: a name a
 //! device can have, a mode that exists, and sockets written as sockets.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;

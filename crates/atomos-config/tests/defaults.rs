@@ -167,7 +167,7 @@ fn defaults_written(source: &str, defaults: &BTreeMap<String, String>) -> Vec<St
             }
         }
     }
-    let yaml: Yaml = serde_saphyr::from_str(source).expect("an example is YAML");
+    let yaml: Yaml = atomos_yaml::read(source).expect("an example is YAML");
     let mut out = Vec::new();
     walk(&yaml, "", defaults, &mut out);
     out
@@ -255,7 +255,7 @@ fn no_example_writes_a_default() {
 
 /// `text`, read as the block of the type `T`, as a file writes it.
 fn block<T: for<'de> Deserialize<'de>>(text: &str) -> T {
-    serde_saphyr::from_str(text)
+    atomos_yaml::read(text)
         .unwrap_or_else(|error| panic!("{text:?} reads: {}", atomos_journal::said(&error)))
 }
 

@@ -6,7 +6,8 @@
 `atomos-oci`'s own reader (Q-205) — the hand-written reader this warns of,
 held to Python's `tarfile`, GNU tar and the `tar` crate's writer for the
 long names, PAX records and extended attributes it names, and fuzzed. `tar`
-stays to write the tests' layers
+stays to write the tests' layers. `serde-saphyr` superseded by atomos's own
+YAML reader, [0126](0126-atomos-yaml.md) (2026-12-20)
 **Paragraphs:** §3, §4
 
 Every direct dependency needs a paragraph saying what it does, why this one, and

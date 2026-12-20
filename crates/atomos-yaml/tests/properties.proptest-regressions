@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc cc81d575ed88ea36a2cda66d8a46706a197bc6fba2155a43b5b5864decafd16e # shrinks to tree = List([List([Text("yes")])]), choices = [0, 1, 0, 87]
+cc 70e6a62a3aa49a98513cb9872a24183828008f7784c3407dc4bb49e058a3b227 # shrinks to tree = Table({"#a\t#\t\na a#a": Text("yes")}), choices = [0, 0, 0, 0, 0, 0, 103, 0, 0, 0, 0, 0, 0, 0, 42]

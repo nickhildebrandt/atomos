@@ -96,7 +96,10 @@ fn a_target_is_one_of_two_and_network_boot_is_refused_naming_its_decision() {
         .expect_err("no such target")
         .to_string();
     assert!(
-        unknown.contains("pxe") && unknown.contains("installation") && unknown.contains("vm"),
+        unknown.contains("gw.atomos.yaml:1:9:")
+            && unknown.contains("installation")
+            && unknown.contains("vm")
+            && !unknown.contains("pxe"),
         "{unknown}"
     );
     assert!(!unknown.contains("network_boot"), "{unknown}");
@@ -250,7 +253,7 @@ fn a_key_written_twice_is_said_without_the_library_s_advice_to_itself() {
     .expect_err("a variable twice")
     .to_string();
     for said in [twice, in_the_block] {
-        assert!(said.contains("duplicate mapping key"), "{said}");
+        assert!(said.contains("is written twice in one table"), "{said}");
         assert!(!said.contains("Options"), "{said}");
     }
 }
@@ -279,7 +282,8 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
             "expected `key: value` lines here",
         ),
         (machine_file, "packages: vim\n", "expected a list here"),
-        (project_file, "name: [gw\n", "expected a single value here"),
+        (project_file, "name: [gw]\n", "expected a single value here"),
+        (project_file, "name: [gw\n", "a `[` that is never closed"),
         (
             machine_file,
             "pools:\n  - name: data\n    disks: two\n",
@@ -300,7 +304,11 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
             "name:\n",
             "expected a value here, and found none",
         ),
-        (machine_file, "keyboard: de\n---\n", "multiple found"),
+        (
+            machine_file,
+            "keyboard: de\n---\n",
+            "a file is one document",
+        ),
     ] {
         let message = read(source);
         assert!(message.contains(said), "for {source:?}: {message}");

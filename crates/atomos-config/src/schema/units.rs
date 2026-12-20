@@ -733,7 +733,7 @@ pub const ACCOUNT_NAME: usize = 32;
 pub fn named(
     path: &str,
     field: &str,
-    name: &serde_saphyr::Spanned<String>,
+    name: &atomos_yaml::Spanned<String>,
     longest: usize,
     becomes: &str,
 ) -> Result<(), crate::error::Error> {

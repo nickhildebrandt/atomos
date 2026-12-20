@@ -378,7 +378,7 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
     }
     // Each network the internet reaches into: one, or each of several
     // ways out (Q-272).
-    let reached = |named: &crate::Spanned<String>| config.is_exposed(&named.value);
+    let reached = |named: &atomos_yaml::Spanned<String>| config.is_exposed(&named.value);
     let mut out = Vec::new();
     if let Some(ssh) = &config.ssh
         && let Some(named) = ssh.reachable_from.value.iter().find(|n| reached(n))

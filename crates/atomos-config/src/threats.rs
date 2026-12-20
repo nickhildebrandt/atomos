@@ -41,7 +41,7 @@ use std::net::IpAddr;
 
 use atomos_feeds::feed::Feed;
 use atomos_feeds::settings::Needed;
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use crate::error::Location;
 use crate::schema::dns::{Allowance, Dns};

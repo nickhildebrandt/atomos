@@ -4,8 +4,8 @@
 //! identifier and with the reason it builds anyway (Q-225,
 //! [decision 0042](../../../../docs/decisions/0042-the-warnings-catalogue.md)).
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 /// One warning acknowledged.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

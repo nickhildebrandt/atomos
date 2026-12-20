@@ -48,8 +48,8 @@
 
 use std::collections::BTreeMap;
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::Limit;
@@ -120,6 +120,14 @@ impl<'de> serde::de::Visitor<'de> for AnyValue {
             .map_err(|_| E::custom(TOO_LARGE))
     }
 
+    fn visit_u128<E: serde::de::Error>(self, _number: u128) -> Result<Datum, E> {
+        Err(E::custom(TOO_LARGE))
+    }
+
+    fn visit_i128<E: serde::de::Error>(self, _number: i128) -> Result<Datum, E> {
+        Err(E::custom(TOO_LARGE))
+    }
+
     fn visit_f64<E: serde::de::Error>(self, number: f64) -> Result<Datum, E> {
         // 2^63: from here on every decimal is a whole number, and one a whole
         // number cannot hold.
@@ -131,10 +139,6 @@ impl<'de> serde::de::Visitor<'de> for AnyValue {
 
     fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Datum, E> {
         Ok(Datum::Text(text.to_owned()))
-    }
-
-    fn visit_string<E: serde::de::Error>(self, text: String) -> Result<Datum, E> {
-        Ok(Datum::Text(text))
     }
 
     fn visit_unit<E: serde::de::Error>(self) -> Result<Datum, E> {
@@ -219,16 +223,13 @@ pub enum Parse {
 #[derive(Debug, thiserror::Error)]
 #[error("{}", unstructured(why))]
 pub struct Unstructured {
-    /// What the parser said: boxed, as it is large and an error is passed on.
-    pub why: Box<serde_saphyr::Error>,
+    /// What the reader said: boxed, as an error is passed on.
+    pub why: Box<atomos_yaml::Error>,
 }
 
-/// What the parser said, after the line and the column where it says them.
-fn unstructured(error: &serde_saphyr::Error) -> String {
-    let said = crate::parser_said(error);
-    error.location().map_or(said.clone(), |at| {
-        format!("line {}, column {}: {said}", at.line(), at.column())
-    })
+/// What the reader said, after the line and the column where it says them.
+fn unstructured(error: &atomos_yaml::Error) -> String {
+    format!("{}: {}", error.location(), crate::parser_said(error))
 }
 
 /// Read structured output as a value.
@@ -244,11 +245,9 @@ fn unstructured(error: &serde_saphyr::Error) -> String {
 /// not a file anybody has open, and its name in the excerpt would be
 /// `<input>`.
 pub fn structured(text: &str) -> Result<Datum, Unstructured> {
-    serde_saphyr::from_str_with_options::<Datum>(text, crate::project::yaml_1_2()).map_err(
-        |error| Unstructured {
-            why: Box::new(error),
-        },
-    )
+    atomos_yaml::read::<Datum>(text).map_err(|error| Unstructured {
+        why: Box::new(error),
+    })
 }
 
 /// Just the variables, for reading the block before the file is renderable.
@@ -365,17 +364,11 @@ pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Spanned<Var
         "\n".repeat(usize::try_from(block.line).unwrap_or(1) - 1),
         block.text
     );
-    let read: JustTheBlock =
-        serde_saphyr::from_str_with_options(&padded, crate::project::yaml_1_2()).map_err(
-            |error| Error::Parse {
-                path: path.to_owned(),
-                location: error.location().map(|where_it_is| Location {
-                    line: where_it_is.line(),
-                    column: where_it_is.column(),
-                }),
-                message: format!("the variables block: {}", crate::parser_said(&error)),
-            },
-        )?;
+    let read: JustTheBlock = atomos_yaml::read(&padded).map_err(|error| Error::Parse {
+        path: path.to_owned(),
+        location: Some(crate::parser_location(&error)),
+        message: format!("the variables block: {}", crate::parser_said(&error)),
+    })?;
     validate(path, &read.variables)?;
     Ok(read.variables)
 }

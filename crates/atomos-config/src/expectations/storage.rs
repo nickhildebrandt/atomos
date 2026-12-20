@@ -29,7 +29,7 @@
 
 use std::fmt::Write as _;
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,

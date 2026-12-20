@@ -2,17 +2,17 @@
 
 //! The file, in and out.
 //!
-//! Read with `serde-saphyr`, the same parser the image's own configuration uses,
-//! so that two YAML files in one project are not two dialects. Written by hand,
+//! Read with `atomos-yaml`, the same reader the image's own configuration uses,
+//! so that two YAML files in one project are not two dialects, and a refusal
+//! says what it says in the file's terms (decision 0126). Written by hand,
 //! because what the installer leaves on a disk is read by people at the worst
 //! moment: it carries the comments that say what each line is for, and the order
 //! is fixed so that two machines bound the same way have identical files (§13).
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use crate::{Bond, Mode, Pool, Refused, Settings, Wiring, check::Error};
 
@@ -104,62 +104,6 @@ struct Made {
     adopt: bool,
 }
 
-/// What the parser said, for the person who wrote the file.
-///
-/// Without the lines it quotes, which may hold the passphrase a file was
-/// never meant to have; without the position it ends on, which the refusal
-/// puts in front; and in the file's terms ([`InTheFileSTerms`]). The
-/// configuration's reader does the same for its file -- this crate depends on
-/// nothing, so the few lines are its own.
-fn parser_said(error: &serde_saphyr::Error) -> String {
-    let said = error
-        .without_snippet()
-        .render_with_formatter(&InTheFileSTerms);
-    error
-        .location()
-        .and_then(|at| {
-            said.strip_suffix(&format!(" at line {}, column {}", at.line(), at.column()))
-        })
-        .unwrap_or(&said)
-        .to_owned()
-}
-
-/// The parser's words for a person rather than for the program calling it:
-/// its own formatter for people, which leaves out its advice to its caller,
-/// and YAML's grammar said as the file is written. The same as the
-/// configuration reader's, `atomos_config`'s `InTheFileSTerms`.
-struct InTheFileSTerms;
-
-impl serde_saphyr::MessageFormatter for InTheFileSTerms {
-    fn format_message<'a>(&self, error: &'a serde_saphyr::Error) -> Cow<'a, str> {
-        use serde_saphyr::Error;
-        match error {
-            Error::Unexpected {
-                expected: "mapping start",
-                ..
-            } => "expected `key: value` lines here, and found a list or a single value".into(),
-            Error::Unexpected {
-                expected: "sequence start",
-                ..
-            } => "expected a list here, and found `key: value` lines or a single value".into(),
-            Error::Unexpected {
-                expected: "string scalar",
-                ..
-            } => "expected a single value here, and found a list or `key: value` lines".into(),
-            Error::NullIntoString { .. } => {
-                "expected a value here, and found none: nothing written, `~` and `null` all \
-                 mean no value"
-                    .into()
-            }
-            // Named by the type it was to become, which is this program's word.
-            // Only the widths this file has: another falls back to the
-            // library's words rather than to a line no file reaches.
-            Error::InvalidScalar { ty: "boolean", .. } => "expected true or false here".into(),
-            _ => serde_saphyr::UserMessageFormatter.format_message(error),
-        }
-    }
-}
-
 /// Read a settings file.
 ///
 /// # Errors
@@ -169,11 +113,13 @@ impl serde_saphyr::MessageFormatter for InTheFileSTerms {
 /// read: the reader keeps itself compatible with every earlier form of the
 /// file once there is a stable one (§13a).
 pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
-    let file: File = serde_saphyr::from_str(written).map_err(|error| {
+    let file: File = atomos_yaml::read(written).map_err(|error| {
         Refused::at(
             Error::Unreadable {
-                why: parser_said(&error),
-                at: error.location().map(|at| (at.line(), at.column())),
+                why: error.kind().to_string(),
+                at: Some(error.location())
+                    .filter(|at| at.is_known())
+                    .map(|at| (at.line(), at.column())),
             },
             &Places::default(),
         )

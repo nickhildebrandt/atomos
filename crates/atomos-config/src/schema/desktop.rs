@@ -20,8 +20,8 @@
 //! grows this block; until then a desktop session is what Help needs of the
 //! machine, and the block is its seed.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use crate::error::Error;
 

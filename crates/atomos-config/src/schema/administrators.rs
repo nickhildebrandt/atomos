@@ -87,8 +87,8 @@
 
 use atomos_vault::administrator::rights::{Grant, Grants, Held, Place, Refused, Right, Scope};
 use atomos_vault::administrator::{self, Appointment, Day, GRACE, PublicKey, Signature};
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::{self, NAME};

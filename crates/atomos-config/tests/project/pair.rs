@@ -91,8 +91,12 @@ fn a_pair_is_read_as_its_two_members() {
             ("files", None, "files.atomos.yaml".to_owned()),
         ]
     );
-    // Each at the pair's entry.
-    assert_eq!(project.machines[0].name.referenced.line(), 19);
+    // Each at the pair's entry: its name, and the file it is read from.
+    for member in &project.machines[..2] {
+        assert_eq!(member.name.defined.line(), 19, "{}", member.name.value);
+        let file = member.file.as_ref().expect("a member's file");
+        assert_eq!(file.defined.line(), 19, "{}", member.name.value);
+    }
     assert_eq!(Member::A.partner(), Member::B);
     assert_eq!(Member::B.partner(), Member::A);
     assert_eq!(Member::B.of("gw"), "gw-b");

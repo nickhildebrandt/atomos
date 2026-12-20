@@ -414,13 +414,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All fifty-eight crates are created on day one, even while empty. Cutting a grown
+All sixty crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-eight, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -486,7 +486,11 @@ links, a program of its own, and the owner's decision A-2 of 2026-12-18,
 [decision 0125](docs/decisions/0125-atomos-syscall.md), which made every
 system call atomos makes beyond the standard library's a leaf of its own
 -- rustix adopted, and the one crate whose unsafe code makes them -- so
-that PID 1 holds no `unsafe` of its own).
+that PID 1 holds no `unsafe` of its own; and [decision 0126](docs/decisions/0126-atomos-yaml.md),
+which made the YAML every file of atomos is written in a language read by
+a reader of atomos's own -- one grammar for the configuration, the
+settings file, the editor and the template, every refusal in the file's
+terms).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -527,6 +531,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-installer` | The program that assigns hardware and writes the machine's bindings, with its terminal interface |
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
+| `atomos-yaml` | atomos's own YAML reader: the subset every configuration, settings file and template is written in, read by one grammar into events with their places for the editor and the template, and through serde into typed values, every refusal at its line and column in the file's terms |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
@@ -633,8 +638,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   what the machine loads and what the daemon asks are one description.
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
-  `atomos-network-plan`, the plan it writes for the Network Manager, and
-  `atomos-journal`, which says the plan's refusal whole. It is a
+  `atomos-network-plan`, the plan it writes for the Network Manager,
+  `atomos-journal`, which says the plan's refusal whole, and `atomos-yaml`,
+  which reads it as the configuration is read. It is a
   file format, and both sides of the machine's life read it: whoever may
   read the settings may not inherit half the build through them.
 - `atomos-network-plan` depends on nothing of this project. It is the
@@ -659,14 +665,20 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   made.
 - `atomos-output` and `atomos-tui` depend on nothing of this project. Every
   tool shows and asks through them, and they cannot reach into what they show.
-- `atomos-template` depends on nothing of this project but `atomos-jinja`
-  and the journal's leaf (rule 39 below), and on nothing that can reach a
-  process or a file. That is the split §15.7
+- `atomos-template` depends on nothing of this project but `atomos-jinja`,
+  `atomos-yaml`, whose events say where a printed value landed, and the
+  journal's leaf (rule 39 below), and on nothing that can reach a process
+  or a file. That is the split §15.7
   grants: **gathering** a value by running a command is the resolution phase's
   work (§14b), **rendering** with it is this crate's, and a library that could
   do both would put the one dangerous half everywhere the safe half is wanted.
 - `atomos-jinja` depends on nothing at all. It is a language: a template that
   could reach anything through it would reach it through every template.
+- `atomos-yaml` depends on nothing of this project, and of the libraries on
+  `serde` and `thiserror` alone. It is a language too, read on both sides of
+  the workspace -- the build's configuration and the target's settings file
+  -- so it carries nothing either side could not, and no process, file or
+  clock (decision 0126).
 - `atomos-https` depends on `atomos-cryptography`, whose TLS client it asks
   over, whose uninterrupted socket its TCP step connects with and whose
   base64 a proxy's credentials are sent in, on `ureq`, and on `thiserror`

@@ -3,8 +3,9 @@
 //! The kiosk against itself and the rest of the file (Q-109, Q-113): which of
 //! its fields go together, and whom it runs as.
 
+use atomos_yaml::Spanned;
+
 use super::Anchor;
-use crate::Spanned;
 use crate::error::{Contradiction, Error, Location};
 use crate::schema::kiosk::{Display, Kiosk, Rules};
 use crate::schema::{Config, at as location};

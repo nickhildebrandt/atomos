@@ -340,7 +340,7 @@ impl Editing<'_> {
         } else {
             ""
         };
-        let space = self.lead(site);
+        let space = Self::lead(site);
         let indent = match site.parent() {
             Some(step) => {
                 let column = self.column(step.child(step.index).0);
@@ -386,27 +386,14 @@ impl Editing<'_> {
     }
 
     /// What stands between the place of `site`'s node and a value written
-    /// there: nothing before a value written; where nothing is, `: ` for an
-    /// entry written without its colon -- `{a, b: 1}` -- and otherwise a
-    /// space after the colon or the dash nothing follows.
-    fn lead(&self, site: &Site<'_>) -> &'static str {
-        let node = site.node;
-        if node.start != node.end {
-            return "";
-        }
-        match site.parent() {
-            Some(Step {
-                children: Children::Entries(entries),
-                index,
-                ..
-            }) if !self
-                .text
-                .get(entries[index].key.end..node.start)
-                .is_some_and(|between| between.contains(':')) =>
-            {
-                ": "
-            }
-            _ => " ",
+    /// there: nothing before a value written, and where nothing is, a space
+    /// after the colon or the dash nothing follows -- every key has its
+    /// colon, the reader refusing `{key}` without one.
+    fn lead(site: &Site<'_>) -> &'static str {
+        if site.node.start == site.node.end {
+            " "
+        } else {
+            ""
         }
     }
 
@@ -640,11 +627,18 @@ impl Editing<'_> {
             .map_or_else(|| self.column(first), |start| self.column(start));
         let indent = " ".repeat(column);
         let line_end = layout::line_end(self.text, previous);
+        // A null written as nothing ends right after its key's colon: a
+        // space keeps the comma off it, which the reader refuses as `{a:,`.
+        let comma = if self.text[..previous].ends_with(':') {
+            " ,"
+        } else {
+            ","
+        };
         if self.flow_own_end(previous) == previous {
             return if self.begins_line(first) {
-                (previous..previous, format!(",\n{indent}{written}"))
+                (previous..previous, format!("{comma}\n{indent}{written}"))
             } else {
-                (previous..previous, format!(", {written}"))
+                (previous..previous, format!("{comma} {written}"))
             };
         }
         // The last child, a comment beside it: the comma goes before the
@@ -653,7 +647,10 @@ impl Editing<'_> {
         if rest.trim_start().starts_with(',') {
             (line_end..line_end, format!("\n{indent}{written}"))
         } else {
-            (previous..line_end, format!(",{rest}\n{indent}{written}"))
+            (
+                previous..line_end,
+                format!("{comma}{rest}\n{indent}{written}"),
+            )
         }
     }
 
@@ -704,7 +701,7 @@ impl Editing<'_> {
         let fits = flow.as_ref().is_ok_and(|flow| {
             layout::column(self.text, node.start) + flow.len() + rest.len() <= COLUMNS
         });
-        let space = self.lead(site);
+        let space = Self::lead(site);
         // An empty flow collection with comments inside keeps them: the
         // child goes in after its opening bracket.
         let commented = node.is_flow() && self.text[node.start..node.end].contains('#');
@@ -766,24 +763,17 @@ impl Editing<'_> {
                 format!("{space}{}", &joined[indent..]),
             ),
             Some(_) => (node.start..line_end, format!("{said}\n{joined}")),
-            // A root written after `---`, on a line of its own.
-            None if said.is_empty() && !self.begins_line(node.start) => {
-                (node.start..line_end, format!("\n{joined}"))
-            }
             // From its line's start: the block's later lines are written at
-            // the first column, and so is its first.
+            // the first column, and so is its first. A root begins its line:
+            // nothing but a byte order mark, which the editor reads past, may
+            // stand before it, the reader refusing `---`.
             None if said.is_empty() => {
                 (layout::line_start(self.text, node.start)..line_end, joined)
             }
-            // The comment keeps its place: first on its line, or after the
-            // `---` the null follows.
+            // The comment keeps its place, first on its line.
             None => (
                 node.start..line_end,
-                if self.begins_line(node.start) {
-                    format!("{}\n{joined}", said.trim_start())
-                } else {
-                    format!("{said}\n{joined}")
-                },
+                format!("{}\n{joined}", said.trim_start()),
             ),
         })
     }
@@ -927,12 +917,18 @@ impl Editing<'_> {
             .text
             .get(previous_end + 1..from)
             .is_some_and(|between| between.trim().is_empty());
+        // A null written as nothing before it ends right after its key's
+        // colon: a space stays after the colon, which the reader refuses
+        // against a bracket or a comma as `{a:}`. What follows the comma
+        // on the null's line is a comment after a blank, or nothing.
+        let bare = self.text[..previous].ends_with(':');
         match rest.trim_start().strip_prefix(',') {
             Some(after) if alone && between_blank => (previous..line_end, after.to_owned()),
             _ if alone => (from..through, String::new()),
             // The bracket follows it on its line: its text goes, the line
             // and the comma before it stay.
             _ if begins => (start..self.flow_trailing(own), String::new()),
+            _ if bare => (previous..own, " ".to_owned()),
             _ => (previous..own, String::new()),
         }
     }
@@ -1138,10 +1134,11 @@ impl Editing<'_> {
 
     /// [`Operation::Comment`].
     fn comment(&self, site: &Site<'_>, path: &Path, text: &str) -> Result<Planned, Error> {
-        if text.chars().any(char::is_control) {
+        if text.chars().any(render::escaped) {
             return Err(unwritable(
                 path,
-                "a comment is one line, of no control character",
+                "a comment is one line, of no character written only escaped: no control \
+                 character, no separator, no byte order mark",
             ));
         }
         render::templated(text).map_err(|why| unwritable(path, why))?;

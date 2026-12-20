@@ -11,8 +11,8 @@
 //! is, and its one peer, the other end: the networks it provides, which it
 //! may send from, and where it is reached, where it is.
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::{Entry, Instances, Project, at, refused};
 use crate::error::{Error, Location};

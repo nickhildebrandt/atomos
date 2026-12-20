@@ -448,11 +448,13 @@ fn a_pppoe_method_is_one_of_three_and_the_two_never_admitted_are_refused_saying_
             assert!(refused.contains(said), "{method}, {said}: {refused}");
         }
     }
-    // Anything else is no method, and the three are listed.
+    // Anything else is no method, and the three are listed; the word is a
+    // value, and not repeated (decision 0126).
     let unknown = written("kerberos").expect_err("no such method").to_string();
-    for said in ["kerberos", "pap", "chap", "ms_chap_v2"] {
+    for said in ["gw.atomos.yaml:6:", "pap", "chap", "ms_chap_v2"] {
         assert!(unknown.contains(said), "{said}: {unknown}");
     }
+    assert!(!unknown.contains("kerberos"), "{unknown}");
     assert!(!unknown.contains("never offered"), "{unknown}");
 }
 

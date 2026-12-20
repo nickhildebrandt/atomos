@@ -104,9 +104,7 @@ fn inline_text(text: &str, context: Context) -> String {
     if plain(text, context) && reads_as_text(text) {
         return text.to_owned();
     }
-    if text.chars().all(|character| {
-        !character.is_control() && !matches!(character, '\u{2028}' | '\u{2029}' | '\u{feff}')
-    }) {
+    if !text.chars().any(escaped) {
         return format!("'{}'", text.replace('\'', "''"));
     }
     double_quoted(text)
@@ -115,8 +113,9 @@ fn inline_text(text: &str, context: Context) -> String {
 /// Whether `text` can be written plain in `context` and read back as these
 /// characters: no white space at either end, no control character, no
 /// indicator first but a dash, question mark or colon before a character
-/// that is no space, no `: ` or ` #`, and in a flow collection no
-/// indicator of one.
+/// that is no space -- and no question mark first in a flow collection,
+/// which readers take for an explicit key there -- no `: ` or ` #`, and in
+/// a flow collection no indicator of one.
 fn plain(text: &str, context: Context) -> bool {
     let mut characters = text.chars();
     let (Some(first), second) = (characters.next(), characters.next()) else {
@@ -124,6 +123,7 @@ fn plain(text: &str, context: Context) -> bool {
     };
     let flow_indicator = |character: char| matches!(character, ',' | '[' | ']' | '{' | '}');
     let first_allowed = match first {
+        '?' if context == Context::Flow => false,
         '-' | '?' | ':' => second.is_some_and(|second| {
             second != ' ' && !(context == Context::Flow && flow_indicator(second))
         }),
@@ -140,10 +140,18 @@ fn plain(text: &str, context: Context) -> bool {
         && !text.starts_with("---")
         && !text.starts_with("...")
         && !text.chars().any(|character| {
-            character.is_control()
-                || matches!(character, '\u{2028}' | '\u{2029}' | '\u{feff}')
-                || (context == Context::Flow && flow_indicator(character))
+            escaped(character) || (context == Context::Flow && flow_indicator(character))
         })
+}
+
+/// Whether `character` is written escaped, in double quotes: a control
+/// character, a line or a paragraph separator, which a person reading the
+/// file cannot see, and every character the reader holds only escaped
+/// ([`atomos_yaml::events::holds`]).
+pub(super) fn escaped(character: char) -> bool {
+    character.is_control()
+        || matches!(character, '\u{2028}' | '\u{2029}')
+        || !atomos_yaml::events::holds(character)
 }
 
 /// `text` double-quoted, every character a double-quoted scalar cannot hold
@@ -157,9 +165,7 @@ fn double_quoted(text: &str) -> String {
             '\\' => written.push_str("\\\\"),
             '\n' => written.push_str("\\n"),
             '\t' => written.push_str("\\t"),
-            _ if character.is_control()
-                || matches!(character, '\u{2028}' | '\u{2029}' | '\u{feff}') =>
-            {
+            _ if escaped(character) => {
                 let _ = write!(written, "\\u{:04X}", u32::from(character));
             }
             _ => written.push(character),
@@ -171,8 +177,9 @@ fn double_quoted(text: &str) -> String {
 
 /// `text` as a literal block, where it is one: a line break in it -- a
 /// line ending in one, or several lines -- the first line beginning with
-/// no white space and not empty, no control character but tabs, and at
-/// most one final line break -- `|` with it, `|-` without.
+/// no white space and not empty, the last line not white space alone --
+/// where an edit could not tell the block ends -- no control character but
+/// tabs, and at most one final line break -- `|` with it, `|-` without.
 fn literal(text: &str) -> Option<(&'static str, Vec<String>)> {
     let (body, indicator) = match text.strip_suffix('\n') {
         Some(body) => (body, "|"),
@@ -182,10 +189,13 @@ fn literal(text: &str) -> Option<(&'static str, Vec<String>)> {
         && !body.is_empty()
         && !body.ends_with('\n')
         && !body.starts_with(char::is_whitespace)
-        && !body.chars().any(|character| {
-            (character.is_control() && !matches!(character, '\n' | '\t'))
-                || matches!(character, '\u{2028}' | '\u{2029}' | '\u{feff}')
-        });
+        && !body
+            .rsplit('\n')
+            .next()
+            .is_some_and(|last| !last.is_empty() && last.trim().is_empty())
+        && !body
+            .chars()
+            .any(|character| escaped(character) && !matches!(character, '\n' | '\t'));
     fits.then(|| (indicator, body.split('\n').map(str::to_owned).collect()))
 }
 

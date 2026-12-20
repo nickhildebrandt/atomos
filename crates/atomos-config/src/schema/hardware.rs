@@ -36,8 +36,8 @@
 //!
 //! [the drivers module]: ../../../../docs/modules/README.md
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;

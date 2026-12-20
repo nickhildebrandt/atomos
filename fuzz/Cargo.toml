@@ -115,15 +115,20 @@ atomos-vault = { path = "../crates/atomos-vault" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`).
 atomos-world = { path = "../crates/atomos-world" }
+# atomos's own YAML reader: its events, its typed reading and its places
+# (`read_yaml`), and the judge the editor's target holds the editor to
+# (`edit`), independent of the editor's model of the text.
+atomos-yaml = { path = "../crates/atomos-yaml" }
 # The gzip a scan's feed is kept in, which its readers read through: Debian's
 # zlib, as the workspace takes it.
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
-# The editor's fuzz target judges with the configuration's own reader and
-# the parser under it, at the workspace's versions: independent of the
-# editor's model of either.
-granit-parser = "=1.3.0"
-serde-saphyr = "=1.3.0"
-# The workspace's floor: 1.0.157 fixed the three advisories of 2026-12-06.
+# A typed reading of atomos's YAML, the shapes serde derives -- a table of
+# fields, a choice, a value with its place (`read_yaml`).
+serde = { version = "1.0.228", features = ["derive"] }
+# Any YAML read into one value, and JSON written back as YAML's flow: the
+# judge `read_yaml` holds atomos-yaml's readers to, and the editor's
+# (`edit`). The workspace's floor: 1.0.157 fixed the three advisories of
+# 2026-12-06.
 serde_json = "1.0.157"
 
 [[bin]]
@@ -511,6 +516,10 @@ path = "targets/read_directory_entries.rs"
 [[bin]]
 name = "read_socket_address"
 path = "targets/read_socket_address.rs"
+
+[[bin]]
+name = "read_yaml"
+path = "targets/read_yaml.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

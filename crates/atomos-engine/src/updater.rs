@@ -1176,12 +1176,11 @@ mod tests {
         let mut config =
             atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
         pushed_to(&mut config);
-        let (referenced, defined) = (config.name.referenced, config.name.defined);
-        config.updates = Some(atomos_config::Spanned::new(
+        let defined = config.name.defined;
+        config.updates = Some(atomos_yaml::Spanned::new(
             atomos_config::schema::update::Updates {
-                reachable_from: atomos_config::Spanned::new(Vec::new(), referenced, defined),
+                reachable_from: atomos_yaml::Spanned::new(Vec::new(), defined),
             },
-            referenced,
             defined,
         ));
         let mut rootfs = Rootfs::new();

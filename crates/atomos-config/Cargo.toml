@@ -45,11 +45,10 @@ atomos-vault = { workspace = true }
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).
 atomos-world = { workspace = true }
-# The parser serde-saphyr reads every configuration with, at the version it
-# uses: the editor lays a file out from its events and their places, and
-# reads every edit back with it, so that the editor and `validate` read a
-# file alike (decision 0101, decision 0021).
-granit-parser = { workspace = true }
+# The reader every configuration is read with, its grammar the editor lays
+# a file out from and reads every edit back with, so that the editor and
+# `validate` read a file alike (decisions 0101 and 0126).
+atomos-yaml = { workspace = true }
 # The journal of a write of several files names each file and its digests
 # in hexadecimal, a path holding any byte (decision 0101, "Written whole").
 hex = { workspace = true }
@@ -58,7 +57,6 @@ hex = { workspace = true }
 # 0101, "Written whole"; decision 0074).
 secrecy = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
-serde-saphyr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

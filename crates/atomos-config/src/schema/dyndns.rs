@@ -17,8 +17,8 @@
 //! [`EVERY`] seconds: atomos's standard and the providers' etiquette, asked
 //! often and updated only on a change, which no field changes (Q-518).
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::removed::{DyndnsEvery, Removed};
 use super::{VaultRef, at};
@@ -159,20 +159,12 @@ pub struct Dyndns {
 /// A protocol not yet read: the block's own fields say which, as the file is
 /// read, and a block that names none is refused then.
 fn unkept() -> Spanned<Protocol> {
-    Spanned::new(
-        Protocol::Dyndns2,
-        serde_saphyr::Location::UNKNOWN,
-        serde_saphyr::Location::UNKNOWN,
-    )
+    Spanned::new(Protocol::Dyndns2, atomos_yaml::Location::UNKNOWN)
 }
 
 /// A server not yet read, as [`unkept`] is a protocol.
 fn unset() -> Spanned<String> {
-    Spanned::new(
-        String::new(),
-        serde_saphyr::Location::UNKNOWN,
-        serde_saphyr::Location::UNKNOWN,
-    )
+    Spanned::new(String::new(), atomos_yaml::Location::UNKNOWN)
 }
 
 impl Dyndns {
@@ -219,7 +211,7 @@ impl Dyndns {
                 ));
             }
         };
-        self.protocol = Spanned::new(protocol, server.referenced, server.defined);
+        self.protocol = Spanned::new(protocol, server.defined);
         self.server = server.clone();
         Ok(())
     }

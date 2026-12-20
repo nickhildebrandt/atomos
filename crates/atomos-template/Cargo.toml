@@ -12,21 +12,20 @@ description = "Rendering a template with a set of values: the pure half, with no
 atomos-jinja = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
-# The parser the configuration is read with -- serde-saphyr's, at the version
-# it uses, so that one parser says where each printed value landed and reads
-# the result back (Q-101, decision 0021). A second version beside it is one
-# cargo-deny refuses, which keeps the two the same parser.
-granit-parser = { workspace = true }
+# The reader the configuration is read with, so that one grammar says where
+# each printed value landed and reads the result back (Q-101, decisions 0021
+# and 0126): where this crate thinks a value is and where the configuration's
+# reader puts it cannot differ.
+atomos-yaml = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
-# The oracle for what a configuration renders to: the parser it is read with
-# (Q-101). Both already in the build through atomos-config.
 proptest = { workspace = true }
+# The type a test reads a configuration into with the reader it is read with,
+# the oracle for what a configuration renders to (Q-101).
 serde = { workspace = true }
-serde-saphyr = { workspace = true }
 # Any YAML read into one type, for comparing two of them.
 serde_json = { workspace = true }
 

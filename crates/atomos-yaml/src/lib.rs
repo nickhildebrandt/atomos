@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos's own YAML reader: the subset of YAML 1.2 every configuration,
+//! settings file and template of atomos is written in, read by one grammar
+//! ([decision 0126](../../../docs/decisions/0126-atomos-yaml.md)).
+//!
+//! Three readers stand on that grammar, so that nothing reads a file
+//! otherwise than another:
+//!
+//! - [`read`], a type through serde: each field's type says what its value
+//!   is, and every refusal names the line and column and what the field
+//!   takes there, in the words of the file.
+//! - [`events`], the text as events with the bytes each covers, comments
+//!   among them: what the configuration editor lays a file out from and the
+//!   template engine places a value by.
+//! - [`resolution`], what a plain scalar is, for whoever writes one.
+//! - [`elsewhere`], what YAML 1.1 and 1.2 take a plain scalar for where
+//!   atomos reads text: where a value of any kind goes, such a word is
+//!   refused, to be written in quotes (Q-525).
+//!
+//! **The subset.** Block and flow collections, plain, single- and
+//! double-quoted scalars on one line, literal block scalars (`|`), and
+//! comments. Left out, each refused where it begins with what to write
+//! instead ([`Construct`]): anchors, aliases, tags, directives, document
+//! markers and a second document, explicit keys, folded block scalars, a
+//! plain or quoted scalar over several lines, a list or a table as a key,
+//! a carriage return, and a tab where YAML counts indentation. A key is
+//! written once in a table. `true` and `false` are the truth values,
+//! decimal digits the numbers; everything else plain is text -- but where
+//! a value of any kind goes, a word another reader of YAML takes for
+//! another kind, `yes` or `0644`, is refused ([`Kind::ReadOtherwise`]).
+//!
+//! **Bounds.** A text holds at most [`MOST_BYTES`], [`MOST_VALUES`] values
+//! nested at most [`MOST_DEPTH`] deep, and a key at most [`LONGEST_KEY`]
+//! characters: what reading costs is bounded by the text's length, and the
+//! reader's own stack by the depth.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod de;
+mod elsewhere;
+mod error;
+pub mod events;
+mod location;
+mod resolution;
+mod spanned;
+mod tree;
+
+use serde::Deserialize;
+
+pub use crate::elsewhere::{Elsewhere, Other, Versions, elsewhere};
+pub use crate::error::{
+    Construct, Error, Expected, Found, Kind, LONGEST_KEY, LONGEST_NAMED_WORD, MOST_BYTES,
+    MOST_DEPTH, MOST_VALUES, Shape, Trap,
+};
+pub use crate::location::{Lines, Location, Span};
+pub use crate::resolution::{Resolution, is_number_elsewhere, is_truth_elsewhere, resolution};
+pub use crate::spanned::{SPANNED_DEFINED, SPANNED_NAME, SPANNED_VALUE, Spanned};
+
+/// `text` read as a `T`.
+///
+/// # Errors
+///
+/// [`Error`], at its line and column: where the text is not atomos's YAML,
+/// and where a value is not what its field takes.
+pub fn read<'a, T: Deserialize<'a>>(text: &'a str) -> Result<T, Error> {
+    let root = tree::read(text)?;
+    let lines = Lines::of(text);
+    let reader = de::Reader {
+        node: &root,
+        lines: &lines,
+    };
+    T::deserialize(reader).map_err(|error| error.placed(lines.location(root.at)))
+}

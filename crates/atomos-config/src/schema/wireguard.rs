@@ -14,8 +14,8 @@
 //! never a person (Q-183): its key is written here as its public half, or
 //! `generate` for a pair the build makes once and hands over (decision 0013).
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;

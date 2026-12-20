@@ -78,3 +78,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
 | atomos-xtask | yes | yes | yes | no -- reads only the repository's own manual and the grammar compiled into it, never what a user hands it; its readers are held by property tests |
+| atomos-yaml | yes | yes | yes | yes |

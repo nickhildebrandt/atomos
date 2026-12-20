@@ -28,7 +28,7 @@
 use std::fmt;
 use std::fmt::Write as _;
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use crate::error::{Error, Location};
 use crate::project::{Entry, Instances, MachineFile, Project};

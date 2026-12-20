@@ -2,10 +2,11 @@
 
 //! A configuration's values, printed as one value each (Q-101).
 //!
-//! The oracle is the parser the configuration is read with: whatever a value
-//! holds, the YAML that comes out reads back as that value, in the place the
-//! template put it, and as nothing else. A value that cannot be held where it
-//! is printed is refused, never let through as something it was not.
+//! The oracle is the reader the configuration is read with (decision 0126):
+//! whatever a value holds, the YAML that comes out reads back as that value,
+//! in the place the template put it, and as nothing else. A value that cannot
+//! be held where it is printed is refused, never let through as something it
+//! was not.
 
 use std::collections::BTreeMap;
 
@@ -25,7 +26,7 @@ fn refused(template: &str, context: &Context) -> String {
 }
 
 fn read<T: serde::de::DeserializeOwned>(text: &str) -> T {
-    serde_saphyr::from_str(text)
+    atomos_yaml::read(text)
         .unwrap_or_else(|error| panic!("{text:?}: {}", atomos_journal::said(&error)))
 }
 
@@ -78,16 +79,20 @@ fn every_kind_of_value_is_one_value_where_a_value_goes() {
 }
 
 #[test]
-fn a_float_that_is_no_number_is_yamls_own() {
-    // The engine writes them as Python does, `nan` and `inf`, which YAML
-    // reads as text; placed, they are YAML's own.
-    assert_eq!(
-        rendered_yaml(
-            "a: {{ 'nan'|float }}\nb: {{ 'inf'|float }}\nc: {{ '-inf'|float }}\n",
-            &Context::new()
-        ),
-        "a: .nan\nb: .inf\nc: -.inf\n"
-    );
+fn a_float_that_is_no_finite_number_is_refused() {
+    // atomos's YAML has no spelling for one (decision 0126): `.inf` is text
+    // to it, and a configuration that printed one would read another value
+    // than the template meant.
+    for number in ["'nan'|float", "'inf'|float", "'-inf'|float"] {
+        let said = refused(&format!("a: {{{{ {number} }}}}\n"), &Context::new());
+        assert!(
+            said.contains(
+                "a number that is no finite one -- not a number, or an infinity -- which a \
+                 configuration has no spelling for"
+            ),
+            "{number}: {said}"
+        );
+    }
 }
 
 #[test]
@@ -106,7 +111,8 @@ fn inside_quotes_a_value_is_part_of_the_text_around_it() {
 
 #[test]
 fn inside_double_quotes_tabs_returns_and_spaces_at_the_edge_are_kept() {
-    // Escaped, so that YAML reads them back rather than folding them away.
+    // Tabs and returns escaped, and spaces at the edge kept as they are:
+    // quotes on one line fold nothing away.
     let context = Context::new()
         .with("edge", " \tpadded\t ")
         .with("controls", "a\tb\rc");
@@ -239,6 +245,30 @@ fn a_value_that_cannot_be_held_where_it_is_is_refused() {
 }
 
 #[test]
+fn a_value_where_the_reader_reads_no_value_leaves_the_configuration_refused_there() {
+    // A folded block, an anchor, a tag: the reader refuses each where it
+    // begins. A value printed in one goes in whole and is never read, and
+    // the configuration is refused at the same place as without it.
+    for (template, line) in [
+        ("a: 1\nb: >\n  {{ v }}\n", 2),
+        ("a: &x {{ v }}\n", 1),
+        ("a: !t {{ v }}\n", 1),
+    ] {
+        let text = rendered_yaml(template, &with("x\ny: z"));
+        assert!(text.contains("\"x\\ny: z\""), "{text}");
+        let Err(error) = atomos_yaml::read::<serde_json::Value>(&text) else {
+            panic!("{text:?} is read");
+        };
+        assert_eq!(
+            error.location().line(),
+            line,
+            "{text:?}: {}",
+            atomos_journal::said(&error)
+        );
+    }
+}
+
+#[test]
 fn a_marking_character_in_the_template_is_refused_at_its_place() {
     let said = refused("a: 1\nb: \"\u{e000}\"\n", &Context::new());
     assert!(said.starts_with("a.yaml:2"), "{said}");
@@ -296,9 +326,10 @@ fn a_name_nobody_set_is_still_named() {
 }
 
 #[test]
-fn a_value_is_nested_as_deep_as_sixty_four_and_no_deeper() {
+fn a_value_is_nested_as_deep_as_thirty_two_and_no_deeper() {
     // Lists in lists, and tables in tables: at the bound printed, one past
-    // it refused.
+    // it refused -- half as deep as the reader reads, so that the value at
+    // the bound is read inside the configuration's own table.
     let nested = |depth: usize, table: bool| {
         (0..depth).fold(Value::from("x"), |inner, _| {
             if table {
@@ -309,9 +340,10 @@ fn a_value_is_nested_as_deep_as_sixty_four_and_no_deeper() {
         })
     };
     for table in [false, true] {
-        rendered_yaml("a: {{ v }}\n", &Context::new().with("v", nested(64, table)));
-        let said = refused("a: {{ v }}\n", &Context::new().with("v", nested(65, table)));
-        assert!(said.contains("nested more than 64 deep"), "{said}");
+        let text = rendered_yaml("a: {{ v }}\n", &Context::new().with("v", nested(32, table)));
+        let _: serde_json::Value = read(&text);
+        let said = refused("a: {{ v }}\n", &Context::new().with("v", nested(33, table)));
+        assert!(said.contains("nested more than 32 deep"), "{said}");
     }
 }
 
@@ -362,7 +394,7 @@ fn the_bounds_hold_for_a_configuration_too() {
 
     let deep = (0..70).fold(Value::from("x"), |inner, _| Value::List(vec![inner]));
     let said = refused("a: {{ v }}\n", &Context::new().with("v", deep));
-    assert!(said.contains("nested more than 64 deep"), "{said}");
+    assert!(said.contains("nested more than 32 deep"), "{said}");
 }
 
 #[test]
@@ -396,10 +428,11 @@ fn many_small_values_are_held_to_the_bound_as_one_large_one() {
 
 #[test]
 fn a_configuration_prints_at_most_a_hundred_thousand_values() {
-    // Q-129: the count is what a printed value costs -- an account of each
-    // in the parser that holds the result to what was meant -- so the count
-    // is bounded, a list's items and the list itself among it. A list of a
-    // hundred thousand numbers is a hundred thousand and one values.
+    // Q-129: the count is what a printed value costs -- each is walked, and
+    // read again as an event of its own when the result is held to what was
+    // meant -- so the count is bounded, a list's items and the list itself
+    // among it. A list of a hundred thousand numbers is a hundred thousand
+    // and one values.
     let said = refused("a: {{ range(100000)|list }}\n", &Context::new());
     assert!(
         said.contains("it prints more than 100000 values, which no configuration comes near"),
@@ -645,7 +678,7 @@ proptest! {
         // the value; with the value, it reads as that and nothing else -- or
         // is refused, by the renderer or by YAML.
         prop_assume!(!value.contains(STAND_IN));
-        let read = |text: &str| serde_saphyr::from_str::<serde_json::Value>(text).ok();
+        let read = |text: &str| atomos_yaml::read::<serde_json::Value>(text).ok();
         let Some(meant) = render_yaml("a.yaml", &template, &with(STAND_IN)).ok().and_then(|text| read(&text)) else {
             return Ok(());
         };
@@ -656,7 +689,7 @@ proptest! {
             return Ok(());
         };
         let meant = standing_for(&meant, &value);
-        if template.contains(['|', '>']) {
+        if template.contains('|') {
             prop_assert_eq!(unchomped(&got), unchomped(&meant), "{:?} rendered to {:?}", template, text);
         } else {
             prop_assert_eq!(got, meant, "{:?} rendered to {:?}", template, text);

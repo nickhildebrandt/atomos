@@ -18,8 +18,8 @@ mod pair;
 
 use std::collections::BTreeMap;
 
+use atomos_yaml::Spanned;
 use serde::Deserialize;
-use serde_saphyr::Spanned;
 
 use crate::error::{Error, Location};
 use crate::schema::acknowledge::Acknowledgement;
@@ -479,13 +479,9 @@ impl Attachment {
     /// network it is on.
     #[must_use]
     pub fn role(&self) -> Spanned<Role> {
-        self.role.clone().unwrap_or_else(|| {
-            Spanned::new(
-                Role::Consumer,
-                self.network.referenced,
-                self.network.defined,
-            )
-        })
+        self.role
+            .clone()
+            .unwrap_or_else(|| Spanned::new(Role::Consumer, self.network.defined))
     }
 }
 
@@ -510,16 +506,6 @@ fn refused(
     .at()
 }
 
-/// How a project's files are read, and everything read with their reader
-/// -- the variables block, a command's structured output, the editor's check
-/// of what a value means: by YAML 1.2's rules, whose only yes and no are
-/// `true` and `false` -- `yes`, `on` and `y` are text, and a field that
-/// takes a yes or no refuses them (rules.md, Values). The reader's default
-/// reads YAML 1.1's, which took `proprietary: yes` for a consent.
-pub(crate) fn yaml_1_2() -> serde_saphyr::Options {
-    serde_saphyr::options! { strict_booleans: true }
-}
-
 /// Read a project file and check it on its own terms: its names, its sites,
 /// its networks and its machines.
 ///
@@ -527,18 +513,11 @@ pub(crate) fn yaml_1_2() -> serde_saphyr::Options {
 ///
 /// [`Error`] naming the file, the line and the column.
 pub fn read(path: &str, source: &str) -> Result<Project, Error> {
-    let mut project: Project =
-        serde_saphyr::from_str_with_options(source, yaml_1_2()).map_err(|error| {
-            let location = error.location().map(|at| Location {
-                line: at.line(),
-                column: at.column(),
-            });
-            Error::Parse {
-                path: path.to_owned(),
-                location,
-                message: crate::parser_said(&error),
-            }
-        })?;
+    let mut project: Project = atomos_yaml::read(source).map_err(|error| Error::Parse {
+        path: path.to_owned(),
+        location: Some(crate::parser_location(&error)),
+        message: crate::parser_said(&error),
+    })?;
     project.ends = last_line(source);
     project.check(path)?;
     crate::nothing_written(path, source)?;
@@ -1131,18 +1110,11 @@ impl Project {
 /// file does not take, among them what is its entry's or the project's to
 /// say, with the keys it takes.
 pub fn machine(path: &str, source: &str) -> Result<MachineFile, Error> {
-    let mut machine: MachineFile = serde_saphyr::from_str_with_options(source, yaml_1_2())
-        .map_err(|error| {
-            let location = error.location().map(|at| Location {
-                line: at.line(),
-                column: at.column(),
-            });
-            Error::Parse {
-                path: path.to_owned(),
-                location,
-                message: crate::parser_said(&error),
-            }
-        })?;
+    let mut machine: MachineFile = atomos_yaml::read(source).map_err(|error| Error::Parse {
+        path: path.to_owned(),
+        location: Some(crate::parser_location(&error)),
+        message: crate::parser_said(&error),
+    })?;
     machine.settle(path)?;
     machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
     machine.ends = last_line(source);
@@ -1511,7 +1483,6 @@ fn tests_named_once(path: &str, config: &Config) -> Result<(), Error> {
 fn named_as_a_class(config: &mut Config, entry: &Entry) -> FromTheProject {
     config.hostname = Some(Spanned::new(
         format!("{}{DEVICE}", entry.name.value),
-        entry.instances.referenced,
         entry.instances.defined,
     ));
     FromTheProject {
@@ -1913,11 +1884,9 @@ fn network(
             // -- a router of the project's translates the addresses -- said
             // at its own line. Where the project says the internet is there,
             // the way out written states what that says (D8).
-            (Some(way_out), None | Some(Internet::None)) => Some(Spanned::new(
-                Internet::Outbound,
-                way_out.referenced,
-                way_out.defined,
-            )),
+            (Some(way_out), None | Some(Internet::None)) => {
+                Some(Spanned::new(Internet::Outbound, way_out.defined))
+            }
             _ => declared.internet.clone(),
         },
         // Its addresses, where somebody else's DHCP server hands this
@@ -2077,7 +2046,6 @@ fn address(
             a_host_of(declared, path, written, (octets, length))?;
             Ok(Spanned::new(
                 format!("{}/{length}", written.value),
-                written.referenced,
                 written.defined,
             ))
         }
@@ -2085,19 +2053,11 @@ fn address(
         (None, Some((octets, length))) if attachment.provides() => {
             let range = declared.range.as_ref().unwrap_or(&declared.name);
             let first = std::net::Ipv4Addr::from(u32::from_be_bytes(octets).wrapping_add(1));
-            Ok(Spanned::new(
-                format!("{first}/{length}"),
-                range.referenced,
-                range.defined,
-            ))
+            Ok(Spanned::new(format!("{first}/{length}"), range.defined))
         }
         // Nothing derives one: the network hands it out, as every network
         // somebody else runs does unless told otherwise.
-        (None, _) => Ok(Spanned::new(
-            "dhcp".to_owned(),
-            attachment.network.referenced,
-            attachment.network.defined,
-        )),
+        (None, _) => Ok(Spanned::new("dhcp".to_owned(), attachment.network.defined)),
     }
 }
 
@@ -2146,11 +2106,7 @@ fn dialled(
              session in: make the machine that dials one of its own",
         ));
     }
-    Ok(Spanned::new(
-        "pppoe".to_owned(),
-        session.username.referenced,
-        session.username.defined,
-    ))
+    Ok(Spanned::new("pppoe".to_owned(), session.username.defined))
 }
 
 /// Every machine of a project, assembled, and each that runs a network told

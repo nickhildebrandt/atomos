@@ -235,9 +235,7 @@ fn a_kiosk_s_display_weston_or_console_is_refused_for_graphical_or_text() {
             "kiosk:\n  user: kiosk\n  display: {former}\n  url: https://example.com/\n"
         ));
         assert!(
-            message.contains(&format!(
-                "unknown variant `{former}`, expected one of graphical, text"
-            )),
+            message.contains("expected one of graphical, text here, and found another word"),
             "{former}: {message}"
         );
         assert_eq!(line, 3, "{former}: {message}");

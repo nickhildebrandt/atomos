@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{Error, Location};

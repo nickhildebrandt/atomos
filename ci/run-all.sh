@@ -716,14 +716,18 @@ check_dependency_direction() {
         # of a configuration contributes to (Q-318): a leaf both sides reach.
         # And the velocity brake's catalogue and limits, which the project's
         # `brake` block is read into (decision 0097).
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-ingress atomos-hardware atomos-brake atomos-syscall"
+        # And the YAML every file of a project is written in, read by
+        # atomos's own reader (decision 0126): a leaf.
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-ingress atomos-hardware atomos-brake atomos-syscall atomos-yaml"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
         # carries and the proof signs (Q-318).
         # And where the updater's writer finds the brake's clock reading, and
         # the commands its unit reads it with (decision 0097).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-syscall"
+        # And where a value of the configuration was written, which a
+        # refusal names (decision 0126).
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -740,7 +744,7 @@ check_dependency_direction() {
         # escrowed to, written as the keyring's escrow reads them (Q-439).
         # And the XDP program's sources, which the ingress module compiles,
         # and the names its unit and loader share (decision 0086).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -822,8 +826,9 @@ check_dependency_direction() {
         # depends on nothing: whoever may read the settings may not inherit half
         # the build through them -- and the policy's digest, a leaf.
         # And the network plan it writes for the Network Manager (decision
-        # 0121), a leaf.
-        "atomos-settings: atomos-cryptography atomos-journal atomos-network-plan"
+        # 0121), a leaf. And the YAML reader the configuration is read with,
+        # a leaf (decision 0126).
+        "atomos-settings: atomos-cryptography atomos-journal atomos-network-plan atomos-yaml"
         # The network plan (decision 0121): its types, its reader and its
         # writer, shared by the settings' writer and the Network Manager. A
         # leaf: whoever reads a plan inherits nothing through it.
@@ -845,18 +850,25 @@ check_dependency_direction() {
         # requirements page ends with what each part of a machine adds to
         # what its image needs, from the configuration's one list (Q-318).
         # An earlier list's tree taken away whole, as the command line takes
-        # a kept version away (§5d rule 41). Nothing depends on it.
-        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal"
+        # a kept version away (§5d rule 41). A page's front matter and the
+        # terminology, read as every YAML file of the project is (decision
+        # 0126). Nothing depends on it.
+        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal atomos-yaml"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
         # reimplementing a substitution each.
         # And an error made text, said with every cause under it (§5d rule
-        # 39): a leaf.
-        "atomos-template: atomos-jinja atomos-journal"
+        # 39): a leaf. And the YAML reader the configuration is read with,
+        # whose events say where a printed value landed (decision 0126).
+        "atomos-template: atomos-jinja atomos-journal atomos-yaml"
         # The template engine, atomos's own (decision 0030): a language, and
         # nothing it could reach a process, a file or the network through.
         "atomos-jinja:"
+        # atomos's own YAML reader (decision 0126): a language too, read on
+        # both sides of the workspace, with nothing it could reach a
+        # process, a file or the network through.
+        "atomos-yaml:"
         # How every tool shows what it does, and how every tool asks (§6b):
         # leaves but for the kernel's interface (a terminal's size, its echo),
         # so that every tool can use them and none of them can reach into
@@ -1916,7 +1928,7 @@ check_no_configuration_from_code() {
     # reads as YAML is a call nobody's compiler checks. The parser is the
     # configuration crate's, for the operator's file; the CLI reads that file,
     # and the settings crate reads its own format.
-    local pattern='atomos_config::read\(|block_of\(|serde_saphyr::'
+    local pattern='atomos_config::read\(|block_of\(|atomos_yaml::(read\(|events::)'
     local inspected=0
     while IFS= read -r file; do
         [ -z "$file" ] && continue
@@ -2098,7 +2110,10 @@ check_error_impls() {
     # writes the impl the same way everywhere and says the cause once (§6).
     # An impl written by hand is on ci/hand-written-errors.tsv with its
     # reason, or fails; an entry whose impl is gone fails too, so that the
-    # list only shrinks.
+    # list only shrinks. Every trait named `Error` counts, by any path, but
+    # serde's `de::Error` and `ser::Error`, which a deserializer's error type
+    # implements beside the derive (decision 0126): they make no error type
+    # by hand.
     local listed="$REPO_ROOT/ci/hand-written-errors.tsv"
     local -A excepted=()
     local entry reason inspected=0 written=0
@@ -2126,7 +2141,8 @@ check_error_impls() {
             note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
             action "derive thiserror::Error: the message in #[error(...)], the cause a #[source] field"
         done < <(production_code "$file" \
-            | grep -nE '(^|[^[:alnum:]_])impl([[:space:]]*<[^>]*>)?[[:space:]]+([[:alnum:]_]+::)*Error[[:space:]]+for[[:space:]]' || true)
+            | grep -nE '(^|[^[:alnum:]_])impl([[:space:]]*<[^>]*>)?[[:space:]]+([[:alnum:]_]+::)*Error[[:space:]]+for[[:space:]]' \
+            | grep -vE '(^|[^[:alnum:]_])(serde::)?(de|ser)::Error[[:space:]]+for[[:space:]]' || true)
     done < <(tracked_files 'crates/*/src/*.rs')
     for entry in "${!excepted[@]}"; do
         [ "${excepted[$entry]}" -eq 1 ] && continue

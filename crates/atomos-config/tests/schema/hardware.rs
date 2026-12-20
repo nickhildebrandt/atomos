@@ -49,9 +49,13 @@ fn something_that_is_not_a_hardware_category_is_not_silently_ignored() {
     // it that installed the rest would be a machine missing exactly the driver
     // its operator was thinking about.
     let error = alone("hardware: [radeon]\n").expect_err("a chipset is not a category");
+    // Said at its place, with the categories there are; the word is a
+    // value, and not repeated (decision 0126).
     let said = error.to_string();
     assert!(
-        said.contains("hardware") || said.contains("radeon"),
+        said.contains(":1:12:")
+            && said.contains("amd_graphics, intel_graphics, nvidia_graphics, audio, wifi")
+            && !said.contains("radeon"),
         "{said}"
     );
 }

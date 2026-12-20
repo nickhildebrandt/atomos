@@ -278,14 +278,9 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
         let name = &machines[index].0.name;
         let (entered, outbound) = (
             at(name),
-            serde_saphyr::Spanned::new(
-                crate::schema::networks::Internet::Outbound,
-                name.referenced,
-                name.defined,
-            ),
+            atomos_yaml::Spanned::new(crate::schema::networks::Internet::Outbound, name.defined),
         );
-        let gateway =
-            router.map(|router| serde_saphyr::Spanned::new(router, name.referenced, name.defined));
+        let gateway = router.map(|router| atomos_yaml::Spanned::new(router, name.defined));
         let machine = &mut machines[index].2;
         machine.networks[attached].internet = Some(outbound);
         if gateway.is_some() {

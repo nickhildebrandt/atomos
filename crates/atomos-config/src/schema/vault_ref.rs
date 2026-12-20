@@ -14,8 +14,8 @@
 
 use std::fmt;
 
+use atomos_yaml::Spanned;
 use serde::{Deserialize, Deserializer};
-use serde_saphyr::Spanned;
 
 use super::at;
 use crate::error::Error;
@@ -128,7 +128,7 @@ mod tests {
     fn a_value_read_where_a_reference_belongs_is_not_printed_for_debugging() {
         // Between reading and the check step, the value is whatever was typed;
         // a configuration printed then must not carry the secret with it.
-        let typed: VaultRef = serde_saphyr::from_str("hunter2").expect("any text is read");
+        let typed: VaultRef = atomos_yaml::read("hunter2").expect("any text is read");
         let printed = format!("{typed:?}");
         assert!(!printed.contains("hunter2"), "{printed}");
         assert_eq!(typed.entry(), "", "and it names no entry");

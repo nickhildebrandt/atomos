@@ -9,7 +9,7 @@
 //! left before it takes dpkg out ([the tooling](../../../../docs/build/packages.md#6-the-package-tooling-taken-out)),
 //! and afterwards there is nobody to ask.
 
-use serde_saphyr::Spanned;
+use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, PACKAGE_LIST, off_the_list};
 
