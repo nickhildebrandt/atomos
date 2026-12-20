@@ -298,7 +298,7 @@ fn esp_device(numbers: Option<&str>, nodes: &Path) -> Result<Option<(File, Align
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
-        .custom_flags(rustix::fs::OFlags::EXCL.bits().cast_signed())
+        .custom_flags(atomos_syscall::fs::OFlags::EXCL.bits().cast_signed())
         .open(&node)
         .map_err(|error| held(&node, error))?;
     let alignment =
@@ -309,7 +309,7 @@ fn esp_device(numbers: Option<&str>, nodes: &Path) -> Result<Option<(File, Align
 /// Why the ESP's partition at `node` could not be opened for this alone:
 /// held, where the kernel says it is busy.
 fn held(node: &Path, error: std::io::Error) -> anyhow::Error {
-    if error.raw_os_error() == Some(rustix::io::Errno::BUSY.raw_os_error()) {
+    if error.raw_os_error() == Some(atomos_syscall::Errno::BUSY.raw_os_error()) {
         return anyhow::anyhow!(
             "the ESP, {}, is mounted or held by another program, and nothing has been written: \
              what is written beneath a filesystem in use its driver writes over again -- \
@@ -437,7 +437,7 @@ fn spooled(directory: &Path) -> Result<File> {
         .read(true)
         .write(true)
         .mode(0o600)
-        .custom_flags(rustix::fs::OFlags::TMPFILE.bits().cast_signed())
+        .custom_flags(atomos_syscall::fs::OFlags::TMPFILE.bits().cast_signed())
         .open(directory)
         .with_context(|| {
             format!(
@@ -1764,13 +1764,13 @@ pub(crate) mod tests {
     /// all noughts, with where it is -- a hole and a block of noughts the
     /// same, as both read the same.
     fn fingerprint(disk: &Path) -> [u8; 32] {
-        use rustix::fs::SeekFrom;
+        use atomos_syscall::fs::SeekFrom;
         let file = File::open(disk).expect("opened");
         let end = file.metadata().expect("its size").len();
         let mut hash = atomos_cryptography::digest::Sha256::new();
         let mut at = 0;
-        while let Ok(data) = rustix::fs::seek(&file, SeekFrom::Data(at)) {
-            let hole = rustix::fs::seek(&file, SeekFrom::Hole(data)).expect("a hole after");
+        while let Ok(data) = atomos_syscall::fs::seek(&file, SeekFrom::Data(at)) {
+            let hole = atomos_syscall::fs::seek(&file, SeekFrom::Hole(data)).expect("a hole after");
             let mut block = vec![0u8; 1 << 20];
             let mut from = data;
             while from < hole {
@@ -2827,13 +2827,16 @@ pub(crate) mod tests {
             .expect("opened")
             .expect("a device");
         assert_eq!(alignment, Alignment::CACHED);
-        let flags = rustix::fs::fcntl_getfl(&opened).expect("its flags");
-        assert!(!flags.contains(rustix::fs::OFlags::DIRECT), "{flags:?}");
+        let flags = atomos_syscall::fs::fcntl_getfl(&opened).expect("its flags");
+        assert!(
+            !flags.contains(atomos_syscall::fs::OFlags::DIRECT),
+            "{flags:?}"
+        );
         std::fs::create_dir(nodes.join("8:2")).expect("no device");
         assert!(esp_device(Some("8:2"), nodes).is_err());
         let busy = held(
             &nodes.join("8:1"),
-            std::io::Error::from_raw_os_error(rustix::io::Errno::BUSY.raw_os_error()),
+            std::io::Error::from_raw_os_error(atomos_syscall::Errno::BUSY.raw_os_error()),
         );
         assert!(
             busy.to_string()

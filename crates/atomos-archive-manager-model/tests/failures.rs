@@ -585,11 +585,11 @@ fn files_to_add_that_cannot_be_named_or_read_are_said() {
     );
     std::os::unix::fs::symlink(root.path().join("loop"), root.path().join("loop/again"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
         root.path().join("folder/pipe"),
-        rustix::fs::FileType::Fifo,
-        rustix::fs::Mode::from_raw_mode(0o600),
+        atomos_syscall::fs::FileType::Fifo,
+        atomos_syscall::fs::Mode::from_raw_mode(0o600),
         0,
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));

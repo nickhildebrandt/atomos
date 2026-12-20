@@ -9,16 +9,16 @@ rust-version.workspace = true
 description = "The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable"
 
 [dependencies]
+# The system calls extraction stays beneath its destination with:
+# openat2(2)'s RESOLVE_BENEATH and the *at(2) calls on one name (decision
+# 0114).
+atomos-syscall = { workspace = true }
 # bzip2's streams, of .bz2 and .tar.bz2 (decision 0114).
 bzip2 = { workspace = true }
 # gzip's streams, through Debian's zlib (decision 0039).
 flate2 = { workspace = true }
 # xz's and lzma's streams, through Debian's liblzma (decision 0039).
 liblzma = { workspace = true }
-# The system calls extraction stays beneath its destination with:
-# openat2(2)'s RESOLVE_BENEATH and the *at(2) calls on one name (decision
-# 0114).
-rustix = { workspace = true, features = ["fs"] }
 # The tar format, read and written (decision 0114).
 tar = { workspace = true }
 # The new archive written beside the old and renamed over it, so that a

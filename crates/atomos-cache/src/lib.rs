@@ -633,11 +633,11 @@ pub fn suited(root: &Path) -> Result<(), Error> {
         path: root.display().to_string(),
         source,
     };
-    let kind = rustix::fs::statfs(root)
+    let kind = atomos_syscall::fs::statfs(root)
         .map_err(|error| unusable(error.into()))?
         .f_type;
     let owner = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(root).map_err(unusable)?);
-    let builder = rustix::process::geteuid().as_raw();
+    let builder = atomos_syscall::process::geteuid().as_raw();
     suited_by(
         root,
         u64::try_from(kind).unwrap_or(u64::MAX),

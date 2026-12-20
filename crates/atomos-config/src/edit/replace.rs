@@ -250,7 +250,7 @@ fn access(path: &Path, mode: u32) -> Result<Access, Error> {
             mode,
             metadata.mode(),
             (metadata.uid(), metadata.gid()),
-            rustix::process::geteuid().as_raw(),
+            atomos_syscall::process::geteuid().as_raw(),
         ),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Access {
             mode: mode & 0o777,

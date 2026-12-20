@@ -116,11 +116,11 @@ pub fn is_modifiable(path: &Path, format: Format) -> bool {
 /// file goes into.
 #[must_use]
 pub fn may_write(path: &Path) -> bool {
-    rustix::fs::accessat(
-        rustix::fs::CWD,
+    atomos_syscall::fs::accessat(
+        atomos_syscall::fs::CWD,
         path,
-        rustix::fs::Access::WRITE_OK,
-        rustix::fs::AtFlags::EACCESS,
+        atomos_syscall::fs::Access::WRITE_OK,
+        atomos_syscall::fs::AtFlags::EACCESS,
     )
     .is_ok()
 }

@@ -34,7 +34,10 @@ fn exercise(data: &[u8]) {
         assert_eq!(proven::read(&public, policy, value), found);
         match found {
             Ok(proven::Found::Record(record)) => {
-                assert_eq!(value.map(<[u8]>::to_vec), Some(proven::written(record.count).to_vec()));
+                assert_eq!(
+                    value.map(<[u8]>::to_vec),
+                    Some(proven::written(record.count).to_vec())
+                );
                 assert_eq!(record.day().is_none(), record.count == 0);
             }
             Ok(proven::Found::Unwritten | proven::Found::Unbound) => {}

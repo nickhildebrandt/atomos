@@ -1807,11 +1807,11 @@ fn a_partial_file_that_cannot_be_written_is_said_with_its_path() {
     // A pipe where the partial file goes: opened, and never cut or
     // written to its place.
     let partial = cache.path().join(format!(".{}.0.partial", one.sha256));
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
         &partial,
-        rustix::fs::FileType::Fifo,
-        rustix::fs::Mode::from_raw_mode(0o644),
+        atomos_syscall::fs::FileType::Fifo,
+        atomos_syscall::fs::Mode::from_raw_mode(0o644),
         0,
     )
     .expect("a pipe");

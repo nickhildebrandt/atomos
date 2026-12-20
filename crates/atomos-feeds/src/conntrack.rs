@@ -28,8 +28,8 @@
 
 use std::net::Ipv4Addr;
 
-use rustix::net::netlink::SocketAddrNetlink;
-use rustix::net::{AddressFamily, RecvFlags, SendFlags, SocketType};
+use atomos_syscall::net::netlink::SocketAddrNetlink;
+use atomos_syscall::net::{RecvFlags, Waiting};
 
 use crate::networks::{self, Network};
 
@@ -242,20 +242,14 @@ pub fn forget(cover: &[Network]) -> std::io::Result<usize> {
     if cover.is_empty() {
         return Ok(0);
     }
-    let socket = rustix::net::socket(
-        AddressFamily::NETLINK,
-        SocketType::RAW,
-        Some(rustix::net::netlink::NETFILTER),
+    let socket = atomos_syscall::net::netlink::socket(
+        atomos_syscall::net::netlink::NETFILTER,
+        Waiting::Blocks,
     )?;
-    rustix::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
+    atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
     let kernel = SocketAddrNetlink::new(0, 0);
     let mut buffer = vec![0u8; READ];
-    rustix::net::sendto(
-        &socket,
-        &request(GET, REQUEST | DUMP, &[]),
-        SendFlags::empty(),
-        &kernel,
-    )?;
+    atomos_syscall::net::sendto(&socket, &request(GET, REQUEST | DUMP, &[]), &kernel)?;
     let mut tracked = Vec::new();
     loop {
         let received = received(&socket, &mut buffer)?;
@@ -265,10 +259,9 @@ pub fn forget(cover: &[Network]) -> std::io::Result<usize> {
     }
     let mut forgotten = 0;
     for entry in chosen(&tracked, cover) {
-        rustix::net::sendto(
+        atomos_syscall::net::sendto(
             &socket,
             &request(DELETE, REQUEST | ACKNOWLEDGED, &entry.named),
-            SendFlags::empty(),
             &kernel,
         )?;
         let received = received(&socket, &mut buffer)?;
@@ -295,15 +288,16 @@ fn deleted(answer: &[u8]) -> std::io::Result<usize> {
 /// off: how many bytes.
 fn received(socket: &std::os::fd::OwnedFd, buffer: &mut [u8]) -> std::io::Result<usize> {
     retried(|| {
-        rustix::net::recv(socket, &mut *buffer, RecvFlags::empty()).map(|(received, _)| received)
+        atomos_syscall::net::recv(socket, &mut *buffer, RecvFlags::empty())
+            .map(|(received, _)| received)
     })
 }
 
 /// `call`, made again for as long as a signal breaks it off.
-fn retried<T>(mut call: impl FnMut() -> rustix::io::Result<T>) -> std::io::Result<T> {
+fn retried<T>(mut call: impl FnMut() -> Result<T, atomos_syscall::Errno>) -> std::io::Result<T> {
     loop {
         match call() {
-            Err(rustix::io::Errno::INTR) => {}
+            Err(atomos_syscall::Errno::INTR) => {}
             done => return done.map_err(Into::into),
         }
     }
@@ -542,16 +536,16 @@ mod tests {
         let answer = retried(|| {
             calls += 1;
             if calls < 3 {
-                Err(rustix::io::Errno::INTR)
+                Err(atomos_syscall::Errno::INTR)
             } else {
                 Ok(calls)
             }
         });
         assert_eq!(answer.expect("made again"), 3);
-        let refused = retried(|| Err::<(), _>(rustix::io::Errno::NOBUFS)).expect_err("refused");
+        let refused = retried(|| Err::<(), _>(atomos_syscall::Errno::NOBUFS)).expect_err("refused");
         assert_eq!(
             refused.raw_os_error(),
-            Some(rustix::io::Errno::NOBUFS.raw_os_error())
+            Some(atomos_syscall::Errno::NOBUFS.raw_os_error())
         );
     }
 

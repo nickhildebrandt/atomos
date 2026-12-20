@@ -353,7 +353,7 @@ const LARGEST: u64 = 16 << 20;
 fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
     use std::io::Read as _;
 
-    use rustix::fs::{Mode, OFlags};
+    use atomos_syscall::fs::{Mode, OFlags};
 
     let unreadable = |because: String| Error::Unreadable {
         name: name.to_owned(),
@@ -361,7 +361,7 @@ fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
         because,
     };
     let failed = |error: std::io::Error| unreadable(error.to_string());
-    let file = rustix::fs::open(
+    let file = atomos_syscall::fs::open(
         whole,
         OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),
@@ -556,11 +556,16 @@ fn ran_within(
         because: error.to_string(),
     };
     let mut child = command.spawn().map_err(unstartable)?;
-    let group = rustix::process::Pid::from_child(&child);
+    let group = atomos_syscall::process::Pid::from_child(child.id());
     // Everything in its group, the command included; quietly, because a group
     // whose every member has ended is the ordinary case.
     let stop_the_group = || {
-        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+        let _ = group.map(|group| {
+            atomos_syscall::process::kill_process_group(
+                group,
+                atomos_syscall::process::Signal::KILL,
+            )
+        });
     };
     let slow = || Error::Slow {
         name: name.to_owned(),

@@ -47,14 +47,14 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_syscall::fs::FileType;
+use atomos_syscall::process::PidfdFlags;
 use dbus::Message;
 use dbus::arg::{PropMap, RefArg as _};
 use dbus::blocking::stdintf::org_freedesktop_dbus::Properties as _;
 use dbus::blocking::{LocalConnection, Proxy};
 use dbus::channel::{BusType, Channel};
 use dbus::message::{MatchRule, MessageType};
-use rustix::fs::FileType;
-use rustix::process::{PidfdFlags, PidfdGetfdFlags};
 
 /// logind's name on the bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -151,7 +151,7 @@ impl DeviceNumber {
     ///
     /// When the file cannot be read, or is no character device.
     pub fn of(path: &Path) -> Result<Self, Error> {
-        let stat = rustix::fs::stat(path).map_err(|error| Error::Device {
+        let stat = atomos_syscall::fs::stat(path).map_err(|error| Error::Device {
             path: path.display().to_string(),
             source: error.into(),
         })?;
@@ -161,8 +161,8 @@ impl DeviceNumber {
             });
         }
         Ok(Self {
-            major: rustix::fs::major(stat.st_rdev),
-            minor: rustix::fs::minor(stat.st_rdev),
+            major: atomos_syscall::fs::major(stat.st_rdev),
+            minor: atomos_syscall::fs::minor(stat.st_rdev),
         })
     }
 }
@@ -537,12 +537,9 @@ impl Logind {
 /// a pidfd of the process: the one way to an owned copy of a number a C
 /// library hands out without `unsafe`.
 fn duplicate(number: std::os::fd::RawFd) -> std::io::Result<OwnedFd> {
-    let process = rustix::process::pidfd_open(rustix::process::getpid(), PidfdFlags::empty())?;
-    Ok(rustix::process::pidfd_getfd(
-        &process,
-        number,
-        PidfdGetfdFlags::empty(),
-    )?)
+    let ourselves = atomos_syscall::process::getpid()?;
+    let process = atomos_syscall::process::pidfd_open(ourselves, PidfdFlags::empty())?;
+    atomos_syscall::process::pidfd_getfd(&process, number).map_err(std::io::Error::from)
 }
 
 /// What makes a bus error of the call that asked `asked` the error said.

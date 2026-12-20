@@ -434,9 +434,9 @@ fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String
         if started.elapsed() > Timeout::Start.duration() {
             // Its whole group: a child of its own that holds its output
             // open would keep the readers waiting past the deadline.
-            let _ = rustix::process::kill_process_group(
-                rustix::process::Pid::from_child(&child),
-                rustix::process::Signal::KILL,
+            let _ = atomos_syscall::process::kill_process_group(
+                atomos_syscall::process::Pid::from_child(child.id()).expect("a child's ID"),
+                atomos_syscall::process::Signal::KILL,
             );
             let _ = child.wait();
             break None;

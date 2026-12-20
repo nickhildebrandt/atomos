@@ -109,8 +109,11 @@ pub(super) fn starts_from(
 /// block device's: nothing for an overlay, tmpfs or any other the kernel
 /// numbers anonymously (major nought).
 pub(super) fn root_device(root: &Path) -> Option<(u32, u32)> {
-    let device = rustix::fs::stat(root).ok()?.st_dev;
-    let numbers = (rustix::fs::major(device), rustix::fs::minor(device));
+    let device = atomos_syscall::fs::stat(root).ok()?.st_dev;
+    let numbers = (
+        atomos_syscall::fs::major(device),
+        atomos_syscall::fs::minor(device),
+    );
     (numbers.0 != 0).then_some(numbers)
 }
 

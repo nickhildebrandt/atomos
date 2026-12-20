@@ -11,7 +11,10 @@ fn exercise(data: &[u8]) {
         return;
     };
     if atomos_ingress::xdp::links::read(text).is_some() {
-        assert!(text.contains("link_type:"), "a link read where no type was said");
+        assert!(
+            text.contains("link_type:"),
+            "a link read where no type was said"
+        );
     }
 }
 

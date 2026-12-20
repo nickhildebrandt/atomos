@@ -1,0 +1,536 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The interface follows rustix 1.1.6's `net` by Dan Gohman and the rustix
+// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+
+//! Sockets: made, bound, connected, listened and accepted on, sent and
+//! received on; their addresses, options and protocols.
+//!
+//! Every socket made here is closed when the process executes a program
+//! (`SOCK_CLOEXEC`), as the standard library's are: rustix's `socket` left
+//! that out unless asked, and no socket of atomos's is ever meant to be
+//! inherited by a program it starts.
+
+mod address;
+pub mod netdevice;
+pub mod netlink;
+pub mod sockopt;
+
+use std::os::fd::{AsFd, OwnedFd};
+
+use bitflags::bitflags;
+
+use crate::{Errno, raw};
+
+pub(crate) use address::LONGEST;
+pub use address::{SocketAddrAlg, SocketAddrAny, SocketAddrUnix, SocketAddress};
+
+/// A socket's address family, `AF_*`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AddressFamily(u16);
+
+impl AddressFamily {
+    /// `AF_UNIX`: a socket on this machine, by a path or an abstract name.
+    pub const UNIX: Self = Self::of(libc::AF_UNIX);
+    /// `AF_INET`: IPv4.
+    pub const INET: Self = Self::of(libc::AF_INET);
+    /// `AF_INET6`: IPv6.
+    pub const INET6: Self = Self::of(libc::AF_INET6);
+    /// `AF_NETLINK`: the kernel's own sockets.
+    pub const NETLINK: Self = Self::of(libc::AF_NETLINK);
+    /// `AF_PACKET`: frames of a network card.
+    pub const PACKET: Self = Self::of(libc::AF_PACKET);
+    /// `AF_ALG`: the kernel's crypto API.
+    pub const ALG: Self = Self::of(libc::AF_ALG);
+
+    /// The family of the C library's number.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "every AF_* is a `sa_family_t`, 16 bits, the C library declares as an int"
+    )]
+    const fn of(family: libc::c_int) -> Self {
+        Self(family.cast_unsigned() as u16)
+    }
+
+    /// The family the kernel wrote.
+    pub(crate) const fn from_raw(family: u16) -> Self {
+        Self(family)
+    }
+
+    /// The number itself.
+    #[must_use]
+    pub const fn raw(self) -> u16 {
+        self.0
+    }
+}
+
+/// A socket's type, `SOCK_*`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SocketType(i32);
+
+impl SocketType {
+    /// `SOCK_STREAM`: a connection's stream of bytes.
+    pub const STREAM: Self = Self(libc::SOCK_STREAM);
+    /// `SOCK_DGRAM`: datagrams.
+    pub const DGRAM: Self = Self(libc::SOCK_DGRAM);
+    /// `SOCK_RAW`: what the protocol below carries, whole.
+    pub const RAW: Self = Self(libc::SOCK_RAW);
+    /// `SOCK_SEQPACKET`: a connection's records, each kept whole.
+    pub const SEQPACKET: Self = Self(libc::SOCK_SEQPACKET);
+}
+
+/// A protocol of a family (`IPPROTO_*`, `ETH_P_*`, `NETLINK_*`): never
+/// nought, which is "the family's own" and is said as `None`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Protocol(u32);
+
+impl Protocol {
+    /// The protocol of the C library's number.
+    const fn of(protocol: libc::c_int) -> Self {
+        Self(protocol.cast_unsigned())
+    }
+
+    /// The number itself, as `socket(2)` takes it.
+    #[must_use]
+    pub const fn as_raw(self) -> u32 {
+        self.0
+    }
+}
+
+/// IP's own protocols.
+pub mod ipproto {
+    use super::Protocol;
+
+    /// `IPPROTO_RAW`: datagrams whose IP header the sender writes.
+    pub const RAW: Protocol = Protocol::of(libc::IPPROTO_RAW);
+}
+
+/// The protocols of a packet socket, `ETH_P_*`, in the network's order as
+/// packet(7) takes them.
+pub mod eth {
+    use super::Protocol;
+
+    /// `ETH_P_IP`: IPv4's frames.
+    pub const IP: Protocol = network_order(libc::ETH_P_IP);
+    /// `ETH_P_ALL`: every frame.
+    pub const ALL: Protocol = network_order(libc::ETH_P_ALL);
+
+    /// An `ETH_P_*`, a 16-bit number, in the network's order.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "every ETH_P_* is a 16-bit number the C library declares as an int"
+    )]
+    pub(super) const fn network_order(protocol: libc::c_int) -> Protocol {
+        Protocol((protocol.cast_unsigned() as u16).to_be() as u32)
+    }
+}
+
+bitflags! {
+    /// `MSG_*` of a receive.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct RecvFlags: u32 {
+        /// `MSG_DONTWAIT`: this receive does not wait.
+        const DONTWAIT = libc::MSG_DONTWAIT.cast_unsigned();
+        /// `MSG_TRUNC`: the length of the whole datagram said, however much
+        /// of it the buffer took.
+        const TRUNC = libc::MSG_TRUNC.cast_unsigned();
+        /// `MSG_PEEK`: what came is read and left to be read again.
+        const PEEK = libc::MSG_PEEK.cast_unsigned();
+    }
+}
+
+/// Whether a socket's calls wait for what they ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Waiting {
+    /// They wait, as socket(2) makes a socket.
+    Blocks,
+    /// `SOCK_NONBLOCK`: a call that would wait answers [`Errno::AGAIN`]
+    /// instead -- a socket read from as an event loop says it is ready.
+    Returns,
+}
+
+impl Waiting {
+    /// The bits `socket(2)`'s type takes for it.
+    const fn bits(self) -> libc::c_int {
+        match self {
+            Self::Blocks => 0,
+            Self::Returns => libc::SOCK_NONBLOCK,
+        }
+    }
+}
+
+/// `socket(2)`: a socket, closed when the process executes a program.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::from_raw_os_error`] of
+/// `EAFNOSUPPORT` for a family it has not, [`Errno::PERM`] for a raw socket
+/// without `CAP_NET_RAW`.
+pub fn socket(
+    family: AddressFamily,
+    kind: SocketType,
+    protocol: Option<Protocol>,
+) -> Result<OwnedFd, Errno> {
+    raw::net::socket(
+        i32::from(family.0),
+        kind.0 | libc::SOCK_CLOEXEC,
+        protocol.map_or(0, |protocol| protocol.0.cast_signed()),
+    )
+}
+
+/// `bind(2)`: the socket given its address.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::from_raw_os_error`] of `EADDRINUSE`
+/// for one taken.
+pub fn bind(socket: impl AsFd, address: &impl SocketAddress) -> Result<(), Errno> {
+    raw::net::bind(socket.as_fd(), address.encoded().bytes())
+}
+
+/// `connect(2)`: the socket connected to an address.
+///
+/// # Errors
+///
+/// What the kernel answered: `ECONNREFUSED` where nothing listens there.
+pub fn connect(socket: impl AsFd, address: &impl SocketAddress) -> Result<(), Errno> {
+    raw::net::connect(socket.as_fd(), address.encoded().bytes())
+}
+
+/// `listen(2)`: the socket made to take connections, `backlog` of them
+/// waiting at most.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn listen(socket: impl AsFd, backlog: i32) -> Result<(), Errno> {
+    raw::net::listen(socket.as_fd(), backlog)
+}
+
+/// `accept4(2)`: the next connection taken, closed when the process
+/// executes a program.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a socket that does not
+/// listen.
+pub fn accept(socket: impl AsFd) -> Result<OwnedFd, Errno> {
+    raw::net::accept4(socket.as_fd(), libc::SOCK_CLOEXEC)
+}
+
+/// `getsockname(2)`: the address the socket is bound to.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn getsockname(socket: impl AsFd) -> Result<SocketAddrAny, Errno> {
+    let mut bytes = [0_u8; LONGEST];
+    let length = raw::net::getsockname(socket.as_fd(), &mut bytes)?;
+    Ok(SocketAddrAny::written(bytes, length))
+}
+
+/// `sendto(2)`: `data` sent to `address`; how much was.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOBUFS`] where a netlink socket's
+/// queue is full.
+pub fn sendto(
+    socket: impl AsFd,
+    data: &[u8],
+    address: &impl SocketAddress,
+) -> Result<usize, Errno> {
+    raw::net::sendto(socket.as_fd(), data, address.encoded().bytes())
+}
+
+/// `recv(2)`: what came, up to the buffer's length: how many bytes were
+/// put in the buffer, and how many came -- more than the buffer with
+/// [`RecvFlags::TRUNC`] on a datagram it cut.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::AGAIN`] where nothing came and the
+/// receive does not wait.
+pub fn recv(
+    socket: impl AsFd,
+    buffer: &mut [u8],
+    flags: RecvFlags,
+) -> Result<(usize, usize), Errno> {
+    let (came, _) = raw::net::recvfrom(socket.as_fd(), buffer, flags.bits().cast_signed(), None)?;
+    Ok((came.min(buffer.len()), came))
+}
+
+/// `recvfrom(2)`: [`recv`], and the address it came from, where the
+/// family has one.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn recvfrom(
+    socket: impl AsFd,
+    buffer: &mut [u8],
+    flags: RecvFlags,
+) -> Result<(usize, usize, Option<SocketAddrAny>), Errno> {
+    let mut bytes = [0_u8; LONGEST];
+    let (came, length) = raw::net::recvfrom(
+        socket.as_fd(),
+        buffer,
+        flags.bits().cast_signed(),
+        Some(&mut bytes),
+    )?;
+    let from = (length > 0).then(|| SocketAddrAny::written(bytes, length));
+    Ok((came.min(buffer.len()), came, from))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
+
+    use super::netlink::SocketAddrNetlink;
+    use super::{
+        AddressFamily, RecvFlags, SocketAddrAlg, SocketAddrUnix, SocketType, eth, ipproto,
+    };
+    use crate::Errno;
+
+    #[test]
+    fn a_datagram_is_sent_to_a_bound_socket_and_received_with_its_sender() {
+        let receiver = super::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        super::bind(&receiver, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let at = SocketAddrV4::try_from(super::getsockname(&receiver).expect("its address"))
+            .expect("IPv4");
+        assert_ne!(at.port(), 0);
+        let sender = super::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        super::bind(&sender, &SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).expect("bound");
+        assert_eq!(super::sendto(&sender, b"datagram", &at), Ok(8));
+        let mut buffer = [0_u8; 4];
+        let (put, came, from) =
+            super::recvfrom(&receiver, &mut buffer, RecvFlags::TRUNC).expect("received");
+        assert_eq!((put, came, &buffer), (4, 8, b"data"));
+        assert_eq!(
+            from.map(SocketAddr::try_from),
+            Some(Ok(SocketAddr::try_from(
+                super::getsockname(&sender).expect("its address")
+            )
+            .expect("IP")))
+        );
+        assert_eq!(
+            super::recv(&receiver, &mut buffer, RecvFlags::DONTWAIT),
+            Err(Errno::AGAIN)
+        );
+        super::sendto(&sender, b"ab", &at).expect("sent");
+        assert_eq!(
+            super::recv(&receiver, &mut buffer, RecvFlags::empty()),
+            Ok((2, 2))
+        );
+    }
+
+    #[test]
+    fn a_stream_is_listened_for_connected_to_and_accepted() {
+        let listener = super::socket(AddressFamily::INET6, SocketType::STREAM, None).expect("made");
+        super::bind(&listener, &SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0)).expect("bound");
+        super::listen(&listener, 4).expect("listening");
+        let at = SocketAddrV6::try_from(super::getsockname(&listener).expect("its address"))
+            .expect("IPv6");
+        let client = super::socket(AddressFamily::INET6, SocketType::STREAM, None).expect("made");
+        super::connect(&client, &at).expect("connected");
+        let mut accepted = std::fs::File::from(super::accept(&listener).expect("accepted"));
+        std::fs::File::from(client)
+            .write_all(b"x")
+            .expect("written");
+        let mut byte = [0_u8; 1];
+        accepted.read_exact(&mut byte).expect("read");
+        assert_eq!(&byte, b"x");
+        let unlistened =
+            super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        assert_eq!(super::accept(&unlistened).map(drop), Err(Errno::INVAL));
+        assert_eq!(
+            super::connect(
+                &unlistened,
+                &SocketAddrV4::new(Ipv4Addr::LOCALHOST, at.port())
+            ),
+            Err(Errno::from_raw_os_error(libc::ECONNREFUSED))
+        );
+    }
+
+    #[test]
+    fn a_unix_socket_is_bound_by_its_path_and_by_an_abstract_name() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("socket");
+        let listener = super::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
+        super::bind(&listener, &SocketAddrUnix::new(&path).expect("short")).expect("bound");
+        super::listen(&listener, 1).expect("listening");
+        assert!(path.exists());
+        let client = super::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
+        super::connect(&client, &SocketAddrUnix::new(&path).expect("short")).expect("connected");
+        let named = super::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
+        let name = format!("atomos-syscall-{}", std::process::id());
+        super::bind(
+            &named,
+            &SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short"),
+        )
+        .expect("bound");
+        let again = super::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
+        assert_eq!(
+            super::bind(
+                &again,
+                &SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short")
+            ),
+            Err(Errno::from_raw_os_error(libc::EADDRINUSE))
+        );
+        assert_eq!(
+            super::getsockname(&named).expect("its address").family(),
+            Some(AddressFamily::UNIX)
+        );
+    }
+
+    #[test]
+    fn the_kernel_answers_over_netlink() {
+        // NETLINK_ROUTE's request for the links, RTM_GETLINK with a dump:
+        // the loopback is among the answers.
+        let socket = super::socket(AddressFamily::NETLINK, SocketType::RAW, None).expect("made");
+        super::bind(&socket, &SocketAddrNetlink::new(0, 0)).expect("bound");
+        let mut request = Vec::new();
+        request.extend_from_slice(&32_u32.to_ne_bytes());
+        request.extend_from_slice(&libc::RTM_GETLINK.to_ne_bytes());
+        request.extend_from_slice(
+            &u16::try_from(libc::NLM_F_REQUEST | libc::NLM_F_DUMP)
+                .expect("small")
+                .to_ne_bytes(),
+        );
+        request.extend_from_slice(&[0; 8]);
+        request.extend_from_slice(&[0; 16]);
+        assert_eq!(
+            super::sendto(&socket, &request, &SocketAddrNetlink::new(0, 0)),
+            Ok(32)
+        );
+        let mut answer = vec![0_u8; 65536];
+        let (put, _) = super::recv(&socket, &mut answer, RecvFlags::empty()).expect("answered");
+        assert!(answer[..put].windows(3).any(|window| window == b"lo\0"));
+        let diagnostics = super::socket(
+            AddressFamily::NETLINK,
+            SocketType::RAW,
+            Some(super::netlink::SOCK_DIAG),
+        );
+        assert!(diagnostics.is_ok());
+    }
+
+    #[test]
+    fn the_kernel_s_crypto_api_hashes_what_it_is_sent() {
+        // FIPS 180-2's first example.
+        let socket = super::socket(AddressFamily::ALG, SocketType::SEQPACKET, None).expect("made");
+        super::bind(
+            &socket,
+            &SocketAddrAlg::new("hash", "sha256").expect("short"),
+        )
+        .expect("bound");
+        let mut hasher = std::fs::File::from(super::accept(&socket).expect("accepted"));
+        hasher.write_all(b"abc").expect("written");
+        let mut digest = [0_u8; 32];
+        hasher.read_exact(&mut digest).expect("read");
+        assert_eq!(digest[..4], [0xba, 0x78, 0x16, 0xbf]);
+        let unknown = super::socket(AddressFamily::ALG, SocketType::SEQPACKET, None).expect("made");
+        assert_eq!(
+            super::bind(
+                &unknown,
+                &SocketAddrAlg::new("hash", "no such hash").expect("short")
+            ),
+            Err(Errno::NOENT)
+        );
+    }
+
+    #[test]
+    fn every_socket_and_every_connection_is_closed_on_exec() {
+        // No call here makes a descriptor a program it starts inherits.
+        let closed = |file: &std::os::fd::OwnedFd| {
+            crate::io::fcntl_getfd(file)
+                .is_ok_and(|flags| flags.contains(crate::io::FdFlags::CLOEXEC))
+        };
+        let listener = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        assert!(closed(&listener));
+        super::bind(&listener, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        super::listen(&listener, 1).expect("listening");
+        let at = super::getsockname(&listener).expect("its address");
+        let client = super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        super::connect(&client, &at).expect("connected");
+        let accepted = super::accept(&listener).expect("accepted");
+        assert!(closed(&client) && closed(&accepted));
+    }
+
+    #[test]
+    fn a_raw_socket_is_refused_without_its_capability() {
+        let status = crate::raw::process::forked(|| {
+            crate::thread::without_capabilities()
+                && super::socket(AddressFamily::INET, SocketType::RAW, Some(ipproto::RAW)).map(drop)
+                    == Err(Errno::PERM)
+                && super::socket(AddressFamily::PACKET, SocketType::DGRAM, Some(eth::IP)).map(drop)
+                    == Err(Errno::PERM)
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn a_packet_socket_in_a_network_of_its_own_hears_its_loopback() {
+        let status = crate::raw::process::forked(|| {
+            crate::thread::in_namespaces()
+                && crate::thread::unshare(crate::thread::UnshareFlags::NEWNET).is_ok()
+                && super::socket(AddressFamily::PACKET, SocketType::RAW, Some(eth::ALL)).is_ok_and(
+                    |socket| {
+                        let mut frame = [0_u8; 64];
+                        super::recvfrom(&socket, &mut frame, RecvFlags::DONTWAIT)
+                            .map(|(_, _, from)| from)
+                            == Err(Errno::AGAIN)
+                    },
+                )
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn every_constant_is_the_kernel_s() {
+        use linux_raw_sys::general as kernel;
+        use linux_raw_sys::if_ether as ether;
+        use linux_raw_sys::net;
+        for (ours, theirs) in [
+            (AddressFamily::UNIX, net::AF_UNIX),
+            (AddressFamily::INET, net::AF_INET),
+            (AddressFamily::INET6, net::AF_INET6),
+            (AddressFamily::NETLINK, net::AF_NETLINK),
+            (AddressFamily::PACKET, net::AF_PACKET),
+            (AddressFamily::ALG, net::AF_ALG),
+        ] {
+            assert_eq!(u32::from(ours.raw()), theirs);
+        }
+        for (ours, theirs) in [
+            (SocketType::STREAM, net::SOCK_STREAM),
+            (SocketType::DGRAM, net::SOCK_DGRAM),
+            (SocketType::RAW, net::SOCK_RAW),
+            (SocketType::SEQPACKET, net::SOCK_SEQPACKET),
+        ] {
+            assert_eq!(ours.0.cast_unsigned(), theirs);
+        }
+        assert_eq!(libc::SOCK_CLOEXEC.cast_unsigned(), kernel::O_CLOEXEC);
+        assert_eq!(RecvFlags::DONTWAIT.bits(), net::MSG_DONTWAIT);
+        assert_eq!(RecvFlags::TRUNC.bits(), net::MSG_TRUNC);
+        assert_eq!(RecvFlags::PEEK.bits(), net::MSG_PEEK);
+        assert_eq!(libc::SOCK_NONBLOCK.cast_unsigned(), kernel::O_NONBLOCK);
+        assert_eq!(ipproto::RAW.as_raw(), net::IPPROTO_RAW as u32);
+        assert_eq!(
+            eth::IP.as_raw(),
+            u32::from(u16::try_from(ether::ETH_P_IP).expect("small").to_be())
+        );
+        assert_eq!(
+            eth::ALL.as_raw(),
+            u32::from(u16::try_from(ether::ETH_P_ALL).expect("small").to_be())
+        );
+    }
+
+    #[test]
+    fn the_constants_are_made_as_at_run_time() {
+        // The constructors run where the constants are made, at compile
+        // time; asked again here, they give what the constants hold.
+        assert_eq!(AddressFamily::of(libc::AF_NETLINK), AddressFamily::NETLINK);
+        assert_eq!(super::Protocol::of(libc::IPPROTO_RAW), ipproto::RAW);
+        assert_eq!(eth::network_order(libc::ETH_P_ALL), eth::ALL);
+    }
+}

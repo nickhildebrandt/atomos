@@ -89,7 +89,7 @@ impl Screen for Headless {
         paint(desktop, &mut frame, self.size);
         frame.finish()?;
         self.renderer.finish()?;
-        let done_us = crate::time::now_us();
+        let done_us = crate::time::now_us()?;
         let shown = extrapolate_next_interval_boundary(
             self.epoch_us,
             done_us.saturating_add(1),

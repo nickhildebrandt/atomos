@@ -30,6 +30,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use atomos_mounts::Mount;
 use atomos_output::{Output, Route, Summary};
+use atomos_syscall::Errno;
+use atomos_syscall::fs::{FallocateFlags, major, minor};
 
 use crate::direct::{self, Alignment};
 
@@ -313,7 +315,7 @@ fn destination_of(destination: &Path) -> Result<Destination> {
 /// stop the write has been asked; and what it is, as a person recognises it.
 fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> {
     // First, because it is the one a person can do something about at once.
-    if !rustix::process::geteuid().is_root() {
+    if !atomos_syscall::process::geteuid().is_root() {
         anyhow::bail!(
             "writing to {} needs root, and nothing has been written: run it as `sudo atomos \
              write-image {} {}`",
@@ -325,7 +327,7 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> 
     let rdev = std::fs::metadata(device)
         .with_context(|| format!("cannot look at {}", device.display()))?
         .rdev();
-    let numbers = (rustix::fs::major(rdev), rustix::fs::minor(rdev));
+    let numbers = (major(rdev), minor(rdev));
     let sys = PathBuf::from(format!("/sys/dev/block/{}:{}", numbers.0, numbers.1));
     if sys.join("partition").exists() {
         anyhow::bail!(
@@ -368,7 +370,7 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> 
 fn alone(device: &Path) -> Result<std::fs::File> {
     std::fs::OpenOptions::new()
         .write(true)
-        .custom_flags(rustix::fs::OFlags::EXCL.bits().cast_signed())
+        .custom_flags(atomos_syscall::fs::OFlags::EXCL.bits().cast_signed())
         .open(device)
         .map_err(|error| unopened(error, device))
 }
@@ -376,7 +378,7 @@ fn alone(device: &Path) -> Result<std::fs::File> {
 /// Why the device at `device` was not opened, as `error` says: something
 /// holds it, or it cannot be opened at all.
 fn unopened(error: std::io::Error, device: &Path) -> anyhow::Error {
-    let why = if error.raw_os_error() == Some(rustix::io::Errno::BUSY.raw_os_error()) {
+    let why = if error.raw_os_error() == Some(atomos_syscall::Errno::BUSY.raw_os_error()) {
         format!(
             "{} could not be opened for this program alone -- something holds it, a swap, a \
              RAID or a volume group -- and nothing has been written",
@@ -411,7 +413,7 @@ pub(crate) fn sectors_fit(file: &std::fs::File, device: bool, at: &Path) -> Resu
     if !device {
         return Ok(());
     }
-    let block = rustix::fs::ioctl_blksszget(file).with_context(|| {
+    let block = atomos_syscall::fs::ioctl_blksszget(file).with_context(|| {
         format!(
             "cannot ask the kernel how large the sectors of {} are (ioctl, BLKSSZGET), and \
              nothing has been written",
@@ -508,9 +510,9 @@ fn copy(
         // Where the image next holds anything; the end when nothing does. A
         // filesystem that cannot say is taken to hold data here, so that
         // nothing it holds is taken for a hole.
-        let data = match rustix::fs::seek(&*image, rustix::fs::SeekFrom::Data(at)) {
+        let data = match atomos_syscall::fs::seek(&*image, atomos_syscall::fs::SeekFrom::Data(at)) {
             Ok(data) => data.min(size),
-            Err(rustix::io::Errno::NXIO) => size,
+            Err(Errno::NXIO) => size,
             Err(_) => at,
         };
         if data > at {
@@ -524,7 +526,8 @@ fn copy(
             at = data;
             continue;
         }
-        let hole = rustix::fs::seek(&*image, rustix::fs::SeekFrom::Hole(at)).unwrap_or(size);
+        let hole = atomos_syscall::fs::seek(&*image, atomos_syscall::fs::SeekFrom::Hole(at))
+            .unwrap_or(size);
         // Into a file, by the kernel and not through this program: on a
         // filesystem that shares extents the data is not even copied.
         if *kind == Destination::File && out.copied(image, at, hole.min(size) - at, progress)? {
@@ -580,8 +583,8 @@ impl Out {
 
     /// From here on through the page cache.
     fn through_the_cache(&mut self) -> std::io::Result<()> {
-        let flags = rustix::fs::fcntl_getfl(&self.file)?;
-        rustix::fs::fcntl_setfl(&self.file, flags - rustix::fs::OFlags::DIRECT)?;
+        let flags = atomos_syscall::fs::fcntl_getfl(&self.file)?;
+        atomos_syscall::fs::fcntl_setfl(&self.file, flags - atomos_syscall::fs::OFlags::DIRECT)?;
         self.alignment = Alignment::CACHED;
         Ok(())
     }
@@ -608,14 +611,18 @@ impl Out {
         /// As much as is asked of the kernel at once: often enough for the
         /// progress to move.
         const AT_ONCE: u64 = 64 << 20;
+        /// What the kernel answers where it copies nothing between these
+        /// two files at all: across file systems on an older kernel, not on
+        /// these, or not at all.
+        const UNCOPIABLE: [Errno; 4] = [Errno::XDEV, Errno::INVAL, Errno::NOSYS, Errno::OPNOTSUPP];
         let (mut source, mut target, mut left) = (from, self.at, length);
         while left > 0 {
             let take = usize::try_from(left.min(AT_ONCE)).map_err(std::io::Error::other)?;
-            match rustix::fs::copy_file_range(
+            match atomos_syscall::fs::copy_file_range(
                 image,
-                Some(&mut source),
+                &mut source,
                 &self.file,
-                Some(&mut target),
+                &mut target,
                 take,
             ) {
                 Ok(0) => return Err(std::io::ErrorKind::UnexpectedEof.into()),
@@ -623,12 +630,7 @@ impl Out {
                     left -= copied as u64;
                     progress.advance(copied as u64);
                 }
-                Err(
-                    rustix::io::Errno::XDEV
-                    | rustix::io::Errno::INVAL
-                    | rustix::io::Errno::NOSYS
-                    | rustix::io::Errno::OPNOTSUPP,
-                ) if left == length => return Ok(false),
+                Err(error) if left == length && UNCOPIABLE.contains(&error) => return Ok(false),
                 Err(error) => return Err(error.into()),
             }
         }
@@ -651,9 +653,9 @@ impl Out {
     /// Written by hand only where the kernel refuses the call: a device older
     /// than it, or a range it will not take.
     fn zero(&mut self, length: u64, buffer: &mut [u8]) -> std::io::Result<()> {
-        if rustix::fs::fallocate(
+        if atomos_syscall::fs::fallocate(
             &self.file,
-            rustix::fs::FallocateFlags::ZERO_RANGE | rustix::fs::FallocateFlags::KEEP_SIZE,
+            FallocateFlags::ZERO_RANGE | FallocateFlags::KEEP_SIZE,
             self.at,
             length,
         )
@@ -724,9 +726,9 @@ mod tests {
         assert_eq!(
             refused
                 .root_cause()
-                .downcast_ref::<rustix::io::Errno>()
+                .downcast_ref::<atomos_syscall::Errno>()
                 .copied(),
-            Some(rustix::io::Errno::NOTTY),
+            Some(atomos_syscall::Errno::NOTTY),
             "{said}"
         );
     }
@@ -806,11 +808,15 @@ mod tests {
             .write(true)
             .open(&path)
             .expect("opened");
-        let flags = rustix::fs::fcntl_getfl(&file).expect("its flags");
-        rustix::fs::fcntl_setfl(&file, flags | rustix::fs::OFlags::DIRECT).expect("past it");
-        let alignment =
-            Alignment::reported(rustix::fs::StatxFlags::DIOALIGN.bits(), offset, memory)
-                .expect("an alignment");
+        let flags = atomos_syscall::fs::fcntl_getfl(&file).expect("its flags");
+        atomos_syscall::fs::fcntl_setfl(&file, flags | atomos_syscall::fs::OFlags::DIRECT)
+            .expect("past it");
+        let alignment = Alignment::reported(
+            atomos_syscall::fs::StatxFlags::DIOALIGN.bits(),
+            offset,
+            memory,
+        )
+        .expect("an alignment");
         let mut out = Out {
             file: file.try_clone().expect("a second descriptor"),
             alignment,
@@ -822,12 +828,18 @@ mod tests {
         let whole = &storage[start..start + block];
         out.write(whole).expect("a block");
         assert_eq!(out.alignment, alignment, "a whole block, past the cache");
-        let flags = rustix::fs::fcntl_getfl(&out.file).expect("its flags");
-        assert!(flags.contains(rustix::fs::OFlags::DIRECT), "{flags:?}");
+        let flags = atomos_syscall::fs::fcntl_getfl(&out.file).expect("its flags");
+        assert!(
+            flags.contains(atomos_syscall::fs::OFlags::DIRECT),
+            "{flags:?}"
+        );
         out.write(&[0x22; 100]).expect("a tail");
         assert_eq!(out.alignment, Alignment::CACHED, "the rest through it");
-        let flags = rustix::fs::fcntl_getfl(&out.file).expect("its flags");
-        assert!(!flags.contains(rustix::fs::OFlags::DIRECT), "{flags:?}");
+        let flags = atomos_syscall::fs::fcntl_getfl(&out.file).expect("its flags");
+        assert!(
+            !flags.contains(atomos_syscall::fs::OFlags::DIRECT),
+            "{flags:?}"
+        );
         out.write(whole).expect("a block");
         assert_eq!(out.at, 2 * u64::from(offset) + 100);
         let mut held = vec![0u8; 2 * block + ALIGNED];
@@ -870,7 +882,7 @@ mod tests {
         );
         // What the kernel answers for a device something else holds.
         let held = unopened(
-            std::io::Error::from_raw_os_error(rustix::io::Errno::BUSY.raw_os_error()),
+            std::io::Error::from_raw_os_error(atomos_syscall::Errno::BUSY.raw_os_error()),
             Path::new("/dev/sdx"),
         );
         let said = atomos_journal::said(held.as_ref());
@@ -958,11 +970,11 @@ mod tests {
         let still = std::fs::read(&source).expect("there");
         // A named pipe nobody writes into: refused, not waited on.
         let pipe = directory.join("pipe");
-        rustix::fs::mknodat(
-            rustix::fs::CWD,
+        atomos_syscall::fs::mknodat(
+            atomos_syscall::fs::CWD,
             &pipe,
-            rustix::fs::FileType::Fifo,
-            rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
+            atomos_syscall::fs::FileType::Fifo,
+            atomos_syscall::fs::Mode::RUSR | atomos_syscall::fs::Mode::WUSR,
             0,
         )
         .expect("a pipe");
@@ -992,7 +1004,7 @@ mod tests {
     fn a_device_is_refused_to_anybody_but_root_before_anything_is_written() {
         // Only where this is not root: as root the refusal would not come,
         // and no test writes onto a real disk.
-        if rustix::process::geteuid().is_root() {
+        if atomos_syscall::process::geteuid().is_root() {
             return;
         }
         let Some(disk) = std::fs::read_dir("/sys/block")

@@ -666,7 +666,7 @@ check_dependency_direction() {
         # (PF-3).
         # And a directory taken away whole, as the oracles' tree is (§5d
         # rule 41): a leaf.
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware atomos-https atomos-brake atomos-removal"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -680,14 +680,14 @@ check_dependency_direction() {
         # of a configuration contributes to (Q-318): a leaf both sides reach.
         # And the velocity brake's catalogue and limits, which the project's
         # `brake` block is read into (decision 0097).
-        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-ingress atomos-hardware atomos-brake"
+        "atomos-config: atomos-vault atomos-cryptography atomos-journal atomos-feeds atomos-world atomos-ingress atomos-hardware atomos-brake atomos-syscall"
         # And where atomos-ingress lies on a machine, which the build puts it
         # at (decision 0086).
         # And what an image needs of a machine's hardware, which the record
         # carries and the proof signs (Q-318).
         # And where the updater's writer finds the brake's clock reading, and
         # the commands its unit reads it with (decision 0097).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-syscall"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -705,12 +705,12 @@ check_dependency_direction() {
         # And the XDP program's sources, which the ingress module compiles,
         # and the names its unit and loader share (decision 0086).
         "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress"
-        "atomos-cache: atomos-cryptography"
+        "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
         # the cache's lock a file arriving in a place of it is written under,
         # which its collection takes part in (PF-3).
-        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-journal"
+        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-journal atomos-syscall"
         # The ESP read and written in place, its long names and the disk it
         # goes through: atomos-init's, the lower crate, which PID 1 repairs
         # the ESP with before mounting it, as atomos-pools reads a partition
@@ -723,8 +723,8 @@ check_dependency_direction() {
         # it boots, too; it links it not, and the edge is added here when it
         # does. And the TLS of the publisher a scan's tests fetch from, as
         # the policy's server profile says it (decision 0074).
-        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography"
-        "atomos-init: atomos-journal atomos-version"
+        "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall"
+        "atomos-init: atomos-journal atomos-version atomos-syscall"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
         # installer and the inventory read (atomos-hardware's leaf, decision
@@ -738,7 +738,7 @@ check_dependency_direction() {
         # And what a version needs of the machine's hardware, which it is
         # held to before anything is written (Q-318): a leaf. And the velocity
         # brake it executes for a publish (decision 0097).
-        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake"
+        "atomos-update: atomos-image atomos-https atomos-journal atomos-vault atomos-version atomos-cryptography atomos-init atomos-hardware atomos-brake atomos-syscall"
         # The velocity brake (decision 0097): pure, both sides -- the
         # approvals' signatures by the vault's reader, the ledger's chain by
         # the policy's SHA-256, an error said whole; nothing from the build
@@ -750,23 +750,23 @@ check_dependency_direction() {
         # socket does. And the XDP program's loader and frames' layout, which
         # it asks the kernel's verdicts and the attached program's tag with,
         # and the statements Kea's start reads (decision 0086).
-        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version atomos-world atomos-ingress atomos-hardware"
+        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version atomos-world atomos-ingress atomos-hardware atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side.
-        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography"
-        "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography"
+        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall"
+        "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall"
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
         # taken from; nothing from the build side.
-        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography"
+        "atomos-feeds: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall"
         # The XDP ingress program's loader, its attaching units, the teller
         # of its clients and Kea's reader of what it protects (decision
         # 0086): what each says, and its version; nothing from the build
         # side.
-        "atomos-ingress: atomos-journal atomos-version"
+        "atomos-ingress: atomos-journal atomos-version atomos-syscall"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"
@@ -795,7 +795,7 @@ check_dependency_direction() {
         # The Network Manager (decision 0121): the plan it drives the kernel
         # towards, a journal line and systemd told as every service does,
         # and what it says to --version; nothing from the build side.
-        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version"
+        "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall"
         # §5 lets the installer depend on atomos-settings and atomos-tui too;
         # it links neither, and the edge is added here when it does.
         "atomos-installer: atomos-output atomos-version"
@@ -822,10 +822,16 @@ check_dependency_direction() {
         # nothing it could reach a process, a file or the network through.
         "atomos-jinja:"
         # How every tool shows what it does, and how every tool asks (§6b):
-        # leaves, so that every tool can use them and none of them can reach
-        # into what it shows.
-        "atomos-output:"
-        "atomos-tui:"
+        # leaves but for the kernel's interface (a terminal's size, its echo),
+        # so that every tool can use them and none of them can reach into
+        # what it shows.
+        "atomos-output: atomos-syscall"
+        "atomos-tui: atomos-syscall"
+        # The kernel's interface (decision 0125): every system call atomos
+        # makes beyond the standard library's, and the one crate whose unsafe
+        # code makes them (§3, §15.1). A leaf any crate may reach, PID 1's
+        # among them, depending on nothing of this project.
+        "atomos-syscall:"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): a journal line's priority and an error said as one line,
         # the kernel's mount table, read, and the world file a test hands the
@@ -870,7 +876,7 @@ check_dependency_direction() {
         # error said whole (§5d rule 39) and the app's domain bound. An
         # app's model depends on no GTK and nothing of this project but the
         # catalogues' leaf, whose printf filler is the desktop's one (rules
-        # R9.2); its program on its model, the kit and the same leaves. The harness,
+        # R9.2), and the kernel's interface; its program on its model, the kit and the same leaves. The harness,
         # atomos-desktop-testkit, is on no line's right-hand side: it is only
         # ever a development dependency (§5d rule 3); it is built on the
         # harness of atomos-testkit, whose timeouts it waits by.
@@ -881,10 +887,10 @@ check_dependency_direction() {
         "atomos-calculator-model: atomos-gettext"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         "atomos-clocks-model: atomos-gettext"
-        "atomos-clocks: atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
+        "atomos-clocks: atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall"
         "atomos-sound-recorder-model: atomos-gettext"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version"
-        "atomos-archive-manager-model:"
+        "atomos-archive-manager-model: atomos-syscall"
         "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         # The compositor (decision 0112): Mesa behind the graphics exception
         # crate, a leaf (decision 0113); the Wayland protocol as atomos's own
@@ -892,8 +898,8 @@ check_dependency_direction() {
         # journal's accepting does; and the program on both, GPL as it ports
         # Mutter, which nothing else depends on.
         "atomos-graphics:"
-        "atomos-wayland: atomos-journal"
-        "atomos-compositor: atomos-graphics atomos-journal atomos-wayland"
+        "atomos-wayland: atomos-journal atomos-syscall"
+        "atomos-compositor: atomos-graphics atomos-journal atomos-wayland atomos-syscall"
         # A bill of materials held to CycloneDX's own JSON Schema (decision
         # 0119): on no line's right-hand side, so that it is only ever a
         # development dependency -- atomos-engine's tests hold every bill a
@@ -1628,11 +1634,14 @@ check_no_external_commands() {
     # program being installed; `atomos-init` is PID 1 on the target and its last
     # act is to *become* the real init -- no child, no PATH lookup, and nothing
     # to be installed that the image did not put there. The master prompt names
-    # `exec` among the five calls it is allowed. So the syscall module keeps the
-    # bans that are about starting a program and loses the one that is about
+    # `exec` among the five calls it is allowed. So the files the handover
+    # passes through -- atomos-init's system calls, and atomos-syscall's
+    # `execv` and the unsafe call under it (decision 0125) -- keep the bans
+    # that are about starting a program and lose the one that is about
     # replacing this one -- for `execv` alone, as decision 0009 grants it: an
     # absolute path, so no `execvp` and its PATH lookup, and no other member of
-    # the family.
+    # the family. Three paths, so widening them is a visible diff here.
+    local handover_paths=" crates/atomos-init/src/sys.rs crates/atomos-syscall/src/process.rs crates/atomos-syscall/src/raw/process.rs "
     local handover_pattern='process::Command|process::Child|Command::new|\bexec(vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn'
 
     # The sandbox is the other side of the same distinction (§3, §14, §15.4,
@@ -1715,7 +1724,7 @@ check_no_external_commands() {
         esac
         build_paths=$((build_paths + 1))
         local applies="$pattern"
-        is_unsafe_allowlisted "$relpath" && applies="$handover_pattern"
+        case "$handover_paths" in *" $relpath "*) applies="$handover_pattern" ;; esac
         [ "$relpath" = "$sandbox_path" ] && continue
         [ "$relpath" = "$harness_path" ] && continue
         [ "$relpath" = "$writer_path" ] && continue
@@ -3114,7 +3123,9 @@ check_parser_names() {
     while IFS= read -r file; do
         relpath="$(rel "$file")"
         targets=$((targets + 1))
-        production_code "$file" | grep -qE '(^|[^[:alnum:]_])read[[:space:]]*\(' && continue
+        # A here-string, not a pipe: `grep -q` closing it early under
+        # `pipefail` read a target whose read came early as calling none.
+        grep -qE '(^|[^[:alnum:]_])read[[:space:]]*\(' <<<"$(production_code "$file")" && continue
         if [ -n "${excepted[$relpath]+listed}" ]; then
             excepted["$relpath"]=1
             kept=$((kept + 1))
@@ -4685,17 +4696,20 @@ check_core_paths() {
 # Stage: unsafe — §3, and the reason the check is not optional
 # ---------------------------------------------------------------------------
 
-# The granted exceptions (§3, §15.1): atomos-init's syscall module,
-# atomos-graphics' module of foreign calls into Mesa (the owner's graphics
-# exception of 2026-12-18, decision 0113), and atomos-textdomain's module of
-# foreign calls into the C library's gettext (the owner's of 2026-12-20,
-# decision 0120). Adding a path here is a visible diff.
-UNSAFE_ALLOWLIST=("crates/atomos-init/src/sys.rs" "crates/atomos-graphics/src/raw.rs" "crates/atomos-textdomain/src/raw.rs")
+# The granted exceptions (§3, §15.1): atomos-syscall's module of system
+# calls, `raw` -- a directory, every file under it, the one
+# `allow(unsafe_code)` on its `mod.rs` (the owner's decision A-2 of
+# 2026-12-18, decision 0125) -- atomos-graphics' module of foreign calls
+# into Mesa (the owner's graphics exception of 2026-12-18, decision 0113),
+# and atomos-textdomain's module of foreign calls into the C library's
+# gettext (the owner's of 2026-12-20, decision 0120). Adding a path here is
+# a visible diff.
+UNSAFE_ALLOWLIST=("crates/atomos-syscall/src/raw/" "crates/atomos-graphics/src/raw.rs" "crates/atomos-textdomain/src/raw.rs")
 # A crate that holds such a module cannot carry forbid and still hold it:
 # forbid is deliberately not liftable from inside the crate. Its root carries
 # deny, and this stage supplies the strength the attribute would have. See
 # Q-004.
-UNSAFE_DENY_ROOTS=("crates/atomos-init/src/main.rs" "crates/atomos-graphics/src/lib.rs" "crates/atomos-textdomain/src/lib.rs")
+UNSAFE_DENY_ROOTS=("crates/atomos-syscall/src/lib.rs" "crates/atomos-graphics/src/lib.rs" "crates/atomos-textdomain/src/lib.rs")
 
 is_unsafe_deny_root() {
     local candidate="$1"
@@ -4703,9 +4717,29 @@ is_unsafe_deny_root() {
     return 1
 }
 
+# Where `unsafe` may be written: an allowlisted file, or any file under an
+# allowlisted directory (an entry ending in a slash).
 is_unsafe_allowlisted() {
     local candidate="$1"
-    for entry in "${UNSAFE_ALLOWLIST[@]}"; do [ "$entry" = "$candidate" ] && return 0; done
+    for entry in "${UNSAFE_ALLOWLIST[@]}"; do
+        case "$entry" in
+            */) [ "${candidate#"$entry"}" != "$candidate" ] && return 0 ;;
+            *) [ "$entry" = "$candidate" ] && return 0 ;;
+        esac
+    done
+    return 1
+}
+
+# Where the lint may be lifted: an allowlisted file, or the `mod.rs` of an
+# allowlisted directory, whose inner attribute covers the files under it.
+is_unsafe_allow_site() {
+    local candidate="$1"
+    for entry in "${UNSAFE_ALLOWLIST[@]}"; do
+        case "$entry" in
+            */) [ "${entry}mod.rs" = "$candidate" ] && return 0 ;;
+            *) [ "$entry" = "$candidate" ] && return 0 ;;
+        esac
+    done
     return 1
 }
 
@@ -4719,7 +4753,7 @@ stage_unsafe() {
         fi
         grep -qE '^[[:space:]]*#!\[forbid\(unsafe_code\)\]' "$root" && continue
         fail "$relpath must carry #![forbid(unsafe_code)] (§3)"
-        action "add it at the crate root; only atomos-init, atomos-graphics and atomos-textdomain are exempt, and they use deny"
+        action "add it at the crate root; only atomos-syscall, atomos-graphics and atomos-textdomain are exempt, and they use deny"
     done < <(crate_roots)
 
     # deny is softenable by a further #[allow]; forbid is not. That difference
@@ -4728,12 +4762,14 @@ stage_unsafe() {
     while IFS= read -r file; do
         local relpath count
         relpath="$(rel "$file")"
-        count="$(grep -cE '#!?\[allow\(unsafe_code\)\]' "$file" || true)"
+        # Any spelling that lifts it: allow or expect, alone or among other
+        # lints, with a reason or without, or under a cfg_attr.
+        count="$(grep -cE '#!?\[[[:space:]]*(cfg_attr\([^]]*)?(allow|expect)\([^]]*\bunsafe_code\b' "$file" || true)"
         [ "$count" -eq 0 ] && continue
         allow_total=$((allow_total + count))
-        if ! is_unsafe_allowlisted "$relpath"; then
-            fail "$relpath lifts the unsafe lint (§3 permits that only in the three allowlisted modules)"
-            action "a system call belongs in atomos-init's syscall module, a call into Mesa in atomos-graphics' raw module, a call into the C library's gettext in atomos-textdomain's, not here"
+        if ! is_unsafe_allow_site "$relpath"; then
+            fail "$relpath lifts the unsafe lint (§3 permits that only in the three allowlisted modules, on atomos-syscall's raw/mod.rs, atomos-graphics' raw.rs and atomos-textdomain's raw.rs)"
+            action "a system call belongs in atomos-syscall's raw module, a call into Mesa in atomos-graphics' raw module, a call into the C library's gettext in atomos-textdomain's, not here"
         elif [ "$count" -ne 1 ]; then
             fail "$relpath carries $count allow(unsafe_code) attributes (§3 permits exactly one)"
         fi
@@ -4777,11 +4813,11 @@ stage_unsafe() {
         )
     done < <(rust_sources)
 
-    # The allow is required only once something actually needs lifting. Before
-    # the syscall module exists, deny with no allow is the correct state.
+    # The allow is required only once something actually needs lifting: deny
+    # with no allow and no use is a correct state too.
     if [ "$unsafe_uses" -gt 0 ] && [ "$allow_total" -eq 0 ]; then
         fail "unsafe is used but nothing lifts the lint (§3)"
-        action "the syscall module needs its justified #[allow(unsafe_code)]"
+        action "the allowlisted module needs its justified #[allow(unsafe_code)]"
     fi
     if [ "$unsafe_uses" -eq 0 ] && [ "$allow_total" -gt 0 ]; then
         fail "the unsafe lint is lifted but no unsafe code uses it (§3)"
@@ -5251,6 +5287,49 @@ check_forks() {
     rm -f "$lock"
 }
 
+# Adopted code (decision 0125): another project's code taken into a crate of
+# atomos's own, held to the whole standard and compatible with nothing
+# upstream -- but watched, so that a fix upstream makes is never missed.
+# ci/adopted.py holds the list to itself offline, asks crates.io for every
+# release after the version followed and fails on one that changes a file the
+# code follows, until it is read and the version followed moved on; cargo
+# audit says every advisory against the version followed. crates.io out of
+# reach fails the stage: a watch that passes on an outage watches nothing.
+check_adopted() {
+    have_python "the adopted code" || return
+    local mode said kind text status
+    for mode in check watch; do
+        status=0
+        # Bounded whole: the watch asks crates.io once for the index and once
+        # for each release after the one followed.
+        said="$(timeout 600 python3 -I "$REPO_ROOT/ci/adopted.py" "$mode" "$REPO_ROOT")" || status=$?
+        if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then
+            fail "ci/adopted.py $mode could not read the adopted code or ask crates.io within 600 s (exit $status; decision 0125); its error is above"
+            continue
+        fi
+        while IFS=$'\t' read -r kind text; do
+            case "$kind" in
+                FAIL)
+                    fail "$text (decision 0125)"
+                    action "read what upstream changed in each file named, take over what matters into the adopting crate, then write the release's version and checksum into ci/adopted.tsv and run python3 -I ci/adopted.py record . <crate>-<version>.crate" ;;
+                NOTE) note "$text" ;;
+            esac
+        done <<<"$said"
+        if [ "$status" -eq 1 ] && ! grep -q '^FAIL' <<<"$said"; then
+            fail "ci/adopted.py $mode ended in failure and said no finding (decision 0125)"
+        fi
+    done
+    local lock
+    lock="$(mktemp)"
+    if python3 -I "$REPO_ROOT/ci/adopted.py" lock "$REPO_ROOT" >"$lock"; then
+        cargo_step "cargo audit (the versions adopted code follows)" cargo-audit \
+            cargo audit --file "$lock" --deny warnings || true
+    else
+        fail "ci/adopted.py could not write the versions adopted code follows (decision 0125)"
+    fi
+    rm -f "$lock"
+}
+
 # §5d rule 1: fuzz/ resolves its own graph into its own lock, and a crate
 # both graphs hold is fuzzed at the version the workspace builds, or the
 # targets hold a parser to a dependency no image links. A version of the fuzz
@@ -5305,6 +5384,7 @@ stage_deps() {
     check_manifests
     check_fuzz_lock
     check_forks
+    check_adopted
     check_dependency_docs
     check_linked_from_debian
     check_licence_fence

@@ -23,7 +23,11 @@ fn exercise(data: &[u8]) {
             assert!(!statement.acts.is_empty());
             for (place, act) in statement.acts.iter().enumerate() {
                 assert!(act.weight >= 1);
-                assert!(statement.acts[..place].iter().all(|other| other.class != act.class));
+                assert!(
+                    statement.acts[..place]
+                        .iter()
+                        .all(|other| other.class != act.class)
+                );
             }
         }
         let again = read(signed.text().as_bytes());

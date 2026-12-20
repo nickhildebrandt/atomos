@@ -31,6 +31,12 @@ atomos-hardware = { workspace = true }
 atomos-ingress = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# Recovery opens a file a journal names -- which a planted journal may
+# choose -- never through a link and never waiting on a pipe or a device
+# (`O_NOFOLLOW`, `O_NONBLOCK`), and makes the journal key where nothing
+# is, so that two commands making it at once end with one
+# (`RENAME_NOREPLACE`; decision 0101, "Written whole").
+atomos-syscall = { workspace = true }
 # The administrators' keys, signatures and days (decision 0057): the list in
 # the project file is read with the vault's own reader of them, so that what
 # the configuration accepts is what opens the vault and checks a commit.
@@ -47,12 +53,6 @@ granit-parser = { workspace = true }
 # The journal of a write of several files names each file and its digests
 # in hexadecimal, a path holding any byte (decision 0101, "Written whole").
 hex = { workspace = true }
-# Recovery opens a file a journal names -- which a planted journal may
-# choose -- never through a link and never waiting on a pipe or a device
-# (`O_NOFOLLOW`, `O_NONBLOCK`), and makes the journal key where nothing
-# is, so that two commands making it at once end with one
-# (`RENAME_NOREPLACE`; decision 0101, "Written whole").
-rustix = { workspace = true, features = ["fs", "process"] }
 # The editor's journal key in a box that wipes it and prints nothing of it:
 # the cryptography crate's secret type, filled where it lives (decision
 # 0101, "Written whole"; decision 0074).

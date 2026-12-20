@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// `sethostname` follows rustix 1.1.6's `system` by Dan Gohman and the rustix
+// contributors, under the Apache License 2.0 (ATTRIBUTION.md); the rest is
+// atomos's own, taken from atomos-init's system calls (decision 0125).
+
+//! The machine: its name, the kernel's modules, the buffers written out,
+//! and its end -- what PID 1 and the build sandbox ask of the kernel.
+
+use std::ffi::CStr;
+use std::os::fd::AsFd;
+
+use bitflags::bitflags;
+
+use crate::{Errno, raw};
+
+bitflags! {
+    /// `MODULE_INIT_*`: how [`finit_module`] reads the module.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct ModuleFlags: u32 {
+        /// `MODULE_INIT_COMPRESSED_FILE`: the file is compressed, and the
+        /// kernel decompresses it (`CONFIG_MODULE_DECOMPRESS`); a kernel
+        /// without that refuses the flag, rather than reading a compressed
+        /// file as a corrupt module.
+        const COMPRESSED_FILE = 4;
+    }
+}
+
+/// What [`reboot`] does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RebootCommand {
+    /// `RB_AUTOBOOT`: the machine started again.
+    Restart,
+    /// `RB_HALT_SYSTEM`: the processor stopped, the screen keeping what was
+    /// last written to it.
+    Halt,
+}
+
+/// `sethostname(2)`: the UTS namespace's host name.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SYS_ADMIN` in the
+/// namespace's owner, [`Errno::INVAL`] for more than 64 bytes.
+pub fn sethostname(name: &[u8]) -> Result<(), Errno> {
+    raw::system::sethostname(name)
+}
+
+/// `finit_module(2)`: a kernel module loaded from an open file, with
+/// `parameters` as `modprobe` would pass them, empty for none.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SYS_MODULE`,
+/// [`Errno::EXIST`] for one loaded already.
+pub fn finit_module(module: impl AsFd, parameters: &CStr, flags: ModuleFlags) -> Result<(), Errno> {
+    raw::system::finit_module(module.as_fd(), parameters, flags.bits().cast_signed())
+}
+
+/// `sysconf(_SC_PAGESIZE)`: the size of a page of memory, in bytes.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] where the C library says none, which Linux's never
+/// does.
+pub fn page_size() -> Result<usize, Errno> {
+    raw::system::page_size()
+}
+
+/// `sync(2)`: everything written to any file system written out.
+pub fn sync() {
+    raw::system::sync();
+}
+
+/// `reboot(2)`: the machine ended as `command` says -- or, called by the
+/// first process of a PID namespace, the namespace, its first process
+/// killed by `SIGHUP` for a restart and `SIGINT` for a halt. Returns only
+/// where the kernel refused, with why.
+#[must_use]
+pub fn reboot(command: RebootCommand) -> Errno {
+    raw::system::reboot(match command {
+        RebootCommand::Restart => libc::RB_AUTOBOOT,
+        RebootCommand::Halt => libc::RB_HALT_SYSTEM,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ModuleFlags, RebootCommand};
+    use crate::Errno;
+    use crate::raw::process::forked;
+    use crate::thread::UnshareFlags;
+
+    #[test]
+    fn the_page_size_is_the_one_getconf_says() {
+        let said = std::process::Command::new("getconf")
+            .arg("PAGESIZE")
+            .output()
+            .expect("getconf ran");
+        assert!(said.status.success(), "{said:?}");
+        let said: usize = String::from_utf8(said.stdout)
+            .expect("text")
+            .trim()
+            .parse()
+            .expect("a number");
+        let size = super::page_size().expect("a size");
+        assert_eq!(size, said);
+        assert!(size.is_power_of_two());
+    }
+
+    #[test]
+    fn a_host_name_of_its_own_is_set_in_a_namespace() {
+        let status = forked(|| {
+            crate::thread::in_namespaces()
+                && crate::thread::unshare(UnshareFlags::NEWUTS).is_ok()
+                && super::sethostname(b"atomos-syscall").is_ok()
+                && std::fs::read_to_string("/proc/sys/kernel/hostname")
+                    .is_ok_and(|name| name == "atomos-syscall\n")
+                && super::sethostname(&[b'x'; 65]) == Err(Errno::INVAL)
+        });
+        assert_eq!(status, 0);
+        let status = forked(|| {
+            crate::thread::without_capabilities() && super::sethostname(b"x") == Err(Errno::PERM)
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn a_module_is_loaded_only_with_the_right_to() {
+        // No process here holds CAP_SYS_MODULE in the first user
+        // namespace, which loading asks; PID 1's boot loads every module
+        // an image needs, and the acceptance tests boot it.
+        let status = forked(|| {
+            let file = std::fs::File::open("/dev/null").expect("/dev/null");
+            crate::thread::without_capabilities()
+                && super::finit_module(&file, c"", ModuleFlags::COMPRESSED_FILE) == Err(Errno::PERM)
+        });
+        assert_eq!(status, 0);
+    }
+
+    #[test]
+    fn the_buffers_are_written_out() {
+        super::sync();
+    }
+
+    #[test]
+    fn a_restart_and_a_halt_end_a_pid_namespace_of_their_own() {
+        // The first process of a PID namespace that asks for a restart is
+        // killed by SIGHUP, and for a halt by SIGINT (pid_namespaces(7)):
+        // the call's effect, measured where it ends nothing else.
+        for (command, signal) in [
+            (RebootCommand::Restart, libc::SIGHUP),
+            (RebootCommand::Halt, libc::SIGINT),
+        ] {
+            let status = forked(|| {
+                crate::thread::in_namespaces()
+                    && crate::thread::unshare(UnshareFlags::NEWPID).is_ok()
+                    && crate::raw::process::forked(|| {
+                        let _ = super::reboot(command);
+                        false
+                    }) == signal
+            });
+            assert_eq!(status, 0, "{command:?}");
+        }
+        // Without CAP_SYS_BOOT, both are refused -- in a child that ends by
+        // exiting, so that what it ran is counted.
+        let status = forked(|| {
+            crate::thread::without_capabilities()
+                && super::reboot(RebootCommand::Halt) == Errno::PERM
+                && super::reboot(RebootCommand::Restart) == Errno::PERM
+        });
+        assert_eq!(status, 0);
+    }
+
+    /// Reads `/usr/include/linux/module.h`, which Debian's `linux-libc-dev`
+    /// installs: a test-time dependency of the host it runs on, named here
+    /// because nothing else of the crate needs it.
+    #[test]
+    fn the_flag_is_the_kernel_s() {
+        // Neither libc nor linux-raw-sys declares it: the kernel's own
+        // header, as Debian's linux-libc-dev installs it, is read instead.
+        let header =
+            std::fs::read_to_string("/usr/include/linux/module.h").expect("linux-libc-dev");
+        let defined = header
+            .lines()
+            .find_map(|line| line.strip_prefix("#define MODULE_INIT_COMPRESSED_FILE"))
+            .map(str::trim);
+        assert_eq!(
+            defined,
+            Some(ModuleFlags::COMPRESSED_FILE.bits().to_string().as_str())
+        );
+    }
+}

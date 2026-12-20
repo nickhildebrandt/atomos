@@ -1492,11 +1492,11 @@ fn a_partition_that_cannot_be_opened_or_a_slot_unlinked_writes_nothing() {
     );
     // A partition that opens and has no end to measure: a pipe.
     std::fs::remove_dir(machine.path("dev/vda5")).expect("removed");
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
         machine.path("dev/vda5"),
-        rustix::fs::FileType::Fifo,
-        rustix::fs::Mode::from_raw_mode(0o600),
+        atomos_syscall::fs::FileType::Fifo,
+        atomos_syscall::fs::Mode::from_raw_mode(0o600),
         0,
     )
     .expect("a pipe");

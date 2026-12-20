@@ -593,7 +593,10 @@ impl Serving {
             None => Ending::Kept,
             Some(_) if fault.reset => {
                 // A linger of nought: closing sends a reset, not a FIN.
-                rustix::net::sockopt::set_socket_linger(&*connection, Some(Duration::ZERO))?;
+                atomos_syscall::net::sockopt::set_socket_linger(
+                    &*connection,
+                    Some(Duration::ZERO),
+                )?;
                 Ending::Reset
             }
             Some(_) => Ending::Closed,

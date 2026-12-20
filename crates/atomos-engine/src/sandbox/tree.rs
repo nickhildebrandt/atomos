@@ -320,7 +320,7 @@ pub(super) fn belong(root: &Path, belongs: &Belongs) -> io::Result<()> {
         // On the path itself, like the owner: this runs before the root
         // is changed, and followed, an absolute link would put the
         // attribute on the build machine's file.
-        rustix::fs::lsetxattr(&target, name, value, rustix::fs::XattrFlags::empty())
+        atomos_syscall::fs::lsetxattr(&target, name, value)
             .map_err(|error| at(io::Error::from(error)))?;
     }
     Ok(())
@@ -441,10 +441,9 @@ fn whiteout(metadata: &fs::Metadata) -> bool {
 /// Whether a directory in the upper layer replaced the one below rather than
 /// being laid over it.
 fn opaque(path: &Path) -> io::Result<bool> {
-    let mut value = [0u8; 1];
-    match rustix::fs::lgetxattr(path, OPAQUE, &mut value) {
-        Ok(length) => Ok(length == 1 && value[0] == b'y'),
-        Err(rustix::io::Errno::NODATA) => Ok(false),
+    match atomos_syscall::fs::lgetxattr(path, OPAQUE) {
+        Ok(value) => Ok(value == b"y"),
+        Err(atomos_syscall::Errno::NODATA) => Ok(false),
         Err(error) => Err(error.into()),
     }
 }
@@ -654,25 +653,13 @@ pub(crate) fn kept(xattrs: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u
 /// and a notice for each access control list it does not carry, which the
 /// kernel keeps only where it says more than the file's mode (acl(5)).
 ///
-/// Asked how long each answer is before it is read, rather than read into a
-/// buffer that might be too small: nothing else is running against this tree,
-/// so the second call sees what the first one measured, and the alternative is
-/// a guess with a retry behind it. Asked with the `_query` calls: since rustix
-/// 1.1.6 a buffer of no length is a read of nothing, not the question.
+/// Each list and value is read whole by atomos-syscall, which asks how long
+/// it is before it reads it (decision 0125).
 fn attributes(path: &Path, relative: &str) -> io::Result<BTreeMap<String, Vec<u8>>> {
-    let wanted = rustix::fs::listxattr_query(path)?;
-    if wanted == 0 {
-        return Ok(BTreeMap::new());
-    }
-
-    let mut names = vec![0u8; wanted];
-    let length = rustix::fs::listxattr(path, &mut names)?;
     let mut out = BTreeMap::new();
-
-    let listed: Vec<String> = names[..length]
-        .split(|byte| *byte == 0)
-        .filter(|name| !name.is_empty())
-        .map(|name| String::from_utf8_lossy(name).into_owned())
+    let listed: Vec<String> = atomos_syscall::fs::listxattr(path)?
+        .into_iter()
+        .map(|name| String::from_utf8_lossy(&name).into_owned())
         .collect();
     for acl in ACLS
         .iter()
@@ -682,10 +669,7 @@ fn attributes(path: &Path, relative: &str) -> io::Result<BTreeMap<String, Vec<u8
     }
     let kept = listed.into_iter().filter(|name| carried(name));
     for name in kept {
-        let wanted = rustix::fs::getxattr_query(path, name.as_str())?;
-        let mut value = vec![0u8; wanted];
-        let length = rustix::fs::getxattr(path, name.as_str(), &mut value)?;
-        value.truncate(length);
+        let value = atomos_syscall::fs::getxattr(path, name.as_str())?;
         out.insert(name, value);
     }
     Ok(out)
@@ -711,21 +695,16 @@ mod tests {
 
     #[test]
     fn a_file_s_attributes_are_read_whole() {
-        // rustix 1.1.6 stopped taking a buffer of no length for the question
-        // how long an answer is, and every attribute read back came back
-        // empty -- a capability on a binary included -- without an error.
+        // A read that takes the question how long an answer is for a read of
+        // nothing gives every attribute back empty -- a capability on a
+        // binary included -- without an error.
         let temporary = tempfile::Builder::new()
             .prefix("atomos-attributes-")
             .tempdir()
             .expect("a directory of the test's own");
         let path = temporary.path().join("file");
         std::fs::write(&path, b"x").expect("a file");
-        let set = rustix::fs::setxattr(
-            &path,
-            "user.atomos",
-            &[1u8, 2, 3],
-            rustix::fs::XattrFlags::empty(),
-        );
+        let set = atomos_syscall::fs::setxattr(&path, "user.atomos", &[1u8, 2, 3]);
         let read = attributes(&path, "file");
         if set.is_err() {
             // A filesystem without user attributes has nothing to read back.
@@ -801,8 +780,8 @@ mod tests {
             // Given to whoever runs the test, the one owner it may give a file
             // outside a namespace.
             let us = Owner::user(
-                rustix::process::getuid().as_raw(),
-                rustix::process::getgid().as_raw(),
+                atomos_syscall::process::getuid().as_raw(),
+                atomos_syscall::process::getgid().as_raw(),
             );
             let given = |xattrs: BTreeMap<String, Vec<u8>>| Belongs {
                 path: "file".to_owned(),

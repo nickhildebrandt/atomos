@@ -172,11 +172,11 @@ fn a_device_is_taken_by_its_numbers_and_given_back() {
         .take_device(Path::new("/dev/null"))
         .expect("the device");
     assert_eq!(device, NULL);
-    let stat = rustix::fs::fstat(&fd).expect("the descriptor's file");
+    let stat = atomos_syscall::fs::fstat(&fd).expect("the descriptor's file");
     assert_eq!(
         (
-            rustix::fs::major(stat.st_rdev),
-            rustix::fs::minor(stat.st_rdev)
+            atomos_syscall::fs::major(stat.st_rdev),
+            atomos_syscall::fs::minor(stat.st_rdev)
         ),
         (1, 3)
     );
@@ -253,7 +253,7 @@ fn every_pause_kind_is_read_and_an_asked_one_is_answered_when_the_compositor_say
         panic!("a device resumed last: {read:?}");
     };
     assert_eq!(*device, NULL);
-    assert!(rustix::fs::fstat(fd).is_ok());
+    assert!(atomos_syscall::fs::fstat(fd).is_ok());
     assert!(
         !fake
             .calls()
@@ -372,21 +372,21 @@ fn the_watched_descriptor_is_readable_when_logind_said_something() {
     let fake = FakeLogind::start(&bus, Keeping::default());
     let mut logind = session(&bus);
     let watched = logind.watch().expect("the socket");
-    let stat = rustix::fs::fstat(&watched).expect("its file");
+    let stat = atomos_syscall::fs::fstat(&watched).expect("its file");
     assert_eq!(
-        rustix::fs::FileType::from_raw_mode(stat.st_mode),
-        rustix::fs::FileType::Socket
+        atomos_syscall::fs::FileType::from_raw_mode(stat.st_mode),
+        atomos_syscall::fs::FileType::Socket
     );
     fake.say(Say::Pause("force"));
-    let mut polled = [rustix::event::PollFd::new(
+    let mut polled = [atomos_syscall::event::PollFd::new(
         &watched,
-        rustix::event::PollFlags::IN,
+        atomos_syscall::event::PollFlags::IN,
     )];
-    let timeout = rustix::time::Timespec {
+    let timeout = atomos_syscall::time::Timespec {
         tv_sec: i64::try_from(ANSWER.as_secs()).expect("seconds"),
         tv_nsec: 0,
     };
-    let ready = rustix::event::poll(&mut polled, Some(&timeout)).expect("polled");
+    let ready = atomos_syscall::event::poll(&mut polled, Some(&timeout)).expect("polled");
     assert_eq!(ready, 1, "the descriptor became readable");
     let read = changes(&mut logind, 1);
     assert!(matches!(read[0], Change::Paused { .. }));

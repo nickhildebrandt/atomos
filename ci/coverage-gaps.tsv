@@ -48,7 +48,7 @@ crates/atomos-engine/src/outputs.rs	12
 crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	183
+crates/atomos-engine/src/sandbox/mod.rs	182
 crates/atomos-engine/src/secure_boot.rs	21
 crates/atomos-engine/src/watchdog.rs	3
 crates/atomos-engine/src/world.rs	11
@@ -128,7 +128,7 @@ crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/qemu.rs	135
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
-crates/atomos-tui/src/lib.rs	32
+crates/atomos-tui/src/lib.rs	30
 crates/atomos-vault/src/authority.rs	16
 crates/atomos-vault/src/format.rs	3
 crates/atomos-vault/src/lib.rs	2

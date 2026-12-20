@@ -6,8 +6,8 @@
 //!
 //! A library beside the program so that the fuzz crate can link the parser
 //! (Q-102): the command line is a parser boundary (§7), and a program is
-//! something a fuzz target cannot link. The program is `main.rs`, and the one
-//! module allowed `unsafe` stays there.
+//! something a fuzz target cannot link. The program is `main.rs`, and its
+//! system calls, through atomos-syscall, stay there.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

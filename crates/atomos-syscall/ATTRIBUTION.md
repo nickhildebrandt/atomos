@@ -1,0 +1,101 @@
+# Attribution
+
+This crate, the kernel's interface as atomos calls it, is adopted code: the
+part of **rustix** 1.1.6 (repository <https://github.com/bytecodealliance/rustix>,
+crates.io's `rustix-1.1.6.crate`, SHA-256
+`e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa`) that
+atomos calls, taken in, restructured and trimmed, on its libc backend alone,
+as the owner's decision A-2 of 2026-12-18 and decision 0125 record. rustix
+is named here as the origin only; the code is atomos's own, held to atomos's
+whole standard, and compatible with nothing upstream. Upstream is watched:
+`ci/adopted.py` fails the `deps` stage where a newer rustix release changes a
+file named below, or where an advisory names the version followed
+(`ci/adopted.tsv`).
+
+## Licence
+
+rustix is licensed "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT", at
+the recipient's option. atomos takes it under the **Apache License,
+Version 2.0**, atomos's own licence (the text is in
+`LICENSES/Apache-2.0.txt`). Its copyright statement, word for word from
+`COPYRIGHT` in that release:
+
+    Copyrights in the `rustix` project are retained by their contributors.
+    No copyright assignment is required to contribute to the `rustix`
+    project.
+
+    Some files include code derived from Rust's `libstd`; see the comments in
+    the code for details.
+
+Its authors, as its manifest names them: Dan Gohman and Jakub Konka, with
+the rustix contributors. Two of the files below are derived in turn from the
+Rust standard library (MIT OR Apache-2.0), as rustix records:
+`src/backend/libc/io/syscalls.rs` (the limit of one read, from
+`library/std/src/sys/unix/fd.rs`) and `src/fs/seek_from.rs` (from
+`library/std/src/io/mod.rs`).
+
+Every file was changed: each source file of this crate says in its header
+which part of rustix it follows and what is atomos's own, as the Apache
+License's section 4(b) asks.
+
+## What was taken, file by file
+
+One line per module of this crate and the upstream files it follows. Where
+rustix's code reached the kernel through its own raw system calls, this
+crate calls the C library instead, and every `unsafe` block of the crate is
+in `raw`, each under a SAFETY comment that names its preconditions
+(`SC-1` to `SC-9` in `raw/mod.rs`).
+
+- `errno` -- `src/io/errno.rs`, `src/backend/libc/io/errno.rs` (a newtype
+  over the number; only the constants atomos names).
+- `path` -- `src/path/arg.rs` (`Argument`, the small-buffer conversion to a C
+  string; only the string and path types atomos passes).
+- `event` -- `src/event/poll.rs`, `src/backend/libc/event/poll_fd.rs`.
+- `fs` -- `src/fs/at.rs`, `src/fs/openat2.rs`, `src/fs/makedev.rs`
+  (`Directory` sealed, so that no owned descriptor is dropped before the
+  call; `CWD` a value of its own, not a borrowed descriptor).
+- `fs::flags` -- `src/fs/constants.rs`, `src/fs/seek_from.rs`,
+  `src/backend/libc/fs/types.rs`.
+- `fs::status` -- `src/fs/abs.rs`, `src/fs/fd.rs`.
+- `fs::descriptor` -- `src/fs/fcntl.rs`, `src/fs/fadvise.rs`,
+  `src/fs/copy_file_range.rs`, `src/fs/ioctl.rs`, `src/fs/memfd_create.rs`.
+- `fs::directory` -- `src/backend/linux_raw/fs/dir.rs` (its getdents64
+  reader, on the C library's call; the parser of the kernel's entries fuzzed).
+- `fs::inotify` -- `src/fs/inotify.rs`, `src/backend/libc/fs/inotify.rs`.
+- `fs::xattr` -- `src/fs/xattr.rs` (every answer read whole: atomos's own).
+- `io` -- `src/io/dup.rs`, `src/io/fcntl.rs`, `src/io/read_write.rs`,
+  `src/stdio.rs`.
+- `mount` -- `src/mount/mount_unmount.rs`, `src/mount/types.rs`,
+  `src/backend/libc/mount/types.rs`.
+- `net` -- `src/net/socket.rs`, `src/net/send_recv/mod.rs`,
+  `src/net/types.rs` (every socket made close-on-exec).
+- `net::address` -- `src/net/addr.rs`, `src/net/socket_addr_any.rs`,
+  `src/backend/libc/net/addr.rs`, `src/backend/libc/net/read_sockaddr.rs`,
+  `src/backend/libc/net/write_sockaddr.rs` (each address held as the bytes
+  the kernel reads: atomos's own).
+- `net::netdevice` -- `src/net/netdevice.rs`,
+  `src/backend/libc/net/netdevice.rs`.
+- `net::sockopt` -- `src/net/sockopt.rs`, `src/backend/libc/net/sockopt.rs`.
+- `process` -- `src/process/id.rs`, `src/process/kill.rs`,
+  `src/process/pidfd.rs`, `src/process/wait.rs`, `src/process/umask.rs`,
+  `src/process/pivot_root.rs`, `src/process/rlimit.rs`,
+  `src/process/chdir.rs`, `src/process/chroot.rs`, `src/pid.rs`,
+  `src/ugid.rs`, `src/signal.rs`.
+- `termios` -- `src/termios/tc.rs`, `src/termios/types.rs`.
+- `thread` -- `src/thread/setns.rs`, `src/thread/libcap.rs`,
+  `src/thread/prctl.rs`, `src/thread/id.rs` (`unshare` safe, as no flag
+  unshares the descriptor table: atomos's own).
+- `time` -- `src/time/clock.rs`, `src/time/timerfd.rs`, `src/timespec.rs`,
+  `src/clockid.rs`.
+- `system` -- `src/system.rs` (`sethostname`; the rest atomos's own).
+- `device_mapper` -- atomos's own, from atomos-init's system calls.
+- `raw` -- `src/backend/libc/conv.rs`, `src/backend/libc/fs/syscalls.rs`,
+  `src/backend/libc/io/syscalls.rs`, `src/backend/libc/event/syscalls.rs`,
+  `src/backend/libc/mount/syscalls.rs`, `src/backend/libc/net/syscalls.rs`,
+  `src/backend/libc/net/send_recv.rs`,
+  `src/backend/libc/process/syscalls.rs`, `src/backend/libc/process/wait.rs`,
+  `src/backend/libc/termios/syscalls.rs`,
+  `src/backend/libc/thread/syscalls.rs`, `src/backend/libc/time/syscalls.rs`,
+  `src/backend/libc/time/types.rs`, `src/backend/libc/system/syscalls.rs`
+  (and atomos-init's former system-call module, for `finit_module`, the
+  device-mapper, `execv`, `dup2`, `sync` and `reboot`).

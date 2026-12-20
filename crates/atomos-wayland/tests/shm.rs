@@ -11,10 +11,10 @@ use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::os::unix::fs::FileExt;
 use std::os::unix::net::UnixStream;
 
+use atomos_syscall::Errno;
+use atomos_syscall::fs::{FileType, MemfdFlags, Mode, OFlags, SealFlags};
 use atomos_wayland::geometry::{Point, Rectangle, Size};
 use atomos_wayland::shm::{self, BufferData, FORMATS, Layout, Unreadable};
-use rustix::fs::{FileType, MemfdFlags, Mode, OFlags, SealFlags};
-use rustix::io::Errno;
 use wayland_client::WEnum;
 use wayland_client::protocol::wl_shm::{self, WlShm};
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
@@ -196,7 +196,9 @@ fn a_file_of_a_disk_file_system_ends_only_its_client_with_invalid_fd() {
     // fits the pool, on a file system that could make a read wait.
     let file = tempfile::tempfile_in(env!("CARGO_TARGET_TMPDIR")).expect("a file");
     file.set_len(64).expect("the file sized");
-    let magic = rustix::fs::fstatfs(&file).expect("its file system").f_type;
+    let magic = atomos_syscall::fs::fstatfs(&file)
+        .expect("its file system")
+        .f_type;
     assert_ne!(
         i128::from(magic),
         TMPFS_MAGIC,
@@ -214,15 +216,15 @@ fn a_pipe_a_socket_a_fifo_or_a_device_ends_only_its_client() {
     // a read of it would wait for a writer.
     let directory = tempfile::TempDir::new_in("/dev/shm").expect("a directory on tmpfs");
     let path = directory.path().join("fifo");
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
         &path,
         FileType::Fifo,
         Mode::RUSR | Mode::WUSR,
         0,
     )
     .expect("a FIFO");
-    let fifo = rustix::fs::open(&path, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty())
+    let fifo = atomos_syscall::fs::open(&path, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty())
         .expect("the FIFO opened");
     let null = File::open("/dev/null").expect("/dev/null");
     // procfs, whose files say they are empty: refused for what they are,
@@ -246,7 +248,11 @@ fn a_regular_file_of_dev_shm_is_taken_as_a_pool() {
     let file = tempfile::tempfile_in("/dev/shm").expect("a file on tmpfs");
     file.set_len(16).expect("the file sized");
     assert_eq!(
-        i128::from(rustix::fs::fstatfs(&file).expect("its file system").f_type),
+        i128::from(
+            atomos_syscall::fs::fstatfs(&file)
+                .expect("its file system")
+                .f_type
+        ),
         TMPFS_MAGIC
     );
     let pool = world.shm.create_pool(file.as_fd(), 16, &world.queue(), ());
@@ -265,7 +271,7 @@ fn a_memfd_of_huge_pages_is_taken_as_a_pool() {
     // One huge page; none need be reserved, as a hole reads as noughts.
     let size = 2 << 20;
     let file = File::from(
-        rustix::fs::memfd_create(
+        atomos_syscall::fs::memfd_create(
             "atomos-wayland-test",
             MemfdFlags::CLOEXEC | MemfdFlags::HUGETLB,
         )
@@ -273,7 +279,11 @@ fn a_memfd_of_huge_pages_is_taken_as_a_pool() {
     );
     file.set_len(size).expect("the memfd sized");
     assert_eq!(
-        i128::from(rustix::fs::fstatfs(&file).expect("its file system").f_type) & 0xffff_ffff,
+        i128::from(
+            atomos_syscall::fs::fstatfs(&file)
+                .expect("its file system")
+                .f_type
+        ) & 0xffff_ffff,
         HUGETLBFS_MAGIC
     );
     let size = i32::try_from(size).expect("a size");
@@ -294,7 +304,7 @@ fn a_memfd_sealed_against_shrinking_is_taken_and_cannot_come_short() {
     let mut world = World::new();
     let mut neighbour = world.neighbour();
     let (buffer, file) = spaced(&mut world);
-    rustix::fs::fcntl_add_seals(&file, SealFlags::SHRINK).expect("the memfd sealed");
+    atomos_syscall::fs::fcntl_add_seals(&file, SealFlags::SHRINK).expect("the memfd sealed");
     // The client can no longer shrink it, so no read of it comes short.
     assert_eq!(
         file.set_len(20).map_err(|error| error.raw_os_error()),

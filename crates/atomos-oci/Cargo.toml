@@ -24,6 +24,9 @@ atomos-https = { workspace = true }
 # An error reported or made text is said whole, every cause under it (§5d
 # rule 39): the fetcher's words for a transfer that went wrong.
 atomos-journal = { workspace = true }
+# A file of the cache is opened as itself, never through a link
+# (`O_NOFOLLOW`), as the pool opens it (decision 0011).
+atomos-syscall = { workspace = true }
 # Layers arrive as gzip-compressed tar. gzip is not something to write: a
 # subtle mistake in a decompressor shows up as an image that is almost right,
 # and Debian's zlib is what every tool on the machine trusts. The tar inside is
@@ -33,9 +36,6 @@ flate2 = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
-# A file of the cache is opened as itself, never through a link
-# (`O_NOFOLLOW`), as the pool opens it (decision 0011).
-rustix = { workspace = true, features = ["fs"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

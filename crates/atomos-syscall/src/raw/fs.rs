@@ -1,0 +1,473 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The calls follow rustix 1.1.6's libc backend (`backend/libc/fs`) by Dan
+// Gohman and the rustix contributors, under the Apache License 2.0
+// (ATTRIBUTION.md).
+
+//! The file system's calls: names, descriptors, status, attributes.
+
+use std::ffi::CStr;
+use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
+
+use super::{checked, checked_long, counted, owned, owned_long, zeroed};
+use crate::Errno;
+
+/// `openat(2)`. `directory` is an open descriptor or `AT_FDCWD`, as
+/// `fs::Directory` alone makes it.
+pub(crate) fn openat(
+    directory: RawFd,
+    path: &CStr,
+    flags: u32,
+    mode: u32,
+) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-1 for the path, SC-2 for the directory (open for the
+    // borrow `fs::Directory` holds, or `AT_FDCWD`, which names no
+    // descriptor), SC-5 for what it returns; the flags and the mode are
+    // integers the kernel checks.
+    owned(unsafe {
+        libc::openat(
+            directory,
+            path.as_ptr(),
+            flags.cast_signed(),
+            libc::c_uint::from(mode),
+        )
+    })
+}
+
+/// `openat2(2)`, through `syscall(2)`: glibc 2.41 has no wrapper.
+pub(crate) fn openat2(directory: RawFd, path: &CStr, how: &[u64; 3]) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-1, SC-2 as `openat`; SC-4 -- `how` is the kernel's
+    // `struct open_how`, three `u64`s (flags, mode, resolve; `fs`'s tests
+    // hold the layout), borrowed for the call and told by its size; SC-5
+    // for what it returns.
+    owned_long(unsafe {
+        libc::syscall(
+            libc::SYS_openat2,
+            directory,
+            path.as_ptr(),
+            std::ptr::from_ref(how),
+            std::mem::size_of::<[u64; 3]>(),
+        )
+    })
+}
+
+/// `mkdirat(2)`.
+pub(crate) fn mkdirat(directory: RawFd, path: &CStr, mode: u32) -> Result<(), Errno> {
+    // SAFETY: SC-1 and SC-2 as `openat`; the mode is an integer.
+    checked(unsafe { libc::mkdirat(directory, path.as_ptr(), mode) }).map(drop)
+}
+
+/// `mknodat(2)`.
+pub(crate) fn mknodat(directory: RawFd, path: &CStr, mode: u32, device: u64) -> Result<(), Errno> {
+    // SAFETY: SC-1 and SC-2 as `openat`; the mode and the device are
+    // integers.
+    checked(unsafe { libc::mknodat(directory, path.as_ptr(), mode, device) }).map(drop)
+}
+
+/// `symlinkat(2)`.
+pub(crate) fn symlinkat(target: &CStr, directory: RawFd, path: &CStr) -> Result<(), Errno> {
+    // SAFETY: SC-1 for both strings, SC-2 as `openat`.
+    checked(unsafe { libc::symlinkat(target.as_ptr(), directory, path.as_ptr()) }).map(drop)
+}
+
+/// `linkat(2)`.
+pub(crate) fn linkat(
+    from_directory: RawFd,
+    from: &CStr,
+    to_directory: RawFd,
+    to: &CStr,
+    flags: u32,
+) -> Result<(), Errno> {
+    // SAFETY: SC-1 for both paths, SC-2 for both directories as `openat`.
+    checked(unsafe {
+        libc::linkat(
+            from_directory,
+            from.as_ptr(),
+            to_directory,
+            to.as_ptr(),
+            flags.cast_signed(),
+        )
+    })
+    .map(drop)
+}
+
+/// `unlinkat(2)`.
+pub(crate) fn unlinkat(directory: RawFd, path: &CStr, flags: u32) -> Result<(), Errno> {
+    // SAFETY: SC-1 and SC-2 as `openat`.
+    checked(unsafe { libc::unlinkat(directory, path.as_ptr(), flags.cast_signed()) }).map(drop)
+}
+
+/// `renameat2(2)`.
+pub(crate) fn renameat2(
+    from_directory: RawFd,
+    from: &CStr,
+    to_directory: RawFd,
+    to: &CStr,
+    flags: u32,
+) -> Result<(), Errno> {
+    // SAFETY: SC-1 for both paths, SC-2 for both directories as `openat`.
+    checked(unsafe {
+        libc::renameat2(
+            from_directory,
+            from.as_ptr(),
+            to_directory,
+            to.as_ptr(),
+            flags,
+        )
+    })
+    .map(drop)
+}
+
+/// `faccessat(2)`.
+pub(crate) fn faccessat(
+    directory: RawFd,
+    path: &CStr,
+    access: u32,
+    flags: u32,
+) -> Result<(), Errno> {
+    // SAFETY: SC-1 and SC-2 as `openat`.
+    checked(unsafe {
+        libc::faccessat(
+            directory,
+            path.as_ptr(),
+            access.cast_signed(),
+            flags.cast_signed(),
+        )
+    })
+    .map(drop)
+}
+
+/// `utimensat(2)`.
+pub(crate) fn utimensat(
+    directory: RawFd,
+    path: &CStr,
+    times: &[libc::timespec; 2],
+    flags: u32,
+) -> Result<(), Errno> {
+    // SAFETY: SC-1 and SC-2 as `openat`; SC-4 -- the two `timespec`s the
+    // call reads, borrowed for it.
+    checked(unsafe {
+        libc::utimensat(
+            directory,
+            path.as_ptr(),
+            times.as_ptr(),
+            flags.cast_signed(),
+        )
+    })
+    .map(drop)
+}
+
+/// `fstatat(2)`.
+pub(crate) fn fstatat(directory: RawFd, path: &CStr, flags: u32) -> Result<libc::stat, Errno> {
+    let mut status: libc::stat = zeroed();
+    // SAFETY: SC-1 and SC-2 as `openat`; SC-4 -- a `struct stat` the call
+    // writes, read only once it succeeded.
+    checked(unsafe {
+        libc::fstatat(
+            directory,
+            path.as_ptr(),
+            &raw mut status,
+            flags.cast_signed(),
+        )
+    })?;
+    Ok(status)
+}
+
+/// `fstat(2)`.
+pub(crate) fn fstat(file: BorrowedFd<'_>) -> Result<libc::stat, Errno> {
+    let mut status: libc::stat = zeroed();
+    // SAFETY: SC-2, SC-4 as `fstatat`.
+    checked(unsafe { libc::fstat(file.as_raw_fd(), &raw mut status) })?;
+    Ok(status)
+}
+
+/// `statx(2)`, the fields `mask` asks for.
+pub(crate) fn statx(
+    directory: RawFd,
+    path: &CStr,
+    flags: u32,
+    mask: u32,
+) -> Result<libc::statx, Errno> {
+    let mut status: libc::statx = zeroed();
+    // SAFETY: SC-1 and SC-2 as `openat`; SC-4 -- a `struct statx` the call
+    // writes, glibc's declaration of the kernel's 256 bytes (`fs`'s tests
+    // hold the size), read only once it succeeded.
+    checked(unsafe {
+        libc::statx(
+            directory,
+            path.as_ptr(),
+            flags.cast_signed(),
+            mask,
+            &raw mut status,
+        )
+    })?;
+    Ok(status)
+}
+
+/// `statfs(2)`.
+pub(crate) fn statfs(path: &CStr) -> Result<libc::statfs, Errno> {
+    let mut status: libc::statfs = zeroed();
+    // SAFETY: SC-1; SC-4 -- a `struct statfs` the call writes.
+    checked(unsafe { libc::statfs(path.as_ptr(), &raw mut status) })?;
+    Ok(status)
+}
+
+/// `fstatfs(2)`.
+pub(crate) fn fstatfs(file: BorrowedFd<'_>) -> Result<libc::statfs, Errno> {
+    let mut status: libc::statfs = zeroed();
+    // SAFETY: SC-2; SC-4 as `statfs`.
+    checked(unsafe { libc::fstatfs(file.as_raw_fd(), &raw mut status) })?;
+    Ok(status)
+}
+
+/// `statvfs(3)`.
+pub(crate) fn statvfs(path: &CStr) -> Result<libc::statvfs, Errno> {
+    let mut status: libc::statvfs = zeroed();
+    // SAFETY: SC-1; SC-4 -- a `struct statvfs` the call writes.
+    checked(unsafe { libc::statvfs(path.as_ptr(), &raw mut status) })?;
+    Ok(status)
+}
+
+/// `fstatvfs(3)`.
+pub(crate) fn fstatvfs(file: BorrowedFd<'_>) -> Result<libc::statvfs, Errno> {
+    let mut status: libc::statvfs = zeroed();
+    // SAFETY: SC-2; SC-4 as `statvfs`.
+    checked(unsafe { libc::fstatvfs(file.as_raw_fd(), &raw mut status) })?;
+    Ok(status)
+}
+
+/// `fcntl(2)` with a command that takes no argument or an integer: the
+/// status flags, the seals, the descriptor flags.
+pub(crate) fn fcntl(
+    file: BorrowedFd<'_>,
+    command: libc::c_int,
+    argument: libc::c_int,
+) -> Result<libc::c_int, Errno> {
+    // SAFETY: SC-2; the commands this crate passes (`F_GETFL`, `F_SETFL`,
+    // `F_GETFD`, `F_ADD_SEALS`, `F_GET_SEALS`) take an integer or nothing,
+    // and none reads or writes memory of ours.
+    checked(unsafe { libc::fcntl(file.as_raw_fd(), command, argument) })
+}
+
+/// `lseek(2)`.
+pub(crate) fn lseek(file: BorrowedFd<'_>, offset: i64, whence: libc::c_int) -> Result<u64, Errno> {
+    // SAFETY: SC-2; integers only.
+    let returned = unsafe { libc::lseek64(file.as_raw_fd(), offset, whence) };
+    u64::try_from(returned).map_err(|_| Errno::last())
+}
+
+/// `fallocate(2)`.
+pub(crate) fn fallocate(
+    file: BorrowedFd<'_>,
+    mode: u32,
+    offset: i64,
+    length: i64,
+) -> Result<(), Errno> {
+    // SAFETY: SC-2; integers only.
+    checked(unsafe { libc::fallocate64(file.as_raw_fd(), mode.cast_signed(), offset, length) })
+        .map(drop)
+}
+
+/// `posix_fadvise(2)`, which returns its error number rather than setting
+/// `errno`.
+pub(crate) fn fadvise(
+    file: BorrowedFd<'_>,
+    offset: i64,
+    length: i64,
+    advice: libc::c_int,
+) -> Result<(), Errno> {
+    // SAFETY: SC-2; integers only.
+    match unsafe { libc::posix_fadvise64(file.as_raw_fd(), offset, length, advice) } {
+        0 => Ok(()),
+        number => Err(Errno::from_raw_os_error(number)),
+    }
+}
+
+/// `copy_file_range(2)`, from and to the offsets given, each moved on by
+/// what was copied; the descriptors' own offsets stay.
+pub(crate) fn copy_file_range(
+    from: BorrowedFd<'_>,
+    from_offset: &mut i64,
+    to: BorrowedFd<'_>,
+    to_offset: &mut i64,
+    length: usize,
+) -> Result<usize, Errno> {
+    // SAFETY: SC-2 for both descriptors; each offset is a valid, exclusive
+    // `loff_t` of ours for the whole call, which the kernel reads and
+    // writes back and keeps no pointer to.
+    counted(unsafe {
+        libc::copy_file_range(
+            from.as_raw_fd(),
+            from_offset,
+            to.as_raw_fd(),
+            to_offset,
+            length,
+            0,
+        )
+    })
+}
+
+/// `ioctl(FICLONE)`: `to` made to share `from`'s blocks.
+pub(crate) fn ioctl_ficlone(to: BorrowedFd<'_>, from: BorrowedFd<'_>) -> Result<(), Errno> {
+    // SAFETY: SC-2 for both; SC-7 -- `FICLONE` is defined with the source
+    // descriptor as its argument, an integer, and reads no memory.
+    checked(unsafe { libc::ioctl(to.as_raw_fd(), libc::FICLONE, from.as_raw_fd()) }).map(drop)
+}
+
+/// The `ioctl` requests defined with a pointer to an `int` the kernel
+/// writes, the only ones [`ioctl_int`] makes (SC-7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum IntRequest {
+    /// `BLKSSZGET`: a block device's logical block size.
+    BlockSize,
+    /// `FIONREAD`: the bytes waiting to be read. The tests' request, on a
+    /// pipe any process may make, where only a block device answers the
+    /// other: the answer is read the same way for both.
+    #[cfg(test)]
+    Waiting,
+}
+
+/// `ioctl(2)` of a request that writes an `int`, the `int` it wrote, which
+/// every such request this crate names says no negative of.
+pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32, Errno> {
+    let request = match request {
+        IntRequest::BlockSize => libc::BLKSSZGET,
+        #[cfg(test)]
+        IntRequest::Waiting => libc::FIONREAD,
+    };
+    let mut answer: libc::c_int = 0;
+    // SAFETY: SC-2; SC-7 -- each request `IntRequest` names is defined with
+    // a pointer to an `int` the kernel writes, here one borrowed for the
+    // call alone.
+    checked(unsafe { libc::ioctl(file.as_raw_fd(), request, &raw mut answer) })?;
+    u32::try_from(answer).map_err(|_| Errno::INVAL)
+}
+
+/// `memfd_create(2)`.
+pub(crate) fn memfd_create(name: &CStr, flags: u32) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-1, SC-5.
+    owned(unsafe { libc::memfd_create(name.as_ptr(), flags) })
+}
+
+/// `getxattr(2)`, or `lgetxattr(2)` where `link` is set, into `value`.
+pub(crate) fn getxattr(
+    path: &CStr,
+    name: &CStr,
+    value: &mut [u8],
+    link: bool,
+) -> Result<usize, Errno> {
+    let call = if link {
+        libc::lgetxattr
+    } else {
+        libc::getxattr
+    };
+    // SAFETY: SC-1 for both strings; SC-3 -- the buffer and its length.
+    // An empty one is the question how long the value is, which the call
+    // answers without writing.
+    let length = counted(unsafe {
+        call(
+            path.as_ptr(),
+            name.as_ptr(),
+            value.as_mut_ptr().cast(),
+            value.len(),
+        )
+    })?;
+    Ok(if value.is_empty() {
+        length
+    } else {
+        length.min(value.len())
+    })
+}
+
+/// `listxattr(2)`, or `llistxattr(2)` where `link` is set, into `names`.
+pub(crate) fn listxattr(path: &CStr, names: &mut [u8], link: bool) -> Result<usize, Errno> {
+    let call = if link {
+        libc::llistxattr
+    } else {
+        libc::listxattr
+    };
+    // SAFETY: SC-1; SC-3 -- the buffer and its length; an empty one is the
+    // question how long the list is, which the call answers without
+    // writing.
+    let length = counted(unsafe { call(path.as_ptr(), names.as_mut_ptr().cast(), names.len()) })?;
+    Ok(if names.is_empty() {
+        length
+    } else {
+        length.min(names.len())
+    })
+}
+
+/// `setxattr(2)`, or `lsetxattr(2)` where `link` is set.
+pub(crate) fn setxattr(path: &CStr, name: &CStr, value: &[u8], link: bool) -> Result<(), Errno> {
+    let call = if link {
+        libc::lsetxattr
+    } else {
+        libc::setxattr
+    };
+    // SAFETY: SC-1 for both strings; the value is a slice the call reads
+    // and is told the length of.
+    checked(unsafe {
+        call(
+            path.as_ptr(),
+            name.as_ptr(),
+            value.as_ptr().cast(),
+            value.len(),
+            0,
+        )
+    })
+    .map(drop)
+}
+
+/// `removexattr(2)`, or `lremovexattr(2)` where `link` is set.
+pub(crate) fn removexattr(path: &CStr, name: &CStr, link: bool) -> Result<(), Errno> {
+    let call = if link {
+        libc::lremovexattr
+    } else {
+        libc::removexattr
+    };
+    // SAFETY: SC-1 for both strings.
+    checked(unsafe { call(path.as_ptr(), name.as_ptr()) }).map(drop)
+}
+
+/// `inotify_init1(2)`.
+pub(crate) fn inotify_init1(flags: u32) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-5; the flags are an integer.
+    owned(unsafe { libc::inotify_init1(flags.cast_signed()) })
+}
+
+/// `inotify_add_watch(2)`.
+pub(crate) fn inotify_add_watch(
+    inotify: BorrowedFd<'_>,
+    path: &CStr,
+    mask: u32,
+) -> Result<i32, Errno> {
+    // SAFETY: SC-2, SC-1.
+    checked(unsafe { libc::inotify_add_watch(inotify.as_raw_fd(), path.as_ptr(), mask) })
+}
+
+/// `getdents64(2)`, through `syscall(2)`: the directory's next entries, as
+/// the kernel writes them, into `buffer`.
+pub(crate) fn getdents64(directory: BorrowedFd<'_>, buffer: &mut [u8]) -> Result<usize, Errno> {
+    // SAFETY: SC-2; SC-3 -- the buffer and its length.
+    let returned = checked_long(unsafe {
+        libc::syscall(
+            libc::SYS_getdents64,
+            directory.as_raw_fd(),
+            buffer.as_mut_ptr(),
+            buffer.len(),
+        )
+    })?;
+    Ok(usize::try_from(returned).unwrap_or(0).min(buffer.len()))
+}
+
+/// `chdir(2)`.
+pub(crate) fn chdir(path: &CStr) -> Result<(), Errno> {
+    // SAFETY: SC-1.
+    checked(unsafe { libc::chdir(path.as_ptr()) }).map(drop)
+}
+
+/// `chroot(2)`.
+pub(crate) fn chroot(path: &CStr) -> Result<(), Errno> {
+    // SAFETY: SC-1.
+    checked(unsafe { libc::chroot(path.as_ptr()) }).map(drop)
+}

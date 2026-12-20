@@ -64,6 +64,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | yes | yes |
+| atomos-syscall | yes | no -- each call is made against the running kernel by its own module's tests, in namespaces of the tests' own where it needs privilege; the twenty crates that call it are its integration | yes | yes |
 | atomos-template | yes | yes | yes | yes |
 | atomos-testd | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | yes | yes |

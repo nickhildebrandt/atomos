@@ -4,7 +4,7 @@
 //! shared objects, by the names
 //! [decision 0039](../../../docs/decisions/0039-linked-against-debian.md)
 //! gives them -- and nothing else. Route netlink is spoken in Rust, over
-//! rustix: no C library of netlink's (libnl, libmnl) is linked.
+//! atomos-syscall: no C library of netlink's (libnl, libmnl) is linked.
 
 #[test]
 fn it_links_debian_s_libraries_and_no_others() {

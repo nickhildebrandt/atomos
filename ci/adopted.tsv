@@ -1,0 +1,12 @@
+# Others' code adopted into a crate of atomos's own (decision 0125): taken in,
+# restructured and held to the whole standard, kept compatible with nothing
+# upstream -- but watched. ci/adopted.py reads this list (CONTRIBUTING.md §3).
+# Each line: the adopting crate's directory, a tab, the upstream crate, a tab,
+# the version its code was taken from, a tab, the version it follows now --
+# the newest release whose changes to the kept files have been read and,
+# where they mattered, taken over -- a tab, the SHA-256 of that version's
+# .crate file as crates.io serves it. ci/adopted/<upstream>.sha256 is the
+# SHA-256 of each upstream file the code follows, at the version followed;
+# the crate's ATTRIBUTION.md names the same files, each with the atomos file
+# that follows it.
+crates/atomos-syscall	rustix	1.1.6	1.1.6	e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa

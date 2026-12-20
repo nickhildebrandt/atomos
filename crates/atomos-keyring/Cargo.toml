@@ -12,6 +12,9 @@ description = "The open vault on a running machine (Q-115), and the runtime Unix
 # The cost an early key is sealed at (decision 0001), the policy's.
 atomos-cryptography = { workspace = true }
 atomos-journal = { workspace = true }
+# The kernel's word on who is at the other end of a socket, and the
+# filesystem the runtime vault is on (decision 0033).
+atomos-syscall = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
@@ -20,10 +23,6 @@ atomos-version = { workspace = true }
 # answered through Debian's libdbus, synchronous, on the keyring's own thread
 # (decision 0041).
 dbus = { workspace = true }
-# The kernel's word on who is at the other end of a socket, and the
-# filesystem the runtime vault is on (decision 0033). Already in the build
-# (decision 0011).
-rustix = { workspace = true, features = ["fs", "net"] }
 # The passphrase, from whoever gives it, held as the vault holds its keys:
 # never printed by accident, wiped when it goes (decision 0012).
 secrecy = { workspace = true }
@@ -42,8 +41,6 @@ atomos-testkit = { workspace = true }
 openssl = { workspace = true }
 # Its readers held to any input (M0.17).
 proptest = { workspace = true }
-# Whose the runtime vault's directory is, in its test: the test's own user.
-rustix = { workspace = true, features = ["fs", "net", "process"] }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

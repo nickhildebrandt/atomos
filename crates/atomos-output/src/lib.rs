@@ -429,7 +429,7 @@ fn coloured() -> bool {
 /// it does not say, the width a terminal has by default -- and never less than
 /// the narrowest a line is laid out for.
 fn terminal_width(stream: &impl std::os::fd::AsFd) -> usize {
-    rustix::termios::tcgetwinsize(stream)
+    atomos_syscall::termios::tcgetwinsize(stream)
         .ok()
         .map(|size| usize::from(size.ws_col))
         .filter(|columns| *columns > 0)

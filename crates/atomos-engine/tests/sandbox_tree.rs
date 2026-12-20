@@ -29,10 +29,10 @@ fn read_back(root: &std::path::Path) -> std::io::Result<Rootfs> {
 /// Whoever is running this, which is the only owner a test can ask for
 /// without a namespace.
 fn us() -> Owner {
-    Owner::user(rustix_uid(), rustix_gid())
+    Owner::user(running_uid(), running_gid())
 }
 
-fn rustix_uid() -> u32 {
+fn running_uid() -> u32 {
     std::fs::metadata("/proc/self")
         .map(|m| {
             use std::os::unix::fs::MetadataExt as _;
@@ -41,7 +41,7 @@ fn rustix_uid() -> u32 {
         .expect("this process has an owner")
 }
 
-fn rustix_gid() -> u32 {
+fn running_gid() -> u32 {
     std::fs::metadata("/proc/self")
         .map(|m| {
             use std::os::unix::fs::MetadataExt as _;
@@ -580,7 +580,7 @@ fn given_an_acl(path: &std::path::Path) {
     for (tag, permissions, id) in [
         (0x01u16, 6u16, u32::MAX),
         (0x04, 4, u32::MAX),
-        (0x08, 4, rustix_gid()),
+        (0x08, 4, running_gid()),
         (0x10, 4, u32::MAX),
         (0x20, 4, u32::MAX),
     ] {
@@ -588,13 +588,8 @@ fn given_an_acl(path: &std::path::Path) {
         acl.extend(permissions.to_le_bytes());
         acl.extend(id.to_le_bytes());
     }
-    rustix::fs::lsetxattr(
-        path,
-        "system.posix_acl_access",
-        &acl,
-        rustix::fs::XattrFlags::empty(),
-    )
-    .expect("an access control list");
+    atomos_syscall::fs::lsetxattr(path, "system.posix_acl_access", &acl)
+        .expect("an access control list");
 }
 
 #[test]
@@ -611,18 +606,13 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
     // opaque directory for one taken away and made again; and its marks.
     let upper = workspace.path().join("upper");
     left(&upper.join("etc/hostname"), "gw02\n");
-    rustix::fs::lsetxattr(
-        upper.join("etc/hostname"),
-        "user.overlay.origin",
-        b"a mark",
-        rustix::fs::XattrFlags::empty(),
-    )
-    .expect("a mark");
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
+    atomos_syscall::fs::lsetxattr(upper.join("etc/hostname"), "user.overlay.origin", b"a mark")
+        .expect("a mark");
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
         upper.join("etc/shadow"),
-        rustix::fs::FileType::CharacterDevice,
-        rustix::fs::Mode::empty(),
+        atomos_syscall::fs::FileType::CharacterDevice,
+        atomos_syscall::fs::Mode::empty(),
         0,
     )
     .expect("a whiteout");
@@ -630,22 +620,11 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
     // The file with two names, changed through one of them: copied up alone.
     left(&upper.join("usr/bin/thing"), "ELF2");
     fs::set_permissions(upper.join("usr"), fs::Permissions::from_mode(0o750)).expect("a mode");
-    rustix::fs::lsetxattr(
-        upper.join("usr"),
-        "user.overlay.impure",
-        b"y",
-        rustix::fs::XattrFlags::empty(),
-    )
-    .expect("a mark");
+    atomos_syscall::fs::lsetxattr(upper.join("usr"), "user.overlay.impure", b"y").expect("a mark");
     // A directory made again: everything below the old one hidden.
     fs::create_dir_all(upper.join("var/lib/pkg/b")).expect("a directory");
-    rustix::fs::lsetxattr(
-        upper.join("var/lib/pkg"),
-        "user.overlay.opaque",
-        b"y",
-        rustix::fs::XattrFlags::empty(),
-    )
-    .expect("opaque");
+    atomos_syscall::fs::lsetxattr(upper.join("var/lib/pkg"), "user.overlay.opaque", b"y")
+        .expect("opaque");
     left(&upper.join("var/lib/pkg/new"), "new");
     // Two names the programs gave one new file, and an access control list
     // a program set on it.
@@ -699,9 +678,8 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
         "the name nobody changed kept what the file held"
     );
     assert!(!on_disk.exists("/etc/conf.d/x"));
-    let carries = |path: &str, name: &str| {
-        rustix::fs::lgetxattr(base.join(path), name, &mut [0u8; 64]).is_ok()
-    };
+    let carries =
+        |path: &str, name: &str| atomos_syscall::fs::lgetxattr(base.join(path), name).is_ok();
     assert!(
         !carries("etc/hostname", "user.overlay.origin"),
         "and the marks stayed with the overlay"
@@ -722,13 +700,7 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
     );
     let opaque = |path: &std::path::Path| {
         fs::create_dir_all(path).expect("a directory");
-        rustix::fs::lsetxattr(
-            path,
-            "user.overlay.opaque",
-            b"y",
-            rustix::fs::XattrFlags::empty(),
-        )
-        .expect("opaque");
+        atomos_syscall::fs::lsetxattr(path, "user.overlay.opaque", b"y").expect("opaque");
     };
     // Below: a directory whose contents are files and directories, a file
     // where the programs made a directory, nothing where they made another.
@@ -797,13 +769,7 @@ fn a_directory_marked_otherwise_than_opaque_hides_nothing() {
     );
     left(&lower.join("d/kept"), "below");
     fs::create_dir_all(upper.join("d")).expect("a directory");
-    rustix::fs::lsetxattr(
-        upper.join("d"),
-        "user.overlay.opaque",
-        b"x",
-        rustix::fs::XattrFlags::empty(),
-    )
-    .expect("marked");
+    atomos_syscall::fs::lsetxattr(upper.join("d"), "user.overlay.opaque", b"x").expect("marked");
     let changes = read_upper(&upper, &lower).expect("read back");
     assert!(changes.gone.is_empty(), "{:?}", changes.gone);
 }
@@ -822,13 +788,7 @@ fn a_link_below_an_opaque_directory_hides_nothing_it_points_at() {
     fs::create_dir_all(&lower).expect("a directory");
     std::os::unix::fs::symlink(&outside, lower.join("run")).expect("a link out");
     fs::create_dir_all(upper.join("run")).expect("a directory");
-    rustix::fs::lsetxattr(
-        upper.join("run"),
-        "user.overlay.opaque",
-        b"y",
-        rustix::fs::XattrFlags::empty(),
-    )
-    .expect("opaque");
+    atomos_syscall::fs::lsetxattr(upper.join("run"), "user.overlay.opaque", b"y").expect("opaque");
     let changes = read_upper(&upper, &lower).expect("read back");
     assert!(changes.gone.is_empty(), "{:?}", changes.gone);
 }

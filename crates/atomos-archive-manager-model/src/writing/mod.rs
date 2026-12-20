@@ -480,8 +480,8 @@ fn put_addition(
 /// waiting on a pipe put there since it was gathered, and still a regular
 /// file of `size` bytes.
 pub(crate) fn source_file(path: &Path, size: u64) -> std::io::Result<File> {
-    use rustix::fs::{Mode, OFlags};
-    let file = File::from(rustix::fs::open(
+    use atomos_syscall::fs::{Mode, OFlags};
+    let file = File::from(atomos_syscall::fs::open(
         path,
         OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),

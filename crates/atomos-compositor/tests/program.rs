@@ -10,8 +10,8 @@ use std::os::unix::net::UnixStream;
 use std::process::{ChildStderr, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_syscall::process::{Pid, Resource, Rlimit, Signal, getrlimit, kill_process, prlimit};
 use atomos_testkit::timeout::Timeout;
-use rustix::process::{Pid, Resource, Rlimit, Signal, getrlimit, kill_process, prlimit};
 
 use common::logind::{Bus, FakeLogind, Keeping};
 
@@ -213,7 +213,7 @@ fn a_refused_connection_pauses_the_socket_and_is_served_once_descriptors_are_fre
             current: Some(u64::try_from(held).expect("a count")),
             // Its hard limit is the test's, inherited; None would ask for
             // no limit at all, which is refused.
-            maximum: getrlimit(Resource::Nofile).maximum,
+            maximum: getrlimit(Resource::Nofile).expect("the limit").maximum,
         },
     )
     .expect("the limit lowered");

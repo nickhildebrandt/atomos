@@ -149,14 +149,14 @@ impl Ranges {
 /// [`Unready`], naming what is missing and how to get it.
 pub(super) fn ready() -> Result<Ranges, Unready> {
     let read = |path: &str| std::fs::read_to_string(path).ok();
-    let uid = rustix::process::getuid().as_raw();
+    let uid = atomos_syscall::process::getuid().as_raw();
     let passwd = read("/etc/passwd");
     let name = passwd.as_deref().and_then(|passwd| name_of(passwd, uid));
     judged(
-        rustix::thread::no_new_privs().unwrap_or(false),
+        atomos_syscall::thread::no_new_privs().unwrap_or(false),
         |program| Path::new(program).is_file(),
         [read(SUBUID).as_deref(), read(SUBGID).as_deref()],
-        (uid, rustix::process::getgid().as_raw(), name),
+        (uid, atomos_syscall::process::getgid().as_raw(), name),
     )
 }
 
@@ -379,7 +379,7 @@ mod tests {
             Ok(ranges) => {
                 assert_eq!(
                     ranges.uid().arguments()[1],
-                    rustix::process::getuid().as_raw().to_string()
+                    atomos_syscall::process::getuid().as_raw().to_string()
                 );
             }
             Err(

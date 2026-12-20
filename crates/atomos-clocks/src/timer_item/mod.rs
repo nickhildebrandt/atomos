@@ -69,14 +69,15 @@ impl TimerItem {
         self.imp().timer.borrow().state()
     }
 
-    /// The time since boot, by the clock.
-    fn now(&self) -> Duration {
+    /// The time since boot, by the clock; none where the kernel would not
+    /// say it ([`Clock::boot`]).
+    fn now(&self) -> Option<Duration> {
         self.clock().boot()
     }
 
     /// Starts it, from its whole duration or where it was paused.
     pub fn start(&self) {
-        let now = self.now();
+        let Some(now) = self.now() else { return };
         self.imp().bell.stop();
         self.imp().timer.borrow_mut().start(now);
         self.changed_state();
@@ -84,7 +85,7 @@ impl TimerItem {
 
     /// Pauses it.
     pub fn pause(&self) {
-        let now = self.now();
+        let Some(now) = self.now() else { return };
         self.imp().timer.borrow_mut().pause(now);
         self.changed_state();
     }
@@ -127,9 +128,10 @@ impl TimerItem {
     /// Writes the countdown and the states anew.
     pub fn refresh(&self) {
         let imp = self.imp();
+        let Some(now) = self.now() else { return };
         let (countdown, state) = {
             let timer = imp.timer.borrow();
-            let (hours, minutes, seconds) = timer.countdown(self.now());
+            let (hours, minutes, seconds) = timer.countdown(now);
             (
                 timer::countdown_text(hours, minutes, seconds),
                 timer.state(),
@@ -173,9 +175,10 @@ impl TimerItem {
     /// before the end and the countdown is shown.
     fn wake_for_change(&self) {
         let imp = self.imp();
+        let Some(now) = self.now() else { return };
         let next = {
             let timer = imp.timer.borrow();
-            change_before_end(timer.next_change(self.now()), timer.deadline())
+            change_before_end(timer.next_change(now), timer.deadline())
         };
         let change = next.filter(|_| self.visible()).and_then(|at| {
             self.scheduled(

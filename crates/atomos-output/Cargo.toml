@@ -9,10 +9,10 @@ rust-version.workspace = true
 description = "How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b)"
 
 [dependencies]
-# How wide the terminal is, as the kernel says (TIOCGWINSZ), without unsafe
-# code (§3); already in the build (decision 0011). The lines drawn on it, their
-# colours and their widths are written here (Q-205).
-rustix = { workspace = true, features = ["termios"] }
+# How wide the terminal is, as the kernel says (TIOCGWINSZ; decision
+# 0125). The lines drawn on it, their colours and their widths are written
+# here (Q-205).
+atomos-syscall = { workspace = true }
 # What every part of atomos says about itself, received and laid out here:
 # decision 0028.
 tracing = { workspace = true }

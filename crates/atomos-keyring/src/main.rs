@@ -555,7 +555,7 @@ fn place(runtime: Option<&Path>, pooled: impl Fn(&Path) -> bool) -> Place {
 /// file system is not -- rather than the empty directory its mount would
 /// cover.
 fn on_a_pool(directory: &Path) -> bool {
-    rustix::fs::statfs(directory).is_ok_and(|found| i128::from(found.f_type) == ZFS)
+    atomos_syscall::fs::statfs(directory).is_ok_and(|found| i128::from(found.f_type) == ZFS)
 }
 
 /// The tables of credentials, every file in `directory` -- [`TABLES`] -- in
@@ -1020,7 +1020,7 @@ mod tests {
             key: Some(key),
             sealed: Some("$sealed$".to_owned()),
             passphrase: Some(phrase("right")),
-            user: rustix::process::getuid().as_raw(),
+            user: atomos_syscall::process::getuid().as_raw(),
             unit_of: |_| Some((*ASKING_AS.lock().expect("held")).to_owned()),
         };
         let until = std::time::Instant::now() + Timeout::Answer.duration();
@@ -1037,15 +1037,15 @@ mod tests {
         // the key, and the key sealed.
         *ASKING_AS.lock().expect("held") = early::KEY_UNIT;
         let credential = |name: &str| {
-            let end = rustix::net::socket(
-                rustix::net::AddressFamily::UNIX,
-                rustix::net::SocketType::STREAM,
+            let end = atomos_syscall::net::socket(
+                atomos_syscall::net::AddressFamily::UNIX,
+                atomos_syscall::net::SocketType::STREAM,
                 None,
             )
             .expect("a socket");
-            rustix::net::bind(
+            atomos_syscall::net::bind(
                 &end,
-                &rustix::net::SocketAddrUnix::new_abstract_name(
+                &atomos_syscall::net::SocketAddrUnix::new_abstract_name(
                     format!(
                         "{:016x}/unit/{}/{name}",
                         std::process::id(),
@@ -1056,9 +1056,9 @@ mod tests {
                 .expect("a name"),
             )
             .expect("bound");
-            rustix::net::connect(
+            atomos_syscall::net::connect(
                 &end,
-                &rustix::net::SocketAddrUnix::new(&*socket).expect("a path"),
+                &atomos_syscall::net::SocketAddrUnix::new(&*socket).expect("a path"),
             )
             .expect("connected");
             let mut given = Vec::new();

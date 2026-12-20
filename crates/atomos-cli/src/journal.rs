@@ -293,7 +293,7 @@ fn judged(verifier: &Verifier, file: &Path) -> Judgement {
 /// never through a link, never a device, never more than that -- the copy
 /// is whatever whoever was root on the machine left in it. Why not, said.
 fn read_regular(path: &Path, most: u64) -> std::result::Result<Vec<u8>, String> {
-    use rustix::fs::{Mode, OFlags};
+    use atomos_syscall::fs::{Mode, OFlags};
 
     let said = |error: std::io::Error| atomos_journal::said(&error);
     let refused = || {
@@ -303,13 +303,13 @@ fn read_regular(path: &Path, most: u64) -> std::result::Result<Vec<u8>, String> 
     // Opened without following a link, and without waiting on a pipe or a
     // device, then looked at by what was opened: whatever takes the name's
     // place in between is what is checked, never something read beside it.
-    let file = match rustix::fs::open(
+    let file = match atomos_syscall::fs::open(
         path,
         OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
         Mode::empty(),
     ) {
         Ok(descriptor) => std::fs::File::from(descriptor),
-        Err(rustix::io::Errno::LOOP) => return Err(refused()),
+        Err(atomos_syscall::Errno::LOOP) => return Err(refused()),
         Err(error) => return Err(said(std::io::Error::from(error))),
     };
     let found = file.metadata().map_err(said)?;
@@ -815,11 +815,11 @@ mod tests {
         let directory = at.path().join("system@4.journal");
         std::fs::create_dir(&directory).expect("a directory");
         let pipe = at.path().join("system@5.journal");
-        rustix::fs::mknodat(
-            rustix::fs::CWD,
+        atomos_syscall::fs::mknodat(
+            atomos_syscall::fs::CWD,
             &pipe,
-            rustix::fs::FileType::Fifo,
-            rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
+            atomos_syscall::fs::FileType::Fifo,
+            atomos_syscall::fs::Mode::RUSR | atomos_syscall::fs::Mode::WUSR,
             0,
         )
         .expect("a pipe");

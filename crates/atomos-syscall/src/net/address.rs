@@ -1,0 +1,475 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The addresses follow rustix 1.1.6's `net::addr` and
+// `net::socket_addr_any` by Dan Gohman and the rustix contributors, under the
+// Apache License 2.0 (ATTRIBUTION.md); holding each as the bytes the kernel
+// reads is atomos's own (decision 0125).
+
+//! A socket's address, held as the bytes the kernel reads and writes.
+//!
+//! Every address here is its wire form: the family in the machine's order,
+//! then the family's own fields -- a port and an IP address in the
+//! network's order, a path, a netlink port. It is written and read by safe
+//! code, field by field, and handed to the kernel as a byte slice with its
+//! length: no C structure of an address is ever made or read, so none has
+//! padding to leave unwritten or a union to read in the wrong variant.
+
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
+use std::path::Path;
+
+use super::AddressFamily;
+use crate::Errno;
+
+/// The longest address of any family: `struct sockaddr_storage`.
+pub(crate) const LONGEST: usize = 128;
+
+/// The bytes of a Unix socket's path, `sun_path`, its NUL included.
+const UNIX_PATH: usize = 108;
+
+/// An address [`bind`](super::bind), [`connect`](super::connect) and
+/// [`sendto`](super::sendto) take: one of this module's, or the standard
+/// library's IP address of a socket.
+///
+/// Sealed: only these say what bytes the kernel reads.
+pub trait SocketAddress: sealed::Sealed {
+    /// The address's bytes, as the kernel reads them.
+    #[doc(hidden)]
+    fn encoded(&self) -> Encoded;
+}
+
+/// What keeps [`SocketAddress`] this crate's to implement.
+pub(super) mod sealed {
+    /// What only this crate implements.
+    pub trait Sealed {}
+}
+
+/// An address's bytes, as many as its family's form takes.
+#[doc(hidden)]
+#[derive(Debug, Clone, Copy)]
+pub struct Encoded {
+    bytes: [u8; LONGEST],
+    length: usize,
+}
+
+impl Encoded {
+    /// An address of `family` whose fields after the family are `fields`.
+    pub(super) fn of(family: AddressFamily, fields: &[&[u8]]) -> Self {
+        let mut bytes = [0_u8; LONGEST];
+        bytes[..2].copy_from_slice(&family.raw().to_ne_bytes());
+        let mut length = 2;
+        for field in fields {
+            bytes[length..length + field.len()].copy_from_slice(field);
+            length += field.len();
+        }
+        Self { bytes, length }
+    }
+
+    /// The bytes the kernel reads.
+    pub(crate) fn bytes(&self) -> &[u8] {
+        &self.bytes[..self.length]
+    }
+}
+
+/// Any family's address, as the kernel wrote it (`getsockname(2)`,
+/// `recvfrom(2)`): handed back to [`sendto`](super::sendto) as it is, or
+/// read as an IP address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SocketAddrAny {
+    bytes: [u8; LONGEST],
+    length: usize,
+}
+
+impl SocketAddrAny {
+    /// The address the kernel wrote: the first `length` of `bytes`, never
+    /// more than they hold (SC-6).
+    pub(crate) fn written(bytes: [u8; LONGEST], length: usize) -> Self {
+        Self {
+            bytes,
+            length: length.min(LONGEST),
+        }
+    }
+
+    /// The address whose bytes are `bytes`, as the kernel writes one.
+    ///
+    /// # Errors
+    ///
+    /// [`Errno::INVAL`] for more bytes than any address has (128,
+    /// `struct sockaddr_storage`).
+    pub fn read(bytes: &[u8]) -> Result<Self, Errno> {
+        let mut held = [0_u8; LONGEST];
+        held.get_mut(..bytes.len())
+            .ok_or(Errno::INVAL)?
+            .copy_from_slice(bytes);
+        Ok(Self::written(held, bytes.len()))
+    }
+
+    /// Its family, as the kernel numbers it; `None` for an address too
+    /// short to say one.
+    #[must_use]
+    pub fn family(&self) -> Option<AddressFamily> {
+        self.bytes()
+            .get(..2)
+            .map(|family| AddressFamily::from_raw(u16::from_ne_bytes([family[0], family[1]])))
+    }
+
+    /// The bytes the kernel wrote.
+    fn bytes(&self) -> &[u8] {
+        &self.bytes[..self.length]
+    }
+}
+
+impl TryFrom<SocketAddrAny> for SocketAddrV4 {
+    type Error = Errno;
+
+    /// The address, where it is an IPv4 address of `sockaddr_in`'s length.
+    fn try_from(address: SocketAddrAny) -> Result<Self, Errno> {
+        let bytes = address.bytes();
+        if address.family() != Some(AddressFamily::INET) || bytes.len() < 8 {
+            return Err(Errno::INVAL);
+        }
+        let port = u16::from_be_bytes([bytes[2], bytes[3]]);
+        let ip = Ipv4Addr::new(bytes[4], bytes[5], bytes[6], bytes[7]);
+        Ok(SocketAddrV4::new(ip, port))
+    }
+}
+
+impl TryFrom<SocketAddrAny> for SocketAddrV6 {
+    type Error = Errno;
+
+    /// The address, where it is an IPv6 address of `sockaddr_in6`'s length.
+    fn try_from(address: SocketAddrAny) -> Result<Self, Errno> {
+        let bytes = address.bytes();
+        if address.family() != Some(AddressFamily::INET6) || bytes.len() < 28 {
+            return Err(Errno::INVAL);
+        }
+        let word = |at: usize| {
+            u32::from_ne_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+        };
+        let mut ip = [0_u8; 16];
+        ip.copy_from_slice(&bytes[8..24]);
+        Ok(SocketAddrV6::new(
+            Ipv6Addr::from(ip),
+            u16::from_be_bytes([bytes[2], bytes[3]]),
+            word(4),
+            word(24),
+        ))
+    }
+}
+
+impl TryFrom<SocketAddrAny> for SocketAddr {
+    type Error = Errno;
+
+    /// The address, where it is an IP address of either version.
+    fn try_from(address: SocketAddrAny) -> Result<Self, Errno> {
+        SocketAddrV4::try_from(address)
+            .map(SocketAddr::V4)
+            .or_else(|_| SocketAddrV6::try_from(address).map(SocketAddr::V6))
+    }
+}
+
+impl sealed::Sealed for SocketAddrAny {}
+
+impl SocketAddress for SocketAddrAny {
+    fn encoded(&self) -> Encoded {
+        Encoded {
+            bytes: self.bytes,
+            length: self.length,
+        }
+    }
+}
+
+impl sealed::Sealed for SocketAddrV4 {}
+
+impl SocketAddress for SocketAddrV4 {
+    fn encoded(&self) -> Encoded {
+        Encoded::of(
+            AddressFamily::INET,
+            &[&self.port().to_be_bytes(), &self.ip().octets(), &[0; 8]],
+        )
+    }
+}
+
+impl sealed::Sealed for SocketAddrV6 {}
+
+impl SocketAddress for SocketAddrV6 {
+    fn encoded(&self) -> Encoded {
+        // The flow information and the scope as the standard library hands
+        // them to the kernel: as their values are, in the machine's order.
+        Encoded::of(
+            AddressFamily::INET6,
+            &[
+                &self.port().to_be_bytes(),
+                &self.flowinfo().to_ne_bytes(),
+                &self.ip().octets(),
+                &self.scope_id().to_ne_bytes(),
+            ],
+        )
+    }
+}
+
+impl sealed::Sealed for SocketAddr {}
+
+impl SocketAddress for SocketAddr {
+    fn encoded(&self) -> Encoded {
+        match self {
+            SocketAddr::V4(address) => address.encoded(),
+            SocketAddr::V6(address) => address.encoded(),
+        }
+    }
+}
+
+/// A Unix socket's address, `struct sockaddr_un`: a path, or a name in the
+/// abstract namespace.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SocketAddrUnix {
+    encoded: [u8; 2 + UNIX_PATH],
+    length: usize,
+}
+
+impl SocketAddrUnix {
+    /// The address of a path: at most 107 bytes, without a NUL.
+    ///
+    /// # Errors
+    ///
+    /// [`Errno::NAMETOOLONG`] for a longer path, [`Errno::INVAL`] for one
+    /// with a NUL.
+    pub fn new(path: impl AsRef<Path>) -> Result<Self, Errno> {
+        let path = path.as_ref().as_os_str().as_encoded_bytes();
+        if path.contains(&0) {
+            return Err(Errno::INVAL);
+        }
+        if path.len() >= UNIX_PATH {
+            return Err(Errno::NAMETOOLONG);
+        }
+        Ok(Self::with(&[path, &[0]]))
+    }
+
+    /// The address of a name in the abstract namespace: at most 107 bytes,
+    /// any of them, after the NUL that says it is abstract.
+    ///
+    /// # Errors
+    ///
+    /// [`Errno::NAMETOOLONG`] for a longer name.
+    pub fn new_abstract_name(name: &[u8]) -> Result<Self, Errno> {
+        if name.len() >= UNIX_PATH {
+            return Err(Errno::NAMETOOLONG);
+        }
+        Ok(Self::with(&[&[0], name]))
+    }
+
+    /// The address made of `parts` after the family.
+    fn with(parts: &[&[u8]]) -> Self {
+        let encoded = Encoded::of(AddressFamily::UNIX, parts);
+        let mut bytes = [0_u8; 2 + UNIX_PATH];
+        bytes.copy_from_slice(&encoded.bytes[..2 + UNIX_PATH]);
+        Self {
+            encoded: bytes,
+            length: encoded.length,
+        }
+    }
+}
+
+impl sealed::Sealed for SocketAddrUnix {}
+
+impl SocketAddress for SocketAddrUnix {
+    fn encoded(&self) -> Encoded {
+        let mut bytes = [0_u8; LONGEST];
+        bytes[..self.encoded.len()].copy_from_slice(&self.encoded);
+        Encoded {
+            bytes,
+            length: self.length,
+        }
+    }
+}
+
+/// An address of the kernel's crypto API, `struct sockaddr_alg`: the kind
+/// of algorithm and its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SocketAddrAlg {
+    kind: [u8; 14],
+    name: [u8; 64],
+}
+
+impl SocketAddrAlg {
+    /// The address of the algorithm `name` of `kind` (`hash`, `sha256`).
+    ///
+    /// # Errors
+    ///
+    /// [`Errno::NAMETOOLONG`] for a kind of 14 bytes or more or a name of 64
+    /// or more: each ends with a NUL inside its field.
+    pub fn new(kind: &str, name: &str) -> Result<Self, Errno> {
+        let (kind, name) = (kind.as_bytes(), name.as_bytes());
+        let mut address = Self {
+            kind: [0; 14],
+            name: [0; 64],
+        };
+        if kind.len() >= address.kind.len() || name.len() >= address.name.len() {
+            return Err(Errno::NAMETOOLONG);
+        }
+        address.kind[..kind.len()].copy_from_slice(kind);
+        address.name[..name.len()].copy_from_slice(name);
+        Ok(address)
+    }
+}
+
+impl sealed::Sealed for SocketAddrAlg {}
+
+impl SocketAddress for SocketAddrAlg {
+    fn encoded(&self) -> Encoded {
+        // `salg_feat` and `salg_mask`, nought: no feature asked or masked.
+        Encoded::of(AddressFamily::ALG, &[&self.kind, &[0; 8], &self.name])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::mem::{offset_of, size_of};
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
+
+    use proptest::prelude::{any, prop, proptest};
+
+    use super::{LONGEST, SocketAddrAlg, SocketAddrAny, SocketAddrUnix, SocketAddress};
+    use crate::Errno;
+    use crate::net::AddressFamily;
+    use crate::net::netlink::SocketAddrNetlink;
+
+    /// The address read back as the kernel would have written it.
+    fn round_trip(address: &impl SocketAddress) -> SocketAddrAny {
+        let encoded = address.encoded();
+        let mut bytes = [0_u8; LONGEST];
+        bytes[..encoded.bytes().len()].copy_from_slice(encoded.bytes());
+        SocketAddrAny::written(bytes, encoded.bytes().len())
+    }
+
+    #[test]
+    fn each_form_is_the_length_and_layout_of_the_kernel_s_structure() {
+        use linux_raw_sys::net as kernel;
+        let v4 = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 443).encoded();
+        assert_eq!(v4.bytes().len(), size_of::<kernel::sockaddr_in>());
+        assert_eq!(offset_of!(kernel::sockaddr_in, sin_port), 2);
+        assert_eq!(offset_of!(kernel::sockaddr_in, sin_addr), 4);
+        assert_eq!(&v4.bytes()[2..8], &[1, 187, 192, 0, 2, 1]);
+        let v6 = SocketAddrV6::new(Ipv6Addr::LOCALHOST, 8080, 7, 3).encoded();
+        assert_eq!(v6.bytes().len(), size_of::<kernel::sockaddr_in6>());
+        assert_eq!(offset_of!(kernel::sockaddr_in6, sin6_flowinfo), 4);
+        assert_eq!(offset_of!(kernel::sockaddr_in6, sin6_addr), 8);
+        assert_eq!(offset_of!(kernel::sockaddr_in6, sin6_scope_id), 24);
+        let netlink = SocketAddrNetlink::new(5, 9).encoded();
+        assert_eq!(
+            netlink.bytes().len(),
+            size_of::<linux_raw_sys::netlink::sockaddr_nl>()
+        );
+        assert_eq!(offset_of!(linux_raw_sys::netlink::sockaddr_nl, nl_pid), 4);
+        assert_eq!(&netlink.bytes()[4..], &[5, 0, 0, 0, 9, 0, 0, 0]);
+        let alg = SocketAddrAlg::new("hash", "sha256")
+            .expect("short")
+            .encoded();
+        assert_eq!(alg.bytes().len(), size_of::<libc::sockaddr_alg>());
+        assert_eq!(offset_of!(libc::sockaddr_alg, salg_name), 24);
+        assert_eq!(&alg.bytes()[2..6], b"hash");
+        assert_eq!(&alg.bytes()[24..30], b"sha256");
+        let unix = SocketAddrUnix::new("/run/x").expect("short").encoded();
+        assert_eq!(unix.bytes(), b"\x01\x00/run/x\0");
+        assert_eq!(size_of::<libc::sockaddr_un>(), 2 + super::UNIX_PATH);
+        let abstract_name = SocketAddrUnix::new_abstract_name(b"name")
+            .expect("short")
+            .encoded();
+        assert_eq!(abstract_name.bytes(), b"\x01\x00\0name");
+        assert_eq!(size_of::<libc::sockaddr_storage>(), LONGEST);
+    }
+
+    #[test]
+    fn an_address_is_read_from_its_bytes_and_no_longer_than_any_is() {
+        let v4 = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 7), 443);
+        let read = SocketAddrAny::read(v4.encoded().bytes()).expect("read");
+        assert_eq!(read, round_trip(&v4));
+        assert_eq!(SocketAddrV4::try_from(read), Ok(v4));
+        assert_eq!(
+            SocketAddrAny::read(&[0; LONGEST]).map(|any| any.length),
+            Ok(LONGEST)
+        );
+        assert_eq!(SocketAddrAny::read(&[0; LONGEST + 1]), Err(Errno::INVAL));
+        assert_eq!(SocketAddrAny::read(&[]).map(|any| any.family()), Ok(None));
+    }
+
+    #[test]
+    fn an_ip_address_is_read_back_as_it_was_written() {
+        let v4 = SocketAddrV4::new(Ipv4Addr::new(10, 1, 2, 3), 53);
+        assert_eq!(SocketAddrV4::try_from(round_trip(&v4)), Ok(v4));
+        assert_eq!(
+            SocketAddr::try_from(round_trip(&SocketAddr::V4(v4))),
+            Ok(SocketAddr::V4(v4))
+        );
+        let v6 = SocketAddrV6::new(
+            Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1),
+            853,
+            0x1234,
+            2,
+        );
+        assert_eq!(SocketAddrV6::try_from(round_trip(&v6)), Ok(v6));
+        assert_eq!(
+            SocketAddr::try_from(round_trip(&SocketAddr::V6(v6))),
+            Ok(SocketAddr::V6(v6))
+        );
+        assert_eq!(round_trip(&v6).family(), Some(AddressFamily::INET6));
+        // Another family, or too short a form, is no IP address.
+        let unix = round_trip(&SocketAddrUnix::new("/x").expect("short"));
+        assert_eq!(SocketAddr::try_from(unix), Err(Errno::INVAL));
+        assert_eq!(SocketAddrV6::try_from(round_trip(&v4)), Err(Errno::INVAL));
+        let short = SocketAddrAny::written(round_trip(&v4).bytes, 4);
+        assert_eq!(SocketAddrV4::try_from(short), Err(Errno::INVAL));
+        let shorter = SocketAddrAny::written([0; LONGEST], 1);
+        assert_eq!(shorter.family(), None);
+        assert_eq!(
+            SocketAddrAny::written([0; LONGEST], LONGEST + 9).length,
+            LONGEST
+        );
+        assert_eq!(round_trip(&round_trip(&v4)), round_trip(&v4));
+    }
+
+    #[test]
+    fn a_name_too_long_for_its_field_or_with_a_nul_is_refused() {
+        assert_eq!(
+            SocketAddrUnix::new("a".repeat(108)),
+            Err(Errno::NAMETOOLONG)
+        );
+        assert!(SocketAddrUnix::new("a".repeat(107)).is_ok());
+        assert_eq!(SocketAddrUnix::new("/r\0n"), Err(Errno::INVAL));
+        assert_eq!(
+            SocketAddrUnix::new_abstract_name(&[7; 108]),
+            Err(Errno::NAMETOOLONG)
+        );
+        assert!(SocketAddrUnix::new_abstract_name(&[0; 107]).is_ok());
+        assert_eq!(
+            SocketAddrAlg::new(&"k".repeat(14), "n"),
+            Err(Errno::NAMETOOLONG)
+        );
+        assert_eq!(
+            SocketAddrAlg::new("hash", &"n".repeat(64)),
+            Err(Errno::NAMETOOLONG)
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn any_ip_address_is_read_back_as_it_was_written(
+            octets in any::<[u8; 16]>(), port in any::<u16>(), flow in any::<u32>(), scope in any::<u32>()
+        ) {
+            let v6 = SocketAddrV6::new(Ipv6Addr::from(octets), port, flow, scope);
+            assert_eq!(SocketAddrV6::try_from(round_trip(&v6)), Ok(v6));
+            let v4 = SocketAddrV4::new(Ipv4Addr::new(octets[0], octets[1], octets[2], octets[3]), port);
+            assert_eq!(SocketAddrV4::try_from(round_trip(&v4)), Ok(v4));
+        }
+
+        #[test]
+        fn any_bytes_the_kernel_might_write_are_read_without_a_panic(
+            bytes in prop::collection::vec(any::<u8>(), LONGEST), length in 0..LONGEST * 2
+        ) {
+            let mut written = [0_u8; LONGEST];
+            written.copy_from_slice(&bytes);
+            let address = SocketAddrAny::written(written, length);
+            let _ = SocketAddr::try_from(address);
+            let _ = address.family();
+        }
+    }
+}

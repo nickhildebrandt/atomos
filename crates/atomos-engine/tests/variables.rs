@@ -273,11 +273,11 @@ fn a_file_that_is_a_pipe_or_a_device_is_refused_rather_than_read_from() {
     // A named pipe opened for reading waits for a writer that never comes,
     // and a device gives for as long as it likes: neither is a value.
     let directory = beside("not-a-file");
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
         directory.join("pipe"),
-        rustix::fs::FileType::Fifo,
-        rustix::fs::Mode::from_raw_mode(0o600),
+        atomos_syscall::fs::FileType::Fifo,
+        atomos_syscall::fs::Mode::from_raw_mode(0o600),
         0,
     )
     .expect("a named pipe");

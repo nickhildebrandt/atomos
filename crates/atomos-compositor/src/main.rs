@@ -69,6 +69,10 @@ enum Error {
     /// The session failed.
     #[error(transparent)]
     Session(#[from] session::Error),
+    /// The monotonic clock, which the headless screen's frames are timed
+    /// by, did not read.
+    #[error("the monotonic clock could not be read")]
+    Clock(#[from] atomos_syscall::Errno),
     /// No socket could be bound.
     #[error("no Wayland socket could be bound")]
     Socket(#[source] wayland_server::BindError),
@@ -95,7 +99,7 @@ fn run() -> Result<(), Error> {
                 width: 1920,
                 height: 1080,
             };
-            let screen = Headless::new(size, FALLBACK_REFRESH_MILLIHERTZ, now_us())
+            let screen = Headless::new(size, FALLBACK_REFRESH_MILLIHERTZ, now_us()?)
                 .map_err(Error::Headless)?;
             serve(screen, "HEADLESS-1", signals, keyboard, None)
         }

@@ -54,14 +54,14 @@ pub(crate) fn beside(configuration: &Path) -> PathBuf {
 /// not an error.
 pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given> {
     let mut found = Given::new();
-    let owner = rustix::process::geteuid();
+    let owner = atomos_syscall::process::geteuid();
     // Followed: `--keys` may name a link to the directory the operator keeps.
     // Writable by its group only where that group is the builder's own, which
     // is how a umask of 002 with a group per user leaves every directory --
     // the same exception Debian makes to `ssh`'s own check.
     if let Ok(kept) = std::fs::metadata(directory) {
         use std::os::unix::fs::MetadataExt as _;
-        let own_group = kept.gid() == rustix::process::getegid().as_raw();
+        let own_group = kept.gid() == atomos_syscall::process::getegid().as_raw();
         let forbidden = if own_group { 0o002 } else { 0o022 };
         trusted(directory, &kept, owner, forbidden, "written to")?;
     }
@@ -308,7 +308,13 @@ fn private(path: &Path) -> Result<Option<Zeroizing<String>>> {
     let metadata = file
         .metadata()
         .with_context(|| format!("reading the key at {}", path.display()))?;
-    trusted(path, &metadata, rustix::process::geteuid(), 0o077, "read")?;
+    trusted(
+        path,
+        &metadata,
+        atomos_syscall::process::geteuid(),
+        0o077,
+        "read",
+    )?;
     let mut contents = Zeroizing::new(String::new());
     std::io::Read::read_to_string(&mut file, &mut contents)
         .with_context(|| format!("reading the key at {}", path.display()))?;
@@ -322,16 +328,16 @@ fn private(path: &Path) -> Result<Option<Zeroizing<String>>> {
 /// is read: a link put in its place between the two would otherwise be read
 /// through.
 fn unlinked(path: &Path) -> Result<Option<std::fs::File>> {
-    use rustix::fs::{Mode, OFlags};
+    use atomos_syscall::fs::{Mode, OFlags};
 
-    match rustix::fs::open(
+    match atomos_syscall::fs::open(
         path,
         OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     ) {
         Ok(descriptor) => Ok(Some(std::fs::File::from(descriptor))),
-        Err(rustix::io::Errno::NOENT) => Ok(None),
-        Err(rustix::io::Errno::LOOP) => bail!(
+        Err(atomos_syscall::Errno::NOENT) => Ok(None),
+        Err(atomos_syscall::Errno::LOOP) => bail!(
             "{} is a link: a private key is kept as a file of its own, and a link would make \
              this build trust whatever it points at",
             path.display()
@@ -347,7 +353,7 @@ fn unlinked(path: &Path) -> Result<Option<std::fs::File>> {
 fn trusted(
     path: &Path,
     metadata: &std::fs::Metadata,
-    owner: rustix::process::Uid,
+    owner: atomos_syscall::process::Uid,
     forbidden: u32,
     may: &str,
 ) -> Result<()> {
@@ -1045,7 +1051,7 @@ mod tests {
 
         // Another group of the builder's, if it has one: the kernel lets the
         // owner give a directory to any group it is in.
-        let own = rustix::process::getegid().as_raw();
+        let own = atomos_syscall::process::getegid().as_raw();
         let another = std::fs::read_to_string("/proc/self/status")
             .ok()
             .and_then(|status| {

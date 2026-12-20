@@ -154,6 +154,9 @@ pub enum Error {
     /// it said the session left the front.
     #[error("the screen is another session's now")]
     Away,
+    /// The monotonic clock, which every frame is timed by, did not read.
+    #[error("the monotonic clock could not be read")]
+    Clock(#[from] atomos_syscall::Errno),
 }
 
 impl<T> From<calloop::InsertError<T>> for Error {
@@ -301,7 +304,7 @@ impl<S: Screen> Session<S> {
             in_front: true,
             leds: Leds::default(),
         };
-        session.take_seat(now_us())?;
+        session.take_seat(now_us()?)?;
         Ok(session)
     }
 
@@ -416,6 +419,7 @@ impl<S: Screen> Session<S> {
     ///
     /// When the display's own poll fails, which ends the session.
     pub fn dispatch_clients(&mut self, now_us: i64) -> Result<(), Error> {
+        self.desktop.dispatched_us = now_us;
         self.display.dispatch_clients(&mut self.desktop)?;
         self.desktop.repick_if_stale(milliseconds(now_us));
         if self.desktop.wants_frame() {
@@ -677,7 +681,7 @@ impl<S: Screen> Session<S> {
             });
             return Ok(());
         }
-        let started_us = crate::time::now_us();
+        let started_us = crate::time::now_us()?;
         let at_us = match self.screen.render(&mut self.desktop, interval_us) {
             Ok(at_us) => at_us,
             Err(Error::Away) => {
@@ -701,7 +705,7 @@ impl<S: Screen> Session<S> {
             }
             Err(error) => return Err(error),
         };
-        let done_us = crate::time::now_us();
+        let done_us = crate::time::now_us()?;
         self.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
         self.waiting.push_back(Waiting {
@@ -764,7 +768,7 @@ pub fn event_loop<S: Screen + 'static>(
             Generic::new(clients, Interest::READ, calloop::Mode::Level),
             |_, _, session: &mut Session<S>| {
                 session
-                    .dispatch_clients(now_us())
+                    .dispatch_clients(now_us()?)
                     .map_err(io::Error::other)?;
                 Ok(PostAction::Continue)
             },
@@ -807,7 +811,7 @@ pub fn watch_seat<S: Screen + 'static>(
         .insert_source(
             Generic::new(devices, Interest::READ, calloop::Mode::Level),
             |_, _, session: &mut Session<S>| {
-                session.read_devices(now_us()).map_err(io::Error::other)?;
+                session.read_devices(now_us()?).map_err(io::Error::other)?;
                 Ok(PostAction::Continue)
             },
         )
@@ -817,7 +821,7 @@ pub fn watch_seat<S: Screen + 'static>(
         .insert_source(
             Generic::new(bus, Interest::READ, calloop::Mode::Level),
             |_, _, session: &mut Session<S>| {
-                session.read_logind(now_us()).map_err(io::Error::other)?;
+                session.read_logind(now_us()?).map_err(io::Error::other)?;
                 Ok(PostAction::Continue)
             },
         )
@@ -836,15 +840,15 @@ pub fn turn<S: Screen>(
     session: &mut Session<S>,
     longest: Duration,
 ) -> Result<(), Error> {
-    let now = now_us();
+    let now = now_us()?;
     let wait = session.deadline().map_or(longest, |deadline| {
         Duration::from_micros(u64::try_from(deadline.saturating_sub(now)).unwrap_or(0)).min(longest)
     });
     event_loop.dispatch(Some(wait), session)?;
     // Whatever was asked of logind in the turn may have read its signals
     // with the answer.
-    session.read_logind(now_us())?;
-    session.advance(now_us())
+    session.read_logind(now_us()?)?;
+    session.advance(now_us()?)
 }
 
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources

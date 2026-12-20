@@ -511,23 +511,30 @@ It is optimised for **size** rather than speed: it computes next to nothing, so
 what it costs at boot is what has to be loaded
 ([measurement 0012](../measurements/0012-what-is-compiled.md)).
 
-## The `unsafe`
+## The system calls
 
-This is the only crate in the project that may say it, and `src/sys.rs` is the
-only file ([§15](../../CONTRIBUTING.md)). Everything in it is a thin wrapper:
-it converts arguments, makes one call, and turns a negative return into an
-error. There is no logic, because logic there would be logic nobody can test
-without booting a machine — the decisions live in `src/boot.rs`, which is pure
-and tested in process.
+PID 1 holds no `unsafe` of its own: its crate root `forbid`s it, as every
+crate's does but two. Its system calls -- the mounts, `finit_module`, the
+device-mapper's requests, the kernel's SHA-256 over `AF_ALG`, the change of
+root, `execv`, `dup2`, `sync` and `reboot` -- are made through
+`atomos-syscall`, whose `raw` module is one of the two places §3 lets say
+`unsafe` (the other is `atomos-graphics`' calls into Mesa), every
+block of it under a `SAFETY` comment that names its preconditions and held
+to the running kernel by its tests
+([§3](../../CONTRIBUTING.md#3-unsafe-and-the-no-c-policy),
+[decision 0125](../decisions/0125-atomos-syscall.md)). `src/sys.rs` names
+the flags each call is made with here and nothing more: there is no logic,
+because logic there would be logic nobody can test without booting a machine
+— the decisions live in `src/boot.rs`, which is pure and tested in process.
 
-Every `unsafe` states what makes it sound, and the pipeline's `unsafe` stage
-checks that: the crate root carries `deny` rather than `forbid` (a `forbid`
-cannot be lifted from inside the crate, which is what the syscall module
-needs), there is exactly one `allow`, it is on the allowlisted file, and no use
-of `unsafe` anywhere lacks a `SAFETY` comment above it.
+The change of root is `switch_root`'s order: into the new root, the new root
+moved onto `/`, and only then `chroot(".")` and `chdir("/")` -- a `chroot`
+alone would leave every process on the machine chrooted below the initramfs,
+which the kernel refuses a user namespace to, and a `chroot` without the last
+`chdir` would leave the working directory outside the root.
 
-`execv` is in that file, and the no-external-commands check has a hole cut for
-exactly it. That is not a softening: §3 forbids a *build* depending on another
+`execv` is called from that file, and the no-external-commands check has a
+hole cut for exactly it. That is not a softening: §3 forbids a *build* depending on another
 program being installed, and this is PID 1 becoming the real init — no child
 process, no `PATH` lookup, and nothing to be installed that the image did not
 put there. The bans on starting a program still apply here.

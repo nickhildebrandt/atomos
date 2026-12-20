@@ -219,7 +219,10 @@ fn a_frame_reads_only_the_surfaces_that_committed_a_buffer() {
     );
     assert_eq!(world.told.released, 3);
     // A report of flips from a screen that has none changes nothing.
-    world.session.flipped(now_us()).expect("no flips");
+    world
+        .session
+        .flipped(now_us().expect("the clock"))
+        .expect("no flips");
     assert_eq!(world.session.desktop().windows().len(), 2);
 }
 
@@ -683,7 +686,7 @@ fn frame_callbacks_past_the_bound_are_answered_at_once() {
     let window = world.window();
     // 65 commits of 64 callbacks each before a frame: 4,160, of which the
     // 64 past the bound are answered at once, with the time they are.
-    let asked = callback_time(now_us());
+    let asked = callback_time(now_us().expect("the clock"));
     for _ in 0..65 {
         for _ in 0..64 {
             let _frame = window.surface.frame(&handle, ());
@@ -691,7 +694,7 @@ fn frame_callbacks_past_the_bound_are_answered_at_once() {
         window.surface.commit();
     }
     world.until(|told| told.done.len() >= 64, "the callbacks past the bound");
-    let answered = callback_time(now_us());
+    let answered = callback_time(now_us().expect("the clock"));
     assert!(
         world.told.done[..64]
             .iter()

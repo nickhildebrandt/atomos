@@ -40,7 +40,7 @@ use std::path::Path;
 
 use anyhow::{Context as _, Result};
 use atomos_init::esp::medium::Medium;
-use rustix::fs::{AtFlags, OFlags, StatxFlags};
+use atomos_syscall::fs::{AtFlags, OFlags, StatxFlags};
 
 /// The most it reads or writes at once, before it is rounded up to the
 /// alignment.
@@ -66,7 +66,7 @@ impl Alignment {
     /// kernel that does not say it -- before Linux 6.1 -- the block
     /// layer's own rule ([`Self::of_a_block_device`]).
     fn said_for(file: &File) -> Result<Option<Self>> {
-        let found = rustix::fs::statx(
+        let found = atomos_syscall::fs::statx(
             file,
             "",
             AtFlags::EMPTY_PATH,
@@ -82,7 +82,7 @@ impl Alignment {
         ) {
             return Ok(Some(said));
         }
-        Self::of_a_block_device(found.stx_mode, || rustix::fs::ioctl_blksszget(file))
+        Self::of_a_block_device(found.stx_mode, || atomos_syscall::fs::ioctl_blksszget(file))
     }
 
     /// For a block device -- as `mode` says -- the rule the block layer
@@ -94,15 +94,18 @@ impl Alignment {
     /// other file, of which nothing is assumed.
     fn of_a_block_device(
         mode: u16,
-        block: impl FnOnce() -> rustix::io::Result<u32>,
+        block: impl FnOnce() -> Result<u32, atomos_syscall::Errno>,
     ) -> Result<Option<Self>> {
-        if rustix::fs::FileType::from_raw_mode(u32::from(mode)) != rustix::fs::FileType::BlockDevice
+        if atomos_syscall::fs::FileType::from_raw_mode(u32::from(mode))
+            != atomos_syscall::fs::FileType::BlockDevice
         {
             return Ok(None);
         }
         let block = block()
             .context("asking the kernel the device's logical block size (ioctl, BLKSSZGET)")?;
-        let page = u32::try_from(rustix::param::page_size()).unwrap_or(u32::MAX);
+        let page = atomos_syscall::system::page_size()
+            .context("asking the C library the size of a page of memory (sysconf, _SC_PAGESIZE)")?;
+        let page = u32::try_from(page).unwrap_or(u32::MAX);
         Ok(Self::reported(
             StatxFlags::DIOALIGN.bits(),
             block,
@@ -142,7 +145,7 @@ impl Alignment {
 
 /// How `file` is opened, as the kernel says.
 fn opened_as(file: &File) -> Result<OFlags> {
-    rustix::fs::fcntl_getfl(file)
+    atomos_syscall::fs::fcntl_getfl(file)
         .context("asking the kernel how the file is opened (fcntl, F_GETFL)")
 }
 
@@ -157,13 +160,13 @@ fn opened_as(file: &File) -> Result<OFlags> {
 /// change how it is opened: each named by its call.
 pub(crate) fn past_the_cache(file: &File) -> Result<Option<Alignment>> {
     let flags = opened_as(file)?;
-    match rustix::fs::fcntl_setfl(file, flags | OFlags::DIRECT) {
-        Err(rustix::io::Errno::INVAL) => return Ok(None),
+    match atomos_syscall::fs::fcntl_setfl(file, flags | OFlags::DIRECT) {
+        Err(atomos_syscall::Errno::INVAL) => return Ok(None),
         set => set.context("opening the file past the page cache (fcntl, F_SETFL, O_DIRECT)")?,
     }
     let alignment = Alignment::said_for(file);
     if !matches!(alignment, Ok(Some(_))) {
-        rustix::fs::fcntl_setfl(file, flags)
+        atomos_syscall::fs::fcntl_setfl(file, flags)
             .context("opening the file through the page cache again (fcntl, F_SETFL)")?;
     }
     alignment
@@ -334,7 +337,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_init::esp::medium::Medium;
-    use rustix::fs::{OFlags, StatxFlags};
+    use atomos_syscall::fs::{OFlags, StatxFlags};
 
     use super::{
         Alignment, Direct, Positioned, STRETCH, aligned, device_past_the_cache, overlap,
@@ -358,7 +361,7 @@ mod tests {
                 return Ok(());
             }
             Err(std::io::Error::from_raw_os_error(
-                rustix::io::Errno::INVAL.raw_os_error(),
+                atomos_syscall::Errno::INVAL.raw_os_error(),
             ))
         }
     }
@@ -411,7 +414,7 @@ mod tests {
     }
 
     fn direct(file: &File) -> bool {
-        rustix::fs::fcntl_getfl(file)
+        atomos_syscall::fs::fcntl_getfl(file)
             .expect("its flags")
             .contains(OFlags::DIRECT)
     }
@@ -464,7 +467,7 @@ mod tests {
         let reports = StatxFlags::DIOALIGN.bits();
         let reported = Alignment::reported(reports, 4096, 512).expect("reported");
         assert_eq!((reported.offset, reported.memory()), (4096, 512));
-        let disk = Alignment::reported(reports | StatxFlags::BASIC_STATS.bits(), 512, 4);
+        let disk = Alignment::reported(reports | StatxFlags::TYPE.bits(), 512, 4);
         assert_eq!(
             disk.map(|found| (found.offset, found.memory())),
             Some((512, 4))
@@ -531,7 +534,7 @@ mod tests {
                 let refused = held.read_exact_at(&mut [0; 3], 1).expect_err("refused");
                 assert_eq!(
                     refused.raw_os_error(),
-                    Some(rustix::io::Errno::INVAL.raw_os_error())
+                    Some(atomos_syscall::Errno::INVAL.raw_os_error())
                 );
             }
         }
@@ -604,10 +607,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("device");
         std::fs::write(&path, [0u8; 512]).expect("written");
-        let only = rustix::fs::open(
+        let only = atomos_syscall::fs::open(
             &path,
             OFlags::PATH | OFlags::CLOEXEC,
-            rustix::fs::Mode::empty(),
+            atomos_syscall::fs::Mode::empty(),
         )
         .expect("a path");
         let refused = device_past_the_cache(&File::from(only), true, Path::new("/dev/sdx"))
@@ -623,20 +626,20 @@ mod tests {
         assert_eq!(
             refused
                 .root_cause()
-                .downcast_ref::<rustix::io::Errno>()
+                .downcast_ref::<atomos_syscall::Errno>()
                 .copied(),
-            Some(rustix::io::Errno::BADF),
+            Some(atomos_syscall::Errno::BADF),
             "{said}"
         );
     }
 
     #[test]
     fn a_block_device_s_alignment_is_the_block_layer_s_where_statx_does_not_say_it() {
-        let page = rustix::param::page_size();
+        let page = atomos_syscall::system::page_size().expect("a page size");
         let device =
-            u16::try_from(rustix::fs::FileType::BlockDevice.as_raw_mode()).expect("a mode");
+            u16::try_from(atomos_syscall::fs::FileType::BlockDevice.as_raw_mode()).expect("a mode");
         let regular =
-            u16::try_from(rustix::fs::FileType::RegularFile.as_raw_mode()).expect("a mode");
+            u16::try_from(atomos_syscall::fs::FileType::RegularFile.as_raw_mode()).expect("a mode");
         // The place and the length to the logical block; the memory to a
         // page, or to a block larger than a page.
         for (block, memory) in [(512, page), (4096, page.max(4096)), (65536, 65536)] {
@@ -656,7 +659,7 @@ mod tests {
             None
         );
         // A device whose block the kernel does not say: said, by its call.
-        let refused = Alignment::of_a_block_device(device, || Err(rustix::io::Errno::NOTTY))
+        let refused = Alignment::of_a_block_device(device, || Err(atomos_syscall::Errno::NOTTY))
             .expect_err("unsaid");
         let said = atomos_journal::said(refused.as_ref());
         assert!(

@@ -222,7 +222,7 @@ impl Keyring {
         let opened = std::fs::OpenOptions::new()
             .read(true)
             .custom_flags(
-                (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK)
+                (atomos_syscall::fs::OFlags::NOFOLLOW | atomos_syscall::fs::OFlags::NONBLOCK)
                     .bits()
                     .cast_signed(),
             )
@@ -293,14 +293,14 @@ fn placed(key: &JournalKey, partial: &Path, file: &Path) -> std::io::Result<()> 
         made.set_permissions(std::fs::Permissions::from_mode(0o600))?;
         made.write_all(key.0.expose_secret())?;
         made.sync_all()?;
-        match rustix::fs::renameat_with(
-            rustix::fs::CWD,
+        match atomos_syscall::fs::renameat_with(
+            atomos_syscall::fs::CWD,
             partial,
-            rustix::fs::CWD,
+            atomos_syscall::fs::CWD,
             file,
-            rustix::fs::RenameFlags::NOREPLACE,
+            atomos_syscall::fs::RenameFlags::NOREPLACE,
         ) {
-            Err(rustix::io::Errno::EXIST) => {}
+            Err(atomos_syscall::Errno::EXIST) => {}
             renamed => renamed?,
         }
         std::fs::File::open(file.parent().unwrap_or(Path::new("/")))?.sync_all()
@@ -339,7 +339,7 @@ fn checked(
     metadata: &std::fs::Metadata,
     (file, wanted): (bool, u32),
 ) -> Result<(), Error> {
-    let running = rustix::process::geteuid().as_raw();
+    let running = atomos_syscall::process::geteuid().as_raw();
     let mode = metadata.mode() & 0o7777;
     if metadata.is_symlink() {
         Err(refused(path, Refusal::Linked))
@@ -510,7 +510,7 @@ mod tests {
         // Root's own where the test runs as somebody else; where it runs as
         // root, one given to nobody.
         let state = state();
-        let running = rustix::process::geteuid().as_raw();
+        let running = atomos_syscall::process::geteuid().as_raw();
         let path = if running == 0 {
             let path = state.path().join("given");
             std::fs::write(&path, [0; 32]).expect("written");
@@ -559,7 +559,7 @@ mod tests {
         std::fs::create_dir(&closed).expect("made");
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o500)).expect("mode");
         let made = Keyring::at(closed.join("journal.key")).made();
-        let root = rustix::process::geteuid().is_root();
+        let root = atomos_syscall::process::geteuid().is_root();
         assert_eq!(made.is_ok(), root);
         assert!(
             made.as_ref().is_ok()

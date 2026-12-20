@@ -7,7 +7,7 @@
 //! - [`kernel`]: what the kernel has, the writes made to it, and the one
 //!   interface both go through, [`kernel::Kernel`].
 //! - [`netlink`]: the kernel over route netlink -- requests, dumps and
-//!   announcements, on rustix's socket.
+//!   announcements, on atomos-syscall's socket.
 //! - [`intended`]: the intended state, a pure function of the plan and of
 //!   what the machine learnt.
 //! - [`reconciler`]: the comparison of the two, pure, and the passes that

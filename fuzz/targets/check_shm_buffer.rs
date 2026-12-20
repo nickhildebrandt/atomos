@@ -23,7 +23,8 @@ fn exercise(data: &[u8]) {
     let mut bytes = [0; INPUT];
     let taken = data.len().min(INPUT);
     bytes[..taken].copy_from_slice(&data[..taken]);
-    let signed = |at: usize| i32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+    let signed =
+        |at: usize| i32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
     let (offset, width, height, stride) = (signed(0), signed(4), signed(8), signed(12));
     let mut pool = [0; 8];
     pool.copy_from_slice(&bytes[16..24]);

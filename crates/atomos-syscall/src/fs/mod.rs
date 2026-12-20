@@ -1,0 +1,566 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The interface follows rustix 1.1.6's `fs` by Dan Gohman and the rustix
+// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+
+//! Files by their names and by their descriptors: opened, made, linked,
+//! removed, renamed, asked about, their extended attributes, a directory's
+//! entries, and inotify(7).
+//!
+//! A `*at` call takes the directory a relative name is looked up in: an
+//! open descriptor, or [`CWD`], the working directory. `CWD` is no
+//! descriptor and cannot be handed to anything but these calls.
+
+mod descriptor;
+mod directory;
+mod flags;
+pub mod inotify;
+mod status;
+mod xattr;
+
+use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
+
+use crate::path::Argument;
+use crate::time::Timespec;
+use crate::{Errno, raw};
+
+pub use descriptor::{
+    copy_file_range, fadvise, fallocate, fcntl_add_seals, fcntl_get_seals, fcntl_getfl,
+    fcntl_setfl, ioctl_blksszget, ioctl_ficlone, memfd_create, seek,
+};
+pub use directory::{Dir, DirEntry};
+pub use flags::{
+    Access, Advice, AtFlags, FallocateFlags, FileType, MemfdFlags, Mode, OFlags, RenameFlags,
+    ResolveFlags, SealFlags, SeekFrom, StatxFlags,
+};
+pub use status::{
+    Stat, StatFs, StatVfs, Statx, fstat, fstatfs, fstatvfs, stat, statat, statfs, statvfs, statx,
+};
+pub use xattr::{
+    getxattr, lgetxattr, listxattr, llistxattr, lremovexattr, lsetxattr, removexattr, setxattr,
+};
+
+/// The working directory, as the directory of a `*at` call (`AT_FDCWD`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CurrentDirectory;
+
+/// The working directory, as the directory of a `*at` call.
+pub const CWD: CurrentDirectory = CurrentDirectory;
+
+/// The directory a `*at` call looks a relative name up in: a borrowed
+/// descriptor, or [`CWD`].
+///
+/// Sealed: only these are directories, so that the number a call is handed
+/// is always an open descriptor or `AT_FDCWD`. A descriptor is taken by
+/// reference, never owned: one handed over owned would be closed before the
+/// call it names a directory for.
+pub trait Directory: sealed::Sealed {
+    /// The number the call is handed, valid while what it was taken from
+    /// is.
+    #[doc(hidden)]
+    fn raw_directory(self) -> RawFd;
+}
+
+mod sealed {
+    /// What only this crate implements.
+    pub trait Sealed {}
+}
+
+impl<T: AsFd + ?Sized> sealed::Sealed for &T {}
+
+impl<T: AsFd + ?Sized> Directory for &T {
+    fn raw_directory(self) -> RawFd {
+        self.as_fd().as_raw_fd()
+    }
+}
+
+impl sealed::Sealed for BorrowedFd<'_> {}
+
+impl Directory for BorrowedFd<'_> {
+    fn raw_directory(self) -> RawFd {
+        self.as_raw_fd()
+    }
+}
+
+impl sealed::Sealed for CurrentDirectory {}
+
+impl Directory for CurrentDirectory {
+    fn raw_directory(self) -> RawFd {
+        libc::AT_FDCWD
+    }
+}
+
+/// A file's last access and last modification, as
+/// [`utimensat`] sets them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Timestamps {
+    /// The last access.
+    pub last_access: Timespec,
+    /// The last modification.
+    pub last_modification: Timespec,
+}
+
+/// `open(2)`: a file opened by its name.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn open(path: impl Argument, flags: OFlags, mode: Mode) -> Result<OwnedFd, Errno> {
+    openat(CWD, path, flags, mode)
+}
+
+/// `openat(2)`: a file opened by its name in `directory`.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn openat(
+    directory: impl Directory,
+    path: impl Argument,
+    flags: OFlags,
+    mode: Mode,
+) -> Result<OwnedFd, Errno> {
+    path.with_c_str(|path| {
+        raw::fs::openat(directory.raw_directory(), path, flags.bits(), mode.bits())
+    })
+}
+
+/// `openat2(2)`: [`openat`], walking the path as `resolve` says.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn openat2(
+    directory: impl Directory,
+    path: impl Argument,
+    flags: OFlags,
+    mode: Mode,
+    resolve: ResolveFlags,
+) -> Result<OwnedFd, Errno> {
+    // `struct open_how`: the flags, the mode, how to resolve.
+    let how = [
+        u64::from(flags.bits()),
+        u64::from(mode.bits()),
+        resolve.bits(),
+    ];
+    path.with_c_str(|path| raw::fs::openat2(directory.raw_directory(), path, &how))
+}
+
+/// `mkdirat(2)`: a directory made.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn mkdirat(directory: impl Directory, path: impl Argument, mode: Mode) -> Result<(), Errno> {
+    path.with_c_str(|path| raw::fs::mkdirat(directory.raw_directory(), path, mode.bits()))
+}
+
+/// `mknodat(2)`: a file of `kind` made -- a named pipe, a device.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn mknodat(
+    directory: impl Directory,
+    path: impl Argument,
+    kind: FileType,
+    mode: Mode,
+    device: u64,
+) -> Result<(), Errno> {
+    path.with_c_str(|path| {
+        raw::fs::mknodat(
+            directory.raw_directory(),
+            path,
+            kind.as_raw_mode() | mode.bits(),
+            device,
+        )
+    })
+}
+
+/// `symlinkat(2)`: a symbolic link to `target` made at `path`.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn symlinkat(
+    target: impl Argument,
+    directory: impl Directory,
+    path: impl Argument,
+) -> Result<(), Errno> {
+    target.with_c_str(|target| {
+        path.with_c_str(|path| raw::fs::symlinkat(target, directory.raw_directory(), path))
+    })
+}
+
+/// `linkat(2)`: a second name for a file.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn linkat(
+    from_directory: impl Directory,
+    from: impl Argument,
+    to_directory: impl Directory,
+    to: impl Argument,
+    flags: AtFlags,
+) -> Result<(), Errno> {
+    from.with_c_str(|from| {
+        to.with_c_str(|to| {
+            raw::fs::linkat(
+                from_directory.raw_directory(),
+                from,
+                to_directory.raw_directory(),
+                to,
+                flags.bits(),
+            )
+        })
+    })
+}
+
+/// `unlinkat(2)`: a name removed -- a directory's with
+/// [`AtFlags::REMOVEDIR`].
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn unlinkat(
+    directory: impl Directory,
+    path: impl Argument,
+    flags: AtFlags,
+) -> Result<(), Errno> {
+    path.with_c_str(|path| raw::fs::unlinkat(directory.raw_directory(), path, flags.bits()))
+}
+
+/// `renameat2(2)`: a name moved, as `flags` says.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn renameat_with(
+    from_directory: impl Directory,
+    from: impl Argument,
+    to_directory: impl Directory,
+    to: impl Argument,
+    flags: RenameFlags,
+) -> Result<(), Errno> {
+    from.with_c_str(|from| {
+        to.with_c_str(|to| {
+            raw::fs::renameat2(
+                from_directory.raw_directory(),
+                from,
+                to_directory.raw_directory(),
+                to,
+                flags.bits(),
+            )
+        })
+    })
+}
+
+/// `faccessat(2)`: whether this process may do `access` to a name.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::ACCESS`] where it may not.
+pub fn accessat(
+    directory: impl Directory,
+    path: impl Argument,
+    access: Access,
+    flags: AtFlags,
+) -> Result<(), Errno> {
+    path.with_c_str(|path| {
+        raw::fs::faccessat(directory.raw_directory(), path, access.bits(), flags.bits())
+    })
+}
+
+/// `utimensat(2)`: a file's last access and modification set.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn utimensat(
+    directory: impl Directory,
+    path: impl Argument,
+    times: &Timestamps,
+    flags: AtFlags,
+) -> Result<(), Errno> {
+    let times = [times.last_access.raw(), times.last_modification.raw()];
+    path.with_c_str(|path| {
+        raw::fs::utimensat(directory.raw_directory(), path, &times, flags.bits())
+    })
+}
+
+/// The major number of a device number, as `major(3)` takes it.
+#[must_use]
+pub const fn major(device: u64) -> u32 {
+    libc::major(device)
+}
+
+/// The minor number of a device number, as `minor(3)` takes it.
+#[must_use]
+pub const fn minor(device: u64) -> u32 {
+    libc::minor(device)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::{AsFd as _, AsRawFd as _};
+    use std::os::unix::fs::MetadataExt as _;
+
+    use super::{
+        AtFlags, CWD, Directory as _, FileType, Mode, OFlags, RenameFlags, ResolveFlags, Timestamps,
+    };
+    use crate::Errno;
+    use crate::time::Timespec;
+
+    #[test]
+    fn the_working_directory_is_at_fdcwd_and_a_descriptor_is_its_number() {
+        assert_eq!(CWD.raw_directory(), libc::AT_FDCWD);
+        let directory = tempfile::tempdir().expect("a directory");
+        let opened = super::open(
+            directory.path(),
+            OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("opened");
+        assert_eq!((&opened).raw_directory(), opened.as_raw_fd());
+        assert_eq!(opened.as_fd().raw_directory(), opened.as_raw_fd());
+    }
+
+    #[test]
+    fn a_file_is_made_opened_linked_renamed_and_removed_by_its_names() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let folder = super::open(
+            directory.path(),
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("the directory opened");
+        let made = super::openat(
+            &folder,
+            "made",
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+            Mode::RUSR | Mode::WUSR,
+        )
+        .expect("made");
+        drop(made);
+        let metadata = std::fs::metadata(directory.path().join("made")).expect("there");
+        assert_eq!(metadata.mode() & 0o777, 0o600);
+        // Made once: a second exclusive make is refused.
+        assert_eq!(
+            super::openat(
+                &folder,
+                "made",
+                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+                Mode::RUSR,
+            )
+            .map(drop),
+            Err(Errno::EXIST)
+        );
+        super::linkat(&folder, "made", &folder, "linked", AtFlags::empty()).expect("linked");
+        assert_eq!(
+            std::fs::metadata(directory.path().join("linked"))
+                .expect("there")
+                .nlink(),
+            2
+        );
+        // No name replaced where NOREPLACE is asked.
+        assert_eq!(
+            super::renameat_with(&folder, "linked", &folder, "made", RenameFlags::NOREPLACE),
+            Err(Errno::EXIST)
+        );
+        super::renameat_with(
+            &folder,
+            "linked",
+            &folder,
+            "renamed",
+            RenameFlags::NOREPLACE,
+        )
+        .expect("renamed");
+        super::unlinkat(&folder, "renamed", AtFlags::empty()).expect("removed");
+        assert!(!directory.path().join("renamed").exists());
+        super::mkdirat(&folder, "inner", Mode::from_raw_mode(0o700)).expect("a directory made");
+        assert_eq!(
+            super::unlinkat(&folder, "inner", AtFlags::empty()),
+            Err(Errno::from_raw_os_error(libc::EISDIR))
+        );
+        super::unlinkat(&folder, "inner", AtFlags::REMOVEDIR).expect("the directory removed");
+        assert_eq!(
+            super::open(
+                directory.path().join("nothing"),
+                OFlags::RDONLY,
+                Mode::empty()
+            )
+            .map(drop),
+            Err(Errno::NOENT)
+        );
+    }
+
+    #[test]
+    fn a_named_pipe_and_a_symbolic_link_are_made_as_asked() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let pipe = directory.path().join("pipe");
+        super::mknodat(CWD, &pipe, FileType::Fifo, Mode::from_raw_mode(0o600), 0).expect("made");
+        let status = super::stat(&pipe).expect("there");
+        assert_eq!(FileType::from_raw_mode(status.st_mode), FileType::Fifo);
+        assert_eq!(status.st_mode & 0o777, 0o600);
+        let link = directory.path().join("link");
+        super::symlinkat("pipe", CWD, &link).expect("linked");
+        assert_eq!(
+            std::fs::read_link(&link).expect("a link"),
+            std::path::Path::new("pipe")
+        );
+        // A link as the last name is refused where none is followed.
+        assert_eq!(
+            super::open(
+                &link,
+                OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+                Mode::empty()
+            )
+            .map(drop),
+            Err(Errno::LOOP)
+        );
+        assert_eq!(super::symlinkat("pipe", CWD, &link), Err(Errno::EXIST));
+        assert_eq!(
+            super::mknodat(CWD, &pipe, FileType::Fifo, Mode::empty(), 0),
+            Err(Errno::EXIST)
+        );
+        assert_eq!(super::mkdirat(CWD, &pipe, Mode::empty()), Err(Errno::EXIST));
+    }
+
+    #[test]
+    fn openat2_walks_a_path_as_it_is_told() {
+        let directory = tempfile::tempdir().expect("a directory");
+        std::fs::create_dir(directory.path().join("inner")).expect("made");
+        std::os::unix::fs::symlink("/", directory.path().join("out")).expect("linked");
+        let root = super::open(
+            directory.path(),
+            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("opened");
+        super::openat2(
+            &root,
+            "inner",
+            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+            ResolveFlags::BENEATH,
+        )
+        .expect("beneath");
+        // A link out of the directory is refused beneath it.
+        assert_eq!(
+            super::openat2(
+                &root,
+                "out",
+                OFlags::PATH | OFlags::CLOEXEC,
+                Mode::empty(),
+                ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS,
+            )
+            .map(drop),
+            Err(Errno::XDEV)
+        );
+        assert_eq!(
+            super::openat2(
+                &root,
+                "out",
+                OFlags::PATH | OFlags::CLOEXEC,
+                Mode::empty(),
+                ResolveFlags::NO_SYMLINKS,
+            )
+            .map(drop),
+            Err(Errno::LOOP)
+        );
+        // In its root, "/" is the directory itself.
+        let inside = super::openat2(
+            &root,
+            "out",
+            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+            ResolveFlags::IN_ROOT,
+        )
+        .expect("the root again");
+        assert_eq!(
+            super::fstat(&inside).expect("asked").st_ino,
+            super::fstat(&root).expect("asked").st_ino
+        );
+    }
+
+    #[test]
+    fn access_is_asked_with_the_effective_ids() {
+        let directory = tempfile::tempdir().expect("a directory");
+        super::accessat(
+            CWD,
+            directory.path(),
+            super::Access::WRITE_OK,
+            AtFlags::EACCESS,
+        )
+        .expect("its own directory is writable");
+        assert_eq!(
+            super::accessat(
+                CWD,
+                directory.path().join("nothing"),
+                super::Access::WRITE_OK,
+                AtFlags::EACCESS
+            ),
+            Err(Errno::NOENT)
+        );
+    }
+
+    #[test]
+    fn a_file_s_times_are_set_to_the_nanosecond() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"x").expect("written");
+        let times = Timestamps {
+            last_access: Timespec {
+                tv_sec: 1_000_000_000,
+                tv_nsec: 5,
+            },
+            last_modification: Timespec {
+                tv_sec: 1_234_567_890,
+                tv_nsec: 123_456_789,
+            },
+        };
+        super::utimensat(CWD, &path, &times, AtFlags::SYMLINK_NOFOLLOW).expect("set");
+        let status = super::stat(&path).expect("asked");
+        assert_eq!((status.st_atime, status.st_atime_nsec), (1_000_000_000, 5));
+        assert_eq!(
+            (status.st_mtime, status.st_mtime_nsec),
+            (1_234_567_890, 123_456_789)
+        );
+        assert_eq!(
+            super::utimensat(
+                CWD,
+                directory.path().join("nothing"),
+                &times,
+                AtFlags::empty()
+            ),
+            Err(Errno::NOENT)
+        );
+    }
+
+    #[test]
+    fn openat2_s_how_is_the_kernel_s_open_how() {
+        use std::mem::{offset_of, size_of};
+
+        use linux_raw_sys::general::open_how;
+        assert_eq!(size_of::<open_how>(), size_of::<[u64; 3]>());
+        assert_eq!(
+            [
+                offset_of!(open_how, flags),
+                offset_of!(open_how, mode),
+                offset_of!(open_how, resolve)
+            ],
+            [0, 8, 16]
+        );
+    }
+
+    #[test]
+    fn a_device_number_splits_as_the_c_library_splits_it() {
+        let device = libc::makedev(259, 1_048_575);
+        assert_eq!(
+            (super::major(device), super::minor(device)),
+            (259, 1_048_575)
+        );
+        assert_eq!((super::major(0x0803), super::minor(0x0803)), (8, 3));
+    }
+}

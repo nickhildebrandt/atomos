@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The options follow rustix 1.1.6's `net::sockopt` by Dan Gohman and the
+// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+
+//! A socket's options, socket(7) and ipv6(7): each read or set by a
+//! function of its own, with its value's own type.
+
+use std::os::fd::AsFd;
+use std::time::Duration;
+
+use super::AddressFamily;
+use crate::process::{Gid, Pid, Uid};
+use crate::{Errno, raw};
+
+/// Which of a socket's two timeouts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Timeout {
+    /// `SO_RCVTIMEO`: how long a receive, or an accept, waits.
+    Recv,
+    /// `SO_SNDTIMEO`: how long a send waits.
+    Send,
+}
+
+impl Timeout {
+    /// The option's name.
+    const fn raw(self) -> i32 {
+        match self {
+            Self::Recv => libc::SO_RCVTIMEO,
+            Self::Send => libc::SO_SNDTIMEO,
+        }
+    }
+}
+
+/// The process at the other end of a Unix socket, as it was when it
+/// connected (`SO_PEERCRED`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct UCred {
+    /// Its ID.
+    pub pid: Pid,
+    /// Its effective user.
+    pub uid: Uid,
+    /// Its effective group.
+    pub gid: Gid,
+}
+
+/// A boolean option's value.
+fn flag(set: bool) -> libc::c_int {
+    libc::c_int::from(set)
+}
+
+/// `setsockopt(SO_RCVTIMEO or SO_SNDTIMEO)`: how long a receive or a send
+/// waits; `None` for as long as it takes. A timeout is rounded up to the
+/// microseconds the kernel is told it in, so that one shorter than a
+/// microsecond is a microsecond -- never the zero the kernel reads as no
+/// bound at all -- as the standard library's `set_read_timeout` rounds it.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a timeout of zero, which bounds nothing, or one of
+/// more seconds than a `time_t` holds; what the kernel answered.
+pub fn set_socket_timeout(
+    socket: impl AsFd,
+    which: Timeout,
+    timeout: Option<Duration>,
+) -> Result<(), Errno> {
+    let value = match timeout {
+        None => libc::timeval {
+            tv_sec: 0,
+            tv_usec: 0,
+        },
+        Some(timeout) if timeout.is_zero() => return Err(Errno::INVAL),
+        Some(timeout) => {
+            let micros = timeout.subsec_nanos().div_ceil(1000);
+            let (seconds, micros) = if micros == 1_000_000 {
+                (timeout.as_secs().checked_add(1).ok_or(Errno::INVAL)?, 0)
+            } else {
+                (timeout.as_secs(), micros)
+            };
+            libc::timeval {
+                tv_sec: i64::try_from(seconds).map_err(|_| Errno::INVAL)?,
+                tv_usec: i64::from(micros),
+            }
+        }
+    };
+    raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, which.raw(), &value)
+}
+
+/// `getsockopt(SO_RCVTIMEO or SO_SNDTIMEO)`: how long a receive or a send
+/// waits, as the kernel keeps it -- in its ticks, rounded up; `None` for as
+/// long as it takes.
+///
+/// # Errors
+///
+/// What the kernel answered; [`Errno::INVAL`] for a time below zero,
+/// which the kernel never keeps.
+pub fn socket_timeout(socket: impl AsFd, which: Timeout) -> Result<Option<Duration>, Errno> {
+    let value: libc::timeval = raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, which.raw())?;
+    let seconds = u64::try_from(value.tv_sec).map_err(|_| Errno::INVAL)?;
+    let micros = u64::try_from(value.tv_usec).map_err(|_| Errno::INVAL)?;
+    let timeout = Duration::from_secs(seconds) + Duration::from_micros(micros);
+    Ok((!timeout.is_zero()).then_some(timeout))
+}
+
+/// `setsockopt(SO_LINGER)`: how long a close waits for what is unsent;
+/// `Some(ZERO)` resets the connection at once, `None` closes as usual.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_socket_linger(socket: impl AsFd, linger: Option<Duration>) -> Result<(), Errno> {
+    let value = libc::linger {
+        l_onoff: flag(linger.is_some()),
+        l_linger: linger
+            .map_or(Ok(0), |linger| i32::try_from(linger.as_secs()))
+            .map_err(|_| Errno::INVAL)?,
+    };
+    raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_LINGER, &value)
+}
+
+/// `setsockopt(SO_REUSEADDR)`: whether an address is bound again while a
+/// connection of it lingers.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_socket_reuseaddr(socket: impl AsFd, reuse: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_REUSEADDR,
+        &flag(reuse),
+    )
+}
+
+/// `setsockopt(SO_RCVBUF)`: the most the socket's receive queue holds,
+/// asked: the kernel keeps twice it, room for its own bookkeeping, held to
+/// `net.core.rmem_max` for a process without `CAP_NET_ADMIN`.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for more than an `int` holds; what the kernel answered.
+pub fn set_socket_recv_buffer_size(socket: impl AsFd, size: usize) -> Result<(), Errno> {
+    let size = libc::c_int::try_from(size).map_err(|_| Errno::INVAL)?;
+    raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_RCVBUF, &size)
+}
+
+/// `setsockopt(SO_REUSEPORT)`: whether sockets of one user share a port.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_socket_reuseport(socket: impl AsFd, reuse: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::SOL_SOCKET,
+        libc::SO_REUSEPORT,
+        &flag(reuse),
+    )
+}
+
+/// `setsockopt(IPV6_V6ONLY)`: whether an IPv6 socket takes IPv6 alone,
+/// not IPv4 mapped into it.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn set_ipv6_v6only(socket: impl AsFd, only: bool) -> Result<(), Errno> {
+    raw::net::setsockopt(
+        socket.as_fd(),
+        libc::IPPROTO_IPV6,
+        libc::IPV6_V6ONLY,
+        &flag(only),
+    )
+}
+
+/// `getsockopt(SO_DOMAIN)`: the socket's address family.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn socket_domain(socket: impl AsFd) -> Result<AddressFamily, Errno> {
+    let family: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_DOMAIN)?;
+    u16::try_from(family)
+        .map(AddressFamily::from_raw)
+        .map_err(|_| Errno::INVAL)
+}
+
+/// `getsockopt(SO_PEERCRED)`: the process at the other end of a Unix
+/// socket.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for a socket with no peer, which the kernel says as
+/// process nought; what the kernel answered.
+pub fn socket_peercred(socket: impl AsFd) -> Result<UCred, Errno> {
+    let peer: libc::ucred =
+        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED)?;
+    Ok(UCred {
+        pid: Pid::from_raw(peer.pid).ok_or(Errno::INVAL)?,
+        uid: Uid::from_raw(peer.uid),
+        gid: Gid::from_raw(peer.gid),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddrV4, SocketAddrV6};
+    use std::os::unix::net::UnixStream;
+    use std::time::Duration;
+
+    use super::Timeout;
+    use crate::Errno;
+    use crate::net::{AddressFamily, SocketType};
+
+    #[test]
+    fn a_receive_queue_is_kept_at_twice_what_is_asked() {
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("a socket");
+        super::set_socket_recv_buffer_size(&socket, 4096).expect("set");
+        let kept: libc::c_int = crate::raw::net::getsockopt(
+            std::os::fd::AsFd::as_fd(&socket),
+            libc::SOL_SOCKET,
+            libc::SO_RCVBUF,
+        )
+        .expect("read back");
+        assert_eq!(kept, 8192);
+        assert_eq!(
+            super::set_socket_recv_buffer_size(&socket, usize::MAX),
+            Err(Errno::INVAL)
+        );
+    }
+
+    #[test]
+    fn a_timeout_is_set_and_read_back_as_the_kernel_keeps_it() {
+        // The kernel keeps a timeout in its ticks (`HZ`), so one of whole
+        // hundredths of a second, which every `HZ` divides, comes back as it
+        // was set.
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        assert_eq!(super::socket_timeout(&socket, Timeout::Recv), Ok(None));
+        super::set_socket_timeout(&socket, Timeout::Recv, Some(Duration::from_millis(1500)))
+            .expect("set");
+        super::set_socket_timeout(&socket, Timeout::Send, Some(Duration::from_secs(3)))
+            .expect("set");
+        assert_eq!(
+            super::socket_timeout(&socket, Timeout::Recv),
+            Ok(Some(Duration::from_millis(1500)))
+        );
+        assert_eq!(
+            super::socket_timeout(&socket, Timeout::Send),
+            Ok(Some(Duration::from_secs(3)))
+        );
+        super::set_socket_timeout(&socket, Timeout::Recv, None).expect("cleared");
+        assert_eq!(super::socket_timeout(&socket, Timeout::Recv), Ok(None));
+        assert_eq!(
+            super::set_socket_timeout(&socket, Timeout::Recv, Some(Duration::MAX)),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            super::set_socket_timeout(&socket, Timeout::Recv, Some(Duration::from_secs(u64::MAX))),
+            Err(Errno::INVAL)
+        );
+    }
+
+    #[test]
+    fn a_timeout_is_rounded_up_and_never_to_no_bound() {
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        // Zero bounds nothing: refused, rather than taken for no bound.
+        assert_eq!(
+            super::set_socket_timeout(&socket, Timeout::Recv, Some(Duration::ZERO)),
+            Err(Errno::INVAL)
+        );
+        // Less than a microsecond is a microsecond, which the kernel keeps
+        // as its one tick: a bound, not none.
+        super::set_socket_timeout(&socket, Timeout::Recv, Some(Duration::from_nanos(1)))
+            .expect("set");
+        let kept = super::socket_timeout(&socket, Timeout::Recv).expect("read");
+        assert!(kept.is_some_and(|kept| !kept.is_zero()), "{kept:?}");
+        // A fraction just short of a second rounds up into the second.
+        super::set_socket_timeout(&socket, Timeout::Send, Some(Duration::new(1, 999_999_999)))
+            .expect("set");
+        assert_eq!(
+            super::socket_timeout(&socket, Timeout::Send),
+            Ok(Some(Duration::from_secs(2)))
+        );
+    }
+
+    #[test]
+    fn a_receive_waits_no_longer_than_its_timeout() {
+        let socket =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        crate::net::bind(&socket, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        super::set_socket_timeout(&socket, Timeout::Recv, Some(Duration::from_millis(20)))
+            .expect("set");
+        let mut buffer = [0_u8; 1];
+        assert_eq!(
+            crate::net::recv(&socket, &mut buffer, crate::net::RecvFlags::empty()),
+            Err(Errno::AGAIN)
+        );
+    }
+
+    #[test]
+    fn the_boolean_options_and_linger_are_taken() {
+        let socket =
+            crate::net::socket(AddressFamily::INET6, SocketType::STREAM, None).expect("made");
+        super::set_ipv6_v6only(&socket, true).expect("set");
+        super::set_socket_reuseaddr(&socket, true).expect("set");
+        super::set_socket_reuseport(&socket, false).expect("set");
+        super::set_socket_linger(&socket, Some(Duration::ZERO)).expect("set");
+        super::set_socket_linger(&socket, None).expect("set");
+        assert_eq!(
+            super::set_socket_linger(&socket, Some(Duration::MAX)),
+            Err(Errno::INVAL)
+        );
+        crate::net::bind(&socket, &SocketAddrV6::new(Ipv6Addr::LOCALHOST, 0, 0, 0)).expect("bound");
+        // IPv6 only: no IPv4 address is bound beside it, so a v4 bind of
+        // the same port is free.
+        let port = SocketAddrV6::try_from(crate::net::getsockname(&socket).expect("its address"))
+            .expect("IPv6")
+            .port();
+        let four = crate::net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
+        assert_eq!(
+            crate::net::bind(&four, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, port)),
+            Ok(())
+        );
+        // An IPv4 socket has no IPv6 option.
+        assert_eq!(
+            super::set_ipv6_v6only(&four, true),
+            Err(Errno::from_raw_os_error(libc::ENOPROTOOPT))
+        );
+        assert_eq!(super::socket_domain(&socket), Ok(AddressFamily::INET6));
+    }
+
+    #[test]
+    fn a_unix_socket_s_peer_is_this_process() {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let peer = super::socket_peercred(&ours).expect("its peer");
+        assert_eq!(
+            peer.pid.as_raw_nonzero().get().cast_unsigned(),
+            std::process::id()
+        );
+        assert_eq!(peer.uid, crate::process::geteuid());
+        assert_eq!(peer.gid, crate::process::getegid());
+        drop(theirs);
+        // A socket never connected has no peer: the kernel says process
+        // nought, which is no process.
+        let lone = crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
+        assert_eq!(super::socket_peercred(&lone).map(drop), Err(Errno::INVAL));
+        let datagrams =
+            crate::net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("made");
+        assert_eq!(
+            super::socket_peercred(&datagrams).map(drop),
+            Err(Errno::INVAL)
+        );
+        let pipe = std::io::pipe().expect("a pipe").0;
+        assert_eq!(
+            super::socket_peercred(&pipe).map(drop),
+            Err(Errno::from_raw_os_error(libc::ENOTSOCK))
+        );
+    }
+}

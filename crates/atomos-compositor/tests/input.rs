@@ -182,7 +182,7 @@ fn a_session_with_the_german_layout_tells_its_keymap() {
             height: 240,
         },
         60_000,
-        now_us(),
+        now_us().expect("the clock"),
     )
     .expect("a headless screen");
     let session = Session::new(screen, "HEADLESS-1", de(), None).expect("a session");
@@ -366,7 +366,7 @@ fn a_pressed_button_keeps_the_pointer_on_its_surface_until_let_go() {
     );
     // A relative motion moves on from where it is.
     world.input(Event::Motion {
-        time_us: now_us(),
+        time_us: now_us().expect("the clock"),
         dx: 2.5,
         dy: -1.0,
     });
@@ -380,7 +380,7 @@ fn a_frame_of_scrolling_reaches_the_surface_under_the_pointer() {
     world.point(160.0, 120.0);
     world.told.take_heard();
     world.input(Event::Scroll {
-        time_us: now_us(),
+        time_us: now_us().expect("the clock"),
         axes: AxisFrame {
             source: Some(AxisSource::Wheel),
             vertical: AxisValue {
@@ -404,7 +404,7 @@ fn a_frame_of_scrolling_reaches_the_surface_under_the_pointer() {
     );
     // Fingers on a touchpad with natural scrolling, then lifted.
     world.input(Event::Scroll {
-        time_us: now_us(),
+        time_us: now_us().expect("the clock"),
         axes: AxisFrame {
             source: Some(AxisSource::Finger),
             vertical: AxisValue::default(),
@@ -426,7 +426,7 @@ fn a_frame_of_scrolling_reaches_the_surface_under_the_pointer() {
         ]
     );
     world.input(Event::Scroll {
-        time_us: now_us(),
+        time_us: now_us().expect("the clock"),
         axes: AxisFrame {
             source: Some(AxisSource::Finger),
             vertical: AxisValue {
@@ -690,7 +690,7 @@ fn a_window_follows_the_pointer_for_its_client_s_press_and_with_super() {
     assert_eq!(location(&world, &window), Some((70, 45)));
     // Nothing reaches the client while it moves; the pointer left it.
     world.input(Event::Scroll {
-        time_us: now_us(),
+        time_us: now_us().expect("the clock"),
         axes: AxisFrame {
             source: Some(AxisSource::Wheel),
             vertical: AxisValue {
@@ -1061,7 +1061,7 @@ fn seated_on(seat: Seat) -> (World, Seated) {
             height: 240,
         },
         60_000,
-        now_us(),
+        now_us().expect("the clock"),
     )
     .expect("a headless screen");
     let session = Session::new(screen, "HEADLESS-1", us(), Some(seat)).expect("a session");
@@ -1114,13 +1114,13 @@ fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_b
         .map(|(code, key)| {
             Queued::Event(if key {
                 Event::Key {
-                    time_us: now_us(),
+                    time_us: now_us().expect("the clock"),
                     code,
                     pressed: false,
                 }
             } else {
                 Event::Button {
-                    time_us: now_us(),
+                    time_us: now_us().expect("the clock"),
                     button: code,
                     pressed: false,
                 }
@@ -1285,7 +1285,7 @@ fn devices_that_cannot_be_read_or_taken_again_are_the_session_s_errors() {
     played.borrow_mut().fails_read = true;
     let error = world
         .session
-        .read_devices(now_us())
+        .read_devices(now_us().expect("the clock"))
         .expect_err("the devices failed");
     assert_eq!(error.to_string(), "libinput's events could not be read");
     played.borrow_mut().fails_read = false;
@@ -1294,7 +1294,7 @@ fn devices_that_cannot_be_read_or_taken_again_are_the_session_s_errors() {
     fake.say(Say::Active(true, true));
     let started = std::time::Instant::now();
     let error = loop {
-        if let Err(error) = world.session.read_logind(now_us()) {
+        if let Err(error) = world.session.read_logind(now_us().expect("the clock")) {
             break error;
         }
         assert!(
@@ -1320,7 +1320,7 @@ fn logind_leaving_the_bus_ends_the_session_and_a_forged_word_of_it_does_not() {
     fake.say(Say::Leave);
     let started = std::time::Instant::now();
     let error = loop {
-        if let Err(error) = world.session.read_logind(now_us()) {
+        if let Err(error) = world.session.read_logind(now_us().expect("the clock")) {
             break error;
         }
         assert!(
@@ -1341,7 +1341,7 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
     let (mut world, _seated) = seated_on(libinput_seat(&bus));
     world
         .session
-        .read_devices(now_us())
+        .read_devices(now_us().expect("the clock"))
         .expect("the devices read");
     for (active, said) in [
         (false, "the session left the front"),
@@ -1355,7 +1355,10 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
             .iter()
             .any(|(_, line)| line == said)
         {
-            world.session.read_logind(now_us()).expect("logind read");
+            world
+                .session
+                .read_logind(now_us().expect("the clock"))
+                .expect("logind read");
             assert!(started.elapsed() < Timeout::Answer.duration(), "{said}");
         }
     }
@@ -1388,7 +1391,10 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
         .iter()
         .any(|call| call.starts_with("PauseDeviceComplete"))
     {
-        world.session.read_logind(now_us()).expect("logind read");
+        world
+            .session
+            .read_logind(now_us().expect("the clock"))
+            .expect("logind read");
         assert!(
             started.elapsed() < Timeout::Answer.duration(),
             "never acknowledged"
@@ -1490,11 +1496,11 @@ fn a_session_without_a_seat_has_no_seat_to_watch_or_read() {
     watch_seat(&event_loop.handle(), &world.session).expect("nothing to watch");
     world
         .session
-        .read_logind(now_us())
+        .read_logind(now_us().expect("the clock"))
         .expect("nothing to read");
     world
         .session
-        .read_devices(now_us())
+        .read_devices(now_us().expect("the clock"))
         .expect("no devices to read");
     assert!(world.session.is_in_front());
     assert_eq!(world.session.take_said(), []);

@@ -156,19 +156,15 @@ impl Undo {
                         said(&error)
                     )
                 }),
-            Self::Acl(path, value) => rustix::fs::setxattr(
-                &path,
-                crate::answer::ACL,
-                &value,
-                rustix::fs::XattrFlags::empty(),
-            )
-            .map_err(|error| {
-                format!(
-                    "{}'s access control list could not be put back: {}",
-                    path.display(),
-                    said(&error)
-                )
-            }),
+            Self::Acl(path, value) => {
+                atomos_syscall::fs::setxattr(&path, crate::answer::ACL, &value).map_err(|error| {
+                    format!(
+                        "{}'s access control list could not be put back: {}",
+                        path.display(),
+                        said(&error)
+                    )
+                })
+            }
             Self::Remove(path) => std::fs::remove_file(&path).map_err(|error| {
                 format!(
                     "{} could not be taken away: {}",
@@ -372,13 +368,11 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             Ok(Undo::Chown(path, uid, gid))
         }
         ByItsKind::Unlisted(path) => {
-            let mut value = vec![0u8; 4 + 8 * 64];
-            let length =
-                rustix::fs::getxattr(&path, crate::answer::ACL, &mut value).map_err(|error| {
+            let value =
+                atomos_syscall::fs::getxattr(&path, crate::answer::ACL).map_err(|error| {
                     failed("reading the access control list of", &path, error.into())
                 })?;
-            value.truncate(length);
-            rustix::fs::removexattr(&path, crate::answer::ACL).map_err(|error| {
+            atomos_syscall::fs::removexattr(&path, crate::answer::ACL).map_err(|error| {
                 failed(
                     "taking away the access control list of",
                     &path,
@@ -1109,20 +1103,14 @@ mod tests {
             value.extend(bits.to_le_bytes());
             value.extend(id.to_le_bytes());
         }
-        rustix::fs::setxattr(
-            &path,
-            crate::answer::ACL,
-            &value,
-            rustix::fs::XattrFlags::empty(),
-        )
-        .expect("an access control list: a filesystem that keeps one");
+        atomos_syscall::fs::setxattr(&path, crate::answer::ACL, &value)
+            .expect("an access control list: a filesystem that keeps one");
         let path = path.display().to_string();
         let claim = claim("file-acl", &[&path, "group:4242:r-x"]);
         assert_eq!(quick(&claim, None), Broken::Failed);
-        let mut back = vec![0u8; value.len() + 8];
-        let length =
-            rustix::fs::getxattr(path.as_str(), crate::answer::ACL, &mut back).expect("put back");
-        assert_eq!(&back[..length], value.as_slice());
+        let back =
+            atomos_syscall::fs::getxattr(path.as_str(), crate::answer::ACL).expect("put back");
+        assert_eq!(back, value);
     }
 
     #[test]

@@ -15,10 +15,18 @@ fn exercise(data: &[u8]) {
         let file = catalogue.mo();
         assert!(file.len() >= 28, "an MO file has its header");
         let missing = catalogue.untranslated(&catalogue);
-        assert!(missing.iter().all(|message| !message.translated() || message.plural.is_some()));
+        assert!(
+            missing
+                .iter()
+                .all(|message| !message.translated() || message.plural.is_some())
+        );
         let _ = catalogue.plural_forms();
         let again = atomos_gettext::read(&catalogue.po());
-        assert_eq!(again.as_ref(), Ok(&catalogue), "a catalogue written reads back whole");
+        assert_eq!(
+            again.as_ref(),
+            Ok(&catalogue),
+            "a catalogue written reads back whole"
+        );
     }
 }
 

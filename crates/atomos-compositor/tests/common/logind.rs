@@ -222,7 +222,9 @@ pub(crate) fn libinput_seat(bus: &Bus) -> Seat {
 pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<(Priority, String)> {
     let started = Instant::now();
     loop {
-        session.read_logind(now_us()).expect("logind read");
+        session
+            .read_logind(now_us().expect("the clock"))
+            .expect("logind read");
         let said = session.take_said();
         if !said.is_empty() {
             return said;

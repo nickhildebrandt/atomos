@@ -18,7 +18,7 @@ not. So every file of a crate -- product, test and harness alike, a test
 module of any form among them -- is read for one form:
 
 - *TIMEOUT*: a call of `set_read_timeout`, `set_write_timeout` or
-  rustix's `set_socket_timeout`, as a method or by its path.
+  atomos-syscall's `set_socket_timeout`, as a method or by its path.
   `Uninterrupted::new(socket, within)` sets them, read by read, to what is
   left of its bound.
 
@@ -105,7 +105,7 @@ def findings(where, text):
 
 FIXED = [
     # A socket bounded by hand: in product code, a crate's tests, a test
-    # module of any form, the harness -- a method, a path, rustix's.
+    # module of any form, the harness -- a method, a path, atomos-syscall's.
     ("crates/x/src/a.rs", "fn product(s: &TcpStream) {\n    s.set_read_timeout(Some(d)).ok();\n}", [("TIMEOUT", 2)]),
     ("crates/x/tests/a.rs", "fn t(s: TcpStream) {\n    s\n        .set_write_timeout(None)\n        .unwrap();\n}", [("TIMEOUT", 3)]),
     ("crates/x/src/a.rs",
@@ -115,7 +115,7 @@ FIXED = [
      [("TIMEOUT", 3)]),
     ("crates/x/src/a.rs", "fn t(s: &TcpStream) { TcpStream::set_read_timeout(s, None).ok(); }", [("TIMEOUT", 1)]),
     ("crates/x/src/a.rs",
-     "fn t(l: &UnixListener) {\n    rustix::net::sockopt::set_socket_timeout(\n        l, Timeout::Recv, Some(d))?;\n}",
+     "fn t(l: &UnixListener) {\n    atomos_syscall::net::sockopt::set_socket_timeout(\n        l, Timeout::Recv, Some(d))?;\n}",
      [("TIMEOUT", 2)]),
     ("crates/atomos-testkit/src/served.rs", "fn serve(s: &TcpStream) { s.set_read_timeout(None).ok(); }", [("TIMEOUT", 1)]),
     # A definition is no call; the helper itself is not read.

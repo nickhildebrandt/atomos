@@ -82,6 +82,7 @@ use std::process::{Command, Stdio};
 
 use atomos_journal::said;
 use atomos_modulekit::rootfs::{Mark, Rootfs};
+use atomos_syscall::process::{WaitId, WaitIdOptions};
 
 use tree::empty;
 
@@ -199,13 +200,13 @@ mod coverage {
             path: place.display().to_string(),
             source,
         })?;
-        rustix::mount::mount(
+        atomos_syscall::mount::mount(
             "tmpfs",
             &place,
             "tmpfs",
-            rustix::mount::MountFlags::NOSUID
-                | rustix::mount::MountFlags::NODEV
-                | rustix::mount::MountFlags::NOEXEC,
+            atomos_syscall::mount::MountFlags::NOSUID
+                | atomos_syscall::mount::MountFlags::NODEV
+                | atomos_syscall::mount::MountFlags::NOEXEC,
             c"mode=0700,size=512m,nr_inodes=64",
         )
         .or_unavailable("the coverage records' place could not be made in /dev")
@@ -237,16 +238,16 @@ mod coverage {
     pub(super) fn copied(place: &Path, directory: &Path) {
         use std::io::Read as _;
 
-        use rustix::fs::{Mode, OFlags};
+        use atomos_syscall::fs::{Mode, OFlags};
 
-        let Ok(place) = rustix::fs::open(
+        let Ok(place) = atomos_syscall::fs::open(
             place,
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
         ) else {
             return;
         };
-        let Ok(entries) = rustix::fs::Dir::read_from(&place) else {
+        let Ok(entries) = atomos_syscall::fs::Dir::read_from(&place) else {
             return;
         };
         for (index, entry) in entries.flatten().enumerate() {
@@ -254,7 +255,7 @@ mod coverage {
             if !name.ends_with(".profraw") {
                 continue;
             }
-            let Ok(file) = rustix::fs::openat(
+            let Ok(file) = atomos_syscall::fs::openat(
                 &place,
                 entry.file_name(),
                 OFlags::RDONLY
@@ -711,13 +712,12 @@ impl Sandbox {
         });
         // Ended, and not yet reaped: forgotten first, so that an id the set
         // holds is never one the kernel has given to another process.
-        let ended = rustix::process::Pid::from_child(&child);
-        while rustix::process::waitid(
-            rustix::process::WaitId::Pid(ended),
-            rustix::process::WaitIdOptions::EXITED | rustix::process::WaitIdOptions::NOWAIT,
-        )
-        .is_err_and(|error| error == rustix::io::Errno::INTR)
-        {}
+        let ended = atomos_syscall::process::Pid::from_child(child.id());
+        while ended.is_some_and(|ended| {
+            let exited = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+            atomos_syscall::process::waitid(WaitId::Pid(ended), exited)
+                .is_err_and(|error| error == atomos_syscall::Errno::INTR)
+        }) {}
         self.running_now().remove(&helper);
         let status = child.wait().map_err(at)?;
         let heard = listening.heard();
@@ -936,7 +936,10 @@ impl std::io::Read for Waiting<'_> {
                 // Somebody has, and has nothing yet: from here on a read waits
                 // for it, however long the programs take.
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    rustix::fs::fcntl_setfl(self.pipe, rustix::fs::OFlags::empty())?;
+                    atomos_syscall::fs::fcntl_setfl(
+                        self.pipe,
+                        atomos_syscall::fs::OFlags::empty(),
+                    )?;
                     self.waits = true;
                 }
                 answer => return answer,
@@ -1071,17 +1074,19 @@ fn lock_file(path: &Path, directory: &Path) -> Result<std::fs::File, Error> {
 /// once, and `poll(2)` says nothing until somebody has.
 fn named_pipe(path: &Path) -> std::io::Result<std::fs::File> {
     let _ = std::fs::remove_file(path);
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
         path,
-        rustix::fs::FileType::Fifo,
-        rustix::fs::Mode::from_raw_mode(0o600),
+        atomos_syscall::fs::FileType::Fifo,
+        atomos_syscall::fs::Mode::from_raw_mode(0o600),
         0,
     )?;
-    Ok(rustix::fs::open(
+    Ok(atomos_syscall::fs::open(
         path,
-        rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NONBLOCK | rustix::fs::OFlags::CLOEXEC,
-        rustix::fs::Mode::empty(),
+        atomos_syscall::fs::OFlags::RDONLY
+            | atomos_syscall::fs::OFlags::NONBLOCK
+            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::Mode::empty(),
     )?
     .into())
 }
@@ -1151,18 +1156,19 @@ fn map_the_ids(ready: &std::fs::File, child: &std::process::Child) -> Result<Map
 /// a channel that shares a pipe with a program that prints is a channel that
 /// deadlocks when the program prints enough.
 fn said_ready(ready: &std::fs::File, child: &std::process::Child) -> Result<bool, Error> {
-    use rustix::event::{PollFd, PollFlags};
+    use atomos_syscall::event::{PollFd, PollFlags};
 
-    let process = rustix::process::pidfd_open(
-        rustix::process::Pid::from_child(child),
-        rustix::process::PidfdFlags::empty(),
-    )
-    .or_unavailable("the sandbox's process could not be watched")?;
+    let process = atomos_syscall::process::Pid::from_child(child.id())
+        .ok_or(atomos_syscall::Errno::SRCH)
+        .and_then(|pid| {
+            atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+        })
+        .or_unavailable("the sandbox's process could not be watched")?;
     let mut asked = [
         PollFd::new(ready, PollFlags::IN),
         PollFd::new(&process, PollFlags::IN),
     ];
-    rustix::io::retry_on_intr(|| rustix::event::poll(&mut asked, None))
+    atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut asked, None))
         .or_unavailable("the sandbox could not be waited for")?;
     // Readable, or written to and closed: what it wrote is what it said. A
     // sandbox that ended before it said anything has nothing to read.
@@ -1190,7 +1196,7 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // for each part is the link `exe` ([`THIS_PROGRAM`]): named so instead,
     // the sandbox is what a list of processes, the journal and the audit
     // log say. A name it cannot take changes nothing it does.
-    let _named = rustix::thread::set_name(c"atomos-sandbox");
+    let _named = atomos_syscall::thread::set_name(c"atomos-sandbox");
     if arguments.iter().any(|argument| argument != MARK) || arguments.len() > 3 {
         return Err(Error::Unavailable {
             why: "the sandbox takes its commands on its standard input, and nothing but its \
@@ -1222,24 +1228,16 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // their own: with the build machine's in sight, a script could read any
     // of them, the build included, and reach the machine's whole filesystem
     // through it -- the sandbox would be a directory, not a boundary (§15.5).
-    // `unshare` is deprecated in favour of an unsafe spelling, and the
-    // unsoundness it is about is `UnshareFlags::FILES`: unsharing the
-    // descriptor table can leave one thread holding a descriptor another
-    // cannot use. None of the flags here is that one (decision 0011).
-    #[expect(
-        deprecated,
-        reason = "only FILES is unsound, and this unshares none of it"
-    )]
-    rustix::thread::unshare(
-        rustix::thread::UnshareFlags::NEWUSER
-            | rustix::thread::UnshareFlags::NEWNS
-            | rustix::thread::UnshareFlags::NEWUTS
-            | rustix::thread::UnshareFlags::NEWPID
-            | rustix::thread::UnshareFlags::NEWIPC
+    atomos_syscall::thread::unshare(
+        atomos_syscall::thread::UnshareFlags::NEWUSER
+            | atomos_syscall::thread::UnshareFlags::NEWNS
+            | atomos_syscall::thread::UnshareFlags::NEWUTS
+            | atomos_syscall::thread::UnshareFlags::NEWPID
+            | atomos_syscall::thread::UnshareFlags::NEWIPC
             // And a network of their own with nothing in it (§15.5): the
             // build fetches what the programs install from, before they run,
             // and they reach nothing -- not the mirror, not the build machine.
-            | rustix::thread::UnshareFlags::NEWNET,
+            | atomos_syscall::thread::UnshareFlags::NEWNET,
     )
     .map_err(|error| Error::Unavailable {
         why: format!(
@@ -1264,7 +1262,7 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     // None of the build machine's supplementary groups: ids the namespace
     // does not map, which every program would otherwise hold -- and with them
     // whatever they open on the machine -- without the image saying so.
-    rustix::thread::set_thread_groups(&[])
+    atomos_syscall::thread::setgroups(&[])
         .or_unavailable("this sandbox could not leave the build's groups")?;
 
     // A PID namespace is for the children of the process that made it, not
@@ -1329,7 +1327,8 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     // build was started from, and an image built under 022 differed from one
     // built under 002. A process's umask is not in its environment, so fixing
     // the environment had not fixed it.
-    rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o022));
+    let _previous_mask =
+        atomos_syscall::process::umask(atomos_syscall::fs::Mode::from_raw_mode(0o022));
 
     let root = work.join(ROOT);
     let base = root.join(BASE);
@@ -1375,9 +1374,10 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     // this process does not stand in the tree, where the link would lead out.
     for (place, source) in &mounted.cached {
         give_back(source);
-        rustix::mount::unmount(
+        atomos_syscall::mount::unmount(
             merged.join(place),
-            rustix::mount::UnmountFlags::DETACH | rustix::mount::UnmountFlags::NOFOLLOW,
+            atomos_syscall::mount::UnmountFlags::DETACH
+                | atomos_syscall::mount::UnmountFlags::NOFOLLOW,
         )
         .map_err(|error| Error::Unavailable {
             why: format!(
@@ -1389,7 +1389,7 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
     }
     take_away_what_was_made(&merged, &mounted.made)?;
     take_the_system_away(&merged)?;
-    rustix::mount::unmount(&merged, rustix::mount::UnmountFlags::DETACH)
+    atomos_syscall::mount::unmount(&merged, atomos_syscall::mount::UnmountFlags::DETACH)
         .or_unavailable("the overlay could not be taken down")?;
 
     // Whether they succeeded or not: a run that reached the layer below
@@ -1463,11 +1463,7 @@ fn launch(work: &Path, commands: &[u8], marks: usize) -> Result<(), Error> {
         unavailable("the sandbox could not start the programs' process", &error)
     };
     if marks == 3 {
-        #[expect(
-            deprecated,
-            reason = "only FILES is unsound, and this unshares none of it"
-        )]
-        rustix::thread::unshare(rustix::thread::UnshareFlags::NEWPID)
+        atomos_syscall::thread::unshare(atomos_syscall::thread::UnshareFlags::NEWPID)
             .map_err(|error| failed(error.into()))?;
     }
     let sentinel = std::env::args_os().nth(1).ok_or_else(|| {
@@ -1519,29 +1515,25 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     // A session of its own, with no terminal: the one the build was started
     // from would otherwise be every program's `/dev/tty`, to write to and read
     // a person's keys from.
-    rustix::process::setsid()
+    atomos_syscall::process::setsid()
         .or_unavailable("the programs' process could not leave the build's terminal")?;
 
     // A mount table of its own, so that what it mounts and the root it
     // changes are its own, and the first process's stay as they were.
-    #[expect(
-        deprecated,
-        reason = "only FILES is unsound, and this unshares none of it"
-    )]
-    rustix::thread::unshare(rustix::thread::UnshareFlags::NEWNS)
+    atomos_syscall::thread::unshare(atomos_syscall::thread::UnshareFlags::NEWNS)
         .or_unavailable("the programs' process could not have mounts of its own")?;
     let merged = work.join(ROOT).join(MERGED);
     // Its own processes, and none of the machine's -- nor the first process,
     // which stands outside the tree.
     let proc = place(&merged, "proc")?;
-    rustix::mount::mount(
+    atomos_syscall::mount::mount(
         "proc",
         &proc,
         "proc",
-        rustix::mount::MountFlags::NOSUID
-            | rustix::mount::MountFlags::NODEV
-            | rustix::mount::MountFlags::NOEXEC,
-        None,
+        atomos_syscall::mount::MountFlags::NOSUID
+            | atomos_syscall::mount::MountFlags::NODEV
+            | atomos_syscall::mount::MountFlags::NOEXEC,
+        "",
     )
     .or_unavailable("/proc could not be mounted in the tree")?;
     become_the_root(&merged)?;
@@ -1579,18 +1571,19 @@ const USER_NAMESPACES: &str = "/proc/sys/user/max_user_namespaces";
 /// performance counters, a security module's policy -- the set the `AppArmor`
 /// profile `atomos-sandboxed` denies too -- and `CAP_SYS_RESOURCE`, which
 /// would raise the limit [`USER_NAMESPACES`] sets.
-const WITHHELD: rustix::thread::CapabilitySet = rustix::thread::CapabilitySet::SYS_ADMIN
-    .union(rustix::thread::CapabilitySet::NET_ADMIN)
-    .union(rustix::thread::CapabilitySet::NET_RAW)
-    .union(rustix::thread::CapabilitySet::SYS_MODULE)
-    .union(rustix::thread::CapabilitySet::SYS_RAWIO)
-    .union(rustix::thread::CapabilitySet::SYS_TIME)
-    .union(rustix::thread::CapabilitySet::SYS_BOOT)
-    .union(rustix::thread::CapabilitySet::BPF)
-    .union(rustix::thread::CapabilitySet::PERFMON)
-    .union(rustix::thread::CapabilitySet::MAC_ADMIN)
-    .union(rustix::thread::CapabilitySet::MAC_OVERRIDE)
-    .union(rustix::thread::CapabilitySet::SYS_RESOURCE);
+const WITHHELD: atomos_syscall::thread::CapabilitySet =
+    atomos_syscall::thread::CapabilitySet::SYS_ADMIN
+        .union(atomos_syscall::thread::CapabilitySet::NET_ADMIN)
+        .union(atomos_syscall::thread::CapabilitySet::NET_RAW)
+        .union(atomos_syscall::thread::CapabilitySet::SYS_MODULE)
+        .union(atomos_syscall::thread::CapabilitySet::SYS_RAWIO)
+        .union(atomos_syscall::thread::CapabilitySet::SYS_TIME)
+        .union(atomos_syscall::thread::CapabilitySet::SYS_BOOT)
+        .union(atomos_syscall::thread::CapabilitySet::BPF)
+        .union(atomos_syscall::thread::CapabilitySet::PERFMON)
+        .union(atomos_syscall::thread::CapabilitySet::MAC_ADMIN)
+        .union(atomos_syscall::thread::CapabilitySet::MAC_OVERRIDE)
+        .union(atomos_syscall::thread::CapabilitySet::SYS_RESOURCE);
 
 /// What the namespace's root could do and the programs may not, taken away
 /// for good before the first of them starts (sandbox-security.md, R6), each
@@ -1610,23 +1603,21 @@ fn withhold_from_the_programs(limit: &Path) -> Result<(), Error> {
     let namespaces = || std::fs::write(limit, b"0");
     let capabilities = || {
         WITHHELD.iter().try_for_each(|capability| {
-            rustix::thread::remove_capability_from_bounding_set(capability)
+            atomos_syscall::thread::remove_capability_from_bounding_set(capability)
                 .map_err(std::io::Error::from)
         })
     };
     let own = || {
-        let held = rustix::thread::capabilities(None)?;
-        rustix::thread::set_capabilities(
-            None,
-            rustix::thread::CapabilitySets {
-                effective: held.effective.difference(WITHHELD),
-                permitted: held.permitted.difference(WITHHELD),
-                inheritable: held.inheritable.difference(WITHHELD),
-            },
-        )
+        let held = atomos_syscall::thread::capabilities()?;
+        atomos_syscall::thread::set_capabilities(atomos_syscall::thread::CapabilitySets {
+            effective: held.effective.difference(WITHHELD),
+            permitted: held.permitted.difference(WITHHELD),
+            inheritable: held.inheritable.difference(WITHHELD),
+        })
         .map_err(std::io::Error::from)
     };
-    let privileges = || rustix::thread::set_no_new_privs(true).map_err(std::io::Error::from);
+    let privileges =
+        || atomos_syscall::thread::set_no_new_privs(true).map_err(std::io::Error::from);
     let steps: [(&str, &dyn Fn() -> std::io::Result<()>); 4] = [
         ("making another user namespace", &namespaces),
         ("the capabilities the namespace's root has", &capabilities),
@@ -1646,7 +1637,7 @@ fn withhold_from_the_programs(limit: &Path) -> Result<(), Error> {
 /// `chroot` by making a second one below where it stands. After `pivot_root`
 /// and the old root detached, there is nothing above the tree to climb to.
 fn become_the_root(root: &Path) -> Result<(), Error> {
-    let failed = |what: &str, error: rustix::io::Errno| {
+    let failed = |what: &str, error: atomos_syscall::Errno| {
         unavailable(
             format_args!("the tree could not become the root: {what}"),
             &error,
@@ -1658,8 +1649,8 @@ fn become_the_root(root: &Path) -> Result<(), Error> {
     })?;
     // The old root goes where the new one is, and is detached from there at
     // once: no directory of the image's is borrowed to hold it.
-    rustix::process::pivot_root(".", ".").map_err(|error| failed("pivot_root", error))?;
-    rustix::mount::unmount(".", rustix::mount::UnmountFlags::DETACH)
+    atomos_syscall::process::pivot_root(".", ".").map_err(|error| failed("pivot_root", error))?;
+    atomos_syscall::mount::unmount(".", atomos_syscall::mount::UnmountFlags::DETACH)
         .map_err(|error| failed("letting the old root go", error))?;
     std::env::set_current_dir("/").map_err(|source| Error::Io {
         path: "/".to_owned(),
@@ -1677,7 +1668,7 @@ fn name_the_machine() -> Result<(), Error> {
         .ok()
         .and_then(|written| written.split_whitespace().next().map(str::to_owned))
         .unwrap_or_else(|| "localhost".to_owned());
-    rustix::system::sethostname(name.as_bytes()).or_unavailable(format_args!(
+    atomos_syscall::system::sethostname(name.as_bytes()).or_unavailable(format_args!(
         "this sandbox could not name its machine {name:?}"
     ))
 }
@@ -1691,9 +1682,10 @@ fn name_the_machine() -> Result<(), Error> {
 /// read through a bind of the build machine's.
 fn take_the_system_away(merged: &Path) -> Result<(), Error> {
     for place in MOUNTS {
-        rustix::mount::unmount(
+        atomos_syscall::mount::unmount(
             merged.join(place),
-            rustix::mount::UnmountFlags::DETACH | rustix::mount::UnmountFlags::NOFOLLOW,
+            atomos_syscall::mount::UnmountFlags::DETACH
+                | atomos_syscall::mount::UnmountFlags::NOFOLLOW,
         )
         .map_err(|error| Error::Unavailable {
             why: format!(
@@ -1833,7 +1825,7 @@ fn bind_the_package_cache(work: &Path, root: &Path) -> Result<(Vec<Bound>, Vec<S
     let (handed, inside) = HANDED;
     let source = work.join(handed);
     let target = place_making(root, inside, &mut made)?;
-    rustix::mount::mount_bind(&source, &target).or_unavailable(format_args!(
+    atomos_syscall::mount::mount_bind(&source, &target).or_unavailable(format_args!(
         "the packages {} could not be bound into the tree",
         source.display()
     ))?;
@@ -1852,8 +1844,8 @@ type Bound = (String, PathBuf);
 fn take_away_what_was_made(merged: &Path, made: &[String]) -> Result<(), Error> {
     for place in made.iter().rev() {
         let (parent, name) = parent_in_the_tree(merged, place)?;
-        match rustix::fs::unlinkat(&parent, name, rustix::fs::AtFlags::REMOVEDIR) {
-            Ok(()) | Err(rustix::io::Errno::NOTEMPTY | rustix::io::Errno::EXIST) => {}
+        match atomos_syscall::fs::unlinkat(&parent, name, atomos_syscall::fs::AtFlags::REMOVEDIR) {
+            Ok(()) | Err(atomos_syscall::Errno::NOTEMPTY | atomos_syscall::Errno::EXIST) => {}
             Err(error) => {
                 return Err(Error::Io {
                     path: merged.join(place).display().to_string(),
@@ -1876,22 +1868,26 @@ fn parent_in_the_tree<'a>(
     place: &'a str,
 ) -> Result<(std::os::fd::OwnedFd, &'a str), Error> {
     let (parent, name) = place.rsplit_once('/').unwrap_or(("", place));
-    let io = |source: rustix::io::Errno| Error::Io {
+    let io = |source: atomos_syscall::Errno| Error::Io {
         path: merged.join(place).display().to_string(),
         source: source.into(),
     };
-    let root = rustix::fs::open(
+    let root = atomos_syscall::fs::open(
         merged,
-        rustix::fs::OFlags::PATH | rustix::fs::OFlags::DIRECTORY | rustix::fs::OFlags::CLOEXEC,
-        rustix::fs::Mode::empty(),
+        atomos_syscall::fs::OFlags::PATH
+            | atomos_syscall::fs::OFlags::DIRECTORY
+            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::Mode::empty(),
     )
     .map_err(io)?;
-    let opened = rustix::fs::openat2(
+    let opened = atomos_syscall::fs::openat2(
         &root,
         if parent.is_empty() { "." } else { parent },
-        rustix::fs::OFlags::PATH | rustix::fs::OFlags::DIRECTORY | rustix::fs::OFlags::CLOEXEC,
-        rustix::fs::Mode::empty(),
-        rustix::fs::ResolveFlags::IN_ROOT | rustix::fs::ResolveFlags::NO_MAGICLINKS,
+        atomos_syscall::fs::OFlags::PATH
+            | atomos_syscall::fs::OFlags::DIRECTORY
+            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::Mode::empty(),
+        atomos_syscall::fs::ResolveFlags::IN_ROOT | atomos_syscall::fs::ResolveFlags::NO_MAGICLINKS,
     )
     .map_err(io)?;
     Ok((opened, name))
@@ -1937,15 +1933,16 @@ struct Mounted {
 /// pointed.
 fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Error> {
     let failed = |what: String| {
-        move |error: rustix::io::Errno| Error::Unavailable {
+        move |error: atomos_syscall::Errno| Error::Unavailable {
             why: format!("{what}: {}{}", said(&error), denied(error)),
         }
     };
     // Nothing mounted from here on reaches back out to the build machine's
     // mount table.
-    rustix::mount::mount_change(
+    atomos_syscall::mount::mount_change(
         "/",
-        rustix::mount::MountPropagationFlags::PRIVATE | rustix::mount::MountPropagationFlags::REC,
+        atomos_syscall::mount::MountPropagationFlags::PRIVATE
+            | atomos_syscall::mount::MountPropagationFlags::REC,
     )
     .map_err(failed(
         "the sandbox's mounts could not be made its own".to_owned(),
@@ -2005,11 +2002,11 @@ fn lay_the_overlay(root: &Path) -> Result<PathBuf, Error> {
         std::fs::create_dir(&path).map_err(io(path))?;
     }
     std::env::set_current_dir(root).map_err(io(root.to_path_buf()))?;
-    rustix::mount::mount(
+    atomos_syscall::mount::mount(
         "overlay",
         MERGED,
         "overlay",
-        rustix::mount::MountFlags::empty(),
+        atomos_syscall::mount::MountFlags::empty(),
         c"lowerdir=base,upperdir=upper,workdir=overlay,userxattr,volatile,index=off,\
            redirect_dir=nofollow,metacopy=off",
     )
@@ -2033,12 +2030,12 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         let path = path.display().to_string();
         move |source| Error::Io { path, source }
     };
-    let failing = |what: String| move |error: rustix::io::Errno| unavailable(&what, &error);
-    rustix::mount::mount(
+    let failing = |what: String| move |error: atomos_syscall::Errno| unavailable(&what, &error);
+    atomos_syscall::mount::mount(
         "tmpfs",
         dev,
         "tmpfs",
-        rustix::mount::MountFlags::NOSUID | rustix::mount::MountFlags::NOEXEC,
+        atomos_syscall::mount::MountFlags::NOSUID | atomos_syscall::mount::MountFlags::NOEXEC,
         // Its device files' places and a few links: a mebibyte and 256 names
         // are more than enough, and all a program can fill it with.
         c"mode=0755,size=1m,nr_inodes=256",
@@ -2047,9 +2044,9 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
     for device in DEVICES {
         let target = dev.join(device);
         std::fs::File::create(&target).map_err(io(&target))?;
-        rustix::mount::mount_bind(format!("/dev/{device}").as_str(), &target).map_err(failing(
-            format!("/dev/{device} could not be bound into the tree"),
-        ))?;
+        atomos_syscall::mount::mount_bind(format!("/dev/{device}").as_str(), &target).map_err(
+            failing(format!("/dev/{device} could not be bound into the tree")),
+        )?;
     }
     // The consoles the machine the image is for will have, by name and not as
     // devices: Debian's console-setup writes a script for every
@@ -2074,11 +2071,11 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
     // machine's terminals is among them.
     let pts = dev.join("pts");
     std::fs::create_dir(&pts).map_err(io(&pts))?;
-    rustix::mount::mount(
+    atomos_syscall::mount::mount(
         "devpts",
         &pts,
         "devpts",
-        rustix::mount::MountFlags::NOSUID | rustix::mount::MountFlags::NOEXEC,
+        atomos_syscall::mount::MountFlags::NOSUID | atomos_syscall::mount::MountFlags::NOEXEC,
         c"newinstance,ptmxmode=0666,mode=0620",
     )
     .map_err(failing("/dev/pts could not be made in the tree".to_owned()))?;
@@ -2087,11 +2084,11 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
 
     let shm = dev.join("shm");
     std::fs::create_dir(&shm).map_err(io(&shm))?;
-    rustix::mount::mount(
+    atomos_syscall::mount::mount(
         "tmpfs",
         &shm,
         "tmpfs",
-        rustix::mount::MountFlags::NOSUID | rustix::mount::MountFlags::NODEV,
+        atomos_syscall::mount::MountFlags::NOSUID | atomos_syscall::mount::MountFlags::NODEV,
         // Bounded, as everything a build's programs write (M15.11, Q-303):
         // a tmpfs is otherwise half the machine's memory. What a maintainer
         // script keeps in shared memory is a lock or a semaphore.
@@ -2382,8 +2379,11 @@ impl<T, E: std::error::Error> OrUnavailable<T> for Result<T, E> {
 /// for most errors, and for a refusal (`EPERM`, `EACCES`) what on this machine
 /// takes capabilities away there -- Ubuntu's `AppArmor` moves an unconfined
 /// program's namespace into a profile that refuses every mount.
-fn denied(error: rustix::io::Errno) -> String {
-    if matches!(error, rustix::io::Errno::PERM | rustix::io::Errno::ACCESS) {
+fn denied(error: atomos_syscall::Errno) -> String {
+    if matches!(
+        error,
+        atomos_syscall::Errno::PERM | atomos_syscall::Errno::ACCESS
+    ) {
         format!("; {}", refusing_namespaces())
     } else {
         String::new()
@@ -2718,8 +2718,10 @@ mod tests {
         assert!(ubuntu.contains("the profile atomos ships"), "{ubuntu}");
         // And as this machine says it, where a mount is refused.
         assert!(super::refusing_namespaces().starts_with("a kernel with unprivileged"));
-        assert!(super::denied(rustix::io::Errno::ACCESS).contains("a kernel with unprivileged"));
-        assert_eq!(super::denied(rustix::io::Errno::NOENT), "");
+        assert!(
+            super::denied(atomos_syscall::Errno::ACCESS).contains("a kernel with unprivileged")
+        );
+        assert_eq!(super::denied(atomos_syscall::Errno::NOENT), "");
     }
 
     #[test]

@@ -26,6 +26,14 @@ atomos-ingress = { workspace = true }
 # the provider's zone server the prober runs.
 atomos-journal = { workspace = true }
 atomos-mounts = { workspace = true }
+# A path's access control list, read, and taken away and put back by a
+# breaker: extended attributes, which the standard library does not reach;
+# and the prober's raw and packet sockets, which send a SYN from a source
+# of its choosing and see what the machine answers on the wire, waited for
+# by `poll` -- which it has no type for either; and the process the
+# ingress program's runs are made in, stopped and continued by `SIGSTOP`
+# and `SIGCONT` (`xdp-verdicts`), which the standard library cannot send.
+atomos-syscall = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
@@ -42,17 +50,9 @@ hex = { workspace = true }
 # nowhere else (decision 0074) -- and the certificates it judges: the
 # audit's (`ci/cryptography-dependents.tsv`).
 openssl = { workspace = true }
-# A path's access control list, read, and taken away and put back by a
-# breaker: extended attributes, which the standard library does not reach;
-# and the prober's raw and packet sockets, which send a SYN from a source
-# of its choosing and see what the machine answers on the wire, waited for
-# by `poll` -- which it has no type for either; and the process the
-# ingress program's runs are made in, stopped and continued by `SIGSTOP`
-# and `SIGCONT` (`xdp-verdicts`), which the standard library cannot send.
-rustix = { workspace = true, features = ["event", "fs", "net", "process"] }
 # The DHCP server a breaker runs, bound to its network's device
-# (`SO_BINDTODEVICE`), which rustix has no call for: `bind_device`, behind
-# the crate's `all` feature (decision 0090).
+# (`SO_BINDTODEVICE`), which atomos-syscall has no call for yet (roadmap
+# M21.7): `bind_device`, behind the crate's `all` feature (decision 0090).
 socket2 = { workspace = true, features = ["all"] }
 # The handshake's refusals, each a type of its own (§5d).
 thiserror = { workspace = true }

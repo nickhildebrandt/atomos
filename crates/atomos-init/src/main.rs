@@ -23,11 +23,11 @@
 //! the image's own. A version on trial starts again rather than offer it:
 //! falling back needs no person, and a shell would wait for one.
 //!
-//! Carries `deny` rather than `forbid` because it holds the one syscall module
-//! the project allows `unsafe` in — `forbid` cannot be lifted from inside the
-//! crate, which is what [`sys`] needs. See `docs/QUESTIONS.md` Q-004.
+//! Its system calls are made through [`sys`] over atomos-syscall, whose
+//! `raw` module is one of the two places §3 lets say `unsafe` -- the other
+//! atomos-graphics' calls into Mesa (decisions 0125, 0113).
 
-#![deny(unsafe_code)]
+#![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 mod machine_id;
@@ -732,17 +732,17 @@ fn verified_root(
     let name = atomos_init::verity::NAME;
     for (kind, mut request, doing) in [
         (
-            sys::DM_DEV_CREATE,
+            atomos_syscall::device_mapper::Command::DevCreate,
             atomos_init::verity::create(name),
             "making the verified root's device",
         ),
         (
-            sys::DM_TABLE_LOAD,
+            atomos_syscall::device_mapper::Command::TableLoad,
             atomos_init::verity::load(name, root.sectors(), &table),
             "loading its table",
         ),
         (
-            sys::DM_DEV_SUSPEND,
+            atomos_syscall::device_mapper::Command::DevSuspend,
             atomos_init::verity::resume(name),
             "starting it",
         ),

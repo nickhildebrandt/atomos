@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The calls follow rustix 1.1.6's libc backend (`backend/libc/net`) by Dan
+// Gohman and the rustix contributors, under the Apache License 2.0
+// (ATTRIBUTION.md).
+
+//! Sockets: made, bound, connected, listened on, accepted, sent and
+//! received on, their options, and a network card's index.
+
+use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
+
+use super::{Zeroable, checked, counted, owned, zeroed};
+use crate::Errno;
+
+/// An address's length as the calls take it.
+fn length(bytes: &[u8]) -> Result<libc::socklen_t, Errno> {
+    libc::socklen_t::try_from(bytes.len()).map_err(|_| Errno::INVAL)
+}
+
+/// `socket(2)`.
+pub(crate) fn socket(family: i32, kind: i32, protocol: i32) -> Result<OwnedFd, Errno> {
+    // SAFETY: integers only; SC-5 for what it returns.
+    owned(unsafe { libc::socket(family, kind, protocol) })
+}
+
+/// `bind(2)`.
+pub(crate) fn bind(socket: BorrowedFd<'_>, address: &[u8]) -> Result<(), Errno> {
+    let length = length(address)?;
+    // SAFETY: SC-2; SC-6 -- the address's bytes and their length, which
+    // the call only reads.
+    checked(unsafe { libc::bind(socket.as_raw_fd(), address.as_ptr().cast(), length) }).map(drop)
+}
+
+/// `connect(2)`.
+pub(crate) fn connect(socket: BorrowedFd<'_>, address: &[u8]) -> Result<(), Errno> {
+    let length = length(address)?;
+    // SAFETY: SC-2; SC-6 as `bind`.
+    checked(unsafe { libc::connect(socket.as_raw_fd(), address.as_ptr().cast(), length) }).map(drop)
+}
+
+/// `listen(2)`.
+pub(crate) fn listen(socket: BorrowedFd<'_>, backlog: i32) -> Result<(), Errno> {
+    // SAFETY: SC-2; an integer.
+    checked(unsafe { libc::listen(socket.as_raw_fd(), backlog) }).map(drop)
+}
+
+/// `accept4(2)`, the peer's address not asked for.
+pub(crate) fn accept4(socket: BorrowedFd<'_>, flags: i32) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-2; both pointers for the address are null, which the call
+    // takes as "not asked for"; SC-5 for what it returns.
+    owned(unsafe {
+        libc::accept4(
+            socket.as_raw_fd(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            flags,
+        )
+    })
+}
+
+/// `getsockname(2)`: the address's bytes the kernel wrote, and their
+/// length.
+pub(crate) fn getsockname(
+    socket: BorrowedFd<'_>,
+    address: &mut [u8; crate::net::LONGEST],
+) -> Result<usize, Errno> {
+    let mut length = length(address)?;
+    // SAFETY: SC-2; SC-6 -- a buffer and its length, which the call
+    // writes no further than and sets to what it wrote, clamped by the
+    // reader (`SocketAddrAny::written`).
+    checked(unsafe {
+        libc::getsockname(
+            socket.as_raw_fd(),
+            address.as_mut_ptr().cast(),
+            &raw mut length,
+        )
+    })?;
+    Ok(usize::try_from(length).unwrap_or(0))
+}
+
+/// `sendto(2)`, with no flags.
+pub(crate) fn sendto(socket: BorrowedFd<'_>, data: &[u8], address: &[u8]) -> Result<usize, Errno> {
+    let length = length(address)?;
+    // SAFETY: SC-2; the data is a slice the call reads and its length;
+    // SC-6 for the address.
+    counted(unsafe {
+        libc::sendto(
+            socket.as_raw_fd(),
+            data.as_ptr().cast(),
+            data.len(),
+            0,
+            address.as_ptr().cast(),
+            length,
+        )
+    })
+}
+
+/// `recvfrom(2)`, and the sender's address where `address` is given: how
+/// many bytes came, which may be more than the buffer with `MSG_TRUNC`,
+/// and the address's length.
+pub(crate) fn recvfrom(
+    socket: BorrowedFd<'_>,
+    buffer: &mut [u8],
+    flags: i32,
+    address: Option<&mut [u8; crate::net::LONGEST]>,
+) -> Result<(usize, usize), Errno> {
+    let mut length = libc::socklen_t::try_from(crate::net::LONGEST).map_err(|_| Errno::INVAL)?;
+    let (pointer, length_pointer) = match address {
+        Some(address) => (address.as_mut_ptr().cast(), &raw mut length),
+        None => (std::ptr::null_mut(), std::ptr::null_mut()),
+    };
+    // SAFETY: SC-2; SC-3 -- the buffer and its length, the count read
+    // clamped by the caller; SC-6 -- the address's buffer and its length,
+    // or two null pointers, which the call takes as "not asked for".
+    let received = counted(unsafe {
+        libc::recvfrom(
+            socket.as_raw_fd(),
+            buffer.as_mut_ptr().cast(),
+            buffer.len(),
+            flags,
+            pointer,
+            length_pointer,
+        )
+    })?;
+    Ok((received, usize::try_from(length).unwrap_or(0)))
+}
+
+/// A value an option of `setsockopt(2)` and `getsockopt(2)` is.
+///
+/// # Safety
+///
+/// An implementation promises that the type is the C type of every option
+/// it is read or written as (SC-4): the kernel writes as many bytes as the
+/// option's own type has, up to the length it is told, and a type that
+/// does not match would be read with bytes of another's.
+// SAFETY: a declaration, no unsafe operation: it makes every
+// implementation an `unsafe impl` that answers for the promise above.
+pub(crate) unsafe trait OptionValue: Zeroable {}
+
+// SAFETY: SC-4 -- `int`, the type of SO_REUSEADDR, SO_REUSEPORT,
+// IPV6_V6ONLY and SO_DOMAIN, the options `net::sockopt` reads and sets as
+// one.
+unsafe impl OptionValue for libc::c_int {}
+// SAFETY: SC-4 -- `struct timeval`, the type of SO_RCVTIMEO and
+// SO_SNDTIMEO.
+unsafe impl OptionValue for libc::timeval {}
+// SAFETY: SC-4 -- `struct linger`, the type of SO_LINGER.
+unsafe impl OptionValue for libc::linger {}
+// SAFETY: SC-4 -- `struct ucred`, the type of SO_PEERCRED.
+unsafe impl OptionValue for libc::ucred {}
+
+// SAFETY: SC-4 -- an integer: all-zero bytes are its value 0.
+unsafe impl Zeroable for libc::c_int {}
+
+/// `setsockopt(2)` of a value of the option's type.
+pub(crate) fn setsockopt<T: OptionValue>(
+    socket: BorrowedFd<'_>,
+    level: i32,
+    name: i32,
+    value: &T,
+) -> Result<(), Errno> {
+    let length = libc::socklen_t::try_from(std::mem::size_of::<T>()).map_err(|_| Errno::INVAL)?;
+    // SAFETY: SC-2; SC-4 -- the option's value is the C type `net::sockopt`
+    // pairs with this level and name (an `int`, a `timeval`, a `linger`),
+    // borrowed for the call, and its size.
+    checked(unsafe {
+        libc::setsockopt(
+            socket.as_raw_fd(),
+            level,
+            name,
+            std::ptr::from_ref(value).cast(),
+            length,
+        )
+    })
+    .map(drop)
+}
+
+/// `getsockopt(2)` of a value of the option's type.
+pub(crate) fn getsockopt<T: OptionValue>(
+    socket: BorrowedFd<'_>,
+    level: i32,
+    name: i32,
+) -> Result<T, Errno> {
+    let mut value: T = zeroed();
+    let mut length =
+        libc::socklen_t::try_from(std::mem::size_of::<T>()).map_err(|_| Errno::INVAL)?;
+    // SAFETY: SC-2; SC-4 -- a value of the option's C type, which the
+    // kernel writes no more of than the length says, read only after the
+    // call succeeded.
+    checked(unsafe {
+        libc::getsockopt(
+            socket.as_raw_fd(),
+            level,
+            name,
+            std::ptr::from_mut(&mut value).cast(),
+            &raw mut length,
+        )
+    })?;
+    Ok(value)
+}
+
+/// `ioctl(SIOCGIFINDEX)`: a network card's index by its name.
+pub(crate) fn interface_index(socket: BorrowedFd<'_>, name: &[u8]) -> Result<u32, Errno> {
+    let mut request: libc::ifreq = zeroed();
+    if name.len() >= request.ifr_name.len() || name.contains(&0) {
+        return Err(Errno::NODEV);
+    }
+    for (to, from) in request.ifr_name.iter_mut().zip(name) {
+        *to = from.cast_signed();
+    }
+    // SAFETY: SC-2; SC-7 -- `SIOCGIFINDEX` is defined with a `struct ifreq`
+    // whose name the kernel reads, ended by a NUL within its field (checked
+    // above), and whose index it writes.
+    checked(unsafe { libc::ioctl(socket.as_raw_fd(), libc::SIOCGIFINDEX, &raw mut request) })?;
+    // SAFETY: SC-4 -- the call succeeded, so the union's index is what it
+    // wrote; an `int` is valid for any bits.
+    let index = unsafe { request.ifr_ifru.ifru_ifindex };
+    u32::try_from(index).map_err(|_| Errno::NODEV)
+}

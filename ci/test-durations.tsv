@@ -200,3 +200,8 @@ crates/atomos-replication/src/timing.rs	Duration::from_millis(98_001)	a moment a
 crates/atomos-replication/src/timing.rs	Duration::from_millis(1_999)	a watchdog shorter than twice the stop, refused
 crates/atomos-replication/tests/model.rs	Duration::from_millis(250)	the renewal interval and the stop of the mutant whose successors wait out a shorter Lease
 crates/atomos-replication/tests/model.rs	Duration::from_millis(600)	the watchdog of the mutant whose successors wait out a shorter Lease
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(1500)	a receive timeout set and read back, the call's subject: hundredths of a second, which every HZ divides
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(3)	a send timeout set and read back, the call's subject
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(20)	the receive timeout under test, whose end the receive is expected to return at, with EAGAIN
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_nanos(1)	a timeout shorter than a microsecond, the call's subject: rounded up, never to the zero the kernel reads as no bound
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(2)	what a timeout of a second and 999,999,999 nanoseconds is kept as, the call's subject: rounded up into the next second

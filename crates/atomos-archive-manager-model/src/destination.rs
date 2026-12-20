@@ -26,7 +26,8 @@ use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
-use rustix::fs::{AtFlags, FileType, Mode, OFlags, ResolveFlags, Timespec, Timestamps};
+use atomos_syscall::fs::{AtFlags, FileType, Mode, OFlags, ResolveFlags, Timestamps};
+use atomos_syscall::time::Timespec;
 
 use crate::error::Error;
 use crate::path::EntryPath;
@@ -83,7 +84,7 @@ impl Destination {
     ///
     /// [`Error::Open`] where it cannot be opened as a folder.
     pub fn open(path: &Path) -> Result<Self, Error> {
-        let root = rustix::fs::open(
+        let root = atomos_syscall::fs::open(
             path,
             OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC,
             Mode::empty(),
@@ -108,7 +109,7 @@ impl Destination {
     /// nothing where it does not say.
     #[must_use]
     pub fn available(&self) -> Option<u64> {
-        rustix::fs::fstatvfs(&self.root)
+        atomos_syscall::fs::fstatvfs(&self.root)
             .ok()
             .map(|statistics| statistics.f_bavail.saturating_mul(statistics.f_frsize))
     }
@@ -117,13 +118,17 @@ impl Destination {
     /// destination and through no link, and made where it is missing and
     /// `make` says so.
     fn folder_of(&self, path: &EntryPath, make: bool) -> io::Result<OwnedFd> {
-        let mut folder = rustix::io::dup(&self.root)?;
+        let mut folder = atomos_syscall::io::dup(&self.root)?;
         let parent = path.parent();
         for component in parent.components() {
             folder = match open_folder(&folder, component) {
-                Err(error) if make && error == rustix::io::Errno::NOENT => {
-                    match rustix::fs::mkdirat(&folder, component, Mode::from_raw_mode(0o777)) {
-                        Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+                Err(error) if make && error == atomos_syscall::Errno::NOENT => {
+                    match atomos_syscall::fs::mkdirat(
+                        &folder,
+                        component,
+                        Mode::from_raw_mode(0o777),
+                    ) {
+                        Ok(()) | Err(atomos_syscall::Errno::EXIST) => {}
                         Err(error) => return Err(error.into()),
                     }
                     open_folder(&folder, component)?
@@ -146,12 +151,12 @@ impl Destination {
             Err(error) if missing(&error) => return Ok(None),
             Err(error) => return Err(error),
         };
-        match rustix::fs::statat(&folder, path.last(), AtFlags::SYMLINK_NOFOLLOW) {
+        match atomos_syscall::fs::statat(&folder, path.last(), AtFlags::SYMLINK_NOFOLLOW) {
             Ok(status) => Ok(Some(Existing {
                 folder: FileType::from_raw_mode(status.st_mode) == FileType::Directory,
                 modified: status.st_mtime,
             })),
-            Err(rustix::io::Errno::NOENT) => Ok(None),
+            Err(atomos_syscall::Errno::NOENT) => Ok(None),
             Err(error) => Err(error.into()),
         }
     }
@@ -167,9 +172,9 @@ impl Destination {
     pub fn folder(&self, path: &EntryPath) -> io::Result<()> {
         let folder = self.folder_of(path, true)?;
         let mode = Mode::from_raw_mode(PERMISSIONS);
-        match rustix::fs::mkdirat(&folder, path.last(), mode) {
+        match atomos_syscall::fs::mkdirat(&folder, path.last(), mode) {
             Ok(()) => Ok(()),
-            Err(rustix::io::Errno::EXIST) => open_folder(&folder, path.last())
+            Err(atomos_syscall::Errno::EXIST) => open_folder(&folder, path.last())
                 .map(drop)
                 .map_err(Into::into),
             Err(error) => Err(error.into()),
@@ -190,7 +195,7 @@ impl Destination {
             removed(&folder, path.last())?;
         }
         let mode = Mode::from_raw_mode((mode & PERMISSIONS) | OWNER_FILE);
-        let file = rustix::fs::openat(
+        let file = atomos_syscall::fs::openat(
             &folder,
             path.last(),
             OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
@@ -210,7 +215,7 @@ impl Destination {
         if replace {
             removed(&folder, path.last())?;
         }
-        rustix::fs::symlinkat(target, &folder, path.last())?;
+        atomos_syscall::fs::symlinkat(target, &folder, path.last())?;
         Ok(())
     }
 
@@ -228,7 +233,7 @@ impl Destination {
         replace: bool,
     ) -> io::Result<()> {
         let from = self.folder_of(existing, false)?;
-        let status = rustix::fs::statat(&from, existing.last(), AtFlags::SYMLINK_NOFOLLOW)?;
+        let status = atomos_syscall::fs::statat(&from, existing.last(), AtFlags::SYMLINK_NOFOLLOW)?;
         if FileType::from_raw_mode(status.st_mode) != FileType::RegularFile {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -236,7 +241,7 @@ impl Destination {
         if replace {
             removed(&folder, path.last())?;
         }
-        rustix::fs::linkat(
+        atomos_syscall::fs::linkat(
             &from,
             existing.last(),
             &folder,
@@ -260,14 +265,14 @@ impl Destination {
     /// folder on the way missing, a link or no folder among them.
     pub fn kind(&self, path: &EntryPath) -> io::Result<Kind> {
         let folder = self.folder_of(path, false)?;
-        let opened = rustix::fs::openat2(
+        let opened = atomos_syscall::fs::openat2(
             &folder,
             path.last(),
             OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
             RESOLVE,
         )?;
-        let status = rustix::fs::fstat(&opened)?;
+        let status = atomos_syscall::fs::fstat(&opened)?;
         Ok(match FileType::from_raw_mode(status.st_mode) {
             FileType::RegularFile => Kind::File,
             FileType::Directory => Kind::Folder,
@@ -301,14 +306,14 @@ impl Destination {
             last_access: time,
             last_modification: time,
         };
-        rustix::fs::utimensat(&folder, path.last(), &times, AtFlags::SYMLINK_NOFOLLOW)?;
+        atomos_syscall::fs::utimensat(&folder, path.last(), &times, AtFlags::SYMLINK_NOFOLLOW)?;
         Ok(())
     }
 }
 
 /// The folder `name` in `folder`, open, reached through no link.
-fn open_folder(folder: &OwnedFd, name: &[u8]) -> rustix::io::Result<OwnedFd> {
-    rustix::fs::openat2(
+fn open_folder(folder: &OwnedFd, name: &[u8]) -> Result<OwnedFd, atomos_syscall::Errno> {
+    atomos_syscall::fs::openat2(
         folder,
         name,
         OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW,
@@ -320,8 +325,8 @@ fn open_folder(folder: &OwnedFd, name: &[u8]) -> rustix::io::Result<OwnedFd> {
 /// Removes what is at `name` in `folder` unless it is a folder; nothing
 /// where nothing is.
 fn removed(folder: &OwnedFd, name: &[u8]) -> io::Result<()> {
-    match rustix::fs::unlinkat(folder, name, AtFlags::empty()) {
-        Ok(()) | Err(rustix::io::Errno::NOENT) => Ok(()),
+    match atomos_syscall::fs::unlinkat(folder, name, AtFlags::empty()) {
+        Ok(()) | Err(atomos_syscall::Errno::NOENT) => Ok(()),
         Err(error) => Err(error.into()),
     }
 }
@@ -332,5 +337,5 @@ fn missing(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
-    ) || error.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error())
+    ) || error.raw_os_error() == Some(atomos_syscall::Errno::LOOP.raw_os_error())
 }

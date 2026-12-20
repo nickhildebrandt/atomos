@@ -27,6 +27,9 @@ atomos-image = { workspace = true }
 # What systemd-boot's variables say, read as PID 1 reads them.
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
+# A partition's pages dropped before it is read back, the ESP's room and
+# the boot's monotonic clock (decision 0125).
+atomos-syscall = { workspace = true }
 # An administrator's key and the OpenSSH signature it makes, checked as every
 # signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }
@@ -34,9 +37,6 @@ atomos-vault = { workspace = true }
 atomos-version = { workspace = true }
 # The manifest's hashes, written as hexadecimal (decision 0053).
 hex = { workspace = true }
-# A partition's pages dropped before it is read back, the ESP's room and
-# the boot's monotonic clock, without unsafe code (§3).
-rustix = { workspace = true, features = ["fs", "time"] }
 thiserror = { workspace = true }
 ureq = { workspace = true }
 

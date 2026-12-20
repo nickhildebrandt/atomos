@@ -503,12 +503,11 @@ fn acl_holds(path: &str, entry: &str) -> Answer {
 /// A path's access control list, an entry each as `getfacl` writes it --
 /// none where it has none.
 fn acl_of(path: &str) -> Result<Vec<String>, String> {
-    let mut value = vec![0u8; 4 + 8 * 64];
-    match rustix::fs::getxattr(path, ACL, &mut value) {
-        Ok(length) => entries(&value[..length])
+    match atomos_syscall::fs::getxattr(path, ACL) {
+        Ok(value) => entries(&value)
             .ok_or_else(|| format!("{path}'s access control list is not one the kernel writes")),
-        Err(rustix::io::Errno::NODATA) => Ok(Vec::new()),
-        Err(rustix::io::Errno::NOENT) => Err(format!("{path} is not there")),
+        Err(atomos_syscall::Errno::NODATA) => Ok(Vec::new()),
+        Err(atomos_syscall::Errno::NOENT) => Err(format!("{path} is not there")),
         Err(error) => Err(format!(
             "{path}'s access control list cannot be read: {}",
             said(&error)

@@ -186,7 +186,10 @@ fn chosen(kind: u8, chosen: u8, path: edit::Path) -> Operation {
         1 => Value::plain("7"),
         _ => Value::mapping(vec![
             ("k", Value::text(written)),
-            ("l", Value::Sequence(vec![Value::plain("1"), Value::text(written)])),
+            (
+                "l",
+                Value::Sequence(vec![Value::plain("1"), Value::text(written)]),
+            ),
         ]),
     };
     match kind % 7 {
@@ -268,13 +271,18 @@ fn exercise(data: &[u8]) {
                         let mut without = new_comments.clone();
                         without.remove(at) == said && without == old_comments
                     });
-                    assert!(written, "{operation:?}: the comment written, and no other change");
+                    assert!(
+                        written,
+                        "{operation:?}: the comment written, and no other change"
+                    );
                 }
                 _ => assert_eq!(new_comments, old_comments, "{operation:?}"),
             }
         }
         Err(Error::Unverified { path, .. }) => {
-            panic!("{operation:?}: the editor read its own result at {path} otherwise than intended")
+            panic!(
+                "{operation:?}: the editor read its own result at {path} otherwise than intended"
+            )
         }
         Err(_) => assert_eq!(edited.text(), document.text(), "refused, and unchanged"),
     }

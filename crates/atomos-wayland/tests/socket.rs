@@ -20,11 +20,11 @@ use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 use atomos_journal::accepting::FIRST_PAUSE;
+use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource};
 use calloop::timer::{TimeoutAction, Timer};
 use calloop::{EventLoop, EventSource, Poll, PostAction, Readiness, Token, TokenFactory};
-use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
 use wayland_server::BindError;
 
 /// Set in the process a test starts for itself.
@@ -143,7 +143,7 @@ impl Exhausted {
             .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u64>().ok())
             .max()
             .expect("a descriptor open");
-        let limit = getrlimit(Resource::Nofile);
+        let limit = getrlimit(Resource::Nofile).expect("the limit");
         setrlimit(
             Resource::Nofile,
             Rlimit {

@@ -43,6 +43,9 @@ atomos-ingress = { workspace = true }
 atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-oci = { workspace = true }
+# The build sandbox's namespaces, mounts, capabilities and root, and a
+# file's extended attributes (decision 0125).
+atomos-syscall = { workspace = true }
 atomos-template = { workspace = true }
 # A field escaped as the line the prober reads it in: the WLANs a test
 # image hands it; and the slice a test's own units run in, which the daemon
@@ -64,7 +67,6 @@ liblzma = { workspace = true }
 # atomos-cryptography (`ci/cryptography-dependents.tsv`). The structures
 # around them -- DER, OpenSSH's key file -- are written here.
 openssl = { workspace = true }
-rustix = { workspace = true, features = ["thread", "mount", "process", "fs", "rand", "system", "event"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

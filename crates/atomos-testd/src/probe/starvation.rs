@@ -31,9 +31,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use atomos_ingress::xdp::budgets::{self, Budget, Class, Scope};
-use rustix::net::{
-    AddressFamily, RecvFlags, SendFlags, SocketAddrAny, SocketFlags, SocketType, eth,
-};
+use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrAny, SocketType, eth};
 
 use super::dhcp::{self, Runner};
 use super::forged::handed_until;
@@ -412,10 +410,9 @@ impl Prober {
 /// A packet socket handed every frame of its namespace's cards, sent and
 /// received, and able to send one whole. Needs `CAP_NET_RAW`.
 pub(crate) fn packet_socket() -> std::io::Result<OwnedFd> {
-    Ok(rustix::net::socket_with(
+    Ok(atomos_syscall::net::socket(
         AddressFamily::PACKET,
         SocketType::RAW,
-        SocketFlags::CLOEXEC,
         Some(eth::ALL),
     )?)
 }
@@ -462,15 +459,17 @@ pub(crate) fn flood_discoveries(
 fn card_of_a_client(socket: impl AsFd, until: Instant) -> std::io::Result<SocketAddrAny> {
     let mut frame = vec![0_u8; usize::from(u16::MAX)];
     while Instant::now() < until {
-        let (_, length, from) = rustix::net::recvfrom(&socket, &mut frame[..], RecvFlags::DONTWAIT)
-            .or_else(|error| {
-                if error == rustix::io::Errno::AGAIN {
-                    std::thread::sleep(Duration::from_millis(10));
-                    Ok((0, 0, None))
-                } else {
-                    Err(error)
-                }
-            })?;
+        let (_, length, from) =
+            atomos_syscall::net::recvfrom(&socket, &mut frame[..], RecvFlags::DONTWAIT).or_else(
+                |error| {
+                    if error == atomos_syscall::Errno::AGAIN {
+                        std::thread::sleep(Duration::from_millis(10));
+                        Ok((0, 0, None))
+                    } else {
+                        Err(error)
+                    }
+                },
+            )?;
         if let (true, Some(from)) = (to_a_server(&frame[..length]), from) {
             return Ok(from);
         }
@@ -527,7 +526,7 @@ fn flooded(
         scope.spawn(|| {
             let (mut offers, mut leases) = (0_u64, 0_u64);
             let mut send = |frame: &[u8]| {
-                let _ = rustix::net::sendto(socket, &flood.sent(frame), SendFlags::empty(), &card);
+                let _ = atomos_syscall::net::sendto(socket, &flood.sent(frame), &card);
             };
             heard_back = handed_until(socket, until, |frame| {
                 if let Some(answer) = answered(frame) {
@@ -547,9 +546,7 @@ fn flooded(
             std::thread::sleep(due.saturating_sub(started.elapsed()));
             let frame = flood.sent(&discovery(flooder(salt, index), MARK | index));
             for _ in 0..2 {
-                sent += u64::from(
-                    rustix::net::sendto(socket, &frame, SendFlags::empty(), &card).is_ok(),
-                );
+                sent += u64::from(atomos_syscall::net::sendto(socket, &frame, &card).is_ok());
             }
             index += 1;
         }
@@ -570,7 +567,7 @@ mod tests {
     use std::process::ExitCode;
     use std::time::Duration;
 
-    use rustix::net::AddressFamily;
+    use atomos_syscall::net::AddressFamily;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
@@ -1016,7 +1013,8 @@ mod tests {
         // CAP_NET_RAW decides which: a packet socket where it is held, the
         // kernel's refusal where it is not -- never a socket of another
         // family, nor another failure.
-        let opened = packet_socket().map(|socket| rustix::net::sockopt::socket_domain(&socket));
+        let opened =
+            packet_socket().map(|socket| atomos_syscall::net::sockopt::socket_domain(&socket));
         assert!(
             matches!(opened, Ok(Ok(AddressFamily::PACKET)))
                 || opened

@@ -17,7 +17,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-001 | The repository is English, without exception — CONTRIBUTING §1 |
 | Q-002 | `docs/decisions/`, and no German-language exemption anywhere — §1 |
 | Q-003 | `afl.rs` on stable plus `proptest`; `cargo-fuzz` needs nightly — §7 |
-| Q-004 | `atomos-init` carries `deny(unsafe_code)` and one guarded `allow`, because `forbid` cannot be lifted from inside a crate — §3 |
+| Q-004 | A crate that holds §3's `unsafe` module carries `deny(unsafe_code)` and one guarded `allow`, because `forbid` cannot be lifted from inside a crate — §3; since [decision 0125](decisions/0125-atomos-syscall.md) `atomos-syscall` (in place of `atomos-init`, which now `forbid`s it) and `atomos-graphics` |
 | Q-005 | No hosted CI; one staged script, `ci/run-all.sh` — §10 |
 | Q-006 | Not byte-identity with `mksquashfs`, but deterministic, round-trip exact and structurally congruent — [decision 0005](decisions/0005-own-squashfs-writer.md) |
 | Q-007 | Superseded by the §3 reversal: libzstd is linked — [decision 0008](decisions/0008-link-libzstd.md) |

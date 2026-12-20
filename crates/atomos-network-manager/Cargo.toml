@@ -13,15 +13,16 @@ atomos-journal = { workspace = true }
 # The plan the reconciler drives the kernel towards: one definition, read
 # by one reader, beside its writer in atomos-settings.
 atomos-network-plan = { workspace = true }
+# The route netlink socket and its poll, without unsafe code of its own
+# (§3, decision 0125).
+atomos-syscall = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
 # The route netlink family's messages, built and read without unsafe code
-# (decision 0121); the socket is rustix's.
+# (decision 0121); the socket is atomos-syscall's.
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
-# The route netlink socket and its poll, without unsafe code (§3).
-rustix = { workspace = true, features = ["event", "net"] }
 thiserror = { workspace = true }
 
 [dev-dependencies]

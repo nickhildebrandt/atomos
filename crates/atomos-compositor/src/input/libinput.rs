@@ -186,7 +186,7 @@ impl LibinputInterface for Opener {
             self.said
                 .borrow_mut()
                 .push((Priority::Warning, refused(path, &error)));
-            rustix::io::Errno::PERM.raw_os_error()
+            atomos_syscall::Errno::PERM.raw_os_error()
         })?;
         self.taken.insert(fd.as_raw_fd(), device);
         Ok(fd)

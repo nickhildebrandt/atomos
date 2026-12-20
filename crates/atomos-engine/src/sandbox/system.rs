@@ -11,10 +11,10 @@ use super::{Error, denied};
 
 /// What the sandbox's `/sys` is mounted with: read-only, and without
 /// set-user-ID programs, devices or programs at all.
-const SEALED: rustix::mount::MountFlags = rustix::mount::MountFlags::RDONLY
-    .union(rustix::mount::MountFlags::NOSUID)
-    .union(rustix::mount::MountFlags::NODEV)
-    .union(rustix::mount::MountFlags::NOEXEC);
+const SEALED: atomos_syscall::mount::MountFlags = atomos_syscall::mount::MountFlags::RDONLY
+    .union(atomos_syscall::mount::MountFlags::NOSUID)
+    .union(atomos_syscall::mount::MountFlags::NODEV)
+    .union(atomos_syscall::mount::MountFlags::NOEXEC);
 
 /// An empty `/sys` of the sandbox's own at `sys`: a tmpfs, mounted
 /// [`SEALED`], with nothing in it and room for nothing.
@@ -44,7 +44,7 @@ const SEALED: rustix::mount::MountFlags = rustix::mount::MountFlags::RDONLY
 ///
 /// [measurement 0099]: ../../../../docs/measurements/0099-an-empty-sys-in-the-build-sandbox.md
 pub(super) fn a_sys_of_its_own(sys: &Path) -> Result<(), Error> {
-    rustix::mount::mount(
+    atomos_syscall::mount::mount(
         "tmpfs",
         sys,
         "tmpfs",
@@ -86,8 +86,8 @@ mod tests {
     }
 
     /// The flags as mount(8) and the mount table write them.
-    fn written(flags: rustix::mount::MountFlags) -> String {
-        use rustix::mount::MountFlags;
+    fn written(flags: atomos_syscall::mount::MountFlags) -> String {
+        use atomos_syscall::mount::MountFlags;
         [
             (MountFlags::RDONLY, "ro"),
             (MountFlags::NOSUID, "nosuid"),

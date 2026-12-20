@@ -14,7 +14,7 @@ use std::os::fd::AsFd;
 use std::os::unix::fs::FileExt as _;
 use std::sync::{Arc, Mutex};
 
-use rustix::fs::{MemfdFlags, SealFlags};
+use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use wayland_server::backend::ClientId;
 use wayland_server::protocol::wl_keyboard::{self, KeyState, KeymapFormat, WlKeyboard};
 use wayland_server::protocol::wl_surface::WlSurface;
@@ -53,7 +53,7 @@ impl KeymapFile {
         }
         // Within the bound, the size and its NUL fit the protocol's number.
         let size = u32::try_from(text.len() + 1).unwrap_or(u32::MAX);
-        let file = File::from(rustix::fs::memfd_create(
+        let file = File::from(atomos_syscall::fs::memfd_create(
             "atomos-keymap",
             MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
         )?);
@@ -62,7 +62,7 @@ impl KeymapFile {
         file.write_all_at(text.as_bytes(), 0)?;
         // xkbcommon reads the text as a C string: the NUL is part of it.
         file.write_all_at(&[0], u64::from(size) - 1)?;
-        rustix::fs::fcntl_add_seals(
+        atomos_syscall::fs::fcntl_add_seals(
             &file,
             SealFlags::SHRINK | SealFlags::GROW | SealFlags::WRITE | SealFlags::SEAL,
         )?;
@@ -274,7 +274,7 @@ mod tests {
     use std::io::Read as _;
     use std::os::unix::fs::FileExt as _;
 
-    use rustix::fs::SealFlags;
+    use atomos_syscall::fs::SealFlags;
 
     use super::{KeymapFile, key_array};
 
@@ -287,7 +287,7 @@ mod tests {
         let mut file = keymap.file().try_clone().expect("the file again");
         file.read_to_end(&mut read).expect("the keymap read");
         assert_eq!(read, b"xkb_keymap {};\0");
-        let seals = rustix::fs::fcntl_get_seals(keymap.file()).expect("its seals");
+        let seals = atomos_syscall::fs::fcntl_get_seals(keymap.file()).expect("its seals");
         assert!(seals.contains(SealFlags::SHRINK | SealFlags::GROW | SealFlags::WRITE));
         assert!(seals.contains(SealFlags::SEAL));
         // Neither writing nor growing it is let through.

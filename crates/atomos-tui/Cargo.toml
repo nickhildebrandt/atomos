@@ -10,7 +10,7 @@ description = "Everything an atomos tool asks a person: a secret, a confirmation
 
 [dependencies]
 # The terminal's echo, turned off while a secret is typed: decision 0028.
-rustix = { workspace = true, features = ["termios"] }
+atomos-syscall = { workspace = true }
 # A secret held so that it is never printed by accident: decision 0012.
 secrecy = { workspace = true }
 thiserror = { workspace = true }

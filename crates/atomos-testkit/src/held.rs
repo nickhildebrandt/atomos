@@ -37,8 +37,8 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::os::fd::OwnedFd;
 
-use rustix::net::netlink::SocketAddrNetlink;
-use rustix::net::{AddressFamily, RecvFlags, SendFlags, SocketFlags, SocketType};
+use atomos_syscall::net::netlink::SocketAddrNetlink;
+use atomos_syscall::net::{RecvFlags, Waiting};
 
 /// `SOCK_DIAG_BY_FAMILY`: the request, and its answer.
 const BY_FAMILY: u16 = 20;
@@ -123,13 +123,11 @@ impl Diagnostics {
     /// What the kernel said: a sandbox that refuses the socket, or
     /// [`Undiagnosed::Unproven`] where the listener is not found.
     pub fn new(listener: SocketAddr) -> std::io::Result<Self> {
-        let socket = rustix::net::socket_with(
-            AddressFamily::NETLINK,
-            SocketType::RAW,
-            SocketFlags::CLOEXEC,
-            Some(rustix::net::netlink::SOCK_DIAG),
+        let socket = atomos_syscall::net::netlink::socket(
+            atomos_syscall::net::netlink::SOCK_DIAG,
+            Waiting::Blocks,
         )?;
-        rustix::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
+        atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
         let mut diagnostics = Self {
             socket,
             sequence: 0,
@@ -161,17 +159,16 @@ impl Diagnostics {
     ) -> std::io::Result<Option<(u8, u32)>> {
         self.sequence = self.sequence.wrapping_add(1);
         let sequence = self.sequence;
-        rustix::net::sendto(
+        atomos_syscall::net::sendto(
             &self.socket,
             &request(sequence, local, remote),
-            SendFlags::empty(),
             &SocketAddrNetlink::new(0, 0),
         )?;
         // An answer to an earlier request, given up on, may come first: read
         // until this one's, every one there already.
         loop {
             let (received, _) =
-                rustix::net::recv(&self.socket, &mut self.buffer, RecvFlags::DONTWAIT)?;
+                atomos_syscall::net::recv(&self.socket, &mut self.buffer, RecvFlags::DONTWAIT)?;
             match answered(&self.buffer[..received], sequence) {
                 Err(Undiagnosed::Unanswered(_)) => {}
                 answer => return answer.map_err(std::io::Error::other),
@@ -272,8 +269,7 @@ mod tests {
     use std::io::Read as _;
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
 
-    use rustix::net::SendFlags;
-    use rustix::net::netlink::SocketAddrNetlink;
+    use atomos_syscall::net::netlink::SocketAddrNetlink;
 
     use super::{Diagnostics, INODE, STATE, Undiagnosed, answered, anywhere, open, request};
 
@@ -438,10 +434,9 @@ mod tests {
         let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
         // A request given up on before its answer was read: answered
         // first, and passed over.
-        rustix::net::sendto(
+        atomos_syscall::net::sendto(
             &diagnostics.socket,
             &request(4711, local, server),
-            SendFlags::empty(),
             &SocketAddrNetlink::new(0, 0),
         )
         .expect("asked");

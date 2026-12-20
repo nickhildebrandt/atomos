@@ -30,6 +30,8 @@
 use std::io::{IsTerminal as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd};
 
+use atomos_syscall::Errno;
+use atomos_syscall::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
 use secrecy::SecretBox;
 use zeroize::Zeroizing;
 
@@ -188,7 +190,7 @@ fn a_line(what: &str, input: BorrowedFd<'_>) -> Result<Zeroizing<Vec<u8>>, Error
     let mut line = Zeroizing::new(Vec::with_capacity(LONGEST));
     let mut byte = Zeroizing::new([0u8; 1]);
     loop {
-        match rustix::io::read(input, &mut *byte) {
+        match atomos_syscall::io::read(input, &mut *byte) {
             Ok(0) => break,
             Ok(_) if byte[0] == b'\n' => break,
             Ok(_) if line.len() == LONGEST => {
@@ -197,7 +199,7 @@ fn a_line(what: &str, input: BorrowedFd<'_>) -> Result<Zeroizing<Vec<u8>>, Error
                 });
             }
             Ok(_) => line.push(byte[0]),
-            Err(rustix::io::Errno::INTR) => {}
+            Err(Errno::INTR) => {}
             Err(error) => {
                 return Err(Error::Terminal {
                     what: format!("reading {what}"),
@@ -217,23 +219,22 @@ fn one_line(line: &str) -> &str {
 }
 
 /// Turn the terminal's echo off, and answer how it was.
-fn silence(terminal: BorrowedFd<'_>) -> Result<rustix::termios::Termios, Error> {
-    let set = |what: &str, source: rustix::io::Errno| Error::Terminal {
+fn silence(terminal: BorrowedFd<'_>) -> Result<Termios, Error> {
+    let set = |what: &str, source: Errno| Error::Terminal {
         what: what.to_owned(),
         source: source.into(),
     };
-    let was = rustix::termios::tcgetattr(terminal)
-        .map_err(|error| set("asking the terminal how it is set", error))?;
-    let mut quiet = was.clone();
-    quiet.local_modes -= rustix::termios::LocalModes::ECHO;
-    rustix::termios::tcsetattr(terminal, rustix::termios::OptionalActions::Flush, &quiet)
+    let was =
+        tcgetattr(terminal).map_err(|error| set("asking the terminal how it is set", error))?;
+    let quiet = was.with_local_modes(was.local_modes() - LocalModes::ECHO);
+    tcsetattr(terminal, OptionalActions::Flush, &quiet)
         .map_err(|error| set("turning the echo off", error))?;
     Ok(was)
 }
 
 /// Put the terminal back, whatever happened.
-fn restore(terminal: BorrowedFd<'_>, was: &rustix::termios::Termios) {
-    let _ = rustix::termios::tcsetattr(terminal, rustix::termios::OptionalActions::Flush, was);
+fn restore(terminal: BorrowedFd<'_>, was: &Termios) {
+    let _ = tcsetattr(terminal, OptionalActions::Flush, was);
 }
 
 #[cfg(test)]
