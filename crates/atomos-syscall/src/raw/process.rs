@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The calls follow rustix 1.1.6's libc backend (`backend/libc/process`) by
+// Dan Gohman and the rustix contributors, under the Apache License 2.0
+// (ATTRIBUTION.md).
+
+//! A process's own calls: its IDs, signals, children, limits, root and
+//! program.
+
+use std::ffi::CStr;
+use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
+
+use super::{checked, checked_long, owned_long, zeroed};
+use crate::Errno;
+
+/// `getuid(2)`.
+pub(crate) fn getuid() -> u32 {
+    // SAFETY: no argument; it cannot fail.
+    unsafe { libc::getuid() }
+}
+
+/// `geteuid(2)`.
+pub(crate) fn geteuid() -> u32 {
+    // SAFETY: no argument; it cannot fail.
+    unsafe { libc::geteuid() }
+}
+
+/// `getgid(2)`.
+pub(crate) fn getgid() -> u32 {
+    // SAFETY: no argument; it cannot fail.
+    unsafe { libc::getgid() }
+}
+
+/// `getegid(2)`.
+pub(crate) fn getegid() -> u32 {
+    // SAFETY: no argument; it cannot fail.
+    unsafe { libc::getegid() }
+}
+
+/// `kill(2)`: a process by its ID, or a group by the negated ID.
+pub(crate) fn kill(target: i32, signal: i32) -> Result<(), Errno> {
+    // SAFETY: integers only; the signal goes to another process, or to
+    // this one, whose handlers the standard library and the caller own.
+    checked(unsafe { libc::kill(target, signal) }).map(drop)
+}
+
+/// `pidfd_open(2)`, through `syscall(2)`.
+pub(crate) fn pidfd_open(pid: i32, flags: u32) -> Result<OwnedFd, Errno> {
+    // SAFETY: integers only; SC-5 for what it returns.
+    owned_long(unsafe { libc::syscall(libc::SYS_pidfd_open, pid, flags) })
+}
+
+/// `getpid(2)`.
+pub(crate) fn getpid() -> i32 {
+    // SAFETY: no argument; it cannot fail.
+    unsafe { libc::getpid() }
+}
+
+/// `pidfd_getfd(2)`, through `syscall(2)`, with no flags, the only value
+/// the kernel takes.
+pub(crate) fn pidfd_getfd(process: BorrowedFd<'_>, target: i32) -> Result<OwnedFd, Errno> {
+    // SAFETY: SC-2 for the pidfd; `target` is a number in the other
+    // process's table, which the kernel looks up and duplicates -- nothing
+    // of this process is closed or replaced; SC-5 for what it returns.
+    owned_long(unsafe { libc::syscall(libc::SYS_pidfd_getfd, process.as_raw_fd(), target, 0) })
+}
+
+/// `pidfd_send_signal(2)`, through `syscall(2)`, with no `siginfo`.
+pub(crate) fn pidfd_send_signal(process: BorrowedFd<'_>, signal: i32) -> Result<(), Errno> {
+    // SAFETY: SC-2; the `siginfo` pointer is null, which the call takes
+    // as "as kill(2) would send it", and the flags are none.
+    checked_long(unsafe {
+        libc::syscall(
+            libc::SYS_pidfd_send_signal,
+            process.as_raw_fd(),
+            signal,
+            std::ptr::null::<libc::siginfo_t>(),
+            0,
+        )
+    })
+    .map(drop)
+}
+
+/// `waitid(2)` for one child.
+pub(crate) fn waitid(pid: u32, options: i32) -> Result<(), Errno> {
+    let mut information: libc::siginfo_t = zeroed();
+    // SAFETY: SC-4 -- a `siginfo_t` the call writes, which nothing reads.
+    checked(unsafe { libc::waitid(libc::P_PID, pid, &raw mut information, options) }).map(drop)
+}
+
+/// `umask(2)`.
+pub(crate) fn umask(mask: u32) -> u32 {
+    // SAFETY: an integer; it cannot fail.
+    unsafe { libc::umask(mask) }
+}
+
+/// `pivot_root(2)`, through `syscall(2)`: glibc has no wrapper.
+pub(crate) fn pivot_root(new: &CStr, old: &CStr) -> Result<(), Errno> {
+    // SAFETY: SC-1 for both paths.
+    checked_long(unsafe { libc::syscall(libc::SYS_pivot_root, new.as_ptr(), old.as_ptr()) })
+        .map(drop)
+}
+
+/// `setsid(2)`.
+pub(crate) fn setsid() -> Result<i32, Errno> {
+    // SAFETY: no argument.
+    checked(unsafe { libc::setsid() })
+}
+
+/// `prlimit(2)`: a limit read, and set where `new` is given.
+pub(crate) fn prlimit(
+    pid: i32,
+    resource: libc::__rlimit_resource_t,
+    new: Option<&libc::rlimit64>,
+) -> Result<libc::rlimit64, Errno> {
+    let mut old: libc::rlimit64 = zeroed();
+    let new = new.map_or(std::ptr::null(), std::ptr::from_ref);
+    // SAFETY: SC-4 -- the new limit is a borrowed `rlimit64` or null, which
+    // the call takes as "read only"; the old one is written and read only
+    // after the call succeeded.
+    checked(unsafe { libc::prlimit64(pid, resource, new, &raw mut old) })?;
+    Ok(old)
+}
+
+/// `execv(3)`: this process becomes the program at `path`, its arguments
+/// `arguments`; returns only on failure.
+pub(crate) fn execv(path: &CStr, arguments: &[&CStr]) -> Errno {
+    let vector: Vec<*const libc::c_char> = arguments
+        .iter()
+        .map(|argument| argument.as_ptr())
+        .chain(std::iter::once(std::ptr::null()))
+        .collect();
+    // SAFETY: SC-1 for the path; SC-9 -- the vector ends with a null
+    // pointer and every pointer before it is a borrowed C string, all of
+    // which outlive the call. The call replaces the process or returns.
+    unsafe { libc::execv(path.as_ptr(), vector.as_ptr()) };
+    Errno::last()
+}
+
+/// A test's child: `child` run in a process forked from this one, which
+/// ends by `exit(3)` -- so that what it ran is counted where coverage is
+/// measured -- with 0 where `child` answered true; the status `waitpid(2)`
+/// read.
+///
+/// A fork of a process with threads holds only the thread that forked:
+/// the child does what one thread may, and ends. A lock another thread of
+/// the test binary held at the fork -- the allocator's, standard error's --
+/// stays held in the child, which would then wait for ever: the child is
+/// waited for [`FORKED_WITHIN`] at most, then killed, and the test fails
+/// saying so.
+#[cfg(test)]
+pub(crate) fn forked(child: impl FnOnce() -> bool) -> libc::c_int {
+    // SAFETY: fork(2) takes nothing; in the child only this thread runs,
+    // and it runs `child` and exits without returning into the test.
+    let pid = unsafe { libc::fork() };
+    if pid == 0 {
+        let passed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(child));
+        std::process::exit(i32::from(!matches!(passed, Ok(true))));
+    }
+    assert!(pid > 0, "fork: {}", Errno::last());
+    let deadline = std::time::Instant::now() + FORKED_WITHIN;
+    let mut status = 0;
+    loop {
+        // SAFETY: the child just forked, and a status the call writes; not
+        // waiting, so that the deadline is kept.
+        let waited = unsafe { libc::waitpid(pid, &raw mut status, libc::WNOHANG) };
+        if waited == pid {
+            return status;
+        }
+        assert_eq!(waited, 0, "waitpid: {}", Errno::last());
+        if std::time::Instant::now() >= deadline {
+            // SAFETY: a child of this process, not yet reaped, so its ID is
+            // still its own; then reaped, its status written into ours.
+            unsafe {
+                libc::kill(pid, libc::SIGKILL);
+                libc::waitpid(pid, &raw mut status, 0);
+            }
+            panic!(
+                "the forked child did not end within {FORKED_WITHIN:?}: a lock held at the fork?"
+            );
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// How long [`forked`] waits for its child: what the slowest child does --
+/// a namespace made and a file system mounted -- takes milliseconds.
+#[cfg(test)]
+const FORKED_WITHIN: std::time::Duration = std::time::Duration::from_secs(120);

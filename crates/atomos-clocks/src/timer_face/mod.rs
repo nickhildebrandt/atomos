@@ -93,7 +93,7 @@ impl TimerFace {
             gtk::CustomSorter::new(move |a, b| {
                 let now = face
                     .upgrade()
-                    .and_then(|face| face.imp().clock.get().map(Clock::boot))
+                    .and_then(|face| face.imp().clock.get().and_then(Clock::boot))
                     .unwrap_or_default();
                 order(a, b, now)
             })

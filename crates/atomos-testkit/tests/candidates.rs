@@ -29,9 +29,9 @@ use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
+use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
 use atomos_testkit::listening::candidate;
 use atomos_testkit::timeout::Timeout;
-use rustix::net::{AddressFamily, SocketFlags, SocketType, sockopt};
 
 /// Set where the test runs inside its namespace.
 const INSIDE: &str = "ATOMOS_TESTKIT_CANDIDATES_INSIDE";
@@ -133,8 +133,8 @@ fn inside() {
 /// A server's socket of `kind` bound to `port` of the loopback with
 /// `SO_REUSEADDR`, and closed (the module's words).
 fn served(kind: SocketType, port: u16) -> std::io::Result<()> {
-    let server = rustix::net::socket_with(AddressFamily::INET, kind, SocketFlags::CLOEXEC, None)?;
+    let server = atomos_syscall::net::socket(AddressFamily::INET, kind, None)?;
     sockopt::set_socket_reuseaddr(&server, true)?;
-    rustix::net::bind(&server, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, port))?;
+    atomos_syscall::net::bind(&server, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, port))?;
     Ok(())
 }

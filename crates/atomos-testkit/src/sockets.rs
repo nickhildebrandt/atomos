@@ -49,8 +49,8 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::os::fd::OwnedFd;
 
-use rustix::net::netlink::SocketAddrNetlink;
-use rustix::net::{AddressFamily, RecvFlags, SendFlags, SocketFlags, SocketType};
+use atomos_syscall::net::netlink::SocketAddrNetlink;
+use atomos_syscall::net::{RecvFlags, Waiting};
 
 use crate::listening::Transport;
 
@@ -163,13 +163,11 @@ pub enum Unread {
 /// [`Unread`], made an I/O error: a refusal of the dump, or an answer that
 /// is none.
 pub fn bound(transport: Transport, port: u16) -> std::io::Result<Vec<Socket>> {
-    let socket = rustix::net::socket_with(
-        AddressFamily::NETLINK,
-        SocketType::RAW,
-        SocketFlags::CLOEXEC,
-        Some(rustix::net::netlink::SOCK_DIAG),
+    let socket = atomos_syscall::net::netlink::socket(
+        atomos_syscall::net::netlink::SOCK_DIAG,
+        Waiting::Blocks,
     )?;
-    rustix::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
+    atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
     let mut buffer = vec![0u8; PART];
     let mut found = Vec::new();
     for (sequence, family) in [(1, INET), (2, INET6)] {
@@ -191,16 +189,11 @@ fn dumped(
     buffer: &mut [u8],
     found: &mut Vec<Socket>,
 ) -> std::io::Result<()> {
-    rustix::net::sendto(
-        socket,
-        asked,
-        SendFlags::empty(),
-        &SocketAddrNetlink::new(0, 0),
-    )?;
+    atomos_syscall::net::sendto(socket, asked, &SocketAddrNetlink::new(0, 0))?;
     let sequence = u32::from_ne_bytes([asked[8], asked[9], asked[10], asked[11]]);
     loop {
         let received = received(
-            rustix::net::recv(socket, &mut *buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC)
+            atomos_syscall::net::recv(socket, &mut *buffer, RecvFlags::DONTWAIT | RecvFlags::TRUNC)
                 .map(|(_, length)| length),
             sequence,
         )?;
@@ -217,10 +210,10 @@ fn dumped(
 /// length, which may be more than the room it was given; [`Unread::Unended`]
 /// where nothing had come, as the kernel queues each part before the call
 /// that asks for it returns.
-fn received(taken: rustix::io::Result<usize>, sequence: u32) -> std::io::Result<usize> {
+fn received(taken: Result<usize, atomos_syscall::Errno>, sequence: u32) -> std::io::Result<usize> {
     match taken {
         Ok(length) => Ok(length),
-        Err(rustix::io::Errno::AGAIN) => Err(std::io::Error::other(Unread::Unended(sequence))),
+        Err(atomos_syscall::Errno::AGAIN) => Err(std::io::Error::other(Unread::Unended(sequence))),
         Err(error) => Err(error.into()),
     }
 }
@@ -341,8 +334,8 @@ fn word(bytes: &[u8], at: usize) -> Result<[u8; 4], Unread> {
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener, TcpStream, UdpSocket};
 
-    use rustix::net::netlink::SocketAddrNetlink;
-    use rustix::net::{AddressFamily, SocketFlags, SocketType, sockopt};
+    use atomos_syscall::net::netlink::SocketAddrNetlink;
+    use atomos_syscall::net::{AddressFamily, SocketType, Waiting, sockopt};
 
     use super::{
         BY_FAMILY, DONE, FAILED, INET, INET6, NOTHING, SOCKET, Socket, Unread, V6ONLY, bound,
@@ -607,20 +600,15 @@ mod tests {
         assert_eq!(at_loopback(Transport::Udp, datagrams), []);
         // An IPv6 wildcard of either kind, said so.
         for v6only in [true, false] {
-            let six = rustix::net::socket_with(
-                AddressFamily::INET6,
-                SocketType::DGRAM,
-                SocketFlags::CLOEXEC,
-                None,
-            )
-            .expect("a socket");
+            let six = atomos_syscall::net::socket(AddressFamily::INET6, SocketType::DGRAM, None)
+                .expect("a socket");
             sockopt::set_ipv6_v6only(&six, v6only).expect("IPV6_V6ONLY");
-            rustix::net::bind(
+            atomos_syscall::net::bind(
                 &six,
                 &std::net::SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0)),
             )
             .expect("bound");
-            let port = rustix::net::getsockname(&six)
+            let port = atomos_syscall::net::getsockname(&six)
                 .ok()
                 .and_then(|address| std::net::SocketAddr::try_from(address).ok())
                 .expect("its address")
@@ -638,14 +626,12 @@ mod tests {
     #[test]
     fn a_dump_refused_unended_or_longer_than_its_room_is_said() {
         let netlink = || {
-            let socket = rustix::net::socket_with(
-                AddressFamily::NETLINK,
-                SocketType::RAW,
-                SocketFlags::CLOEXEC,
-                Some(rustix::net::netlink::SOCK_DIAG),
+            let socket = atomos_syscall::net::netlink::socket(
+                atomos_syscall::net::netlink::SOCK_DIAG,
+                Waiting::Blocks,
             )
             .expect("a netlink socket");
-            rustix::net::bind(&socket, &SocketAddrNetlink::new(0, 0)).expect("bound");
+            atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0)).expect("bound");
             socket
         };
         let unread = |result: std::io::Result<()>| {
@@ -687,7 +673,7 @@ mod tests {
     #[test]
     fn a_receive_is_its_length_nothing_come_is_an_unended_dump_and_a_failure_is_said() {
         assert_eq!(received(Ok(88), 4).expect("a length"), 88);
-        let unended = received(Err(rustix::io::Errno::AGAIN), 4).expect_err("nothing came");
+        let unended = received(Err(atomos_syscall::Errno::AGAIN), 4).expect_err("nothing came");
         assert_eq!(
             unended
                 .into_inner()
@@ -695,10 +681,10 @@ mod tests {
                 .map(|unread| *unread),
             Some(Unread::Unended(4))
         );
-        let failed = received(Err(rustix::io::Errno::BADF), 4).expect_err("no socket");
+        let failed = received(Err(atomos_syscall::Errno::BADF), 4).expect_err("no socket");
         assert_eq!(
             failed.raw_os_error(),
-            Some(rustix::io::Errno::BADF.raw_os_error())
+            Some(atomos_syscall::Errno::BADF.raw_os_error())
         );
     }
 }

@@ -16,8 +16,7 @@ fn exercise(data: &[u8]) {
     };
     if let Ok(sensed) = read(text) {
         for synchronised in [false, true] {
-            let reading =
-                Reading::taken(1_797_163_200_000, 3_600_000, synchronised, Some(&sensed));
+            let reading = Reading::taken(1_797_163_200_000, 3_600_000, synchronised, Some(&sensed));
             let written = reading.written();
             let fields: Vec<&str> = written.split(' ').collect();
             assert_eq!(fields.len(), 4);

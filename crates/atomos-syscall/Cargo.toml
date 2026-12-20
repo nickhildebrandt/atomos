@@ -1,0 +1,34 @@
+[package]
+name = "atomos-syscall"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them"
+
+[dependencies]
+# The flag sets each call takes, as rustix declares them: `|`, `contains`
+# and the bits the kernel hands back kept whole (decision 0125).
+bitflags = { workspace = true }
+# The C library's declarations: every function, constant and structure a
+# call is made with, glibc's for the build that ships (§3, decision 0125).
+libc = { workspace = true }
+# Its errors' type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The kernel's own constants and structures, generated from its UAPI
+# headers by bindgen: what every constant and layout of libc's this crate
+# hands the kernel is held to (decision 0125).
+linux-raw-sys = { workspace = true }
+# A parser's properties: the directory entries the kernel writes (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

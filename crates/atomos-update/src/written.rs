@@ -252,6 +252,10 @@ pub enum Error {
     /// The velocity brake could not judge it.
     #[error("the velocity brake could not judge the newest version, and nothing is written")]
     Braked(#[from] braked::Error),
+    /// The boot's clock, `CLOCK_BOOTTIME`, which the velocity brake judges
+    /// by, did not read.
+    #[error("reading the boot's clock for the velocity brake, and nothing is written")]
+    Clock(#[from] atomos_syscall::Errno),
     /// Asked to write into the slot the machine runs from.
     #[error(
         "slot {slot} is the one the machine runs from: an update is written only into the free \
@@ -577,7 +581,8 @@ impl Device for std::fs::File {
 
     fn settled(&self) -> std::io::Result<()> {
         self.sync_all()?;
-        rustix::fs::fadvise(self, 0, None, rustix::fs::Advice::DontNeed).map_err(Into::into)
+        atomos_syscall::fs::fadvise(self, 0, None, atomos_syscall::fs::Advice::DontNeed)
+            .map_err(Into::into)
     }
 
     fn length(&self) -> std::io::Result<u64> {
@@ -903,7 +908,7 @@ pub fn cleared(device: &dyn Device) -> std::io::Result<()> {
 /// The partition at `path`, opened to be read and written, exclusively:
 /// where something else holds it, the kernel refuses.
 fn opened(path: &Path) -> Result<std::fs::File, Error> {
-    let flags = rustix::fs::OFlags::EXCL;
+    let flags = atomos_syscall::fs::OFlags::EXCL;
     std::fs::OpenOptions::new()
         .read(true)
         .write(true)

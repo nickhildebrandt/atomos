@@ -368,7 +368,7 @@ impl Esp {
     /// [`Error::Room`] where there is not, and [`Error::Io`] where the
     /// filesystem could not say.
     pub fn has_room(&self, bytes: u64, kept: [&str; 2]) -> Result<(), Error> {
-        let statistics = rustix::fs::statvfs(&self.at)
+        let statistics = atomos_syscall::fs::statvfs(&self.at)
             .map_err(std::io::Error::from)
             .map_err(io("asking for the room on", &self.at))?;
         let freed: u64 = self
@@ -913,7 +913,7 @@ impl Esp {
             file.sync_all().map_err(io("syncing", &path))?;
             // What is read back is the disk's, not what the kernel kept of
             // what was written.
-            rustix::fs::fadvise(&file, 0, None, rustix::fs::Advice::DontNeed)
+            atomos_syscall::fs::fadvise(&file, 0, None, atomos_syscall::fs::Advice::DontNeed)
                 .map_err(std::io::Error::from)
                 .map_err(io("dropping from the cache", &path))?;
             drop(file);
@@ -1337,7 +1337,7 @@ mod tests {
         // away frees.
         let before = std::fs::File::create(linux.join("atomos_20261101T0800Z.efi")).expect("made");
         before.set_len(16 << 30).expect("long");
-        let statistics = rustix::fs::statvfs(directory.path()).expect("asked");
+        let statistics = atomos_syscall::fs::statvfs(directory.path()).expect("asked");
         let free = statistics.f_bavail * statistics.f_frsize;
         let bytes = free + (8 << 30);
         // Room once it is taken away, and none while it is kept.

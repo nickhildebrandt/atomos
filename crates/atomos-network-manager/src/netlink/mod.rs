@@ -4,16 +4,16 @@
 //! a request and its acknowledgement, a dump read to its end, and the
 //! kernel's announcements of what changed.
 //!
-//! **The socket is rustix's; the messages are `netlink-packet-route`'s.**
-//! Every system call goes through rustix, the one crate the owner's
-//! decision A-2 (2026-12-18) gathers atomos's system calls in
-//! (`atomos-syscall`, roadmap M4.77); `netlink-sys`, which the research
-//! named, would be a second layer of system calls beside it, with `unsafe`
-//! of its own (decision 0121). What rustix has no call for yet -- extended
-//! acknowledgements (`NETLINK_EXT_ACK`), strict dumps, membership of a
-//! multicast group above 32 -- comes with `atomos-syscall`; until then a
-//! refusal says its errno alone, a dump is filtered here, and the groups the
-//! reconciler hears are all below 32.
+//! **The socket is atomos-syscall's; the messages are
+//! `netlink-packet-route`'s.** Every system call goes through
+//! `atomos-syscall`, the one crate the owner's decision A-2 (2026-12-18)
+//! gathers atomos's system calls in (decision 0125); `netlink-sys`, which
+//! the research named, would be a second layer of system calls beside it,
+//! with `unsafe` of its own (decision 0121). What it has no call for yet --
+//! extended acknowledgements (`NETLINK_EXT_ACK`), strict dumps, membership
+//! of a multicast group above 32 -- is added there when it is needed; until
+//! then a refusal says its errno alone, a dump is filtered here, and the
+//! groups the reconciler hears are all below 32.
 //!
 //! **Level-triggered.** An announcement is a reason to look again, never a
 //! change to apply: the reconciler reads the kernel whole after each burst
@@ -34,6 +34,11 @@ use std::io;
 use std::os::fd::OwnedFd;
 use std::time::Duration;
 
+use atomos_syscall::Errno;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::net::netlink::SocketAddrNetlink;
+use atomos_syscall::net::{RecvFlags, Waiting};
+use atomos_syscall::time::Timespec;
 use netlink_packet_core::{
     NLM_F_ACK, NLM_F_DUMP, NLM_F_DUMP_INTR, NLM_F_REQUEST, NetlinkBuffer, NetlinkHeader,
     NetlinkMessage, NetlinkPayload,
@@ -43,10 +48,6 @@ use netlink_packet_route::address::AddressMessage;
 use netlink_packet_route::link::LinkMessage;
 use netlink_packet_route::route::RouteMessage;
 use netlink_packet_route::rule::RuleMessage;
-use rustix::event::{PollFd, PollFlags, Timespec};
-use rustix::io::Errno;
-use rustix::net::netlink::SocketAddrNetlink;
-use rustix::net::{AddressFamily, RecvFlags, SendFlags, SocketFlags, SocketType};
 
 use crate::kernel::{Action, Kernel, Observed};
 
@@ -145,7 +146,7 @@ impl Socket {
     ///
     /// [`Error::Socket`].
     pub fn requests() -> Result<Self, Error> {
-        Self::bound(0, SocketFlags::CLOEXEC)
+        Self::bound(0, Waiting::Blocks)
     }
 
     /// A socket that hears the kernel's announcements of `groups`, and does
@@ -155,25 +156,18 @@ impl Socket {
     ///
     /// [`Error::Socket`].
     pub fn announcements(groups: u32) -> Result<Self, Error> {
-        let socket = Self::bound(groups, SocketFlags::CLOEXEC | SocketFlags::NONBLOCK)?;
+        let socket = Self::bound(groups, Waiting::Returns)?;
         // As much as the kernel lets an unprivileged socket have; a burst
         // larger still is an overrun, which costs a look and nothing else.
-        rustix::net::sockopt::set_socket_recv_buffer_size(&socket.fd, 4 * 1024 * 1024)
+        atomos_syscall::net::sockopt::set_socket_recv_buffer_size(&socket.fd, 4 * 1024 * 1024)
             .map_err(failed)?;
         Ok(socket)
     }
 
-    fn bound(groups: u32, flags: SocketFlags) -> Result<Self, Error> {
-        let fd = rustix::net::socket_with(
-            AddressFamily::NETLINK,
-            SocketType::RAW,
-            flags,
-            // `NETLINK_ROUTE`, the family's default, which rustix says as
-            // none.
-            None,
-        )
-        .map_err(failed)?;
-        rustix::net::bind(&fd, &SocketAddrNetlink::new(0, groups)).map_err(failed)?;
+    fn bound(groups: u32, waiting: Waiting) -> Result<Self, Error> {
+        let fd = atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, waiting)
+            .map_err(failed)?;
+        atomos_syscall::net::bind(&fd, &SocketAddrNetlink::new(0, groups)).map_err(failed)?;
         Ok(Self {
             fd,
             sequence: 0,
@@ -190,7 +184,7 @@ impl Socket {
     pub fn announced(&mut self) -> Result<bool, Error> {
         let mut heard = false;
         loop {
-            match rustix::net::recv(&self.fd, &mut self.buffer[..], RecvFlags::DONTWAIT) {
+            match atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], RecvFlags::DONTWAIT) {
                 Err(Errno::AGAIN) => return Ok(heard),
                 // An overrun: announcements were lost, which is a reason to
                 // look as good as any of them.
@@ -215,7 +209,7 @@ impl Socket {
             tv_nsec: i64::from(longest.subsec_nanos()),
         });
         let mut watched = [PollFd::new(&self.fd, PollFlags::IN)];
-        rustix::event::poll(&mut watched, timeout.as_ref()).map_err(failed)?;
+        atomos_syscall::event::poll(&mut watched, timeout.as_ref()).map_err(failed)?;
         self.announced()
     }
 
@@ -229,13 +223,8 @@ impl Socket {
         packet.finalize();
         let mut bytes = vec![0; packet.buffer_len()];
         packet.serialize(&mut bytes);
-        rustix::net::sendto(
-            &self.fd,
-            &bytes,
-            SendFlags::empty(),
-            &SocketAddrNetlink::new(0, 0),
-        )
-        .map_err(failed)?;
+        atomos_syscall::net::sendto(&self.fd, &bytes, &SocketAddrNetlink::new(0, 0))
+            .map_err(failed)?;
         Ok(self.sequence)
     }
 
@@ -244,7 +233,7 @@ impl Socket {
     fn receive(&mut self) -> Result<usize, Error> {
         // A peek with the size the datagram truly has (`MSG_TRUNC`), so that
         // one larger than the buffer grows the buffer rather than being cut.
-        let (_, size) = rustix::net::recv(
+        let (_, size) = atomos_syscall::net::recv(
             &self.fd,
             &mut self.buffer[..],
             RecvFlags::PEEK | RecvFlags::TRUNC,
@@ -253,8 +242,9 @@ impl Socket {
         if size > self.buffer.len() {
             self.buffer.resize(size, 0);
         }
-        let (size, _) = rustix::net::recv(&self.fd, &mut self.buffer[..], RecvFlags::empty())
-            .map_err(failed)?;
+        let (size, _) =
+            atomos_syscall::net::recv(&self.fd, &mut self.buffer[..], RecvFlags::empty())
+                .map_err(failed)?;
         Ok(size)
     }
 

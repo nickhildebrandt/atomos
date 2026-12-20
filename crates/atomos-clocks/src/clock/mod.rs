@@ -86,11 +86,12 @@ impl Clock {
         }
     }
 
-    /// The time since the machine booted, sleep included.
+    /// The time since the machine booted, sleep included; none where the
+    /// kernel would not say it, which is said to the journal.
     #[must_use]
-    pub fn boot(&self) -> Duration {
+    pub fn boot(&self) -> Option<Duration> {
         match self.imp_source() {
-            Some(imp::Source::Fixed { boot, .. }) => boot.get(),
+            Some(imp::Source::Fixed { boot, .. }) => Some(boot.get()),
             _ => system::since_boot(),
         }
     }

@@ -313,7 +313,7 @@ impl Inotify {
     ///
     /// Where the kernel watches neither it nor the directory above it.
     pub fn on(directory: &Path) -> std::io::Result<Self> {
-        use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
+        use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
         let descriptor = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
         let mut watch = Self {
             descriptor,
@@ -334,7 +334,7 @@ impl Inotify {
     /// The directory watched, where it is there now and the writer may read
     /// it: whether it is.
     fn watched(&mut self) -> std::io::Result<bool> {
-        use rustix::fs::inotify::{self, WatchFlags};
+        use atomos_syscall::fs::inotify::{self, WatchFlags};
         if self.watching {
             return Ok(true);
         }
@@ -352,7 +352,7 @@ impl Inotify {
                 self.watching = true;
                 Ok(true)
             }
-            Err(rustix::io::Errno::NOENT | rustix::io::Errno::ACCESS) => Ok(false),
+            Err(atomos_syscall::Errno::NOENT | atomos_syscall::Errno::ACCESS) => Ok(false),
             Err(error) => Err(error.into()),
         }
     }
@@ -360,7 +360,8 @@ impl Inotify {
 
 impl Watch for Inotify {
     fn wait(&mut self, longest: Option<Duration>) -> std::io::Result<()> {
-        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        use atomos_syscall::event::{PollFd, PollFlags, poll};
+        use atomos_syscall::time::Timespec;
         let timeout = longest.map(|longest| Timespec {
             tv_sec: i64::try_from(longest.as_secs()).unwrap_or(i64::MAX),
             tv_nsec: i64::from(longest.subsec_nanos()),
@@ -370,7 +371,9 @@ impl Watch for Inotify {
         // Whatever it was, the next round reads every file again: the
         // events are drained, not read, until none is left.
         let mut drained = [0_u8; 4096];
-        while rustix::io::read(self.descriptor.as_fd(), &mut drained).is_ok_and(|read| read > 0) {}
+        while atomos_syscall::io::read(self.descriptor.as_fd(), &mut drained)
+            .is_ok_and(|read| read > 0)
+        {}
         // Made meanwhile: watched from now on.
         self.watched().map(drop)
     }

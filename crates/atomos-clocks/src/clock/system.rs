@@ -18,11 +18,11 @@ use std::time::Duration;
 
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
-use gio::prelude::*;
-use rustix::io::Errno;
-use rustix::time::{
+use atomos_syscall::Errno;
+use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
+use gio::prelude::*;
 
 /// Where the machine's zone is configured.
 const LOCALTIME: &str = "/etc/localtime";
@@ -51,7 +51,7 @@ impl Watch {
     /// Watches the wall clock and the zone for `clock`, ticking every
     /// minute.
     pub(crate) fn start(clock: &super::Clock) -> Result<Self, Error> {
-        let timer = rustix::time::timerfd_create(
+        let timer = atomos_syscall::time::timerfd_create(
             TimerfdClockId::Realtime,
             TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
         )
@@ -82,27 +82,25 @@ impl Watch {
     /// else to the next whole minute, cancelled where the time is set.
     pub(crate) fn arm(&self, seconds: bool) {
         let period = if seconds { 1 } else { 60 };
-        let now = rustix::time::clock_gettime(ClockId::Realtime);
-        let next = (now.tv_sec.div_euclid(period) + 1) * period;
-        let setting = Itimerspec {
-            it_interval: Timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            it_value: Timespec {
-                tv_sec: next,
-                tv_nsec: 0,
-            },
-        };
-        said(
-            rustix::time::timerfd_settime(
+        let set = atomos_syscall::time::clock_gettime(ClockId::Realtime).and_then(|now| {
+            let next = (now.tv_sec.div_euclid(period) + 1) * period;
+            let setting = Itimerspec {
+                it_interval: Timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                it_value: Timespec {
+                    tv_sec: next,
+                    tv_nsec: 0,
+                },
+            };
+            atomos_syscall::time::timerfd_settime(
                 &self.timer,
                 TimerfdTimerFlags::ABSTIME | TimerfdTimerFlags::CANCEL_ON_SET,
                 &setting,
             )
-            .map(|_| ()),
-            "the wall clock's timer could not be set",
-        );
+        });
+        said(set, "the wall clock's timer could not be set");
     }
 
     /// Stops watching; stopped again, it does nothing.
@@ -134,7 +132,7 @@ fn fired(timer: &OwnedFd, clock: &glib::WeakRef<super::Clock>) -> glib::ControlF
 fn expired(timer: &OwnedFd) -> bool {
     let mut count = [0_u8; 8];
     said(
-        match rustix::io::read(timer, &mut count) {
+        match atomos_syscall::io::read(timer, &mut count) {
             Ok(_) | Err(Errno::CANCELED | Errno::AGAIN) => Ok(()),
             Err(errno) => Err(errno),
         },
@@ -228,10 +226,24 @@ pub(crate) fn zone_read(
     }
 }
 
-/// The time since the machine booted, sleep included.
+/// The time since the machine booted, sleep included; none where the
+/// kernel would not say it, which is said to the journal.
 #[must_use]
-pub(crate) fn since_boot() -> Duration {
-    duration(&rustix::time::clock_gettime(ClockId::Boottime))
+pub(crate) fn since_boot() -> Option<Duration> {
+    known(
+        atomos_syscall::time::clock_gettime(ClockId::Boottime),
+        "the time since boot could not be read",
+    )
+}
+
+/// `time` as a duration where the kernel said it; else none, and its
+/// failure said to the journal after `what`.
+fn known(time: Result<Timespec, Errno>, what: &str) -> Option<Duration> {
+    time.map(|time| duration(&time))
+        .inspect_err(|errno| {
+            journal::failed(Priority::Warning, what, &std::io::Error::from(*errno));
+        })
+        .ok()
 }
 
 /// A time of the kernel's as a duration; zero before the clock's epoch.
@@ -253,7 +265,7 @@ pub(crate) struct Deadline {
 impl Deadline {
     /// A timer for `at`, the time since boot, calling `then` when it comes.
     pub(crate) fn new(at: Duration, then: Box<dyn Fn()>) -> Result<Self, Error> {
-        let timer = rustix::time::timerfd_create(
+        let timer = atomos_syscall::time::timerfd_create(
             TimerfdClockId::Boottime,
             TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
         )
@@ -265,7 +277,7 @@ impl Deadline {
             },
             it_value: timespec(at),
         };
-        rustix::time::timerfd_settime(&timer, TimerfdTimerFlags::ABSTIME, &setting)
+        atomos_syscall::time::timerfd_settime(&timer, TimerfdTimerFlags::ABSTIME, &setting)
             .map_err(refused)?;
         let fd = timer.as_raw_fd();
         let source = glib_unix::unix_fd_add_local(fd, glib::IOCondition::IN, move |_, _| {
@@ -297,14 +309,14 @@ mod tests {
     use std::time::Duration;
 
     use atomos_clocks_model::locale::Words;
+    use atomos_syscall::Errno;
+    use atomos_syscall::time::Timespec;
     use atomos_testkit::timeout::Timeout;
     use gio::prelude::*;
     use jiff::tz::TimeZone;
-    use rustix::io::Errno;
-    use rustix::time::Timespec;
 
     use super::{
-        Watch, duration, expired, fired, monitored, reread_zone, said, timespec, zone_read,
+        Watch, duration, expired, fired, known, monitored, reread_zone, said, timespec, zone_read,
     };
     use crate::clock::Clock;
 
@@ -324,6 +336,22 @@ mod tests {
             Duration::ZERO,
             Words::english(),
         )
+    }
+
+    #[test]
+    fn a_time_the_kernel_would_not_say_is_none() {
+        let said = Timespec {
+            tv_sec: 3,
+            tv_nsec: 5,
+        };
+        assert_eq!(
+            known(Ok(said), "the time since boot could not be read"),
+            Some(Duration::new(3, 5))
+        );
+        assert_eq!(
+            known(Err(Errno::INVAL), "the time since boot could not be read"),
+            None
+        );
     }
 
     #[test]

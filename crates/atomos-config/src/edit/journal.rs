@@ -450,7 +450,7 @@ fn found(path: &Path) -> Result<Found, Error> {
         return Ok(Found::Gone);
     };
     let opened = file.metadata().map_err(|error| unrecovered(path, error))?;
-    if opened.uid() != rustix::process::geteuid().as_raw() {
+    if opened.uid() != atomos_syscall::process::geteuid().as_raw() {
         return Ok(Found::Foreign);
     }
     let began = std::time::Instant::now();
@@ -480,7 +480,7 @@ fn found(path: &Path) -> Result<Found, Error> {
 fn opened(path: &Path) -> std::io::Result<Option<File>> {
     use std::os::unix::fs::OpenOptionsExt as _;
 
-    use rustix::fs::OFlags;
+    use atomos_syscall::fs::OFlags;
 
     let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY;
     let file = match std::fs::OpenOptions::new()
@@ -1299,7 +1299,7 @@ mod tests {
         // Root's own where the test runs as somebody else; where it runs as
         // root, one given to nobody.
         let at = directory_of_its_own();
-        let path = if rustix::process::geteuid().is_root() {
+        let path = if atomos_syscall::process::geteuid().is_root() {
             let path = at.path().join("given");
             std::fs::write(&path, "x").expect("written");
             std::os::unix::fs::chown(&path, Some(65_534), Some(65_534)).expect("given away");
@@ -1309,7 +1309,7 @@ mod tests {
         };
         assert_ne!(
             std::fs::metadata(&path).expect("there").uid(),
-            rustix::process::geteuid().as_raw()
+            atomos_syscall::process::geteuid().as_raw()
         );
         assert!(matches!(super::found(&path), Ok(super::Found::Foreign)));
     }
@@ -1420,11 +1420,11 @@ mod tests {
 
     /// A pipe made at `path`.
     fn pipe(path: &Path) {
-        rustix::fs::mknodat(
-            rustix::fs::CWD,
+        atomos_syscall::fs::mknodat(
+            atomos_syscall::fs::CWD,
             path,
-            rustix::fs::FileType::Fifo,
-            rustix::fs::Mode::from_raw_mode(0o600),
+            atomos_syscall::fs::FileType::Fifo,
+            atomos_syscall::fs::Mode::from_raw_mode(0o600),
             0,
         )
         .expect("a pipe");

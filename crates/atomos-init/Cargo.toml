@@ -10,16 +10,17 @@ description = "PID 1 inside the built image, and an ESP read and written in plac
 
 [dependencies]
 atomos-journal = { workspace = true }
+# The system calls PID 1 makes -- mount(2), finit_module(2), the
+# device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),
+# execv(3), dup2(2), reboot(2) -- safe to call, and the unsafe code that
+# makes them kept there (decision 0125).
+atomos-syscall = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
-# The C library, for the calls Rust's standard library does not expose:
-# mount(2), finit_module(2), chroot(2), execv(3), the loop ioctls and
-# sysinfo(2). Linked, never invoked (§3, decision 0007).
-libc = { workspace = true }
 # Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
 # built, and nothing in the program.
 thiserror = { workspace = true }

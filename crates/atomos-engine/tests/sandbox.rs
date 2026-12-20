@@ -431,13 +431,13 @@ fn goes_in(work: &Path) {
 /// A build started from a shell with an unusual umask makes the same image as
 /// any other: the programs inside run under Debian's.
 fn whatever_the_umask(work: &Path) {
-    let mode = rustix::fs::Mode::from_raw_mode;
-    let before = rustix::process::umask(mode(0o077));
+    let mode = atomos_syscall::fs::Mode::from_raw_mode;
+    let before = atomos_syscall::process::umask(mode(0o077));
     let produced = run(
         work,
         "mkdir /made && touch /made/file && busybox stat -c %a / > /made/root",
     );
-    rustix::process::umask(before);
+    let _set = atomos_syscall::process::umask(before);
     let produced = produced.unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(produced.entry("/made").expect("the directory").mode, 0o755);
     assert_eq!(produced.entry("/made/file").expect("the file").mode, 0o644);
@@ -670,8 +670,8 @@ POSTINST
         (metadata.uid(), metadata.gid())
     };
     let me = (
-        rustix::process::getuid().as_raw(),
-        rustix::process::getgid().as_raw(),
+        atomos_syscall::process::getuid().as_raw(),
+        atomos_syscall::process::getgid().as_raw(),
     );
     assert_eq!(host("etc/hostname"), me, "root is the person building");
     let (daemon, daemons) = host("var/daemons");
@@ -734,7 +734,8 @@ fn under_no_new_privs(work: &Path) {
     let (ran, ready) = std::thread::scope(|scope| {
         scope
             .spawn(|| {
-                rustix::thread::set_no_new_privs(true).expect("no_new_privs on this thread");
+                atomos_syscall::thread::set_no_new_privs(true)
+                    .expect("no_new_privs on this thread");
                 let mut tree = with_a_shell();
                 (
                     sandbox.run(&mut tree, &shell("true"), &path_only()),
@@ -1219,12 +1220,12 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
     };
     while running.load(std::sync::atomic::Ordering::Acquire) {
         if let (_, Some(program)) = read(processes()) {
-            match rustix::fs::open(
+            match atomos_syscall::fs::open(
                 format!("/proc/{program}/root{HELD}"),
-                rustix::fs::OFlags::WRONLY
-                    | rustix::fs::OFlags::NONBLOCK
-                    | rustix::fs::OFlags::CLOEXEC,
-                rustix::fs::Mode::empty(),
+                atomos_syscall::fs::OFlags::WRONLY
+                    | atomos_syscall::fs::OFlags::NONBLOCK
+                    | atomos_syscall::fs::OFlags::CLOEXEC,
+                atomos_syscall::fs::Mode::empty(),
             ) {
                 Ok(pipe) => {
                     let (parts, still) = read(processes());
@@ -1235,7 +1236,7 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
                     return Seen { parts, carrying };
                 }
                 // Not made yet, or nobody reading it yet.
-                Err(rustix::io::Errno::NOENT | rustix::io::Errno::NXIO) => {}
+                Err(atomos_syscall::Errno::NOENT | atomos_syscall::Errno::NXIO) => {}
                 Err(error) => panic!("the program's pipe: {}", atomos_journal::said(&error)),
             }
         }

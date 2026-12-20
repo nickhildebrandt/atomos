@@ -50,7 +50,7 @@ use std::process::{Child, Command, Output};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Instant;
 
-use rustix::process::{Pid, Signal, WaitId, WaitIdOptions};
+use atomos_syscall::process::{Pid, Signal, WaitId, WaitIdOptions};
 
 use crate::timeout::Timeout;
 
@@ -272,7 +272,7 @@ impl Run {
         // close it, and a write to its input fails once none can read it.
         drop(command);
         // The waiting thread lives until it is told: the send cannot fail.
-        let _ = started.send(Pid::from_child(&child));
+        let _ = started.send(Pid::from_child(child.id()));
         Ok((child, open))
     }
 }
@@ -384,11 +384,11 @@ fn forwarded(stream: Stream, mut pipe: PipeReader, to: Sender<Heard>) -> std::io
 /// other process's until [`Following::followed`] reaps it, so that a
 /// `SIGKILL` to the group reaches the group and nothing else. A program that
 /// never started is no end to tell.
-fn waited(pid: Receiver<Pid>, to: Sender<Heard>) -> std::io::Result<()> {
+fn waited(pid: Receiver<Option<Pid>>, to: Sender<Heard>) -> std::io::Result<()> {
     std::thread::Builder::new()
         .spawn(move || {
-            if let Ok(pid) = pid.recv() {
-                let waited = rustix::process::waitid(
+            if let Ok(Some(pid)) = pid.recv() {
+                let waited = atomos_syscall::process::waitid(
                     WaitId::Pid(pid),
                     WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
                 );
@@ -407,7 +407,8 @@ fn waited(pid: Receiver<Pid>, to: Sender<Heard>) -> std::io::Result<()> {
 /// the run reports. Where no thread can be made for the reaping, `child`
 /// is left a zombie until the test process ends.
 fn ended_whole(mut child: Child) {
-    let _ = rustix::process::kill_process_group(Pid::from_child(&child), Signal::KILL);
+    let _ = Pid::from_child(child.id())
+        .map(|group| atomos_syscall::process::kill_process_group(group, Signal::KILL));
     let _ = std::thread::Builder::new().spawn(move || {
         let _ = child.wait();
     });

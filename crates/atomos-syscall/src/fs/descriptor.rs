@@ -1,0 +1,361 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The calls follow rustix 1.1.6's `fs::fd`, `fs::fcntl`, `fs::seek`,
+// `fs::fadvise`, `fs::copy_file_range`, `fs::ioctl` and `fs::memfd_create`
+// by Dan Gohman and the rustix contributors, under the Apache License 2.0
+// (ATTRIBUTION.md).
+
+//! What is done to an open file through its descriptor: its status flags
+//! and seals, its offset, its blocks, the cache of its pages, a copy and a
+//! clone of its contents, and a file in memory.
+
+use std::os::fd::{AsFd, OwnedFd};
+
+use super::{Advice, FallocateFlags, MemfdFlags, OFlags, SealFlags, SeekFrom};
+use crate::path::Argument;
+use crate::{Errno, raw};
+
+/// `fcntl(F_GETFL)`: the status flags an open file has.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn fcntl_getfl(file: impl AsFd) -> Result<OFlags, Errno> {
+    raw::fs::fcntl(file.as_fd(), libc::F_GETFL, 0)
+        .map(|flags| OFlags::from_bits_retain(flags.cast_unsigned()))
+}
+
+/// `fcntl(F_SETFL)`: the status flags set. The kernel changes only
+/// `O_APPEND`, `O_ASYNC`, `O_DIRECT`, `O_NOATIME` and `O_NONBLOCK`.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn fcntl_setfl(file: impl AsFd, flags: OFlags) -> Result<(), Errno> {
+    raw::fs::fcntl(file.as_fd(), libc::F_SETFL, flags.bits().cast_signed()).map(drop)
+}
+
+/// `fcntl(F_ADD_SEALS)`: seals added to a memory file.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] where it is sealed against
+/// sealing.
+pub fn fcntl_add_seals(file: impl AsFd, seals: SealFlags) -> Result<(), Errno> {
+    raw::fs::fcntl(file.as_fd(), libc::F_ADD_SEALS, seals.bits().cast_signed()).map(drop)
+}
+
+/// `fcntl(F_GET_SEALS)`: the seals a file has.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a file that takes none.
+pub fn fcntl_get_seals(file: impl AsFd) -> Result<SealFlags, Errno> {
+    raw::fs::fcntl(file.as_fd(), libc::F_GET_SEALS, 0)
+        .map(|seals| SealFlags::from_bits_retain(seals.cast_unsigned()))
+}
+
+/// `ioctl(BLKSSZGET)`: a block device's logical block size, the unit I/O
+/// past its page cache is aligned to.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOTTY`] for a file no block device.
+pub fn ioctl_blksszget(device: impl AsFd) -> Result<u32, Errno> {
+    raw::fs::ioctl_int(device.as_fd(), raw::fs::IntRequest::BlockSize)
+}
+
+/// `lseek(2)`: the offset moved, and where it is now.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NXIO`] past the last data or hole.
+pub fn seek(file: impl AsFd, from: SeekFrom) -> Result<u64, Errno> {
+    let (offset, whence) = match from {
+        SeekFrom::Data(offset) => (offset, libc::SEEK_DATA),
+        SeekFrom::Hole(offset) => (offset, libc::SEEK_HOLE),
+    };
+    let offset = i64::try_from(offset).map_err(|_| Errno::INVAL)?;
+    raw::fs::lseek(file.as_fd(), offset, whence)
+}
+
+/// `fallocate(2)`: a range of the file's blocks done to as `flags` says.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::OPNOTSUPP`] where the file system
+/// cannot.
+pub fn fallocate(
+    file: impl AsFd,
+    flags: FallocateFlags,
+    offset: u64,
+    length: u64,
+) -> Result<(), Errno> {
+    let offset = i64::try_from(offset).map_err(|_| Errno::INVAL)?;
+    let length = i64::try_from(length).map_err(|_| Errno::INVAL)?;
+    raw::fs::fallocate(file.as_fd(), flags.bits(), offset, length)
+}
+
+/// `posix_fadvise(2)`: the kernel told how a range will be used; `None`
+/// as the length is to the end of the file.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn fadvise(
+    file: impl AsFd,
+    offset: u64,
+    length: Option<u64>,
+    advice: Advice,
+) -> Result<(), Errno> {
+    let offset = i64::try_from(offset).map_err(|_| Errno::INVAL)?;
+    let length = i64::try_from(length.unwrap_or(0)).map_err(|_| Errno::INVAL)?;
+    raw::fs::fadvise(file.as_fd(), offset, length, advice.raw())
+}
+
+/// `copy_file_range(2)`: up to `length` bytes copied from `from` at
+/// `from_offset` to `to` at `to_offset`, each offset moved on by what was
+/// copied and the descriptors' own offsets left as they were; how many
+/// bytes were.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::XDEV`] across file systems on an
+/// older kernel, [`Errno::INVAL`] or [`Errno::OPNOTSUPP`] where the file
+/// systems cannot; [`Errno::INVAL`] for an offset beyond what a file can
+/// hold, before the kernel is asked.
+pub fn copy_file_range(
+    from: impl AsFd,
+    from_offset: &mut u64,
+    to: impl AsFd,
+    to_offset: &mut u64,
+    length: usize,
+) -> Result<usize, Errno> {
+    let mut source = i64::try_from(*from_offset).map_err(|_| Errno::INVAL)?;
+    let mut target = i64::try_from(*to_offset).map_err(|_| Errno::INVAL)?;
+    let copied =
+        raw::fs::copy_file_range(from.as_fd(), &mut source, to.as_fd(), &mut target, length)?;
+    // The kernel moves both forward from where they were, never below zero.
+    *from_offset = source.unsigned_abs();
+    *to_offset = target.unsigned_abs();
+    Ok(copied)
+}
+
+/// `ioctl(FICLONE)`: `to`'s contents made `from`'s, sharing its blocks.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::OPNOTSUPP`] or [`Errno::XDEV`]
+/// where the file systems cannot.
+pub fn ioctl_ficlone(to: impl AsFd, from: impl AsFd) -> Result<(), Errno> {
+    raw::fs::ioctl_ficlone(to.as_fd(), from.as_fd())
+}
+
+/// `memfd_create(2)`: a file in memory, named for what `/proc` shows.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn memfd_create(name: impl Argument, flags: MemfdFlags) -> Result<OwnedFd, Errno> {
+    name.with_c_str(|name| raw::fs::memfd_create(name, flags.bits()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Seek as _, Write as _};
+
+    use super::super::{
+        Advice, CWD, FallocateFlags, MemfdFlags, Mode, OFlags, SealFlags, SeekFrom,
+    };
+    use crate::Errno;
+
+    fn temporary() -> (tempfile::TempDir, std::fs::File) {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = std::fs::File::from(
+            super::super::openat(
+                CWD,
+                directory.path().join("file"),
+                OFlags::RDWR | OFlags::CREATE | OFlags::CLOEXEC,
+                Mode::RUSR | Mode::WUSR,
+            )
+            .expect("made"),
+        );
+        (directory, file)
+    }
+
+    #[test]
+    fn only_a_block_device_says_its_block_size() {
+        let (_directory, file) = temporary();
+        assert_eq!(super::ioctl_blksszget(&file), Err(Errno::NOTTY));
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(super::ioctl_blksszget(&reader), Err(Errno::NOTTY));
+    }
+
+    #[test]
+    fn an_int_a_request_writes_is_what_the_kernel_wrote() {
+        // A block device's size is read as every `int` request's answer is:
+        // a pipe's bytes waiting, which any process may ask, are read so.
+        use std::os::fd::AsFd as _;
+
+        use crate::raw::fs::{IntRequest, ioctl_int};
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(ioctl_int(reader.as_fd(), IntRequest::Waiting), Ok(0));
+        writer.write_all(b"seven b").expect("written");
+        assert_eq!(ioctl_int(reader.as_fd(), IntRequest::Waiting), Ok(7));
+    }
+
+    #[test]
+    fn a_file_s_status_flags_are_read_and_set() {
+        let (_directory, file) = temporary();
+        let flags = super::fcntl_getfl(&file).expect("read");
+        assert!(
+            flags.contains(OFlags::RDWR) && !flags.contains(OFlags::NONBLOCK),
+            "{flags:?}"
+        );
+        super::fcntl_setfl(&file, flags | OFlags::NONBLOCK).expect("set");
+        assert!(
+            super::fcntl_getfl(&file)
+                .expect("read")
+                .contains(OFlags::NONBLOCK)
+        );
+    }
+
+    #[test]
+    fn a_memory_file_is_sealed_and_says_its_seals() {
+        let file = super::memfd_create(
+            "atomos-syscall",
+            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        )
+        .expect("made");
+        assert_eq!(super::fcntl_get_seals(&file), Ok(SealFlags::empty()));
+        super::fcntl_add_seals(&file, SealFlags::SHRINK | SealFlags::GROW).expect("sealed");
+        assert_eq!(
+            super::fcntl_get_seals(&file),
+            Ok(SealFlags::SHRINK | SealFlags::GROW)
+        );
+        super::fcntl_add_seals(&file, SealFlags::SEAL).expect("sealed against sealing");
+        assert_eq!(
+            super::fcntl_add_seals(&file, SealFlags::WRITE),
+            Err(Errno::PERM)
+        );
+        // One made without sealing allowed is born sealed against it.
+        let unsealable = super::memfd_create(c"atomos-syscall", MemfdFlags::CLOEXEC).expect("made");
+        assert_eq!(super::fcntl_get_seals(&unsealable), Ok(SealFlags::SEAL));
+        assert_eq!(
+            super::memfd_create("a\0b", MemfdFlags::CLOEXEC).map(drop),
+            Err(Errno::INVAL)
+        );
+    }
+
+    #[test]
+    fn a_seek_finds_the_data_and_the_holes_of_a_sparse_file() {
+        let (_directory, mut file) = temporary();
+        let block = 1 << 20;
+        file.seek(std::io::SeekFrom::Start(block)).expect("moved");
+        file.write_all(b"data").expect("written");
+        file.set_len(block * 3).expect("grown");
+        let data = super::seek(&file, SeekFrom::Data(0)).expect("data");
+        assert!(data <= block, "{data}");
+        let hole = super::seek(&file, SeekFrom::Hole(data)).expect("a hole");
+        assert!(hole > block && hole <= block * 3, "{hole}");
+        assert_eq!(
+            super::seek(&file, SeekFrom::Data(block * 3)),
+            Err(Errno::NXIO)
+        );
+        assert_eq!(
+            super::seek(&file, SeekFrom::Hole(u64::MAX)),
+            Err(Errno::INVAL)
+        );
+    }
+
+    /// A file in memory, on the kernel's tmpfs whatever the test's
+    /// directory is on: what it can and cannot do is the same everywhere.
+    fn in_memory(name: &str) -> std::fs::File {
+        std::fs::File::from(super::memfd_create(name, MemfdFlags::CLOEXEC).expect("made"))
+    }
+
+    #[test]
+    fn space_is_allocated_with_or_without_the_size_changing() {
+        let file = in_memory("allocated");
+        super::fallocate(&file, FallocateFlags::KEEP_SIZE, 0, 4096).expect("allocated");
+        assert_eq!(file.metadata().expect("its status").len(), 0);
+        super::fallocate(&file, FallocateFlags::empty(), 0, 8192).expect("allocated");
+        assert_eq!(file.metadata().expect("its status").len(), 8192);
+        // tmpfs zeroes no range in place: the kernel says so, and nothing
+        // changes.
+        assert_eq!(
+            super::fallocate(
+                &file,
+                FallocateFlags::ZERO_RANGE | FallocateFlags::KEEP_SIZE,
+                0,
+                4096
+            ),
+            Err(Errno::OPNOTSUPP)
+        );
+    }
+
+    #[test]
+    fn the_kernel_is_told_a_range_s_pages_are_not_needed() {
+        let (_directory, file) = temporary();
+        super::fadvise(&file, 0, None, Advice::DontNeed).expect("told");
+        super::fadvise(&file, 0, Some(4096), Advice::DontNeed).expect("told");
+        assert_eq!(
+            super::fadvise(&file, u64::MAX, None, Advice::DontNeed),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            super::fadvise(&file, 0, Some(u64::MAX), Advice::DontNeed),
+            Err(Errno::INVAL)
+        );
+        // A pipe has no pages to advise on.
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(
+            super::fadvise(&reader, 0, None, Advice::DontNeed),
+            Err(Errno::from_raw_os_error(libc::ESPIPE))
+        );
+    }
+
+    #[test]
+    fn a_copy_moves_the_bytes_and_both_offsets() {
+        let (_from_directory, mut from) = temporary();
+        let (_to_directory, mut to) = temporary();
+        from.write_all(b"copied bytes").expect("written");
+        let (mut source, mut target) = (7, 2);
+        assert_eq!(
+            super::copy_file_range(&from, &mut source, &to, &mut target, 64),
+            Ok(5)
+        );
+        assert_eq!((source, target), (12, 7));
+        assert_eq!(
+            super::copy_file_range(&from, &mut source, &to, &mut target, 64),
+            Ok(0)
+        );
+        assert_eq!(from.stream_position().expect("where it stands"), 12);
+        assert_eq!(to.stream_position().expect("where it stands"), 0);
+        let mut read = Vec::new();
+        to.read_to_end(&mut read).expect("read");
+        assert_eq!(read, b"\0\0bytes");
+        let mut beyond = u64::MAX;
+        assert_eq!(
+            super::copy_file_range(&from, &mut beyond, &to, &mut target, 1),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            super::copy_file_range(&from, &mut source, &to, &mut beyond, 1),
+            Err(Errno::INVAL)
+        );
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert!(super::copy_file_range(&reader, &mut source, &to, &mut target, 1).is_err());
+    }
+
+    #[test]
+    fn a_clone_the_file_system_cannot_make_is_refused() {
+        // tmpfs shares no blocks between files; a file system that does
+        // (Btrfs, XFS) answers the same call by sharing them.
+        let from = in_memory("from");
+        let to = in_memory("to");
+        assert_eq!(super::ioctl_ficlone(&to, &from), Err(Errno::OPNOTSUPP));
+        let (reader, _writer) = std::io::pipe().expect("a pipe");
+        assert!(super::ioctl_ficlone(&to, &reader).is_err());
+    }
+}

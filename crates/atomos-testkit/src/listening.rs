@@ -128,8 +128,8 @@ use std::path::Path;
 use std::process::ExitStatus;
 use std::time::{Duration, Instant};
 
-use rustix::net::{AddressFamily, SocketFlags, SocketType};
-use rustix::process::{Pid, Signal};
+use atomos_syscall::net::{AddressFamily, SocketType};
+use atomos_syscall::process::{Pid, Signal};
 
 use crate::sockets::Socket;
 use crate::timeout::Timeout;
@@ -263,16 +263,11 @@ pub fn started<T>(
 /// If the loopback has no port to bind: the machine is out of them.
 #[must_use]
 pub fn refusing() -> (OwnedFd, SocketAddrV4) {
-    let held = rustix::net::socket_with(
-        AddressFamily::INET,
-        SocketType::STREAM,
-        SocketFlags::CLOEXEC,
-        None,
-    )
-    .expect("a socket of the loopback's");
-    rustix::net::bind(&held, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
+    let held = atomos_syscall::net::socket(AddressFamily::INET, SocketType::STREAM, None)
+        .expect("a socket of the loopback's");
+    atomos_syscall::net::bind(&held, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0))
         .expect("a port of the loopback");
-    let at = rustix::net::getsockname(&held)
+    let at = atomos_syscall::net::getsockname(&held)
         .ok()
         .and_then(|address| SocketAddrV4::try_from(address).ok())
         .expect("the IPv4 address it was bound to");
@@ -451,7 +446,7 @@ fn stop(process: u32) -> bool {
         i32::try_from(pid)
             .ok()
             .and_then(Pid::from_raw)
-            .is_some_and(|pid| rustix::process::kill_process(pid, Signal::KILL).is_ok())
+            .is_some_and(|pid| atomos_syscall::process::kill_process(pid, Signal::KILL).is_ok())
     };
     let took = signalled(process);
     for pid in started {
@@ -589,8 +584,8 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
+    use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
-    use rustix::net::{AddressFamily, SocketFlags, SocketType, sockopt};
 
     use super::{
         DISCARD, Holding, KERNEL_RANGE, NotListening, Transport, UNPRIVILEGED, candidate,
@@ -670,15 +665,15 @@ mod tests {
             Transport::Tcp => SocketType::STREAM,
             Transport::Udp => SocketType::DGRAM,
         };
-        let socket = rustix::net::socket_with(family, kind, SocketFlags::CLOEXEC, None)?;
+        let socket = atomos_syscall::net::socket(family, kind, None)?;
         if at.is_ipv6() {
             sockopt::set_ipv6_v6only(&socket, v6only)?;
         }
         sockopt::set_socket_reuseaddr(&socket, shared)?;
         sockopt::set_socket_reuseport(&socket, shared)?;
-        rustix::net::bind(&socket, &at)?;
+        atomos_syscall::net::bind(&socket, &at)?;
         if transport == Transport::Tcp {
-            rustix::net::listen(&socket, 8)?;
+            atomos_syscall::net::listen(&socket, 8)?;
         }
         Ok(socket)
     }
@@ -722,7 +717,7 @@ mod tests {
 
     /// The port a socket is bound to.
     fn port_of(socket: &OwnedFd) -> u16 {
-        rustix::net::getsockname(socket)
+        atomos_syscall::net::getsockname(socket)
             .ok()
             .and_then(|address| SocketAddr::try_from(address).ok())
             .expect("its address")
@@ -1503,9 +1498,9 @@ mod tests {
             "no other program takes it"
         );
         assert!(
-            rustix::io::fcntl_getfd(&held)
+            atomos_syscall::io::fcntl_getfd(&held)
                 .expect("its flags")
-                .contains(rustix::io::FdFlags::CLOEXEC),
+                .contains(atomos_syscall::io::FdFlags::CLOEXEC),
             "a process started meanwhile does not inherit it"
         );
         drop(held);
@@ -1571,9 +1566,7 @@ mod tests {
             true,
             &[(IpAddr::V6(Ipv6Addr::UNSPECIFIED), true, false)],
         );
-        let parent = rustix::process::getppid()
-            .and_then(|parent| u32::try_from(parent.as_raw_nonzero().get()).ok())
-            .expect("a parent");
+        let parent = std::os::unix::process::parent_id();
         let (_held, refused) = refusing();
         let other = Command::new("sleep").arg("60").spawn().expect("sleep runs");
         let other_pid = other.id();

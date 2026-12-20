@@ -10,6 +10,9 @@ description = "The XDP ingress program in front of the network stack (decision 0
 
 [dependencies]
 atomos-journal = { workspace = true }
+# Kea's state directory watched by inotify(7), and the wait for it: the
+# clients' table is told as Kea writes, never by a round of its own.
+atomos-syscall = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # The loader of the ingress program: pure Rust over the bpf(2) system call,
@@ -19,9 +22,6 @@ aya = { workspace = true }
 # re-export the one name of it a pinned XDP program is opened by
 # (`XdpAttachType`): no code beyond aya's own.
 aya-obj = { workspace = true }
-# Kea's state directory watched by inotify(7), and the wait for it: the
-# clients' table is told as Kea writes, never by a round of its own.
-rustix = { workspace = true, features = ["event", "fs"] }
 thiserror = { workspace = true }
 
 [dev-dependencies]

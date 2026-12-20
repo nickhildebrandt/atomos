@@ -345,7 +345,7 @@ fn replace(from: &Path, to: &Path) -> io::Result<()> {
 fn only(path: &Path, wanted: &BTreeMap<String, Vec<u8>>) -> io::Result<()> {
     for name in names(path)? {
         if carried(&name) && !wanted.contains_key(&name) {
-            rustix::fs::lremovexattr(path, name.as_str())?;
+            atomos_syscall::fs::lremovexattr(path, name.as_str())?;
         }
     }
     Ok(())
@@ -358,7 +358,7 @@ fn unmarked(path: &Path) -> io::Result<()> {
             || name.starts_with("trusted.overlay.")
             || ACLS.contains(&name.as_str())
         {
-            rustix::fs::lremovexattr(path, name.as_str())?;
+            atomos_syscall::fs::lremovexattr(path, name.as_str())?;
         }
     }
     Ok(())
@@ -366,16 +366,9 @@ fn unmarked(path: &Path) -> io::Result<()> {
 
 /// The names of the extended attributes on a path, not following a link.
 fn names(path: &Path) -> io::Result<Vec<String>> {
-    let wanted = rustix::fs::llistxattr_query(path)?;
-    if wanted == 0 {
-        return Ok(Vec::new());
-    }
-    let mut buffer = vec![0u8; wanted];
-    let length = rustix::fs::llistxattr(path, &mut buffer)?;
-    Ok(buffer[..length]
-        .split(|byte| *byte == 0)
-        .filter(|name| !name.is_empty())
-        .map(|name| String::from_utf8_lossy(name).into_owned())
+    Ok(atomos_syscall::fs::llistxattr(path)?
+        .into_iter()
+        .map(|name| String::from_utf8_lossy(&name).into_owned())
         .collect())
 }
 
@@ -666,7 +659,7 @@ mod tests {
             directory(&made).expect("made");
             assert!(made.is_dir());
             let set = |name: &str| {
-                rustix::fs::lsetxattr(&made, name, b"x", rustix::fs::XattrFlags::empty())
+                atomos_syscall::fs::lsetxattr(&made, name, b"x")
                     .expect("a file system with user attributes");
             };
             set("user.wanted");

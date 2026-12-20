@@ -97,21 +97,21 @@ fn asked_as_systemd(socket: &Path, unit: &str, credential: &str) -> Vec<u8> {
 /// A connection to the keyring whose end is named as systemd names it, for
 /// `unit` and `credential`.
 fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStream {
-    let end = rustix::net::socket(
-        rustix::net::AddressFamily::UNIX,
-        rustix::net::SocketType::STREAM,
+    let end = atomos_syscall::net::socket(
+        atomos_syscall::net::AddressFamily::UNIX,
+        atomos_syscall::net::SocketType::STREAM,
         None,
     )
     .expect("a socket");
     let name = format!("{:016x}/unit/{unit}/{credential}", std::process::id());
-    rustix::net::bind(
+    atomos_syscall::net::bind(
         &end,
-        &rustix::net::SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("a name"),
+        &atomos_syscall::net::SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("a name"),
     )
     .expect("bound");
-    rustix::net::connect(
+    atomos_syscall::net::connect(
         &end,
-        &rustix::net::SocketAddrUnix::new(socket).expect("a path"),
+        &atomos_syscall::net::SocketAddrUnix::new(socket).expect("a path"),
     )
     .expect("connected");
     UnixStream::from(end)
@@ -365,7 +365,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     )
     .expect("kept");
     let kept = Arc::new(Mutex::new(kept));
-    let me = rustix::process::getuid().as_raw();
+    let me = atomos_syscall::process::getuid().as_raw();
     let giving = |user: u32, unit_of: fn(u32) -> Option<String>| {
         let _ = std::fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket).expect("bound");
@@ -477,7 +477,7 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
         vault: Arc::clone(&vault),
         kept: Arc::new(Mutex::new(kept)),
         issued: Arc::new(RwLock::new(Issued::default())),
-        user: rustix::process::getuid().as_raw(),
+        user: atomos_syscall::process::getuid().as_raw(),
         unit_of: |_| Some("atomos-pool-key-data.service".to_owned()),
     };
     std::thread::spawn(move || give::serve(&listener, &giver));
@@ -622,7 +622,7 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
             .expect("a runtime vault"),
         )),
         issued: Arc::new(RwLock::new(issued)),
-        user: rustix::process::getuid().as_raw(),
+        user: atomos_syscall::process::getuid().as_raw(),
         unit_of: |_| Some("signer.service".to_owned()),
     };
     std::thread::spawn(move || give::serve(&listener, &giver));
@@ -687,7 +687,7 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
             .expect("a runtime vault"),
         )),
         issued: Arc::new(RwLock::new(issued)),
-        user: rustix::process::getuid().as_raw(),
+        user: atomos_syscall::process::getuid().as_raw(),
         unit_of: |_| Some("chrony.service".to_owned()),
     };
     std::thread::spawn(move || give::serve(&listener, &giver));
@@ -771,7 +771,7 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
             .expect("a runtime vault"),
         )),
         issued: Arc::new(RwLock::new(issued)),
-        user: rustix::process::getuid().as_raw(),
+        user: atomos_syscall::process::getuid().as_raw(),
         unit_of: |_| Some("atomos-kea@lan.service".to_owned()),
     };
     std::thread::spawn(move || give::serve(&listener, &giver));
@@ -988,7 +988,7 @@ fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
     let socket = socket_in(&open, "give");
     let key = EarlyKey::create().expect("a key");
     let expected = key.bytes().to_vec();
-    let me = rustix::process::getuid().as_raw();
+    let me = atomos_syscall::process::getuid().as_raw();
     let until = std::time::Instant::now() + Timeout::Answer.duration();
     let served = early_unit(&socket, Some(key), Some("typed once"), me, until);
 
@@ -1087,15 +1087,15 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     // unit says so rather than waiting out its patience.
     let temporary = directory("early-refused");
     let open = std::fs::File::open(temporary.path()).expect("the directory opened");
-    let end = rustix::net::socket(
-        rustix::net::AddressFamily::UNIX,
-        rustix::net::SocketType::STREAM,
+    let end = atomos_syscall::net::socket(
+        atomos_syscall::net::AddressFamily::UNIX,
+        atomos_syscall::net::SocketType::STREAM,
         None,
     )
     .expect("a socket");
-    rustix::net::bind(
+    atomos_syscall::net::bind(
         &end,
-        &rustix::net::SocketAddrUnix::new(socket_in(&open, "deaf")).expect("a path"),
+        &atomos_syscall::net::SocketAddrUnix::new(socket_in(&open, "deaf")).expect("a path"),
     )
     .expect("bound");
     let giving = Giving {

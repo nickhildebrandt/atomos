@@ -19,7 +19,7 @@ use std::os::fd::{AsFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
-use rustix::fs::MemfdFlags;
+use atomos_syscall::fs::MemfdFlags;
 use wayland_client::backend::ObjectId;
 use wayland_client::backend::protocol::{Argument, Message, ProtocolError};
 use wayland_client::protocol::wl_buffer::WlBuffer;
@@ -85,7 +85,7 @@ pub(crate) struct ClientPopup {
 /// A memfd of `length` bytes, as a client makes a pool's file, unsealed.
 pub(crate) fn memory(length: u64) -> File {
     let file = File::from(
-        rustix::fs::memfd_create(
+        atomos_syscall::fs::memfd_create(
             "atomos-wayland-test",
             MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
         )

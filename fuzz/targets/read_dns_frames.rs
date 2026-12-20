@@ -28,7 +28,11 @@ fn exercise(data: &[u8]) {
             Err(_) => break false,
         }
     };
-    assert_eq!(&data[..again.len()], &again[..], "what was read, framed again");
+    assert_eq!(
+        &data[..again.len()],
+        &again[..],
+        "what was read, framed again"
+    );
     assert_eq!(ended, again.len() == data.len(), "an end between messages");
 }
 

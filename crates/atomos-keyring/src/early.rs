@@ -231,9 +231,9 @@ pub fn serve(listener: &UnixListener, giving: Giving, until: Instant) -> std::io
         |left| {
             // The wait for the next connection ends at the deadline: the
             // kernel's receive timeout bounds accept(2) as it bounds a read.
-            rustix::net::sockopt::set_socket_timeout(
+            atomos_syscall::net::sockopt::set_socket_timeout(
                 listener,
-                rustix::net::sockopt::Timeout::Recv,
+                atomos_syscall::net::sockopt::Timeout::Recv,
                 Some(left),
             )?;
             listener.accept().map(|(stream, _)| stream)

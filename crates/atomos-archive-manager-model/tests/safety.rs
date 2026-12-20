@@ -383,11 +383,11 @@ fn a_member_is_found_as_what_it_is_through_no_link() {
         ],
     );
     extract_all(&path, &out).unwrap_or_else(|error| panic!("{}", said(&error)));
-    rustix::fs::mknodat(
-        rustix::fs::CWD,
+    atomos_syscall::fs::mknodat(
+        atomos_syscall::fs::CWD,
         out.join("pipe"),
-        rustix::fs::FileType::Fifo,
-        rustix::fs::Mode::from_raw_mode(0o600),
+        atomos_syscall::fs::FileType::Fifo,
+        atomos_syscall::fs::Mode::from_raw_mode(0o600),
         0,
     )
     .unwrap_or_else(|error| panic!("{}", said(&std::io::Error::from(error))));

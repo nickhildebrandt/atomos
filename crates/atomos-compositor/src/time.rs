@@ -3,15 +3,20 @@
 //! `CLOCK_MONOTONIC` in microseconds: the clock a page flip's timestamp,
 //! the frame clock and Wayland's frame callbacks count in.
 
-use rustix::time::{ClockId, clock_gettime};
+use atomos_syscall::Errno;
+use atomos_syscall::time::{ClockId, clock_gettime};
 
 /// Now, in microseconds of `CLOCK_MONOTONIC`.
-#[must_use]
-pub fn now_us() -> i64 {
-    let now = clock_gettime(ClockId::Monotonic);
-    now.tv_sec
+///
+/// # Errors
+///
+/// Where the kernel would not say the clock.
+pub fn now_us() -> Result<i64, Errno> {
+    let now = clock_gettime(ClockId::Monotonic)?;
+    Ok(now
+        .tv_sec
         .saturating_mul(1_000_000)
-        .saturating_add(now.tv_nsec / 1000)
+        .saturating_add(now.tv_nsec / 1000))
 }
 
 /// `time_us` as `wl_callback.done` counts it: milliseconds, wrapping at
@@ -28,8 +33,8 @@ mod tests {
 
     #[test]
     fn the_monotonic_clock_never_goes_back() {
-        let first = now_us();
-        let second = now_us();
+        let first = now_us().expect("the clock");
+        let second = now_us().expect("the clock");
         assert!(first > 0);
         assert!(second >= first);
     }

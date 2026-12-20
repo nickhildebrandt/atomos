@@ -49,6 +49,11 @@ and trimmed rustix.
    of a multicast group above 32 -- comes with `atomos-syscall`; until then
    a refusal says its errno alone, and the groups the reconciler hears are
    all below 32.
+   **Since [decision 0125](0125-atomos-syscall.md)** (2026-12-20) the
+   socket is `atomos-syscall`'s, rustix adopted there: a netlink socket of
+   `NETLINK_ROUTE` that waits or does not (`net::netlink::socket`), its
+   address, `poll`, a receive peeked and cut (`MSG_PEEK`, `MSG_TRUNC`) and
+   `SO_RCVBUF`, each held to the kernel by that crate's tests.
 4. **Ownership is the kernel's to say.** Every route, rule and address the
    reconciler adds carries protocol number **167**, which neither the
    kernel's `rtnetlink.h` nor iproute2's `rt_protos` assigns (`rtm_protocol`,

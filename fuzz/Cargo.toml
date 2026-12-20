@@ -64,6 +64,9 @@ atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
 atomos-scan = { path = "../crates/atomos-scan" }
 atomos-settings = { path = "../crates/atomos-settings" }
+# A directory's entries as getdents64(2) writes them, and a socket's address
+# as the kernel writes it (`read_directory_entries`, `read_socket_address`).
+atomos-syscall = { path = "../crates/atomos-syscall" }
 atomos-template = { path = "../crates/atomos-template" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
@@ -500,6 +503,14 @@ path = "targets/read_json_schema.rs"
 [[bin]]
 name = "read_replication_generation"
 path = "targets/read_replication_generation.rs"
+
+[[bin]]
+name = "read_directory_entries"
+path = "targets/read_directory_entries.rs"
+
+[[bin]]
+name = "read_socket_address"
+path = "targets/read_socket_address.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

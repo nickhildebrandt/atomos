@@ -27,8 +27,9 @@ atomos-qemu = { workspace = true }
 # Whose a port is, and a port held that refuses: a socket bound and never
 # listening, which the standard library cannot make, and a server that never
 # listened signalled to end -- by its process id, the handle being the
-# caller's.
-rustix = { workspace = true, features = ["net", "process"] }
+# caller's; and a program a test runs waited for without being reaped, and
+# its process group killed whole (the run module).
+atomos-syscall = { workspace = true }
 thiserror = { workspace = true }
 # The log of a test's process, listened to: what its code says, kept for its
 # tests to ask -- one listener, as every crate's tests listen.

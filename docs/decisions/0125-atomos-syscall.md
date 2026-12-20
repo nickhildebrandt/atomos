@@ -1,0 +1,201 @@
+# 0125 -- atomos-syscall: rustix adopted, and every `unsafe` of the kernel's interface in one module
+
+**Date:** 2026-12-20 · **Status:** accepted (the owner's decision A-2 of
+2026-12-18; roadmap M4.77) · **Paragraphs:** §3, §4, §5, §7, §15 ·
+**Supersedes:** the choice of `rustix` in [0011](0011-rustix-for-the-sandbox.md),
+[0012](0012-the-vault-format.md), [0028](0028-one-way-of-speaking.md),
+[0033](0033-the-runtime-vault.md), [0038](0038-the-dyndns-program.md),
+[0092](0092-ip-reputation-and-country-narrowing.md),
+[0110](0110-the-clocks-clock-is-the-kernel-s-timers.md) and
+[0114](0114-the-archive-manager-reads-archives-in-rust.md), and atomos-init's
+own syscall module, whose `execv` [0009](0009-exec-is-not-an-invocation.md)
+grants
+
+## Context
+
+Twenty of atomos's crates reach the kernel beyond what the standard library
+offers: the build sandbox's namespaces and mounts, PID 1's mounts, module
+loading and change of root, the keyring's peer credentials, the netlink
+sockets of the DynDNS watch and the connection tracker, the Clocks' timers,
+the terminal's size and echo, a file's attributes, `openat2` for the
+Archive Manager's extraction. Nineteen of them did it through `rustix` 1.1,
+and PID 1 through a module of its own (`atomos-init/src/sys.rs`) with
+nineteen `unsafe` blocks over `libc`.
+
+`rustix` was right for the start (0011): one crate, safe functions, no
+`unsafe` of atomos's. It has costs that grew with the workspace:
+
+- Its default backend, `linux_raw`, makes system calls by inline assembly
+  and parses the vDSO itself: code atomos's own tests never reached, beneath
+  every crate that `forbid`s `unsafe`.
+- It is far wider than what atomos calls -- 72,389 lines in 1.1.6, of which
+  atomos calls about 120 functions -- and a wide surface is a wide review.
+- Some of its shapes invite mistakes atomos made: a size query of an
+  extended attribute is a read into an empty buffer, which 1.1.6 began to
+  answer with nothing, so every attribute read back came back empty without
+  an error; `unshare` is deprecated as a whole because one flag (`FILES`) is
+  unsound, so the sandbox carried `#[expect(deprecated)]` three times;
+  `CWD` is a borrowed descriptor of a made-up number, and an owned
+  descriptor passed as a directory is dropped before the call.
+- And PID 1 kept a second set of `unsafe` code, tested apart, for the same
+  kind of call.
+
+The owner decided on 2026-12-18 (A-2): rustix is taken into the repository
+as atomos's own crate, restructured to atomos's standards and trimmed to
+what atomos uses; the libc backend only; all of the project's unsafe code
+in it, PID 1's included (the graphics exception crate,
+[0113](0113-the-graphics-exception-crate.md), stays apart); the full test
+standard; and an automatic check that flags security fixes in new upstream
+releases. On 2026-12-20: such code is *adopted* -- internal, held to the
+whole standard, compatible with nothing upstream, and watched.
+
+## Decision
+
+**`atomos-syscall` is the kernel's interface as atomos calls it: every
+system call atomos makes beyond the standard library's, safe to call, and
+the one crate whose unsafe code makes them.** It depends on `libc`,
+`bitflags` and `thiserror`, and on nothing of this project; every crate
+that makes a system call depends on it, PID 1 among them.
+
+1. **The surface measured first, and nothing beyond it.** Every use of
+   `rustix` in both workspaces was listed before a line was written; the
+   crate has 143 public functions and methods and 85 raw calls (each
+   `pub fn` outside `raw/`, each `pub(crate) fn` inside it, the tests'
+   helpers apart), and a call nothing uses is not there. Function names stay the system calls' (and
+   rustix's where it named them so), so that a reader finds the manual
+   page.
+2. **One module of `unsafe`.** The crate root says `#![deny(unsafe_code)]`;
+   `src/raw/mod.rs` lifts it once with `#![allow(unsafe_code)]` for the
+   files under it, and the `unsafe` stage counts that one attribute on that
+   one path and refuses `unsafe` anywhere else (§3). A raw function makes
+   one call through the C library -- never inline assembly, never a vDSO
+   of its own, never a structure the kernel writes read before the call
+   succeeded -- and turns its result into a value or an `Errno`; a call
+   the kernel answers with an error is that error, never a value made up in
+   its place (`setsid`, `getrlimit` and `clock_gettime` among them). Its 88
+   `unsafe` blocks (and the 6 of its tests' helpers: a fork, a
+   pseudo-terminal, the standard streams closed) each carry a `// SAFETY:`
+   comment naming the preconditions it rests on, defined once in
+   `raw/mod.rs`, and the promise a type makes to them is an `unsafe trait`
+   implemented there alone (`Zeroable`, `OptionValue`), each `unsafe impl`
+   under its own `// SAFETY:` comment:
+   - SC-1, a string the kernel reads is a C string borrowed for the call;
+   - SC-2, a descriptor handed over is borrowed for the call, and one the
+     kernel closes or replaces is owned by the call -- or is a standard
+     stream, replaced only by `io::as_standard_streams`, which keeps the
+     file open where it is itself one of them;
+   - SC-3, a buffer the kernel writes is borrowed for the call with its
+     length, and a count returned is at most that length;
+   - SC-4, a structure is the C type the call is declared with, one the
+     kernel only writes starts all zero (`Zeroable`, integers and arrays of
+     them alone) and is read only after success;
+   - SC-5, a descriptor the kernel returns is owned from the moment it is
+     checked, by one `OwnedFd`;
+   - SC-6, an address is a byte slice in its wire form, read by safe code,
+     never as a C structure;
+   - SC-7, an `ioctl` takes only a request the crate names, with the
+     argument that request is defined with, a buffer bounded by its header
+     checked first;
+   - SC-8, no argument can ask a call to invalidate another thread's
+     memory or descriptors (`unshare` cannot be told `CLONE_FILES`, and a
+     flag set holding a bit the crate does not name -- `from_bits_retain` --
+     is refused with `EINVAL` before any call, never masked);
+   - SC-9, `execv`'s vector ends with a null pointer, each entry before it
+     a string of SC-1.
+3. **Safer shapes than rustix's, where rustix's invited mistakes.**
+   - A directory argument is a sealed trait, `Directory`: a borrowed
+     descriptor, `&File`, `&OwnedFd`, or `CWD`, a value of its own type --
+     never an owned descriptor dropped before the call.
+   - `unshare` is safe: `UnshareFlags` has no `FILES`, and `unshare`,
+     `mount` and `mount_change` refuse a bit their flags do not name.
+   - An extended attribute or the list of a file's attributes is read
+     whole: asked its length, read, and asked again where it grew in
+     between (`ERANGE`, at most eight times). No caller passes a buffer.
+   - Every socket and every accepted connection is close-on-exec; there is
+     no other way to make one. Whether a socket's calls wait is said by
+     what it is for, not by flags: a netlink socket is made by
+     `net::netlink::socket` with `Waiting::Blocks` or `Waiting::Returns`
+     (`SOCK_NONBLOCK`), the Network Manager's announcements the one that
+     does not wait.
+   - An address is encoded and decoded as the bytes the kernel reads, in
+     safe code; `SocketAddress` is sealed.
+   - A device-mapper request is refused before the call where its header
+     says a length shorter than itself or longer than its buffer: the kernel
+     would read and write that far.
+   - `copy_file_range` takes both offsets and leaves the descriptors' own
+     where they were; `capabilities` and `set_capabilities` speak of the
+     calling thread alone.
+   - A socket's timeout is rounded up to the microseconds the kernel is
+     told, and a timeout of zero refused: neither becomes the zero the
+     kernel reads as no bound. A child's ID that is no process's is no
+     `Pid` (`from_child` answers `None`), never `-1`, which `kill` reads as
+     every process.
+   - `setgroups` says what the C library does: every thread's groups, not
+     the calling thread's alone, so that a sandbox leaves them whole.
+   - `Termios` keeps its fields private; what is changed is changed by a
+     method.
+   - `Errno` is a type of its own (§5d rule 22) whose text is the C
+     library's, and becomes an `io::Error` by `From`.
+4. **PID 1 is a crate like every other.** atomos-init's syscall module is
+   now its system calls through atomos-syscall, with no `unsafe`; its root
+   `forbid`s `unsafe` and it no longer depends on `libc`. The handover --
+   `execv` of the absolute path PID 1 names -- stays the one exec the `contract` stage
+   admits, now on three named files: init's `sys.rs` and atomos-syscall's
+   `process.rs` and `raw/process.rs`.
+5. **Held to the kernel.** Every call has a test that makes it against the
+   running kernel (Linux 6.12): the success path, and one test per
+   precondition violated with the error the kernel answers. Calls that need
+   privilege run in a user and mount namespace of the test's own made in a
+   forked child (`unshare`, `mount`, `pivot_root`, `chroot`, `sethostname`,
+   a packet socket in a network namespace of its own, and `reboot` as the
+   first process of a PID namespace, which the kernel answers by killing it
+   with `SIGHUP` or `SIGINT`). Every constant and structure layout handed to
+   the kernel is asserted against `linux-raw-sys` 0.12.1 -- bindgen of the
+   kernel's UAPI headers -- in the tests alone, and the one constant it lacks
+   (`MODULE_INIT_COMPRESSED_FILE`) against `/usr/include/linux/module.h`.
+   What only a booted machine can do -- `finit_module` of a real module, the
+   device-mapper, the machine's `reboot` -- PID 1's QEMU tests exercise as
+   before. The parsers of what the kernel writes -- directory entries
+   (`DirEntry::read`) and addresses (`SocketAddrAny::read`) -- are fuzz
+   targets, `read_directory_entries` and `read_socket_address`, and with the
+   conversion of every argument to a C string held by property tests over
+   arbitrary bytes.
+6. **Adopted, and watched.** The crate's `ATTRIBUTION.md` names rustix
+   1.1.6 and its licence (taken under Apache-2.0) and, module by module, the
+   78 upstream files the code follows; each source file says so in its
+   header. `ci/adopted.tsv` records the version taken and the version
+   followed, `ci/adopted/rustix.sha256` the followed files' digests, and the
+   `deps` stage runs `ci/adopted.py`: it fails on a newer rustix release that
+   changes a followed file -- until someone reads the change, takes over
+   what matters and moves the version followed on -- and `cargo audit` fails
+   on an advisory against the version followed. crates.io out of reach fails
+   the stage rather than passing it.
+
+## Alternatives
+
+| Alternative | Why not |
+| --- | --- |
+| **Keep `rustix` as a dependency** | Inline assembly and a vDSO parser under every crate, a surface 600 times what atomos calls, and the shapes above. The owner decided otherwise (A-2) |
+| **`rustix` with its libc backend, as a dependency** | Removes the assembly, keeps the surface and the shapes, and keeps PID 1's own module |
+| **`nix`** | As wide again, and the same kind of review; decision 0011 weighed it already |
+| **A fork of `rustix`, kept as published** (`ci/forks.py`, decision 0112) | A fork stays upstream's code with a recorded change; atomos's standards -- 100 % coverage, every call held to the kernel, SAFETY comments that name preconditions -- cannot be held over 72,000 lines kept as they were |
+| **Raw system calls of atomos's own** | Inline assembly per architecture is exactly what the owner ruled out; the C library is linked anyway (decision 0039) |
+
+## Consequences
+
+- `rustix` leaves atomos's manifests, not its locks: drm, drm-ffi, polling,
+  tempfile, wayland-backend, wayland-client, wayland-server, xattr and the
+  calloop fork still pull rustix 1 into `Cargo.lock`, and the same without
+  wayland-client into `fuzz/Cargo.lock`. That code
+  is theirs, audited as every dependency is.
+- `bitflags` 2 becomes a direct dependency: the flag sets the calls take,
+  as rustix declares them, already in the build under rustix and gtk-rs.
+- `linux-raw-sys` 0.12.1 becomes a development dependency: the kernel's
+  constants and layouts the tests hold libc's to, already in the build
+  under rustix.
+- CONTRIBUTING §3 and §15.1 name atomos-syscall's `raw` module in place of
+  atomos-init's; the `unsafe` stage learned an allowlisted directory, whose
+  `mod.rs` alone may lift the lint.
+- A call atomos needs later is added here, with its tests -- the socket
+  options of roadmap M21.7 among them -- never by a crate's own `unsafe`
+  and never by a second crate of system calls.

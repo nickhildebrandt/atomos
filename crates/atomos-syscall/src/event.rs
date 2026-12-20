@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The interface follows rustix 1.1.6's `event::poll` by Dan Gohman and the
+// rustix contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+
+//! Waiting until a descriptor is ready: poll(2).
+
+use std::marker::PhantomData;
+use std::os::fd::{AsFd, AsRawFd as _, BorrowedFd};
+
+use bitflags::bitflags;
+
+use crate::time::Timespec;
+use crate::{Errno, raw};
+
+bitflags! {
+    /// `POLL*`: what a descriptor is waited to be ready for, and what it
+    /// was.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct PollFlags: u16 {
+        /// `POLLIN`: there is something to read.
+        const IN = libc::POLLIN as u16;
+
+        // What the kernel answers keeps every bit it set (`POLLHUP`).
+        const _ = !0;
+    }
+}
+
+/// One descriptor waited for, `struct pollfd`, borrowed for as long as the
+/// value lives.
+#[derive(Debug, Clone, Copy)]
+pub struct PollFd<'a> {
+    raw: libc::pollfd,
+    descriptor: PhantomData<BorrowedFd<'a>>,
+}
+
+impl<'a> PollFd<'a> {
+    /// `file` waited for until it is ready for `events`.
+    #[must_use]
+    pub fn new(file: &'a impl AsFd, events: PollFlags) -> Self {
+        Self {
+            raw: libc::pollfd {
+                fd: file.as_fd().as_raw_fd(),
+                events: events.bits().cast_signed(),
+                revents: 0,
+            },
+            descriptor: PhantomData,
+        }
+    }
+
+    /// What it was ready for when [`poll`] returned: none where it timed
+    /// out.
+    #[must_use]
+    pub fn revents(&self) -> PollFlags {
+        PollFlags::from_bits_retain(self.raw.revents.cast_unsigned())
+    }
+}
+
+/// `poll(2)`: returns once one of `descriptors` is ready, or `timeout` has
+/// passed -- never, for `None`; how many are.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INTR`] where a signal came first.
+pub fn poll(descriptors: &mut [PollFd<'_>], timeout: Option<&Timespec>) -> Result<usize, Errno> {
+    let timeout = timeout.map(|timeout| timeout.raw());
+    let mut raw: Vec<libc::pollfd> = descriptors
+        .iter()
+        .map(|descriptor| descriptor.raw)
+        .collect();
+    let ready = raw::event::ppoll(&mut raw, timeout.as_ref())?;
+    for (descriptor, answered) in descriptors.iter_mut().zip(raw) {
+        descriptor.raw.revents = answered.revents;
+    }
+    Ok(ready)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    use super::{PollFd, PollFlags};
+    use crate::Errno;
+    use crate::time::Timespec;
+
+    #[test]
+    fn a_descriptor_with_something_to_read_is_ready_and_one_without_times_out() {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let (quiet, _quiet_writer) = std::io::pipe().expect("a pipe");
+        let none = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        let mut asked = [
+            PollFd::new(&reader, PollFlags::IN),
+            PollFd::new(&quiet, PollFlags::IN),
+        ];
+        assert_eq!(super::poll(&mut asked, Some(&none)), Ok(0));
+        assert!(asked[0].revents().is_empty());
+        writer.write_all(b"x").expect("written");
+        assert_eq!(super::poll(&mut asked, None), Ok(1));
+        assert_eq!(asked[0].revents(), PollFlags::IN);
+        assert!(asked[1].revents().is_empty());
+        // A writer gone: the reader is ready, with the hang-up said.
+        drop(writer);
+        let mut buffer = [0_u8; 1];
+        assert_eq!(crate::io::read(&reader, &mut buffer), Ok(1));
+        assert_eq!(super::poll(&mut asked[..1], None), Ok(1));
+        assert!(
+            asked[0]
+                .revents()
+                .contains(PollFlags::from_bits_retain(libc::POLLHUP.cast_unsigned()))
+        );
+        let wrong = Timespec {
+            tv_sec: 0,
+            tv_nsec: -1,
+        };
+        assert_eq!(super::poll(&mut asked, Some(&wrong)), Err(Errno::INVAL));
+    }
+
+    #[test]
+    fn the_flags_are_the_kernel_s() {
+        assert_eq!(
+            u32::from(PollFlags::IN.bits()),
+            linux_raw_sys::general::POLLIN
+        );
+    }
+}

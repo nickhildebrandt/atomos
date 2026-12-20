@@ -358,7 +358,7 @@ fn end(helpers: &[u32]) -> bool {
         for first in children_of(*helper) {
             let Some(process) = i32::try_from(first)
                 .ok()
-                .and_then(rustix::process::Pid::from_raw)
+                .and_then(atomos_syscall::process::Pid::from_raw)
             else {
                 continue;
             };
@@ -366,13 +366,17 @@ fn end(helpers: &[u32]) -> bool {
             // is: an id read from /proc may be another process's by now, if
             // this one ended and was reaped in between; the descriptor cannot
             // be. Gone already is as good as ended.
-            let Ok(held) =
-                rustix::process::pidfd_open(process, rustix::process::PidfdFlags::empty())
-            else {
+            let Ok(held) = atomos_syscall::process::pidfd_open(
+                process,
+                atomos_syscall::process::PidfdFlags::empty(),
+            ) else {
                 continue;
             };
             if parent_of(first) == Some(*helper) {
-                let _ = rustix::process::pidfd_send_signal(&held, rustix::process::Signal::KILL);
+                let _ = atomos_syscall::process::pidfd_send_signal(
+                    &held,
+                    atomos_syscall::process::Signal::KILL,
+                );
             }
         }
     }

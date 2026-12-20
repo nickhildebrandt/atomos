@@ -16,11 +16,11 @@ atomos-cryptography = { workspace = true }
 # the machine's own trust store (Q-237).
 atomos-https = { workspace = true }
 atomos-journal = { workspace = true }
+# The kernel's addresses over route netlink (decision 0125).
+atomos-syscall = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# The kernel's addresses over route netlink, without unsafe code (§3).
-rustix = { workspace = true, features = ["net", "time"] }
 thiserror = { workspace = true }
 ureq = { workspace = true }
 

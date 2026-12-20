@@ -34,7 +34,7 @@ use atomos_vault::administrator::Day;
 
 use crate::fetch::{self, Request};
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
-use crate::machine::{Anchor, Machine, Runs, SlotName};
+use crate::machine::{Anchor, Machine, Runs, Sensing, SlotName};
 use crate::proof::Unproven;
 use crate::push::{Pushed, Verdict};
 use crate::source::{self, Fetcher};
@@ -240,7 +240,7 @@ fn minimum_said(machine: &Machine, today: Day) {
 /// writer then holds a version to the one that runs alone.
 fn newer(machine: &Machine, fetcher: &Fetcher, today: Day) -> u8 {
     minimum_said(machine, today);
-    match written::newest(machine, fetcher, fetching(today)) {
+    match fetching(today).and_then(|pass| written::newest(machine, fetcher, pass)) {
         Ok(Newest::Newer {
             manifest,
             signer,
@@ -532,7 +532,7 @@ fn write(machine: &Machine, fetcher: &Fetcher, today: Day, slot: &str) -> u8 {
         );
         return 1;
     };
-    match written::written(machine, fetcher, fetching(today), slot) {
+    match fetching(today).and_then(|pass| written::written(machine, fetcher, pass, slot)) {
         Ok(written) => {
             said_written(&written, Delivery::Fetched);
             0
@@ -545,28 +545,41 @@ fn write(machine: &Machine, fetcher: &Fetcher, today: Day, slot: &str) -> u8 {
 }
 
 /// How a pass of the fetcher's way judges what it is offered, `today`.
-fn fetching(today: Day) -> written::Pass {
-    written::Pass {
+fn fetching(today: Day) -> Result<written::Pass, written::Error> {
+    Ok(written::Pass {
         today,
-        now: now(),
+        now: now()?,
         delivery: Delivery::Fetched,
-    }
+    })
 }
 
 /// The two clocks the program reads itself, now: the wall clock and
 /// `CLOCK_BOOTTIME`, in milliseconds.
-fn now() -> crate::braked::Clocks {
+///
+/// # Errors
+///
+/// Where the kernel would not say `CLOCK_BOOTTIME`.
+fn now() -> Result<crate::braked::Clocks, atomos_syscall::Errno> {
     let wall = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| {
             i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
         });
-    let boottime = rustix::time::clock_gettime(rustix::time::ClockId::Boottime);
+    let boottime = atomos_syscall::time::clock_gettime(atomos_syscall::time::ClockId::Boottime)?;
     let boottime = u64::try_from(boottime.tv_sec)
         .unwrap_or(0)
         .saturating_mul(1_000)
         .saturating_add(u64::try_from(boottime.tv_nsec / 1_000_000).unwrap_or(0));
-    crate::braked::Clocks { wall, boottime }
+    Ok(crate::braked::Clocks { wall, boottime })
+}
+
+/// What is said where the boot's clock, which the velocity brake counts
+/// by, did not read: `error`, the kernel's answer.
+fn unclocked(error: atomos_syscall::Errno) -> String {
+    format!(
+        "reading the boot's clock (CLOCK_BOOTTIME), which the velocity brake counts by: {}",
+        atomos_journal::said(&error)
+    )
 }
 
 /// What is said where the boot's identifier and the TPM's clock were not
@@ -742,22 +755,35 @@ enum Shown {
 /// that does not read is said, and put aside only by the writer.
 fn brake(machine: &Machine, shown: Shown, output: &mut dyn Write) -> u8 {
     let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
-    let clocks = now();
-    let sensing = machine.reading(clocks.wall, clocks.boottime);
-    if let (Some(why), false) = (&sensing.unsensed, shown == Shown::Anchor) {
+    let sensing = now().map(|clocks| machine.reading(clocks.wall, clocks.boottime));
+    if let (
+        Ok(Sensing {
+            unsensed: Some(why),
+            ..
+        }),
+        false,
+    ) = (&sensing, shown == Shown::Anchor)
+    {
         say(Priority::Warning, Unsensed(why));
     }
-    let read = esp
-        .read_ledger()
-        .map_err(|error| atomos_journal::said(&error))
-        .and_then(|read| read.map_err(|error| atomos_journal::said(&error)))
-        .and_then(|ledger| {
+    let read = sensing
+        .map_err(unclocked)
+        .and_then(|sensing| {
+            esp.read_ledger()
+                .map_err(|error| atomos_journal::said(&error))
+                .map(|read| (read, sensing))
+        })
+        .and_then(|(read, sensing)| {
+            read.map(|ledger| (ledger, sensing))
+                .map_err(|error| atomos_journal::said(&error))
+        })
+        .and_then(|(ledger, sensing)| {
             machine
                 .declared()
-                .map(|declared| (ledger, declared))
+                .map(|declared| (ledger, declared, sensing))
                 .map_err(|error| atomos_journal::said(&error))
         });
-    let (ledger, declared) = match read {
+    let (ledger, declared, sensing) = match read {
         Ok(read) => read,
         Err(why) => {
             say(Priority::Error, why);
@@ -1260,12 +1286,15 @@ pub fn take(
             (Verdict::Refused { said }, REFUSED)
         }
         Some(slot) => {
-            let pass = written::Pass {
-                today: context.today,
-                now: now(),
-                delivery: Delivery::Pushed,
-            };
-            match written::written(machine, &pushed, pass, slot) {
+            let written = now().map_err(written::Error::from).and_then(|now| {
+                let pass = written::Pass {
+                    today: context.today,
+                    now,
+                    delivery: Delivery::Pushed,
+                };
+                written::written(machine, &pushed, pass, slot)
+            });
+            match written {
                 Ok(written) => {
                     said_written(&written, Delivery::Pushed);
                     (
@@ -1409,8 +1438,19 @@ mod tests {
     use atomos_brake::limits::{Scope, Window};
     use atomos_journal::Priority;
 
-    use super::{anchored_to, blocked_said, passed_said, unconnected};
+    use super::{anchored_to, blocked_said, passed_said, unclocked, unconnected};
     use crate::braked::{Blocked, Kept, Passed};
+
+    #[test]
+    fn a_boot_clock_that_did_not_read_is_said_with_the_kernel_s_answer() {
+        assert_eq!(
+            unclocked(atomos_syscall::Errno::INVAL),
+            format!(
+                "reading the boot's clock (CLOCK_BOOTTIME), which the velocity brake counts by: {}",
+                atomos_syscall::Errno::INVAL
+            )
+        );
+    }
 
     /// Two grants by nick, judged at `stage` with `with` of a limit of 5.
     fn judgement(stage: Stage, with: u64) -> Judgement {

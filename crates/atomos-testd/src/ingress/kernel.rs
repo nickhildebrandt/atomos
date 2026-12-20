@@ -138,7 +138,7 @@ pub(super) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
 struct Runner {
     running: Running,
     told: Box<dyn Write + Send>,
-    pid: rustix::process::Pid,
+    pid: atomos_syscall::process::Pid,
 }
 
 impl Runner {
@@ -149,7 +149,7 @@ impl Runner {
         let mut running = talk_to(&[&myself, stopped::COMMAND, &hex::encode(frame)])?;
         let pid = i32::try_from(running.id())
             .ok()
-            .and_then(rustix::process::Pid::from_raw)
+            .and_then(atomos_syscall::process::Pid::from_raw)
             .ok_or_else(|| format!("the runs' process has no identifier: {}", running.id()))?;
         let (Some(told), Some(out)) = (running.input(), running.output()) else {
             return Err("the runs' process has no pipes".to_owned());
@@ -180,10 +180,10 @@ impl Child for Runner {
 
     fn signal(&mut self, signal: Signal) -> Result<(), String> {
         let (signal, name) = match signal {
-            Signal::Stop => (rustix::process::Signal::STOP, "SIGSTOP"),
-            Signal::Continue => (rustix::process::Signal::CONT, "SIGCONT"),
+            Signal::Stop => (atomos_syscall::process::Signal::STOP, "SIGSTOP"),
+            Signal::Continue => (atomos_syscall::process::Signal::CONT, "SIGCONT"),
         };
-        rustix::process::kill_process(self.pid, signal)
+        atomos_syscall::process::kill_process(self.pid, signal)
             .map_err(|error| format!("the runs' process was not sent {name}: {}", said(&error)))
     }
 

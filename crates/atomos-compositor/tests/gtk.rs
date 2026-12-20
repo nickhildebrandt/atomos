@@ -80,7 +80,7 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
             height: 240,
         },
         60_000,
-        now_us(),
+        now_us().expect("the clock"),
     )
     .expect("a headless screen");
     Session::new(screen, "HEADLESS-1", keyboard, None).expect("a session")
@@ -118,9 +118,11 @@ fn turn(session: &mut Session<Headless>, listener: &UnixListener) {
         session.insert_client(stream).expect("the client served");
     }
     session
-        .dispatch_clients(now_us())
+        .dispatch_clients(now_us().expect("the clock"))
         .expect("the clients read");
-    session.advance(now_us()).expect("the session's frame");
+    session
+        .advance(now_us().expect("the clock"))
+        .expect("the session's frame");
 }
 
 #[test]
@@ -255,11 +257,11 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     let key = |session: &mut Session<Headless>, code: u32, pressed: bool| {
         session.input(
             Event::Key {
-                time_us: now_us(),
+                time_us: now_us().expect("the clock"),
                 code,
                 pressed,
             },
-            now_us(),
+            now_us().expect("the clock"),
         );
     };
     // KEY_Y, Shift with KEY_2, KEY_Z.
@@ -289,22 +291,22 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     if typed {
         for event in [
             Event::Position {
-                time_us: now_us(),
+                time_us: now_us().expect("the clock"),
                 x: 160.0,
                 y: 150.0,
             },
             Event::Button {
-                time_us: now_us(),
+                time_us: now_us().expect("the clock"),
                 button: 0x110,
                 pressed: true,
             },
             Event::Button {
-                time_us: now_us(),
+                time_us: now_us().expect("the clock"),
                 button: 0x110,
                 pressed: false,
             },
         ] {
-            session.input(event, now_us());
+            session.input(event, now_us().expect("the clock"));
         }
     }
     let clicked = typed && wait_for(&mut session, "clicked", &mut lines);

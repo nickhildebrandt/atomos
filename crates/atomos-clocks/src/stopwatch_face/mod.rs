@@ -82,14 +82,18 @@ impl StopwatchFace {
         self.imp().stopwatch.borrow().state()
     }
 
-    /// The time since boot, by the clock.
-    fn now(&self) -> std::time::Duration {
-        self.imp().clock.get().map_or_default(Clock::boot)
+    /// The time since boot, by the clock: zero before it is given one, and
+    /// none where the kernel would not say it ([`Clock::boot`]).
+    fn now(&self) -> Option<std::time::Duration> {
+        self.imp()
+            .clock
+            .get()
+            .map_or(Some(std::time::Duration::ZERO), Clock::boot)
     }
 
     /// Start, Pause or Resume (`on_start_btn_clicked`).
     pub fn primary(&self) {
-        let now = self.now();
+        let Some(now) = self.now() else { return };
         {
             let mut stopwatch = self.imp().stopwatch.borrow_mut();
             match stopwatch.state() {
@@ -114,7 +118,8 @@ impl StopwatchFace {
 
     /// Takes a lap.
     fn lap(&self) {
-        let lap = self.imp().stopwatch.borrow_mut().lap(self.now());
+        let Some(now) = self.now() else { return };
+        let lap = self.imp().stopwatch.borrow_mut().lap(now);
         if let Some(lap) = lap {
             self.laps().insert(0, &LapItem::new(&lap));
             self.imp().laps_revealer.set_reveal_child(true);
@@ -209,7 +214,8 @@ impl StopwatchFace {
     /// Writes the time counted (`update_time_label`).
     fn draw(&self) {
         let imp = self.imp();
-        let elapsed = imp.stopwatch.borrow().elapsed(self.now());
+        let Some(now) = self.now() else { return };
+        let elapsed = imp.stopwatch.borrow().elapsed(now);
         let face = stopwatch::face(elapsed);
         // Upstream's left-to-right marks after the hours and the minutes.
         self.set_text(&imp.hours, format!("{:02}\u{200e}", face.hours), "hours");

@@ -88,7 +88,10 @@ pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Res
     };
     // Root writes disks and never builds: building and writing are two
     // privileges, and the project's keys are their owner's.
-    finished::not_built_by_root(given.as_deref(), rustix::process::geteuid().is_root())?;
+    finished::not_built_by_root(
+        given.as_deref(),
+        atomos_syscall::process::geteuid().is_root(),
+    )?;
     let places = reading::places(config.as_deref())?;
     let [place] = places.as_slice() else {
         anyhow::bail!(
@@ -842,7 +845,7 @@ pub(super) fn opened(path: &Path, write: bool) -> Result<Opened> {
     let file = match std::fs::OpenOptions::new()
         .read(true)
         .write(write)
-        .custom_flags(rustix::fs::OFlags::NONBLOCK.bits().cast_signed())
+        .custom_flags(atomos_syscall::fs::OFlags::NONBLOCK.bits().cast_signed())
         .open(path)
     {
         Ok(file) => file,
@@ -883,7 +886,10 @@ pub(super) fn opened(path: &Path, write: bool) -> Result<Opened> {
         file,
         bytes,
         device: kind.is_block_device(),
-        numbers: (rustix::fs::major(rdev), rustix::fs::minor(rdev)),
+        numbers: (
+            atomos_syscall::fs::major(rdev),
+            atomos_syscall::fs::minor(rdev),
+        ),
     })
 }
 
@@ -1961,11 +1967,11 @@ mod tests {
         assert!(refused(&empty, false).contains("is an empty file"));
         assert!(refused(at, false).contains("is neither a disk nor a file"));
         let fifo = at.join("fifo");
-        rustix::fs::mknodat(
-            rustix::fs::CWD,
+        atomos_syscall::fs::mknodat(
+            atomos_syscall::fs::CWD,
             &fifo,
-            rustix::fs::FileType::Fifo,
-            rustix::fs::Mode::from_raw_mode(0o600),
+            atomos_syscall::fs::FileType::Fifo,
+            atomos_syscall::fs::Mode::from_raw_mode(0o600),
             0,
         )
         .expect("a FIFO");

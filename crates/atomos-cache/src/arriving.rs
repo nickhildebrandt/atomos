@@ -31,7 +31,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use rustix::fs::{Mode, OFlags};
+use atomos_syscall::fs::{Mode, OFlags};
 
 /// The lock of one stem's names, held.
 #[derive(Debug)]
@@ -51,7 +51,7 @@ impl Lock {
     /// What the system said where it cannot be opened, made, locked or
     /// marked as taken: a name that is a link among them.
     pub fn taken(path: &Path) -> std::io::Result<Option<Self>> {
-        let file = rustix::fs::open(
+        let file = atomos_syscall::fs::open(
             path,
             OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::from_raw_mode(0o644),
@@ -233,7 +233,7 @@ mod tests {
             Lock::taken(&path)
                 .map(|_| ())
                 .map_err(|error| error.raw_os_error()),
-            Err(Some(rustix::io::Errno::LOOP.raw_os_error())),
+            Err(Some(atomos_syscall::Errno::LOOP.raw_os_error())),
             "refused as a link (ELOOP)"
         );
         assert!(!elsewhere.exists(), "nothing made through the link");

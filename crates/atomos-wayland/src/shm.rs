@@ -50,7 +50,7 @@ use std::os::fd::AsFd;
 use std::os::unix::fs::FileExt;
 use std::sync::Mutex;
 
-use rustix::fs::FileType;
+use atomos_syscall::fs::FileType;
 use wayland_server::backend::GlobalId;
 use wayland_server::protocol::wl_buffer::WlBuffer;
 use wayland_server::protocol::wl_shm::{self, WlShm};
@@ -125,10 +125,10 @@ const MAGIC_BITS: i128 = 0xffff_ffff;
 /// keeps for shmem and hugetlbfs files alone and answers from the file
 /// itself; only then its file system and its kind.
 fn memory(fd: &impl AsFd) -> Result<u64, Unheld> {
-    rustix::fs::fcntl_get_seals(fd).map_err(|error| Unheld::NotMemory(error.into()))?;
+    atomos_syscall::fs::fcntl_get_seals(fd).map_err(|error| Unheld::NotMemory(error.into()))?;
     judged(
-        rustix::fs::fstatfs(fd).map(|file_system| i128::from(file_system.f_type)),
-        rustix::fs::fstat(fd).map(|status| {
+        atomos_syscall::fs::fstatfs(fd).map(|file_system| i128::from(file_system.f_type)),
+        atomos_syscall::fs::fstat(fd).map(|status| {
             (
                 FileType::from_raw_mode(status.st_mode),
                 u64::try_from(status.st_size).unwrap_or_default(),
@@ -142,8 +142,8 @@ fn memory(fd: &impl AsFd) -> Result<u64, Unheld> {
 /// it lies on tmpfs or hugetlbfs and is a regular file. The seals already
 /// promise both; this holds the promise to what the file says of itself.
 fn judged(
-    magic: rustix::io::Result<i128>,
-    status: rustix::io::Result<(FileType, u64)>,
+    magic: Result<i128, atomos_syscall::Errno>,
+    status: Result<(FileType, u64), atomos_syscall::Errno>,
 ) -> Result<u64, Unheld> {
     let magic = magic.map_err(|error| Unheld::Unmeasured(error.into()))? & MAGIC_BITS;
     if magic != TMPFS_MAGIC && magic != HUGETLBFS_MAGIC {
@@ -536,8 +536,8 @@ macro_rules! delegate_shm {
 
 #[cfg(test)]
 mod tests {
-    use rustix::fs::FileType;
-    use rustix::io::Errno;
+    use atomos_syscall::Errno;
+    use atomos_syscall::fs::FileType;
 
     use super::{HUGETLBFS_MAGIC, Malformed, TMPFS_MAGIC, Unheld, check, holds, judged};
     use crate::geometry::Size;

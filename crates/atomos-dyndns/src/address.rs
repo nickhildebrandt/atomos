@@ -15,8 +15,8 @@ use std::os::fd::OwnedFd;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{Socket, Uninterrupted};
-use rustix::net::netlink::SocketAddrNetlink;
-use rustix::net::{AddressFamily, RecvFlags, SendFlags, SocketType};
+use atomos_syscall::net::netlink::SocketAddrNetlink;
+use atomos_syscall::net::{RecvFlags, Waiting};
 
 /// Why the address could not be had from where it is asked.
 #[derive(Debug, thiserror::Error)]
@@ -77,7 +77,7 @@ const ADDRESS: u16 = 1;
 const LOCAL: u16 = 2;
 
 /// A route netlink socket, which the standard library has no type for:
-/// its timeouts set through rustix, for [`Uninterrupted`] to read it within
+/// its timeouts set through atomos-syscall, for [`Uninterrupted`] to read it within
 /// a bound that no signal ends sooner -- the unit frozen and thawed
 /// (CONTRIBUTING.md §5d rule 38).
 #[derive(Debug)]
@@ -85,17 +85,17 @@ struct Netlink(OwnedFd);
 
 impl Socket for Netlink {
     fn set_read_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
-        Ok(rustix::net::sockopt::set_socket_timeout(
+        Ok(atomos_syscall::net::sockopt::set_socket_timeout(
             &self.0,
-            rustix::net::sockopt::Timeout::Recv,
+            atomos_syscall::net::sockopt::Timeout::Recv,
             within,
         )?)
     }
 
     fn set_write_timeout(&self, within: Option<Duration>) -> std::io::Result<()> {
-        Ok(rustix::net::sockopt::set_socket_timeout(
+        Ok(atomos_syscall::net::sockopt::set_socket_timeout(
             &self.0,
-            rustix::net::sockopt::Timeout::Send,
+            atomos_syscall::net::sockopt::Timeout::Send,
             within,
         )?)
     }
@@ -115,8 +115,11 @@ impl Watch {
     ///
     /// What the kernel said.
     pub fn new() -> std::io::Result<Self> {
-        let socket = rustix::net::socket(AddressFamily::NETLINK, SocketType::RAW, None)?;
-        rustix::net::bind(&socket, &SocketAddrNetlink::new(0, IPV4_ADDRESSES))?;
+        let socket = atomos_syscall::net::netlink::socket(
+            atomos_syscall::net::netlink::ROUTE,
+            Waiting::Blocks,
+        )?;
+        atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, IPV4_ADDRESSES))?;
         Ok(Self {
             socket: Netlink(socket),
         })
@@ -133,7 +136,7 @@ impl Watch {
     /// were lost (`ENOBUFS`) -- which says that something changed, and is
     /// answered as any announcement is: by asking again.
     pub fn wait(&self, patience: Duration) -> std::io::Result<()> {
-        use rustix::io::Errno;
+        use atomos_syscall::Errno;
         let mut buffer = vec![0u8; 16 * 1024];
         // A signal -- the unit frozen and thawed -- is no announcement: the
         // rest of the patience is waited, as the asked source's sleep waits
@@ -141,7 +144,7 @@ impl Watch {
         // look at the interface and nothing else). Announcements made
         // meanwhile wait in the socket, and end it at once.
         let heard = Uninterrupted::new(&self.socket, patience).received(|socket| {
-            Ok(rustix::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
+            Ok(atomos_syscall::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
         });
         match heard {
             Err(error) if !waited_out(&error) => return Err(error),
@@ -150,7 +153,7 @@ impl Watch {
         // Bounded: announcements that never stop coming are asked about now
         // and again after the next, rather than read for ever.
         for _ in 0..64 {
-            match rustix::net::recv(&self.socket.0, &mut buffer, RecvFlags::DONTWAIT) {
+            match atomos_syscall::net::recv(&self.socket.0, &mut buffer, RecvFlags::DONTWAIT) {
                 Ok(_) | Err(Errno::NOBUFS | Errno::INTR) => {}
                 Err(Errno::AGAIN) => return Ok(()),
                 Err(error) => return Err(error.into()),
@@ -165,7 +168,7 @@ impl Watch {
 /// something changed.
 fn waited_out(error: &std::io::Error) -> bool {
     error.kind() == ErrorKind::TimedOut
-        || error.raw_os_error() == Some(rustix::io::Errno::NOBUFS.raw_os_error())
+        || error.raw_os_error() == Some(atomos_syscall::Errno::NOBUFS.raw_os_error())
 }
 
 /// The IPv4 addresses the interface `name` has now: none where it is not
@@ -175,18 +178,19 @@ fn waited_out(error: &std::io::Error) -> bool {
 ///
 /// What the kernel said.
 pub fn of_interface(name: &str) -> std::io::Result<Vec<Ipv4Addr>> {
-    let socket = rustix::net::socket(AddressFamily::NETLINK, SocketType::RAW, None)?;
+    let socket =
+        atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, Waiting::Blocks)?;
     // Its index asked of the kernel each time, over the socket at hand
     // (netdevice(7): any socket answers), in the network the program is in:
     // a PPPoE session's interface is made anew, under the same name, with
     // each session -- and `/sys` says what the network it was mounted in
     // has, which need not be this one.
-    let index = match rustix::net::netdevice::name_to_index(&socket, name) {
+    let index = match atomos_syscall::net::netdevice::name_to_index(&socket, name) {
         Ok(index) => index,
-        Err(rustix::io::Errno::NODEV) => return Ok(Vec::new()),
+        Err(atomos_syscall::Errno::NODEV) => return Ok(Vec::new()),
         Err(error) => return Err(error.into()),
     };
-    rustix::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
+    atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
     // nlmsghdr, then ifaddrmsg asking for IPv4.
     let mut request = Vec::with_capacity(24);
     request.extend_from_slice(&24u32.to_ne_bytes());
@@ -196,18 +200,13 @@ pub fn of_interface(name: &str) -> std::io::Result<Vec<Ipv4Addr>> {
     request.extend_from_slice(&0u32.to_ne_bytes());
     request.extend_from_slice(&[INET, 0, 0, 0]);
     request.extend_from_slice(&0u32.to_ne_bytes());
-    rustix::net::sendto(
-        &socket,
-        &request,
-        SendFlags::empty(),
-        &SocketAddrNetlink::new(0, 0),
-    )?;
+    atomos_syscall::net::sendto(&socket, &request, &SocketAddrNetlink::new(0, 0))?;
     let mut socket = Uninterrupted::new(Netlink(socket), Duration::from_secs(5));
     let mut found = Vec::new();
     let mut buffer = vec![0u8; 32 * 1024];
     loop {
         let received = socket.received(|socket| {
-            Ok(rustix::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
+            Ok(atomos_syscall::net::recv(&socket.0, &mut buffer, RecvFlags::empty())?.0)
         })?;
         match addresses(&buffer[..received], index, &mut found) {
             Ok(true) => return Ok(found),
@@ -323,16 +322,20 @@ mod tests {
     use std::io::ErrorKind;
 
     use atomos_cryptography::tls::Socket as _;
+    use atomos_syscall::net::Waiting;
+    use atomos_syscall::net::sockopt::{self, Timeout as Direction};
     use atomos_testkit::timeout::Timeout;
-    use rustix::net::sockopt::{self, Timeout as Direction};
-    use rustix::net::{AddressFamily, SocketType};
 
     use super::{Ipv4Addr, Netlink, addresses, private, waited_out};
 
     #[test]
-    fn a_netlink_socket_is_given_its_timeouts_through_rustix() {
+    fn a_netlink_socket_is_given_its_timeouts_through_atomos_syscall() {
         let socket = Netlink(
-            rustix::net::socket(AddressFamily::NETLINK, SocketType::RAW, None).expect("a socket"),
+            atomos_syscall::net::netlink::socket(
+                atomos_syscall::net::netlink::ROUTE,
+                Waiting::Blocks,
+            )
+            .expect("a socket"),
         );
         let within = Timeout::Answer.duration();
         socket.set_read_timeout(Some(within)).expect("set");
@@ -356,7 +359,7 @@ mod tests {
     fn a_wait_ends_as_one_does_where_nothing_came_or_announcements_were_lost() {
         assert!(waited_out(&std::io::Error::from(ErrorKind::TimedOut)));
         assert!(waited_out(&std::io::Error::from_raw_os_error(
-            rustix::io::Errno::NOBUFS.raw_os_error()
+            atomos_syscall::Errno::NOBUFS.raw_os_error()
         )));
         assert!(!waited_out(&std::io::Error::from(
             ErrorKind::ConnectionReset

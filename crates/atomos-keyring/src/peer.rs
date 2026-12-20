@@ -20,7 +20,7 @@ pub struct Peer {
 #[error("who asked could not be told: {why}")]
 pub struct Untold {
     /// What the kernel said.
-    pub why: rustix::io::Errno,
+    pub why: atomos_syscall::Errno,
 }
 
 /// The process on the other end of `stream`, as the kernel says.
@@ -29,7 +29,8 @@ pub struct Untold {
 ///
 /// [`Untold`], where the kernel could not be asked.
 pub fn of(stream: &UnixStream) -> Result<Peer, Untold> {
-    let peer = rustix::net::sockopt::socket_peercred(stream).map_err(|why| Untold { why })?;
+    let peer =
+        atomos_syscall::net::sockopt::socket_peercred(stream).map_err(|why| Untold { why })?;
     Ok(Peer {
         process: u32::try_from(peer.pid.as_raw_nonzero().get()).unwrap_or(0),
         user: peer.uid.as_raw(),

@@ -136,7 +136,8 @@ deny = [
 #
 # And the one in a shipped binary: `linux-raw-sys` 0.9, which drm-sys 0.8,
 # under drm 0.15, the newest, generates its kernel bindings from, beside the
-# 0.12 of rustix 1. It is the kernel's constants and structure layouts and
+# 0.12 of rustix 1 (under drm, Wayland and tempfile) and of
+# atomos-syscall's tests. It is the kernel's constants and structure layouts and
 # no function, so the two cannot behave apart; it goes when drm-sys moves
 # (decision 0112).
 skip = [

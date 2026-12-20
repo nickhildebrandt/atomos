@@ -259,7 +259,7 @@ impl Screen for Kms {
         }
         self.set = true;
         self.retire(Some(scanout));
-        Ok(Some(crate::time::now_us()))
+        Ok(Some(crate::time::now_us()?))
     }
 
     fn is_busy(&self) -> bool {
@@ -308,7 +308,7 @@ impl Screen for Kms {
         handle.insert_source(
             Generic::new(device, Interest::READ, calloop::Mode::Level),
             |_, _, session: &mut Session<T>| {
-                session.flipped(now_us()).map_err(io::Error::other)?;
+                session.flipped(now_us()?).map_err(io::Error::other)?;
                 Ok(PostAction::Continue)
             },
         )?;
@@ -366,7 +366,7 @@ fn choose(card: &Card) -> Result<(connector::Handle, Mode, crtc::Handle), Error>
 /// refused so is dropped, as Smithay's `DeviceInactive` and `KWin`'s
 /// inactive session drop it, rather than ending the session.
 fn refusal(what: &'static str, source: io::Error) -> session::Error {
-    let away = [rustix::io::Errno::ACCESS, rustix::io::Errno::PERM]
+    let away = [atomos_syscall::Errno::ACCESS, atomos_syscall::Errno::PERM]
         .iter()
         .any(|errno| source.raw_os_error() == Some(errno.raw_os_error()));
     if away {
@@ -401,14 +401,14 @@ mod tests {
 
     #[test]
     fn a_refusal_for_want_of_drm_s_master_is_the_session_s_being_away() {
-        for errno in [rustix::io::Errno::ACCESS, rustix::io::Errno::PERM] {
+        for errno in [atomos_syscall::Errno::ACCESS, atomos_syscall::Errno::PERM] {
             let source = io::Error::from_raw_os_error(errno.raw_os_error());
             assert!(matches!(
                 refusal("flip a page", source),
                 session::Error::Away
             ));
         }
-        let busy = io::Error::from_raw_os_error(rustix::io::Errno::BUSY.raw_os_error());
+        let busy = io::Error::from_raw_os_error(atomos_syscall::Errno::BUSY.raw_os_error());
         let failed = refusal("flip a page", busy);
         assert_eq!(failed.to_string(), "the DRM device refused to flip a page");
         assert!(matches!(

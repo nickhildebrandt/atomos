@@ -316,10 +316,12 @@ fn nameable(package: &Package) -> bool {
 /// the pool is followed anywhere -- its size, then its hash, read through
 /// the hash rather than into memory.
 fn held(kept: &Path, sha256: &str, size: u64) -> Option<File> {
-    let mut file = rustix::fs::open(
+    let mut file = atomos_syscall::fs::open(
         kept,
-        rustix::fs::OFlags::RDONLY | rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::CLOEXEC,
-        rustix::fs::Mode::empty(),
+        atomos_syscall::fs::OFlags::RDONLY
+            | atomos_syscall::fs::OFlags::NOFOLLOW
+            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::Mode::empty(),
     )
     .map(File::from)
     .ok()?;
@@ -369,7 +371,7 @@ fn hand(
 /// which costs nothing and leaves the source as it is when the copy is
 /// written to; read through and written out where it cannot.
 fn clone(source: &mut std::fs::File, target: &mut std::fs::File) -> std::io::Result<()> {
-    if rustix::fs::ioctl_ficlone(&*target, &*source).is_err() {
+    if atomos_syscall::fs::ioctl_ficlone(&*target, &*source).is_err() {
         std::io::Seek::rewind(source)?;
         std::io::copy(source, target)?;
     }

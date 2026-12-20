@@ -33,7 +33,7 @@ use std::time::SystemTime;
 
 use atomos_cache::arriving::still_named;
 use atomos_cryptography::digest::Sha256;
-use rustix::fs::{Mode, OFlags};
+use atomos_syscall::fs::{Mode, OFlags};
 
 use super::range::{self, Span};
 use super::{CHUNK, Error, Wanted};
@@ -103,7 +103,8 @@ pub(super) fn created(path: &Path, truncated: bool) -> Result<File, Error> {
     path.parent()
         .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| {
-            let file = rustix::fs::open(path, flags, Mode::from_raw_mode(0o644)).map(File::from)?;
+            let file = atomos_syscall::fs::open(path, flags, Mode::from_raw_mode(0o644))
+                .map(File::from)?;
             file.set_modified(SystemTime::now())?;
             Ok(file)
         })
@@ -112,7 +113,7 @@ pub(super) fn created(path: &Path, truncated: bool) -> Result<File, Error> {
 
 /// The file at `path`, to be read, never through a link.
 fn read_only(path: &Path) -> Option<File> {
-    rustix::fs::open(
+    atomos_syscall::fs::open(
         path,
         OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),

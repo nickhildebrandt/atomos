@@ -86,14 +86,22 @@ and never installed.
 
 ## §3 `unsafe` and the no-C policy
 
-Every crate except `atomos-init`, `atomos-graphics` and `atomos-textdomain`
+Every crate except `atomos-syscall`, `atomos-graphics` and `atomos-textdomain`
 carries `#![forbid(unsafe_code)]` at the crate root.
 
 They are the **three** exceptions, each because it holds a clearly delimited
 module that cannot do its job without `unsafe`:
 
-- `atomos-init`, its syscall module (`src/sys.rs`): `finit_module`,
-  `mount`, `MS_MOVE`, `chroot`, `exec`.
+- `atomos-syscall`, its `raw` module (`src/raw/`): every system call atomos
+  makes beyond the standard library's -- PID 1's `finit_module`, `mount`,
+  `MS_MOVE`, `chroot` and `execv` among them -- each a function that makes
+  one call through the C library and nothing else, each `SAFETY:` comment
+  naming the preconditions (SC-1 to SC-9) it relies on. The crate is
+  rustix adopted: taken in, restructured, trimmed to what atomos calls, on
+  its libc backend alone, and watched upstream (the owner's decision A-2 of
+  2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
+  other crate makes its system calls through its safe functions, PID 1's
+  among them.
 - `atomos-graphics`, its `raw` module (`src/raw.rs`): the one place atomos
   talks to Mesa -- EGL, GLES and GBM -- which the atomos Desktop's
   compositor draws through (the owner, 2026-12-18; decision 0113). Each of
@@ -109,7 +117,8 @@ module that cannot do its job without `unsafe`:
 A further exception is argued on its own, never a widening of these three.
 
 Each carries `#![deny(unsafe_code)]` instead, and exactly one
-`#[allow(unsafe_code)]`, on its module, with a comment stating why.
+`#[allow(unsafe_code)]`, on its module (`raw/mod.rs` for a module of
+files), with a comment stating why.
 `forbid` is deliberately not liftable from inside the crate by any `#[allow]` —
 that is its whole purpose — so a crate cannot carry `forbid` and contain the
 module at the same time. The strength that `forbid` would have given is supplied
@@ -232,8 +241,9 @@ relatives anywhere outside test code, which is what makes "inside the binary" a
 rule rather than an aspiration. The `unsafe` stage verifies that
 `#![forbid(unsafe_code)]` is present in every crate root except the three
 exceptions; that each of them carries `#![deny(unsafe_code)]`; that exactly three
-hard-coded module paths carry `#[allow(unsafe_code)]`, one in each; and that
-every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
+hard-coded module paths carry `#[allow(unsafe_code)]`, one in each; that
+`unsafe` appears nowhere but under those three modules; and that every `unsafe`
+block is immediately preceded by a `// SAFETY:` comment.
 
 ## §4 Dependencies
 
@@ -404,13 +414,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All fifty-seven crates are created on day one, even while empty. Cutting a grown
+All fifty-eight crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-eight, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -468,11 +478,15 @@ decisions 0119 and 0120 of 2026-12-20, which made the check of a bill of
 materials against CycloneDX's own schema a development dependency of its
 own in place of a general validator, and the C library's binding of a
 message domain the third crate that may say `unsafe`, in place of
-another's binding, and [decision
+another's binding, [decision
 0121](docs/decisions/0121-the-network-manager-speaks-route-netlink-itself.md),
 which made the network plan a leaf the settings' writer and the Network
 Manager share, and the Network Manager, the one writer of a machine's
-links, a program of its own).
+links, a program of its own, and the owner's decision A-2 of 2026-12-18,
+[decision 0125](docs/decisions/0125-atomos-syscall.md), which made every
+system call atomos makes beyond the standard library's a leaf of its own
+-- rustix adopted, and the one crate whose unsafe code makes them -- so
+that PID 1 holds no `unsafe` of its own).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -541,6 +555,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
+| `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
@@ -598,7 +613,7 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`
-  over Debian's zlib, which unpacks DB-IP's database, and on `rustix`'s
+  over Debian's zlib, which unpacks DB-IP's database, and on `atomos-syscall`'s
   netlink, which the kernel's connection tracker is asked over (decision
   0092). It
   runs on the target, as the units of the `threats` module ask it
@@ -631,8 +646,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   drives the kernel towards, on `atomos-journal`, through which it says
   what it does and tells systemd, and on `atomos-version`; of the
   libraries, on `netlink-packet-route` and `netlink-packet-core`, the route
-  netlink family's messages, and on `rustix`, the socket they go over
-  (decision 0121). It runs on the target, the one writer of a machine's
+  netlink family's messages, and on `atomos-syscall`, the socket they go
+  over (decisions 0121, 0125). It runs on the target, the one writer of a machine's
   links, their addresses, routes and rules, and nothing from the build side
   reaches it.
 - `atomos-installer` may depend on `atomos-settings`, the file it writes, on
@@ -729,6 +744,11 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   says a feed's errors in (§5d rule 39). It is the build side's: a scan runs where
   images are built, never on a device (round 16), and nothing on the target
   reaches it. `atomos-cli` runs it as `atomos scan`.
+- `atomos-syscall` depends on nothing of this project, and any crate may
+  depend on it, PID 1 among them: every system call atomos makes beyond the
+  standard library's goes through its safe functions, and the only `unsafe`
+  of the workspace outside the graphics exception is under its `raw` module
+  (§3, [decision 0125](docs/decisions/0125-atomos-syscall.md)).
 - `atomos-epoch` depends on nothing of this project, and is only ever a
   build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
   share to work out their cache epochs (§5d rule 8).
@@ -1083,7 +1103,12 @@ rule.
    `fuzz/Cargo.toml` put it in place with `[patch.crates-io]`. It is no
    member and no atomos code: the rules of atomos code do not read it. A
    crate rewritten as atomos code, as `atomos-wayland` is of Smithay, is a
-   member under `crates/` instead, held to every rule.
+   member under `crates/` instead, held to every rule. One whose code
+   follows another's crate file by file -- adopted, as `atomos-syscall`
+   adopts rustix (decision 0125) -- is watched besides: `ci/adopted.tsv`
+   names the version taken and the version followed, with that `.crate`'s
+   checksum, `ci/adopted/<crate>.sha256` the upstream files the code
+   follows, and the crate's `ATTRIBUTION.md` the same files.
 
 **Enforcement:** the `deps` stage fails a version written in a member and a
 `description` that differs from §5's table; the `contract` stage's direction
@@ -1095,7 +1120,13 @@ For rule 4, the `deps` stage's `check_forks` fails a fork that is anything
 but its published files and its recorded change, anything under `forks/`
 that `ci/forks.tsv` does not record, and a manifest that does not patch the
 crate. It audits the published crate by its name and version, as a path
-source hides it from `cargo audit` and `cargo deny`.
+source hides it from `cargo audit` and `cargo deny`. Its `check_adopted`
+(`ci/adopted.py`) fails adopted code whose list disagrees with itself or
+its `ATTRIBUTION.md`, a version followed that crates.io does not list as
+recorded, and a newer release that changes a file the code follows -- until
+the change is read, what matters taken over, and the version followed moved
+on -- and audits the version followed; crates.io out of reach fails it, not
+passes it.
 
 ### A crate
 
@@ -1531,7 +1562,7 @@ namespace of the server's own: a `FIXED` case holds the check to each. And
 `check_uninterrupted_streams` (rule 38): `ci/uninterrupted-streams.py`
 reads every Rust file of a crate -- product, tests, harness, a test module
 of any form -- for a call that sets a socket's timeout
-(`set_read_timeout`, `set_write_timeout`, rustix's `set_socket_timeout`,
+(`set_read_timeout`, `set_write_timeout`, atomos-syscall's `set_socket_timeout`,
 as a method or by its path) outside the one module, counts what
 `ci/timed-sockets.tsv` admits file by file, exactly, so that the list only
 shrinks, and asks itself its `FIXED` cases first. A socket with no timeout
@@ -4327,10 +4358,11 @@ still finds it; the eighth, the tenth and the fourteenth places are withdrawn
 ones. The fourth was withdrawn and is granted again, the eleventh and twelfth
 are granted and not built yet, and the fifth narrowed to dpkg when apt left:
 
-1. **The syscall module in `atomos-init` and the `raw` modules in
-   `atomos-graphics` and `atomos-textdomain` may use `unsafe`** (§3; the
-   second the owner's of 2026-12-18, decision 0113; the third the owner's
-   of 2026-12-20, decision 0120).
+1. **The `raw` modules of `atomos-syscall`, `atomos-graphics` and
+   `atomos-textdomain` may use `unsafe`** (§3; the first the owner's
+   decision A-2 of 2026-12-18, decision 0125, in place of atomos-init's own
+   syscall module; the second the owner's of 2026-12-18, decision 0113; the
+   third the owner's of 2026-12-20, decision 0120).
 2. **The live installer system logs in automatically without a password** and
    runs the TUI as the payload of PID 1. Justification: the live system has no
    state, no secrets, and no network services; its only purpose is to show the

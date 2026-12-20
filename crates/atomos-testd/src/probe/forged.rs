@@ -24,9 +24,10 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::net::{AddressFamily, RecvFlags, SocketType, eth, ipproto};
+use atomos_syscall::time::Timespec;
 use atomos_testd::segment::{self, Segment};
-use rustix::event::{PollFd, PollFlags, Timespec, poll};
-use rustix::net::{AddressFamily, RecvFlags, SendFlags, SocketFlags, SocketType, eth, ipproto};
 
 use super::dhcp::Runner;
 use super::{Prober, Side, Stand, itself, run};
@@ -697,10 +698,9 @@ type HeldSource<'a> = (Ipv4Addr, &'a dyn Fn(&Side) -> bool, &'a str);
 /// source is whatever the packet says. Closed on `exec`, as `watch-segments`
 /// starts a command. Needs `CAP_NET_RAW`.
 pub(crate) fn raw_sender() -> std::io::Result<OwnedFd> {
-    Ok(rustix::net::socket_with(
+    Ok(atomos_syscall::net::socket(
         AddressFamily::INET,
         SocketType::RAW,
-        SocketFlags::CLOEXEC,
         Some(ipproto::RAW),
     )?)
 }
@@ -713,10 +713,9 @@ pub(crate) fn raw_sender() -> std::io::Result<OwnedFd> {
 /// Closed on `exec`, as `watch-segments` starts a command. Needs
 /// `CAP_NET_RAW`.
 pub(crate) fn packet_receiver() -> std::io::Result<OwnedFd> {
-    Ok(rustix::net::socket_with(
+    Ok(atomos_syscall::net::socket(
         AddressFamily::PACKET,
         SocketType::DGRAM,
-        SocketFlags::CLOEXEC,
         Some(eth::IP),
     )?)
 }
@@ -754,7 +753,7 @@ pub(crate) fn send_syn(
 /// `packet` sent on `socket` to `to`: a raw socket's goes to the address
 /// alone, as the packet says the port.
 fn sent(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> std::io::Result<()> {
-    rustix::net::sendto(socket, packet, SendFlags::empty(), &to)?;
+    atomos_syscall::net::sendto(socket, packet, &to)?;
     Ok(())
 }
 
@@ -798,9 +797,9 @@ pub(crate) fn watch_segments(
 
 /// What `poll` came to, an interruption by a signal taken for a wake with
 /// nothing ready: the wait is made again with what is left of it.
-fn woken(polled: rustix::io::Result<usize>) -> std::io::Result<usize> {
+fn woken(polled: Result<usize, atomos_syscall::Errno>) -> std::io::Result<usize> {
     match polled {
-        Err(rustix::io::Errno::INTR) => Ok(0),
+        Err(atomos_syscall::Errno::INTR) => Ok(0),
         polled => Ok(polled?),
     }
 }
@@ -823,7 +822,8 @@ pub(super) fn handed_until(
         let mut ready = [PollFd::new(&socket, PollFlags::IN)];
         let woke = woken(poll(&mut ready, Some(&timeout)))?;
         if woke > 0 {
-            let (_, length) = rustix::net::recv(&socket, &mut packet[..], RecvFlags::empty())?;
+            let (_, length) =
+                atomos_syscall::net::recv(&socket, &mut packet[..], RecvFlags::empty())?;
             if each(&packet[..length]) {
                 return Ok(true);
             }
@@ -2198,9 +2198,9 @@ mod tests {
     #[test]
     fn a_wait_interrupted_by_a_signal_is_made_again_and_a_failed_one_said() {
         assert_eq!(woken(Ok(1)).expect("ready"), 1);
-        assert_eq!(woken(Err(rustix::io::Errno::INTR)).expect("again"), 0);
+        assert_eq!(woken(Err(atomos_syscall::Errno::INTR)).expect("again"), 0);
         assert_eq!(
-            woken(Err(rustix::io::Errno::BADF)).map_err(|error| error.raw_os_error()),
+            woken(Err(atomos_syscall::Errno::BADF)).map_err(|error| error.raw_os_error()),
             Err(Some(9))
         );
     }

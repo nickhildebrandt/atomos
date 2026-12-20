@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The calls follow rustix 1.1.6's libc backend by Dan Gohman and the rustix
+// contributors, under the Apache License 2.0 (ATTRIBUTION.md).
+
+//! The system calls, and the only module of atomos that may say `unsafe`
+//! for the kernel: CONTRIBUTING §3's exception for `atomos-syscall`
+//! (decision 0125).
+//!
+//! Every function here makes one call into the C library -- a system call's
+//! wrapper, or `syscall(2)` where glibc has none -- with its arguments
+//! converted, and turns what it returns into a value or the [`Errno`] it
+//! failed with; nothing else. The decisions are in the safe modules beside
+//! it. A few make two calls where a precondition is the pair's, and say so.
+//! No function here is `unsafe` to call: what a call needs is held by the
+//! types it takes, and the preconditions are named once, here, so that each
+//! `SAFETY:` comment names the ones it rests on. The tests of the module a
+//! call serves hold each to it, against the running kernel.
+//!
+//! - **SC-1** A string the kernel reads is a [`CStr`](std::ffi::CStr)
+//!   borrowed for the call: it ends with its NUL, holds no other, and
+//!   outlives the call.
+//! - **SC-2** A descriptor handed to the kernel is a
+//!   [`BorrowedFd`](std::os::fd::BorrowedFd) for the call: open for its whole
+//!   length, since nothing can close what is borrowed. A descriptor the
+//!   kernel closes or replaces is an [`OwnedFd`](std::os::fd::OwnedFd) the
+//!   call takes, or one of the three standard streams, which
+//!   `io::as_standard_streams` alone replaces: it owns the file it copies,
+//!   keeps it open where its number is the stream's, and is for a process
+//!   whose 0 to 2 no other `OwnedFd` owns.
+//! - **SC-3** A buffer the kernel writes is a mutable slice borrowed for the
+//!   call, and the kernel is told its length, never more; a count the call
+//!   returns is at most that length, which the code holds by `min` or by a
+//!   check before it is used.
+//! - **SC-4** A structure the kernel reads or writes is a value of the C
+//!   type the call is declared with -- `libc`'s, for a call glibc wraps, the
+//!   kernel's layout for one made through `syscall(2)` -- borrowed for the
+//!   call; one the kernel only writes starts all zero, which is a valid
+//!   value of every such type here (integers and arrays of them), and is
+//!   read only after the call succeeded.
+//! - **SC-5** A descriptor the kernel returns is owned by an
+//!   [`OwnedFd`](std::os::fd::OwnedFd) from the moment it is checked
+//!   non-negative, and by nothing else: the kernel made it for this call.
+//! - **SC-6** An address the kernel reads is a byte slice in its wire form,
+//!   and the kernel is told its length; one the kernel writes is a byte
+//!   buffer it is told the length of, and what it says it wrote is clamped
+//!   to that buffer. The bytes are read by safe code (`net`), never as a C
+//!   structure.
+//! - **SC-7** An `ioctl` is made only with a request this crate names, and
+//!   handed the argument that request is defined with: a value of its type,
+//!   or a buffer whose length the request's own header bounds, checked first.
+//! - **SC-8** A call that would make another thread's memory or
+//!   descriptors invalid has no argument that asks it: `unshare` cannot be
+//!   told `CLONE_FILES`, and no call here unmaps memory or closes a
+//!   descriptor it does not own.
+//! - **SC-9** A vector of pointers the C library reads (`execv`'s
+//!   arguments) ends with a null pointer, and each pointer before it is a
+//!   string of SC-1.
+
+// The one place the crate lifts the lint, and the reason §3 names this
+// module.
+#![expect(
+    clippy::allow_attributes_without_reason,
+    reason = "the one `allow(unsafe_code)` of CONTRIBUTING section 3, worded as it words it and as its CI stage counts it"
+)]
+#![allow(unsafe_code)] // §15.1: the system calls, and nothing beyond them.
+
+use std::os::fd::{FromRawFd as _, OwnedFd};
+
+use crate::Errno;
+
+pub(crate) mod event;
+pub(crate) mod fs;
+pub(crate) mod io;
+pub(crate) mod mount;
+pub(crate) mod net;
+pub(crate) mod process;
+pub(crate) mod system;
+pub(crate) mod termios;
+pub(crate) mod thread;
+pub(crate) mod time;
+
+/// A call's `int` result: the value, or the error number it set.
+fn checked(returned: libc::c_int) -> Result<libc::c_int, Errno> {
+    if returned == -1 {
+        return Err(Errno::last());
+    }
+    Ok(returned)
+}
+
+/// A call's `ssize_t` result as a count: the count, or the error number.
+fn counted(returned: isize) -> Result<usize, Errno> {
+    usize::try_from(returned).map_err(|_| Errno::last())
+}
+
+/// A `syscall(2)`'s `long` result: the value, or the error number.
+fn checked_long(returned: libc::c_long) -> Result<libc::c_long, Errno> {
+    if returned == -1 {
+        return Err(Errno::last());
+    }
+    Ok(returned)
+}
+
+/// A call's descriptor, owned (SC-5).
+fn owned(returned: libc::c_int) -> Result<OwnedFd, Errno> {
+    let descriptor = checked(returned)?;
+    // SAFETY: SC-5 -- the kernel returned this descriptor for this call,
+    // it is checked non-negative above, and nothing else owns it.
+    Ok(unsafe { OwnedFd::from_raw_fd(descriptor) })
+}
+
+/// A descriptor `syscall(2)` returned, owned (SC-5).
+fn owned_long(returned: libc::c_long) -> Result<OwnedFd, Errno> {
+    let descriptor = checked_long(returned)?;
+    owned(libc::c_int::try_from(descriptor).map_err(|_| Errno::INVAL)?)
+}
+
+/// A value the C library takes a pointer to and fills, all zero until
+/// then (SC-4).
+fn zeroed<T: Zeroable>() -> T {
+    // SAFETY: SC-4 -- `Zeroable` is an unsafe trait, implemented only
+    // here, each under its own SAFETY comment, for types all-zero bytes are
+    // a value of.
+    unsafe { std::mem::zeroed() }
+}
+
+/// A type all-zero bytes are a value of: a C structure of integers and
+/// arrays of them, or an integer.
+///
+/// # Safety
+///
+/// An implementation promises that `std::mem::zeroed` makes a valid value
+/// of the type: no reference, no `NonNull`, no `NonZero`, no enum without
+/// a zero variant, no `bool` -- at any depth. It is unsafe to implement so
+/// that the promise is made only where the `unsafe` stage reads it, under
+/// `raw/`, never by a safe `impl` anywhere in the crate.
+// SAFETY: a declaration, no unsafe operation: it makes every
+// implementation an `unsafe impl` that answers for the promise above.
+pub(crate) unsafe trait Zeroable {}
+
+// SAFETY: SC-4 -- each of these is a C structure of integers and arrays of
+// integers alone (glibc's declarations, as `libc` mirrors them), or a
+// union of such members (`ifreq`, whose pointer members are null when
+// zero and read only after the call that writes them).
+unsafe impl Zeroable for libc::stat {}
+// SAFETY: as above, integers, `statx_timestamp`s of integers, and
+// padding arrays of integers.
+unsafe impl Zeroable for libc::statx {}
+// SAFETY: as above, integers alone.
+unsafe impl Zeroable for libc::statfs {}
+// SAFETY: as above, integers alone.
+unsafe impl Zeroable for libc::statvfs {}
+// SAFETY: as above, integers and an array of `cc_t`.
+unsafe impl Zeroable for libc::termios {}
+// SAFETY: as above, four `unsigned short`.
+unsafe impl Zeroable for libc::winsize {}
+// SAFETY: as above, two integers.
+unsafe impl Zeroable for libc::timespec {}
+// SAFETY: as above, two `timespec`.
+unsafe impl Zeroable for libc::itimerspec {}
+// SAFETY: as above, two integers.
+unsafe impl Zeroable for libc::rlimit64 {}
+// SAFETY: as above, integers and a union of integers and pointers, null
+// when zero, read only after `waitid` wrote them.
+unsafe impl Zeroable for libc::siginfo_t {}
+// SAFETY: as above, three integers.
+unsafe impl Zeroable for libc::ucred {}
+// SAFETY: as above, two integers.
+unsafe impl Zeroable for libc::timeval {}
+// SAFETY: as above, two integers.
+unsafe impl Zeroable for libc::linger {}
+// SAFETY: as above, a name of bytes and a union read after the call.
+unsafe impl Zeroable for libc::ifreq {}
+
+#[cfg(test)]
+mod tests {
+    use super::{checked, checked_long, counted, owned_long};
+    use crate::Errno;
+
+    #[test]
+    fn a_failed_result_is_the_errno_the_call_set() {
+        // The number is read from the thread right after the call; here
+        // a failed call sets it, and each conversion reads it.
+        let _ = std::fs::metadata("/nonexistent/atomos-syscall");
+        assert_eq!(checked(-1), Err(Errno::NOENT));
+        assert_eq!(checked(3), Ok(3));
+        let _ = std::fs::metadata("/nonexistent/atomos-syscall");
+        assert_eq!(counted(-1), Err(Errno::NOENT));
+        assert_eq!(counted(7), Ok(7));
+        let _ = std::fs::metadata("/nonexistent/atomos-syscall");
+        assert_eq!(checked_long(-1), Err(Errno::NOENT));
+        // A descriptor number no `int` holds is no descriptor.
+        assert_eq!(
+            owned_long(libc::c_long::from(i32::MAX) + 1).map(drop),
+            Err(Errno::INVAL)
+        );
+    }
+}

@@ -47,10 +47,10 @@ checksum = "9b34d609dfbaf33d6889b2b7106d3ca345eacad44200913df5ba02bfd31d2ba9"
 name = "atomos-archive-manager-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall",
  "bzip2",
  "flate2",
  "liblzma",
- "rustix",
  "tar",
  "tempfile",
  "thiserror",
@@ -74,8 +74,8 @@ name = "atomos-cache"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-syscall",
  "hex",
- "rustix",
  "thiserror",
 ]
 
@@ -105,12 +105,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-graphics",
  "atomos-journal",
+ "atomos-syscall",
  "atomos-wayland",
  "calloop",
  "dbus",
  "drm",
  "input",
- "rustix",
  "thiserror",
  "wayland-protocols",
  "wayland-server",
@@ -128,11 +128,11 @@ dependencies = [
  "atomos-hardware",
  "atomos-ingress",
  "atomos-journal",
+ "atomos-syscall",
  "atomos-vault",
  "atomos-world",
  "granit-parser",
  "hex",
- "rustix",
  "secrecy",
  "serde",
  "serde-saphyr",
@@ -164,8 +164,8 @@ dependencies = [
  "atomos-cryptography",
  "atomos-https",
  "atomos-journal",
+ "atomos-syscall",
  "atomos-version",
- "rustix",
  "thiserror",
  "ureq",
 ]
@@ -185,13 +185,13 @@ dependencies = [
  "atomos-journal",
  "atomos-modulekit",
  "atomos-oci",
+ "atomos-syscall",
  "atomos-template",
  "atomos-world",
  "flate2",
  "hex",
  "liblzma",
  "openssl",
- "rustix",
  "serde",
  "serde_json",
  "thiserror",
@@ -213,9 +213,9 @@ dependencies = [
  "atomos-cryptography",
  "atomos-https",
  "atomos-journal",
+ "atomos-syscall",
  "atomos-version",
  "flate2",
- "rustix",
  "thiserror",
  "ureq",
 ]
@@ -259,6 +259,7 @@ dependencies = [
  "atomos-scan",
  "atomos-settings",
  "atomos-sound-recorder-model",
+ "atomos-syscall",
  "atomos-template",
  "atomos-testd",
  "atomos-testkit",
@@ -321,10 +322,10 @@ name = "atomos-ingress"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "atomos-syscall",
  "atomos-version",
  "aya",
  "aya-obj",
- "rustix",
  "thiserror",
 ]
 
@@ -333,9 +334,9 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "atomos-syscall",
  "atomos-version",
  "hex",
- "libc",
  "thiserror",
 ]
 
@@ -388,10 +389,10 @@ version = "0.1.0"
 dependencies = [
  "atomos-journal",
  "atomos-network-plan",
+ "atomos-syscall",
  "atomos-version",
  "netlink-packet-core",
  "netlink-packet-route",
- "rustix",
  "thiserror",
 ]
 
@@ -412,9 +413,9 @@ dependencies = [
  "atomos-cryptography",
  "atomos-https",
  "atomos-journal",
+ "atomos-syscall",
  "flate2",
  "hex",
- "rustix",
  "serde",
  "serde_json",
  "thiserror",
@@ -506,6 +507,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-syscall"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "libc",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
@@ -524,11 +534,11 @@ dependencies = [
  "atomos-ingress",
  "atomos-journal",
  "atomos-mounts",
+ "atomos-syscall",
  "atomos-version",
  "atomos-world",
  "hex",
  "openssl",
- "rustix",
  "socket2",
  "thiserror",
 ]
@@ -541,7 +551,7 @@ dependencies = [
  "atomos-image",
  "atomos-journal",
  "atomos-qemu",
- "rustix",
+ "atomos-syscall",
  "thiserror",
  "tracing",
 ]
@@ -557,10 +567,10 @@ dependencies = [
  "atomos-image",
  "atomos-init",
  "atomos-journal",
+ "atomos-syscall",
  "atomos-vault",
  "atomos-version",
  "hex",
- "rustix",
  "thiserror",
  "ureq",
 ]
@@ -590,8 +600,8 @@ name = "atomos-wayland"
 version = "0.1.0"
 dependencies = [
  "atomos-journal",
+ "atomos-syscall",
  "calloop",
- "rustix",
  "thiserror",
  "wayland-protocols",
  "wayland-server",

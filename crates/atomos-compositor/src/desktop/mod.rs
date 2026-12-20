@@ -61,7 +61,7 @@ use wayland_server::protocol::wl_surface::WlSurface;
 use wayland_server::{DisplayHandle, Resource};
 
 use crate::cursor;
-use crate::time::{callback_time, now_us};
+use crate::time::callback_time;
 use pointer::Pointer;
 
 pub use popup::Popup;
@@ -212,6 +212,9 @@ pub struct Desktop {
     /// popup's grab and a window's move are asked for, once.
     pressed: Option<Press>,
     pointer: Pointer,
+    /// When the clients' requests now read were read, in microseconds of
+    /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
+    pub(crate) dispatched_us: i64,
 }
 
 impl Desktop {
@@ -264,6 +267,7 @@ impl Desktop {
                 f64::from(size.height) / 2.0,
                 image,
             ),
+            dispatched_us: 0,
         }
     }
 
@@ -642,7 +646,7 @@ impl CompositorHandler for Desktop {
         let client = surface.client().map(|client| client.id());
         let held = self.held.entry(client.clone()).or_default();
         let room = HELD_CALLBACKS.saturating_sub(*held);
-        let now = callback_time(now_us());
+        let now = callback_time(self.dispatched_us);
         for callback in callbacks.drain(room.min(callbacks.len())..) {
             callback.done(now);
         }

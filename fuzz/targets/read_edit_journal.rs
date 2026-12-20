@@ -37,7 +37,10 @@ fn exercise(key: &JournalKey, data: &[u8]) {
         again.as_ref().is_ok_and(|again| *again == journal),
         "a journal read that does not read again as it was written"
     );
-    assert!(journal.paths().all(Path::is_absolute), "a path not absolute");
+    assert!(
+        journal.paths().all(Path::is_absolute),
+        "a path not absolute"
+    );
     let sealed = journal.sealed(key, directory, WRITE);
     assert!(
         sealed.as_ref().is_ok_and(|sealed| {

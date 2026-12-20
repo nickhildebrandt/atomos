@@ -43,8 +43,11 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 /// the compositor takes as a pool.
 fn memory() -> std::fs::File {
     std::fs::File::from(
-        rustix::fs::memfd_create("atomos-compositor-test", rustix::fs::MemfdFlags::CLOEXEC)
-            .expect("a memfd"),
+        atomos_syscall::fs::memfd_create(
+            "atomos-compositor-test",
+            atomos_syscall::fs::MemfdFlags::CLOEXEC,
+        )
+        .expect("a memfd"),
     )
 }
 
@@ -136,7 +139,7 @@ impl World {
         let screen = Headless::new(
             atomos_graphics::Size { width, height },
             refresh_millihertz,
-            now_us(),
+            now_us().expect("the clock"),
         )
         .expect("a headless screen");
         let session = Session::new(screen, "HEADLESS-1", us(), None).expect("a session");
@@ -216,9 +219,11 @@ impl<S: Screen> World<S> {
             self.told.ended = true;
         }
         self.session
-            .dispatch_clients(now_us())
+            .dispatch_clients(now_us().expect("the clock"))
             .expect("the clients read");
-        self.session.advance(now_us()).expect("the session's frame");
+        self.session
+            .advance(now_us().expect("the clock"))
+            .expect("the session's frame");
         if let Some(guard) = self.connection.prepare_read() {
             // Nothing to read is not an error here.
             let _read = guard.read();
@@ -243,8 +248,10 @@ impl<S: Screen> World<S> {
                 .session
                 .deadline()
                 .map_or(Duration::from_millis(2), |deadline| {
-                    Duration::from_micros(u64::try_from(deadline - now_us()).unwrap_or(0))
-                        .min(Duration::from_millis(2))
+                    Duration::from_micros(
+                        u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0),
+                    )
+                    .min(Duration::from_millis(2))
                 });
             thread::sleep(wait);
         }
@@ -252,14 +259,14 @@ impl<S: Screen> World<S> {
 
     /// Hands the session `event`, and pumps.
     pub(crate) fn input(&mut self, event: Event) {
-        self.session.input(event, now_us());
+        self.session.input(event, now_us().expect("the clock"));
         self.pump();
     }
 
     /// The key `code` pressed or released.
     pub(crate) fn key(&mut self, code: u32, pressed: bool) {
         self.input(Event::Key {
-            time_us: now_us(),
+            time_us: now_us().expect("the clock"),
             code,
             pressed,
         });
@@ -274,7 +281,7 @@ impl<S: Screen> World<S> {
     /// The pointer placed at `x`, `y`.
     pub(crate) fn point(&mut self, x: f64, y: f64) {
         self.input(Event::Position {
-            time_us: now_us(),
+            time_us: now_us().expect("the clock"),
             x,
             y,
         });
@@ -283,7 +290,7 @@ impl<S: Screen> World<S> {
     /// The button `button` pressed or released.
     pub(crate) fn button(&mut self, button: u32, pressed: bool) {
         self.input(Event::Button {
-            time_us: now_us(),
+            time_us: now_us().expect("the clock"),
             button,
             pressed,
         });

@@ -160,7 +160,7 @@ fn headless() -> Headless {
             height: 48,
         },
         60_000,
-        now_us(),
+        now_us().expect("the clock"),
     )
     .expect("a headless screen")
 }
@@ -174,7 +174,7 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
     };
     let mut session = Session::new(screen, "FLIPPING-1", us(), None).expect("a session");
     // The first frame: the desktop starts damaged, the background to draw.
-    let start = now_us();
+    let start = now_us().expect("the clock");
     session.dispatch_clients(start).expect("no clients to read");
     session.advance(start).expect("the first frame drawn");
     assert!(session.screen().is_busy(), "the frame waits for its flip");
@@ -185,7 +185,7 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
         "nothing is due before the flip: no time is known, no frame may start"
     );
     // The flip: the frame drawn is shown.
-    let later = now_us();
+    let later = now_us().expect("the clock");
     session.screen().flips.push(later);
     session.flipped(later).expect("the flip read");
     assert!(!session.screen().is_busy());
@@ -195,8 +195,10 @@ fn a_frame_is_presented_when_its_page_flip_is_read() {
         "the frame was presented at its flip"
     );
     // A flip read with no frame drawn waiting is no frame's.
-    session.screen().flips.push(now_us());
-    session.flipped(now_us()).expect("a flip of no frame read");
+    session.screen().flips.push(now_us().expect("the clock"));
+    session
+        .flipped(now_us().expect("the clock"))
+        .expect("a flip of no frame read");
     assert_eq!(session.clock().state(), State::Idle);
 }
 
@@ -245,7 +247,9 @@ fn what_the_socket_brings_is_served_or_said() {
     let mut queue = connection.new_event_queue::<Synced>();
     let _sync = connection.display().sync(&queue.handle(), ());
     connection.flush().expect("sent");
-    session.dispatch_clients(now_us()).expect("the client read");
+    session
+        .dispatch_clients(now_us().expect("the clock"))
+        .expect("the client read");
     session.flush();
     let mut synced = Synced(false);
     queue.blocking_dispatch(&mut synced).expect("answered");
@@ -281,7 +285,7 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
     };
     let mut session =
         Session::new(screen, "FLIPPING-1", us(), Some(seat(&bus))).expect("a session");
-    let start = now_us();
+    let start = now_us().expect("the clock");
     session.dispatch_clients(start).expect("no clients to read");
     session.advance(start).expect("the first frame drawn");
     assert_eq!(session.clock().state(), State::DispatchedOne);
@@ -293,14 +297,18 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
         fake.say(Say::Active(active, !active));
         let started = std::time::Instant::now();
         loop {
-            session.read_logind(now_us()).expect("logind read");
+            session
+                .read_logind(now_us().expect("the clock"))
+                .expect("logind read");
             if session.take_said().iter().any(|(_, line)| line == said) {
                 break;
             }
             assert!(started.elapsed() < Timeout::Answer.duration(), "{said}");
         }
     }
-    session.advance(now_us()).expect("the frame presented");
+    session
+        .advance(now_us().expect("the clock"))
+        .expect("the frame presented");
     // Presented when it came back, which also scheduled the whole screen
     // to be drawn anew.
     assert_eq!(session.clock().state(), State::Scheduled);
@@ -396,7 +404,7 @@ fn starts_away(seat: Seat, fake: &FakeLogind, played: &Rc<RefCell<Played>>) {
             ),
         ]
     );
-    let now = now_us();
+    let now = now_us().expect("the clock");
     session.dispatch_clients(now).expect("no clients");
     session.advance(now + 100_000).expect("nothing drawn");
     assert_eq!(session.screen().renders, 0);
@@ -409,7 +417,9 @@ fn starts_away(seat: Seat, fake: &FakeLogind, played: &Rc<RefCell<Played>>) {
     assert_eq!(session.screen().told, [false, true]);
     let started = std::time::Instant::now();
     while session.screen().renders == 0 {
-        session.advance(now_us()).expect("a frame drawn");
+        session
+            .advance(now_us().expect("the clock"))
+            .expect("a frame drawn");
         assert!(
             started.elapsed() < Timeout::Answer.duration(),
             "never drawn"
@@ -460,10 +470,12 @@ fn a_screen_that_fails_to_draw_otherwise_ends_the_session_with_its_error() {
     let mut screen = Mastered::new();
     screen.broken = true;
     let mut session = Session::new(screen, "MASTERED-1", us(), None).expect("a session");
-    session.dispatch_clients(now_us()).expect("no clients");
+    session
+        .dispatch_clients(now_us().expect("the clock"))
+        .expect("no clients");
     let started = std::time::Instant::now();
     let error = loop {
-        if let Err(error) = session.advance(now_us()) {
+        if let Err(error) = session.advance(now_us().expect("the clock")) {
             break error;
         }
         assert!(

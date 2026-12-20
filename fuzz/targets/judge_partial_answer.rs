@@ -45,12 +45,22 @@ fn exercise(data: &[u8]) {
                 panic!("a range without a Content-Range that reads: {header:?}");
             };
             assert_eq!(range.first, asked.from, "{header:?}");
-            assert_eq!(range.last.checked_add(1), Some(asked.span.end), "{header:?}");
-            assert!(range.size.is_none_or(|size| size == asked.size), "{header:?}");
+            assert_eq!(
+                range.last.checked_add(1),
+                Some(asked.span.end),
+                "{header:?}"
+            );
+            assert!(
+                range.size.is_none_or(|size| size == asked.size),
+                "{header:?}"
+            );
         }
         Answer::Whole => {
             assert_eq!(asked.span.start, 0, "the whole file for a later span");
-            assert!(status == 200 || (status == 206 && !asked.ranged), "{status} {asked:?}");
+            assert!(
+                status == 200 || (status == 206 && !asked.ranged),
+                "{status} {asked:?}"
+            );
         }
         Answer::Missing => assert!(matches!(status, 404 | 410), "{status}"),
         Answer::Unranged | Answer::Again | Answer::Refused => {}

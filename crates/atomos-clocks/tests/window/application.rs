@@ -241,14 +241,20 @@ fn system_ticks() {
     assert!(!clock.seconds());
     let now = clock.timestamp();
     assert!(now.as_second() > crate::START, "the system's time is now");
-    assert!(clock.boot() > Duration::ZERO);
+    assert!(clock.boot().expect("the time since boot") > Duration::ZERO);
     // A system clock is not moved by a test.
     let (boot, far) = (
-        clock.boot(),
+        clock.boot().expect("the time since boot"),
         Duration::from_secs(crate::START.unsigned_abs()),
     );
     clock.advance(far);
-    assert!(clock.boot().saturating_sub(boot) < far);
+    assert!(
+        clock
+            .boot()
+            .expect("the time since boot")
+            .saturating_sub(boot)
+            < far
+    );
     drop(clock);
     settled();
 }
@@ -256,15 +262,18 @@ fn system_ticks() {
 /// Without a descriptor to spare, the kernel refuses a timer: the system's
 /// clock is not made, and a deadline of one made before is refused.
 fn system_refused() {
-    use rustix::process::{Resource, getrlimit, setrlimit};
+    use atomos_syscall::process::{Resource, getrlimit, setrlimit};
     let clock =
         clock::Clock::system(Words::english()).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let limit = getrlimit(Resource::Nofile);
+    let limit = getrlimit(Resource::Nofile).expect("the limit");
     let mut none = limit;
     none.current = Some(0);
     setrlimit(Resource::Nofile, none).unwrap_or_else(|error| panic!("{}", said(&error)));
     let made = clock::Clock::system(Words::english());
-    let scheduled = clock.schedule(clock.boot() + MOMENT, Box::new(|| ()));
+    let scheduled = clock.schedule(
+        clock.boot().expect("the time since boot") + MOMENT,
+        Box::new(|| ()),
+    );
     setrlimit(Resource::Nofile, limit).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
         matches!(made, Err(clock::Error::Timer(_))),
@@ -284,7 +293,7 @@ fn system_deadline() {
     let clock = system();
     let met = Rc::new(Cell::new(false));
     let noted = met.clone();
-    let soon = clock.boot() + MOMENT;
+    let soon = clock.boot().expect("the time since boot") + MOMENT;
     let schedule = clock
         .schedule(soon, Box::new(move || noted.set(true)))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -293,7 +302,10 @@ fn system_deadline() {
     let never = Rc::new(Cell::new(false));
     let noted = never.clone();
     let dropped = clock
-        .schedule(clock.boot() + MOMENT, Box::new(move || noted.set(true)))
+        .schedule(
+            clock.boot().expect("the time since boot") + MOMENT,
+            Box::new(move || noted.set(true)),
+        )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     drop(dropped);
     std::thread::sleep(MOMENT * 2);
@@ -329,7 +341,8 @@ fn atomos_clocks_model_offset() -> jiff::tz::Offset {
 fn fixed_deadlines() {
     let clock = fixed();
     let order = Rc::new(RefCell::new(Vec::new()));
-    let at = |seconds: u64| clock.boot() + Duration::from_secs(seconds);
+    let at =
+        |seconds: u64| clock.boot().expect("the time since boot") + Duration::from_secs(seconds);
     let noted = |name: &'static str| {
         let order = order.clone();
         Box::new(move || order.borrow_mut().push(name)) as Box<dyn Fn()>
@@ -355,7 +368,7 @@ fn fixed_deadlines() {
     // A schedule outliving its clock is dropped quietly.
     let other = fixed();
     let orphan = other
-        .schedule(other.boot(), noted("orphan"))
+        .schedule(other.boot().expect("the time since boot"), noted("orphan"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     drop(other);
     drop(orphan);
