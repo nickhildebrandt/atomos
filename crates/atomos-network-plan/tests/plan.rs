@@ -1,0 +1,692 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A plan written by the one writer and read by the one reader: a gateway's
+//! whole plan read back as it was written, and each way a plan can fail to
+//! hold together refused, naming what does not.
+
+use std::net::{IpAddr, Ipv4Addr};
+
+use atomos_network_plan::{
+    Address, Addressing, Authentication, BondMode, Error, Family, InterfaceName, Link, LinkKind,
+    MacvlanMode, Network, Peer, Place, Plan, Route, Rule, SecretReference, Session, VlanId,
+    VrrpGroup, WayOut, Wlan, read,
+};
+use proptest::prelude::{ProptestConfig, any, proptest};
+
+fn name(text: &str) -> InterfaceName {
+    InterfaceName::try_from(text.to_owned()).expect("a link's name")
+}
+
+fn entry(text: &str) -> SecretReference {
+    SecretReference::try_from(text.to_owned()).expect("an entry's name")
+}
+
+fn link(text: &str, kind: LinkKind) -> Link {
+    Link {
+        name: name(text),
+        kind,
+        master: None,
+    }
+}
+
+fn network(text: &str, link: &str, addressing: Addressing) -> Network {
+    Network {
+        name: name(text),
+        link: name(link),
+        addressing,
+        way_out: None,
+        resolvers: Vec::new(),
+    }
+}
+
+/// The gateway's links: two sockets in a bond carrying the LAN and a VLAN
+/// on it, a VLAN of the provider's on a third socket, a fourth socket, a
+/// guest card, a bridge with a port, a dummy, a macvlan and a `WireGuard`
+/// link.
+fn links() -> Vec<Link> {
+    let mut members = [
+        link("lan_a", LinkKind::Ethernet),
+        link("lan_b", LinkKind::Ethernet),
+    ];
+    for member in &mut members {
+        member.master = Some(name("lan"));
+    }
+    let mut port = link("lab_port", LinkKind::Ethernet);
+    port.master = Some(name("lab"));
+    vec![
+        members[0].clone(),
+        members[1].clone(),
+        link(
+            "lan",
+            LinkKind::Bond {
+                mode: BondMode::Lacp,
+            },
+        ),
+        link(
+            "iot",
+            LinkKind::Vlan {
+                parent: name("lan"),
+                id: VlanId::try_from(20).expect("an id"),
+            },
+        ),
+        link("dsl_port", LinkKind::Ethernet),
+        link(
+            "dsl_vlan",
+            LinkKind::Vlan {
+                parent: name("dsl_port"),
+                id: VlanId::try_from(7).expect("an id"),
+            },
+        ),
+        link("cable", LinkKind::Ethernet),
+        link("guest", LinkKind::Wireless),
+        link(
+            "lab",
+            LinkKind::Bridge {
+                vlan_filtering: true,
+            },
+        ),
+        port,
+        link("loop", LinkKind::Dummy),
+        link(
+            "probe",
+            LinkKind::Macvlan {
+                parent: name("cable"),
+                mode: MacvlanMode::Private,
+            },
+        ),
+        link(
+            "vpn",
+            LinkKind::Wireguard {
+                port: 51820,
+                key: entry("vpn_key"),
+                peers: vec![Peer {
+                    public: "xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=".to_owned(),
+                    allowed: vec!["10.9.0.2/32".parse().expect("a prefix")],
+                    endpoint: Some("peer.example.net:51820".to_owned()),
+                    keepalive: Some(25),
+                }],
+            },
+        ),
+    ]
+}
+
+/// A gateway with a little of everything a plan holds: two sockets in a
+/// bond carrying the LAN and a VLAN on it, a PPPoE way out over a VLAN of
+/// the provider's on a third socket, a DHCP way out in second place, a
+/// guest WLAN on its card, a bridge with a port, a dummy, a macvlan, a
+/// `WireGuard` network of its own, and a VRRP group.
+fn gateway() -> Plan {
+    let mut dsl = network("dsl", "dsl", Addressing::Session);
+    dsl.way_out = Some(WayOut {
+        place: Some(Place {
+            metric: 100,
+            table: 1001,
+        }),
+    });
+    let mut cable = network("cable", "cable", Addressing::Learnt);
+    cable.way_out = Some(WayOut {
+        place: Some(Place {
+            metric: 200,
+            table: 1002,
+        }),
+    });
+    let mut lan = network("lan", "lan", Addressing::Fixed);
+    lan.resolvers = vec![IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53))];
+    Plan {
+        machine: "gw01".to_owned(),
+        networks: vec![
+            lan,
+            network("iot", "iot", Addressing::Fixed),
+            dsl,
+            cable,
+            network("guest", "guest", Addressing::Learnt),
+            network("lab", "lab", Addressing::Fixed),
+            network("vpn", "vpn", Addressing::Fixed),
+        ],
+        links: links(),
+        addresses: vec![
+            Address {
+                link: name("lan"),
+                local: "192.168.10.1/24".parse().expect("a prefix"),
+            },
+            Address {
+                link: name("iot"),
+                local: "192.168.20.1/24".parse().expect("a prefix"),
+            },
+            Address {
+                link: name("lab"),
+                local: "2001:db8:5::1/64".parse().expect("a prefix"),
+            },
+            Address {
+                link: name("vpn"),
+                local: "10.9.0.1/24".parse().expect("a prefix"),
+            },
+        ],
+        routes: vec![
+            Route {
+                destination: "0.0.0.0/0".parse().expect("a prefix"),
+                gateway: None,
+                link: name("dsl"),
+                table: 1001,
+                metric: 100,
+            },
+            Route {
+                destination: "198.51.100.0/24".parse().expect("a prefix"),
+                gateway: Some(IpAddr::V4(Ipv4Addr::new(192, 168, 10, 254))),
+                link: name("lan"),
+                table: 254,
+                metric: 0,
+            },
+        ],
+        rules: vec![
+            Rule {
+                family: Family::Ipv4,
+                priority: 1001,
+                table: 1001,
+                mark: None,
+                suppress_prefix_length: Some(0),
+            },
+            Rule {
+                family: Family::Ipv4,
+                priority: 2001,
+                table: 1001,
+                mark: Some(1001),
+                suppress_prefix_length: None,
+            },
+        ],
+        sessions: vec![Session {
+            network: name("dsl"),
+            over: name("dsl_vlan"),
+            username: "dsl-customer-0001".to_owned(),
+            authentication: Some(Authentication::Chap),
+            password: entry("dsl_password"),
+        }],
+        wlans: vec![Wlan {
+            network: name("guest"),
+            link: name("guest"),
+            ssid: "Office Guests".to_owned(),
+            passphrase: entry("guest_passphrase"),
+        }],
+        vrrp: vec![VrrpGroup {
+            link: name("lan"),
+            id: 10,
+            priority: 200,
+            addresses: vec!["192.168.10.254/24".parse().expect("a prefix")],
+        }],
+    }
+}
+
+#[test]
+fn a_gateway_s_plan_is_read_as_it_was_written() {
+    let plan = gateway();
+    let written = plan.json();
+    assert!(written.ends_with("}\n"), "{written}");
+    assert!(written.contains("\"addressing\": \"session\""), "{written}");
+    assert!(written.contains("\"192.168.10.1/24\""), "{written}");
+    let back = read(written.as_bytes()).expect("the plan holds together");
+    assert_eq!(back, plan);
+    // Every way a session proves itself, every bond and macvlan mode and an
+    // empty plan, read back too.
+    for authentication in [Authentication::Pap, Authentication::MsChapV2] {
+        let mut other = gateway();
+        other.sessions[0].authentication = Some(authentication);
+        assert_eq!(read(other.json().as_bytes()).expect("a plan"), other);
+    }
+    for mode in [
+        BondMode::ActiveBackup,
+        BondMode::BalanceRr,
+        BondMode::BalanceXor,
+        BondMode::BalanceTlb,
+        BondMode::BalanceAlb,
+    ] {
+        let mut other = gateway();
+        other.links[2].kind = LinkKind::Bond { mode };
+        assert_eq!(read(other.json().as_bytes()).expect("a plan"), other);
+    }
+    for mode in [MacvlanMode::Vepa, MacvlanMode::Bridge] {
+        let mut other = gateway();
+        other.links[11].kind = LinkKind::Macvlan {
+            parent: name("cable"),
+            mode,
+        };
+        assert_eq!(read(other.json().as_bytes()).expect("a plan"), other);
+    }
+    assert_eq!(
+        read(Plan::default().json().as_bytes()).expect("a plan"),
+        Plan::default()
+    );
+}
+
+#[test]
+fn bytes_that_are_no_plan_are_refused_as_malformed() {
+    for bad in [
+        &b""[..],
+        b"{",
+        b"[]",
+        b"{\"machine\": \"gw01\"}",
+        b"\xff\xfe",
+    ] {
+        let refused = read(bad).expect_err("no plan");
+        assert!(matches!(refused, Error::Malformed(_)), "{refused:?}");
+        assert_eq!(
+            refused.to_string(),
+            "the network plan is not one: it is no JSON of a plan's form"
+        );
+    }
+    // A field the plan has no place for, and a value out of its type's
+    // bounds, are malformed too: the reader takes nothing it was not made
+    // for.
+    let unknown = gateway()
+        .json()
+        .replacen("\"machine\"", "\"extra\": 1, \"machine\"", 1);
+    assert!(matches!(read(unknown.as_bytes()), Err(Error::Malformed(_))));
+    let untagged = gateway().json().replacen("\"id\": 20", "\"id\": 4095", 1);
+    assert!(matches!(
+        read(untagged.as_bytes()),
+        Err(Error::Malformed(_))
+    ));
+    let unnamed = gateway().json().replacen("\"loop\"", "\"lo:op\"", 1);
+    assert!(matches!(read(unnamed.as_bytes()), Err(Error::Malformed(_))));
+}
+
+/// What a broken plan is refused with: the whole sentence.
+fn refused(change: impl FnOnce(&mut Plan)) -> String {
+    let mut plan = gateway();
+    change(&mut plan);
+    read(plan.json().as_bytes())
+        .expect_err("a plan that does not hold together")
+        .to_string()
+}
+
+#[test]
+fn a_link_declared_twice_or_on_a_link_nothing_declares_is_refused() {
+    assert_eq!(
+        refused(|plan| plan.links.push(link("loop", LinkKind::Dummy))),
+        "the network plan declares the link loop twice"
+    );
+    assert_eq!(
+        refused(|plan| plan.links[3].kind = LinkKind::Vlan {
+            parent: name("nowhere"),
+            id: VlanId::try_from(20).expect("an id"),
+        }),
+        "the link iot names nowhere, which the network plan does not declare"
+    );
+    assert_eq!(
+        refused(|plan| plan.links[0].master = Some(name("nowhere"))),
+        "the link lan_a names nowhere, which the network plan does not declare"
+    );
+}
+
+#[test]
+fn a_link_on_a_link_that_carries_no_frames_is_refused() {
+    assert_eq!(
+        refused(|plan| plan.links[3].kind = LinkKind::Vlan {
+            parent: name("vpn"),
+            id: VlanId::try_from(20).expect("an id"),
+        }),
+        "the link iot names vpn, which is a WireGuard link: it has to be a link that carries \
+         frames"
+    );
+    assert_eq!(
+        refused(|plan| plan.links[11].kind = LinkKind::Macvlan {
+            parent: name("loop"),
+            mode: MacvlanMode::Bridge,
+        }),
+        "the link probe names loop, which is a dummy link: it has to be a link that carries \
+         frames"
+    );
+}
+
+#[test]
+fn a_member_of_the_wrong_kind_or_of_no_bond_or_bridge_is_refused() {
+    let member = "it has to be a wired card in a bond; a link that forwards frames in a bridge";
+    assert_eq!(
+        refused(|plan| plan.links[3].master = Some(name("lan"))),
+        format!("the member iot of lan names iot, which is a VLAN device: {member}")
+    );
+    assert_eq!(
+        refused(|plan| plan.links[7].master = Some(name("lab"))),
+        format!("the member guest of lab names guest, which is a wireless card: {member}")
+    );
+    assert_eq!(
+        refused(|plan| plan.links[0].master = Some(name("cable"))),
+        "the link lan_a names cable, which is a wired card: it has to be a bond or a bridge"
+    );
+    // A bridge takes a bond, a VLAN, a dummy and a macvlan as its ports.
+    for port in [2, 3, 10, 11] {
+        let mut plan = gateway();
+        plan.links[port].master = Some(name("lab"));
+        if port == 2 {
+            plan.vrrp.clear();
+        }
+        read(plan.json().as_bytes()).expect("a bridge's port");
+    }
+}
+
+#[test]
+fn a_link_twice_beneath_another_is_no_cycle() {
+    // Two VLAN devices on one card, both ports of one bridge: the card is
+    // beneath the bridge twice over.
+    let mut plan = gateway();
+    for (vlan, id) in [("cable_10", 10), ("cable_11", 11)] {
+        let mut port = link(
+            vlan,
+            LinkKind::Vlan {
+                parent: name("cable"),
+                id: VlanId::try_from(id).expect("an id"),
+            },
+        );
+        port.master = Some(name("lab"));
+        plan.links.push(port);
+    }
+    assert_eq!(read(plan.json().as_bytes()).expect("a plan"), plan);
+}
+
+#[test]
+fn links_below_themselves_are_refused_as_a_cycle() {
+    assert_eq!(
+        refused(|plan| plan.links[3].kind = LinkKind::Vlan {
+            parent: name("iot"),
+            id: VlanId::try_from(20).expect("an id"),
+        }),
+        "the link iot is, through its parents and masters, below itself: the kernel makes no \
+         such link"
+    );
+    // Three links each the other's parent.
+    let mut plan = gateway();
+    plan.links.extend([
+        link(
+            "one",
+            LinkKind::Vlan {
+                parent: name("three"),
+                id: VlanId::try_from(1).expect("an id"),
+            },
+        ),
+        link(
+            "two",
+            LinkKind::Vlan {
+                parent: name("one"),
+                id: VlanId::try_from(2).expect("an id"),
+            },
+        ),
+        link(
+            "three",
+            LinkKind::Macvlan {
+                parent: name("two"),
+                mode: MacvlanMode::Vepa,
+            },
+        ),
+    ]);
+    assert!(matches!(
+        read(plan.json().as_bytes()),
+        Err(Error::Cycle { .. })
+    ));
+    // A VLAN device in the bridge it is on.
+    assert_eq!(
+        refused(|plan| {
+            let mut tagged = link(
+                "tagged",
+                LinkKind::Vlan {
+                    parent: name("lab"),
+                    id: VlanId::try_from(30).expect("an id"),
+                },
+            );
+            tagged.master = Some(name("lab"));
+            plan.links.push(tagged);
+        }),
+        "the link lab is, through its parents and masters, below itself: the kernel makes no \
+         such link"
+    );
+}
+
+#[test]
+fn two_peers_of_one_key_are_refused() {
+    assert_eq!(
+        refused(|plan| {
+            if let LinkKind::Wireguard { peers, .. } = &mut plan.links[12].kind {
+                peers.push(peers[0].clone());
+            }
+        }),
+        "the network plan declares the peer xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg= of the \
+         link vpn twice"
+    );
+}
+
+#[test]
+fn a_network_twice_or_on_no_link_of_its_own_is_refused() {
+    assert_eq!(
+        refused(|plan| plan
+            .networks
+            .push(network("lan", "loop", Addressing::Fixed))),
+        "the network plan declares the network lan twice"
+    );
+    assert_eq!(
+        refused(|plan| plan
+            .networks
+            .push(network("more", "lan", Addressing::Fixed))),
+        "the network plan declares the link lan as a network's twice"
+    );
+    assert_eq!(
+        refused(|plan| plan.networks[1].link = name("nowhere")),
+        "the network iot names nowhere, which the network plan does not declare"
+    );
+    assert_eq!(
+        refused(|plan| plan.networks[2].link = name("loop")),
+        "the network dsl names loop, which is a dummy link: it has to be the session's own \
+         link, which the plan declares no link of that name beside"
+    );
+    assert_eq!(
+        refused(|plan| plan.sessions.clear()),
+        "the network dsl names a session for dsl, which the network plan does not declare"
+    );
+    assert_eq!(
+        refused(|plan| plan.networks[3].way_out = Some(WayOut {
+            place: Some(Place {
+                metric: 1,
+                table: 0,
+            }),
+        })),
+        "the network cable: table 0 is no table (RT_TABLE_UNSPEC)"
+    );
+}
+
+#[test]
+fn an_address_twice_on_a_link_or_on_no_link_is_refused() {
+    assert_eq!(
+        refused(|plan| plan.addresses[0].link = name("nowhere")),
+        "the address 192.168.10.1/24 on nowhere names nowhere, which the network plan does not \
+         declare"
+    );
+    assert_eq!(
+        refused(|plan| {
+            let mut again = plan.addresses[0].clone();
+            again.local = "192.168.10.1/32".parse().expect("a prefix");
+            plan.addresses.push(again);
+        }),
+        "the network plan declares the address 192.168.10.1/32 on lan twice"
+    );
+}
+
+#[test]
+fn a_tunnel_s_end_may_be_its_wire_s_address() {
+    let mut plan = gateway();
+    plan.addresses.push(Address {
+        link: name("vpn"),
+        local: "192.168.10.1/32".parse().expect("a prefix"),
+    });
+    assert_eq!(read(plan.json().as_bytes()).expect("a plan"), plan);
+}
+
+#[test]
+fn a_route_or_a_rule_that_cannot_be_is_refused() {
+    assert_eq!(
+        refused(|plan| plan.routes[1].link = name("nowhere")),
+        "the route to 198.51.100.0/24 in table 254 names nowhere, which the network plan does \
+         not declare"
+    );
+    assert_eq!(
+        refused(|plan| plan.routes[1].gateway = Some("2001:db8::1".parse().expect("an address"))),
+        "the route to 198.51.100.0/24 in table 254: its router is of another family than its \
+         destination"
+    );
+    assert_eq!(
+        refused(|plan| plan.routes[1].table = 0),
+        "the route to 198.51.100.0/24 in table 0: table 0 is no table (RT_TABLE_UNSPEC)"
+    );
+    // An IPv6 route of no metric is held at 1024: two routes the kernel
+    // holds as one.
+    assert_eq!(
+        refused(|plan| {
+            for metric in [0, 1024] {
+                plan.routes.push(Route {
+                    destination: "::/0".parse().expect("a prefix"),
+                    gateway: None,
+                    link: name("lab"),
+                    table: 254,
+                    metric,
+                });
+            }
+        }),
+        "the network plan declares the route to ::/0 in table 254 twice"
+    );
+    assert_eq!(
+        refused(|plan| plan.routes.push(plan.routes[1].clone())),
+        "the network plan declares the route to 198.51.100.0/24 in table 254 twice"
+    );
+    assert_eq!(
+        refused(|plan| plan.rules[0].table = 0),
+        "the IPv4 rule of priority 1001: table 0 is no table (RT_TABLE_UNSPEC)"
+    );
+    assert_eq!(
+        refused(|plan| plan.rules[0].suppress_prefix_length = Some(129)),
+        "the IPv4 rule of priority 1001: it passes over prefixes longer than any address"
+    );
+    assert_eq!(
+        refused(|plan| plan.rules.push(plan.rules[1])),
+        "the network plan declares the IPv4 rule of priority 2001 twice"
+    );
+}
+
+#[test]
+fn a_session_twice_for_no_session_or_over_no_wire_is_refused() {
+    assert_eq!(
+        refused(|plan| plan.sessions.push(plan.sessions[0].clone())),
+        "the network plan declares the session of dsl twice"
+    );
+    assert_eq!(
+        refused(|plan| {
+            let mut other = plan.sessions[0].clone();
+            other.network = name("lan");
+            plan.sessions.push(other);
+        }),
+        "the session of lan names a network lan that is a session, which the network plan does \
+         not declare"
+    );
+    assert_eq!(
+        refused(|plan| plan.sessions[0].over = name("nowhere")),
+        "the session of dsl names nowhere, which the network plan does not declare"
+    );
+    assert_eq!(
+        refused(|plan| plan.sessions[0].over = name("guest")),
+        "the session of dsl names guest, which is a wireless card: it has to be a wired card, a \
+         bond or a VLAN device"
+    );
+}
+
+#[test]
+fn a_wireless_network_that_cannot_be_joined_is_refused() {
+    assert_eq!(
+        refused(|plan| plan.wlans.push(plan.wlans[0].clone())),
+        "the network plan declares the wireless network guest twice"
+    );
+    assert_eq!(
+        refused(|plan| plan.wlans[0].network = name("nowhere")),
+        "the wireless network nowhere names nowhere, which the network plan does not declare"
+    );
+    assert_eq!(
+        refused(|plan| plan.wlans[0].link = name("nowhere")),
+        "the wireless network guest names nowhere, which the network plan does not declare"
+    );
+    assert_eq!(
+        refused(|plan| plan.wlans[0].link = name("cable")),
+        "the wireless network guest names cable, which is a wired card: it has to be a wireless \
+         card"
+    );
+    for ssid in [String::new(), "x".repeat(33)] {
+        assert_eq!(
+            refused(|plan| plan.wlans[0].ssid = ssid),
+            "the wireless network guest: an SSID is 1 to 32 bytes (IEEE 802.11)"
+        );
+    }
+}
+
+#[test]
+fn a_vrrp_group_out_of_its_protocol_s_numbers_is_refused() {
+    assert_eq!(
+        refused(|plan| plan.vrrp[0].link = name("nowhere")),
+        "the VRRP group 10 on nowhere names nowhere, which the network plan does not declare"
+    );
+    assert_eq!(
+        refused(|plan| plan.vrrp.push(plan.vrrp[0].clone())),
+        "the network plan declares the VRRP group 10 on lan twice"
+    );
+    assert_eq!(
+        refused(|plan| plan.vrrp[0].id = 0),
+        "the VRRP group 0 on lan: a virtual router's id is 1 to 255"
+    );
+    for priority in [0, 255] {
+        assert!(
+            refused(|plan| plan.vrrp[0].priority = priority).contains("RFC 9568, section 5.2.4"),
+            "{priority}"
+        );
+    }
+    assert_eq!(
+        refused(|plan| plan.vrrp[0].addresses.clear()),
+        "the VRRP group 10 on lan: a group holds one address at least"
+    );
+}
+
+#[test]
+fn every_kind_of_link_is_said_by_its_kind() {
+    // Each kind, as the parent of a VLAN that cannot be on it or the
+    // master of a card that cannot be in it.
+    let master = |kind: &str| {
+        refused(|plan| {
+            plan.links[0].master = Some(name(kind));
+        })
+    };
+    assert!(master("guest").contains("which is a wireless card"));
+    assert!(master("iot").contains("which is a VLAN device"));
+    assert!(master("probe").contains("which is a macvlan link"));
+    assert!(master("vpn").contains("which is a WireGuard link"));
+    assert!(refused(|plan| plan.wlans[0].link = name("lab")).contains("which is a bridge"));
+    assert!(refused(|plan| plan.wlans[0].link = name("lan")).contains("which is a bond"));
+}
+
+proptest! {
+    // A hundred cases: each is a whole plan written and read.
+    #![proptest_config(ProptestConfig::with_cases(100))]
+
+    #[test]
+    fn whatever_a_plan_s_numbers_it_reads_back_as_written(
+        metric in any::<u32>(),
+        table in 1u32..,
+        priority in 1u8..=254,
+        id in 1u8..,
+        vlan in 1u16..=4094,
+        suppress in 0u8..=128,
+    ) {
+        let mut plan = gateway();
+        if let Some(way_out) = &mut plan.networks[3].way_out {
+            way_out.place = Some(Place { metric, table });
+        }
+        plan.vrrp[0].priority = priority;
+        plan.vrrp[0].id = id;
+        plan.links[3].kind = LinkKind::Vlan {
+            parent: name("lan"),
+            id: VlanId::try_from(vlan).expect("an id"),
+        };
+        plan.rules[0].suppress_prefix_length = Some(suppress);
+        assert_eq!(read(plan.json().as_bytes()).expect("a plan"), plan);
+    }
+}

@@ -1175,6 +1175,60 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
 - **`third_party`** (Q-228): there is none, and decision 0014 never mentioned
   one; nothing to delete.
 
+## The atomos Network Manager — answered 2026-12-18
+
+The owner's answers A-1 to A-10 to the research's questions (atomos-coordination
+`research/atomos-network-manager.md` §11.5), and the roadmap's milestone M21.
+
+**Built (2026-12-20, `feat/network-manager-core`, stages 1 and 2):** the
+foundation, roadmap M21.1 to M21.3 --
+[decision 0121](../decisions/0121-the-network-manager-speaks-route-netlink-itself.md),
+[Q-522](../QUESTIONS.md#settled):
+
+- **The plan** (`atomos-network-plan`): one definition of networks, links
+  (cards, bonds, VLAN devices, bridges, dummies, macvlan, WireGuard),
+  addresses, routes, rules, PPPoE sessions, WLANs, VRRP groups and
+  enforcement elements, the family carried in every address, route and
+  rule; one reader that refuses a plan that does not hold together and
+  names what; the writer. `atomos_settings::plan` makes it from the
+  bindings beside the keyfiles, held by golden files and property tests;
+  `read_plan` fuzzed.
+- **The netlink layer**: requests, dumps read again where the kernel
+  changed a table under them, and announcements, an overrun heard as one;
+  links of every kind above, addresses, routes and rules of both families,
+  held to `ip -json` in user and network namespaces of the tests' own.
+- **The reconciler and the service**: the intended state a pure function
+  of the plan and the leases; writes in the research's order, a member
+  brought up only in its master and a card taken down before a bond takes
+  it; ownership by protocol 167; adoption, and pruning only after the first
+  pass that found the plan whole; declared links never made again; a
+  refusal blocking its link for the pass; `READY=1`, `STATUS=` and the
+  watchdog; a retry after a second, doubling to a minute.
+- **The review of 2026-12-20, fixed in the same block** (the coordinator's
+  decisions, Q-522): an unreadable answer refuses the whole look, counted
+  and said at `err`, `read_route_netlink` fuzzed; the plan's IPv6 addresses
+  without duplicate address detection, a failed one a conflict; a changed
+  route replaced in one write; a delete answered "not there" looked for
+  again; `promote_secondaries` set per link by the reconciler, no sysctl
+  file relied on; a card not there waited for while udev may name it, then
+  said at `crit` where a served network is on it (Q-517); the watchdog
+  answered without a pass; a `veth` a card only in a container; bond
+  members' `.link` files by `PermanentMACAddress=`; `options bonding
+  max_bonds=0`, so that loading the module makes no `bond0`. Adoption that
+  waits for kept facts is written into M21.6.
+
+**Left:** the image -- the plan written into it behind the preview feature
+`network-manager-preview`, which release builds refuse, and the units, with
+`CAP_NET_ADMIN` and `AF_NETLINK` and `AF_UNIX` alone --;
+WireGuard's keys and peers, ethtool, qdisc, nl80211 and the nf_tables read
+over generic netlink; per-link sysctls, offloads, rfkill and the regulatory
+domain; the file-descriptor store with its sealed memfd, the kept state
+places and the journal's catalogue; extended acknowledgements, strict
+dumps and groups above 32, which wait for `atomos-syscall` (M4.77); and
+every row from M21.4 on.
+
+---
+
 ## Round 15 — answered 2026-10-25
 
 The owner's answers to Q-232 … Q-269, with a new central concept (the

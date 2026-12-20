@@ -2413,7 +2413,7 @@ fn bound() -> Rootfs {
                 profile(
                     "etc/systemd/network/10-atomos-private.link",
                     0o644,
-                    "[Match]\nMACAddress=52:54:00:00:00:01\n\n[Link]\nName=private\n",
+                    "[Match]\nPermanentMACAddress=52:54:00:00:00:01\n\n[Link]\nName=private\n",
                 ),
             ],
             bound: vec!["private".to_owned()],
@@ -2447,7 +2447,10 @@ fn bound() -> Rootfs {
 fn a_machine_s_networks_are_bound_to_its_sockets_by_their_profiles() {
     let image = bound();
     let link = text(&image, "/etc/systemd/network/10-atomos-private.link");
-    assert!(link.contains("MACAddress=52:54:00:00:00:01"), "{link}");
+    assert!(
+        link.contains("PermanentMACAddress=52:54:00:00:00:01"),
+        "{link}"
+    );
     assert!(link.contains("Name=private"), "{link}");
     let keyfile = "/etc/NetworkManager/system-connections/private.nmconnection";
     let profile = text(&image, keyfile);

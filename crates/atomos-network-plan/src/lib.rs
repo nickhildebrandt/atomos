@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The network plan: what a machine's networks are, as the build (or the
+//! installer, for a machine whose wiring it finds) derives them from the
+//! configuration and the machine's bindings, and as the atomos Network
+//! Manager's reconciler reads it at its start (research
+//! atomos-network-manager, section 4.6, layer P).
+//!
+//! The plan is the one Rust definition of the network's entities: the
+//! networks, the links that carry them, the addresses, routes and routing
+//! rules, the ways out, the sessions a provider is dialled with, the
+//! wireless networks, the `WireGuard` peers and the VRRP groups -- and the
+//! enforcement element, the run-time entity the firewall's sets hold. The
+//! plan's writer (`atomos_settings::plan`), the reconciler, its agents and
+//! the fuzz target `read_plan` all take them from here, so that what the
+//! build derives and what the daemon reads are one description (CONTRIBUTING
+//! §5).
+//!
+//! Three properties hold for every value:
+//!
+//! - **Every address, route and rule carries its address family**, in its
+//!   [`Prefix`] or [`std::net::IpAddr`]: IPv6 is an addition to a plan,
+//!   never a redesign of it.
+//! - **A secret is named, never held**: a [`SecretReference`] is the vault
+//!   entry the secret is in.
+//! - **A plan [`read`] is a plan that holds together**: every name it
+//!   references is declared, nothing is declared twice, the links' lower
+//!   links form no cycle, and every number is within its protocol's
+//!   bounds. The reconciler acts on nothing a reader of the file could not
+//!   have refused.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod entities;
+mod file;
+mod names;
+mod prefixes;
+
+pub use entities::{
+    Address, Addressing, Authentication, BondMode, EnforcementElement, Link, LinkKind, MacvlanMode,
+    Network, Peer, Place, Plan, Route, Rule, Session, VrrpGroup, WayOut, Wlan,
+};
+pub use file::{Error, read};
+pub use names::{InterfaceName, SecretReference, Unnamed, Unreferenced, Untagged, VlanId};
+pub use prefixes::{Family, Prefix, Unprefixed};

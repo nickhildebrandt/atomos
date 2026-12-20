@@ -1,0 +1,111 @@
+{
+  "machine": "gw01",
+  "networks": [
+    {
+      "name": "guests",
+      "link": "guests",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    },
+    {
+      "name": "office",
+      "link": "office",
+      "addressing": "learnt",
+      "way_out": {
+        "place": null
+      },
+      "resolvers": []
+    },
+    {
+      "name": "private",
+      "link": "private",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    },
+    {
+      "name": "vpn",
+      "link": "vpn",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    }
+  ],
+  "links": [
+    {
+      "name": "guests",
+      "kind": {
+        "vlan": {
+          "parent": "private",
+          "id": 40
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "office",
+      "kind": "wireless",
+      "master": null
+    },
+    {
+      "name": "private",
+      "kind": "ethernet",
+      "master": null
+    },
+    {
+      "name": "vpn",
+      "kind": {
+        "wireguard": {
+          "port": 51821,
+          "key": "wireguard_vpn",
+          "peers": [
+            {
+              "public": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+              "allowed": [
+                "10.99.0.2/32"
+              ],
+              "endpoint": null,
+              "keepalive": null
+            },
+            {
+              "public": "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
+              "allowed": [
+                "10.99.0.3/32"
+              ],
+              "endpoint": null,
+              "keepalive": null
+            }
+          ]
+        }
+      },
+      "master": null
+    }
+  ],
+  "addresses": [
+    {
+      "link": "guests",
+      "local": "192.168.40.1/24"
+    },
+    {
+      "link": "private",
+      "local": "192.168.10.1/24"
+    },
+    {
+      "link": "vpn",
+      "local": "10.99.0.1/24"
+    }
+  ],
+  "routes": [],
+  "rules": [],
+  "sessions": [],
+  "wlans": [
+    {
+      "network": "office",
+      "link": "office",
+      "ssid": "Office 5GHz",
+      "passphrase": "office-wlan"
+    }
+  ],
+  "vrrp": []
+}

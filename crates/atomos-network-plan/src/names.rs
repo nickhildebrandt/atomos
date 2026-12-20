@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The names and numbers a plan holds to their protocol's rules as it is
+//! read: a link's name as the kernel takes one, a VLAN id as IEEE 802.1Q
+//! allows one, and a vault entry's name as the vault holds one.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+/// A link's name, as the kernel takes one (`dev_valid_name` in
+/// `net/core/dev.c`): one to fifteen bytes -- `IFNAMSIZ` less the zero that
+/// ends it -- none of them a slash, a colon, white space or a zero, and
+/// neither `.` nor `..`.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct InterfaceName(String);
+
+impl InterfaceName {
+    /// The longest name the kernel takes, in bytes.
+    pub const LONGEST: usize = 15;
+
+    /// The name, as the kernel is told it.
+    #[must_use]
+    pub fn word(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Why a name is no link's.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{name:?} is no link's name: a link is named with 1 to 15 bytes, none of them a slash, a \
+     colon, white space or a zero, and neither `.` nor `..` (the kernel's dev_valid_name)"
+)]
+pub struct Unnamed {
+    /// The name as it was given.
+    pub name: String,
+}
+
+impl TryFrom<String> for InterfaceName {
+    type Error = Unnamed;
+
+    fn try_from(name: String) -> Result<Self, Unnamed> {
+        let refused = name.is_empty()
+            || name.len() > Self::LONGEST
+            || name == "."
+            || name == ".."
+            || name
+                .bytes()
+                .any(|byte| matches!(byte, b'/' | b':' | 0) || byte.is_ascii_whitespace());
+        if refused {
+            return Err(Unnamed { name });
+        }
+        Ok(Self(name))
+    }
+}
+
+impl From<InterfaceName> for String {
+    fn from(name: InterfaceName) -> Self {
+        name.0
+    }
+}
+
+impl fmt::Display for InterfaceName {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+/// A VLAN id, 1 to 4094: IEEE 802.1Q reserves 0 for a frame that carries
+/// a priority and no VLAN, and 4095 for the implementation's own use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "u16", into = "u16")]
+pub struct VlanId(u16);
+
+impl VlanId {
+    /// The id, as the kernel is told it.
+    #[must_use]
+    pub fn number(self) -> u16 {
+        self.0
+    }
+}
+
+/// Why a number is no VLAN id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{0} is no VLAN id: an id is 1 to 4094 (IEEE 802.1Q reserves 0 and 4095)")]
+pub struct Untagged(pub u16);
+
+impl TryFrom<u16> for VlanId {
+    type Error = Untagged;
+
+    fn try_from(id: u16) -> Result<Self, Untagged> {
+        if (1..=4094).contains(&id) {
+            Ok(Self(id))
+        } else {
+            Err(Untagged(id))
+        }
+    }
+}
+
+impl From<VlanId> for u16 {
+    fn from(id: VlanId) -> Self {
+        id.0
+    }
+}
+
+/// A secret, named: the vault entry it is in, never the secret itself. A
+/// name is 1 to 64 characters of `a-z`, `0-9`, `_` and `-`, as the vault
+/// holds one (`atomos-vault`'s `format`).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct SecretReference(String);
+
+impl SecretReference {
+    /// The longest name of an entry, as the vault holds one.
+    pub const LONGEST: usize = 64;
+
+    /// The entry's name.
+    #[must_use]
+    pub fn word(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Why a name is no vault entry's.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{name:?} names no vault entry: an entry is named with 1 to 64 characters of a-z, 0-9, \
+     underscore and hyphen"
+)]
+pub struct Unreferenced {
+    /// The name as it was given.
+    pub name: String,
+}
+
+impl TryFrom<String> for SecretReference {
+    type Error = Unreferenced;
+
+    fn try_from(name: String) -> Result<Self, Unreferenced> {
+        let named = !name.is_empty()
+            && name.len() <= Self::LONGEST
+            && name.bytes().all(|byte| {
+                byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"_-".contains(&byte)
+            });
+        if named {
+            Ok(Self(name))
+        } else {
+            Err(Unreferenced { name })
+        }
+    }
+}
+
+impl From<SecretReference> for String {
+    fn from(name: SecretReference) -> Self {
+        name.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{InterfaceName, SecretReference, VlanId};
+
+    #[test]
+    fn a_link_s_name_is_held_to_the_kernel_s_rules() {
+        for good in ["lan", "external_port", "a", "x23456789012345", "wg-0.1"] {
+            let name = InterfaceName::try_from(good.to_owned()).expect("a link's name");
+            assert_eq!(name.word(), good);
+            assert_eq!(name.to_string(), good);
+            assert_eq!(String::from(name), good);
+        }
+        for bad in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "a:1",
+            "a b",
+            "a\tb",
+            "x234567890123456",
+            "a\0",
+        ] {
+            let refused = InterfaceName::try_from(bad.to_owned()).expect_err(bad);
+            assert_eq!(refused.name, bad);
+            assert!(refused.to_string().contains("dev_valid_name"));
+        }
+    }
+
+    #[test]
+    fn a_vlan_id_is_one_to_four_thousand_and_ninety_four() {
+        for good in [1, 7, 4094] {
+            assert_eq!(VlanId::try_from(good).expect("an id").number(), good);
+            assert_eq!(u16::from(VlanId::try_from(good).expect("an id")), good);
+        }
+        for bad in [0, 4095, u16::MAX] {
+            let refused = VlanId::try_from(bad).expect_err("no id");
+            assert_eq!(refused.0, bad);
+            assert!(refused.to_string().contains("1 to 4094"));
+        }
+    }
+
+    #[test]
+    fn a_secret_is_named_as_the_vault_names_an_entry() {
+        for good in ["pppoe_password", "wlan-office", "a", &"x".repeat(64)] {
+            let name = SecretReference::try_from(good.to_owned()).expect("an entry");
+            assert_eq!(name.word(), good);
+            assert_eq!(String::from(name), good);
+        }
+        for bad in ["", "Upper", "a b", "a/b", &"x".repeat(65)] {
+            let refused = SecretReference::try_from(bad.to_owned()).expect_err(bad);
+            assert_eq!(refused.name, bad);
+            assert!(refused.to_string().contains("vault entry"));
+        }
+    }
+}

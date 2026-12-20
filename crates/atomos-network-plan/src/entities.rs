@@ -1,0 +1,330 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The entities of a plan, and the plan that holds them: tables that name
+//! each other, as the kernel's own objects do -- a link by its name, an
+//! address by the link it is on -- so that each entity is written once and
+//! the reconciler compares each with what the kernel says one by one.
+
+use std::net::IpAddr;
+
+use serde::{Deserialize, Serialize};
+
+use crate::names::{InterfaceName, SecretReference, VlanId};
+use crate::prefixes::{Family, Prefix};
+
+/// A machine's network plan.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Plan {
+    /// The machine the plan is for, by its host name: said in the journal
+    /// beside what the reconciler does, never acted on.
+    pub machine: String,
+    /// The networks, each once.
+    pub networks: Vec<Network>,
+    /// Every link the plan declares: the cards the hardware brings, and
+    /// what the reconciler makes on them.
+    pub links: Vec<Link>,
+    /// The addresses the machine has of its own on its links, whatever
+    /// learns none from its network.
+    pub addresses: Vec<Address>,
+    /// The routes the plan declares; a learnt network's routes are facts
+    /// of its lease, not the plan's.
+    pub routes: Vec<Route>,
+    /// The routing rules: the ways out's places (Q-272).
+    pub rules: Vec<Rule>,
+    /// The `PPPoE` sessions a provider is dialled with (Q-112).
+    pub sessions: Vec<Session>,
+    /// The wireless networks the machine joins.
+    pub wlans: Vec<Wlan>,
+    /// The VRRP groups the machine is a member of (RFC 9568).
+    pub vrrp: Vec<VrrpGroup>,
+}
+
+/// A network: its name, the link its traffic is on, how it is addressed
+/// and whether the machine leaves through it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Network {
+    /// Its name, which every rule and service names it by.
+    pub name: InterfaceName,
+    /// The link its addresses are on: a link of the plan, or -- for a
+    /// network that is a `PPPoE` session -- the session's own, which is made
+    /// when the session is, and named after the network.
+    pub link: InterfaceName,
+    /// How it is addressed.
+    pub addressing: Addressing,
+    /// Whether the machine leaves through it, and in which place.
+    pub way_out: Option<WayOut>,
+    /// The resolvers it is told to ask beside an address of its own, which
+    /// no server of the network tells it.
+    pub resolvers: Vec<IpAddr>,
+}
+
+/// How a network is addressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Addressing {
+    /// By the plan's [`Address`]es, on the network's link: the machine is
+    /// the network's authority for them (RFC 5227, section 2.4).
+    Fixed,
+    /// By the network's DHCP server, learnt by its link's engine.
+    Learnt,
+    /// By the session its [`Session`] dials.
+    Session,
+}
+
+/// A way out: a network the internet is behind, which the machine's
+/// default route leaves through (Q-330).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WayOut {
+    /// Its place among several ways out (Q-272); none for a machine's one
+    /// way out, whose default route is the main table's.
+    pub place: Option<Place>,
+}
+
+/// The place of one of several ways out (Q-272): its routes in a table of
+/// its own, and the three rules that ask that table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Place {
+    /// The metric of its default route.
+    pub metric: u32,
+    /// Its routing table, which is also the firewall's mark for it.
+    pub table: u32,
+}
+
+/// A link: a card the hardware brings, or one the reconciler makes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Link {
+    /// Its name.
+    pub name: InterfaceName,
+    /// What it is.
+    pub kind: LinkKind,
+    /// The bond or bridge it is a member of.
+    pub master: Option<InterfaceName>,
+}
+
+/// What a link is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum LinkKind {
+    /// A wired card, named by the `.link` file of its socket: the hardware
+    /// makes it, and nothing deletes it.
+    Ethernet,
+    /// A wireless card, named the same way.
+    Wireless,
+    /// A bond of cards (Q-116), whose members name it as their master.
+    Bond {
+        /// How its members share the traffic.
+        mode: BondMode,
+    },
+    /// A VLAN device on its parent.
+    Vlan {
+        /// The link it is on.
+        parent: InterfaceName,
+        /// Its id.
+        id: VlanId,
+    },
+    /// A bridge, whose ports name it as their master.
+    Bridge {
+        /// Whether its ports filter by VLAN.
+        vlan_filtering: bool,
+    },
+    /// A link that carries nothing out: an address of the machine's own
+    /// that no card has to be up for.
+    Dummy,
+    /// A link of its own hardware address on its parent.
+    Macvlan {
+        /// The link it is on.
+        parent: InterfaceName,
+        /// How it shares its parent.
+        mode: MacvlanMode,
+    },
+    /// A `WireGuard` interface (Q-132).
+    Wireguard {
+        /// The UDP port it answers on.
+        port: u16,
+        /// The vault entry its private key is.
+        key: SecretReference,
+        /// Its peers.
+        peers: Vec<Peer>,
+    },
+}
+
+/// How a bond's members share the traffic (Q-116), as the kernel's bonding
+/// driver names each mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BondMode {
+    /// IEEE 802.3ad, negotiated with the switch: `802.3ad`.
+    Lacp,
+    /// One member carries everything: `active-backup`.
+    ActiveBackup,
+    /// Every member in turn: `balance-rr`.
+    BalanceRr,
+    /// A member chosen by a hash of the addresses: `balance-xor`.
+    BalanceXor,
+    /// Outgoing traffic shared by load: `balance-tlb`.
+    BalanceTlb,
+    /// Both directions shared by load: `balance-alb`.
+    BalanceAlb,
+}
+
+/// How a macvlan link shares its parent, as the kernel names each mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MacvlanMode {
+    /// Its frames to another macvlan link of the parent go out and are
+    /// not delivered to it: `private`.
+    Private,
+    /// Its frames to another macvlan link of the parent go to the switch:
+    /// `vepa`.
+    Vepa,
+    /// The links of one parent reach each other directly: `bridge`.
+    Bridge,
+}
+
+/// One peer of a `WireGuard` link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Peer {
+    /// Its public key, as `wg pubkey` prints it: a name, which is no secret.
+    pub public: String,
+    /// What it may send from.
+    pub allowed: Vec<Prefix>,
+    /// Where it is reached, `<host>:<port>`, where this machine dials it.
+    pub endpoint: Option<String>,
+    /// How often the way to it is kept open, in seconds, where nothing
+    /// reaches this machine but what it sends.
+    pub keepalive: Option<u16>,
+}
+
+/// An address of the machine's own on a link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Address {
+    /// The link it is on.
+    pub link: InterfaceName,
+    /// The address, and the length of its network's prefix.
+    pub local: Prefix,
+}
+
+/// A route the plan declares.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Route {
+    /// Where to.
+    pub destination: Prefix,
+    /// The router it goes through, of the destination's family; none for a
+    /// destination on the link itself.
+    pub gateway: Option<IpAddr>,
+    /// The link it leaves by.
+    pub link: InterfaceName,
+    /// Its table: the main table, 254, or a way out's own.
+    pub table: u32,
+    /// Its metric: the lower is taken first.
+    pub metric: u32,
+}
+
+impl Route {
+    /// Its metric as the kernel holds it ([`Family::held_metric`]).
+    #[must_use]
+    pub fn held_metric(&self) -> u32 {
+        self.destination.family().held_metric(self.metric)
+    }
+}
+
+/// A routing rule, of one family: the kernel keeps each family's rules
+/// apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    /// The family whose packets it applies to.
+    pub family: Family,
+    /// When it is asked: the lower first.
+    pub priority: u32,
+    /// The table it asks.
+    pub table: u32,
+    /// The firewall's mark a packet must carry for it to apply, if any.
+    pub mark: Option<u32>,
+    /// A route of a prefix this long or shorter found by it is passed over:
+    /// `0` asks the table for everything but its default route.
+    pub suppress_prefix_length: Option<u8>,
+}
+
+/// A `PPPoE` session (Q-112): a network the machine dials.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Session {
+    /// The network the session is.
+    pub network: InterfaceName,
+    /// The link it is dialled over.
+    pub over: InterfaceName,
+    /// The account it logs in as.
+    pub username: String,
+    /// The one way it proves who it is, or none for the most secure the
+    /// provider offers (A-7, owner 2026-12-18).
+    pub authentication: Option<Authentication>,
+    /// The vault entry its password is.
+    pub password: SecretReference,
+}
+
+/// How a session proves who it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Authentication {
+    /// The password in the clear (RFC 1334).
+    Pap,
+    /// A challenge and a hash of it (RFC 1994).
+    Chap,
+    /// Microsoft's second version of the same idea (RFC 2759).
+    MsChapV2,
+}
+
+/// A wireless network the machine joins.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wlan {
+    /// The network it is.
+    pub network: InterfaceName,
+    /// The card it is joined with.
+    pub link: InterfaceName,
+    /// Its SSID.
+    pub ssid: String,
+    /// The vault entry its passphrase is.
+    pub passphrase: SecretReference,
+}
+
+/// A VRRP group the machine is a member of (RFC 9568).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VrrpGroup {
+    /// The link it is on.
+    pub link: InterfaceName,
+    /// Its virtual router's id, 1 to 255.
+    pub id: u8,
+    /// This member's priority, 1 to 254: the highest is the master.
+    pub priority: u8,
+    /// The addresses its master holds.
+    pub addresses: Vec<Prefix>,
+}
+
+/// An element of one of the firewall's sets, as enforcement puts it there
+/// (research section 4.6, layer E): a run-time entity, never a plan's, and
+/// defined here so that the reconciler, the firewall's writer and the
+/// agents that ask for one share it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnforcementElement {
+    /// The set, by the name the ruleset gives it.
+    pub set: String,
+    /// The addresses it holds.
+    pub element: Prefix,
+    /// How long it holds them, in seconds; none for as long as the machine
+    /// runs.
+    pub timeout: Option<u32>,
+    /// Why: the decision that put it there, said in the journal.
+    pub cause: String,
+}

@@ -89,8 +89,11 @@ address** of the interface or by the **PCI slot** it is in, as udev writes the
 device's `ID_PATH` (`pci-0000:03:00.0`, Q-119). Not `enp3s0` — that is a name
 the kernel invents from a bus position, and a machine that gets a second card
 renames the first. The installer writes a `.link` file matching the address or
-the slot (`MACAddress=` or `Path=`), and `systemd-udevd` gives the socket the
-network's name before anything else looks.
+the slot (`PermanentMACAddress=` or `Path=`), and `systemd-udevd` gives the
+socket the network's name before anything else looks. The address matched is
+the card's permanent one, not its current one: a socket in a bond wears the
+bond's address, and a match on that would leave it nameless the next time
+udev looks at it.
 
 A configuration may bind a network itself, as `socket:` and `tagged:` on it, with
 its own `bonds:` — when every machine it builds has the same sockets
@@ -187,7 +190,7 @@ a machine it will never see, and the tests run it with neither (Q-052, Q-060):
 
 | File | For | What it says |
 | --- | --- | --- |
-| `/etc/systemd/network/10-atomos-<network>.link` | Every socket, by the network that arrives on it untagged | The socket with this hardware address (`MACAddress=`), or in this PCI slot (`Path=`), is called `<network>`; `systemd-udevd` names it so at every boot, before anything looks |
+| `/etc/systemd/network/10-atomos-<network>.link` | Every socket, by the network that arrives on it untagged | The socket with this permanent hardware address (`PermanentMACAddress=`), or in this PCI slot (`Path=`), is called `<network>`; `systemd-udevd` names it so at every boot, before anything looks |
 | `/etc/NetworkManager/system-connections/<network>.nmconnection`, mode 0600 | Every network | `ethernet` on the renamed socket, `bond` in its mode as the bond's device, `vlan` with its id on top of the socket's untagged network, or `wifi` with its SSID — as NetworkManager's own writer puts one: a leading space, a backslash and a semicolon escaped, a name that is not ASCII as the list of its bytes; the address or DHCP; IPv6 disabled |
 | `/etc/NetworkManager/system-connections/<network>-port-<socket>.nmconnection`, mode 0600 | Every socket of a bond | A port of the bond, found by its hardware address (`ethernet.mac-address`) or its slot (`match.path`), with no address and no name of its own — no `.link` file renames it, because the bond's device has the network's name |
 

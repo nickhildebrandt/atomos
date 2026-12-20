@@ -1,0 +1,555 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the reconciler's tests share: a kernel of their own ([`Fake`]),
+//! deterministic, that holds what it is written and refuses what the
+//! kernel refuses, and the plan of a gateway ([`gateway`]).
+//!
+//! The fake answers as the namespace tests (`tests/kernel.rs`) found the
+//! kernel to: a link of a name taken is refused (`EEXIST`), a card up is
+//! refused a bond (`EPERM`), a route by a link that is down too
+//! (`ENETDOWN`), an IPv4 address brings its network's route with it
+//! (protocol `kernel`), an IPv6 route asked with no metric has 1024, a
+//! link is made not promoting secondary addresses, and a route replaced is
+//! never gone in between.
+
+#![expect(
+    dead_code,
+    reason = "each test target uses its own part of what is shared"
+)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
+use std::net::{IpAddr, Ipv4Addr};
+use std::time::Duration;
+
+use atomos_journal::notify::Supervisor;
+use atomos_network_manager::intended::{Facts, Lease};
+use atomos_network_manager::kernel::{
+    Action, Kernel, KernelAddress, KernelKind, KernelLink, KernelRoute, MAIN, Made, Observed,
+    UNICAST,
+};
+use atomos_network_manager::netlink::Error;
+use atomos_network_plan::{
+    Address, Addressing, BondMode, Family, InterfaceName, Link, LinkKind, MacvlanMode, Network,
+    Place, Plan, Prefix, Route, Rule, SecretReference, VlanId, WayOut, read,
+};
+
+/// The protocol number the kernel's own routes carry (`RTPROT_KERNEL`).
+pub(crate) const KERNEL: u8 = 2;
+
+/// A kernel of the tests' own.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Fake {
+    /// Routes it says it has and holds not: gone between its answer and
+    /// the write that takes them away, and not said again after it.
+    pub(crate) ghosts: Vec<KernelRoute>,
+    /// Routes it says it has at every look, and whose deletion it answers
+    /// as of one not there (`ESRCH`): what a delete that does not match
+    /// them -- asked of another type -- meets.
+    pub(crate) stubborn: Vec<KernelRoute>,
+    /// What it holds.
+    pub(crate) held: Observed,
+    /// The index the next link made gets.
+    pub(crate) next: u32,
+    /// The writes it refuses, by their words, with `EIO`.
+    pub(crate) refusing: BTreeSet<String>,
+    /// Whether it cannot be read.
+    pub(crate) unreadable: bool,
+    /// Whether its answers cannot be read as route netlink messages.
+    pub(crate) undecodable: bool,
+    /// How often it was read.
+    pub(crate) looks: usize,
+    /// Whether it takes every write and holds none.
+    pub(crate) forgetful: bool,
+    /// Every write it was asked, in order.
+    pub(crate) asked: Vec<Action>,
+}
+
+fn refused(what: &Action, errno: i32) -> Error {
+    Error::Refused {
+        what: what.to_string(),
+        source: io::Error::from_raw_os_error(errno),
+    }
+}
+
+/// `EEXIST`, `ENODEV`, `EPERM`, `ENETDOWN`, `ESRCH`, `EADDRNOTAVAIL`,
+/// `ENOENT`, `EIO`.
+const EEXIST: i32 = 17;
+const ENODEV: i32 = 19;
+const EPERM: i32 = 1;
+const ENETDOWN: i32 = 100;
+const ESRCH: i32 = 3;
+const EADDRNOTAVAIL: i32 = 99;
+const ENOENT: i32 = 2;
+const EIO: i32 = 5;
+
+impl Fake {
+    /// A kernel with the loopback link, down, and these cards, down.
+    pub(crate) fn with_cards(cards: &[&str]) -> Self {
+        let mut fake = Self {
+            next: 1,
+            ..Self::default()
+        };
+        for name in ["lo"].iter().chain(cards) {
+            fake.add(name, KernelKind::Device, None);
+        }
+        fake
+    }
+
+    /// A link the kernel gets, down, and its index.
+    pub(crate) fn add(&mut self, name: &str, kind: KernelKind, parent: Option<u32>) -> u32 {
+        let index = self.next;
+        self.next += 1;
+        self.held.links.push(KernelLink {
+            index,
+            name: name.to_owned(),
+            kind,
+            master: None,
+            parent,
+            up: false,
+            promote_secondaries: Some(false),
+        });
+        index
+    }
+
+    /// The index of each link, by name.
+    pub(crate) fn indices(&self) -> BTreeMap<String, u32> {
+        self.held
+            .links
+            .iter()
+            .map(|link| (link.name.clone(), link.index))
+            .collect()
+    }
+
+    fn link_mut(&mut self, index: u32) -> Option<&mut KernelLink> {
+        self.held.links.iter_mut().find(|link| link.index == index)
+    }
+
+    fn create(&mut self, action: &Action, name: &str, made: &Made) -> Result<(), Error> {
+        if self.held.link(name).is_some() {
+            return Err(refused(action, EEXIST));
+        }
+        let (kind, parent) = match made {
+            Made::Bond { mode } => (KernelKind::Bond { mode: Some(*mode) }, None),
+            Made::Vlan { parent, id } => (KernelKind::Vlan { id: *id }, Some(*parent)),
+            Made::Bridge { vlan_filtering } => (
+                KernelKind::Bridge {
+                    vlan_filtering: Some(*vlan_filtering),
+                },
+                None,
+            ),
+            Made::Dummy => (KernelKind::Dummy, None),
+            Made::Macvlan { parent, mode } => {
+                (KernelKind::Macvlan { mode: Some(*mode) }, Some(*parent))
+            }
+            Made::Wireguard => (KernelKind::Wireguard, None),
+        };
+        if parent.is_some_and(|parent| self.held.indexed(parent).is_none()) {
+            return Err(refused(action, ENODEV));
+        }
+        self.add(name, kind, parent);
+        Ok(())
+    }
+
+    fn enslave(&mut self, action: &Action, link: u32, master: Option<u32>) -> Result<(), Error> {
+        let up = self
+            .held
+            .indexed(link)
+            .ok_or_else(|| refused(action, ENODEV))?
+            .up;
+        let mut opened = false;
+        if let Some(master) = master {
+            let found = self
+                .held
+                .indexed(master)
+                .ok_or_else(|| refused(action, ENODEV))?;
+            if up && matches!(found.kind, KernelKind::Bond { .. }) {
+                return Err(refused(action, EPERM));
+            }
+            // A bond opens the card it takes (`bond_enslave`).
+            opened = matches!(found.kind, KernelKind::Bond { .. });
+        }
+        if let Some(link) = self.link_mut(link) {
+            link.master = master;
+            link.up |= opened;
+        }
+        Ok(())
+    }
+
+    fn add_address(&mut self, action: &Action, link: u32, local: Prefix) -> Result<(), Error> {
+        if self.held.indexed(link).is_none() {
+            return Err(refused(action, ENODEV));
+        }
+        // The kernel holds an IPv6 address on a link once, whatever its
+        // length; an IPv4 address once at each.
+        let held = self.held.addresses.iter().any(|address| {
+            address.link == link
+                && address.local.address() == local.address()
+                && (local.family() == Family::Ipv6 || address.local.length() == local.length())
+        });
+        if held {
+            return Err(refused(action, EEXIST));
+        }
+        self.held.addresses.push(KernelAddress {
+            link,
+            local,
+            protocol: atomos_network_manager::kernel::PROTOCOL,
+            failed: false,
+        });
+        if local.family() == Family::Ipv4 && local.length() < 32 {
+            self.held.routes.push(KernelRoute {
+                table: MAIN,
+                destination: local.network(),
+                gateway: None,
+                link: Some(link),
+                metric: 0,
+                protocol: KERNEL,
+                kind: UNICAST,
+            });
+        }
+        Ok(())
+    }
+
+    fn delete_address(&mut self, action: &Action, link: u32, local: Prefix) -> Result<(), Error> {
+        let before = self.held.addresses.len();
+        self.held
+            .addresses
+            .retain(|address| !(address.link == link && address.local == local));
+        if self.held.addresses.len() == before {
+            return Err(refused(action, EADDRNOTAVAIL));
+        }
+        self.held.routes.retain(|route| {
+            !(route.protocol == KERNEL
+                && route.link == Some(link)
+                && route.destination == local.network())
+        });
+        Ok(())
+    }
+
+    /// A route added, or put in the place of the one under its key where
+    /// `replace`.
+    fn add_route(
+        &mut self,
+        action: &Action,
+        route: KernelRoute,
+        replace: bool,
+    ) -> Result<(), Error> {
+        let up = route
+            .link
+            .and_then(|link| self.held.indexed(link))
+            .is_some_and(|link| link.up);
+        if !up {
+            return Err(refused(action, ENETDOWN));
+        }
+        let metric = match (route.destination.family(), route.metric) {
+            (Family::Ipv6, 0) => 1024,
+            (_, metric) => metric,
+        };
+        let under_key = |found: &KernelRoute| {
+            found.table == route.table
+                && found.destination == route.destination
+                && found.metric == metric
+        };
+        if replace {
+            self.held.routes.retain(|found| !under_key(found));
+        } else if self.held.routes.iter().any(under_key) {
+            return Err(refused(action, EEXIST));
+        }
+        self.held.routes.push(KernelRoute { metric, ..route });
+        Ok(())
+    }
+
+    fn write(&mut self, action: &Action) -> Result<(), Error> {
+        match action {
+            Action::Create { name, made } => self.create(action, name, made),
+            Action::Enslave { link, master } => self.enslave(
+                action,
+                link.index,
+                master.as_ref().map(|master| master.index),
+            ),
+            Action::SetUp { link, up } => {
+                let index = link.index;
+                let found = self
+                    .link_mut(index)
+                    .ok_or_else(|| refused(action, ENODEV))?;
+                found.up = *up;
+                // A link down takes its routes with it.
+                if !*up {
+                    self.held.routes.retain(|route| route.link != Some(index));
+                }
+                Ok(())
+            }
+            Action::AddAddress { link, local } => self.add_address(action, link.index, *local),
+            Action::DeleteAddress { link, local } => {
+                self.delete_address(action, link.index, *local)
+            }
+            Action::Promote(link) => {
+                let found = self
+                    .link_mut(link.index)
+                    .ok_or_else(|| refused(action, ENODEV))?;
+                found.promote_secondaries = Some(true);
+                Ok(())
+            }
+            Action::AddRoute(route, _) => self.add_route(action, *route, false),
+            Action::ReplaceRoute(route, _) => self.add_route(action, *route, true),
+            Action::DeleteRoute(route) => {
+                self.ghosts.retain(|ghost| ghost != route);
+                let before = self.held.routes.len();
+                self.held.routes.retain(|found| found != route);
+                if self.held.routes.len() == before {
+                    return Err(refused(action, ESRCH));
+                }
+                Ok(())
+            }
+            Action::AddRule(rule) => {
+                if self.held.rules.contains(rule) {
+                    return Err(refused(action, EEXIST));
+                }
+                self.held.rules.push(*rule);
+                Ok(())
+            }
+            Action::DeleteRule(rule) => {
+                let before = self.held.rules.len();
+                self.held.rules.retain(|found| found != rule);
+                if self.held.rules.len() == before {
+                    return Err(refused(action, ENOENT));
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+impl Kernel for Fake {
+    fn observe(&mut self) -> Result<Observed, Error> {
+        self.looks += 1;
+        if self.unreadable {
+            return Err(Error::Socket(io::Error::from_raw_os_error(EIO)));
+        }
+        if self.undecodable {
+            return Err(Error::Undecodable("an attribute of no known kind".into()));
+        }
+        let mut observed = self.held.clone();
+        observed.routes.extend(&self.ghosts);
+        observed.routes.extend(&self.stubborn);
+        Ok(observed)
+    }
+
+    fn apply(&mut self, action: &Action) -> Result<(), Error> {
+        self.asked.push(action.clone());
+        if self.refusing.contains(&action.to_string()) {
+            return Err(refused(action, EIO));
+        }
+        if self.forgetful {
+            return Ok(());
+        }
+        self.write(action)
+    }
+}
+
+/// systemd, as a test hears it: every state it is told, and the watchdog's
+/// time it gives.
+#[derive(Debug, Default)]
+pub(crate) struct Told {
+    /// What it was told, in order.
+    pub(crate) states: Vec<String>,
+    /// How long it waits to hear the service is alive, where it watches.
+    pub(crate) watchdog: Option<Duration>,
+}
+
+impl Told {
+    /// systemd watching with `watchdog`.
+    pub(crate) fn watched(watchdog: Duration) -> Self {
+        Self {
+            states: Vec::new(),
+            watchdog: Some(watchdog),
+        }
+    }
+}
+
+impl Supervisor for Told {
+    fn tell(&mut self, state: &str) {
+        self.states.push(state.to_owned());
+    }
+
+    fn watchdog(&self) -> Option<Duration> {
+        self.watchdog
+    }
+}
+
+/// A link's name.
+pub(crate) fn name(text: &str) -> InterfaceName {
+    InterfaceName::try_from(text.to_owned()).expect("a link's name")
+}
+
+/// A prefix.
+pub(crate) fn prefix(text: &str) -> Prefix {
+    text.parse().expect("a prefix")
+}
+
+fn link(text: &str, kind: LinkKind, master: Option<&str>) -> Link {
+    Link {
+        name: name(text),
+        kind,
+        master: master.map(name),
+    }
+}
+
+fn network(text: &str, addressing: Addressing) -> Network {
+    Network {
+        name: name(text),
+        link: name(text),
+        addressing,
+        way_out: None,
+        resolvers: Vec::new(),
+    }
+}
+
+/// The cards the gateway's hardware brings.
+pub(crate) const CARDS: [&str; 4] = ["lan_a", "lan_b", "uplink", "lab_port"];
+
+/// The gateway's links.
+fn links() -> Vec<Link> {
+    vec![
+        link("lan_a", LinkKind::Ethernet, Some("lan")),
+        link("lan_b", LinkKind::Ethernet, Some("lan")),
+        link(
+            "lan",
+            LinkKind::Bond {
+                mode: BondMode::Lacp,
+            },
+            None,
+        ),
+        link(
+            "iot",
+            LinkKind::Vlan {
+                parent: name("lan"),
+                id: VlanId::try_from(20).expect("an id"),
+            },
+            None,
+        ),
+        link("uplink", LinkKind::Ethernet, None),
+        link(
+            "probe",
+            LinkKind::Macvlan {
+                parent: name("uplink"),
+                mode: MacvlanMode::Private,
+            },
+            None,
+        ),
+        link(
+            "lab",
+            LinkKind::Bridge {
+                vlan_filtering: true,
+            },
+            None,
+        ),
+        link("lab_port", LinkKind::Ethernet, Some("lab")),
+        link("loop", LinkKind::Dummy, None),
+        link(
+            "vpn",
+            LinkKind::Wireguard {
+                port: 51820,
+                key: SecretReference::try_from("vpn_key".to_owned()).expect("an entry"),
+                peers: Vec::new(),
+            },
+            None,
+        ),
+    ]
+}
+
+/// A gateway: two cards in a bond carrying the LAN and a VLAN on it, an
+/// uplink that learns its address with a macvlan beside it, a bridge with
+/// a port, a dummy, and a `WireGuard` link; addresses of both families, a
+/// route by a router on the LAN, one by the tunnel, and a rule.
+pub(crate) fn gateway() -> Plan {
+    let mut uplink = network("uplink", Addressing::Learnt);
+    uplink.way_out = Some(WayOut {
+        place: Some(Place {
+            metric: 100,
+            table: 1001,
+        }),
+    });
+    let plan = Plan {
+        machine: "gw01".to_owned(),
+        networks: vec![
+            network("lan", Addressing::Fixed),
+            network("iot", Addressing::Fixed),
+            uplink,
+            network("lab", Addressing::Fixed),
+            network("vpn", Addressing::Fixed),
+        ],
+        links: links(),
+        addresses: vec![
+            Address {
+                link: name("lan"),
+                local: prefix("192.168.10.1/24"),
+            },
+            Address {
+                link: name("iot"),
+                local: prefix("192.168.20.1/24"),
+            },
+            Address {
+                link: name("lab"),
+                local: prefix("2001:db8:5::1/64"),
+            },
+            Address {
+                link: name("loop"),
+                local: prefix("10.255.0.1/32"),
+            },
+            Address {
+                link: name("vpn"),
+                local: prefix("10.9.0.1/24"),
+            },
+        ],
+        routes: vec![
+            Route {
+                destination: prefix("198.51.100.0/24"),
+                gateway: Some(IpAddr::V4(Ipv4Addr::new(192, 168, 10, 254))),
+                link: name("lan"),
+                table: MAIN,
+                metric: 10,
+            },
+            Route {
+                destination: prefix("2001:db8:9::/48"),
+                gateway: None,
+                link: name("lab"),
+                table: MAIN,
+                metric: 0,
+            },
+            Route {
+                destination: prefix("10.10.0.0/16"),
+                gateway: None,
+                link: name("vpn"),
+                table: MAIN,
+                metric: 0,
+            },
+        ],
+        rules: vec![Rule {
+            family: Family::Ipv4,
+            priority: 1001,
+            table: 1001,
+            mark: None,
+            suppress_prefix_length: Some(0),
+        }],
+        ..Plan::default()
+    };
+    // The plan holds together: the reader takes it.
+    read(plan.json().as_bytes()).expect("a plan that holds together")
+}
+
+/// The lease the gateway's uplink holds.
+pub(crate) fn leased() -> Facts {
+    Facts {
+        contained: false,
+        leases: [(
+            name("uplink"),
+            Lease {
+                local: prefix("203.0.113.10/24"),
+                router: Some(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 1))),
+            },
+        )]
+        .into_iter()
+        .collect(),
+    }
+}

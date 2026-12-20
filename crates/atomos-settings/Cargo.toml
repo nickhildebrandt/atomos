@@ -12,6 +12,11 @@ description = "The settings file: the machine's own bindings, with a parser and 
 # A network profile's uuid, derived rather than drawn (§13): SHA-256, the
 # policy's (decision 0074).
 atomos-cryptography = { workspace = true }
+# The network plan's refusal said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# The network plan's entities, which the networks bound here become for the
+# atomos Network Manager's reconciler (roadmap M21.1).
+atomos-network-plan = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
@@ -20,12 +25,12 @@ serde-saphyr = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it
-# (§5d rule 39).
-atomos-journal = { workspace = true }
 # Debian's nmcli, pinned and laid over the machine's in a namespace of the
 # oracle test's own (decision 0077).
 atomos-testkit = { workspace = true }
+# The network plan held to one result in every order of its inputs
+# (§5d rule 41).
+proptest = { workspace = true }
 
 [lints]
 workspace = true

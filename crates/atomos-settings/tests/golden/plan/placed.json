@@ -1,0 +1,105 @@
+{
+  "machine": "gw01",
+  "networks": [
+    {
+      "name": "guests",
+      "link": "guests",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    },
+    {
+      "name": "office",
+      "link": "office",
+      "addressing": "fixed",
+      "way_out": {
+        "place": {
+          "metric": 200,
+          "table": 1002
+        }
+      },
+      "resolvers": [
+        "9.9.9.9",
+        "149.112.112.112"
+      ]
+    },
+    {
+      "name": "private",
+      "link": "private",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    }
+  ],
+  "links": [
+    {
+      "name": "guests",
+      "kind": {
+        "vlan": {
+          "parent": "private",
+          "id": 40
+        }
+      },
+      "master": null
+    },
+    {
+      "name": "office",
+      "kind": "ethernet",
+      "master": null
+    },
+    {
+      "name": "private",
+      "kind": "ethernet",
+      "master": null
+    }
+  ],
+  "addresses": [
+    {
+      "link": "guests",
+      "local": "192.168.40.1/24"
+    },
+    {
+      "link": "office",
+      "local": "198.51.100.20/24"
+    },
+    {
+      "link": "private",
+      "local": "192.168.10.1/24"
+    }
+  ],
+  "routes": [
+    {
+      "destination": "0.0.0.0/0",
+      "gateway": "198.51.100.1",
+      "link": "office",
+      "table": 1002,
+      "metric": 200
+    }
+  ],
+  "rules": [
+    {
+      "family": "ipv4",
+      "priority": 33002,
+      "table": 1002,
+      "mark": null,
+      "suppress_prefix_length": 0
+    },
+    {
+      "family": "ipv4",
+      "priority": 34002,
+      "table": 1002,
+      "mark": 1002,
+      "suppress_prefix_length": null
+    },
+    {
+      "family": "ipv4",
+      "priority": 35002,
+      "table": 1002,
+      "mark": null,
+      "suppress_prefix_length": null
+    }
+  ],
+  "sessions": [],
+  "wlans": [],
+  "vrrp": []
+}
