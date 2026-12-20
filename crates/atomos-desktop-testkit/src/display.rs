@@ -3,7 +3,24 @@
 //! The headless display a test of a window draws on: Weston's headless
 //! backend, a Wayland compositor that shows nothing and needs no GPU, and a
 //! session bus of its own beside it, both in a runtime directory that is the
-//! test's alone and removed when the display is dropped.
+//! test's alone.
+//!
+//! The display owns that directory and takes it away whole when it ends --
+//! the compositor and the bus killed and reaped first, so that nothing
+//! writes into it while it goes -- on every path the harness lives
+//! through: [`Display::end`] when the tests have run, passed or failed,
+//! which says a directory it could not take away; dropping the display on
+//! any other, a panic's among them, which cannot. A harness killed by a
+//! signal unwinds nothing: its programs die with it (`setpriv`), and its
+//! directory stays.
+//!
+//! The bus starts no program: it is configured with no service directory,
+//! so that no portal, file system daemon or settings service of the
+//! machine's is activated on it. Such a service is started outside the
+//! harness's processes, outlives the bus, and kept the directory -- the
+//! document portal mounts its file system in it -- after every run
+//! (2026-12-20: 1,096 directories on the development host, and a build
+//! machine's `/tmp` out of inodes).
 //!
 //! A window is drawn by GTK itself, with its Cairo renderer, into memory it
 //! shares with the compositor; the compositor's own renderer is Weston's
@@ -23,6 +40,7 @@ use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -84,10 +102,17 @@ const SOCKET: &str = "wayland-atomos";
 /// The name of the bus's socket in the runtime directory.
 const BUS: &str = "bus";
 
+/// The name of the bus's configuration in the runtime directory.
+const BUS_CONFIGURATION: &str = "bus.conf";
+
 /// How often the harness looks for a socket it waits for.
 const POLL: Duration = Duration::from_millis(10);
 
-/// What went wrong starting the display.
+/// How much of a program's log an error says: its end, where a program
+/// says why it stopped.
+const LOG_TAIL: usize = 4096;
+
+/// What went wrong starting or ending the display.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The runtime directory, or a file in it, could not be made.
@@ -103,31 +128,44 @@ pub enum Error {
         source: io::Error,
     },
     /// A program ended before its socket appeared.
-    #[error("{program} ended before it listened, {status}; its log is {log}")]
+    #[error("{program} ended before it listened, {status}; it said: {said}")]
     Ended {
         /// The program.
         program: &'static str,
         /// How it ended.
         status: std::process::ExitStatus,
-        /// Where it wrote what it said.
-        log: PathBuf,
+        /// The end of its log, which goes with the display's directory.
+        said: String,
     },
     /// A program's socket did not appear in time.
-    #[error("{program} did not listen within {waited:?}; its log is {log}")]
+    #[error("{program} did not listen within {waited:?}; it said: {said}")]
     Silent {
         /// The program.
         program: &'static str,
         /// How long the harness waited.
         waited: Duration,
-        /// Where it wrote what it said.
-        log: PathBuf,
+        /// The end of its log, which goes with the display's directory.
+        said: String,
     },
     /// Whether a program was still running could not be asked.
     #[error("whether a program of the display still runs could not be asked")]
     Wait(#[source] io::Error),
+    /// The runtime directory could not be taken away, and is left where it
+    /// is.
+    #[error("the display's runtime directory {} could not be removed", directory.display())]
+    Removal {
+        /// The directory.
+        directory: PathBuf,
+        /// Why.
+        #[source]
+        source: io::Error,
+    },
 }
 
 /// A running headless display and its session bus.
+///
+/// The fields are dropped in the order they are declared: the programs
+/// before the directory they write in.
 #[derive(Debug)]
 pub struct Display {
     compositor: Running,
@@ -167,9 +205,12 @@ impl Display {
     pub fn start() -> Result<Self, Error> {
         // Under the system's temporary directory, not CARGO_TARGET_TMPDIR
         // (§5d rule 31): Weston and the bus daemon bind their sockets by
-        // path, and a socket's path is cut at 108 bytes.
+        // path, and a socket's path is cut at 108 bytes. Its owner's alone,
+        // as the XDG Base Directory Specification requires of a runtime
+        // directory, which Weston warns of otherwise.
         let runtime = tempfile::Builder::new()
             .prefix("atomos-display-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
             .tempdir()
             .map_err(Error::Directory)?;
         for directory in ["home", "config", "data", "cache", "state", "fontconfig"] {
@@ -188,6 +229,11 @@ impl Display {
         std::fs::write(
             runtime.path().join("fonts.conf"),
             fonts(&runtime.path().join("fontconfig")),
+        )
+        .map_err(Error::Directory)?;
+        std::fs::write(
+            runtime.path().join(BUS_CONFIGURATION),
+            bus(&runtime.path().join(BUS)),
         )
         .map_err(Error::Directory)?;
         let compositor = started(
@@ -211,13 +257,12 @@ impl Display {
             bus: started(
                 DBUS_DAEMON,
                 orphanless(DBUS_DAEMON)
-                    .args(["--session", "--nofork", "--nopidfile", "--nosyslog"])
                     .arg(format!(
-                        "--address=unix:path={}",
-                        runtime.path().join(BUS).display()
+                        "--config-file={}",
+                        runtime.path().join(BUS_CONFIGURATION).display()
                     ))
-                    .env_clear()
-                    .env("XDG_RUNTIME_DIR", runtime.path()),
+                    .args(["--nofork", "--nopidfile", "--nosyslog"])
+                    .env_clear(),
                 &runtime.path().join("bus.log"),
             )?,
             runtime,
@@ -230,6 +275,24 @@ impl Display {
         let log = display.runtime.path().join("bus.log");
         listening(DBUS_DAEMON, &mut display.bus.0, &socket, &log, deadline)?;
         Ok(display)
+    }
+
+    /// Ends the display: the compositor and the bus killed and reaped, then
+    /// the runtime directory taken away whole.
+    ///
+    /// # Errors
+    ///
+    /// When the directory, or anything in it, could not be removed; what is
+    /// left of it stays where the error says.
+    pub fn end(self) -> Result<(), Error> {
+        let Self {
+            compositor,
+            bus,
+            runtime,
+        } = self;
+        drop(compositor);
+        drop(bus);
+        removed(runtime)
     }
 
     /// The system's data directory as a test's process sees it: every entry
@@ -258,8 +321,10 @@ impl Display {
             // the GL and Vulkan ones depend on the GPU and its driver.
             ("GSK_RENDERER", "cairo".into()),
             // The settings GTK starts with, not the desktop's, and no
-            // portal asked for them.
+            // portal asked for them -- by libadwaita neither, which asks
+            // the settings portal for the colour scheme unless told not to.
             ("GDK_DEBUG", "default-settings:no-portals".into()),
+            ("ADW_DISABLE_PORTAL", "1".into()),
             // GTK's accessibility backend for tests: the tree is kept, and
             // no AT-SPI bus is looked for.
             ("GTK_A11Y", "test".into()),
@@ -299,6 +364,43 @@ fn started(program: &'static str, command: &mut Command, log: &Path) -> Result<R
         .map_err(|source| Error::Start { program, source })
 }
 
+/// `runtime` taken away whole, or the error that names what is left.
+fn removed(runtime: TempDir) -> Result<(), Error> {
+    let directory = runtime.path().to_owned();
+    runtime
+        .close()
+        .map_err(|source| Error::Removal { directory, source })
+}
+
+/// The end of the log at `log`, at most [`LOG_TAIL`] bytes from the start
+/// of a line, `nothing` where it is empty, or what kept it from being read.
+fn tail(log: &Path) -> String {
+    match std::fs::read(log) {
+        Ok(written) => {
+            let written = written.trim_ascii_end();
+            let start = written.len().saturating_sub(LOG_TAIL);
+            // The first line that begins within the tail: one begins at
+            // `start` where the byte before it ends a line.
+            let start = match start.checked_sub(1) {
+                None => 0,
+                Some(before) => written[before..]
+                    .iter()
+                    .position(|&byte| byte == b'\n')
+                    .map_or(start, |line| start + line),
+            };
+            match String::from_utf8_lossy(&written[start..]) {
+                said if said.is_empty() => "nothing".to_owned(),
+                said => said.into_owned(),
+            }
+        }
+        Err(error) => format!(
+            "({} could not be read: {})",
+            log.display(),
+            atomos_journal::said(&error)
+        ),
+    }
+}
+
 /// Waits until a program's socket appears, or it ends, or the deadline
 /// passes.
 fn listening(
@@ -317,14 +419,14 @@ fn listening(
             return Err(Error::Ended {
                 program,
                 status,
-                log: log.to_owned(),
+                said: tail(log),
             });
         }
         if Instant::now() >= deadline {
             return Err(Error::Silent {
                 program,
                 waited: began.elapsed(),
-                log: log.to_owned(),
+                said: tail(log),
             });
         }
         thread::sleep(POLL);
@@ -373,6 +475,48 @@ fn fonts(cache: &Path) -> String {
     )
 }
 
+/// The configuration of the display's bus: a session bus listening at
+/// `socket` alone, which lets every client of the test's own user send,
+/// receive and own any name, with the limits of the system's
+/// `session.conf`; and which names no service directory -- so that it
+/// activates nothing, and a name nobody owns is refused at once
+/// (`org.freedesktop.DBus.Error.ServiceUnknown`). The system's
+/// `session.conf` names the machine's services, among them the portals and
+/// the document portal's file system. No document type is declared: the
+/// bus daemon validates against none, and refuses an element it does not
+/// know either way.
+fn bus(socket: &Path) -> String {
+    format!(
+        r#"<busconfig>
+  <type>session</type>
+  <listen>unix:path={socket}</listen>
+  <auth>EXTERNAL</auth>
+  <policy context="default">
+    <allow send_destination="*" eavesdrop="true"/>
+    <allow eavesdrop="true"/>
+    <allow own="*"/>
+  </policy>
+  <limit name="max_incoming_bytes">1000000000</limit>
+  <limit name="max_incoming_unix_fds">250000000</limit>
+  <limit name="max_outgoing_bytes">1000000000</limit>
+  <limit name="max_outgoing_unix_fds">250000000</limit>
+  <limit name="max_message_size">1000000000</limit>
+  <limit name="service_start_timeout">120000</limit>
+  <limit name="auth_timeout">240000</limit>
+  <limit name="pending_fd_timeout">150000</limit>
+  <limit name="max_completed_connections">100000</limit>
+  <limit name="max_incomplete_connections">10000</limit>
+  <limit name="max_connections_per_user">100000</limit>
+  <limit name="max_pending_service_starts">10000</limit>
+  <limit name="max_names_per_connection">50000</limit>
+  <limit name="max_match_rules_per_connection">50000</limit>
+  <limit name="max_replies_per_connection">50000</limit>
+</busconfig>
+"#,
+        socket = socket.display()
+    )
+}
+
 /// Makes `view` a directory of links to every entry of `system` but
 /// [`HIDDEN_DATA`].
 fn shared(system: &Path, view: &Path) -> io::Result<()> {
@@ -394,7 +538,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, fonts, listening, orphanless, started};
+    use super::{Error, LOG_TAIL, bus, fonts, listening, orphanless, removed, started, tail};
 
     /// A directory of the test's own (§5d rule 31).
     fn directory() -> tempfile::TempDir {
@@ -432,11 +576,15 @@ mod tests {
     fn a_program_that_ends_before_it_listens_is_said_with_its_log() {
         let directory = directory();
         let log = directory.path().join("true.log");
-        let mut child = started("true", &mut orphanless("/usr/bin/true"), &log)
-            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let mut child = started(
+            "sh",
+            orphanless("/usr/bin/sh").args(["-c", "echo it ended"]),
+            &log,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         let deadline = Instant::now() + Timeout::Start.duration();
         let ended = listening(
-            "true",
+            "sh",
             &mut child.0,
             &directory.path().join("socket"),
             &log,
@@ -444,7 +592,11 @@ mod tests {
         )
         .expect_err("it never listens");
         assert!(matches!(ended, Error::Ended { .. }), "{ended:?}");
-        assert!(atomos_journal::said(&ended).ends_with(&format!("its log is {}", log.display())));
+        assert!(
+            atomos_journal::said(&ended).ends_with("; it said: it ended"),
+            "{}",
+            atomos_journal::said(&ended)
+        );
     }
 
     #[test]
@@ -462,6 +614,106 @@ mod tests {
         )
         .expect_err("the deadline has passed");
         assert!(matches!(silent, Error::Silent { .. }), "{silent:?}");
+        assert!(
+            atomos_journal::said(&silent).ends_with("; it said: nothing"),
+            "{}",
+            atomos_journal::said(&silent)
+        );
+    }
+
+    #[test]
+    fn a_log_is_said_by_its_end_from_a_line_s_start() {
+        let directory = directory();
+        let log = directory.path().join("weston.log");
+        std::fs::write(&log, "short\nlog\n")
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert_eq!(tail(&log), "short\nlog");
+        // Lines longer than the tail together: what is said begins where
+        // the first whole line within the last LOG_TAIL bytes does.
+        let line = "x".repeat(99);
+        let lines = format!(
+            "first\n{}last\n",
+            format!("{line}\n").repeat(LOG_TAIL / 100 + 1)
+        );
+        std::fs::write(&log, &lines)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let said = tail(&log);
+        assert!(said.len() < LOG_TAIL && said.starts_with(&line), "{said}");
+        assert!(said.ends_with("last") && !said.contains("first"), "{said}");
+        // One line longer than the tail: its end, cut where the tail is,
+        // whether or not a line's end ends the log.
+        for ending in ["", "\n"] {
+            std::fs::write(&log, format!("first\n{}{ending}", "y".repeat(LOG_TAIL * 2)))
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            assert_eq!(tail(&log), "y".repeat(LOG_TAIL), "{ending:?}");
+        }
+        // A line that begins exactly where the tail does is said whole.
+        let whole = "z".repeat(LOG_TAIL);
+        std::fs::write(&log, format!("first\n{whole}\n"))
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert_eq!(tail(&log), whole);
+        std::fs::write(&log, "\n\n")
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert_eq!(tail(&log), "nothing");
+        let absent = directory.path().join("absent.log");
+        assert_eq!(
+            tail(&absent),
+            format!(
+                "({} could not be read: No such file or directory (os error 2))",
+                absent.display()
+            )
+        );
+    }
+
+    #[test]
+    fn a_runtime_directory_is_removed_whole_or_its_removal_said() {
+        let runtime = directory();
+        let path = runtime.path().to_owned();
+        std::fs::create_dir_all(path.join("doc/nested"))
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        std::fs::write(path.join("doc/nested/written"), "written")
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        removed(runtime).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert!(!path.exists(), "{} is left", path.display());
+        // A directory taken away from under the display is not one it
+        // removed: said, with the path, never passed over.
+        let runtime = directory();
+        let path = runtime.path().to_owned();
+        std::fs::remove_dir(&path)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let refused = removed(runtime).expect_err("nothing to remove");
+        assert!(
+            matches!(&refused, Error::Removal { directory, .. } if *directory == path),
+            "{refused:?}"
+        );
+        assert!(
+            atomos_journal::said(&refused).starts_with(&format!(
+                "the display's runtime directory {} could not be removed: ",
+                path.display()
+            )),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+    }
+
+    #[test]
+    fn the_bus_listens_at_its_socket_and_names_no_service() {
+        let written = bus(Path::new("/run/display/bus"));
+        assert!(
+            written.contains("<listen>unix:path=/run/display/bus</listen>"),
+            "{written}"
+        );
+        assert!(written.contains("<type>session</type>"), "{written}");
+        assert!(written.contains("<auth>EXTERNAL</auth>"), "{written}");
+        assert!(
+            written.contains(r#"<limit name="max_replies_per_connection">50000</limit>"#),
+            "{written}"
+        );
+        // No service directory of any spelling, and nothing included that
+        // could name one.
+        for activating in ["servicedir", "include", "servicehelper"] {
+            assert!(!written.contains(activating), "{written}");
+        }
     }
 
     #[test]

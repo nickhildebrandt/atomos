@@ -608,6 +608,12 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   - The harness starts a headless Weston and a private bus, starts the
     target again on them with the environment written whole, and runs the
     tests on the thread GTK was started on.
+  - The private bus activates no service: no portal, file system daemon or
+    settings service of the machine's runs beside a test, and a name
+    nobody owns is refused at once. A run, passed or failed, leaves
+    nothing behind: the display reaps its programs and takes its runtime
+    directory away whole, and fails the run where it could not. Only a
+    harness killed by a signal leaves its directory.
   - An oracle or a measurement is `Test::ignored(name, reason, body)`, the
     reason in rule 33's words. The `contract` stage reads it from the call
     as it reads `#[ignore = "..."]`.
