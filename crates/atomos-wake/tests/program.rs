@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What `atomos-wake` does run as a program: says its version, as every
+//! atomos program does (decision 0068); refuses to start on anything but
+//! the Unix socket systemd hands it as its standard input; and serves that
+//! socket -- refusing this test, which is nobody's alarm service -- until
+//! its socket is shut down. Its limit of descriptors, lowered from outside
+//! (`prlimit(2)`), is what makes the kernel refuse it a connection.
+
+use std::io::{BufRead as _, BufReader};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+
+use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
+use atomos_syscall::process::{Pid, PidfdFlags, Resource, Rlimit};
+use atomos_testkit::timeout::Timeout;
+
+#[test]
+fn the_program_says_its_version_and_the_commit_it_was_built_from() {
+    let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-wake"))
+        .args(["--version"])
+        .output()
+        .expect("the program runs");
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        format!("{}\n", atomos_version::Identity::of("atomos-wake"))
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+}
+
+#[test]
+fn the_program_started_without_its_socket_says_so_and_ends() {
+    // Its standard input a pipe, no socket.
+    let out = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-wake"))
+        .output()
+        .expect("the program runs");
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "<3>atomos-wake: systemd's socket is not there: Socket operation on non-socket (os error 88)\n"
+    );
+}
+
+/// A connection to the socket at `path`, made and left.
+fn connect(path: &Path) -> UnixStream {
+    let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::SEQPACKET, None)
+        .expect("a socket");
+    let address = SocketAddrUnix::new(path).expect("an address");
+    atomos_syscall::net::connect(&socket, &address).expect("connected");
+    UnixStream::from(socket)
+}
+
+/// The program's limit of descriptors set to `current`, below the hard
+/// limit it inherited.
+fn limited(pid: u32, current: u64) {
+    let inherited = atomos_syscall::process::getrlimit(Resource::Nofile).expect("ours");
+    atomos_syscall::process::prlimit(
+        Some(Pid::from_child(pid).expect("a child")),
+        Resource::Nofile,
+        Rlimit {
+            current: Some(current),
+            maximum: inherited.maximum,
+        },
+    )
+    .expect("set");
+}
+
+#[test]
+fn the_program_serves_its_socket_until_it_cannot_wait_on_it() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("socket");
+    let listener = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::SEQPACKET, None)
+        .expect("a socket");
+    atomos_syscall::net::bind(&listener, &SocketAddrUnix::new(&path).expect("an address"))
+        .expect("bound");
+    atomos_syscall::net::listen(&listener, 8).expect("listening");
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos-wake"))
+        .stdin(Stdio::from(listener))
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("started");
+    let pid = child.id();
+    let (lines, said) = mpsc::channel();
+    let journal = BufReader::new(child.stderr.take().expect("its journal"));
+    let mut child = Driven(Some(child));
+    std::thread::spawn(move || {
+        for line in journal.lines().map_while(Result::ok) {
+            if lines.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    // The first line the program says that `matches`, skipping others: a
+    // run of failures is said at its 1st, 2nd, 4th... failure.
+    let seen = |matches: &dyn Fn(&str) -> bool| loop {
+        let line = said
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("a line in time");
+        if matches(&line) {
+            return line;
+        }
+    };
+
+    // This test is nobody's alarm service: refused, by what the machine
+    // says of it.
+    let _refused = connect(&path);
+    seen(&|line| line.starts_with("<4>atomos-wake: a connection is refused: "));
+
+    // No descriptor left for the next connection: the kernel refuses it,
+    // and the broker says so and waits it out.
+    limited(pid, 1);
+    let _waiting = connect(&path);
+    let line = seen(&|_| true);
+    assert!(
+        line.starts_with(
+            "<3>atomos-wake: /run/atomos-wake/socket: a connection could not be accepted, 1 time(s) in a row: Too many open files (os error 24)"
+        ),
+        "{line}"
+    );
+    // The third failure is not said, the fourth is: the run waited out
+    // with pauses that double.
+    seen(&|line| line.contains("a connection could not be accepted, 4 time(s) in a row"));
+    limited(pid, 1024);
+    seen(&|line| {
+        line.starts_with("<6>atomos-wake: /run/atomos-wake/socket: accepting again, after ")
+    });
+    seen(&|line| line.starts_with("<4>atomos-wake: a connection is refused: "));
+
+    // Its socket shut down -- through a descriptor of the program's own,
+    // taken over its pidfd: nothing can connect any more, and the program
+    // ends, said, for systemd to start it again.
+    let program = atomos_syscall::process::pidfd_open(
+        Pid::from_child(pid).expect("a child"),
+        PidfdFlags::empty(),
+    )
+    .expect("its pidfd");
+    let socket = atomos_syscall::process::pidfd_getfd(&program, 0).expect("its socket");
+    UnixStream::from(socket)
+        .shutdown(std::net::Shutdown::Both)
+        .expect("shut down");
+    seen(&|line| {
+        line == "<3>atomos-wake: the broker could not wait for its socket: it was shut down"
+    });
+    assert_eq!(
+        child
+            .ended(Timeout::Answer)
+            .and_then(|status| status.code()),
+        Some(1)
+    );
+}
+
+/// The program started for the test to drive while it runs: its end waited
+/// for within a bound, however the test ends -- killed where it has not
+/// ended by then -- and reaped.
+struct Driven(Option<std::process::Child>);
+
+impl Driven {
+    /// Its status, where it ended within `within`; none where it did not,
+    /// and it is killed.
+    fn ended(&mut self, within: Timeout) -> Option<std::process::ExitStatus> {
+        let mut child = self.0.take()?;
+        let ended = atomos_testkit::run::ended(&child, within).unwrap_or(false);
+        let status = child.wait().ok();
+        status.filter(|_| ended)
+    }
+}
+
+impl Drop for Driven {
+    fn drop(&mut self) {
+        let _ = self.ended(Timeout::Answer);
+    }
+}

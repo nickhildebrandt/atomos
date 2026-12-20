@@ -16,6 +16,10 @@ harness = false
 
 [dependencies]
 adw = { workspace = true }
+# What the Clocks share with their alarm service (decision 0138): the
+# records' form, the files kept under the person's state directory and the
+# service's bus interface.
+atomos-clocks-interface = { workspace = true }
 # The engine: GNOME Clocks' places, times, alarms, timers and stopwatch,
 # without a screen.
 atomos-clocks-model = { workspace = true }
@@ -45,6 +49,11 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The alarm service itself, on a fixed clock in the tests' process, which
+# the window asks over the harness's private bus as it asks the person's
+# (decision 0138; its library is there for the tests that link it, §5d
+# rule 4).
+atomos-clocks-alarms = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }

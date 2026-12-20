@@ -491,6 +491,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Capability::ReachHardware, "CAP_SYS_RAWIO"),
         (Capability::ReadEverything, "CAP_DAC_READ_SEARCH"),
         (Capability::LoadPrograms, "CAP_BPF"),
+        (Capability::WakeAlarm, "CAP_WAKE_ALARM"),
     ] {
         let rendered = directives(&unit_of(&Service {
             capabilities: vec![capability],

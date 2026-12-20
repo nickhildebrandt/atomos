@@ -249,6 +249,8 @@ dependencies = [
 name = "atomos-clocks"
 version = "0.1.0"
 dependencies = [
+ "atomos-clocks-alarms",
+ "atomos-clocks-interface",
  "atomos-clocks-model",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
@@ -265,6 +267,41 @@ dependencies = [
  "libadwaita",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-clocks-alarms"
+version = "0.1.0"
+dependencies = [
+ "atomos-clocks-interface",
+ "atomos-clocks-model",
+ "atomos-config",
+ "atomos-desktop-testkit",
+ "atomos-gettext",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-textdomain",
+ "atomos-version",
+ "gio",
+ "glib",
+ "glib-unix",
+ "gstreamer",
+ "jiff",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-clocks-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-clocks-model",
+ "atomos-gettext",
+ "atomos-journal",
+ "gio",
+ "glib",
+ "proptest",
 ]
 
 [[package]]
@@ -453,6 +490,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-template",
  "atomos-testkit",
+ "atomos-wake",
  "atomos-world",
  "atomos-yaml",
  "flate2",
@@ -666,6 +704,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-update",
  "atomos-vault",
+ "atomos-wake",
  "atomos-yaml",
  "hex",
  "liblzma",
@@ -1082,6 +1121,19 @@ version = "0.1.0"
 dependencies = [
  "atomos-journal",
  "atomos-revision",
+]
+
+[[package]]
+name = "atomos-wake"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]

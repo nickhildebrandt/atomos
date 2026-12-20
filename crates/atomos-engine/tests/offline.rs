@@ -309,6 +309,7 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             ingress: (!atomos_config::ingress::attachments(&config).is_empty())
                 .then_some(program.as_slice()),
             manual: None,
+            alarms: None,
             vault: asked.vault.map(|vault| deliver::Vaulted {
                 keyring: &program,
                 dyndns: None,

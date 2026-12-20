@@ -6,7 +6,7 @@
 //! A socket's options, socket(7) and ipv6(7): each read or set by a
 //! function of its own, with its value's own type.
 
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::time::Duration;
 
 use super::AddressFamily;
@@ -145,6 +145,19 @@ pub fn set_socket_recv_buffer_size(socket: impl AsFd, size: usize) -> Result<(),
     raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_RCVBUF, &size)
 }
 
+/// `setsockopt(SO_SNDBUF)`: the most the socket's sent records not yet read
+/// hold, asked: the kernel keeps twice it, no less than its least
+/// (`SOCK_MIN_SNDBUF`), held to `net.core.wmem_max` for a process without
+/// `CAP_NET_ADMIN`.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for more than an `int` holds; what the kernel answered.
+pub fn set_socket_send_buffer_size(socket: impl AsFd, size: usize) -> Result<(), Errno> {
+    let size = libc::c_int::try_from(size).map_err(|_| Errno::INVAL)?;
+    raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_SNDBUF, &size)
+}
+
 /// `setsockopt(SO_REUSEPORT)`: whether sockets of one user share a port.
 ///
 /// # Errors
@@ -204,6 +217,19 @@ pub fn socket_peercred(socket: impl AsFd) -> Result<UCred, Errno> {
     })
 }
 
+/// `getsockopt(SO_PEERPIDFD)`: a pidfd of the process at the other end of a
+/// Unix socket, as it was when it connected (Linux 6.5): it names that
+/// process for as long as it is open, whatever reuses its ID, where
+/// [`socket_peercred`]'s ID names whoever has the number now.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NODATA`] for a socket with no peer;
+/// [`Errno::SRCH`] or [`Errno::INVAL`] where the peer's process is gone.
+pub fn socket_peerpidfd(socket: impl AsFd) -> Result<OwnedFd, Errno> {
+    raw::net::getsockopt_descriptor(socket.as_fd(), libc::SOL_SOCKET, libc::SO_PEERPIDFD)
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4, SocketAddrV6};
@@ -228,6 +254,30 @@ mod tests {
         assert_eq!(kept, 8192);
         assert_eq!(
             super::set_socket_recv_buffer_size(&socket, usize::MAX),
+            Err(Errno::INVAL)
+        );
+    }
+
+    #[test]
+    fn a_send_buffer_is_kept_at_twice_what_is_asked_and_never_below_the_least() {
+        let socket =
+            crate::net::socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
+        let kept = |socket: &std::os::fd::OwnedFd| -> libc::c_int {
+            crate::raw::net::getsockopt(
+                std::os::fd::AsFd::as_fd(socket),
+                libc::SOL_SOCKET,
+                libc::SO_SNDBUF,
+            )
+            .expect("read back")
+        };
+        super::set_socket_send_buffer_size(&socket, 4096).expect("set");
+        assert_eq!(kept(&socket), 8192);
+        // One byte asked is the least the kernel keeps, some kilobytes.
+        super::set_socket_send_buffer_size(&socket, 1).expect("set");
+        let least = kept(&socket);
+        assert!((2048..8192).contains(&least), "{least}");
+        assert_eq!(
+            super::set_socket_send_buffer_size(&socket, usize::MAX),
             Err(Errno::INVAL)
         );
     }
@@ -363,6 +413,37 @@ mod tests {
         assert_eq!(
             super::socket_peercred(&pipe).map(drop),
             Err(Errno::from_raw_os_error(libc::ENOTSOCK))
+        );
+    }
+
+    #[test]
+    fn a_peer_s_pidfd_names_the_process_that_connected() {
+        use std::os::fd::AsRawFd as _;
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let pidfd = super::socket_peerpidfd(&ours).expect("a pidfd");
+        let information =
+            std::fs::read_to_string(format!("/proc/self/fdinfo/{}", pidfd.as_raw_fd()))
+                .expect("its information");
+        assert!(
+            information
+                .lines()
+                .any(|line| line == format!("Pid:\t{}", std::process::id())),
+            "{information}"
+        );
+        drop(theirs);
+    }
+
+    #[test]
+    fn a_socket_without_a_peer_has_no_peer_s_pidfd() {
+        let socket =
+            crate::net::socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
+        assert_eq!(
+            super::socket_peerpidfd(&socket).map(drop),
+            Err(Errno::NODATA)
+        );
+        assert_eq!(
+            libc::SO_PEERPIDFD.cast_unsigned(),
+            linux_raw_sys::net::SO_PEERPIDFD
         );
     }
 }

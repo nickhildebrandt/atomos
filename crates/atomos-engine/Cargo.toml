@@ -50,6 +50,9 @@ atomos-oci = { workspace = true }
 # file's extended attributes (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-template = { workspace = true }
+# Where `atomos-wake` is on the machine, which wakes it for a person's
+# alarm, laid for a desktop session (decision 0138).
+atomos-wake = { workspace = true }
 # A field escaped as the line the prober reads it in: the WLANs a test
 # image hands it; and the slice a test's own units run in, which the daemon
 # reads (§5d rule 28).

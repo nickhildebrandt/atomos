@@ -259,11 +259,14 @@ fn system_ticks() {
 }
 
 /// Without a descriptor to spare, the kernel refuses a timer: the system's
-/// clock is not made, and a deadline of one made before is refused.
+/// clock is not made, and a deadline of one made before is refused. Only a
+/// fixed clock's time since boot can be withheld.
 fn system_refused() {
     use atomos_syscall::process::{Resource, getrlimit, setrlimit};
     let clock =
         clock::Clock::system(Words::english()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    clock.withhold_boot(true);
+    assert!(clock.boot().is_some());
     let limit = getrlimit(Resource::Nofile).expect("the limit");
     let mut none = limit;
     none.current = Some(0);

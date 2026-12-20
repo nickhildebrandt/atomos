@@ -89,20 +89,44 @@ msgstr "_Leállítás"
 msgid "S_nooze"
 msgstr "Sz_undi"
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "Visszaállítás"
+
+msgid "Start"
+msgstr "Indítás"
+
+msgid "Pause"
+msgstr "Szünet"
+
 msgid "St_art"
 msgstr "Indí_tás"
 
 msgid "Title…"
 msgstr "Cím…"
-
-msgid "Pause"
-msgstr "Szünet"
-
-msgid "Start"
-msgstr "Indítás"
-
-msgid "Reset"
-msgstr "Visszaállítás"
 
 msgid "Quick Start"
 msgstr "Gyors indítás"
@@ -203,6 +227,9 @@ msgstr "_Időzítő"
 
 msgid "Clock"
 msgstr "Óra"
+
+msgid "Stopwatch"
+msgstr ""
 
 msgid "Alarm Ringing"
 msgstr "Riasztás csengése"
@@ -463,6 +490,24 @@ msgstr "Játékok"
 msgid "Lap %i"
 msgstr "%i. kör"
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -562,6 +607,9 @@ msgstr "Lejárt az idő!"
 msgid "Timer countdown finished"
 msgstr "Az időzítő visszaszámlálása lejárt"
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr "_Szünet"
 
@@ -573,6 +621,37 @@ msgstr "_Folytatás"
 
 msgid "_Clear"
 msgstr "_Törlés"
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "General"
@@ -647,6 +726,10 @@ msgid "Reset"
 msgstr "Visszaállítás"
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr "Időzítő"
 
@@ -684,18 +767,6 @@ msgid "Configured world clocks"
 msgstr "Beállított világórák"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "Beállított riasztások"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr "Beállított időzítők"
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"

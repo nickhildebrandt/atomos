@@ -8,11 +8,17 @@
 //!
 //! Every test but the system clock's runs on a fixed clock: Tuesday, 5
 //! March 2024, 09:41 in Berlin, so that every picture shows the same time.
+//! The alarms and timers are the alarm service's (decision 0138): the
+//! service itself, its library's, runs in the test's process on the bus the
+//! harness gives it, under its own name, on fixed clocks of another boot
+//! that [`serve`] sets to the window's clock and [`advance`] moves with it.
 //! The reference pictures and the accessibility trees are under
 //! `tests/golden/<topic>/`; `ATOMOS_BLESS=1` writes them anew.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
@@ -20,6 +26,11 @@ use atomos_clocks::application;
 use atomos_clocks::clock::Clock;
 use atomos_clocks::settings::{self, keys as setting};
 use atomos_clocks::window::Window;
+use atomos_clocks_alarms::bell::Sink;
+use atomos_clocks_alarms::clocks::Clocks;
+use atomos_clocks_alarms::engine::Engine;
+use atomos_clocks_alarms::service::{Service, Setup};
+use atomos_clocks_interface::interface::{self, Call};
 use atomos_clocks_model::locale::Words;
 use atomos_clocks_model::{TimeZone, Timestamp};
 use atomos_desktop_kit::layout as widths;
@@ -118,6 +129,80 @@ thread_local! {
     static APPLICATION: adw::Application = application::application();
 }
 
+/// The boot the alarm service's fixed clocks are of: another than the
+/// window's, so that Clocks counts the service's timers by the wall clock,
+/// which [`serve`] sets alike.
+const SERVICE_BOOT: &str = "6f1a2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b";
+
+thread_local! {
+    /// The alarm service, registered under its own name on the harness's
+    /// bus: one per process, as the bus gives a name one owner.
+    static SERVICE: Service = served();
+}
+
+/// The alarm service on fixed clocks at [`START`] in Berlin, silent,
+/// keeping nothing, registered after the Clocks.
+fn served() -> Service {
+    let _ = registered();
+    let zone = TimeZone::get("Europe/Berlin").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let wall = Timestamp::from_second(START).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let service = Service::new(
+        interface::NAME,
+        Setup {
+            clocks: Clocks::fixed(SERVICE_BOOT, wall, BOOT, zone),
+            sink: Sink::Silent,
+            wake: None,
+            file: None,
+        },
+    );
+    service
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // Never finalised while it is registered, as its program does not
+    // finalise it either.
+    std::mem::forget(service.clone());
+    service
+}
+
+/// What the alarm service does.
+pub(crate) fn engine() -> Rc<Engine> {
+    SERVICE
+        .with(Service::engine)
+        .unwrap_or_else(|| panic!("the alarm service has not started"))
+}
+
+/// The alarm service holding nothing, its clocks at `clock`'s wall clock
+/// and in its zone.
+pub(crate) fn serve(clock: &Clock) {
+    let engine = engine();
+    let schedule = engine.schedule();
+    for alarm in schedule.alarms() {
+        let _ = engine.call(Call::RemoveAlarm(alarm.id.clone()));
+    }
+    for timer in schedule.timers() {
+        let _ = engine.call(Call::RemoveTimer(timer.id.clone()));
+    }
+    let clocks = engine.clocks();
+    let now = clocks
+        .reading()
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .moment
+        .wall;
+    clocks.set_wall(clock.timestamp().duration_since(now));
+    clocks.set_zone(clock.zone());
+    settled();
+}
+
+/// Moves `clock` and the alarm service's clocks on by `by` -- once what
+/// was asked of the service is done -- and runs the main context until
+/// what that changed is shown.
+pub(crate) fn advance(clock: &Clock, by: Duration) {
+    settled();
+    clock.advance(by);
+    engine().clocks().pass(by);
+    settled();
+}
+
 /// The Clocks, registered: its startup has run.
 pub(crate) fn registered() -> adw::Application {
     let application = APPLICATION.with(Clone::clone);
@@ -138,9 +223,11 @@ pub(crate) fn fresh_settings() -> gio::Settings {
     settings
 }
 
-/// A window on `clock` with `settings`, presented and drawn.
+/// A window on `clock` with `settings`, presented and drawn, the alarm
+/// service holding nothing at its time.
 pub(crate) fn window_with(clock: &Clock, settings: &gio::Settings) -> Window {
     let application = registered();
+    serve(clock);
     let window = Window::new(&application, settings, clock, None);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let world = window.world();
@@ -158,9 +245,32 @@ pub(crate) fn window(face: &str) -> Window {
     window_with(&clock(), &settings)
 }
 
-/// Runs the main context until nothing is pending.
+/// Runs the main context until nothing is pending: the calls on the bus
+/// too, which its answer to a call of the tests' own follows, as the bus
+/// keeps the order of a connection's messages.
 pub(crate) fn settled() {
     let context = glib::MainContext::default();
+    while context.iteration(false) {}
+    let answered = Rc::new(Cell::new(false));
+    let connection = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    connection.call(
+        Some(interface::NAME),
+        interface::PATH,
+        interface::INTERFACE,
+        Call::Get.method(),
+        Some(&Call::Get.parameters()),
+        None,
+        gio::DBusCallFlags::NO_AUTO_START,
+        -1,
+        gio::Cancellable::NONE,
+        glib::clone!(
+            #[strong]
+            answered,
+            move |_| answered.set(true)
+        ),
+    );
+    until("the bus's answer", || answered.get());
     while context.iteration(false) {}
 }
 

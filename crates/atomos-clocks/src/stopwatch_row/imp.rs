@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! The stopwatch row's subclass.
+
+use std::cell::{OnceCell, RefCell};
+
+use glib::prelude::*;
+use gtk::subclass::prelude::*;
+
+use crate::stopwatch_item::StopwatchItem;
+
+/// The stopwatch row's subclass.
+#[derive(Debug, Default, gtk::CompositeTemplate, glib::Properties)]
+#[properties(wrapper_type = super::StopwatchRow)]
+#[template(file = "../../data/ui/stopwatch_row.ui")]
+pub struct StopwatchRow {
+    /// The name, shown where it has one.
+    #[template_child]
+    pub(super) name_label: TemplateChild<gtk::Label>,
+    /// The time counted.
+    #[template_child]
+    pub(super) time_label: TemplateChild<gtk::Label>,
+    /// How many laps it took, shown where it took any.
+    #[template_child]
+    pub(super) laps_label: TemplateChild<gtk::Label>,
+    /// Start or Pause.
+    #[template_child]
+    pub(super) start_stack: TemplateChild<gtk::Stack>,
+    /// The frame callback that redraws the time while it runs and shows.
+    pub(super) ticking: RefCell<Option<gtk::TickCallbackId>>,
+    /// The stopwatch the row shows.
+    #[property(get, set, construct_only)]
+    pub(super) item: OnceCell<StopwatchItem>,
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for StopwatchRow {
+    const NAME: &'static str = "AtomosClocksStopwatchRow";
+    type Type = super::StopwatchRow;
+    type ParentType = gtk::ListBoxRow;
+
+    fn class_init(class: &mut Self::Class) {
+        StopwatchItem::ensure_type();
+        class.bind_template();
+        class.install_action("stopwatch-row.primary", None, |row, _, _| {
+            row.item().primary();
+        });
+        class.install_action("stopwatch-row.lap", None, |row, _, _| row.item().lap());
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for StopwatchRow {
+    fn constructed(&self) {
+        self.parent_constructed();
+        self.obj().bind();
+    }
+}
+
+impl WidgetImpl for StopwatchRow {
+    fn map(&self) {
+        self.parent_map();
+        self.obj().follow();
+    }
+
+    fn unmap(&self) {
+        self.parent_unmap();
+        self.obj().follow();
+    }
+}
+
+impl ListBoxRowImpl for StopwatchRow {}

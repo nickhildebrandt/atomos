@@ -1,3 +1,102 @@
+== /etc/systemd/system/atomos-wake.service  file, 0644, 0:0
+# Written by atomos: the atomos-wake service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Wake the suspended machine when a person's alarm or timer is due
+Requires=atomos-wake.socket
+After=atomos-wake.socket
+
+[Service]
+Type=simple
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-wake
+Restart=on-failure
+DynamicUser=yes
+ReadOnlyPaths=/run/systemd/users
+MemoryMax=32M
+TasksMax=2
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_WAKE_ALARM
+AmbientCapabilities=CAP_WAKE_ALARM
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+# ProtectClock= left out: it would take CAP_WAKE_ALARM away again; the clock's calls and device stay closed to it.
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-wake.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-wake service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Wake the suspended machine when a person's alarm or timer is due
+
+[Socket]
+ListenSequentialPacket=/run/atomos-wake/socket
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
+== /etc/systemd/user/atomos-clocks-alarms.service  file, 0644, 0:0
+# Written by atomos: the user service atomos-clocks-alarms.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The Clocks' alarms and timers, rung while the Clocks are closed
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=de.ts13.atomos.Clocks.Alarms
+ExecStart=/usr/lib/atomos/atomos-clocks-alarms
+# The session's infrastructure, where the broker that wakes the
+# machine looks for it (decision 0138).
+Slice=session.slice
+Restart=on-failure
+NoNewPrivileges=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=graphical-session.target
+== /etc/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service  link to ../atomos-clocks-alarms.service, 0777, 0:0
+== /usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop  file, 0644, 0:0
+# Written by atomos: the name and icon of the alarm service's notifications (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+[Desktop Entry]
+Type=Application
+Name=Clocks
+Icon=de.ts13.atomos.Clocks
+Exec=/usr/lib/atomos/atomos-clocks-alarms
+NoDisplay=true
+X-GNOME-UsesNotifications=true
 == /usr/share/applications/mimeapps.list  file, 0644, 0:0
 # Written by atomos: what a page opens in on the desktop session (desktop).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -6,3 +105,10 @@ text/html=chromium.desktop
 application/xhtml+xml=chromium.desktop
 x-scheme-handler/http=chromium.desktop
 x-scheme-handler/https=chromium.desktop
+== /usr/share/dbus-1/services/de.ts13.atomos.Clocks.Alarms.service  file, 0644, 0:0
+# Written by atomos: the alarm service started for its name on the session bus (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+[D-BUS Service]
+Name=de.ts13.atomos.Clocks.Alarms
+Exec=/bin/false
+SystemdService=atomos-clocks-alarms.service

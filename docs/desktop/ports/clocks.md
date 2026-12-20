@@ -42,7 +42,7 @@ planned.
 | src/window.vala (367) | window: panels, `set-page`, navigation, standalone and ringing subpages, help, about, window state | app `window/` | help, about and the window's size from the kit (R23.11 to R23.13); the face written when it changes (F12) |
 | src/header-bar.vala (68), data/ui/header-bar.ui | header bar with the "new" button and the view switcher | app `window.ui` | folded into the window's template: the bar's two properties were the window's |
 | src/clock.vala (38) | `PanelId`, `Clock` interface (`button_mode`, `new_label`, `activate_new`, `escape_pressed`) | app `panel.rs` | a Rust enum over the four faces (R6.3: no GObject interface of our own) |
-| src/utils.vala (510) | `time_to_hms`, `get_time_difference_message`, `ceil_time_span`, `WallClock`, `Weekdays`, `Bell`, `list_model_contains` | model `clock_face.rs` (time text), `difference.rs`, `span.rs`, `weekdays.rs`; app `clock/` (wall and boot time on the kernel's timers), `zones.rs` (zones read off the main thread), `bell.rs` | decision 0110; F5, F6 |
+| src/utils.vala (510) | `time_to_hms`, `get_time_difference_message`, `ceil_time_span`, `WallClock`, `Weekdays`, `Bell`, `list_model_contains` | model `clock_face.rs` (time text), `difference.rs`, `span.rs`, `weekdays.rs`; app `clock/` (wall and boot time on the kernel's timers), `zones.rs` (zones read off the main thread), `bell.rs` (the sound chooser's preview; the alarms' bell is the alarm service's) | decision 0110; F5, F6 |
 | src/cutils.c (186) | ICU duration formatting; first weekday from `nl_langinfo` | model `span.rs` (catalogue messages, no ICU); app `locale.rs` | §2.5 |
 | src/twilight.c (182) | sunrise/sunset at four corrections (the sunrise equation) | model `sun.rs` | replaced by the solar elevation (F1-F3) |
 | src/geocoding.vala (152) | GeoClue + geocode-glib -> nearest GWeather city | **dropped** | R1.4: no location service |
@@ -60,7 +60,7 @@ planned.
 | src/alarm-day-picker-row.vala (186), .ui | seven day toggles | app `day_picker_row/` | |
 | src/alarm-ringing-panel.vala (90), .ui | the full-window ringing page | app `ringing_panel/` | F15 |
 | src/alarm-sound-model.vala (127), sound.vala (45), sound-chooser*.vala (161), .ui | the 22 sounds, the chooser page | model `sound.rs`; app `sound_chooser/`, `sound_row/`, `sound_item/` | sounds by name (F19) |
-| src/stopwatch-face.vala (301), -laps-row.vala (92), -lap.vala (34), .ui | stopwatch, laps | model `stopwatch.rs`; app `stopwatch_face/`, `lap_item/`, `lap_row/` | F20, F21, F39 |
+| src/stopwatch-face.vala (301), -laps-row.vala (92), -lap.vala (34), .ui | stopwatch, laps | model `stopwatch.rs`, `moment.rs`, `export.rs`; app `stopwatch_face/` (the list), `stopwatch_row/`, `stopwatch_page/`, `stopwatch_item/`, `stopwatches.rs` (the file), `lap_item/`, `lap_row/` | F20, F21, F39, D22 |
 | src/timer-item.vala (218) | countdown state machine on a 100 ms poll | model `timer.rs`; app `timer_item/` | F7, F8, F23-F25 |
 | src/timer-face.vala (194), -row.vala (183), -setup.vala (136), -setup-dialog.vala (52), .ui | timers list, setup, dialog | app `timer_face/`, `timer_row/`, `timer_setup/`, `timer_setup_dialog/` | |
 | src/widgets.vala (151) | `ContentStore`, `AmPmToggleButton` | `gio::ListStore` directly; the toggle in `alarm_setup.ui` (a button over a stack, `setup.toggle-period`) | one user, no widget of its own |
@@ -108,13 +108,32 @@ fallbacks (no compatibility before 1.0):
 |---|---|---|---|
 | alarm | `id` | s | a 128-bit identifier, hexadecimal |
 | alarm | `name` | s | the name, possibly empty |
-| alarm | `hour`, `minute` | i | the wall-clock time |
-| alarm | `days` | ai | ISO weekdays it repeats on |
+| alarm | `hour`, `minute` | x | the wall-clock time |
+| alarm | `days` | ax | ISO weekdays it repeats on |
 | alarm | `ring-time` | s | RFC 3339 instant of the next ring, absent when off |
-| alarm | `snooze-minutes`, `ring-minutes` | i | one of 1, 5, 10, 15, 20, 30 |
+| alarm | `snooze-minutes`, `ring-minutes` | x | one of 1, 5, 10, 15, 20, 30 |
 | alarm | `sound` | s | a sound's name (`toys`, `silent`) |
-| timer | `duration` | i | seconds, 1 to 359,999 |
+| timer | `duration` | x | seconds, 1 to 359,999 |
 | timer | `name` | s | the title, possibly empty |
+| stopwatch | `id` | s | a 128-bit identifier, hexadecimal |
+| stopwatch | `name` | s | the name, possibly empty |
+| stopwatch | `state` | s | `reset`, `running` or `stopped` |
+| stopwatch | `counted` | x | nanoseconds counted before it last started; stopped, all it counted |
+| stopwatch | `started-boot` | s | running only: the boot it last started in, the kernel's UUID |
+| stopwatch | `started` | x | running only: nanoseconds since that boot it last started at |
+| stopwatch | `started-wall` | s | running only: RFC 3339 instant it last started at, to the nanosecond |
+| stopwatch | `laps` | ax | the laps' nanoseconds, the oldest first, 10,000 at most |
+
+Every number is an `x`, 64 bits, so that a span is kept to the
+nanosecond and no value is cut on its way through a 32-bit `i`. The
+stopwatches are state, not settings: they are kept in
+`$XDG_STATE_HOME/atomos-clocks/stopwatches`, the `GVariant` normal form of
+an `aa{sv}` of these records, at most 100, read after the window is shown
+and written half a second after a change settles and as the program ends
+(decision 0138, section 4). A running stopwatch counts on from the moment
+it started: by the time since boot within its boot, and by the wall clock
+across a reboot, never below what it counted. A file not in the normal
+form is refused whole and left as it is until the stopwatches change.
 
 A record that does not read (a key of the wrong type, an hour out of
 range, an unknown sound) is left out and said to the journal; the rest
@@ -124,6 +143,11 @@ fuzzed.
 World clocks upstream are GWeather's serialised locations (a variant of
 name, code, coordinates). The port stores `as`: each clock's location
 identifier (§2.6).
+
+The alarms and timers are not settings: they are the alarm service's
+(decision 0138), which keeps them in `$XDG_STATE_HOME/atomos-clocks/alarms`
+and says them on the session bus as these records, a timer's with its
+state too (`atomos-clocks-interface`); the schema holds no key of them.
 
 ### 2.5 The duration of the "Alarm set" toast (cutils.c:24-155)
 
@@ -173,7 +197,8 @@ identifier libgweather looks them up with (decision 0108).
 | Alarm row (`GtkListBoxRow`) | title revealer, time, repeats, switch, delete | | `.active` |
 | Alarm setup (`AdwDialog`, navigation view) | banner, hour and minute spin buttons, AM/PM toggle, day picker, name entry, sound row, ring and snooze combo rows, remove row; the sound chooser page | | `.clocks-alarm-setup-time`, `.clocks-ampm-toggle-button` |
 | Ringing page | time, name, Stop, Snooze | `app.stop-alarm(s)`, `app.snooze-alarm(s)` | `.clocks-ringing-label`, `.clocks-ringing-title`, `.large-button` |
-| Stopwatch face | h:m:s.d labels, laps list in a revealer, Start/Pause/Resume, Lap/Clear | Escape | `.stopped-/running-/paused-stopwatch`, `.lap-time`, `.compact` below 400 sp |
+| Stopwatch face | the list of stopwatches (rows: name, time, count of laps, Lap, Start/Pause), the page without stopwatches | `win.new` Ctrl+N, Escape (pauses all) | `.stopwatch-row-time` |
+| Stopwatch page (`AdwNavigationPage`) | h:m:s.d labels, Lap/Reset and Start/Pause round buttons under the time, the laps below; menu Rename…, Copy Laps, Export Laps… (`GtkFileDialog`), Delete (toast with Undo) | `stopwatch.primary`, `stopwatch.secondary`, `stopwatch.rename`, `stopwatch.copy-laps`, `stopwatch.export-laps`, `stopwatch.delete`; Escape pauses, resets, leaves | `.stopped-/running-/paused-stopwatch`, `.lap-time`, `.compact` below 400 sp |
 | Timer face | setup (quick start, spin buttons, title), Start; or the list of timers | Escape pauses all | `.clocks-spinbutton`, `.clocks-timer-label`, `.timer-countdown` |
 | Timer row | countdown, title entry or label, start/pause, reset, delete | | pause blink by `adw::TimedAnimation` |
 | Timer setup dialog | the setup and Start | | |
@@ -225,7 +250,7 @@ Upstream has none. The port's:
 | model `tests/*.rs` | integration and property | the formats of §2 as fixture rows; the alarm and timer state machines over time, zone changes and DST; the stopwatch's laps; search ranking and folding; the records' reading |
 | model `tests/oracle.rs` | oracle | the zones' offsets against `zdump` (tzdata); the location table regenerated from libgweather's `Locations.xml`; sunrise and sunset against the U.S. Naval Observatory's published table (fixture rows with their source) |
 | `fuzz/targets/read_clocks_records.rs` | fuzz | the records of §2.4, the world clock identifiers, and a search query |
-| app `tests/window.rs` (`harness = false`) | window | every face, page and dialog constructed, driven by actions and keys, drawn and compared, its accessibility tree held, nothing unnamed, the keyboard walk; dark, high contrast, German, text at 1.5 with no label cut off; the system clock's refusals |
+| app `tests/window.rs` (`harness = false`) | window | every face, page and dialog constructed, driven by actions and keys, drawn and compared, its accessibility tree held, nothing unnamed, the keyboard walk; dark, high contrast, German, text at 1.5 with no label cut off; the system clock's refusals; the alarms and timers against the alarm service itself, its library's, served in the test's process on the harness's bus on fixed clocks the tests move, and a service that cannot be reached |
 | app unit tests | unit | the clock's timers and zone file, the zones' reading, the bell, the locale's words |
 | app `tests/translations.rs` | golden | the template made from the sources; catalogues, `LINGUAS`, `untranslated.tsv` |
 
@@ -369,7 +394,8 @@ is decided. "#N" = <https://gitlab.gnome.org/GNOME/gnome-clocks/-/issues/N>,
 21. **F** Laps are `double` seconds, written through `floor(d*100)/100`
     and `(int)(r*10)`, which writes 0.3 s as `2` (stopwatch-laps-row.vala:25);
     integer nanoseconds (`Duration`) throughout.
-22. **D** The stopwatch is not kept across a restart (#427). Kept.
+22. **D** The stopwatch is not kept across a restart (#427). Kept, a
+    running one counting on (§2.4; decision 0138, section 4). Done.
 23. **F** A timer can ring more than once, or again after it ended
     (#407, #382: the bell's media stream outlives its timer); one bell per
     ring, stopped when the timer is reset, deleted or restarted.
@@ -378,7 +404,12 @@ is decided. "#N" = <https://gitlab.gnome.org/GNOME/gnome-clocks/-/issues/N>,
 25. **F** The setup's carry from seconds and minutes to hours parses with
     `int.parse`, which overflows on a long number (timer-setup.vala:108);
     bounded to 99:59:59.
-26. **D** A running timer is not kept across a restart (#224, #294). Kept.
+26. **D** A running timer is not kept across a restart (#224, #294). Kept,
+    and done: the timers are the alarm service's (decision 0138), which
+    keeps every timer, a running one counting on by the boot clock within
+    its boot and by the wall clock across a reboot, and rings it whether
+    Clocks runs or not. Clocks shows them (`alarm_service.rs`) and counts
+    a running one's countdown from the end the service says.
 
 ### 9.5 Keys, accessibility, application
 
@@ -395,9 +426,20 @@ is decided. "#N" = <https://gitlab.gnome.org/GNOME/gnome-clocks/-/issues/N>,
     ICU through `setlocale (LC_TIME, NULL)` (cutils.c:84); without ICU, its
     phrases are the catalogue's (§2.5).
 31. **D** Alarms ring only while Clocks runs (#1, #161, #177); upstream
-    keeps running hidden after the window is closed, as the port does. An
-    alarm service that wakes the machine (`CLOCK_REALTIME_ALARM`, #100,
-    #293) is a decision of its own.
+    keeps running hidden after the window is closed. Done by decision
+    0138: the alarm service, `atomos-clocks-alarms`, one per person and
+    started with the session or by the bus, keeps the alarms and timers,
+    rings them, sends their notifications and asks the wake broker to wake
+    a sleeping machine for the next one (#100, #293; the broker's
+    `CLOCK_BOOTTIME_ALARM` timer). Clocks is only their
+    face: it reads them on the bus (`Get`, then every `Changed`), asks
+    every change a person makes of the service, shows the ringing page of
+    an alarm the service says rings, and says in a toast when a change was
+    not made. Its window still hides on close, as upstream's; nothing
+    rings in it any more. Without a service on the bus Clocks shows no
+    alarms and no timers. The notifications are no longer withdrawn as the
+    window becomes active: they are the service's, and its interface has
+    no call for it.
 32. **D** The location search shows at most twelve results (#146); kept,
     now ranked (F9).
 33. **D** "Current timezone" for a clock at the local offset (#371). Kept.
@@ -467,7 +509,7 @@ time, the zone and the locale's words.
 | R22.9 budgets | exceeded on this machine with the default renderer (545.8 ms, 151.5 MiB), as by upstream (545.5 ms, 161.0 MiB); inside with Cairo (110.3 ms, 39.1 MiB); the verdict waits for reference hardware (DQ-8) |
 | R20.3, R22.12 fluidity | no fluidity harness exists yet (DQ-7); the reference interactions will be the stopwatch running and scrolling the world clocks |
 | R22.14, R22.15 sandbox | no `sandbox.toml` and no seccomp list: the sandbox helper and its profile format do not exist yet |
-| R22.18 media | the bells play through `GtkMediaFile`, GTK's GStreamer backend, as upstream; the playback stack is `[pending DQ-2]` |
+| R22.18 media | the sound chooser's preview plays through `GtkMediaFile`, GTK's GStreamer backend, as upstream; the alarms' and timers' bell is the alarm service's, a GStreamer pipeline of its own; the playback stack is `[pending DQ-2]` |
 
 ## 12. Interaction review
 
@@ -477,7 +519,7 @@ The Clocks against the rulebook's §23 and against upstream's main
 
 | Pattern | The Clocks | Upstream main | State |
 |---|---|---|---|
-| Header (R23.1) | start: the "new" button of the face shown (Add Location, New Alarm, New Timer; none on the stopwatch, none on the timers while their setup shows), named by its tooltip; centre: the view switcher, the title "Clocks" below 600 sp; end: the primary menu | the same (`header-bar.ui`) | kept |
+| Header (R23.1) | start: the "new" button of the face shown (Add Location, New Alarm, New Stopwatch, New Timer; none on the timers while their setup shows), named by its tooltip; centre: the view switcher, the title "Clocks" below 600 sp; end: the primary menu | the same (`header-bar.ui`), none on the stopwatch | kept; New Stopwatch new with several stopwatches |
 | Primary menu (R23.2) | the kit's standard group alone: Keyboard Shortcuts, Help, About Clocks; no Preferences, no New Window, no tabs (the owner, 2026-12-20). The template's menu is empty; the kit fills it | Keyboard Shortcuts, Help, About Clocks | kept; a test holds it to the rules (`menu::violations`) |
 | Keys (R23.9) | the kit's table type: F1 `app.help`, F10, Ctrl+?, Ctrl+W, Ctrl+Q, Ctrl+Alt+Page Down and Up, Alt+1 to 4, Ctrl+N and Escape per face | `win.help` F1; Ctrl+W unlisted | fixed: `win.help` is the kit's `app.help`, Ctrl+W is listed; a test holds the table to the rules (`keys::violations`) |
 | Widths (R23.7) | the window `max-width: 600sp` (narrow: the switcher to the bottom bar), `max-width: 400sp` (compact: also the stopwatch's time smaller, F40); the standalone page `max-width: 400sp`; 360 by 294 at the least | `max-width: 600sp` | fixed: no face asks for more than 360 by 294, nothing warns there, and each has its picture (`tests/golden/<face>/narrowest.png`) |
@@ -488,4 +530,4 @@ The Clocks against the rulebook's §23 and against upstream's main
 | Help (R23.11) | the kit's `app.help`: the manual's page on the machine, offline | `help:gnome-clocks` in Yelp | fixed (§8) |
 | About (R23.12) | the kit's dialog: atomos and its developer, GNOME Clocks 51.0's developers as its about dialog lists them, its copyright and GPL-2.0-or-later, the port's GPL-3.0-or-later | upstream's own | fixed |
 | Window state (R23.13) | the kit's `window_state`: width, height, maximised, written as the window closes; Ctrl+Q closes the window through its close request, which hides it, and then quits | `state.window`, delayed to the close | fixed (§4) |
-| Stopwatch | one stopwatch; Start and Lap as text pills at the bottom edge | the same | departure: several stopwatches with an overview, the controls under the time, lap export and persistence (the owner, 2026-12-20; design §5.2) are step 4 |
+| Stopwatch | several stopwatches in a list; each one's page with the controls under the time, lap copy and export, kept across a restart | one stopwatch; Start and Lap as text pills at the bottom edge | departure, done: the owner, 2026-12-20; design §5.2; decision 0138, section 4 |

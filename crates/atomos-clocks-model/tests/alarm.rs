@@ -10,12 +10,13 @@
 
 mod common;
 
-use atomos_clocks_model::alarm::{Alarm, State};
+use atomos_clocks_model::alarm::State;
 use atomos_clocks_model::weekdays::Weekdays;
 use atomos_clocks_model::{Timestamp, ZonedDateTime};
 use jiff::tz::AmbiguousOffset;
 use proptest::prelude::*;
 
+use common::alarms::alarm_at;
 use common::fixtures::{number, rows};
 use common::moments::{instant, local, zone};
 
@@ -32,13 +33,6 @@ const ZONES: [&str; 7] = [
     "Asia/Kathmandu",
     "America/Santiago",
 ];
-
-/// An alarm at a time on days.
-fn alarm_at(hour: u8, minute: u8, days: Weekdays) -> Alarm {
-    let mut alarm = Alarm::new(atomos_clocks_model::alarm::new_id(), hour, minute);
-    alarm.days = days;
-    alarm
-}
 
 #[test]
 fn every_row_rings_when_upstream_would() {
@@ -203,7 +197,9 @@ proptest! {
             at += forward;
             now = moment(zone_index, at);
             match act {
-                0 => alarm.snooze(),
+                0 => {
+                    prop_assert_eq!(alarm.snooze(), alarm.ring_time());
+                }
                 1 => alarm.stop(&now, false),
                 2 => alarm.rezoned(&now),
                 _ => {

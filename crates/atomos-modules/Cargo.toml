@@ -85,6 +85,10 @@ atomos-template = { workspace = true }
 # the epoch's length -- one format between the module and the program, as
 # the threats module's is with its fetcher.
 atomos-vault = { workspace = true }
+# The broker that wakes the machine for a person's alarm (decision 0138):
+# where its socket is and where its program lies, which the desktop's units
+# name -- one place, as the ingress module's are with its loader.
+atomos-wake = { workspace = true }
 # Where a value of the configuration was written, which a step's refusal
 # names (decision 0126).
 atomos-yaml = { workspace = true }

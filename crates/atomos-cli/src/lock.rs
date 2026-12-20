@@ -411,6 +411,8 @@ fn raise(
         threats,
         ingress,
         manual,
+        wake,
+        alarms,
         cache,
         cache_size,
     } = what;
@@ -443,6 +445,8 @@ fn raise(
                 threats: threats.as_ref(),
                 ingress: ingress.as_ref(),
                 manual: manual.as_ref(),
+                wake: wake.as_ref(),
+                alarms: alarms.as_ref(),
                 cache: Some(&root),
                 cache_size: *cache_size,
                 keys: None,
@@ -1063,6 +1067,8 @@ mod tests {
             threats: None,
             ingress: None,
             manual: None,
+            wake: None,
+            alarms: None,
             cache: Some(at.join(cache)),
             cache_size: None,
         }

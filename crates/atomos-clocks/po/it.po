@@ -89,20 +89,44 @@ msgstr "_Interrompi"
 msgid "S_nooze"
 msgstr "_Posticipa"
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "Azzera"
+
+msgid "Start"
+msgstr "Avvia"
+
+msgid "Pause"
+msgstr "Pausa"
+
 msgid "St_art"
 msgstr "A_vvia"
 
 msgid "Title…"
 msgstr "Nome…"
-
-msgid "Pause"
-msgstr "Pausa"
-
-msgid "Start"
-msgstr "Avvia"
-
-msgid "Reset"
-msgstr "Azzera"
 
 msgid "Quick Start"
 msgstr "Avvio rapido"
@@ -203,6 +227,9 @@ msgstr "_Timer"
 
 msgid "Clock"
 msgstr "Orologio"
+
+msgid "Stopwatch"
+msgstr ""
 
 msgid "Alarm Ringing"
 msgstr "Sveglia attiva"
@@ -463,6 +490,24 @@ msgstr "Giocattoli"
 msgid "Lap %i"
 msgstr "Giro %i"
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -562,6 +607,9 @@ msgstr "Tempo scaduto"
 msgid "Timer countdown finished"
 msgstr "Conto alla rovescia finito"
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr "_Pausa"
 
@@ -573,6 +621,37 @@ msgstr "R_iprendi"
 
 msgid "_Clear"
 msgstr "_Azzera"
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "General"
@@ -647,6 +726,10 @@ msgid "Reset"
 msgstr "Azzera"
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr "Timer"
 
@@ -684,18 +767,6 @@ msgid "Configured world clocks"
 msgstr "Orologi mondiali configurati"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "Sveglie configurate"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr "Timer configurati"
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"

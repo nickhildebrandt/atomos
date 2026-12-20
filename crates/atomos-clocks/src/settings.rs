@@ -25,10 +25,6 @@ pub const SCHEMA: &str = "de.ts13.atomos.Clocks";
 pub mod keys {
     /// The world clocks, each its place's identifier, `as`.
     pub const WORLD_CLOCKS: &str = "world-clocks";
-    /// The alarms, `aa{sv}` (the records of the porting specification's section 2.4).
-    pub const ALARMS: &str = "alarms";
-    /// The timers, `aa{sv}`.
-    pub const TIMERS: &str = "timers";
     /// The face the window shows, an enumeration.
     pub const PANEL: &str = "panel";
 }

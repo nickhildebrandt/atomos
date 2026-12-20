@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The alarms (GNOME Clocks 51.0's `Alarm.Face`, `src/alarm-face.vala`): a
-//! row for each alarm, sorted by its time, kept in the settings as records
-//! (the porting specification's section 2.4), the dialogs that add and
-//! edit one, and everything that happens when one rings -- the bell, the
-//! notification with Stop and Snooze, the ringing page -- and the toast
-//! that says how long until an alarm set by a person rings.
+//! row for each alarm, sorted by its time, the dialogs that add and edit
+//! one, the page shown while one rings, and the toast that says how long
+//! until an alarm set by a person rings.
 //!
-//! The alarms are read at every tick of the clock, which comes at each
-//! minute's start, so an alarm rings at its time (F14), and set again from
-//! their wall-clock times when the zone changes (F6). Removing an alarm
-//! switches it off first, so that its bell stops, its notification is
-//! withdrawn and the ringing page leaves (F15, F18).
+//! The alarms are the alarm service's (decision 0138), which keeps them,
+//! rings them -- the bell, the notification with Stop and Snooze -- and
+//! sets them again when the time is set or the zone changes, also while
+//! Clocks is closed. The face shows what the service last said
+//! ([`AlarmService`]) and asks it for every change a person makes; an
+//! alarm the service says rings brings the ringing page.
 //!
 //! Upstream also toasted when an alarm was set again by itself: after it
 //! was missed, or the zone changed. Only a person's change says when it
@@ -21,21 +20,22 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_clocks_model::alarm::Alarm;
+use atomos_clocks_interface::interface::Call;
+use atomos_clocks_model::alarm::{Alarm, State};
 use atomos_clocks_model::record;
 use atomos_clocks_model::span;
 use atomos_clocks_model::text::Text;
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use jiff::Timestamp;
 
 use crate::alarm_item::AlarmItem;
 use crate::alarm_row::AlarmRow;
+use crate::alarm_service::AlarmService;
 use crate::alarm_setup::AlarmSetup;
 use crate::binding;
 use crate::clock::Clock;
 use crate::messages;
-use crate::records;
-use crate::settings::{self, keys};
 
 glib::wrapper! {
     /// The alarms.
@@ -45,22 +45,13 @@ glib::wrapper! {
 }
 
 impl AlarmFace {
-    /// Reads the alarms from `settings`, rings them by `clock`, and keeps
-    /// them in the settings from now on.
-    pub fn attach(&self, clock: &Clock, settings: &gio::Settings) {
+    /// Shows the alarms `service` holds by `clock`, and follows them.
+    pub fn attach(&self, clock: &Clock, service: &AlarmService) {
         let imp = self.imp();
-        let alarms = gio::ListStore::new::<AlarmItem>();
         let _ = imp.clock.set(clock.clone());
-        let _ = imp.settings.set(settings.clone());
-        // A sorter that compares the items each time: a numeric sorter's
-        // keys are kept, and an alarm's new time would not move it.
-        let sorter = gtk::CustomSorter::new(|first, second| {
-            let minutes =
-                |item: &glib::Object| item.downcast_ref::<AlarmItem>().map(AlarmItem::minutes);
-            minutes(first).cmp(&minutes(second)).into()
-        });
-        let _ = imp.sorter.set(sorter.clone());
-        let ordered = gtk::SortListModel::new(Some(alarms.clone()), Some(sorter));
+        let _ = imp.service.set(service.clone());
+        let alarms = self.alarms_store();
+        let ordered = gtk::SortListModel::new(Some(alarms.clone()), Some(self.sorter().clone()));
         imp.listbox
             .bind_model(Some(&ordered), |item| binding::row_of(item, AlarmRow::new));
         alarms
@@ -68,57 +59,98 @@ impl AlarmFace {
             .transform_to(|_, count: u32| Some(if count == 0 { "empty" } else { "alarms" }))
             .sync_create()
             .build();
-        let _ = imp.alarms.set(alarms.clone());
-        for record in records::read(&settings.value(keys::ALARMS)) {
-            match record::alarm(&record) {
-                Ok(alarm) => {
-                    self.append(alarm);
-                }
-                Err(error) => journal::failed(Priority::Warning, "an alarm is left out", &error),
-            }
-        }
-        alarms.connect_items_changed(glib::clone!(
+        service.connect_changed(glib::clone!(
             #[weak(rename_to = face)]
             self,
             #[strong]
-            settings,
-            move |_, _, _, _| face.save(&settings)
-        ));
-        clock.connect_tick(glib::clone!(
-            #[weak(rename_to = face)]
-            self,
-            move |_| face.tick()
-        ));
-        clock.connect_zone_changed(glib::clone!(
-            #[weak(rename_to = face)]
-            self,
-            move |_| {
-                for item in face.alarms() {
-                    item.rezone();
-                }
-            }
+            clock,
+            move |service: &AlarmService| face.read(service, &clock)
         ));
         clock.connect_twelve_hour_notify(glib::clone!(
             #[weak(rename_to = face)]
             self,
-            move |_| {
-                for item in face.alarms() {
-                    item.refresh();
-                }
-            }
+            move |_| face.refreshed()
         ));
-        // An alarm whose time passed while Clocks was closed counts as
-        // missed, or rings if its minutes have not passed.
-        self.tick();
+        clock.connect_zone_changed(glib::clone!(
+            #[weak(rename_to = face)]
+            self,
+            move |_| face.refreshed()
+        ));
+        self.read(service, clock);
     }
 
-    /// The alarms, in the order they were added.
-    #[must_use]
-    pub fn alarms(&self) -> Vec<AlarmItem> {
+    /// The store of the alarms, in the order the service holds them.
+    fn alarms_store(&self) -> &gio::ListStore {
         self.imp()
             .alarms
-            .get()
-            .map_or_default(|alarms| alarms.iter::<AlarmItem>().flatten().collect())
+            .get_or_init(gio::ListStore::new::<AlarmItem>)
+    }
+
+    /// The order of the list, by the alarms' times: a sorter that compares
+    /// the items each time, as a numeric sorter's keys are kept, and an
+    /// alarm's new time would not move it.
+    fn sorter(&self) -> &gtk::CustomSorter {
+        self.imp().sorter.get_or_init(|| {
+            gtk::CustomSorter::new(|first, second| {
+                let minutes =
+                    |item: &glib::Object| item.downcast_ref::<AlarmItem>().map(AlarmItem::minutes);
+                minutes(first).cmp(&minutes(second)).into()
+            })
+        })
+    }
+
+    /// Shows the alarms as `service` holds them, by `clock`: each kept item
+    /// shown anew, a new one added, one gone removed. A record that does
+    /// not read is left out, said to the journal.
+    fn read(&self, service: &AlarmService, clock: &Clock) {
+        let held: Vec<Alarm> = service
+            .alarms()
+            .iter()
+            .filter_map(|kept| {
+                record::alarm(kept)
+                    .inspect_err(|error| {
+                        journal::failed(Priority::Warning, "an alarm is left out", error);
+                    })
+                    .ok()
+            })
+            .collect();
+        let kept = |item: &AlarmItem| held.iter().any(|alarm| alarm.id == item.identifier());
+        // One gone is shown off first, so that one that rang stops ringing
+        // and its page leaves (F15, F18).
+        for gone in self.alarms().into_iter().filter(|item| !kept(item)) {
+            let mut off = gone.alarm();
+            off.restore(None, State::Ready);
+            gone.update(off);
+        }
+        self.alarms_store()
+            .retain(|object| object.downcast_ref::<AlarmItem>().is_some_and(kept));
+        for alarm in held {
+            match self.item(&alarm.id) {
+                Some(item) => item.update(alarm),
+                None => self.append(alarm, clock, service),
+            }
+        }
+        self.sorter().changed(gtk::SorterChange::Different);
+    }
+
+    /// Whether the service has said what it holds: the face shows nothing
+    /// before, and nothing where no service answers.
+    #[must_use]
+    pub fn is_read(&self) -> bool {
+        self.imp().service.get().is_some_and(AlarmService::is_read)
+    }
+
+    /// Every alarm's texts anew: the clock's format or zone changed.
+    fn refreshed(&self) {
+        for item in self.alarms() {
+            item.refresh();
+        }
+    }
+
+    /// The alarms, in the order the service holds them.
+    #[must_use]
+    pub fn alarms(&self) -> Vec<AlarmItem> {
+        self.alarms_store().iter::<AlarmItem>().flatten().collect()
     }
 
     /// The alarm of an identifier.
@@ -129,136 +161,85 @@ impl AlarmFace {
             .find(|item| item.identifier() == identifier)
     }
 
-    /// Adds an alarm to the list, and follows it.
-    fn append(&self, alarm: Alarm) -> Option<AlarmItem> {
-        let imp = self.imp();
-        let (clock, alarms) = (imp.clock.get()?, imp.alarms.get()?);
-        let settings = imp.settings.get()?.clone();
-        let sorter = imp.sorter.get()?.clone();
-        let item = AlarmItem::new(alarm, clock);
-        // An alarm whose time changed takes its place in the list anew.
-        item.connect_minutes_notify(move |_| sorter.changed(gtk::SorterChange::Different));
-        item.connect_closure(
-            "changed",
-            false,
-            glib::closure_local!(
-                #[weak(rename_to = face)]
-                self,
-                move |item: AlarmItem| face.changed(&item, &settings)
-            ),
-        );
-        item.connect_closure(
-            "armed",
-            false,
-            glib::closure_local!(
-                #[weak(rename_to = face)]
-                self,
-                move |item: AlarmItem| face.toast(&item)
-            ),
-        );
+    /// Adds an alarm `service` holds to the list, shown by `clock`, and
+    /// follows it.
+    fn append(&self, alarm: Alarm, clock: &Clock, service: &AlarmService) {
+        let item = AlarmItem::new(alarm, clock, Some(service));
+        item.connect_switched(glib::clone!(
+            #[weak(rename_to = face)]
+            self,
+            move |item, active| face.switched(item, active)
+        ));
         item.connect_ringing_notify(glib::clone!(
             #[weak(rename_to = face)]
             self,
-            move |item| face.rang(item)
+            move |item| {
+                if item.ringing() {
+                    face.emit_by_name::<()>("ring", &[item]);
+                }
+            }
         ));
-        alarms.append(&item);
-        Some(item)
-    }
-
-    /// Adds `alarm`, set to ring, and says when it rings.
-    pub fn add(&self, alarm: Alarm) {
-        if let Some(item) = self.append(alarm) {
-            self.toast(&item);
+        self.alarms_store().append(&item);
+        if item.ringing() {
+            self.emit_by_name::<()>("ring", &[&item]);
         }
     }
 
-    /// Removes an alarm: switched off first, so that it stops ringing.
+    /// Asks the service `call`.
+    fn ask(&self, call: &Call) {
+        if let Some(service) = self.imp().service.get() {
+            service.call(call);
+        }
+    }
+
+    /// Sets `alarm`, new or edited, to ring, and says when it rings.
+    pub fn add(&self, alarm: Alarm) {
+        let Some(clock) = self.imp().clock.get() else {
+            return;
+        };
+        let mut set = alarm;
+        let at = set.reset(&clock.now());
+        self.ask(&Call::SetAlarm(record::alarm_record(&set)));
+        self.toast(at, &set.id, clock);
+    }
+
+    /// Removes an alarm.
     pub fn remove(&self, identifier: &str) {
-        let Some(alarms) = self.imp().alarms.get() else {
-            return;
-        };
-        let Some(item) = self.item(identifier) else {
-            return;
-        };
-        item.set_active(false);
-        item.silence();
-        alarms.retain(|object| object != item.upcast_ref::<glib::Object>());
+        self.dismiss(Some(identifier));
+        self.ask(&Call::RemoveAlarm(identifier.to_owned()));
     }
 
     /// Stops an alarm, answered (`app.stop-alarm`).
     pub fn stop(&self, identifier: &str) {
-        if let Some(item) = self.item(identifier) {
-            item.stop();
-        }
+        self.ask(&Call::StopAlarm(identifier.to_owned()));
     }
 
-    /// Snoozes an alarm (`app.snooze-alarm`).
+    /// Snoozes an alarm (`app.snooze-alarm`), and says when it rings
+    /// again.
     pub fn snooze(&self, identifier: &str) {
-        if let Some(item) = self.item(identifier) {
-            item.snooze();
+        if let Some(item) = self.item(identifier).filter(AlarmItem::ringing)
+            && let Some(at) = item.alarm().snooze()
+        {
+            self.toast(at, identifier, &item.clock());
+        }
+        self.ask(&Call::SnoozeAlarm(identifier.to_owned()));
+    }
+
+    /// A person switched an alarm: switched on, the toast says when it
+    /// rings; off, its toast is dismissed.
+    fn switched(&self, item: &AlarmItem, active: bool) {
+        if active {
+            let clock = item.clock();
+            let at = item.alarm().switch_on(&clock.now());
+            self.toast(at, &item.identifier(), &clock);
+        } else {
+            self.dismiss(Some(&item.identifier()));
         }
     }
 
-    /// Reads every alarm at the clock's time.
-    fn tick(&self) {
-        for item in self.alarms() {
-            item.tick();
-        }
-    }
-
-    /// An alarm changed: it is kept, and the toast of an alarm switched off
-    /// is dismissed.
-    fn changed(&self, item: &AlarmItem, settings: &gio::Settings) {
-        self.save(settings);
-        if !item.active() {
-            self.dismiss(Some(item));
-        }
-    }
-
-    /// An alarm started or stopped ringing: says so in a notification and
-    /// to the window, or withdraws the notification.
-    fn rang(&self, item: &AlarmItem) {
-        // The application of the face's window: a face outside one has
-        // none to notify through.
-        let application = self
-            .root()
-            .and_downcast::<gtk::Window>()
-            .and_then(|window| window.application());
-        let identifier = notification(&item.identifier());
-        if !item.ringing() {
-            if let Some(application) = application {
-                application.withdraw_notification(&identifier);
-            }
-            return;
-        }
-        if let Some(application) = application {
-            let note = gio::Notification::new(&messages::translated(messages::ALARM));
-            let name = item.name();
-            if !name.is_empty() {
-                note.set_body(Some(&name));
-            }
-            note.set_priority(gio::NotificationPriority::High);
-            let target = item.identifier().to_variant();
-            note.add_button_with_target_value(
-                &messages::translated(messages::STOP),
-                "app.stop-alarm",
-                Some(&target),
-            );
-            note.add_button_with_target_value(
-                &messages::translated(messages::SNOOZE),
-                "app.snooze-alarm",
-                Some(&target),
-            );
-            application.send_notification(Some(&identifier), &note);
-        }
-        self.emit_by_name::<()>("ring", &[item]);
-    }
-
-    /// Says how long until `item` rings, in a toast that replaces the last.
-    fn toast(&self, item: &AlarmItem) {
-        let (Some(clock), Some(at)) = (self.imp().clock.get(), item.alarm().ring_time()) else {
-            return;
-        };
+    /// Says how long until the alarm `identifier` rings `at` by `clock`,
+    /// in a toast that replaces the last.
+    fn toast(&self, at: Timestamp, identifier: &str, clock: &Clock) {
         let Some(overlay) = self
             .ancestor(adw::ToastOverlay::static_type())
             .and_downcast::<adw::ToastOverlay>()
@@ -272,15 +253,17 @@ impl AlarmFace {
             vec![until],
         )));
         overlay.add_toast(toast.clone());
-        self.imp().toast.replace(Some((toast, item.clone())));
+        self.imp()
+            .toast
+            .replace(Some((toast, identifier.to_owned())));
     }
 
-    /// Dismisses the toast, or only the toast of `item`.
-    fn dismiss(&self, item: Option<&AlarmItem>) {
+    /// Dismisses the toast, or only the toast of the alarm `identifier`.
+    fn dismiss(&self, identifier: Option<&str>) {
         let imp = self.imp();
         let current = imp.toast.take();
-        match (current, item) {
-            (Some((toast, of)), Some(item)) if of != *item => {
+        match (current, identifier) {
+            (Some((toast, of)), Some(identifier)) if of != identifier => {
                 imp.toast.replace(Some((toast, of)));
             }
             (Some((toast, _)), _) => toast.dismiss(),
@@ -299,16 +282,6 @@ impl AlarmFace {
             .map(String::from)
     }
 
-    /// Keeps the alarms in `settings`, the face's.
-    fn save(&self, settings: &gio::Settings) {
-        let kept: Vec<_> = self
-            .alarms()
-            .iter()
-            .map(|item| record::alarm_record(&item.alarm()))
-            .collect();
-        settings::written(settings.set_value(keys::ALARMS, &records::written(&kept)));
-    }
-
     /// Opens the dialog that edits an alarm (activating its row).
     #[must_use]
     pub fn edit(&self, identifier: &str) -> Option<AlarmSetup> {
@@ -322,11 +295,12 @@ impl AlarmFace {
             .collect();
         let dialog = AlarmSetup::new(Some(&item), others, clock);
         let identifier = identifier.to_owned();
+        // The dialog's alarm is the item's, its identifier kept.
         dialog.connect_done(glib::clone!(
-            #[weak]
-            item,
+            #[weak(rename_to = face)]
+            self,
             move |dialog| {
-                item.edit(&dialog.alarm());
+                face.add(dialog.alarm());
                 dialog.close();
             }
         ));
@@ -360,22 +334,5 @@ impl AlarmFace {
         ));
         dialog.present(Some(self));
         Some(dialog)
-    }
-}
-
-/// The identifier of an alarm's notification: one per alarm, so that two
-/// alarms ringing at once keep both, and one stopped withdraws its own.
-#[must_use]
-pub fn notification(alarm: &str) -> String {
-    format!("alarm-clock-elapsed-{alarm}")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::notification;
-
-    #[test]
-    fn each_alarm_has_its_own_notification() {
-        assert_eq!(notification("ab12"), "alarm-clock-elapsed-ab12");
     }
 }

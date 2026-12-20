@@ -1,0 +1,27 @@
+[package]
+name = "atomos-clocks-interface"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the atomos Clocks and their alarm service share: the service's interface on the session bus, the engine's records as GVariants, and the files of a person's state"
+
+[dependencies]
+# The records' meaning, and the identity of a boot (decision 0138).
+atomos-clocks-model = { workspace = true }
+# The desktop's one message type, which the service's messages are named by
+# (§5d rule 28).
+atomos-gettext = { workspace = true }
+gio = { workspace = true }
+glib = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# Any record the model writes, and any value a client may send.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

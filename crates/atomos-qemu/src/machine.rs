@@ -1031,13 +1031,19 @@ impl Machine {
     /// starts on any other (decision 0063): [`crate::SECURE_FIRMWARE`],
     /// read-only, on Q35 with the system management mode it keeps its
     /// variables in and its flash secure; and its variables, the store
-    /// `crate::variables::enrolled` wrote, the second flash.
-    fn firmware(&self) -> Result<[String; 8], Error> {
+    /// `crate::variables::enrolled` wrote, the second flash. The chipset
+    /// offers suspend to memory (S3), as a laptop's does, said rather than
+    /// left to QEMU's default: the firmware resumes by the boot script it
+    /// keeps in system management mode, and a machine whose alarm wakes it
+    /// from suspend is tested as it runs (decision 0138).
+    fn firmware(&self) -> Result<[String; 10], Error> {
         Ok([
             "-machine".to_owned(),
             "q35,smm=on".to_owned(),
             "-global".to_owned(),
             "driver=cfi.pflash01,property=secure,value=on".to_owned(),
+            "-global".to_owned(),
+            "ICH9-LPC.disable_s3=0".to_owned(),
             "-drive".to_owned(),
             format!(
                 "if=pflash,format=raw,unit=0,readonly=on,{}",
@@ -1405,7 +1411,7 @@ mod tests {
         assert_eq!(
             told,
             "-accel kvm -cpu host -smp 1 -m 1024 -machine q35,smm=on -global \
-             driver=cfi.pflash01,property=secure,value=on -drive \
+             driver=cfi.pflash01,property=secure,value=on -global ICH9-LPC.disable_s3=0 -drive \
              if=pflash,format=raw,unit=0,readonly=on,file.driver=file,\
              file.filename=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd -drive \
              if=pflash,format=raw,unit=1,file.driver=file,file.filename=/run/m/vars.fd \

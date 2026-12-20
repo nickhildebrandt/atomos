@@ -89,20 +89,44 @@ msgstr "A_stel"
 msgid "S_nooze"
 msgstr "_Koska"
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "Dassettya"
+
+msgid "Start"
+msgstr "Dalleth"
+
+msgid "Pause"
+msgstr "Powes"
+
 msgid "St_art"
 msgstr "_Dalleth"
 
 msgid "Title…"
 msgstr "Titel…"
-
-msgid "Pause"
-msgstr "Powes"
-
-msgid "Start"
-msgstr "Dalleth"
-
-msgid "Reset"
-msgstr "Dassettya"
 
 msgid "Quick Start"
 msgstr "Dalleth Uskis"
@@ -203,6 +227,9 @@ msgstr "_Termynador"
 
 msgid "Clock"
 msgstr "Klock"
+
+msgid "Stopwatch"
+msgstr ""
 
 msgid "Alarm Ringing"
 msgstr "Alarm Ow Seni"
@@ -463,6 +490,24 @@ msgstr "Gwariellow"
 msgid "Lap %i"
 msgstr "Barrlen %i"
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -559,6 +604,9 @@ msgstr "Termyn yw gorfennys!"
 msgid "Timer countdown finished"
 msgstr "Termynador deu"
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr "_Powes"
 
@@ -570,6 +618,37 @@ msgstr "_Daskemeres"
 
 msgid "_Clear"
 msgstr "_Hedhi"
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "General"
@@ -644,6 +723,10 @@ msgid "Reset"
 msgstr "Dassettya"
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr "Termynador"
 
@@ -681,18 +764,6 @@ msgid "Configured world clocks"
 msgstr "Klockys bys selys"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "Alarmow selys"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr "Termynadoryon Selys"
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"

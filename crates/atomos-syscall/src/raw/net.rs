@@ -259,6 +259,17 @@ pub(crate) fn setsockopt<T: OptionValue>(
     .map(drop)
 }
 
+/// `getsockopt(2)` of an option whose value is a descriptor the kernel
+/// made for the call (`SO_PEERPIDFD`), owned (SC-5).
+pub(crate) fn getsockopt_descriptor(
+    socket: BorrowedFd<'_>,
+    level: i32,
+    name: i32,
+) -> Result<OwnedFd, Errno> {
+    let descriptor: libc::c_int = getsockopt(socket, level, name)?;
+    owned(descriptor)
+}
+
 /// `getsockopt(2)` of a value of the option's type.
 pub(crate) fn getsockopt<T: OptionValue>(
     socket: BorrowedFd<'_>,

@@ -26,6 +26,9 @@ pub(crate) enum Source {
         wall: Cell<Timestamp>,
         /// The time since boot.
         boot: Cell<Duration>,
+        /// Whether the time since boot is withheld, as a kernel that
+        /// would not say it withholds it.
+        withheld: Cell<bool>,
     },
 }
 

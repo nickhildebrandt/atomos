@@ -155,7 +155,7 @@ Every unit gets these, whatever the caller asked for:
 | `TemporaryFileSystem` | `/dev/shm:mode=1777` | The memory it shares between its processes likewise: a `/dev/shm` of its own, a tenth of the memory |
 | `ProtectProc`, `ProcSubset` | `invisible`, `pid` | A process table with nothing else in it |
 | `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectKernelLogs` | `yes` | The kernel is not the service's business |
-| `ProtectControlGroups`, `ProtectClock`, `ProtectHostname` | `yes` | |
+| `ProtectControlGroups`, `ProtectClock`, `ProtectHostname` | `yes` | `ProtectClock` is left out for a service granted `CAP_WAKE_ALARM`, which it would take away again; the clock's system calls stay outside `@system-service` and its device behind `DevicePolicy=closed` |
 | `RestrictSUIDSGID` | `yes` | No setuid binary it drops can be used to climb back out |
 | `RemoveIPC`, `RestrictRealtime`, `RestrictNamespaces`, `LockPersonality` | `yes` | |
 | `SystemCallArchitectures` | `native` | |

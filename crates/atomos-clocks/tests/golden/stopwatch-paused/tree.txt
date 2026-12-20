@@ -11,31 +11,26 @@ Window AtomosClocksWindow [named]
                   TabPanel AdwViewStackPage [named]
                   TabPanel AdwViewStackPage [named]
                     Generic AtomosClocksStopwatchFace
-                      Group AdwToolbarView
-                        Generic GtkScrolledWindow
-                          Generic GtkViewport
-                            Generic GtkBox
-                              Generic GtkBox
-                                Label GtkLabel "00\u{200e}" [named]
-                                Label GtkLabel "\u{2236}" [named]
-                                Label GtkLabel "00\u{200e}" [named]
-                                Label GtkLabel "\u{2236}" [named]
-                                Label GtkLabel "05" [named]
-                                Label GtkLabel "." [named]
-                                Label GtkLabel "5" [named]
-                              Group GtkRevealer
-                        Group GtkRevealer
-                          Generic GtkWindowHandle
-                            Generic GtkBox
-                        Group GtkRevealer
-                          Generic GtkWindowHandle
-                            Generic GtkBox
+                      Group AdwViewStack
+                        TabPanel AdwViewStackPage
+                        TabPanel AdwViewStackPage
+                          Generic GtkScrolledWindow
+                            Generic GtkViewport
                               Group AdwClamp
-                                Generic GtkBox
-                                  Button GtkButton "R_esume" [named]
-                                    Label GtkLabel "R_esume" [named]
-                                  Button GtkButton "_Clear" [named]
-                                    Label GtkLabel "_Clear" [named]
+                                List GtkListBox
+                                  ListItem AtomosClocksStopwatchRow [named]
+                                    Generic GtkBox
+                                      Generic GtkBox
+                                        Label GtkLabel "Intervals" [named]
+                                        Label GtkLabel "00\u{200e}\u{2236}00\u{200e}\u{2236}06.0" [named]
+                                        Label GtkLabel "2 laps" [named]
+                                      Button GtkButton [named]
+                                        Presentation GtkImage
+                                      Group GtkStack
+                                        TabPanel GtkStackPage
+                                          Button GtkButton [named]
+                                            Presentation GtkImage
+                                        TabPanel GtkStackPage
                   TabPanel AdwViewStackPage [named]
                 Group GtkRevealer
                   Generic GtkWindowHandle
@@ -44,6 +39,9 @@ Window AtomosClocksWindow [named]
                         Generic GtkWindowHandle
                           Generic GtkCenterBox
                             Generic AdwGizmo
+                              Generic GtkBox
+                                Button GtkButton [named]
+                                  Presentation GtkImage
                             Generic AdwBin
                               TabList AdwViewSwitcher
                                 Tab AdwViewSwitcherButton [named]

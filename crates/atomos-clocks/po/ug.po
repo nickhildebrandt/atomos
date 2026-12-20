@@ -89,20 +89,44 @@ msgstr "توختا(_S)"
 msgid "S_nooze"
 msgstr "مۈگدە(_N)"
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "ئەسلىگە قايتۇر"
+
+msgid "Start"
+msgstr "باشلا"
+
+msgid "Pause"
+msgstr "ۋاقىتلىق توختا"
+
 msgid "St_art"
 msgstr "باشلا(_A)"
 
 msgid "Title…"
 msgstr "ماۋزۇ…"
-
-msgid "Pause"
-msgstr "ۋاقىتلىق توختا"
-
-msgid "Start"
-msgstr "باشلا"
-
-msgid "Reset"
-msgstr "ئەسلىگە قايتۇر"
 
 msgid "Quick Start"
 msgstr "تېز باشلا"
@@ -203,6 +227,9 @@ msgstr "ۋاقىت خاتىرىلىگۈچ(_T)"
 
 msgid "Clock"
 msgstr "سائەت"
+
+msgid "Stopwatch"
+msgstr ""
 
 msgid "Alarm Ringing"
 msgstr "قوڭغۇراق جىرىڭلاش"
@@ -458,6 +485,24 @@ msgstr "ئويۇنچۇق"
 msgid "Lap %i"
 msgstr "%i-ئايلانما"
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -556,6 +601,9 @@ msgstr "ۋاقىت توشتى!"
 msgid "Timer countdown finished"
 msgstr "تەتۈر ساناش تاماملاندى"
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr "ۋاقىتلىق توختا(_P)"
 
@@ -567,6 +615,36 @@ msgstr "داۋاملاشتۇر(_E)"
 
 msgid "_Clear"
 msgstr "تازىلا(_C)"
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "General"
@@ -641,6 +719,10 @@ msgid "Reset"
 msgstr "ئەسلىگە قايتۇر"
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr "ۋاقىت ئۆلچىگۈچ"
 
@@ -678,18 +760,6 @@ msgid "Configured world clocks"
 msgstr "سەپلەنگەن دۇنيا سائىتى"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "سەپلەنگەن قوڭغۇراق"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr "سەپلەنگەن ۋاقىت خاتىرىلىگۈچ"
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"
