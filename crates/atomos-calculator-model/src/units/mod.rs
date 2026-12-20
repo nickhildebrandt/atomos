@@ -35,7 +35,7 @@ use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use atomos_gettext::Message;
-use rug::Rational;
+use atomos_multiprecision::Rational;
 
 use crate::number::Number;
 
@@ -125,7 +125,7 @@ impl Unit {
             precision,
             self.conversion.offset.clone(),
         ));
-        let scale = Rational::from(&self.conversion.factor / &target.conversion.factor);
+        let scale = &self.conversion.factor / &target.conversion.factor;
         let mut scaled = shifted.multiply(&Number::of_rational(precision, scale));
         let exponent = self.conversion.pi.value() - target.conversion.pi.value();
         if exponent != 0 {
@@ -145,7 +145,7 @@ impl Unit {
 /// How a value of a unit becomes one of its category's base unit:
 /// `base = (value + offset) * factor * pi^exponent`, the offset and the
 /// factor exact rationals.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Conversion {
     offset: Rational,
     factor: Rational,

@@ -293,8 +293,10 @@ Model-View-ViewModel.)*
 
   A custom type a template names is registered with `ensure_type()` in the
   `class_init` of the template that uses it.
-- **R6.3** *(extends §3)* `#![forbid(unsafe_code)]` holds in every desktop crate,
-  and gtk-rs's macros compile under it. Three things need `unsafe` and are
+- **R6.3** *(extends §3)* `#![forbid(unsafe_code)]` holds in every desktop crate
+  but §3's boundary crates (`atomos-graphics`, `atomos-textdomain`,
+  `atomos-multiprecision`:
+  `deny`, and one module that lifts it), and gtk-rs's macros compile under it. Three things need `unsafe` and are
   therefore not done; composition takes their place:
 
   | Needs `unsafe` | Instead |
@@ -843,8 +845,11 @@ DQ-8.)*
 **All desktop code**
 
 - **R22.1** [A] `[pending the CONTRIBUTING §3 amendment, US-1]` Every
-  crate root is `#![forbid(unsafe_code)]`; `unsafe` exists only in
-  `atomos-syscall/src/raw/` and `atomos-graphics/src/raw/`. Until the
+  crate root is `#![forbid(unsafe_code)]`; `unsafe` exists only in the
+  named boundary crates' `raw` modules -- `atomos-syscall/src/raw/`,
+  `atomos-graphics/src/raw.rs` and, since 2026-12-20,
+  `atomos-textdomain/src/raw.rs` (decision 0120) and
+  `atomos-multiprecision/src/raw.rs` (decision 0131). Until the
   amendment, §3 and R6.3 stand as written.
 - **R22.2** [A] GObject practice is §6; the gtk-rs macro allow-list is R6.5
   (US-16).

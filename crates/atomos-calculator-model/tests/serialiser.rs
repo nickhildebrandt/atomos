@@ -10,8 +10,8 @@ use atomos_calculator_model::budget::{Budget, Limits};
 use atomos_calculator_model::error::Kind;
 use atomos_calculator_model::number::{Number, literal};
 use atomos_calculator_model::serialiser::{Format, Serialiser};
+use atomos_multiprecision::{Complex, Float};
 use proptest::prelude::*;
-use rug::{Complex, Float};
 
 /// The rows of test-serializer.vala.
 const SERIALISER_ROWS: &str = include_str!("fixtures/serialiser/rows.tsv");
@@ -112,7 +112,7 @@ fn trailing_zeroes_are_kept_where_they_are_shown() {
 fn a_fraction_that_ends_stops_the_digits_early() {
     let mut serialiser = serialiser_of(Format::Fixed, 2);
     serialiser.show_zeroes = true;
-    let huge = Number::of_real(Float::with_val(64, Float::u_exp(1, 200)));
+    let huge = Number::of_real(Float::power_of_two(64, 200));
     assert_eq!(
         written(&serialiser, &huge).len(),
         202,
@@ -191,8 +191,9 @@ fn complex_values_are_written_in_the_exponential_formats() {
 #[test]
 fn a_residue_of_rounding_beside_a_component_is_written_as_zero() {
     let precision = 200;
-    let pi = Float::with_val(precision, rug::float::Constant::Pi);
-    let half_turn = Complex::with_val(precision, (0, pi)).exp();
+    let pi = Float::pi(precision);
+    let half_turn =
+        Complex::with_rounded_parts(precision, &Float::new(1), &pi).exponential(precision);
     let number = Number::of_complex(half_turn);
     for format in [
         Format::Automatic,
@@ -206,8 +207,10 @@ fn a_residue_of_rounding_beside_a_component_is_written_as_zero() {
             "{format:?}"
         );
     }
-    let pi = Float::with_val(precision, rug::float::Constant::Pi) / 2u32;
-    let quarter_turn = Number::of_complex(Complex::with_val(precision, (0, pi)).exp());
+    let pi = Float::pi(precision).quotient(&Float::from(2), precision);
+    let quarter_turn = Number::of_complex(
+        Complex::with_rounded_parts(precision, &Float::new(1), &pi).exponential(precision),
+    );
     assert_eq!(
         written(&serialiser_of(Format::Scientific, 10), &quarter_turn),
         "i"
@@ -230,10 +233,11 @@ fn values_held_as_bits_are_written_as_their_specials() {
 
 #[test]
 fn an_infinity_that_is_no_bit_pattern_is_an_overflow_in_every_format() {
-    let infinity = Number::of_real(Float::with_val(64, rug::float::Special::Infinity));
-    let not_a_number = Number::of_complex(Complex::with_val(
+    let infinity = Number::of_real(Float::infinity(64));
+    let not_a_number = Number::of_complex(Complex::with_rounded_parts(
         64,
-        (1, Float::with_val(64, rug::float::Special::Nan)),
+        &Float::from(1),
+        &Float::nan(64),
     ));
     for format in [
         Format::Automatic,
@@ -275,7 +279,7 @@ fn bases_outside_two_to_sixteen_are_brought_within_them() {
 #[test]
 fn the_fixed_format_refuses_a_value_beyond_its_bound() {
     let mut serialiser = Serialiser::new(Format::Fixed, 10, 9);
-    let huge = Number::of_real(Float::with_val(64, Float::u_exp(1, 70)));
+    let huge = Number::of_real(Float::power_of_two(64, 70));
     let error = serialiser
         .write(&huge, &mut unbounded())
         .err()
@@ -299,7 +303,7 @@ fn the_budget_bounds_the_digits_written() {
         .err()
         .unwrap_or_else(|| panic!("six digits exceed four"));
     assert_eq!(error.kind, Kind::ResourceLimit);
-    let huge = Number::of_real(Float::with_val(64, Float::u_exp(1, 100)));
+    let huge = Number::of_real(Float::power_of_two(64, 100));
     let mut unbounded_fixed = Serialiser::new(Format::Fixed, 10, 0);
     unbounded_fixed.limit_fixed = false;
     let error = unbounded_fixed.write(&huge, &mut Budget::new(limits)).err();
@@ -357,9 +361,9 @@ fn a_magnitude_just_below_a_power_takes_the_exponent_below_it() {
 #[test]
 fn exponents_are_written_in_the_base_with_superscript_letters() {
     let serialiser = serialiser_of(Format::Automatic, 16);
-    let number = Number::of_real(Float::with_val(64, Float::u_exp(1, 4 * 0xAB)));
+    let number = Number::of_real(Float::power_of_two(64, 4 * 0xAB));
     assert_eq!(written(&serialiser, &number), "1\u{d7}10\u{1d2c}\u{1d2e}");
-    let number = Number::of_real(Float::with_val(64, Float::u_exp(1, 4 * 0xCDEF)));
+    let number = Number::of_real(Float::power_of_two(64, 4 * 0xCDEF));
     assert_eq!(
         written(&serialiser, &number),
         "1\u{d7}10\u{1d9c}\u{1d30}\u{1d31}\u{1da0}"
@@ -411,7 +415,7 @@ fn degrees_minutes_and_seconds_carry_at_sixty() {
         "1\u{b0}30\u{2032}0\u{2033}",
         "seconds carry into minutes"
     );
-    let exact = Number::of_real(Float::with_val(SERIALISER_PRECISION, 30.5));
+    let exact = Number::of_real(Float::from(30.5).rounded(SERIALISER_PRECISION));
     assert_eq!(
         serialiser
             .write_dms(&exact, &mut unbounded())
@@ -419,7 +423,7 @@ fn degrees_minutes_and_seconds_carry_at_sixty() {
             .as_deref(),
         Some("30\u{b0}30\u{2032}0\u{2033}")
     );
-    let coarse = Number::of_real(Float::with_val(4, 2.5));
+    let coarse = Number::of_real(Float::from(2.5).rounded(4));
     let written = serialiser.write_dms(&coarse, &mut unbounded()).ok();
     assert_eq!(
         written.as_deref(),
@@ -445,7 +449,7 @@ proptest! {
     #[test]
     fn automatic_writing_never_fails_on_finite_reals(mantissa in any::<f64>().prop_filter("finite", |value| value.is_finite())) {
         let serialiser = Serialiser::new(Format::Automatic, 10, 9);
-        let number = Number::of_real(Float::with_val(SERIALISER_PRECISION, mantissa));
+        let number = Number::of_real(Float::from(mantissa).rounded(SERIALISER_PRECISION));
         prop_assert!(serialiser.write(&number, &mut unbounded()).is_ok());
     }
 }

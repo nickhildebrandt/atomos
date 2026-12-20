@@ -13,7 +13,7 @@
 //! exact: digits make an exact rational, read by GMP at once rather than
 //! digit by digit, so that a long literal costs no more than its length.
 
-use rug::{Integer, Rational};
+use atomos_multiprecision::{Integer, Rational};
 
 use crate::number::Number;
 
@@ -126,7 +126,7 @@ fn decimal_integer(digits: impl Iterator<Item = u32>) -> Integer {
     let written: String = digits
         .filter_map(|digit| char::from_digit(digit, 10))
         .collect();
-    Integer::from_str_radix(&written, 10).unwrap_or_default()
+    Integer::read(&written, 10).unwrap_or_default()
 }
 
 /// The value of subscript digits (`sub_atoi`), exactly however many;
@@ -228,7 +228,7 @@ pub fn read(text: &str, default_base: u32, precision: u32) -> Result<Number, Mal
             if index + 1 != characters.len() {
                 return Err(Malformed);
             }
-            value += Rational::from((*numerator, *denominator));
+            value += Rational::fraction(*numerator, *denominator);
             return Ok(Number::of_rational(precision, signed(value, negate)));
         }
         if *character == '.' {
@@ -240,7 +240,7 @@ pub fn read(text: &str, default_base: u32, precision: u32) -> Result<Number, Mal
         let (numerator, after_fraction) = digits_of_base(&characters, index, base);
         let places = u32::try_from(after_fraction - index).map_err(|_| Malformed)?;
         index = after_fraction;
-        value += Rational::from((numerator, Integer::from(Integer::u_pow_u(base, places))));
+        value += Rational::fraction(numerator, Integer::natural_power(base, places));
     }
     if index != end {
         return Err(Malformed);
@@ -257,10 +257,7 @@ fn digits_of_base(characters: &[char], start: usize, base: u32) -> (Integer, usi
         .filter_map(|digit| char::from_digit(digit, base))
         .collect();
     let end = start + written.len();
-    (
-        Integer::from_str_radix(&written, i32::try_from(base).unwrap_or(10)).unwrap_or_default(),
-        end,
-    )
+    (Integer::read(&written, base).unwrap_or_default(), end)
 }
 
 /// The value, negated where a minus sign said so.

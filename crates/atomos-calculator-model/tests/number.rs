@@ -26,9 +26,8 @@ use atomos_calculator_model::error::{Error, Kind};
 use atomos_calculator_model::number::{AngleUnit, Number, literal};
 use atomos_calculator_model::text::{self, Text};
 use atomos_gettext::Message;
+use atomos_multiprecision::Rational;
 use proptest::prelude::*;
-use rug::Rational;
-use rug::integer::IsPrime;
 
 /// The precision upstream's tests compute at: `Number.precision`'s default.
 const NUMBER_PRECISION: u32 = 1000;
@@ -1270,7 +1269,7 @@ proptest! {
         let first = Number::fraction(NUMBER_PRECISION, numerator, denominator);
         let second = Number::fraction(NUMBER_PRECISION, other_numerator, other_denominator);
         let back = first.add(&second).subtract(&second);
-        prop_assert_eq!(back.exact(), Some(&Rational::from((numerator, denominator))));
+        prop_assert_eq!(back.exact(), Some(&Rational::fraction(numerator, denominator)));
     }
 
     /// The prime factors of an integer multiply back to it, each above one
@@ -1280,10 +1279,10 @@ proptest! {
         let factors = succeeded(Number::integer(NUMBER_PRECISION, value).factorise(&mut number_budget()))?;
         let product = factors.iter().fold(Number::integer(NUMBER_PRECISION, 1), |product, factor| product.multiply(factor));
         prop_assert_eq!(product.exact(), Some(&Rational::from(value)));
-        let magnitudes: Vec<_> = factors.iter().map(|factor| factor.to_big_integer().abs()).collect();
+        let magnitudes: Vec<_> = factors.iter().map(|factor| factor.to_big_integer().absolute()).collect();
         prop_assert!(magnitudes.windows(2).all(|pair| pair[0] <= pair[1]));
         if value.unsigned_abs() > 1 {
-            prop_assert!(magnitudes.iter().all(|magnitude| magnitude.is_probably_prime(30) != IsPrime::No));
+            prop_assert!(magnitudes.iter().all(|magnitude| magnitude.is_probably_prime(30)));
         }
     }
 

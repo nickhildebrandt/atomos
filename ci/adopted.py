@@ -184,6 +184,12 @@ FIXED = [
     # Only a path in backticks under src/ is a kept file named.
     ("attributed", ("`src/fs/at.rs` and src/io/dup.rs and `README.md`, `src/backend/libc/fs/syscalls.rs`",),
      {"src/fs/at.rs", "src/backend/libc/fs/syscalls.rs"}),
+    # A crate's ATTRIBUTION.md names the kept files of every upstream it
+    # adopts from: one not named, and one named that none keeps, are said.
+    ("unattributed", ({"rug": {"src/float/big.rs": "1"}, "gmp-mpfr-sys": {"src/mpfr.rs": "2"}},
+                      {"src/float/big.rs", "src/mpfr.rs"}), ([], [])),
+    ("unattributed", ({"rug": {"src/float/big.rs": "1"}, "gmp-mpfr-sys": {"src/mpfr.rs": "2"}},
+                      {"src/float/big.rs", "src/gmp.rs"}), ([("gmp-mpfr-sys", "src/mpfr.rs")], ["src/gmp.rs"])),
     ("index_path", ("rustix",), "ru/st/rustix"),
     ("index_path", ("Cc",), "2/cc"),
     ("index_path", ("syn",), "3/s/syn"),
@@ -199,6 +205,7 @@ def selftest():
         "changed": changed,
         "followed": followed,
         "attributed": attributed,
+        "unattributed": unattributed,
         "index_path": index_path,
         "version_key": version_key,
     }
@@ -217,7 +224,21 @@ def fetch(url):
         return response.read()
 
 
+def unattributed(kept_files, named):
+    """What an adopting crate's ATTRIBUTION.md and the files it keeps
+    disagree on: `kept_files` each upstream's kept paths, `named` the paths
+    the ATTRIBUTION.md names. A crate may adopt from more than one upstream;
+    its ATTRIBUTION.md names the files of them all. The kept files it does
+    not name, as (upstream, path), and the paths it names that no upstream
+    keeps, both sorted."""
+    missing = sorted((upstream, name) for upstream, files in kept_files.items()
+                     for name in files if name not in named)
+    every = {name for files in kept_files.values() for name in files}
+    return missing, sorted(named - every)
+
+
 def check(root):
+    kept_by_directory = {}
     for directory, upstream, base, follows, checksum in registry(root):
         if not os.path.isdir(os.path.join(root, directory)):
             print(f"FAIL\t{directory} is in ci/adopted.tsv and not in the tree")
@@ -234,16 +255,19 @@ def check(root):
             print(f"FAIL\tci/adopted/{upstream}.sha256 is missing: the files {directory} keeps of {upstream}")
             continue
         files = kept(sums)
+        kept_by_directory.setdefault(directory, {})[upstream] = files
+        print(f"NOTE\t{directory}: {len(files)} file(s) of {upstream} {follows} kept, taken from {base}")
+    for directory, kept_files in kept_by_directory.items():
         attribution = os.path.join(root, directory, "ATTRIBUTION.md")
         if not os.path.isfile(attribution):
             print(f"FAIL\t{directory}/ATTRIBUTION.md is missing: where its code comes from")
             continue
         named = attributed(open(attribution, encoding="utf-8").read())
-        for name in sorted(set(files) - named):
+        missing, extra = unattributed(kept_files, named)
+        for upstream, name in missing:
             print(f"FAIL\t{upstream}'s {name} is kept and {directory}/ATTRIBUTION.md does not name it")
-        for name in sorted(named - set(files)):
-            print(f"FAIL\t{directory}/ATTRIBUTION.md names {upstream}'s {name}, which ci/adopted/{upstream}.sha256 does not keep")
-        print(f"NOTE\t{directory}: {len(files)} file(s) of {upstream} {follows} kept, taken from {base}")
+        for name in extra:
+            print(f"FAIL\t{directory}/ATTRIBUTION.md names {name}, which no file of ci/adopted/ for {directory} keeps")
 
 
 def watch(root):

@@ -9,8 +9,8 @@ use std::collections::BTreeSet;
 use atomos_calculator_model::number::{DEFAULT_PRECISION, Number};
 use atomos_calculator_model::units::{self, Error, SYMBOLS_CONTEXT, Units};
 use atomos_gettext::Message;
+use atomos_multiprecision::{Float, Integer, Rational};
 use proptest::prelude::*;
-use rug::{Float, Integer, Rational};
 
 /// The rows of exact conversions, one or more per unit.
 const CONVERSIONS: &str = include_str!("fixtures/units/conversions.tsv");
@@ -23,20 +23,18 @@ const NOT_IN_THE_FIXTURE: [&str; 9] = [
 /// A fixture's number: an integer, a decimal or a fraction, exactly.
 fn rational(written: &str) -> Rational {
     if let Some((numerator, denominator)) = written.split_once('/') {
-        return Rational::from((integer(numerator), integer(denominator)));
+        return Rational::fraction(integer(numerator), integer(denominator));
     }
     let (whole, fraction) = written.split_once('.').unwrap_or((written, ""));
     let places = u32::try_from(fraction.len())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let digits = integer(&format!("{whole}{fraction}"));
-    Rational::from((digits, Integer::from(Integer::u_pow_u(10, places))))
+    Rational::fraction(digits, Integer::natural_power(10, places))
 }
 
 /// An integer as written.
 fn integer(written: &str) -> Integer {
-    written
-        .parse()
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+    Integer::read(written, 10).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 /// A number of an exact rational, at the program's precision.
@@ -46,14 +44,19 @@ fn exactly(value: Rational) -> Number {
 
 /// Whether two numbers agree to all but the last 100 of their 2000 bits.
 fn close(found: &Number, expected: &Float) -> bool {
-    let difference = Float::with_val(DEFAULT_PRECISION, found.real() - expected).abs();
-    let bound = Float::with_val(DEFAULT_PRECISION, expected.abs_ref()) >> 1900u32;
+    let difference = found
+        .real()
+        .difference(expected, DEFAULT_PRECISION)
+        .absolute(DEFAULT_PRECISION);
+    let bound = expected
+        .absolute(DEFAULT_PRECISION)
+        .scaled_by_power_of_two(-1900, DEFAULT_PRECISION);
     found.imaginary().is_zero() && difference <= bound
 }
 
 /// Pi at the program's precision.
 fn pi() -> Float {
-    Float::with_val(DEFAULT_PRECISION, rug::float::Constant::Pi)
+    Float::pi(DEFAULT_PRECISION)
 }
 
 /// The fixture's rows, split at the tabs, its comments left out.
@@ -284,10 +287,7 @@ fn angles_convert_through_pi_and_cancel_it_between_degrees_and_gradians() {
     );
     let half_circle = Number::of_real(pi());
     let straight = converted(&units, &half_circle, "radians", "degrees");
-    assert!(
-        close(&straight, &Float::with_val(DEFAULT_PRECISION, 180)),
-        "pi radians in degrees"
-    );
+    assert!(close(&straight, &Float::from(180)), "pi radians in degrees");
     let radians = converted(&units, &exactly(Rational::from(180)), "degree", "rad");
     assert!(close(&radians, &pi()), "180 degrees in radians");
     assert_eq!(radians.exact(), None);
@@ -301,7 +301,7 @@ fn a_parsec_is_648000_over_pi_astronomical_units() {
     assert!(
         close(
             &astronomical,
-            &(Float::with_val(DEFAULT_PRECISION, 648_000) / pi())
+            &Float::from(648_000).quotient(&pi(), DEFAULT_PRECISION)
         ),
         "1 pc in au"
     );
@@ -314,16 +314,13 @@ fn a_parsec_is_648000_over_pi_astronomical_units() {
         metres.to_double()
     );
     let back = converted(&units, &astronomical, "au", "parsecs");
-    assert!(
-        close(&back, &Float::with_val(DEFAULT_PRECISION, 1)),
-        "there and back"
-    );
+    assert!(close(&back, &Float::from(1)), "there and back");
 }
 
 #[test]
 fn number_bases_convert_by_identifier_as_the_identity() {
     let bases = units::category("numberbase").unwrap_or_else(|| panic!("the number bases"));
-    let value = exactly(Rational::from((255, 7)));
+    let value = exactly(Rational::fraction(255, 7));
     for from in ["2", "8", "10", "16"] {
         for to in ["2", "8", "10", "16"] {
             let same = bases.convert(&value, from, to);
@@ -345,7 +342,7 @@ fn a_value_without_an_exact_rational_converts_by_its_float() {
     assert_eq!(celsius.exact(), None);
     assert!(close(
         &celsius,
-        &Float::with_val(DEFAULT_PRECISION, Rational::from((-27_265, 100)))
+        &Float::with_rational(DEFAULT_PRECISION, &Rational::fraction(-27_265, 100))
     ));
 }
 
@@ -436,7 +433,7 @@ fn a_translation_adds_its_symbols_beside_the_english_ones() {
     let inch = units::unit("length", "inch").unwrap_or_else(|| panic!("the inch"));
     assert_eq!(units.symbols(inch), ["inch", "inches", "in", "Zoll"]);
     let inches = converted(&units, &exactly(Rational::from(1)), "metre", "Zoll");
-    assert_eq!(inches.exact(), Some(&Rational::from((5000, 127))));
+    assert_eq!(inches.exact(), Some(&Rational::fraction(5000, 127)));
     assert!(units.is_defined("meters"));
     assert!(units.is_defined("zoll"));
     let english = Units::english();
@@ -493,15 +490,22 @@ proptest! {
     ) {
         let source = unit_at(category, from);
         let target = unit_at(category, to);
-        let value = exactly(Rational::from((numerator, denominator)));
+        let value = exactly(Rational::fraction(numerator, denominator));
         let there = source.convert(&value, target);
         let back = target.convert(&there, source);
         if there.exact().is_some() {
             prop_assert_eq!(back.exact(), value.exact());
         } else {
-            let expected = Float::with_val(DEFAULT_PRECISION, value.real());
-            let difference = Float::with_val(DEFAULT_PRECISION, back.real() - &expected).abs();
-            prop_assert!(difference <= (expected.abs() + 1u32) >> 1900u32);
+            let expected = value.real().rounded(DEFAULT_PRECISION);
+            let difference = back
+                .real()
+                .difference(&expected, DEFAULT_PRECISION)
+                .absolute(DEFAULT_PRECISION);
+            let bound = expected
+                .absolute(DEFAULT_PRECISION)
+                .sum(&Float::from(1), DEFAULT_PRECISION)
+                .scaled_by_power_of_two(-1900, DEFAULT_PRECISION);
+            prop_assert!(difference <= bound);
         }
     }
 

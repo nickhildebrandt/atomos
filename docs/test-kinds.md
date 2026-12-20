@@ -42,6 +42,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cyclonedx | yes | yes | yes | yes |
 | atomos-textdomain | yes | no -- one function over two foreign calls, held by unit tests that ask the C library back what it holds; a translation read through the binding is `atomos-desktop-kit`'s test | no -- a domain and a directory, each refused before the call or bound, a case each in its unit tests | no -- it reads nothing: it hands two strings to the C library |
 | atomos-graphics | yes | yes | yes | yes |
+| atomos-multiprecision | yes | yes | yes | yes |
 | atomos-hardware | yes | no -- three readers and one comparison, held by their unit tests and by the installer's, the updater's and `atomos doctor`'s tests on a machine's kernel files laid out under a root | yes | yes |
 | atomos-https | yes | yes | yes | yes |
 | atomos-qemu | yes | yes | yes | yes |

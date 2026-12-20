@@ -23,9 +23,7 @@
 
 use std::cmp::Ordering;
 
-use rug::float::Round;
-use rug::ops::Pow;
-use rug::{Float, Integer};
+use atomos_multiprecision::{Float, Integer};
 
 use crate::budget::Budget;
 use crate::error::{Error, Kind};
@@ -299,16 +297,10 @@ impl Serialiser {
         force_sign: bool,
         budget: &mut Budget,
     ) -> Result<(String, usize), Error> {
-        let precision = value.prec();
+        let precision = value.precision();
         let base = self.representation_base;
-        let magnitude = Float::with_val(precision, value.abs_ref());
-        if self.limit_fixed
-            && magnitude
-                > Float::with_val(
-                    32,
-                    Float::u_exp(1, i32::try_from(precision).unwrap_or(i32::MAX)),
-                )
-        {
+        let magnitude = value.absolute(precision);
+        if self.limit_fixed && magnitude > Float::power_of_two(32, i64::from(precision)) {
             return Err(Error::new(
                 Kind::Mathematical,
                 Text::of(text::FIXED_FORMAT_TOO_LONG),
@@ -319,9 +311,7 @@ impl Serialiser {
             .unwrap_or(usize::MAX)
             / usize::try_from(base.max(2).ilog2() + 1).unwrap_or(1);
         budget.check_output_digits(lower_bound)?;
-        let integer_digits = whole
-            .to_string_radix(i32::try_from(base).unwrap_or(10))
-            .to_uppercase();
+        let integer_digits = whole.to_string_radix(base).to_uppercase();
         let digits = integer_digits.len();
         budget.check_output_digits(digits)?;
         Ok((
@@ -333,16 +323,16 @@ impl Serialiser {
     /// A magnitude with half a unit of the last digit added, at its
     /// precision, and the integer below it.
     fn rounded(&self, magnitude: &Float) -> (Float, Integer) {
-        let precision = magnitude.prec();
-        let base = self.representation_base;
-        let mut half = Float::with_val(precision, base)
-            .pow(-i32::try_from(self.trailing_digits + 1).unwrap_or(i32::MAX));
-        half *= base;
-        half /= 2;
-        let rounded = Float::with_val(precision, magnitude + &half);
-        let whole = Float::with_val(precision, rounded.floor_ref())
-            .to_integer()
-            .unwrap_or_default();
+        let precision = magnitude.precision();
+        let base = Float::from(self.representation_base);
+        let exponent = -i64::from(i32::try_from(self.trailing_digits + 1).unwrap_or(i32::MAX));
+        let half = base
+            .rounded(precision)
+            .power_by_integer(exponent, precision)
+            .product(&base, precision)
+            .quotient(&Float::from(2), precision);
+        let rounded = magnitude.sum(&half, precision);
+        let whole = rounded.floor(precision).to_integer().unwrap_or_default();
         (rounded, whole)
     }
 
@@ -356,30 +346,31 @@ impl Serialiser {
         integer_digits: &str,
         force_sign: bool,
     ) -> String {
-        let precision = rounded.prec();
+        let precision = rounded.precision();
         let base = self.representation_base;
+        let factor = Float::from(base);
         let mut text = self.grouped(integer_digits);
         let mut last_non_zero = text.len();
         text.push(self.radix);
-        let mut fraction = Float::with_val(precision, rounded.fract_ref());
+        let mut fraction = rounded.fractional_part(precision);
         for _ in 0..self.trailing_digits {
             if fraction.is_zero() {
                 break;
             }
-            fraction *= base;
-            let digit = Float::with_val(precision, fraction.floor_ref());
-            let value = digit.to_u32_saturating_round(Round::Down).unwrap_or(0);
+            fraction = fraction.product(&factor, precision);
+            let digit = fraction.floor(precision);
+            let value = digit.floor_to_u32().unwrap_or(0);
             text.extend(char::from_digit(value % 16, 16).map(|digit| digit.to_ascii_uppercase()));
             if value != 0 {
                 last_non_zero = text.len();
             }
-            fraction -= &digit;
+            fraction = fraction.difference(&digit, precision);
         }
         if !self.show_zeroes || self.trailing_digits == 0 {
             text.truncate(last_non_zero);
         }
         if text != "0" || force_sign {
-            if value.cmp0() == Some(Ordering::Less) {
+            if value.sign() == Some(Ordering::Less) {
                 text.insert(0, MINUS);
             } else if force_sign {
                 text.insert(0, '+');
@@ -446,20 +437,23 @@ impl Serialiser {
         budget: &mut Budget,
     ) -> Result<(String, i64), Error> {
         let mut text = String::new();
-        if value.cmp0() == Some(Ordering::Less) {
+        if value.sign() == Some(Ordering::Less) {
             text.push(MINUS);
         } else if force_sign {
             text.push('+');
         }
-        let precision = value.prec();
-        let mut mantissa = Float::with_val(precision, value.abs_ref());
+        let precision = value.precision();
+        let mut mantissa = value.absolute(precision);
         let mut exponent = 0;
         if !mantissa.is_zero() {
             exponent = self.exponent_of(&mantissa, budget)?;
             if engineering {
                 exponent -= exponent.rem_euclid(3);
             }
-            mantissa /= Float::with_val(precision, self.base).pow(Integer::from(exponent));
+            let power = Float::from(self.base)
+                .rounded(precision)
+                .power_by_integer(exponent, precision);
+            mantissa = mantissa.quotient(&power, precision);
         }
         let mut digits = self.fixed_real(&mantissa, false, budget)?.0;
         if engineering {
@@ -485,23 +479,25 @@ impl Serialiser {
     /// The magnitude is not finite, "Overflow error"; the budget ran out.
     fn exponent_of(&self, magnitude: &Float, budget: &mut Budget) -> Result<i64, Error> {
         finite(magnitude)?;
-        let precision = magnitude.prec();
-        let base = Float::with_val(precision, self.base);
-        let logarithm = Float::with_val(64, magnitude.log2_ref()) / f64::from(self.base).log2();
+        let precision = magnitude.precision();
+        let base = Float::from(self.base).rounded(precision);
+        let logarithm = magnitude
+            .binary_logarithm(64)
+            .quotient(&Float::from(f64::from(self.base).log2()), 64);
         let mut exponent = logarithm
-            .floor()
+            .floor(64)
             .to_integer()
             .and_then(|exponent| exponent.to_i64())
             .unwrap_or(0);
         let mantissa = |exponent: i64| {
-            let power = base.clone().pow(Integer::from(exponent));
-            Float::with_val(precision, magnitude / &power)
+            magnitude.quotient(&base.power_by_integer(exponent, precision), precision)
         };
+        let one = Float::from(1);
         while mantissa(exponent) >= base {
             budget.charge(1)?;
             exponent += 1;
         }
-        while mantissa(exponent) < 1 {
+        while mantissa(exponent) < one {
             budget.charge(1)?;
             exponent -= 1;
         }
@@ -591,26 +587,21 @@ fn is_residue(part: &Float, partner: &Float, shift: u32) -> bool {
     if part.is_zero() || partner.is_zero() {
         return false;
     }
-    let scaled = Float::with_val(part.prec(), part.abs_ref()) << shift;
-    scaled < Float::with_val(partner.prec(), partner.abs_ref())
+    let scaled = part
+        .absolute(part.precision())
+        .scaled_by_power_of_two(i64::from(shift), part.precision());
+    scaled < partner.absolute(partner.precision())
 }
 
 /// `|x| \u{b7} 2^(8 - precision)`: how near a whole degree or minute an
 /// angle is taken to be one.
 fn hair(magnitude: &Float, precision: u32) -> Float {
-    let mut hair = magnitude.clone();
-    if precision >= 8 {
-        hair >>= precision - 8;
-    } else {
-        hair <<= 8 - precision;
-    }
-    hair
+    magnitude.scaled_by_power_of_two(8 - i64::from(precision), magnitude.precision())
 }
 
 #[cfg(test)]
 mod tests {
-    use rug::Float;
-    use rug::float::Special;
+    use atomos_multiprecision::Float;
 
     use super::{Format, Serialiser};
     use crate::budget::{Budget, Limits};
@@ -621,17 +612,15 @@ mod tests {
     fn the_exponent_of_an_infinity_is_an_overflow_and_no_endless_loop() {
         let serialiser = Serialiser::new(Format::Scientific, 10, 9);
         let mut budget = Budget::new(Limits::interactive());
-        for special in [Special::Infinity, Special::Nan] {
+        for special in [Float::infinity(64), Float::nan(64)] {
             assert_eq!(
-                serialiser
-                    .exponent_of(&Float::with_val(64, special), &mut budget)
-                    .err(),
+                serialiser.exponent_of(&special, &mut budget).err(),
                 Some(Error::mathematical(text::OVERFLOW))
             );
         }
         assert_eq!(
             serialiser
-                .exponent_of(&Float::with_val(64, 12345), &mut budget)
+                .exponent_of(&Float::from(12345).rounded(64), &mut budget)
                 .ok(),
             Some(4)
         );

@@ -1,0 +1,312 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Floats held to IEEE 754's doubles at their 53 bits, where MPFR's
+//! rounding to the nearest is the double's, to the values of the functions
+//! the standard library rounds correctly, and to their own exact texts.
+
+use std::cmp::Ordering;
+use std::f64::consts::{E, LN_2, PI, SQRT_2};
+
+use atomos_multiprecision::{Error, Float, Integer, Rational};
+use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_oneof, proptest};
+use proptest::strategy::{Just, Strategy};
+
+/// The precision of a double's significand.
+const DOUBLE: u32 = 53;
+
+/// A double whose sums, products and quotients stay normal doubles: no
+/// overflow and no subnormal, where IEEE 754 and MPFR's wider exponent
+/// differ.
+fn normal() -> impl Strategy<Value = f64> {
+    prop_oneof![
+        -1.0e100..1.0e100f64,
+        -1.0..1.0f64,
+        (1.0e-100..1.0f64).prop_map(|value| value * 1.0e-50),
+        Just(0.0),
+        Just(-0.0),
+    ]
+}
+
+/// A double of any kind, the special values among them.
+fn double() -> impl Strategy<Value = f64> {
+    prop_oneof![
+        any::<f64>(),
+        Just(f64::INFINITY),
+        Just(f64::NEG_INFINITY),
+        Just(f64::NAN),
+        Just(-0.0),
+    ]
+}
+
+/// Two doubles equal to the bit, a NaN equal to a NaN.
+fn same(found: f64, expected: f64) -> bool {
+    (found.is_nan() && expected.is_nan()) || found.to_bits() == expected.to_bits()
+}
+
+/// Whether two doubles agree to within `2^-50` of the expected one.
+fn close(found: f64, expected: f64) -> bool {
+    (found - expected).abs() <= expected.abs() * 2.0f64.powi(-50)
+}
+
+#[test]
+fn zero_is_positive_and_of_the_precision_asked() {
+    let zero = Float::new(100);
+    assert_eq!(zero.precision(), 100);
+    assert!(zero.is_zero() && !zero.is_sign_negative());
+    assert_eq!(zero.sign(), Some(Ordering::Equal));
+    assert_eq!(format!("{zero:?}"), "0");
+}
+
+#[test]
+fn the_special_values_are_told_apart() {
+    let infinity = Float::infinity(8);
+    let negative = -Float::infinity(8);
+    let nan = Float::nan(8);
+    assert!(!infinity.is_finite() && !infinity.is_nan());
+    assert!(negative.is_sign_negative());
+    assert_eq!(negative.sign(), Some(Ordering::Less));
+    assert_eq!(infinity.sign(), Some(Ordering::Greater));
+    assert_eq!((-Float::new(8)).sign(), Some(Ordering::Equal));
+    assert!(nan.is_nan() && !nan.is_finite());
+    assert_eq!(nan.sign(), None);
+    assert_eq!(nan.partial_cmp(&nan), None);
+    assert_ne!(nan, nan);
+    assert_eq!(infinity.to_integer(), None);
+    assert_eq!(nan.to_integer(), None);
+    assert!(Float::from(3).is_integer());
+    assert!(!Float::from(2.5).is_integer());
+    assert!(!infinity.is_integer());
+    let negative_zero = -Float::new(8);
+    assert!(negative_zero.is_zero() && negative_zero.is_sign_negative());
+    assert_eq!(negative_zero, Float::new(8));
+}
+
+#[test]
+fn the_primitive_numbers_convert_exactly_at_their_own_precision() {
+    assert_eq!(Float::from(i64::MIN).precision(), 64);
+    assert_eq!(
+        Float::from(i64::MIN).to_integer(),
+        Some(Integer::from(i64::MIN))
+    );
+    assert_eq!(
+        Float::from(u64::MAX).to_integer(),
+        Some(Integer::from(u64::MAX))
+    );
+    assert_eq!(Float::from(-7i32).precision(), 32);
+    assert_eq!(
+        Float::from(u32::MAX).to_integer(),
+        Some(Integer::from(u32::MAX))
+    );
+    assert_eq!(Float::from(0.1f32).precision(), 24);
+    assert!(same(
+        f64::from(Float::from(0.1f32).to_f32()),
+        f64::from(0.1f32)
+    ));
+    assert!(Float::from(f32::NAN).is_nan());
+    assert!(same(
+        Float::from(f64::MIN_POSITIVE).to_f64(),
+        f64::MIN_POSITIVE
+    ));
+}
+
+#[test]
+fn an_integer_and_a_fraction_are_rounded_to_the_nearest() {
+    let third = Float::with_rational(DOUBLE, &Rational::fraction(1, 3));
+    assert!(same(third.to_f64(), 1.0 / 3.0));
+    let huge = Integer::from(1) << 200;
+    let rounded = Float::with_integer(8, &(&huge + &Integer::from(1)));
+    assert_eq!(rounded.to_integer(), Some(huge));
+}
+
+#[test]
+fn the_nearest_integer_of_a_half_is_the_even_one() {
+    assert_eq!(Float::from(2.5).to_integer(), Some(Integer::from(2)));
+    assert_eq!(Float::from(3.5).to_integer(), Some(Integer::from(4)));
+    assert_eq!(Float::from(-2.5).to_integer(), Some(Integer::from(-2)));
+    assert_eq!(Float::from(2.5).nearest_integer(8).to_f64(), 3.0);
+    assert_eq!(Float::from(-2.5).nearest_integer(8).to_f64(), -3.0);
+}
+
+#[test]
+fn a_floor_to_u32_saturates_and_refuses_nan() {
+    assert_eq!(Float::from(3.7).floor_to_u32(), Some(3));
+    assert_eq!(Float::from(-1.0).floor_to_u32(), Some(0));
+    assert_eq!(Float::from(1.0e20).floor_to_u32(), Some(u32::MAX));
+    assert_eq!(Float::infinity(8).floor_to_u32(), Some(u32::MAX));
+    assert_eq!(Float::nan(8).floor_to_u32(), None);
+}
+
+#[test]
+fn the_correctly_rounded_functions_give_the_doubles_of_their_constants() {
+    assert!(same(Float::pi(DOUBLE).to_f64(), PI));
+    assert!(same(Float::from(1).exponential(DOUBLE).to_f64(), E));
+    assert!(same(
+        Float::from(2).natural_logarithm(DOUBLE).to_f64(),
+        LN_2
+    ));
+    assert!(same(Float::from(2).square_root(DOUBLE).to_f64(), SQRT_2));
+    assert!(same(
+        Float::from(2).power(&Float::from(0.5), DOUBLE).to_f64(),
+        SQRT_2
+    ));
+    assert!(same(Float::from(8).binary_logarithm(DOUBLE).to_f64(), 3.0));
+    assert!(same(Float::from(5).gamma(DOUBLE).to_f64(), 24.0));
+    // ln |Gamma(1/2)| is ln sqrt(pi).
+    let half = Float::from(0.5);
+    assert!(close(
+        half.logarithm_of_absolute_gamma(DOUBLE).to_f64(),
+        PI.sqrt().ln()
+    ));
+    // ln |Gamma(-1/2)| is ln (2 sqrt(pi)): the sign of Gamma is dropped.
+    assert!(close(
+        Float::from(-0.5)
+            .logarithm_of_absolute_gamma(DOUBLE)
+            .to_f64(),
+        (2.0 * PI.sqrt()).ln()
+    ));
+    assert!(Float::from(-2).gamma(DOUBLE).is_nan());
+    assert!(Float::from(-1).square_root(DOUBLE).is_nan());
+    assert!(Float::from(-1).natural_logarithm(DOUBLE).is_nan());
+}
+
+#[test]
+fn a_root_is_real_and_of_the_radicand_s_sign_for_an_odd_degree() {
+    assert_eq!(Float::from(27).root(3, DOUBLE).to_f64(), 3.0);
+    assert_eq!(Float::from(-8).root(3, DOUBLE).to_f64(), -2.0);
+    assert!(Float::from(-8).root(2, DOUBLE).is_nan());
+    assert!(Float::from(8).root(0, DOUBLE).is_nan());
+    assert!(close(
+        Float::from(2).root(12, DOUBLE).to_f64(),
+        2.0f64.powf(1.0 / 12.0)
+    ));
+}
+
+#[test]
+fn a_power_of_two_is_exact_until_the_exponent_range_ends() {
+    assert!(same(
+        Float::power_of_two(1, -1074).to_f64(),
+        f64::from_bits(1)
+    ));
+    assert_eq!(Float::power_of_two(1, 100).exponent(), Some(101));
+    assert!(!Float::power_of_two(1, 1 << 40).is_finite());
+    assert!(Float::power_of_two(1, -(1 << 40)).is_zero());
+    assert_eq!(
+        Float::from(3).scaled_by_power_of_two(4, DOUBLE).to_f64(),
+        48.0
+    );
+    assert_eq!(
+        Float::from(3).scaled_by_power_of_two(-1, DOUBLE).to_f64(),
+        1.5
+    );
+    assert_eq!(Float::from(2).power_by_integer(-2, DOUBLE).to_f64(), 0.25);
+    assert_eq!(Float::from(2).reciprocal(DOUBLE).to_f64(), 0.5);
+}
+
+#[test]
+fn the_hexadecimal_text_is_mpfr_s_digits_with_the_exponent_of_sixteen() {
+    assert_eq!(Float::from(-24).to_hexadecimal(), "-1.80000000@1");
+    assert_eq!(Float::from(1u32).rounded(1).to_hexadecimal(), "1@0");
+    assert_eq!(Float::infinity(8).to_hexadecimal(), "@Inf@");
+    assert_eq!((-Float::infinity(8)).to_hexadecimal(), "-@Inf@");
+    assert_eq!(Float::nan(8).to_hexadecimal(), "@NaN@");
+    assert_eq!((-Float::new(8)).to_hexadecimal(), "-0");
+    assert_eq!(format!("{:?}", Float::from(0.5)), "8.0000000000000@-1");
+}
+
+#[test]
+fn a_hexadecimal_text_of_another_form_is_refused_before_mpfr_reads_it() {
+    for malformed in [
+        "", "+", "-", ".", "@", "@1", "1@", "1@+", "1@x", "1@1@1", "1.2.3", " 1", "1 ", "0x1",
+        "1p3", "g", "@inf", "inf", "nan", "1\u{0}", "--1", "+-1", "1@1.5", "\u{661}",
+    ] {
+        assert_eq!(
+            Float::read(malformed, 64),
+            Err(Error::Float),
+            "{malformed:?}"
+        );
+    }
+    assert_eq!(Error::Float.to_string(), "the text is no hexadecimal float");
+    assert_eq!(Float::read("1.", 8).map(|float| float.to_f64()), Ok(1.0));
+    assert_eq!(Float::read(".8", 8).map(|float| float.to_f64()), Ok(0.5));
+    assert_eq!(
+        Float::read("+a@-1", 8).map(|float| float.to_f64()),
+        Ok(0.625)
+    );
+    assert_eq!(Float::read("1e", 16).map(|float| float.to_f64()), Ok(30.0));
+    assert!(Float::read("@INF@", 8).is_ok_and(|float| !float.is_finite()));
+    assert!(Float::read("-@nan@", 8).is_ok_and(|float| float.is_nan()));
+    assert!(Float::read("1@99999999999999999999", 8).is_ok_and(|float| !float.is_finite()));
+}
+
+proptest! {
+
+    #[test]
+    fn at_53_bits_the_four_operations_and_the_root_are_ieee_754_s(left in normal(), right in normal()) {
+        let (x, y) = (Float::from(left), Float::from(right));
+        prop_assert!(same(x.sum(&y, DOUBLE).to_f64(), left + right));
+        prop_assert!(same(x.difference(&y, DOUBLE).to_f64(), left - right));
+        prop_assert!(same(x.product(&y, DOUBLE).to_f64(), left * right));
+        if right != 0.0 {
+            prop_assert!(same(x.quotient(&y, DOUBLE).to_f64(), left / right));
+        }
+        prop_assert!(same(x.absolute(DOUBLE).square_root(DOUBLE).to_f64(), left.abs().sqrt()));
+        prop_assert_eq!(x.partial_cmp(&y), left.partial_cmp(&right));
+        prop_assert_eq!(x == y, left.partial_cmp(&right) == Some(Ordering::Equal));
+    }
+
+    #[test]
+    fn the_integer_parts_are_those_of_the_double(value in double(), single in any::<f32>()) {
+        let x = Float::from(value);
+        prop_assert!(same(x.floor(DOUBLE).to_f64(), value.floor()));
+        prop_assert!(same(x.ceiling(DOUBLE).to_f64(), value.ceil()));
+        prop_assert!(same(x.nearest_integer(DOUBLE).to_f64(), value.round()));
+        prop_assert!(same(x.truncation(DOUBLE).to_f64(), value.trunc()));
+        if value.is_finite() {
+            // A zero part keeps the operand's sign in MPFR, where the
+            // standard library's subtraction gives +0.
+            let fraction = value.fract();
+            let found = x.fractional_part(DOUBLE).to_f64();
+            prop_assert!(same(found.abs(), fraction.abs()));
+            prop_assert_eq!(found.is_sign_negative(), value.is_sign_negative());
+        }
+        prop_assert!(same(x.to_f64(), value));
+        prop_assert!(same(f64::from(Float::from(single).to_f32()), f64::from(single)));
+        prop_assert!(same((-x).to_f64(), -value));
+        prop_assert_eq!(Float::from(value).is_sign_negative(), value.is_sign_negative());
+    }
+
+    #[test]
+    fn a_float_s_text_reads_back_to_it_at_its_precision(value in double(), precision in 1u32..3_000, scale in -5_000i64..5_000) {
+        let x = Float::from(value)
+            .rounded(precision)
+            .product(&Float::pi(precision), precision)
+            .scaled_by_power_of_two(scale, precision);
+        let text = x.to_hexadecimal();
+        let back = Float::read(&text, precision);
+        prop_assert!(back.is_ok());
+        let back = back.unwrap_or_else(|_| Float::new(1));
+        prop_assert_eq!(back.to_hexadecimal(), text);
+        prop_assert_eq!(back.precision(), precision);
+    }
+
+    #[test]
+    fn any_text_is_read_or_refused_without_a_fault(text in "[-+.@0-9a-fA-FinIN ]{0,24}", precision in 1u32..200) {
+        if let Ok(float) = Float::read(&text, precision) {
+            let again = Float::read(&float.to_hexadecimal(), precision);
+            prop_assert!(again.is_ok_and(|back| back.to_hexadecimal() == float.to_hexadecimal()));
+        }
+    }
+
+    #[test]
+    fn an_exponent_places_the_value_in_its_binade(value in normal()) {
+        let x = Float::from(value);
+        match x.exponent() {
+            None => prop_assert!(value == 0.0),
+            Some(exponent) => {
+                let magnitude = value.abs();
+                prop_assert!(magnitude >= 2.0f64.powi(i32::try_from(exponent - 1).unwrap_or(0)));
+                prop_assert!(magnitude < 2.0f64.powi(i32::try_from(exponent).unwrap_or(0)));
+            }
+        }
+    }
+}

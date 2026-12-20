@@ -16,10 +16,7 @@
 //! upstream writes each factor as often as it divides, `2\u{d7}2\u{d7}2`, without
 //! a power.
 
-use std::cmp::Ordering;
-
-use rug::integer::IsPrime;
-use rug::{Integer, Rational};
+use atomos_multiprecision::{Integer, Rational};
 
 use crate::budget::Budget;
 use crate::error::Error;
@@ -47,8 +44,8 @@ impl Number {
         budget.charge(1)?;
         self.check_integer_bits(budget)?;
         let precision = self.precision();
-        let magnitude = self.to_big_integer().abs();
-        if magnitude.cmp0() == Ordering::Equal {
+        let magnitude = self.to_big_integer().absolute();
+        if magnitude.is_zero() {
             return Ok(vec![Self::integer(precision, 0)]);
         }
         if magnitude == 1 {
@@ -60,7 +57,7 @@ impl Number {
             split(remainder, &mut primes, budget)?;
         }
         primes.sort_unstable();
-        let mut powers: Vec<(Integer, u32)> = Vec::new();
+        let mut powers: Vec<(Integer, u64)> = Vec::new();
         for (prime, count) in primes {
             match powers.last_mut() {
                 Some((last, total)) if *last == prime => *total += count,
@@ -68,7 +65,7 @@ impl Number {
             }
         }
         let digits = powers.iter().fold(0usize, |digits, (prime, count)| {
-            let written = prime.to_string_radix(10).len() + 1;
+            let written = prime.to_string().len() + 1;
             digits.saturating_add(
                 written.saturating_mul(usize::try_from(*count).unwrap_or(usize::MAX)),
             )
@@ -93,14 +90,14 @@ impl Number {
 /// what remains has none.
 fn divide_small_primes(
     mut value: Integer,
-    primes: &mut Vec<(Integer, u32)>,
+    primes: &mut Vec<(Integer, u64)>,
     budget: &mut Budget,
 ) -> Result<Integer, Error> {
     let mut divisor = 2u32;
     while divisor < TRIAL_BOUND && value != 1 {
         budget.charge(1)?;
         let factor = Integer::from(divisor);
-        let count = value.remove_factor_mut(&factor);
+        let count = value.remove_factor(&factor);
         if count > 0 {
             primes.push((factor, count));
         }
@@ -113,18 +110,18 @@ fn divide_small_primes(
 /// [`TRIAL_BOUND`].
 fn split(
     value: Integer,
-    primes: &mut Vec<(Integer, u32)>,
+    primes: &mut Vec<(Integer, u64)>,
     budget: &mut Budget,
 ) -> Result<(), Error> {
     let mut pending = vec![value];
     while let Some(composite) = pending.pop() {
         budget.charge(1)?;
-        if composite.is_probably_prime(PRIME_ROUNDS) != IsPrime::No {
+        if composite.is_probably_prime(PRIME_ROUNDS) {
             primes.push((composite, 1));
             continue;
         }
         let divisor = rho(&composite, budget)?;
-        let cofactor = Integer::from(&composite / &divisor);
+        let cofactor = &composite / &divisor;
         pending.push(divisor);
         pending.push(cofactor);
     }
@@ -137,8 +134,7 @@ fn split(
 fn rho(composite: &Integer, budget: &mut Budget) -> Result<Integer, Error> {
     let mut constant = Integer::from(1);
     loop {
-        let step =
-            |value: &Integer| -> Integer { (Integer::from(value * value) + &constant) % composite };
+        let step = |value: &Integer| -> Integer { (value * value + &constant) % composite };
         let mut tortoise = Integer::from(2);
         let mut hare = Integer::from(2);
         let mut divisor = Integer::from(1);
@@ -146,11 +142,13 @@ fn rho(composite: &Integer, budget: &mut Budget) -> Result<Integer, Error> {
             budget.charge(1)?;
             tortoise = step(&tortoise);
             hare = step(&step(&hare));
-            divisor = Integer::from(&tortoise - &hare).abs().gcd(composite);
+            divisor = (&tortoise - &hare)
+                .absolute()
+                .greatest_common_divisor(composite);
         }
         if &divisor != composite {
             return Ok(divisor);
         }
-        constant += 1;
+        constant = constant + Integer::from(1);
     }
 }

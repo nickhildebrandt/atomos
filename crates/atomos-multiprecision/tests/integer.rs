@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Integers held to the primitive `i128` wherever its range reaches, and to
+//! known values of GMP's functions beyond it.
+
+mod common;
+
+use std::cmp::Ordering;
+
+use atomos_multiprecision::{Error, Integer};
+use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
+
+use common::euclid;
+
+/// An `i128` as an integer: its magnitude, negated where it is negative.
+fn big(value: i128) -> Integer {
+    let magnitude = Integer::from(value.unsigned_abs());
+    if value < 0 { -magnitude } else { magnitude }
+}
+
+/// The digits of an `i128` in a radix, lowercase, as GMP writes them.
+fn digits_of(value: i128, radix: u32) -> String {
+    let mut magnitude = value.unsigned_abs();
+    let mut digits = Vec::new();
+    loop {
+        let digit = u32::try_from(magnitude % u128::from(radix)).unwrap_or(0);
+        digits.push(char::from_digit(digit, radix).unwrap_or('?'));
+        magnitude /= u128::from(radix);
+        if magnitude == 0 {
+            break;
+        }
+    }
+    if value < 0 {
+        digits.push('-');
+    }
+    digits.iter().rev().collect()
+}
+
+#[test]
+fn zero_is_the_new_and_the_default_integer() {
+    assert_eq!(Integer::new(), Integer::default());
+    assert!(Integer::new().is_zero());
+    assert_eq!(Integer::new().sign(), Ordering::Equal);
+    assert_eq!(Integer::new().significant_bits(), 0);
+    assert_eq!(Integer::new().to_string(), "0");
+}
+
+#[test]
+fn a_text_is_read_in_its_radix_with_an_optional_sign() {
+    assert_eq!(Integer::read("+ff", 16), Ok(Integer::from(255)));
+    assert_eq!(Integer::read("-FF", 16), Ok(Integer::from(-255)));
+    assert_eq!(Integer::read("z", 36), Ok(Integer::from(35)));
+    assert_eq!(Integer::read("101", 2), Ok(Integer::from(5)));
+    for malformed in [
+        "", "-", "+", "12a", " 1", "1 ", "1_0", "--1", "+-1", "2", "1\u{0}",
+    ] {
+        let radix = if malformed == "2" { 2 } else { 10 };
+        assert_eq!(
+            Integer::read(malformed, radix),
+            Err(Error::Integer { radix }),
+            "{malformed:?}"
+        );
+    }
+    assert_eq!(
+        Error::Integer { radix: 7 }.to_string(),
+        "the text is no integer of radix 7"
+    );
+}
+
+#[test]
+#[should_panic(expected = "a radix is within 2 to 36, not 37")]
+fn a_radix_beyond_thirty_six_panics_as_the_primitive_integers_do() {
+    let _ = Integer::from(1).to_string_radix(37);
+}
+
+#[test]
+#[should_panic(expected = "a radix is within 2 to 36, not 1")]
+fn a_radix_below_two_panics_when_a_text_is_read() {
+    let _ = Integer::read("1", 1);
+}
+
+#[test]
+fn the_primitive_integers_convert_exactly() {
+    assert_eq!(Integer::from(i64::MIN).to_i64(), Some(i64::MIN));
+    assert_eq!(Integer::from(u64::MAX).to_u64(), Some(u64::MAX));
+    assert_eq!(Integer::from(i32::MIN).to_i64(), Some(i64::from(i32::MIN)));
+    assert_eq!(Integer::from(u32::MAX).to_u32(), Some(u32::MAX));
+    assert_eq!(
+        Integer::from(u128::MAX),
+        big(i128::MAX) * Integer::from(2) + Integer::from(1)
+    );
+    assert_eq!(Integer::from(1u128 << 64).to_u64(), None);
+    assert_eq!(Integer::from(-1).to_u64(), None);
+    assert_eq!(Integer::from(u64::MAX).to_i64(), None);
+    assert_eq!(Integer::from(1u64 << 32).to_u32(), None);
+}
+
+#[test]
+fn an_integer_compares_with_an_i64() {
+    let seven = Integer::from(7);
+    assert_eq!(seven, 7);
+    assert!(seven != 8);
+    assert!(seven > 6);
+    assert!(seven < 8);
+    assert_eq!(seven.partial_cmp(&7), Some(Ordering::Equal));
+}
+
+#[test]
+fn gmp_s_combinatorial_functions_give_their_known_values() {
+    assert_eq!(
+        Integer::factorial(20),
+        Integer::from(2_432_902_008_176_640_000u64)
+    );
+    assert_eq!(Integer::from(52).binomial(5), Integer::from(2_598_960));
+    assert_eq!(Integer::from(-4).binomial(2), Integer::from(10));
+    assert_eq!(Integer::natural_power(10, 3), Integer::from(1000));
+    assert_eq!(Integer::from(-3).power(3), Integer::from(-27));
+    assert_eq!(
+        Integer::from(10).power(40).to_string(),
+        format!("1{}", "0".repeat(40))
+    );
+}
+
+#[test]
+fn a_power_modulo_inverts_for_a_negative_exponent_and_refuses_what_it_cannot() {
+    let three = Integer::from(3);
+    let modulus = Integer::from(11);
+    assert_eq!(
+        three.power_modulo(&Integer::from(5), &modulus),
+        Some(Integer::from(1))
+    );
+    // 3 * 4 = 12 = 1 mod 11.
+    assert_eq!(
+        three.power_modulo(&Integer::from(-1), &modulus),
+        Some(Integer::from(4))
+    );
+    assert_eq!(
+        Integer::from(-2).power_modulo(&Integer::from(3), &Integer::from(-7)),
+        Some(Integer::from(6))
+    );
+    assert_eq!(three.power_modulo(&Integer::from(2), &Integer::new()), None);
+    assert_eq!(
+        Integer::from(4).power_modulo(&Integer::from(-1), &Integer::from(8)),
+        None
+    );
+}
+
+#[test]
+fn primes_are_told_from_composites() {
+    assert!(Integer::from(2).is_probably_prime(30));
+    assert!(Integer::from(1_000_003).is_probably_prime(30));
+    // 2^127 - 1, a Mersenne prime.
+    assert!(((Integer::from(1) << 127) - Integer::from(1)).is_probably_prime(30));
+    assert!(!Integer::from(1_000_001).is_probably_prime(30));
+    assert!(!Integer::from(1).is_probably_prime(30));
+    assert!(!Integer::from(561).is_probably_prime(30));
+}
+
+#[test]
+fn a_factor_is_divided_out_with_its_multiplicity() {
+    let mut value = Integer::from(2 * 2 * 2 * 3 * 5);
+    assert_eq!(value.remove_factor(&Integer::from(2)), 3);
+    assert_eq!(value, 15);
+    assert_eq!(value.remove_factor(&Integer::from(7)), 0);
+    assert_eq!(value, 15);
+}
+
+#[test]
+#[should_panic(expected = "no factor zero can be divided out")]
+fn removing_the_factor_zero_panics() {
+    let _ = Integer::from(12).remove_factor(&Integer::new());
+}
+
+#[test]
+#[should_panic(expected = "attempt to divide by zero")]
+fn a_quotient_by_zero_panics_as_the_primitive_integers_do() {
+    let _ = &Integer::from(1) / &Integer::new();
+}
+
+#[test]
+#[should_panic(expected = "attempt to divide by zero")]
+fn a_remainder_by_zero_panics_as_the_primitive_integers_do() {
+    let _ = Integer::from(1) % &Integer::new();
+}
+
+#[test]
+fn every_form_of_an_operator_gives_the_same_value() {
+    let (left, right) = (Integer::from(-12), Integer::from(5));
+    let expected = Integer::from(-7);
+    assert_eq!(&left + &right, expected);
+    assert_eq!(left.clone() + &right, expected);
+    assert_eq!(left.clone() + right.clone(), expected);
+    assert_eq!(&left + right.clone(), expected);
+    assert_eq!(Integer::from(12) / Integer::from(5), Integer::from(2));
+    assert_eq!(-&left, Integer::from(12));
+    assert_eq!(&left << 2, Integer::from(-48));
+    assert_eq!(left.clone() << 2, Integer::from(-48));
+    assert_eq!(format!("{left:?}"), "-12");
+    let mut sorted = vec![Integer::from(3), Integer::from(-1), Integer::from(2)];
+    sorted.sort();
+    assert_eq!(
+        sorted,
+        [Integer::from(-1), Integer::from(2), Integer::from(3)]
+    );
+}
+
+proptest! {
+
+    #[test]
+    fn arithmetic_is_that_of_i128(left in any::<i64>(), right in any::<i64>()) {
+        let (a, b) = (i128::from(left), i128::from(right));
+        let (x, y) = (Integer::from(left), Integer::from(right));
+        prop_assert_eq!(&x + &y, big(a + b));
+        prop_assert_eq!(&x - &y, big(a - b));
+        prop_assert_eq!(&x * &y, big(a * b));
+        prop_assert_eq!(&x & &y, big(a & b));
+        prop_assert_eq!(&x | &y, big(a | b));
+        prop_assert_eq!(&x ^ &y, big(a ^ b));
+        prop_assert_eq!(x.clone() - y.clone(), big(a - b));
+        prop_assert_eq!(x.clone() * &y, big(a * b));
+        prop_assert_eq!(&x * y.clone(), big(a * b));
+        prop_assert_eq!(x.clone() & y.clone(), big(a & b));
+        if right != 0 {
+            prop_assert_eq!(&x / &y, big(a / b));
+            prop_assert_eq!(&x % &y, big(a % b));
+        }
+        prop_assert_eq!(-x.clone(), big(-a));
+        prop_assert_eq!(x.clone().absolute(), big(a.abs()));
+        prop_assert_eq!(x.cmp(&y), a.cmp(&b));
+        prop_assert_eq!(x == y, a == b);
+        prop_assert_eq!(x.sign(), a.cmp(&0));
+        prop_assert_eq!(x.is_negative(), a < 0);
+        prop_assert_eq!(&x << 40, big(a << 40));
+        prop_assert_eq!(
+            x.greatest_common_divisor(&y),
+            big(i128::try_from(euclid(a.unsigned_abs(), b.unsigned_abs())).unwrap_or(0))
+        );
+        let gcd = euclid(a.unsigned_abs(), b.unsigned_abs());
+        let lcm = a.unsigned_abs().checked_div(gcd).map_or(0, |part| part * b.unsigned_abs());
+        prop_assert_eq!(x.least_common_multiple(&y), Integer::from(lcm));
+        prop_assert_eq!(x.significant_bits(), u64::from(128 - a.unsigned_abs().leading_zeros()));
+    }
+
+    #[test]
+    fn a_text_written_in_any_radix_reads_back(value in any::<i128>(), radix in 2u32..=36) {
+        let integer = big(value);
+        let text = integer.to_string_radix(radix);
+        prop_assert_eq!(&text, &digits_of(value, radix));
+        prop_assert_eq!(Integer::read(&text, radix), Ok(integer.clone()));
+        prop_assert_eq!(Integer::read(&text.to_uppercase(), radix), Ok(integer));
+    }
+
+    #[test]
+    fn powers_and_their_residues_are_those_of_u128(base in 0u32..1_000, exponent in 0u32..12, modulus in 1u64..1_000_000) {
+        let expected = u128::from(base).pow(exponent);
+        prop_assert_eq!(Integer::natural_power(base, exponent), Integer::from(expected));
+        prop_assert_eq!(Integer::from(base).power(exponent), Integer::from(expected));
+        prop_assert_eq!(
+            Integer::from(base).power_modulo(&Integer::from(exponent), &Integer::from(modulus)),
+            Some(Integer::from(expected % u128::from(modulus)))
+        );
+    }
+
+    #[test]
+    fn any_text_is_read_or_refused_without_a_fault(text in "\\PC{0,40}", radix in 2u32..=36) {
+        if let Ok(integer) = Integer::read(&text, radix) {
+            let unsigned = text.trim_start_matches(['+', '-']);
+            prop_assert!(!unsigned.is_empty());
+            prop_assert_eq!(Integer::read(&integer.to_string_radix(radix), radix), Ok(integer));
+        }
+    }
+}

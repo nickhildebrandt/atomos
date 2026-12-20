@@ -10,7 +10,7 @@
 //! out with the rest of the exchange rates (12.4).
 
 use atomos_gettext::Message;
-use rug::{Integer, Rational};
+use atomos_multiprecision::Rational;
 
 use super::{Category, Conversion, PiExponent, SYMBOLS_CONTEXT, Unit};
 
@@ -42,7 +42,7 @@ fn unit(
 
 /// `numerator / denominator`, exactly.
 fn fraction(numerator: u128, denominator: u128) -> Rational {
-    Rational::from((Integer::from(numerator), Integer::from(denominator)))
+    Rational::fraction(numerator, denominator)
 }
 
 /// The base unit itself.

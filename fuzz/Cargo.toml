@@ -93,6 +93,9 @@ atomos-gettext = { path = "../crates/atomos-gettext" }
 # An expression typed into the Calculator, the store's files and the
 # display's presses (`evaluate_expression`).
 atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
+# The integers, fractions and floats the Calculator's numbers are read
+# from, before GMP and MPFR read them (`read_multiprecision_numbers`).
+atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
 # The Clocks' table of places, the settings' records of alarms and timers,
 # and a search for a place (`read_clocks_records`).
 atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
@@ -468,6 +471,10 @@ path = "targets/read_po_catalogue.rs"
 [[bin]]
 name = "evaluate_expression"
 path = "targets/evaluate_expression.rs"
+
+[[bin]]
+name = "read_multiprecision_numbers"
+path = "targets/read_multiprecision_numbers.rs"
 
 [[bin]]
 name = "read_clocks_records"

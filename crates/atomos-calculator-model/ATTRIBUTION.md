@@ -9,8 +9,8 @@ here as the origin only.
 
 GNOME Calculator is licensed GPL-3.0-or-later (`COPYING`, `meson.build`):
 it links MPFR and MPC, which are LGPL-3.0-or-later. This crate links them
-through `rug` and is GPL-3.0-or-later accordingly; the text is in
-`LICENSES/GPL-3.0-or-later.txt`.
+through `atomos-multiprecision` and is GPL-3.0-or-later accordingly; the
+text is in `LICENSES/GPL-3.0-or-later.txt`.
 
 ## What was ported, file by file
 
@@ -63,5 +63,5 @@ its upstream line:
 
 - Currency conversion: `lib/currency.vala`, `lib/currency-provider.vala`
   and `lib/providers/`; the engine converts no currencies.
-- `lib/mpfr-glue.vala`: the bindings `rug` provides.
+- `lib/mpfr-glue.vala`: the bindings `atomos-multiprecision` provides.
 - The GCalc library (`gcalc/`), whose tests only lend expressions above.

@@ -53,9 +53,10 @@ exceptions = [
     { crate = "font-awesome-as-a-crate", allow = ["CC-BY-4.0"] },
     # The atomos Desktop (decision 0103): the crates that port GNOME's code
     # are GPL-3.0-or-later from their first commit, and so is the fuzz
-    # package where a target of theirs is in it; the bindings of the GNU MP
-    # libraries the Calculator counts with are LGPL-3.0-or-later (decision
-    # 0106). ci/licence-boundary.py holds what this list cannot: that no
+    # package where a target of theirs is in it, and so are the numbers the
+    # Calculator counts with, adopted from rug (decision 0131), with which
+    # the last LGPL-3.0-or-later grant went. ci/licence-boundary.py holds
+    # what this list cannot: that no
     # crate licensed Apache-2.0 alone reaches one of them, and that every
     # grant here is used.
     { crate = "atomos-calculator", allow = ["GPL-3.0-or-later"] },
@@ -67,9 +68,8 @@ exceptions = [
     { crate = "atomos-archive-manager", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-archive-manager-model", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-compositor", allow = ["GPL-3.0-or-later"] },
+    { crate = "atomos-multiprecision", allow = ["GPL-3.0-or-later"] },
     { crate = "atomos-fuzz", allow = ["GPL-3.0-or-later"] },
-    { crate = "gmp-mpfr-sys", allow = ["LGPL-3.0-or-later"] },
-    { crate = "rug", allow = ["LGPL-3.0-or-later"] },
 ]
 
 [bans]

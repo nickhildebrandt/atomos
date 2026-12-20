@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! What reading a number's text can fail with.
+
+/// A text that is no number of the form asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// The text is no integer of the radix: an optional sign and at least
+    /// one digit of the radix, nothing else.
+    #[error("the text is no integer of radix {radix}")]
+    Integer {
+        /// The radix asked.
+        radix: u32,
+    },
+    /// The text is no fraction: an integer, a `/` and a positive integer
+    /// below it, in decimal, or an integer alone.
+    #[error("the text is no fraction of decimal integers with a denominator other than zero")]
+    Rational,
+    /// The text is no hexadecimal float as [`crate::Float::to_hexadecimal`]
+    /// writes one.
+    #[error("the text is no hexadecimal float")]
+    Float,
+}

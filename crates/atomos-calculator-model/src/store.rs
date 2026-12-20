@@ -31,7 +31,7 @@ use std::io::{self, Read, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
-use rug::{Complex, Float, Rational};
+use atomos_multiprecision::{Complex, Float, Rational};
 
 use crate::functions::user::Definition;
 use crate::number::{MAXIMUM_PRECISION, MINIMUM_PRECISION, Number};
@@ -144,8 +144,8 @@ pub fn variables_text(variables: &Variables) -> String {
             fields.push(exact.to_string());
         } else {
             fields.insert(1, "float".to_owned());
-            fields.push(value.real().to_string_radix(16, None));
-            fields.push(value.imaginary().to_string_radix(16, None));
+            fields.push(value.real().to_hexadecimal());
+            fields.push(value.imaginary().to_hexadecimal());
         }
         text.push_str(&fields.join("\t"));
         text.push('\n');
@@ -164,21 +164,19 @@ pub fn read_variables_text(text: &str) -> Result<Variables, Error> {
         let value = match fields.as_slice() {
             [_, kind, precision, fraction] if kind == "exact" => {
                 let precision = precision_of(precision, line)?;
-                let fraction: Rational = fraction.parse().map_err(|_| Error::Entry { line })?;
+                let fraction = Rational::read(fraction).map_err(|_| Error::Entry { line })?;
                 Number::of_rational(precision, fraction)
             }
             [_, kind, precision, real, imaginary] if kind == "float" => {
                 let precision = precision_of(precision, line)?;
-                let part = |written: &str| {
-                    Float::parse_radix(written, 16).map(|parsed| Float::with_val(precision, parsed))
-                };
+                let part = |written: &str| Float::read(written, precision);
                 let (Ok(real), Ok(imaginary)) = (part(real), part(imaginary)) else {
                     return Err(Error::Entry { line });
                 };
                 if !real.is_finite() || !imaginary.is_finite() {
                     return Err(Error::Entry { line });
                 }
-                Number::of_complex(Complex::with_val(precision, (real, imaginary)))
+                Number::of_complex(Complex::with_rounded_parts(precision, &real, &imaginary))
             }
             _ => return Err(Error::Entry { line }),
         };

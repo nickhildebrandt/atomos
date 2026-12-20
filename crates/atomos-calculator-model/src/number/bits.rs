@@ -13,7 +13,7 @@
 use std::cmp::Ordering;
 
 use atomos_gettext::Message;
-use rug::Integer;
+use atomos_multiprecision::Integer;
 
 use crate::budget::Budget;
 use crate::error::Error;
@@ -52,7 +52,7 @@ impl Number {
     /// with, the output bound of the budget checked.
     fn hexadecimal_digits(&self, budget: &Budget) -> Result<(Integer, usize), Error> {
         let integer = self.to_big_integer();
-        let digits = if integer.cmp0() == Ordering::Equal {
+        let digits = if integer.is_zero() {
             1
         } else {
             usize::try_from(integer.significant_bits().div_ceil(4)).unwrap_or(usize::MAX)
@@ -89,7 +89,7 @@ impl Number {
         budget.charge(u64::try_from(digits).unwrap_or(u64::MAX))?;
         let mask = (Integer::from(1)
             << (u32::try_from(digits).unwrap_or(u32::MAX).saturating_mul(4)))
-            - 1u32;
+            - Integer::from(1);
         let combined = match operation {
             Operation::And => left & right,
             Operation::Or => left | right,

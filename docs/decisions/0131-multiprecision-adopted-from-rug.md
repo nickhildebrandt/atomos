@@ -1,0 +1,183 @@
+# 0131 -- The Calculator's numbers are atomos's own crate, adopted from `rug`, on Debian's GMP, MPFR and MPC
+
+**Date:** 2026-12-20 · **Status:** accepted (the owner's, by voice,
+2026-12-20: "rug adopted into the monorepo, trimmed for the Calculator,
+MPFR stays the engine") · **Paragraphs:** §3, §4, §5, §7, §11, §15 ·
+amends [decision 0106](0106-the-calculator-counts-with-mpfr.md) ·
+[measurement 0119](../measurements/0119-the-adopted-multiprecision-crate.md)
+
+## Context
+
+Decision 0106 chose GNU MPFR and MPC, with GMP under them, for the
+Calculator's numbers, and reached them through `rug` 1.28.1 and
+`gmp-mpfr-sys` 1.6.8. That choice of engine stands: measurement 0102 found
+no library written in Rust as exact, as complete and as fast. The way to it
+had four costs:
+
+- **A pin no one could move.** `rug` 1.29 and later need `gmp-mpfr-sys`
+  1.7, which requires MPC 1.4; Debian 13 has MPC 1.3.1. The Calculator was
+  held to a release of 2025 until Debian moves.
+- **A build that runs a C compiler.** `gmp-mpfr-sys`'s build script, 1,410
+  lines, compiles and runs three probe programs with the system's C compiler
+  to read the libraries' versions and type sizes.
+- **`unsafe` outside the project's reach.** `rug` is 65,425 lines, with
+  `unsafe` written 1,117 times, and `gmp-mpfr-sys` 5,055 more: CONTRIBUTING
+  §3 holds atomos's own `unsafe` to named modules with named preconditions,
+  and none of it applied there.
+- **Two LGPL grants** in `deny.toml`, the only ones, for two crates of
+  which the Calculator used a small part: the adopted crate's public
+  surface is 108 functions.
+
+The owner decided on 2026-12-20 that both crates are adopted into the
+monorepo as atomos's own code ("adopted code is ours": held to every rule,
+its provenance honest, its upstream watched), trimmed to what the
+Calculator uses, restructured to the project's standards, linking Debian's
+libraries and never building them, with the unsafe FFI in one named
+boundary crate.
+
+## Decision
+
+**`atomos-multiprecision` is the fourth crate CONTRIBUTING §3 lets say
+`unsafe`, and inside it only `src/raw.rs`.** It is GPL-3.0-or-later, the
+licence of the one crate that links it, `atomos-calculator-model`. `rug`,
+`gmp-mpfr-sys`, `az`, `libm` and their LGPL grants leave the workspace.
+
+1. **What it links, and how.** `libgmp.so.10`, `libmpfr.so.6` and
+   `libmpc.so.3` by name (`#[link]`, so `DT_NEEDED`), GMP's functions under
+   the names `gmp.h` gives its macros (`__gmpz_add` for `mpz_add`). There
+   is no build script, no `cc` and no `bindgen`: the 130 declarations and
+   the four structures are written by hand from `gmp.h`, `mpfr.h` and
+   `mpc.h` for Debian's amd64, where a limb is a `c_ulong`, an exponent a
+   `c_long` and a precision a `c_long`. The tests of MP-1 hold the
+   structures' sizes and fields and the libraries' major versions to that.
+   Atomos builds for amd64 alone; a 32-bit port would declare them again.
+2. **One file holds the `unsafe` code.** The crate root says
+   `#![deny(unsafe_code)]`; `raw.rs` lifts it once. Every function there
+   makes the foreign calls of one operation -- one call, or a few whose
+   precondition is theirs together: a value made and set, a text measured
+   and written, a fraction's parts set and then put in lowest terms -- and
+   is safe to call; nothing is `pub unsafe fn`. Each `// SAFETY:` comment
+   names the preconditions it relies on, MP-1 to MP-9, defined in the
+   module's documentation, each with a test that names it: the layouts and
+   the ABI; a value initialised once and cleared once, a rational or
+   complex number only through its members; a precision of at least one
+   bit; an operation in place passing one pointer for both operands; no
+   zero divisor ever reaching GMP, which raises `SIGFPE` -- refused by the
+   safe modules in their own words and asserted again before each call that
+   divides; a text read to its NUL and written into a zero-filled buffer of
+   the size the manual asks; an exponent asked only of a regular float;
+   `Send` and `Sync`, as each value owns its limbs and MPFR keeps its state
+   per thread, which a thread's first float checks of the library's build
+   (`mpfr_buildopt_tls_p`, `mpfr_buildopt_sharedcache_p`) and refuses to go
+   on without -- and a thread's caches freed as it ends
+   (`mpfr_free_cache2`), which `rug` left to its user and the Calculator
+   never did, so that every thread that ended leaked them (measurement
+   0119: 94 KB over the 21,481 evaluations); a rational always in its
+   lowest terms. GMP aborts the process where memory runs out or a size
+   overflows: stated, not hidden, and bounded by the engine's budget as
+   before.
+3. **Two kinds of arithmetic, said by the types.** `Integer` and
+   `Rational` are exact and have the operators of the standard library, of
+   its semantics: `/` truncates, `%` takes the dividend's sign, a zero
+   divisor, a zero denominator and the reciprocal of zero panic as an
+   integer division by zero does, and a radix outside 2 to 36 panics as
+   `from_str_radix` does. `Float` and `Complex` round: every operation
+   names the precision of its result, rounding to the nearest, ties to
+   even, once. There is no lazy "incomplete" value as in `rug`, so there is
+   no operation whose precision is decided later by an assignment.
+4. **Exact operands instead of mixed functions.** `rug` reached
+   `mpfr_add_ui`, `mpfr_div_si`, `mpfr_ui_div`, `mpfr_pow_z` and their kin
+   from operators with primitive operands. `From` makes a float of an `i32`,
+   `i64`, `u32`, `u64`, `f32` or `f64` exactly, at the precision that holds
+   its type (32, 64, 32, 64, 24, 53 bits), and the general function takes
+   it: since MPFR rounds every function correctly, the result is the same
+   to the bit, which a property test holds over 2,000 cases against the
+   mixed functions themselves, a zero integer among them. The one
+   exception is the sign of a zero result made with a zero integer: MPFR
+   takes a zero integer as having no sign, `From` makes it +0, so
+   `mpfr_add_ui(-0, 0)` is -0 where `-0 + +0` is +0, and
+   `mpfr_ui_sub(0, +0)` is -0 where `+0 - +0` is +0 (a test holds both).
+   Keeping the mixed functions for this alone would bring back the
+   operators of two operand types that this item removes; the Calculator
+   is not touched by it, as its integer operands are never zero. Where MPC's mixed functions treat the
+   special values part by part -- `mpc_mul_si`, `mpc_mul_fr`, `mpc_div_ui`,
+   `mpc_pow_si`, `mpc_pow_fr` -- they are kept, as they differ from the
+   general product. The reciprocal of a complex number is MPC's quotient of
+   one, which `mpc_ui_div` and `mpc_fr_div` both are (a test holds the
+   three equal).
+5. **Texts are read twice: their alphabet here, their form by the
+   library.** `Integer::read` takes one `+` off, which GMP does not read,
+   and lets through letters and digits alone, which GMP's white space and
+   a second sign are not; GMP then reads the digits of the radix.
+   `Float::read` lets through hexadecimal digits, the point, `@` and the
+   signs, or `@inf@` and `@nan@`; `mpfr_strtofr` then reads the form and
+   must read all of the text. So no form of the libraries' own -- a `0x`
+   prefix, a binary exponent after `p`, the locale's decimal comma, `inf`
+   without its `@` -- is ever taken. The fuzz target
+   `read_multiprecision_numbers` reads all three kinds.
+6. **The store's text of a float is `Float::to_hexadecimal`:** `0` or `-0`,
+   `@Inf@`, `@NaN@`, or MPFR's hexadecimal digits with the point after the
+   first and the exponent of sixteen after `@` (`-1.8@1` is -24), as many
+   digits as `mpfr_get_str_ndigits` says read back exactly at the float's
+   precision. It is not `rug`'s text, and no translation reads the old one
+   (no compatibility before 1.0).
+7. **The upstream is watched, as all adopted code is.** The crate is
+   adopted code in [decision 0125](0125-atomos-syscall.md)'s sense, and is
+   watched by its one mechanism: two rows of `ci/adopted.tsv`, one per
+   upstream crate, say the version taken (`rug` 1.28.1, `gmp-mpfr-sys`
+   1.6.8) and the version followed with its `.crate`'s SHA-256, and
+   `ci/adopted/rug.sha256` and `ci/adopted/gmp-mpfr-sys.sha256` the 15
+   files the adoption took meaning from, which `ATTRIBUTION.md` names; a
+   crate may adopt from more than one upstream, and `ci/adopted.py` holds
+   its `ATTRIBUTION.md` to the files of them all. The `deps` stage fails on
+   a later release that changes one of those files until it is read, what
+   applies is taken over by hand and the version followed moved on, and
+   `cargo audit` fails on an advisory against the version followed. `rug`
+   1.29.0 and 1.30.0 and `gmp-mpfr-sys` 1.7.0 and 1.7.1 were read on
+   2026-12-20 -- casts renamed, MPC 1.4's `exp2`, `exp10` and `log2`
+   (Debian 13 has MPC 1.3.1), operators of the `Mini` types, the
+   copyright's years -- with nothing to take over, so the code follows
+   `rug` 1.30.0 and `gmp-mpfr-sys` 1.7.1.
+
+## Consequences
+
+- The pin of decision 0106 goes: nothing ties the Calculator to a release
+  of `rug`. Moving to MPC 1.4 when Debian does is a matter of declaring the
+  functions wanted.
+- Building the Calculator runs no C compiler and no probe; it still needs
+  `libgmp-dev`, `libmpfr-dev` and `libmpc-dev`, for the unversioned links
+  `libmpfr.so` and `libmpc.so` the linker resolves `-lmpfr` and `-lmpc`
+  through, which `ci/host-setup.sh` installs as before.
+- The Calculator's results are the same to the bit: 21,481 expressions --
+  the equation rows, the GNOME test rows, every function over 20 arguments
+  at 2 to 2,000 bits in three angle units, the units, the bases and 1,500
+  random ones -- give the same exact values, signs of zero, precisions and
+  errors before and after (measurement 0119), and the 804 equation rows
+  pass as before. One row in twelve of that set stays in the tree with
+  `rug`'s own results as a golden (`tests/multiprecision.rs` of the
+  model), which every tier runs again.
+- The workspace has 56 crates; `deny.toml` has no LGPL grant left.
+- 4,685 lines of atomos code, tests included (1,546 of them `raw.rs`
+  without its tests), stand for the 70,480 of `rug` and `gmp-mpfr-sys`;
+  every line is covered by tests that assert, and memcheck finds no error
+  and nothing lost in any of the crate's test binaries.
+
+## Alternatives
+
+- **Keep `rug` and `gmp-mpfr-sys` as dependencies** (decision 0106): the
+  pin, the C compiler at build time, `unsafe` outside §3's reach and two
+  LGPL grants, for 108 functions' worth of 65,425 lines.
+- **A fork under `forks/`, kept as published but for a diff** (decision
+  0112's kind, as `calloop`): all of `rug` would stay, its probes and its
+  `unsafe` with it; a fork changes what upstream wrote, not what the
+  project needs of it.
+- **Declarations generated by `bindgen` at build time**: a second program
+  the build runs (libclang), for four structures and 130 functions whose
+  ABI the tests hold anyway.
+- **A library in Rust alone**: measurement 0102 -- none is as exact, as
+  complete and as fast.
+- **Two crates, a `-sys` crate of the declarations and a safe one over
+  it**: the boundary would be the crate's edge instead of a module's, and
+  §3's check would allow a second module; one crate whose `raw` module is
+  the only `unsafe` is the graphics crate's shape (decision 0113), and
+  nothing else links the declarations.

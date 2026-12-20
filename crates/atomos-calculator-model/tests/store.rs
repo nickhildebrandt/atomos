@@ -13,8 +13,8 @@ use atomos_calculator_model::functions::user::Definition;
 use atomos_calculator_model::number::Number;
 use atomos_calculator_model::store::{self, Error, FUNCTIONS_HEADER, VARIABLES_HEADER};
 use atomos_calculator_model::variables::Variables;
+use atomos_multiprecision::{Complex, Float, Integer, Rational};
 use proptest::prelude::*;
-use rug::{Complex, Float, Integer, Rational};
 use tempfile::TempDir;
 
 /// A directory of the test's own under the target directory.
@@ -60,10 +60,13 @@ fn variables_are_read_back_exactly_as_written() {
     let directory = scratch();
     let path = nested_file(directory.path(), "variables");
     let mut variables = Variables::new();
-    let third = Rational::from((Integer::from(1), Integer::from(3)));
+    let third = Rational::fraction(Integer::from(1), Integer::from(3));
     variables.set("third", Number::of_rational(2000, third));
-    let pi = Float::with_val(300, rug::float::Constant::Pi);
-    variables.set("z", Number::of_complex(Complex::with_val(300, (pi, -2.5))));
+    let pi = Float::pi(300);
+    variables.set(
+        "z",
+        Number::of_complex(Complex::with_rounded_parts(300, &pi, &Float::from(-2.5))),
+    );
     variables.set("tab\tand\\new\nline", Number::integer(64, -7));
     store::write_variables(&path, &variables)
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
@@ -267,7 +270,7 @@ proptest! {
         denominator in 1..i64::MAX,
     ) {
         let mut variables = Variables::new();
-        let value = Number::of_rational(128, Rational::from((numerator, denominator)));
+        let value = Number::of_rational(128, Rational::fraction(numerator, denominator));
         variables.set(&name, value.clone());
         let read = store::read_variables_text(&store::variables_text(&variables));
         let found = read.ok().and_then(|read| read.get(&name).cloned());

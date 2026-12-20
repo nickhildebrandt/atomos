@@ -11,8 +11,8 @@ use atomos_calculator_model::financial::{self, Calculation, PERIODS_NOT_POSITIVE
 use atomos_calculator_model::number::{DEFAULT_PRECISION, Number};
 use atomos_calculator_model::text::{self, Text};
 use atomos_gettext::Message;
+use atomos_multiprecision::Rational;
 use proptest::prelude::*;
-use rug::Rational;
 
 /// `numerator / denominator` at the program's precision.
 fn fraction(numerator: i64, denominator: i64) -> Number {
@@ -132,7 +132,7 @@ fn the_double_declining_depreciation_halves_the_book_value_over_a_life_of_two() 
         &whole(4),
         &mut budget(),
     ));
-    assert_eq!(fourth.exact(), Some(&Rational::from((432, 5))));
+    assert_eq!(fourth.exact(), Some(&Rational::fraction(432, 5)));
     // Upstream rounds the period to the nearest integer.
     let rounded = computed(financial::double_declining_depreciation(
         &cost,
@@ -216,7 +216,7 @@ fn the_periodic_payment_repays_the_principal_with_interest() {
         &whole(2),
         &mut budget(),
     ));
-    assert_eq!(payment.exact(), Some(&Rational::from((12_100, 21))));
+    assert_eq!(payment.exact(), Some(&Rational::fraction(12_100, 21)));
     let free = financial::periodic_payment(&whole(1000), &whole(0), &whole(2), &mut budget());
     assert_eq!(failure(free), DIVISION_BY_ZERO);
     let lost = financial::periodic_payment(&whole(1000), &whole(-1), &whole(1), &mut budget());
@@ -231,7 +231,7 @@ fn the_present_value_discounts_each_payment() {
         &whole(2),
         &mut budget(),
     ));
-    assert_eq!(value.exact(), Some(&Rational::from((21_000, 121))));
+    assert_eq!(value.exact(), Some(&Rational::fraction(21_000, 121)));
     let free = financial::present_value(&whole(100), &whole(0), &whole(2), &mut budget());
     assert_eq!(failure(free), DIVISION_BY_ZERO);
     let lost = financial::present_value(&whole(100), &whole(-1), &whole(1), &mut budget());

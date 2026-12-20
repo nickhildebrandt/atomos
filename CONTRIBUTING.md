@@ -86,10 +86,11 @@ and never installed.
 
 ## §3 `unsafe` and the no-C policy
 
-Every crate except `atomos-syscall`, `atomos-graphics` and `atomos-textdomain`
-carries `#![forbid(unsafe_code)]` at the crate root.
+Every crate except `atomos-syscall`, `atomos-graphics`, `atomos-textdomain`
+and `atomos-multiprecision` carries `#![forbid(unsafe_code)]` at the crate
+root.
 
-They are the **three** exceptions, each because it holds a clearly delimited
+They are the **four** exceptions, each because it holds a clearly delimited
 module that cannot do its job without `unsafe`:
 
 - `atomos-syscall`, its `raw` module (`src/raw/`): every system call atomos
@@ -113,8 +114,18 @@ module that cannot do its job without `unsafe`:
   (the owner, 2026-12-20; decision 0120), in place of the `gettext-rs`
   crate. Each function makes one call, and each `SAFETY:` comment names
   the preconditions (TD-1 to TD-3) it relies on.
+- `atomos-multiprecision`, its `raw` module (`src/raw.rs`): the one place
+  atomos talks to Debian's GNU GMP, MPFR and MPC, which the Calculator
+  counts with (the owner, 2026-12-20; decision 0131). It declares the
+  libraries' structures and functions by hand, links them and never builds
+  them; each of its functions makes the foreign calls of one operation --
+  one, or a few whose precondition is theirs together -- and each
+  `SAFETY:` comment names the preconditions (MP-1 to MP-9) it relies on.
+  The crate is rug and gmp-mpfr-sys adopted and, like `atomos-syscall`,
+  watched upstream ([decision 0125](docs/decisions/0125-atomos-syscall.md)'s
+  `ci/adopted.tsv`).
 
-A further exception is argued on its own, never a widening of these three.
+A further exception is argued on its own, never a widening of these four.
 
 Each carries `#![deny(unsafe_code)]` instead, and exactly one
 `#[allow(unsafe_code)]`, on its module (`raw/mod.rs` for a module of
@@ -239,10 +250,10 @@ a build runs on the operator's.
 **Enforcement:** the `contract` stage rejects `std::process::Command` and its
 relatives anywhere outside test code, which is what makes "inside the binary" a
 rule rather than an aspiration. The `unsafe` stage verifies that
-`#![forbid(unsafe_code)]` is present in every crate root except the three
-exceptions; that each of them carries `#![deny(unsafe_code)]`; that exactly three
+`#![forbid(unsafe_code)]` is present in every crate root except the four
+exceptions; that each of them carries `#![deny(unsafe_code)]`; that exactly four
 hard-coded module paths carry `#[allow(unsafe_code)]`, one in each; that
-`unsafe` appears nowhere but under those three modules; and that every `unsafe`
+`unsafe` appears nowhere but under those four modules; and that every `unsafe`
 block is immediately preceded by a `// SAFETY:` comment.
 
 ## §4 Dependencies
@@ -414,13 +425,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All sixty crates are created on day one, even while empty. Cutting a grown
+All sixty-one crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -490,7 +501,9 @@ that PID 1 holds no `unsafe` of its own; and [decision 0126](docs/decisions/0126
 which made the YAML every file of atomos is written in a language read by
 a reader of atomos's own -- one grammar for the configuration, the
 settings file, the editor and the template, every refusal in the file's
-terms).
+terms); and [decision 0131](docs/decisions/0131-multiprecision-adopted-from-rug.md),
+which adopted rug as a crate of atomos's own, the one place atomos talks to
+GNU GMP, MPFR and MPC, its `unsafe` held to one module (§3)).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -552,6 +565,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, layout widths, window state, translations and settings, on GTK 4 and libadwaita |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, an app's translations compiled for a test, and an app held to the rulebook's interaction patterns |
+| `atomos-multiprecision` | GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact integers and fractions, and floating-point and complex numbers of any precision, correctly rounded, as the Calculator counts with them (adopted from rug) |
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
 | `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
 | `atomos-clocks-model` | The Clocks' engine, without a screen: GNOME Clocks' places, times, alarms, timers and stopwatch ported, the sun's elevation and every place's zone computed over the system's tz database |
@@ -812,7 +826,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   of the rest of atomos depends on any of them. An app is two crates: its
   model, `atomos-<app>-model`, which depends on no GTK and on nothing of
   this project but `atomos-gettext`, whose filler puts the values into a
-  message's placeholders -- what the app knows without a screen, tested to
+  message's placeholders, and the Calculator's on `atomos-multiprecision`
+  too, whose numbers it counts with -- what the app knows without a screen, tested to
   every line and fuzzed -- and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
   `atomos-desktop-kit`, on `atomos-version`, whose identity its
@@ -833,8 +848,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   files it hands a test, on `atomos-journal`, which says the errors its
   checks find, and on `atomos-testkit`, whose timeouts it waits by. Every
   app's tests make its conformance check, which the `contract` stage
-  enforces. The GPL crates among them (§11) are depended on by GPL crates
-  alone.
+  enforces. `atomos-multiprecision` depends on nothing of this project and
+  links GMP, MPFR and MPC alone; the Calculator's model is the one crate
+  that depends on it. The GPL crates among them (§11) are depended on by
+  GPL crates alone.
 - Each on-target service reaches the vault for **its own secret and no other**.
   `atomos-dyndns` gets the credential for the service it updates; it cannot
   enumerate the vault and cannot read anything else in it. That is the first
@@ -1270,7 +1287,7 @@ the compiler alone knows, and review holds it.
     type outside `atomos-cli` and test code. There is no `type Result` alias.
 23. **A lint is suppressed with `#[expect(lint, reason = "…")]`.** `#[allow]`
     only where the lint fires in some configurations and not in others, with
-    its reason; §3's two `allow(unsafe_code)` stay as §3 words them.
+    its reason; §3's four `allow(unsafe_code)` stay as §3 words them.
 24. **A derive lists** `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord,
     Hash, Default` as needed, in that order, then `Serialize, Deserialize`,
     then every other crate's derive -- clap's `Parser`, `Args`, `Subcommand`,
@@ -2534,7 +2551,7 @@ The pipeline runs at least:
 A suppressed warning says why in the attribute itself:
 **`#[expect(lint, reason = "...")]`, and an `allow` or an `expect` without its
 reason is an error** (§5d rule 23). The reason says why this specific case is
-sound, not that the lint is annoying. §3's two `allow(unsafe_code)` keep their
+sound, not that the lint is annoying. §3's four `allow(unsafe_code)` keep their
 justification as a comment on the same line.
 
 ### One script
@@ -4370,11 +4387,12 @@ still finds it; the eighth, the tenth and the fourteenth places are withdrawn
 ones. The fourth was withdrawn and is granted again, the eleventh and twelfth
 are granted and not built yet, and the fifth narrowed to dpkg when apt left:
 
-1. **The `raw` modules of `atomos-syscall`, `atomos-graphics` and
-   `atomos-textdomain` may use `unsafe`** (§3; the first the owner's
+1. **The `raw` modules of `atomos-syscall`, `atomos-graphics`,
+   `atomos-textdomain` and `atomos-multiprecision` may use `unsafe`** (§3; the first the owner's
    decision A-2 of 2026-12-18, decision 0125, in place of atomos-init's own
    syscall module; the second the owner's of 2026-12-18, decision 0113; the
-   third the owner's of 2026-12-20, decision 0120).
+   third and the fourth the owner's of 2026-12-20, decisions 0120 and
+   0131).
 2. **The live installer system logs in automatically without a password** and
    runs the TUI as the payload of PID 1. Justification: the live system has no
    state, no secrets, and no network services; its only purpose is to show the

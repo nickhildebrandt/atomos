@@ -488,16 +488,21 @@ GPL_CRATES=(atomos-calculator atomos-calculator-model)
 GPL_CRATES+=(atomos-clocks atomos-clocks-model)
 GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
-GPL_CRATES+=(atomos-compositor)
+GPL_CRATES+=(atomos-compositor atomos-multiprecision)
 
 # The crates of the atomos Desktop that run on GLib's main loop (§14,
 # decision 0103): the apps, their kit and their harness, which alone may be
 # async on it: every GPL crate but the compositor, which runs its own
-# calloop event loop, synchronous by decision 0112, and so is not exempt --
-# so that an app added to GPL_CRATES is one here as well.
+# calloop event loop, synchronous by decision 0112, and the numbers the
+# Calculator counts with, which run on no loop at all (decision 0131), and
+# so are not exempt -- so that an app added to GPL_CRATES is one here as
+# well.
 DESKTOP_CRATES=(atomos-desktop-kit atomos-desktop-testkit)
 for crate in "${GPL_CRATES[@]}"; do
-    [ "$crate" = atomos-compositor ] || DESKTOP_CRATES+=("$crate")
+    case "$crate" in
+        atomos-compositor | atomos-multiprecision) ;;
+        *) DESKTOP_CRATES+=("$crate") ;;
+    esac
 done
 
 # The licence a source file carries (§11): GPL-3.0-or-later in a crate of
@@ -936,7 +941,11 @@ check_dependency_direction() {
         "atomos-textdomain:"
         "atomos-desktop-kit: atomos-gettext atomos-journal atomos-textdomain atomos-version"
         "atomos-desktop-testkit: atomos-desktop-kit atomos-gettext atomos-journal atomos-testkit"
-        "atomos-calculator-model: atomos-gettext"
+        # The Calculator's numbers: GMP, MPFR and MPC behind the fourth
+        # unsafe exception crate (§3, decision 0131), a leaf, which the
+        # Calculator's model alone depends on.
+        "atomos-multiprecision:"
+        "atomos-calculator-model: atomos-gettext atomos-multiprecision"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         "atomos-clocks-model: atomos-gettext"
         "atomos-clocks: atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall"
@@ -4756,15 +4765,18 @@ check_core_paths() {
 # `allow(unsafe_code)` on its `mod.rs` (the owner's decision A-2 of
 # 2026-12-18, decision 0125) -- atomos-graphics' module of foreign calls
 # into Mesa (the owner's graphics exception of 2026-12-18, decision 0113),
-# and atomos-textdomain's module of foreign calls into the C library's
-# gettext (the owner's of 2026-12-20, decision 0120). Adding a path here is
-# a visible diff.
+# atomos-textdomain's module of foreign calls into the C library's gettext
+# (the owner's of 2026-12-20, decision 0120), and atomos-multiprecision's
+# module of foreign calls into GMP, MPFR and MPC (the owner's of 2026-12-20,
+# decision 0131). Adding a path here is a visible diff.
 UNSAFE_ALLOWLIST=("crates/atomos-syscall/src/raw/" "crates/atomos-graphics/src/raw.rs" "crates/atomos-textdomain/src/raw.rs")
+UNSAFE_ALLOWLIST+=("crates/atomos-multiprecision/src/raw.rs")
 # A crate that holds such a module cannot carry forbid and still hold it:
 # forbid is deliberately not liftable from inside the crate. Its root carries
 # deny, and this stage supplies the strength the attribute would have. See
 # Q-004.
 UNSAFE_DENY_ROOTS=("crates/atomos-syscall/src/lib.rs" "crates/atomos-graphics/src/lib.rs" "crates/atomos-textdomain/src/lib.rs")
+UNSAFE_DENY_ROOTS+=("crates/atomos-multiprecision/src/lib.rs")
 
 is_unsafe_deny_root() {
     local candidate="$1"
@@ -4808,7 +4820,7 @@ stage_unsafe() {
         fi
         grep -qE '^[[:space:]]*#!\[forbid\(unsafe_code\)\]' "$root" && continue
         fail "$relpath must carry #![forbid(unsafe_code)] (§3)"
-        action "add it at the crate root; only atomos-syscall, atomos-graphics and atomos-textdomain are exempt, and they use deny"
+        action "add it at the crate root; only atomos-syscall, atomos-graphics, atomos-textdomain and atomos-multiprecision are exempt, and they use deny"
     done < <(crate_roots)
 
     # deny is softenable by a further #[allow]; forbid is not. That difference
@@ -4823,8 +4835,8 @@ stage_unsafe() {
         [ "$count" -eq 0 ] && continue
         allow_total=$((allow_total + count))
         if ! is_unsafe_allow_site "$relpath"; then
-            fail "$relpath lifts the unsafe lint (§3 permits that only in the three allowlisted modules, on atomos-syscall's raw/mod.rs, atomos-graphics' raw.rs and atomos-textdomain's raw.rs)"
-            action "a system call belongs in atomos-syscall's raw module, a call into Mesa in atomos-graphics' raw module, a call into the C library's gettext in atomos-textdomain's, not here"
+            fail "$relpath lifts the unsafe lint (§3 permits that only in the four allowlisted modules, on atomos-syscall's raw/mod.rs, atomos-graphics' raw.rs, atomos-textdomain's raw.rs and atomos-multiprecision's raw.rs)"
+            action "a system call belongs in atomos-syscall's raw module, a call into Mesa in atomos-graphics' raw module, a call into the C library's gettext in atomos-textdomain's, one into GMP, MPFR or MPC in atomos-multiprecision's, not here"
         elif [ "$count" -ne 1 ]; then
             fail "$relpath carries $count allow(unsafe_code) attributes (§3 permits exactly one)"
         fi
@@ -4837,7 +4849,7 @@ stage_unsafe() {
             [ -z "$line" ] && continue
             unsafe_uses=$((unsafe_uses + 1))
             if ! is_unsafe_allowlisted "$relpath"; then
-                fail "$relpath:$line uses unsafe outside the three allowlisted modules (§3, §15)"
+                fail "$relpath:$line uses unsafe outside the four allowlisted modules (§3, §15)"
                 continue
             fi
             # Walk up through the comment block directly above, not just the
@@ -4881,7 +4893,7 @@ stage_unsafe() {
     if [ "$unsafe_uses" -eq 0 ]; then
         note "no unsafe anywhere; every crate root forbids or denies it"
     else
-        note "$unsafe_uses unsafe use(s), each in one of the three allowlisted modules under a SAFETY comment"
+        note "$unsafe_uses unsafe use(s), each in one of the four allowlisted modules under a SAFETY comment"
     fi
     check_gtk_macros
 }

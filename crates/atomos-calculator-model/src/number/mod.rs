@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Calculator's numbers: a port of lib/number.vala, GNOME Calculator's
-//! `Number`, on GMP, MPFR and MPC through `rug`.
+//! `Number`, on GMP, MPFR and MPC through `atomos-multiprecision`.
 //!
 //! A number is a complex value of MPC whose parts are MPFR floats of one
 //! precision, and beside it, while every operation that made it was exact,
@@ -20,8 +20,8 @@
 //! rational that grows beyond [`EXACT_BITS`] falls back to the float rather
 //! than taking the memory.
 //!
-//! MPFR's exception flags are never read: `rug` does not expose them, and
-//! an overflow or an underflow is told from the value an operation made
+//! MPFR's exception flags are never read -- `atomos-multiprecision` does
+//! not expose them, as they are MPFR's state of a thread -- and an overflow or an underflow is told from the value an operation made
 //! ([`Number::checked`], and a zero where the operands could not make one).
 //! A precision asked of a constructor is brought within
 //! [`MINIMUM_PRECISION`] and [`MAXIMUM_PRECISION`], which MPFR could not
@@ -38,8 +38,7 @@ use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 
 use atomos_gettext::Message;
-use rug::ops::Pow;
-use rug::{Assign, Complex, Float, Integer, Rational};
+use atomos_multiprecision::{Complex, Float, Integer, Rational};
 
 use crate::budget::{Budget, exhausted};
 use crate::error::Error;
@@ -70,8 +69,8 @@ pub fn bounded_precision(precision: u32) -> u32 {
 /// The bits of the integer part of a real: its binary exponent, zero for
 /// what is below one or not finite.
 fn integer_bits(real: &Float) -> u64 {
-    real.get_exp()
-        .map_or(0, |exponent| u64::from(exponent.max(0).unsigned_abs()))
+    real.exponent()
+        .map_or(0, |exponent| exponent.max(0).unsigned_abs())
 }
 
 /// Whether a part MPFR takes the sine, the cosine or the exponential of is
@@ -85,7 +84,7 @@ fn integer_bits(real: &Float) -> u64 {
 ///
 /// "Operand is too large", a resource limit.
 pub(crate) fn check_angle(part: &Float) -> Result<(), Error> {
-    if integer_bits(part) > u64::from(part.prec()) {
+    if integer_bits(part) > u64::from(part.precision()) {
         return Err(exhausted(text::OPERAND_TOO_LARGE));
     }
     Ok(())
@@ -149,8 +148,7 @@ impl Number {
     /// A real number of an MPFR value, at that value's precision.
     #[must_use]
     pub fn of_real(real: Float) -> Self {
-        let precision = real.prec();
-        Self::of_complex(Complex::with_val(precision, (real, 0)))
+        Self::of_complex(Complex::from_real(real))
     }
 
     /// The real number an exact rational stands for, rounded to the
@@ -158,13 +156,13 @@ impl Number {
     #[must_use]
     pub fn of_rational(precision: u32, rational: Rational) -> Self {
         let precision = bounded_precision(precision);
-        let real = Float::with_val(precision, &rational);
-        let mut number = Self::of_complex(Complex::with_val(precision, (real, 0)));
+        let real = Float::with_rational(precision, &rational);
+        let mut number = Self::of_complex(Complex::from_real(real));
         let size = rational
-            .numer()
+            .numerator()
             .significant_bits()
-            .saturating_add(rational.denom().significant_bits());
-        if size <= EXACT_BITS {
+            .saturating_add(rational.denominator().significant_bits());
+        if size <= u64::from(EXACT_BITS) {
             number.exact = Some(rational);
         }
         number
@@ -183,7 +181,11 @@ impl Number {
         if imaginary == 0 {
             return Self::integer(precision, real);
         }
-        Self::of_complex(Complex::with_val(precision, (real, imaginary)))
+        Self::of_complex(Complex::with_rounded_parts(
+            precision,
+            &Float::from(real),
+            &Float::from(imaginary),
+        ))
     }
 
     /// A natural number of 64 bits.
@@ -198,9 +200,10 @@ impl Number {
     pub fn fraction(precision: u32, numerator: i64, denominator: i64) -> Self {
         let precision = bounded_precision(precision);
         if denominator == 0 {
-            return Self::of_complex(Complex::with_val(precision, (numerator, 0)) / 0u32);
+            let dividend = Complex::from_real(Float::from(numerator).rounded(precision));
+            return Self::of_complex(dividend.quotient_by_natural(0, precision));
         }
-        Self::of_rational(precision, Rational::from((numerator, denominator)))
+        Self::of_rational(precision, Rational::fraction(numerator, denominator))
     }
 
     /// The complex number `real + imaginary i` of the real parts of two
@@ -208,9 +211,10 @@ impl Number {
     #[must_use]
     pub fn complex(real: &Self, imaginary: &Self) -> Self {
         let precision = real.precision();
-        let mut number = Self::of_complex(Complex::with_val(
+        let mut number = Self::of_complex(Complex::with_rounded_parts(
             precision,
-            (real.value.real(), imaginary.value.real()),
+            real.value.real(),
+            imaginary.value.real(),
         ));
         if imaginary.is_zero() {
             number.exact.clone_from(&real.exact);
@@ -221,30 +225,31 @@ impl Number {
     /// Euler's number.
     #[must_use]
     pub fn euler(precision: u32) -> Self {
-        Self::of_real(Float::with_val(bounded_precision(precision), 1).exp())
+        let precision = bounded_precision(precision);
+        Self::of_real(Float::from(1).exponential(precision))
     }
 
     /// \u{3c0}.
     #[must_use]
     pub fn pi(precision: u32) -> Self {
-        Self::of_real(Float::with_val(
-            bounded_precision(precision),
-            rug::float::Constant::Pi,
-        ))
+        Self::of_real(Float::pi(bounded_precision(precision)))
     }
 
     /// \u{3c4}, twice \u{3c0}.
     #[must_use]
     pub fn tau(precision: u32) -> Self {
-        Self::of_real(
-            Float::with_val(bounded_precision(precision), rug::float::Constant::Pi) * 2u32,
-        )
+        let precision = bounded_precision(precision);
+        Self::of_real(Float::pi(precision).product(&Float::from(2), precision))
     }
 
     /// The imaginary unit.
     #[must_use]
     pub fn imaginary_unit(precision: u32) -> Self {
-        Self::of_complex(Complex::with_val(bounded_precision(precision), (0, 1)))
+        let precision = bounded_precision(precision);
+        Self::of_complex(Complex::from_parts(
+            Float::new(precision),
+            Float::from(1u32).rounded(precision),
+        ))
     }
 
     /// A double; a non-finite one is held as its bits, as upstream's bit
@@ -252,7 +257,7 @@ impl Number {
     #[must_use]
     pub fn double(precision: u32, value: f64) -> Self {
         if value.is_finite() {
-            return Self::of_real(Float::with_val(bounded_precision(precision), value));
+            return Self::of_real(Float::from(value).rounded(bounded_precision(precision)));
         }
         let mut number = Self::unsigned(precision, value.to_bits());
         number.finite = false;
@@ -263,7 +268,7 @@ impl Number {
     #[must_use]
     pub fn single(precision: u32, value: f32) -> Self {
         if value.is_finite() {
-            return Self::of_real(Float::with_val(bounded_precision(precision), value));
+            return Self::of_real(Float::from(value).rounded(bounded_precision(precision)));
         }
         let mut number = Self::unsigned(precision, u64::from(value.to_bits()));
         number.finite = false;
@@ -287,7 +292,7 @@ impl Number {
     /// The precision, in bits.
     #[must_use]
     pub fn precision(&self) -> u32 {
-        self.value.prec().0
+        self.value.precision()
     }
 
     /// The real part.
@@ -299,7 +304,7 @@ impl Number {
     /// The imaginary part.
     #[must_use]
     pub fn imaginary(&self) -> &Float {
-        self.value.imag()
+        self.value.imaginary()
     }
 
     /// The exact rational the number stands for, while it is known.
@@ -317,13 +322,13 @@ impl Number {
     /// Whether it is zero.
     #[must_use]
     pub fn is_zero(&self) -> bool {
-        self.value.real().is_zero() && self.value.imag().is_zero()
+        self.value.real().is_zero() && self.value.imaginary().is_zero()
     }
 
     /// Whether its real part is below zero.
     #[must_use]
     pub fn is_negative(&self) -> bool {
-        self.value.real().cmp0() == Some(Ordering::Less)
+        self.value.real().sign() == Some(Ordering::Less)
     }
 
     /// Whether it is a real integer.
@@ -341,7 +346,7 @@ impl Number {
     /// Whether it has an imaginary part.
     #[must_use]
     pub fn is_complex(&self) -> bool {
-        !self.value.imag().is_zero()
+        !self.value.imaginary().is_zero()
     }
 
     /// Whether it was written with a radix point, has a fraction or is
@@ -365,7 +370,7 @@ impl Number {
     /// Whether both parts are equal (`mpc_cmp`).
     #[must_use]
     pub fn equals(&self, other: &Self) -> bool {
-        self.value.real() == other.value.real() && self.value.imag() == other.value.imag()
+        self.value.real() == other.value.real() && self.value.imaginary() == other.value.imaginary()
     }
 
     /// The order of the real parts.
@@ -451,7 +456,7 @@ impl Number {
     /// "Overflow error".
     pub fn checked(self) -> Result<Self, Error> {
         let real = self.value.real();
-        let imaginary = self.value.imag();
+        let imaginary = self.value.imaginary();
         if self.finite && (!real.is_finite() || !imaginary.is_finite()) {
             return Err(Error::mathematical(text::OVERFLOW));
         }
@@ -467,19 +472,21 @@ impl Number {
     /// `-x` (`invert_sign`).
     #[must_use]
     pub fn negate(&self) -> Self {
-        let mut value = Complex::with_val(self.precision(), -&self.value);
+        let precision = self.precision();
+        let mut value = self.value.negation(precision);
         if !self.is_complex() {
-            value.mut_imag().assign(rug::float::Special::Zero);
+            let (real, _) = value.into_parts();
+            value = Complex::from_real(real);
         }
         let mut number = Self::of_complex(value);
-        number.exact = self.exact.as_ref().map(|exact| Rational::from(-exact));
+        number.exact = self.exact.as_ref().map(|exact| -exact);
         number
     }
 
     /// `|x|`.
     #[must_use]
     pub fn absolute(&self) -> Self {
-        Self::of_real(Float::with_val(self.precision(), self.value.abs_ref()))
+        Self::of_real(self.value.absolute(self.precision()))
     }
 
     /// The argument of the complex number, in the angle unit; that of a
@@ -492,9 +499,10 @@ impl Number {
         if self.is_zero() {
             return Err(Error::mathematical(text::ARGUMENT_OF_ZERO));
         }
-        let mut argument = Float::with_val(self.precision(), self.value.arg_ref());
+        let precision = self.precision();
+        let mut argument = self.value.argument(precision);
         if !self.is_complex() && self.is_negative() {
-            argument.abs_mut();
+            argument = argument.absolute(precision);
         }
         Ok(trig::from_radians(&Self::of_real(argument), unit))
     }
@@ -502,7 +510,7 @@ impl Number {
     /// The complex conjugate.
     #[must_use]
     pub fn conjugate(&self) -> Self {
-        Self::of_complex(Complex::with_val(self.precision(), self.value.conj_ref()))
+        Self::of_complex(self.value.conjugate(self.precision()))
     }
 
     /// The real part, exact where the number was.
@@ -516,20 +524,20 @@ impl Number {
     /// The imaginary part, as a real number.
     #[must_use]
     pub fn imaginary_component(&self) -> Self {
-        Self::of_real(self.value.imag().clone())
+        Self::of_real(self.value.imaginary().clone())
     }
 
     /// The real part truncated towards zero (`int`).
     #[must_use]
     pub fn integer_component(&self) -> Self {
-        Self::of_real(self.value.real().clone().trunc())
+        Self::of_real(self.value.real().truncation(self.precision()))
     }
 
     /// The real part less its integer part, of the real part's sign
     /// (`frac`).
     #[must_use]
     pub fn fractional_component(&self) -> Self {
-        Self::of_real(self.value.real().clone().fract())
+        Self::of_real(self.value.real().fractional_part(self.precision()))
     }
 
     /// `x - \u{230a}x\u{230b}` (`{x}`).
@@ -562,7 +570,7 @@ impl Number {
         if self.is_complex() {
             return Err(Error::mathematical(text::CEILING_REAL));
         }
-        Ok(Self::of_real(self.value.real().clone().ceil()))
+        Ok(Self::of_real(self.value.real().ceiling(self.precision())))
     }
 
     /// `[x]`: the nearest integer, a half away from zero.
@@ -574,14 +582,15 @@ impl Number {
         if self.is_complex() {
             return Err(Error::mathematical(text::ROUND_REAL));
         }
-        Ok(Self::of_real(self.value.real().clone().round()))
+        Ok(Self::of_real(
+            self.value.real().nearest_integer(self.precision()),
+        ))
     }
 
     /// `1 \u{f7} x`, through MPC (`mpc_fr_div`); no check for zero.
     #[must_use]
     pub fn reciprocal(&self) -> Self {
-        let one = Float::with_val(self.precision(), 1);
-        Self::of_complex(Complex::with_val(self.precision(), &one / &self.value))
+        Self::of_complex(self.value.reciprocal(self.precision()))
     }
 
     /// `x^y`.
@@ -623,8 +632,8 @@ impl Number {
             }
         }
         if let (Some(base), Some(power)) = (&self.exact, &exponent.exact)
-            && power.denom() == &1
-            && let Some(exact) = exact_power(base, power.numer())
+            && *power.denominator() == 1
+            && let Some(exact) = exact_power(base, power.numerator())
         {
             return Ok(self.exact_result(exact));
         }
@@ -634,10 +643,7 @@ impl Number {
             check_angle(exponent.real())?;
             check_angle(exponent.imaginary())?;
         }
-        let result = Self::of_complex(Complex::with_val(
-            self.precision(),
-            (&self.value).pow(&exponent.value),
-        ));
+        let result = Self::of_complex(self.value.power(&exponent.value, self.precision()));
         underflow_unless(result, self.is_zero())
     }
 
@@ -695,10 +701,7 @@ impl Number {
         {
             return Ok(self.exact_result(exact));
         }
-        let result = Self::of_complex(Complex::with_val(
-            self.precision(),
-            (&self.value).pow(exponent),
-        ));
+        let result = Self::of_complex(self.value.power_by_integer(exponent, self.precision()));
         underflow_unless(result, self.is_zero())
     }
 
@@ -722,7 +725,7 @@ impl Number {
         }
         let precision = self.precision();
         let radicand = if degree < 0 {
-            Complex::with_val(precision, 1u32 / &self.value)
+            self.value.reciprocal(precision)
         } else {
             self.value.clone()
         };
@@ -732,18 +735,16 @@ impl Number {
             return Ok(Self::of_real(real_root(radicand.real(), order)));
         }
         if order == 2 && !self.is_complex() {
-            let magnitude = Float::with_val(precision, -radicand.real());
-            return Ok(Self::of_complex(Complex::with_val(
-                precision,
-                (0, magnitude.sqrt()),
+            let magnitude = -radicand.real().rounded(precision);
+            return Ok(Self::of_complex(Complex::from_parts(
+                Float::new(precision),
+                magnitude.square_root(precision),
             )));
         }
-        let mut reciprocal = Float::with_val(precision, order);
-        reciprocal.recip_mut();
-        Ok(Self::of_complex(Complex::with_val(
-            precision,
-            radicand.pow(&reciprocal),
-        )))
+        let reciprocal = Float::from(order).rounded(precision).reciprocal(precision);
+        Ok(Self::of_complex(
+            radicand.power_by_real(&reciprocal, precision),
+        ))
     }
 
     /// `\u{221a}x`.
@@ -764,9 +765,14 @@ impl Number {
         if self.is_zero() {
             return Err(Error::mathematical(text::LOGARITHM_OF_ZERO));
         }
-        let mut value = Complex::with_val(self.precision(), self.value.ln_ref());
+        let precision = self.precision();
+        let mut value = self.value.natural_logarithm(precision);
         if !self.is_complex() && self.is_negative() {
-            value.mut_imag().abs_mut();
+            value = Complex::with_rounded_parts(
+                precision,
+                value.real(),
+                &value.imaginary().absolute(precision),
+            );
         }
         Ok(Self::of_complex(value))
     }
@@ -805,8 +811,8 @@ impl Number {
             return Err(Error::mathematical(text::FACTORIAL_NEGATIVE));
         }
         self.check_magnitude(budget, budget.limits().factorial, text::FACTORIAL_TOO_LARGE)?;
-        let argument = Float::with_val(precision, self.value.real() + 1u32);
-        let result = Self::of_real(argument.gamma());
+        let argument = self.value.real().sum(&Float::from(1), precision);
+        let result = Self::of_real(argument.gamma(precision));
         underflow_unless(result, false)
     }
 
@@ -835,45 +841,36 @@ impl Number {
     #[must_use]
     pub fn add(&self, other: &Self) -> Self {
         if let (Some(left), Some(right)) = (&self.exact, &other.exact) {
-            return self.exact_result(Rational::from(left + right));
+            return self.exact_result(left + right);
         }
-        Self::of_complex(Complex::with_val(
-            self.precision(),
-            &self.value + &other.value,
-        ))
+        Self::of_complex(self.value.sum(&other.value, self.precision()))
     }
 
     /// `x - y`, exact where both are.
     #[must_use]
     pub fn subtract(&self, other: &Self) -> Self {
         if let (Some(left), Some(right)) = (&self.exact, &other.exact) {
-            return self.exact_result(Rational::from(left - right));
+            return self.exact_result(left - right);
         }
-        Self::of_complex(Complex::with_val(
-            self.precision(),
-            &self.value - &other.value,
-        ))
+        Self::of_complex(self.value.difference(&other.value, self.precision()))
     }
 
     /// `x \u{d7} y`, exact where both are.
     #[must_use]
     pub fn multiply(&self, other: &Self) -> Self {
         if let (Some(left), Some(right)) = (&self.exact, &other.exact) {
-            return self.exact_result(Rational::from(left * right));
+            return self.exact_result(left * right);
         }
-        Self::of_complex(Complex::with_val(
-            self.precision(),
-            &self.value * &other.value,
-        ))
+        Self::of_complex(self.value.product(&other.value, self.precision()))
     }
 
     /// `x \u{d7} n` for an integer `n`, exact where `x` is.
     #[must_use]
     pub fn multiply_integer(&self, factor: i64) -> Self {
         if let Some(exact) = &self.exact {
-            return self.exact_result(Rational::from(exact * factor));
+            return self.exact_result(exact * Rational::from(factor));
         }
-        Self::of_complex(Complex::with_val(self.precision(), &self.value * factor))
+        Self::of_complex(self.value.product_by_integer(factor, self.precision()))
     }
 
     /// `x \u{f7} y`, exact where both are.
@@ -892,12 +889,9 @@ impl Number {
     /// `x \u{f7} y` for a `y` known not to be zero.
     pub(crate) fn quotient(&self, other: &Self) -> Self {
         if let (Some(left), Some(right)) = (&self.exact, &other.exact) {
-            return self.exact_result(Rational::from(left / right));
+            return self.exact_result(left / right);
         }
-        Self::of_complex(Complex::with_val(
-            self.precision(),
-            &self.value / &other.value,
-        ))
+        Self::of_complex(self.value.quotient(&other.value, self.precision()))
     }
 
     /// `x \u{f7} n` for an `n` known not to be zero.
@@ -907,7 +901,7 @@ impl Number {
 
     /// The floor of the real part, which every real has.
     pub(crate) fn floor_real(&self) -> Self {
-        Self::of_real(self.value.real().clone().floor())
+        Self::of_real(self.value.real().floor(self.precision()))
     }
 
     /// `x \u{f7} n` for an integer `n`.
@@ -949,15 +943,17 @@ impl Number {
 /// never comes with an exponent that is not positive: both callers refuse
 /// zero to such a power before they ask.
 fn exact_power(base: &Rational, exponent: &Integer) -> Option<Rational> {
-    let order = exponent.clone().abs().to_u32()?;
-    let size =
-        u64::from(base.numer().significant_bits()) + u64::from(base.denom().significant_bits());
+    let order = exponent.clone().absolute().to_u32()?;
+    let size = base
+        .numerator()
+        .significant_bits()
+        .saturating_add(base.denominator().significant_bits());
     if size.saturating_mul(u64::from(order)) > u64::from(EXACT_BITS) {
         return None;
     }
-    let power = Rational::from(base.pow(order));
-    if exponent.cmp0() == Ordering::Less {
-        Some(power.recip())
+    let power = base.power(order);
+    if exponent.is_negative() {
+        Some(power.reciprocal())
     } else {
         Some(power)
     }
@@ -965,13 +961,12 @@ fn exact_power(base: &Rational, exponent: &Integer) -> Option<Rational> {
 
 /// The real `order`-th root of a real, of the radicand's sign.
 fn real_root(radicand: &Float, order: u64) -> Float {
-    let precision = radicand.prec();
+    let precision = radicand.precision();
     if let Ok(small) = u32::try_from(order) {
-        return Float::with_val(precision, radicand.root_ref(small));
+        return radicand.root(small, precision);
     }
-    let mut reciprocal = Float::with_val(precision, order);
-    reciprocal.recip_mut();
-    let magnitude = Float::with_val(precision, radicand.abs_ref()).pow(&reciprocal);
+    let reciprocal = Float::from(order).rounded(precision).reciprocal(precision);
+    let magnitude = radicand.absolute(precision).power(&reciprocal, precision);
     if radicand.is_sign_negative() {
         -magnitude
     } else {

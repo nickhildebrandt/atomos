@@ -24,7 +24,7 @@
 
 use std::ops::Range;
 
-use rug::{Integer, Rational};
+use atomos_multiprecision::{Integer, Rational};
 
 use crate::budget::{Budget, exhausted};
 use crate::constants;

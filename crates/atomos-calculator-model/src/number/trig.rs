@@ -15,7 +15,7 @@
 
 use std::cmp::Ordering;
 
-use rug::{Complex, Float};
+use atomos_multiprecision::{Complex, Float};
 
 use crate::error::Error;
 use crate::number::{AngleUnit, Number, check_angle};
@@ -24,7 +24,7 @@ use crate::text;
 /// The factor that turns an angle of the unit into radians: \u{3c0} over
 /// the half circle.
 fn to_radians_scale(precision: u32, half_circle: i64) -> Float {
-    Float::with_val(precision, rug::float::Constant::Pi) / half_circle
+    Float::pi(precision).quotient(&Float::from(half_circle), precision)
 }
 
 /// The angle in radians (`mpc_to_radians`).
@@ -33,8 +33,9 @@ pub fn to_radians(angle: &Number, unit: AngleUnit) -> Number {
     match unit.half_circle() {
         None => angle.clone(),
         Some(half_circle) => {
-            let scale = to_radians_scale(angle.precision(), half_circle);
-            Number::of_complex(Complex::with_val(angle.precision(), angle.value() * &scale))
+            let precision = angle.precision();
+            let scale = to_radians_scale(precision, half_circle);
+            Number::of_complex(angle.value().product_by_real(&scale, precision))
         }
     }
 }
@@ -46,9 +47,10 @@ pub fn from_radians(angle: &Number, unit: AngleUnit) -> Number {
         None => angle.clone(),
         Some(half_circle) => {
             let precision = angle.precision();
-            let scale = Float::with_val(precision, half_circle)
-                / Float::with_val(precision, rug::float::Constant::Pi);
-            Number::of_complex(Complex::with_val(precision, angle.value() * &scale))
+            let scale = Float::from(half_circle)
+                .rounded(precision)
+                .quotient(&Float::pi(precision), precision);
+            Number::of_complex(angle.value().product_by_real(&scale, precision))
         }
     }
 }
@@ -72,9 +74,12 @@ impl Number {
         if unit != AngleUnit::Radians {
             return false;
         }
-        let nearest = Self::of_real(quotient.real().clone().round());
-        let epsilon = Float::with_val(precision, self.real().abs_ref()) >> precision;
-        let distance = Float::with_val(precision, quotient.subtract(&nearest).real().abs_ref());
+        let nearest = Self::of_real(quotient.real().nearest_integer(quotient.precision()));
+        let epsilon = self
+            .real()
+            .absolute(precision)
+            .scaled_by_power_of_two(-i64::from(precision), precision);
+        let distance = quotient.subtract(&nearest).real().absolute(precision);
         distance < epsilon
     }
 
@@ -114,7 +119,8 @@ impl Number {
         if self.is_half_circle_multiple(unit) {
             return Ok(Self::integer(self.precision(), 0));
         }
-        Ok(Self::of_complex(self.radians_for(unit)?.sin()))
+        let radians = self.radians_for(unit)?;
+        Ok(Self::of_complex(radians.sine(radians.precision())))
     }
 
     /// `cos x`.
@@ -126,7 +132,8 @@ impl Number {
         if self.is_quarter_circle_odd_multiple(unit) {
             return Ok(Self::integer(self.precision(), 0));
         }
-        Ok(Self::of_complex(self.radians_for(unit)?.cos()))
+        let radians = self.radians_for(unit)?;
+        Ok(Self::of_complex(radians.cosine(radians.precision())))
     }
 
     /// `tan x`.
@@ -142,7 +149,8 @@ impl Number {
         if self.is_quarter_circle_odd_multiple(unit) {
             return Err(Error::mathematical(text::TANGENT_UNDEFINED));
         }
-        Ok(Self::of_complex(self.radians_for(unit)?.tan()))
+        let radians = self.radians_for(unit)?;
+        Ok(Self::of_complex(radians.tangent(radians.precision())))
     }
 
     /// Whether a real is outside `[-1, 1]`; `closed` takes the ends as
@@ -181,7 +189,7 @@ impl Number {
             return Err(Error::mathematical(text::INVERSE_SINE_DOMAIN));
         }
         Ok(Self::inverse_result(
-            Complex::with_val(self.precision(), self.value().asin_ref()),
+            self.value().inverse_sine(self.precision()),
             unit,
         ))
     }
@@ -196,7 +204,7 @@ impl Number {
             return Err(Error::mathematical(text::INVERSE_COSINE_DOMAIN));
         }
         Ok(Self::inverse_result(
-            Complex::with_val(self.precision(), self.value().acos_ref()),
+            self.value().inverse_cosine(self.precision()),
             unit,
         ))
     }
@@ -214,7 +222,7 @@ impl Number {
             return Err(Error::mathematical(text::INVERSE_TANGENT_DOMAIN));
         }
         Ok(Self::inverse_result(
-            Complex::with_val(precision, self.value().atan_ref()),
+            self.value().inverse_tangent(precision),
             unit,
         ))
     }
@@ -226,10 +234,9 @@ impl Number {
     /// The imaginary part, the angle MPC turns by, is beyond the precision.
     pub fn hyperbolic_sine(&self) -> Result<Self, Error> {
         check_angle(self.imaginary())?;
-        Ok(Self::of_complex(Complex::with_val(
-            self.precision(),
-            self.value().sinh_ref(),
-        )))
+        Ok(Self::of_complex(
+            self.value().hyperbolic_sine(self.precision()),
+        ))
     }
 
     /// `cosh x`.
@@ -239,10 +246,9 @@ impl Number {
     /// The imaginary part, the angle MPC turns by, is beyond the precision.
     pub fn hyperbolic_cosine(&self) -> Result<Self, Error> {
         check_angle(self.imaginary())?;
-        Ok(Self::of_complex(Complex::with_val(
-            self.precision(),
-            self.value().cosh_ref(),
-        )))
+        Ok(Self::of_complex(
+            self.value().hyperbolic_cosine(self.precision()),
+        ))
     }
 
     /// `tanh x`.
@@ -252,19 +258,15 @@ impl Number {
     /// The imaginary part, the angle MPC turns by, is beyond the precision.
     pub fn hyperbolic_tangent(&self) -> Result<Self, Error> {
         check_angle(self.imaginary())?;
-        Ok(Self::of_complex(Complex::with_val(
-            self.precision(),
-            self.value().tanh_ref(),
-        )))
+        Ok(Self::of_complex(
+            self.value().hyperbolic_tangent(self.precision()),
+        ))
     }
 
     /// `sinh\u{207b}\u{b9} x`.
     #[must_use]
     pub fn inverse_hyperbolic_sine(&self) -> Self {
-        Self::of_complex(Complex::with_val(
-            self.precision(),
-            self.value().asinh_ref(),
-        ))
+        Self::of_complex(self.value().inverse_hyperbolic_sine(self.precision()))
     }
 
     /// `cosh\u{207b}\u{b9} x`.
@@ -277,10 +279,9 @@ impl Number {
         {
             return Err(Error::mathematical(text::INVERSE_HYPERBOLIC_COSINE_DOMAIN));
         }
-        Ok(Self::of_complex(Complex::with_val(
-            self.precision(),
-            self.value().acosh_ref(),
-        )))
+        Ok(Self::of_complex(
+            self.value().inverse_hyperbolic_cosine(self.precision()),
+        ))
     }
 
     /// `tanh\u{207b}\u{b9} x`.
@@ -292,9 +293,8 @@ impl Number {
         if self.outside_unit_interval(true) {
             return Err(Error::mathematical(text::INVERSE_HYPERBOLIC_TANGENT_DOMAIN));
         }
-        Ok(Self::of_complex(Complex::with_val(
-            self.precision(),
-            self.value().atanh_ref(),
-        )))
+        Ok(Self::of_complex(
+            self.value().inverse_hyperbolic_tangent(self.precision()),
+        ))
     }
 }

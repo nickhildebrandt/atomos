@@ -18,9 +18,7 @@ use atomos_calculator_model::number::{
     AngleUnit, EXACT_BITS, MAXIMUM_PRECISION, Number, RandomStream, literal,
 };
 use atomos_calculator_model::text;
-use rug::float::Special;
-use rug::ops::Pow;
-use rug::{Complex, Float, Integer, Rational};
+use atomos_multiprecision::{Complex, Float, Integer, Rational};
 
 /// The precision the paths compute at: a machine double's and more.
 const PATH_PRECISION: u32 = 64;
@@ -48,14 +46,17 @@ fn limitless() -> Budget {
 
 /// A real without an exact rational beside it.
 fn inexact(value: f64) -> Number {
-    Number::of_real(Float::with_val(PATH_PRECISION, value))
+    Number::of_real(Float::from(value).rounded(PATH_PRECISION))
 }
 
 /// Whether a number is a real within 2^-40 of `expected`, relatively.
 fn near(found: &Number, expected: &Float) -> bool {
-    let difference = Float::with_val(PATH_PRECISION, found.real() - expected);
+    let difference = found.real().difference(expected, PATH_PRECISION);
     !found.is_complex()
-        && Float::with_val(PATH_PRECISION, difference / expected).abs() < Float::i_exp(1, -40)
+        && difference
+            .quotient(expected, PATH_PRECISION)
+            .absolute(PATH_PRECISION)
+            < Float::power_of_two(PATH_PRECISION, -40)
 }
 
 #[test]
@@ -75,7 +76,9 @@ fn constructors_keep_exact_rationals_only_where_they_can() {
     let real_gaussian = Number::gaussian(PATH_PRECISION, 3, 0);
     assert_eq!(real_gaussian.exact(), Some(&Rational::from(3)));
     let over_zero = Number::fraction(PATH_PRECISION, 1, 0);
-    assert!(over_zero.exact().is_none() && over_zero.real().is_infinite());
+    assert!(
+        over_zero.exact().is_none() && !over_zero.real().is_finite() && !over_zero.real().is_nan()
+    );
     let huge = Rational::from(Integer::from(1) << (EXACT_BITS + 1));
     let rounded = Number::of_rational(PATH_PRECISION, huge);
     assert!(
@@ -118,10 +121,10 @@ fn integers_beyond_a_machine_word_are_floats_of_the_bit_panel() {
 
 #[test]
 fn conversions_to_machine_integers_saturate_and_read_nan_as_zero() {
-    let nan = Number::of_real(Float::with_val(PATH_PRECISION, Special::Nan));
+    let nan = Number::of_real(Float::nan(PATH_PRECISION));
     assert_eq!((nan.to_integer(), nan.to_unsigned()), (0, 0));
-    let positive = Number::of_real(Float::with_val(PATH_PRECISION, Special::Infinity));
-    let negative = Number::of_real(Float::with_val(PATH_PRECISION, Special::NegInfinity));
+    let positive = Number::of_real(Float::infinity(PATH_PRECISION));
+    let negative = Number::of_real(-Float::infinity(PATH_PRECISION));
     assert_eq!(
         (positive.to_integer(), negative.to_integer()),
         (i64::MAX, i64::MIN)
@@ -130,7 +133,7 @@ fn conversions_to_machine_integers_saturate_and_read_nan_as_zero() {
         (positive.to_unsigned(), negative.to_unsigned()),
         (u64::MAX, 0)
     );
-    let large = Number::of_real(Float::with_val(PATH_PRECISION, 1e30));
+    let large = Number::of_real(Float::from(1e30).rounded(PATH_PRECISION));
     assert_eq!(
         (large.to_integer(), large.negate().to_integer()),
         (i64::MAX, i64::MIN)
@@ -182,7 +185,7 @@ fn roots_are_bounded_principal_and_real_for_any_order() {
     let fourth = Number::integer(PATH_PRECISION, -16)
         .root(4, &mut limitless())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    let component = Float::with_val(PATH_PRECISION, 2).sqrt();
+    let component = Float::from(2).square_root(PATH_PRECISION);
     assert!(
         near(&fourth.real_component(), &component)
             && near(&fourth.imaginary_component(), &component),
@@ -192,8 +195,12 @@ fn roots_are_bounded_principal_and_real_for_any_order() {
     let tiny_root = eight
         .root(order, &mut limitless())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    let expected =
-        Float::with_val(PATH_PRECISION, 8).pow(Float::with_val(PATH_PRECISION, order).recip());
+    let expected = Float::from(8).rounded(PATH_PRECISION).power(
+        &Float::from(order)
+            .rounded(PATH_PRECISION)
+            .reciprocal(PATH_PRECISION),
+        PATH_PRECISION,
+    );
     assert!(near(&tiny_root, &expected));
     let negative_root = eight
         .negate()
@@ -212,7 +219,7 @@ fn roots_are_bounded_principal_and_real_for_any_order() {
         .power(&inexact(1.5), &mut limitless())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(
-        near(&three_halves, &Float::with_val(PATH_PRECISION, 8)),
+        near(&three_halves, &Float::from(8)),
         "a power whose reciprocal is no integer is no root"
     );
 }
@@ -245,14 +252,14 @@ fn logarithms_to_the_base_zero_or_one_are_undefined() {
 
 #[test]
 fn a_modulus_rounded_to_the_wrong_side_takes_the_divisors_sign() {
-    let dividend = Number::of_real(Float::with_val(8, 6));
-    let divisor = Number::of_real(Float::with_val(8, 23) / 256u32);
+    let dividend = Number::of_real(Float::from(6).rounded(8));
+    let divisor = Number::of_real(Float::from(23).rounded(8).quotient(&Float::from(256), 8));
     let remainder = dividend
         .modulus(&divisor)
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(
         remainder.real(),
-        &(Float::with_val(8, 15) / 256u32),
+        &Float::from(15).rounded(8).quotient(&Float::from(256), 8),
         "at eight bits the quotient rounds up to 67 and the remainder below zero is moved up"
     );
 }
@@ -324,10 +331,10 @@ fn signs_and_combinatorics_beyond_exact_arithmetic() {
     assert!(
         near(
             &sign.real_component(),
-            &Float::with_val(PATH_PRECISION, 0.6)
+            &Float::from(0.6).rounded(PATH_PRECISION)
         ) && near(
             &sign.imaginary_component(),
-            &Float::with_val(PATH_PRECISION, 0.8)
+            &Float::from(0.8).rounded(PATH_PRECISION)
         )
     );
     let mut search = Budget::new(Limits::search());
@@ -345,15 +352,15 @@ fn signs_and_combinatorics_beyond_exact_arithmetic() {
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(near(
         &combination,
-        &Float::with_val(PATH_PRECISION, &binomial)
+        &Float::with_integer(PATH_PRECISION, &binomial)
     ));
-    let ordered = &binomial * Integer::from(Integer::factorial(300_000));
+    let ordered = &binomial * Integer::factorial(300_000);
     let permutation = total
         .permutation(&chosen, &mut limitless())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(near(
         &permutation,
-        &Float::with_val(PATH_PRECISION, &ordered)
+        &Float::with_integer(PATH_PRECISION, &ordered)
     ));
 }
 
@@ -388,14 +395,14 @@ fn modular_powers_are_bounded_floored_and_defined_for_fractions() {
         )
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(
-        near(&squared, &Float::with_val(PATH_PRECISION, 6.25)),
+        near(&squared, &Float::from(6.25)),
         "an even exponent squares before it multiplies"
     );
     let fraction = Number::fraction(PATH_PRECISION, 5, 2)
         .modular_exponentiation(&three, &seven, &mut limitless())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(
-        near(&fraction, &Float::with_val(PATH_PRECISION, 1.625)),
+        near(&fraction, &Float::from(1.625)),
         "2.5^3 = 15.625, and 15.625 mod 7 = 1.625"
     );
     let inverse = Number::fraction(PATH_PRECISION, 5, 2)
@@ -405,7 +412,7 @@ fn modular_powers_are_bounded_floored_and_defined_for_fractions() {
             &mut limitless(),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    assert!(near(&inverse, &Float::with_val(PATH_PRECISION, 0.4)));
+    assert!(near(&inverse, &Float::from(0.4).rounded(PATH_PRECISION)));
 }
 
 #[test]
@@ -463,9 +470,15 @@ fn inverse_trigonometry_of_complex_and_out_of_domain_values() {
     let complex = Number::gaussian(PATH_PRECISION, 0, 1)
         .inverse_sine(AngleUnit::Degrees)
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    let expected = Float::with_val(PATH_PRECISION, 2).sqrt() + 1u32;
+    let expected = Float::from(2)
+        .square_root(PATH_PRECISION)
+        .sum(&Float::from(1), PATH_PRECISION);
     assert!(
-        complex.real().is_zero() && near(&complex.imaginary_component(), &expected.ln()),
+        complex.real().is_zero()
+            && near(
+                &complex.imaginary_component(),
+                &expected.natural_logarithm(PATH_PRECISION)
+            ),
         "asin(i) = i ln(1 + sqrt(2)), left in radians"
     );
 }
@@ -574,14 +587,22 @@ fn a_factorisation_takes_multiplicities_at_once_and_bounds_what_is_written() {
 
 #[test]
 fn complex_angles_beyond_the_precision_are_refused() {
-    let beyond = Float::with_val(PATH_PRECISION, Float::i_exp(1, 100));
-    let far = Number::of_complex(Complex::with_val(PATH_PRECISION, (&beyond, 1)));
+    let beyond = Float::power_of_two(PATH_PRECISION, 100);
+    let far = Number::of_complex(Complex::with_rounded_parts(
+        PATH_PRECISION,
+        &beyond,
+        &Float::from(1),
+    ));
     for unit in [AngleUnit::Radians, AngleUnit::Degrees] {
         assert_eq!(far.sine(unit).err(), Some(operand_refusal()));
         assert_eq!(far.cosine(unit).err(), Some(operand_refusal()));
         assert_eq!(far.tangent(unit).err(), Some(operand_refusal()));
     }
-    let turning = Number::of_complex(Complex::with_val(PATH_PRECISION, (1, &beyond)));
+    let turning = Number::of_complex(Complex::with_rounded_parts(
+        PATH_PRECISION,
+        &Float::from(1),
+        &beyond,
+    ));
     assert_eq!(turning.hyperbolic_sine().err(), Some(operand_refusal()));
     assert_eq!(turning.hyperbolic_cosine().err(), Some(operand_refusal()));
     assert_eq!(turning.hyperbolic_tangent().err(), Some(operand_refusal()));
@@ -597,17 +618,25 @@ fn complex_angles_beyond_the_precision_are_refused() {
         Some(operand_refusal()),
         "a negative base turns by \u{3c0} times the exponent"
     );
-    let near = Float::with_val(PATH_PRECISION, Float::i_exp(1, 60));
-    let within = Number::of_complex(Complex::with_val(PATH_PRECISION, (&near, 1)));
+    let near = Float::power_of_two(PATH_PRECISION, 60);
+    let within = Number::of_complex(Complex::with_rounded_parts(
+        PATH_PRECISION,
+        &near,
+        &Float::from(1),
+    ));
     assert!(within.sine(AngleUnit::Radians).is_ok());
-    let turning_within = Number::of_complex(Complex::with_val(PATH_PRECISION, (1, &near)));
+    let turning_within = Number::of_complex(Complex::with_rounded_parts(
+        PATH_PRECISION,
+        &Float::from(1),
+        &near,
+    ));
     assert!(turning_within.hyperbolic_cosine().is_ok());
     assert!(two.power(&turning_within, &mut limitless()).is_ok());
 }
 
 #[test]
 fn integral_powers_beyond_64_bits_are_exact_powers_not_saturated_ones() {
-    let beyond = Integer::from(10).pow(30u32);
+    let beyond = Integer::from(10).power(30);
     let one = Number::integer(PATH_PRECISION, 1);
     assert_eq!(
         one.power_integral(&beyond, &mut limitless())
@@ -617,7 +646,7 @@ fn integral_powers_beyond_64_bits_are_exact_powers_not_saturated_ones() {
     );
     assert_eq!(
         Number::integer(PATH_PRECISION, 2)
-            .power_integral(&Integer::from(-&beyond), &mut limitless())
+            .power_integral(&-&beyond, &mut limitless())
             .err(),
         Some(Error::mathematical(text::UNDERFLOW))
     );
@@ -637,24 +666,27 @@ fn integral_powers_beyond_64_bits_are_exact_powers_not_saturated_ones() {
 #[test]
 fn a_reciprocal_exponent_beyond_the_roots_is_a_power() {
     let precision = 200;
-    let exponent = Number::of_real(Float::with_val(precision, Float::i_exp(1, -70)));
+    let exponent = Number::of_real(Float::power_of_two(precision, -70));
     let found = Number::integer(precision, 2)
         .power(&exponent, &mut interactive())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
-    let excess = Float::with_val(precision, found.real() - 1u32);
-    let expected =
-        Float::with_val(precision, Float::i_exp(1, -70)) * Float::with_val(precision, 2).ln();
-    let ratio = Float::with_val(precision, &excess / &expected);
+    let excess = found.real().difference(&Float::from(1), precision);
+    let expected = Float::power_of_two(precision, -70)
+        .product(&Float::from(2).natural_logarithm(precision), precision);
+    let ratio = excess.quotient(&expected, precision);
     assert!(
-        Float::with_val(precision, ratio - 1u32).abs() < Float::i_exp(1, -60),
+        ratio
+            .difference(&Float::from(1), precision)
+            .absolute(precision)
+            < Float::power_of_two(precision, -60),
         "2^(2^-70) - 1 is 2^-70 ln 2, where a root of the saturated degree 2^63 - 1 gave 2^-63 ln 2"
     );
-    let huge_degree = Number::of_real(Float::with_val(precision, Float::i_exp(1, -40)));
+    let huge_degree = Number::of_real(Float::power_of_two(precision, -40));
     let root_beyond_bound = Number::integer(precision, 8)
         .power(&huge_degree, &mut interactive())
         .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(
-        root_beyond_bound.real() > &1u32,
+        root_beyond_bound.real() > &Float::from(1),
         "a degree of 2^40, beyond the interactive root bound, is a power and no refusal"
     );
 }
@@ -681,27 +713,27 @@ fn long_literals_are_read_whole_and_exactly() {
         .unwrap_or_else(|_| panic!("a hundred thousand digits are a number"));
     assert_eq!(
         read.exact(),
-        Some(&Rational::from(Integer::from(10).pow(99_999u32)))
+        Some(&Rational::from(Integer::from(10).power(99_999)))
     );
     let thirds = format!("0.{}", "3".repeat(1000));
     let read = literal::read(&thirds, 10, PATH_PRECISION)
         .unwrap_or_else(|_| panic!("a thousand fraction digits are a number"));
-    let expected = (Integer::from(10).pow(1000u32) - 1u32) / 3u32;
+    let expected = (Integer::from(10).power(1000) - Integer::from(1)) / Integer::from(3);
     assert_eq!(
         read.exact(),
-        Some(&Rational::from((expected, Integer::from(10).pow(1000u32))))
+        Some(&Rational::fraction(expected, Integer::from(10).power(1000)))
     );
     assert!(read.is_float(), "written with a radix point");
     let negative = literal::read("-1\u{bd}", 10, PATH_PRECISION)
         .unwrap_or_else(|_| panic!("a negative mixed fraction is a number"));
     assert_eq!(
         negative.exact(),
-        Some(&Rational::from((-3, 2))),
+        Some(&Rational::fraction(-3, 2)),
         "the sign holds for a vulgar fraction too, which upstream dropped"
     );
     let hexadecimal = literal::read("-FF.8", 16, PATH_PRECISION)
         .unwrap_or_else(|_| panic!("a hexadecimal fraction is a number"));
-    assert_eq!(hexadecimal.exact(), Some(&Rational::from((-511, 2))));
+    assert_eq!(hexadecimal.exact(), Some(&Rational::fraction(-511, 2)));
     assert_eq!(
         literal::subscript_value("\u{2081}\u{2080}").map(|value| value.to_u32()),
         Some(Some(10))

@@ -44,9 +44,11 @@ worked example for every step.
    Calculator needed libadwaita 1.8 for `AdwShortcutsDialog` alone, which
    the kit replaces.
 5. **Measure what a library choice depends on.** The Calculator's numbers
-   were measured across five libraries before `rug` was chosen
+   were measured across five libraries before MPFR was chosen, reached
+   first through `rug` and now through the adopted `atomos-multiprecision`
    ([measurement 0102](../measurements/0102-arbitrary-precision-for-the-calculator.md),
-   [decision 0106](../decisions/0106-the-calculator-counts-with-mpfr.md)).
+   [decision 0106](../decisions/0106-the-calculator-counts-with-mpfr.md),
+   [decision 0131](../decisions/0131-multiprecision-adopted-from-rug.md)).
 
 ## 1. The crates
 

@@ -4,7 +4,11 @@
 owner's decision of 2026-12-18 that the GNOME Calculator is ported to Rust
 with the same behaviour, and the brief's "MPFR binding or pure Rust,
 measured and decided") · **Paragraphs:** §3, §4, §11 ·
-[measurement 0102](../measurements/0102-arbitrary-precision-for-the-calculator.md)
+[measurement 0102](../measurements/0102-arbitrary-precision-for-the-calculator.md) ·
+**Amended by:** [0131](0131-multiprecision-adopted-from-rug.md)
+(2026-12-20): `rug` and `gmp-mpfr-sys` are adopted as atomos's own crate,
+`atomos-multiprecision`; the engine, MPFR and MPC over GMP from Debian,
+stays, and the pin below, the build script's probes and the LGPL grants go.
 
 ## Context
 
@@ -28,7 +32,8 @@ feature, linked dynamically against Debian 13's `libmpfr6`, `libmpc3` and
 `libgmp10`** -- in `atomos-calculator-model` alone, which the Calculator's
 program and its fuzz target depend on. Both are pinned with `=`: `rug`
 1.29 and later need `gmp-mpfr-sys` 1.7, which requires MPC 1.4, and Debian
-13 has 1.3.1. The pin moves when Debian's MPC does.
+13 has 1.3.1. The pin moves when Debian's MPC does. *Amended by 0131: the
+two crates are adopted as `atomos-multiprecision`, and nothing is pinned.*
 
 1. **Measured, not assumed** (measurement 0102): of the Rust libraries, only
    `malachite-float` is bit-exact to MPFR across all functions. It is slower

@@ -10,8 +10,7 @@
 //! a constant's name stores nothing, as upstream's parser has it.
 
 use atomos_gettext::Message;
-use rug::ops::Pow;
-use rug::{Integer, Rational};
+use atomos_multiprecision::{Integer, Rational};
 
 use crate::number::Number;
 
@@ -212,15 +211,15 @@ impl Definition {
             Self::ImaginaryUnit => Number::imaginary_unit(precision),
             Self::GoldenRatio => {
                 let five = Number::integer(precision, 5);
-                let root = Number::of_real(five.real().clone().sqrt());
+                let root = Number::of_real(five.real().square_root(five.precision()));
                 Number::integer(precision, 1).add(&root).quotient_integer(2)
             }
             Self::Decimal(significand, exponent) => {
-                let scale = Rational::from(Integer::from(10).pow(exponent.unsigned_abs()));
+                let scale = Rational::from(Integer::from(10).power(exponent.unsigned_abs()));
                 let magnitude = if exponent < 0 {
                     Rational::from(significand) / scale
                 } else {
-                    significand * scale
+                    Rational::from(significand) * scale
                 };
                 Number::of_rational(precision, magnitude).with_force_float(exponent < 0)
             }

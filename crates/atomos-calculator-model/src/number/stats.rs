@@ -16,7 +16,7 @@
 use std::cmp::Ordering;
 
 use atomos_gettext::Message;
-use rug::{Float, Integer, Rational};
+use atomos_multiprecision::{Float, Integer, Rational};
 
 use crate::budget::{Budget, exhausted};
 use crate::error::Error;
@@ -30,7 +30,7 @@ impl Number {
         if self.is_complex() {
             return self.quotient(&self.absolute());
         }
-        let sign = match self.real().cmp0() {
+        let sign = match self.real().sign() {
             Some(Ordering::Less) => -1,
             Some(Ordering::Greater) => 1,
             _ => 0,
@@ -75,16 +75,17 @@ impl Number {
     fn combinatorial_integers(&self, chosen: &Self) -> (Integer, Integer, bool) {
         let total = self.to_big_integer();
         let taken = chosen.to_big_integer();
-        let size =
-            u64::from(total.significant_bits()).saturating_mul(taken.to_u64().unwrap_or(u64::MAX));
+        let size = total
+            .significant_bits()
+            .saturating_mul(taken.to_u64().unwrap_or(u64::MAX));
         (total, taken, size <= u64::from(EXACT_BITS))
     }
 
     /// `ln \u{393}(x + 1)` of an integer, at the precision.
     fn log_factorial(precision: u32, integer: &Integer) -> Float {
-        Float::with_val(precision, Float::with_val(precision, integer) + 1u32)
-            .ln_abs_gamma()
-            .0
+        Float::with_integer(precision, integer)
+            .sum(&Float::from(1), precision)
+            .logarithm_of_absolute_gamma(precision)
     }
 
     /// `nCr`, the number of ways to choose `r` of `n`.
@@ -102,7 +103,7 @@ impl Number {
         )?;
         let precision = self.precision();
         let (total, taken, exact) = self.combinatorial_integers(chosen);
-        let smaller = taken.clone().min(Integer::from(&total - &taken));
+        let smaller = taken.clone().min(&total - &taken);
         if exact && let Some(small) = smaller.to_u32() {
             return Ok(Self::of_rational(
                 precision,
@@ -110,9 +111,12 @@ impl Number {
             ));
         }
         let logarithm = Self::log_factorial(precision, &total)
-            - Self::log_factorial(precision, &taken)
-            - Self::log_factorial(precision, &Integer::from(&total - &taken));
-        Self::of_real(logarithm.exp().round()).checked()
+            .difference(&Self::log_factorial(precision, &taken), precision)
+            .difference(
+                &Self::log_factorial(precision, &(&total - &taken)),
+                precision,
+            );
+        Self::of_real(logarithm.exponential(precision).nearest_integer(precision)).checked()
     }
 
     /// `nPr`, the number of ordered choices of `r` of `n`.
@@ -131,12 +135,14 @@ impl Number {
         let precision = self.precision();
         let (total, taken, exact) = self.combinatorial_integers(chosen);
         if exact && let Some(small) = taken.to_u32() {
-            let ways = total.binomial(small) * Integer::from(Integer::factorial(small));
+            let ways = total.binomial(small) * Integer::factorial(small);
             return Ok(Self::of_rational(precision, Rational::from(ways)));
         }
-        let logarithm = Self::log_factorial(precision, &total)
-            - Self::log_factorial(precision, &Integer::from(&total - &taken));
-        Self::of_real(logarithm.exp().round()).checked()
+        let logarithm = Self::log_factorial(precision, &total).difference(
+            &Self::log_factorial(precision, &(&total - &taken)),
+            precision,
+        );
+        Self::of_real(logarithm.exponential(precision).nearest_integer(precision)).checked()
     }
 
     /// `x^e mod m`: for integers exact, a negative exponent through the
@@ -175,10 +181,9 @@ impl Number {
             let divisor = modulus.to_big_integer();
             let residue = self
                 .to_big_integer()
-                .pow_mod(&exponent.to_big_integer(), &divisor)
-                .map_err(|_| Error::mathematical(text::MODULAR_INVERSE))?;
-            let floored = if divisor.cmp0() == Ordering::Less && residue.cmp0() == Ordering::Greater
-            {
+                .power_modulo(&exponent.to_big_integer(), &divisor)
+                .ok_or_else(|| Error::mathematical(text::MODULAR_INVERSE))?;
+            let floored = if divisor.is_negative() && residue.sign() == Ordering::Greater {
                 residue + divisor
             } else {
                 residue
@@ -230,7 +235,9 @@ impl Number {
         let integers = Self::integers(arguments, text::GCD_INTEGER, budget)?;
         let divisor = integers
             .into_iter()
-            .fold(Integer::new(), |divisor, integer| divisor.gcd(&integer));
+            .fold(Integer::new(), |divisor, integer| {
+                divisor.greatest_common_divisor(&integer)
+            });
         Ok(Self::of_rational(
             first_precision(arguments),
             Rational::from(divisor),
@@ -246,8 +253,10 @@ impl Number {
     pub fn least_common_multiple(arguments: &[Self], budget: &mut Budget) -> Result<Self, Error> {
         let integers = Self::integers(arguments, text::LCM_INTEGER, budget)?;
         let mut integers = integers.into_iter();
-        let first = integers.next().unwrap_or_default().abs();
-        let multiple = integers.fold(first, |multiple, integer| multiple.lcm(&integer));
+        let first = integers.next().unwrap_or_default().absolute();
+        let multiple = integers.fold(first, |multiple, integer| {
+            multiple.least_common_multiple(&integer)
+        });
         Ok(Self::of_rational(
             first_precision(arguments),
             Rational::from(multiple),
