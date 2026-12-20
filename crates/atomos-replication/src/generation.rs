@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The fencing token of a replicated volume: its **generation**.
+//!
+//! A generation is a pair, compared in its order (replication-review
+//! §2.4.3): the **site token**, raised by a switch of the active site
+//! (decision 0081's switch record), then the **generation in the site**, the
+//! volume's Kubernetes Lease's `spec.leaseTransitions`, raised by every
+//! takeover and every handover, which an admission policy holds to rising by
+//! exactly one whenever the holder changes and never falling. A holder that
+//! comes back after another took over carries a lower generation everywhere
+//! it looks -- on its own datasets, in the Lease, in what a copy has
+//! received -- and becomes a receiver.
+//!
+//! Written, a generation is `<site>.<in site>`, both decimal and canonical:
+//! `0.7` is the seventh holder of a volume at the first site. That is how it
+//! stands in a dataset's property [`PROPERTY`] and in what a copy's endpoint
+//! lists, and [`read`] is its one reader.
+
+use std::fmt;
+use std::str::FromStr;
+
+/// The dataset property a holder records its generation in when it
+/// promotes its copy, received with every snapshot a copy pulls.
+pub const PROPERTY: &str = "atomos:generation";
+
+/// The highest generation in a site: Kubernetes keeps `leaseTransitions` as
+/// a signed 32-bit number, so no Lease counts further.
+pub const MOST_IN_SITE: u32 = 2_147_483_647;
+
+/// A volume's fencing token: the site's, then the one in the site.
+///
+/// The derived order is the token's order: the site token first, the
+/// generation in the site second.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct Generation {
+    /// The site token: how often the project's active site switched.
+    pub site: u32,
+    /// The generation in the site: the Lease's `leaseTransitions`, at most
+    /// [`MOST_IN_SITE`].
+    pub in_site: u32,
+}
+
+impl Generation {
+    /// The generation a takeover or a handover in the site writes: the one
+    /// in the site raised by one, the site's token kept. `None` where the
+    /// Lease counts no further ([`MOST_IN_SITE`]): a volume that changed
+    /// its holder two thousand million times takes no further holder.
+    #[must_use]
+    pub fn taken_over(self) -> Option<Generation> {
+        if self.in_site >= MOST_IN_SITE {
+            return None;
+        }
+        Some(Generation {
+            site: self.site,
+            in_site: self.in_site + 1,
+        })
+    }
+}
+
+impl fmt::Display for Generation {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}.{}", self.site, self.in_site)
+    }
+}
+
+impl FromStr for Generation {
+    type Err = Error;
+
+    fn from_str(text: &str) -> Result<Generation, Error> {
+        read(text)
+    }
+}
+
+/// Why a written generation was refused.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// It was not two numbers joined by one dot.
+    #[error("a generation is two numbers joined by a dot, as 0.7")]
+    Shape,
+    /// A part was no canonical decimal number: empty, a sign, a leading
+    /// nought, another character.
+    #[error("the {part} part of a generation is no canonical decimal number")]
+    Number {
+        /// Which part: `site` or `in-site`.
+        part: &'static str,
+    },
+    /// A part was beyond what it may count to.
+    #[error("the {part} part of a generation is above its most, {most}")]
+    Range {
+        /// Which part: `site` or `in-site`.
+        part: &'static str,
+        /// The most it may be.
+        most: u32,
+    },
+}
+
+/// Reads a generation as [`Generation`]'s `Display` writes it: two canonical
+/// decimal numbers, the site's and the one in the site, joined by one dot.
+///
+/// # Errors
+///
+/// [`Error`] where the text is not exactly that, or a part is beyond its
+/// most.
+pub fn read(text: &str) -> Result<Generation, Error> {
+    let (site, in_site) = text.split_once('.').ok_or(Error::Shape)?;
+    Ok(Generation {
+        site: number(site, "site", u32::MAX)?,
+        in_site: number(in_site, "in-site", MOST_IN_SITE)?,
+    })
+}
+
+/// One part of a generation: digits alone, no leading nought but in `0`
+/// itself, at most `most`.
+fn number(text: &str, part: &'static str, most: u32) -> Result<u32, Error> {
+    let canonical = !text.is_empty()
+        && text.bytes().all(|byte| byte.is_ascii_digit())
+        && (text == "0" || !text.starts_with('0'));
+    if !canonical {
+        return Err(Error::Number { part });
+    }
+    match text.parse::<u32>() {
+        Ok(value) if value <= most => Ok(value),
+        _ => Err(Error::Range { part, most }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
+
+    use super::{Error, Generation, MOST_IN_SITE, read};
+
+    #[test]
+    fn a_generation_is_written_as_its_two_numbers_joined_by_a_dot() {
+        let generation = Generation {
+            site: 2,
+            in_site: 7,
+        };
+        assert_eq!(generation.to_string(), "2.7");
+        assert_eq!(read("2.7"), Ok(generation));
+        assert_eq!("0.0".parse::<Generation>(), Ok(Generation::default()));
+    }
+
+    #[test]
+    fn the_site_token_outranks_every_generation_in_a_site() {
+        let before_the_switch = Generation {
+            site: 0,
+            in_site: 900,
+        };
+        let after_the_switch = Generation {
+            site: 1,
+            in_site: 3,
+        };
+        assert!(after_the_switch > before_the_switch);
+        assert!(
+            Generation {
+                site: 1,
+                in_site: 4
+            } > after_the_switch
+        );
+    }
+
+    #[test]
+    fn a_takeover_raises_the_generation_in_the_site_by_one() {
+        let generation = Generation {
+            site: 3,
+            in_site: 41,
+        };
+        assert_eq!(
+            generation.taken_over(),
+            Some(Generation {
+                site: 3,
+                in_site: 42
+            })
+        );
+        let last = Generation {
+            site: 3,
+            in_site: MOST_IN_SITE,
+        };
+        assert_eq!(last.taken_over(), None);
+    }
+
+    #[test]
+    fn a_text_that_is_not_two_canonical_numbers_is_refused() {
+        assert_eq!(read("7"), Err(Error::Shape));
+        assert_eq!(read(""), Err(Error::Shape));
+        for (text, part) in [
+            (".7", "site"),
+            ("1.", "in-site"),
+            ("+1.7", "site"),
+            ("1.-7", "in-site"),
+            ("01.7", "site"),
+            ("1.07", "in-site"),
+            ("1.7.2", "in-site"),
+            ("1 .7", "site"),
+            ("1.\u{0665}", "in-site"),
+        ] {
+            assert_eq!(read(text), Err(Error::Number { part }), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_part_beyond_its_most_is_refused_with_the_most_named() {
+        assert_eq!(
+            read("0.2147483648"),
+            Err(Error::Range {
+                part: "in-site",
+                most: MOST_IN_SITE
+            })
+        );
+        assert_eq!(
+            read("4294967296.0"),
+            Err(Error::Range {
+                part: "site",
+                most: u32::MAX
+            })
+        );
+        assert_eq!(
+            read("4294967295.2147483647").map(|generation| generation.to_string()),
+            Ok("4294967295.2147483647".to_owned())
+        );
+        let error = read("0.99999999999").expect_err("refused");
+        assert_eq!(
+            error.to_string(),
+            "the in-site part of a generation is above its most, 2147483647"
+        );
+    }
+
+    #[test]
+    fn every_refusal_says_what_a_generation_is() {
+        assert_eq!(
+            Error::Shape.to_string(),
+            "a generation is two numbers joined by a dot, as 0.7"
+        );
+        assert_eq!(
+            Error::Number { part: "site" }.to_string(),
+            "the site part of a generation is no canonical decimal number"
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn every_generation_reads_back_as_it_was_written(
+            site in any::<u32>(),
+            in_site in 0..=MOST_IN_SITE,
+        ) {
+            let generation = Generation { site, in_site };
+            prop_assert_eq!(read(&generation.to_string()), Ok(generation));
+        }
+
+        #[test]
+        fn the_written_order_is_the_order_of_the_pairs(
+            first in (any::<u32>(), 0..=MOST_IN_SITE),
+            second in (any::<u32>(), 0..=MOST_IN_SITE),
+        ) {
+            let one = Generation { site: first.0, in_site: first.1 };
+            let other = Generation { site: second.0, in_site: second.1 };
+            prop_assert_eq!(one.cmp(&other), first.cmp(&second));
+        }
+
+        #[test]
+        fn any_text_is_read_or_refused_and_what_is_read_is_canonical(text in ".{0,24}") {
+            if let Ok(generation) = read(&text) {
+                prop_assert_eq!(generation.to_string(), text);
+            }
+        }
+
+        #[test]
+        fn a_takeover_always_yields_a_later_generation(
+            site in any::<u32>(),
+            in_site in 0..MOST_IN_SITE,
+        ) {
+            let generation = Generation { site, in_site };
+            let next = generation.taken_over();
+            prop_assert!(next.is_some_and(|next| next > generation && next.site == site));
+        }
+    }
+}

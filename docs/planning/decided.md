@@ -1881,3 +1881,33 @@ policy showing "OK". And the owner is told where the research was wrong.
 - **`target/`** never above 200 GB again.
 - **Quality**: excellent, clean architecture, code without faults; old code
   held to the same standard as new.
+
+## Volumes that do not replicate themselves -- answered 2026-12-20
+
+The owner, by voice (F10, 03:35 to 03:50), after the high-availability
+research: data that does not replicate itself -- a single-instance
+application's acknowledged local volume, a virtual machine's zvol -- is
+snapshotted locally every 15 minutes and copied by incremental raw ZFS
+sends to another server of the site and to other sites; failover is
+automatic where three nodes or sites form a majority, by quorum and a
+Lease, so that the old holder stops itself, and manual with two; a planned
+move stops the workload, sends a final snapshot and starts it elsewhere,
+losing nothing. Each volume has exactly one replication path, chosen by
+its storage class: CloudNativePG and the S3 store replicate themselves and
+get local snapshots only. Across sites there is no synchronous variant
+(roadmap M5.39 dropped). The interval is a central default with a
+per-service override, and atomos shows each service's worst loss; the
+copy in the site and the copy at another site each have a default of
+their own, which a service overrides apart (the coordinator's detail), and
+the defaults' numbers are open ([Q-526](../QUESTIONS.md#settled)).
+
+**Built:** the decisions and their proof --
+[decision 0127](../decisions/0127-volumes-replicated-by-atomos.md),
+`atomos-replication`. **Left:** the node agent `atomos-holder`, the copy
+programs in the backup's endpoint and hub, the CSI driver, the
+configuration and its continuity table, the site's standing, the claims
+and the virtual-machine fault tests, which wait for k3s (M5.1), the
+workload schema (M5.87) and the CSI driver (M19.29); and the manual
+failover with two servers, whose etcd has no quorum once one fails, so
+that no Lease is written and no generation raised -- its design is roadmap
+M5.30's question.

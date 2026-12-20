@@ -1,0 +1,596 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A replicated volume's copies: what a copy pulls, from whom, and how its
+//! datasets stand.
+//!
+//! **Copies are pulled, never pushed**, and only from the holder the Lease
+//! names (replication-review §2.4.2, §3.4): a machine the Lease does not
+//! name can hand a copy nothing, and what a former holder hands a copy
+//! that read the Lease before the takeover is of the generation before it
+//! -- set aside as diverged by the first pull from the new holder.
+//! Each pull is planned by [`plan`] from what the copy holds and what the
+//! holder lists, both by GUID, which a raw send keeps: a received snapshot
+//! has its source's GUID, so a copy and its holder share every snapshot of
+//! one chain by name and number.
+//!
+//! - **Incremental**, from the newest snapshot both hold to the holder's
+//!   newest, every snapshot between them included (`zfs send -w -I`), so
+//!   that the copy carries the same thinned history as the holder and can
+//!   serve it after a takeover.
+//! - **Whole**, where the copy holds nothing yet: the seed.
+//! - **Diverged**, where the copy holds snapshots after the newest common
+//!   one that the holder never had: the tail a former holder wrote after
+//!   the snapshot its successor started from, or a snapshot a copy pulled
+//!   from that former holder just before the takeover. The dataset is set
+//!   aside whole as [`diverged`] names it, never rolled back, and the copy
+//!   received anew as a clone of the common snapshot -- what a failover
+//!   would otherwise have lost stays readable for an administrator
+//!   (§2.4.7).
+//!
+//! The plan reads snapshots only. A bookmark the holder kept of a
+//! snapshot it thinned would serve as an incremental's source as well;
+//! where the copy's newest common snapshot is gone from the holder, the
+//! plan sets the copy aside rather than reading bookmarks, which the copy
+//! programs list (roadmap M10.40).
+//!
+//! A pull is refused where the source is not the Lease's holder, lists a
+//! generation below the Lease's, or below the highest the copy has received
+//! -- the fencing token on the data path -- and where its list contradicts
+//! itself.
+//!
+//! [`received`] and [`promoted`] are the properties a copy's datasets carry
+//! and those a successor sets when it promotes its copy (§2.4.4, §3.11).
+
+use std::collections::BTreeSet;
+
+use crate::generation::Generation;
+
+/// A snapshot of a replicated volume's dataset.
+///
+/// The derived order is the order of a volume's history: by the generation
+/// it was taken in, then by its place in that holder's chain. Two copies'
+/// snapshots of one generation are of one chain and compare by sequence; a
+/// later generation's snapshot is later than every snapshot of an earlier
+/// one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Snapshot {
+    /// The generation of the holder that took it.
+    pub generation: Generation,
+    /// Its place in the volume's chain: each snapshot a holder takes
+    /// numbers one more than the newest it held.
+    pub sequence: u64,
+    /// ZFS's GUID of it, which a raw send keeps.
+    pub guid: u64,
+}
+
+/// What a copy is pulled from: the source's own answer, and what the
+/// Lease says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Source<'a> {
+    /// The machine asked.
+    pub machine: &'a str,
+    /// The holder the Lease names, as the copy read it before it asked.
+    pub holder: Option<&'a str>,
+    /// The generation the Lease says.
+    pub lease: Generation,
+    /// The generation the source lists itself holding in.
+    pub listed: Generation,
+    /// The snapshots the source lists, in whatever order.
+    pub snapshots: &'a [Snapshot],
+}
+
+/// What a copy does to be current.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pull {
+    /// It holds the source's newest already.
+    Current,
+    /// It holds nothing: the newest snapshot, received whole.
+    Whole {
+        /// The snapshot received.
+        to: Snapshot,
+    },
+    /// Every snapshot after `from` up to `to`, received as one stream.
+    Incremental {
+        /// The newest snapshot both hold.
+        from: Snapshot,
+        /// The source's newest.
+        to: Snapshot,
+    },
+    /// It holds snapshots the source never had: set aside whole, and
+    /// received anew -- as a clone of `common` where there is one, whole
+    /// where there is none.
+    Diverged {
+        /// The newest snapshot both hold, if any.
+        common: Option<Snapshot>,
+        /// How many snapshots the copy holds after it that the source
+        /// lacks.
+        tail: usize,
+        /// The source's newest.
+        to: Snapshot,
+    },
+}
+
+/// Why a copy pulls nothing from a source.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// The source is not the holder the Lease names.
+    #[error("{machine} is not the volume's holder: the Lease names {holder}")]
+    NotTheHolder {
+        /// The machine asked.
+        machine: String,
+        /// The holder the Lease names, `nobody` where it names none.
+        holder: String,
+    },
+    /// The source lists a generation the Lease or the copy is past: a
+    /// former holder answering.
+    #[error(
+        "the source lists generation {listed}, below {required}, which the Lease or this copy is at"
+    )]
+    Stale {
+        /// What the source listed.
+        listed: Generation,
+        /// What it would have to be at least.
+        required: Generation,
+    },
+    /// The source's list contradicts itself: a snapshot of a later
+    /// generation than its own, or one GUID twice.
+    #[error("the source's list contradicts itself: {why}")]
+    Inconsistent {
+        /// What contradicts.
+        why: &'static str,
+    },
+}
+
+/// Plans a copy's pull from `source`, the copy holding `own` -- in
+/// whatever order -- and having received at most `highest` so far.
+///
+/// # Errors
+///
+/// [`Refusal`] where the source is not the Lease's holder, is behind the
+/// Lease or the copy, or lists what cannot be.
+pub fn plan(source: &Source<'_>, own: &[Snapshot], highest: Generation) -> Result<Pull, Refusal> {
+    if source.holder != Some(source.machine) {
+        return Err(Refusal::NotTheHolder {
+            machine: source.machine.to_owned(),
+            holder: source.holder.unwrap_or("nobody").to_owned(),
+        });
+    }
+    let required = source.lease.max(highest);
+    if source.listed < required {
+        return Err(Refusal::Stale {
+            listed: source.listed,
+            required,
+        });
+    }
+    let listed: BTreeSet<Snapshot> = source.snapshots.iter().copied().collect();
+    if listed.len() != source.snapshots.len()
+        || listed
+            .iter()
+            .map(|snapshot| snapshot.guid)
+            .collect::<BTreeSet<_>>()
+            .len()
+            != listed.len()
+    {
+        return Err(Refusal::Inconsistent {
+            why: "a GUID listed twice",
+        });
+    }
+    if listed
+        .iter()
+        .any(|snapshot| snapshot.generation > source.listed)
+    {
+        return Err(Refusal::Inconsistent {
+            why: "a snapshot of a later generation than the source's",
+        });
+    }
+    let Some(&to) = listed.last() else {
+        return Ok(Pull::Current);
+    };
+    let guids: BTreeSet<u64> = listed.iter().map(|snapshot| snapshot.guid).collect();
+    let own: BTreeSet<Snapshot> = own.iter().copied().collect();
+    let common = own
+        .iter()
+        .rev()
+        .find(|snapshot| guids.contains(&snapshot.guid))
+        .copied();
+    let tail = own
+        .iter()
+        .filter(|snapshot| common.is_none_or(|common| **snapshot > common))
+        .count();
+    Ok(match common {
+        _ if tail > 0 => Pull::Diverged { common, tail, to },
+        None => Pull::Whole { to },
+        Some(common) if common.guid == to.guid => Pull::Current,
+        Some(from) => Pull::Incremental { from, to },
+    })
+}
+
+/// Where a dataset set aside as diverged is kept, below its pool: by its
+/// volume and the generation it was written in.
+#[must_use]
+pub fn diverged(volume: &str, generation: Generation) -> String {
+    format!("atomos-diverged/{volume}-g{generation}")
+}
+
+/// What a replicated volume's dataset is in ZFS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kind {
+    /// A file system, mounted for a container.
+    FileSystem,
+    /// A block device, a ZFS volume, attached to a virtual machine.
+    Volume,
+}
+
+/// The properties a copy's dataset is received with and kept at: never
+/// writable, never mounted or shown as a device by itself, and only its
+/// metadata in the ARC, so that a copy holder's cache keeps serving its own
+/// workloads.
+#[must_use]
+pub fn received(kind: Kind) -> [(&'static str, &'static str); 3] {
+    [
+        ("readonly", "on"),
+        match kind {
+            Kind::FileSystem => ("canmount", "noauto"),
+            Kind::Volume => ("volmode", "none"),
+        },
+        ("primarycache", "metadata"),
+    ]
+}
+
+/// The properties a successor sets when it promotes its copy: writable,
+/// cached whole, and a volume shown as a device. A file system stays
+/// `canmount=noauto`: the agent mounts it, never the boot.
+#[must_use]
+pub fn promoted(kind: Kind) -> Vec<(&'static str, &'static str)> {
+    let mut properties = vec![("readonly", "off"), ("primarycache", "all")];
+    if kind == Kind::Volume {
+        properties.push(("volmode", "dev"));
+    }
+    properties
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::{Just, prop_assert, prop_assert_eq, prop_oneof, proptest};
+    use proptest::sample::Index;
+    use proptest::strategy::Strategy;
+
+    use super::{Kind, Pull, Refusal, Snapshot, Source, diverged, plan, promoted, received};
+    use crate::generation::Generation;
+
+    /// Generation `in_site` at the first site.
+    fn generation(in_site: u32) -> Generation {
+        Generation { site: 0, in_site }
+    }
+
+    /// A snapshot of generation `in_site`, numbered `sequence`, its GUID
+    /// made of both.
+    fn snapshot(in_site: u32, sequence: u64) -> Snapshot {
+        Snapshot {
+            generation: generation(in_site),
+            sequence,
+            guid: u64::from(in_site) * 1_000 + sequence,
+        }
+    }
+
+    /// The holder `b`, at generation 2, listing `snapshots`.
+    fn from_b(snapshots: &[Snapshot]) -> Source<'_> {
+        Source {
+            machine: "b",
+            holder: Some("b"),
+            lease: generation(2),
+            listed: generation(2),
+            snapshots,
+        }
+    }
+
+    #[test]
+    fn a_copy_holding_nothing_is_seeded_whole_with_the_newest() {
+        let listed = [snapshot(2, 3), snapshot(1, 1), snapshot(2, 2)];
+        assert_eq!(
+            plan(&from_b(&listed), &[], generation(0)),
+            Ok(Pull::Whole { to: snapshot(2, 3) })
+        );
+    }
+
+    #[test]
+    fn a_copy_behind_pulls_from_the_newest_snapshot_both_hold() {
+        let listed = [
+            snapshot(1, 1),
+            snapshot(1, 2),
+            snapshot(2, 3),
+            snapshot(2, 4),
+        ];
+        let own = [snapshot(1, 2), snapshot(1, 1)];
+        assert_eq!(
+            plan(&from_b(&listed), &own, generation(1)),
+            Ok(Pull::Incremental {
+                from: snapshot(1, 2),
+                to: snapshot(2, 4)
+            })
+        );
+    }
+
+    #[test]
+    fn a_copy_holding_the_newest_pulls_nothing() {
+        let listed = [snapshot(2, 4), snapshot(2, 3)];
+        assert_eq!(
+            plan(
+                &from_b(&listed),
+                &[snapshot(2, 3), snapshot(2, 4)],
+                generation(2)
+            ),
+            Ok(Pull::Current)
+        );
+        assert_eq!(
+            plan(&from_b(&[]), &[snapshot(2, 4)], generation(2)),
+            Ok(Pull::Current)
+        );
+    }
+
+    #[test]
+    fn a_former_holder_s_tail_is_set_aside_and_received_as_a_clone() {
+        // `a` held at generation 1 and wrote snapshots 3 and 4 after the
+        // snapshot 2 its successor `b` started from; `b` took snapshot 3 of
+        // its own at generation 2.
+        let listed = [snapshot(1, 1), snapshot(1, 2), snapshot(2, 3)];
+        let own = [
+            snapshot(1, 1),
+            snapshot(1, 2),
+            snapshot(1, 3),
+            snapshot(1, 4),
+        ];
+        assert_eq!(
+            plan(&from_b(&listed), &own, generation(1)),
+            Ok(Pull::Diverged {
+                common: Some(snapshot(1, 2)),
+                tail: 2,
+                to: snapshot(2, 3)
+            })
+        );
+    }
+
+    #[test]
+    fn a_copy_sharing_nothing_with_its_holder_is_set_aside_and_seeded() {
+        let listed = [snapshot(2, 1)];
+        let own = [snapshot(1, 7)];
+        assert_eq!(
+            plan(&from_b(&listed), &own, generation(1)),
+            Ok(Pull::Diverged {
+                common: None,
+                tail: 1,
+                to: snapshot(2, 1)
+            })
+        );
+    }
+
+    #[test]
+    fn nothing_is_pulled_from_a_machine_the_lease_does_not_name() {
+        let listed = [snapshot(2, 3)];
+        let mut source = from_b(&listed);
+        source.holder = Some("a");
+        let refused = plan(&source, &[], generation(0)).expect_err("refused");
+        assert_eq!(
+            refused,
+            Refusal::NotTheHolder {
+                machine: "b".to_owned(),
+                holder: "a".to_owned()
+            }
+        );
+        assert_eq!(
+            refused.to_string(),
+            "b is not the volume's holder: the Lease names a"
+        );
+        source.holder = None;
+        assert_eq!(
+            plan(&source, &[], generation(0)).map_err(|refused| refused.to_string()),
+            Err("b is not the volume's holder: the Lease names nobody".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_source_behind_the_lease_or_the_copy_is_refused_as_stale() {
+        let listed = [snapshot(1, 3)];
+        let mut source = from_b(&listed);
+        source.listed = generation(1);
+        let refused = plan(&source, &[], generation(0)).expect_err("refused");
+        assert_eq!(
+            refused,
+            Refusal::Stale {
+                listed: generation(1),
+                required: generation(2)
+            }
+        );
+        assert_eq!(
+            refused.to_string(),
+            "the source lists generation 0.1, below 0.2, which the Lease or this copy is at"
+        );
+        // The Lease read before a takeover, the copy already past it.
+        source.lease = generation(1);
+        assert_eq!(
+            plan(&source, &[], generation(2)),
+            Err(Refusal::Stale {
+                listed: generation(1),
+                required: generation(2)
+            })
+        );
+    }
+
+    #[test]
+    fn a_list_that_contradicts_itself_is_refused() {
+        let twice = [snapshot(2, 3), snapshot(2, 3)];
+        assert_eq!(
+            plan(&from_b(&twice), &[], generation(0)),
+            Err(Refusal::Inconsistent {
+                why: "a GUID listed twice"
+            })
+        );
+        let one_guid = [
+            snapshot(2, 3),
+            Snapshot {
+                sequence: 4,
+                ..snapshot(2, 3)
+            },
+        ];
+        assert_eq!(
+            plan(&from_b(&one_guid), &[], generation(0)),
+            Err(Refusal::Inconsistent {
+                why: "a GUID listed twice"
+            })
+        );
+        let later = [snapshot(3, 1)];
+        let refused = plan(&from_b(&later), &[], generation(0)).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "the source's list contradicts itself: a snapshot of a later generation than the source's"
+        );
+    }
+
+    #[test]
+    fn a_diverged_dataset_is_named_by_its_volume_and_generation() {
+        assert_eq!(
+            diverged("forgejo-repositories", generation(7)),
+            "atomos-diverged/forgejo-repositories-g0.7"
+        );
+    }
+
+    #[test]
+    fn a_copy_is_read_only_and_quiet_and_a_promoted_one_writable() {
+        assert_eq!(
+            received(Kind::FileSystem),
+            [
+                ("readonly", "on"),
+                ("canmount", "noauto"),
+                ("primarycache", "metadata")
+            ]
+        );
+        assert_eq!(
+            received(Kind::Volume),
+            [
+                ("readonly", "on"),
+                ("volmode", "none"),
+                ("primarycache", "metadata")
+            ]
+        );
+        assert_eq!(
+            promoted(Kind::FileSystem),
+            vec![("readonly", "off"), ("primarycache", "all")]
+        );
+        assert_eq!(
+            promoted(Kind::Volume),
+            vec![
+                ("readonly", "off"),
+                ("primarycache", "all"),
+                ("volmode", "dev")
+            ]
+        );
+    }
+
+    /// A chain of `length` snapshots of generation 1, then of generation 2
+    /// from `fork` on: a volume's history across one takeover at `fork`.
+    fn history(length: u64, fork: u64) -> Vec<Snapshot> {
+        (1..=length)
+            .map(|sequence| snapshot(if sequence >= fork { 2 } else { 1 }, sequence))
+            .collect()
+    }
+
+    /// The history a holder lists, and a copy's holding of it: the first
+    /// `held` snapshots, and after them, where those are all of generation
+    /// 1, `extra` more of generation 1 the history does not have -- the
+    /// tail of a former holder. A dataset's chain only ever goes on in a
+    /// generation as high, so no copy holds generation 1 after 2.
+    fn histories(length: u64, fork: u64, held: u64, extra: u64) -> (Vec<Snapshot>, Vec<Snapshot>) {
+        let listed = history(length, fork);
+        let mut own: Vec<Snapshot> = listed
+            .iter()
+            .copied()
+            .take(usize::try_from(held).expect("small"))
+            .collect();
+        if held < fork {
+            own.extend((0..extra).map(|more| Snapshot {
+                guid: 90_000 + more,
+                ..snapshot(1, held + 1 + more)
+            }));
+        }
+        (listed, own)
+    }
+
+    /// A copy's holding: a prefix of the history, perhaps with a tail of
+    /// generation 1 the history does not have after it.
+    fn holding() -> impl Strategy<Value = (u64, u64, u64, u64)> {
+        (2u64..12).prop_flat_map(|length| {
+            (
+                Just(length),
+                2..=length,
+                0..=length,
+                prop_oneof![Just(0u64), 1u64..4],
+            )
+        })
+    }
+
+    proptest! {
+        #[test]
+        fn a_pull_is_the_same_whatever_order_either_list_comes_in(
+            (length, fork, held, extra) in holding(),
+            seed in proptest::prelude::any::<Index>(),
+        ) {
+            let (listed, own) = histories(length, fork, held, extra);
+            let ordered = plan(&from_b(&listed), &own, generation(1));
+            let mut shuffled_listed = listed.clone();
+            let mut shuffled_own = own.clone();
+            let by = seed.index(listed.len());
+            shuffled_listed.rotate_left(by);
+            shuffled_listed.reverse();
+            if !shuffled_own.is_empty() {
+                let by = seed.index(shuffled_own.len());
+                shuffled_own.rotate_left(by);
+            }
+            prop_assert_eq!(plan(&from_b(&shuffled_listed), &shuffled_own, generation(1)), ordered);
+        }
+
+        #[test]
+        fn a_pull_brings_the_copy_to_the_source_s_newest_without_losing_a_snapshot(
+            (length, fork, held, extra) in holding(),
+        ) {
+            let (listed, own) = histories(length, fork, held, extra);
+            let newest = *listed.last().expect("at least two");
+            match plan(&from_b(&listed), &own, generation(1)) {
+                Ok(Pull::Current) => prop_assert!(own.last() == Some(&newest)),
+                Ok(Pull::Whole { to }) => {
+                    prop_assert_eq!(own, Vec::new());
+                    prop_assert_eq!(to, newest);
+                }
+                Ok(Pull::Incremental { from, to }) => {
+                    prop_assert_eq!(to, newest);
+                    prop_assert!(own.last() == Some(&from) && listed.contains(&from));
+                }
+                Ok(Pull::Diverged { common, tail, to }) => {
+                    prop_assert_eq!(to, newest);
+                    // What is set aside is exactly what the source lacks.
+                    let lacking = own.iter().filter(|snapshot| !listed.contains(snapshot)).count();
+                    prop_assert_eq!(tail, lacking);
+                    prop_assert!(tail > 0);
+                    prop_assert!(common.is_none_or(|common| listed.contains(&common)));
+                }
+                Err(refused) => prop_assert!(false, "refused: {}", atomos_journal::said(&refused)),
+            }
+        }
+
+        #[test]
+        fn a_source_listing_a_generation_below_what_the_copy_received_is_always_refused(
+            listed in 0u32..5,
+            highest in 0u32..5,
+        ) {
+            let snapshots = [snapshot(listed, 1)];
+            let source = Source {
+                machine: "b",
+                holder: Some("b"),
+                lease: generation(listed),
+                listed: generation(listed),
+                snapshots: &snapshots,
+            };
+            let planned = plan(&source, &[], generation(highest));
+            prop_assert_eq!(planned.is_err(), listed < highest);
+        }
+    }
+}

@@ -60,6 +60,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pools | yes | yes | yes | yes |
 | atomos-pppoe | yes | yes | yes | yes |
 | atomos-removal | yes | no -- four functions over the file system, held by their unit tests and by their callers' tests of what they take away | yes | no -- reads nothing a person or a file hands it |
+| atomos-replication | yes | yes | yes | yes |
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | no -- fuzzed as `read_settings` | yes |

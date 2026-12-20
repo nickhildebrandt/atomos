@@ -53,6 +53,9 @@ atomos-oci = { path = "../crates/atomos-oci" }
 atomos-pools = { path = "../crates/atomos-pools" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
+# A replicated volume's generation, its fencing token
+# (`read_replication_generation`).
+atomos-replication = { path = "../crates/atomos-replication" }
 atomos-revision = { path = "../crates/atomos-revision" }
 atomos-scan = { path = "../crates/atomos-scan" }
 atomos-settings = { path = "../crates/atomos-settings" }
@@ -470,6 +473,10 @@ path = "targets/read_modinfo.rs"
 [[bin]]
 name = "read_json_schema"
 path = "targets/read_json_schema.rs"
+
+[[bin]]
+name = "read_replication_generation"
+path = "targets/read_replication_generation.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

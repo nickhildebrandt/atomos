@@ -743,6 +743,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-replication"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-revision"
 version = "0.1.0"
 dependencies = [

@@ -44,6 +44,7 @@ members = [
     "crates/atomos-ingress",
     "crates/atomos-hardware",
     "crates/atomos-brake",
+    "crates/atomos-replication",
     "crates/atomos-gettext",
     "crates/atomos-desktop-kit",
     "crates/atomos-desktop-testkit",
@@ -300,6 +301,14 @@ debug = "line-tables-only"
 # seconds and the engine's own API tests 4.2; optimised, 1.8, 2.5 and 0.6. Its
 # overflow checks stay on, as a debug build has them.
 [profile.dev.package.atomos-jinja]
+opt-level = 3
+
+# The model check of the replication Lease explores 832,008 runs of three
+# agents under every fault schedule and every rule taken away: unoptimised it
+# took 35.9 seconds and 8 minutes 48 of the cores, optimised 8.7 and 2
+# minutes ([measurement 0113](docs/measurements/0113-the-replication-model-check.md)).
+# Its overflow checks stay on, as a debug build has them.
+[profile.dev.package.atomos-replication]
 opt-level = 3
 
 # What is compiled is what is optimised, not how long compiling takes. Fat LTO

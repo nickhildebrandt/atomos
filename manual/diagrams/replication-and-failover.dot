@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Replication and failover (manual/src/concepts/replication-and-failover.md,
+// decision 0127): one holder named by the Lease, copies pulled from it, and
+// the four conditions of a takeover. Not built yet: every step is planned.
+
+digraph "How a copy takes a volume over" {
+    node [shape=box, style=dashed];
+    edge [fontsize=12, style=dashed];
+
+    subgraph cluster_holder {
+        label="The holder (planned)";
+        holder [label="Serves the volume\nrenews the Lease every 5 s", class="accent"];
+        fence [label="May hold no more:\nstops its workload,\ntakes a final snapshot"];
+    }
+
+    subgraph cluster_cluster {
+        label="Its site's Kubernetes (planned)";
+        lease [label="The Lease\nholder and generation"];
+        verdict [label="The server declared lost"];
+    }
+
+    subgraph cluster_copy {
+        label="A copy (planned)";
+        copy [label="Pulls the holder's snapshots\nincremental raw ZFS sends"];
+        takeover [label="Takes over: waited the Lease out,\nholds the newest copy,\nraises the generation"];
+    }
+
+    holder -> lease [label="renewals"];
+    holder -> fence [label="renewals fail"];
+    holder -> copy [label="snapshots, pulled"];
+    lease -> takeover [label="unchanged long enough"];
+    verdict -> takeover [label="lost"];
+    copy -> takeover;
+    takeover -> lease [label="one write"];
+}

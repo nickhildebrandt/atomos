@@ -827,6 +827,10 @@ check_dependency_direction() {
         # A directory taken away whole (§5d rule 41): the command line's kept
         # versions and test runs, and the oracles' tree. A leaf.
         "atomos-removal:"
+        # The decisions of atomos's own replication (decision 0127): the
+        # fencing token, the Lease's belief, whom a copy is pulled from, the
+        # snapshots' grid. A leaf, which decides and does nothing.
+        "atomos-replication:"
         # What an image needs of a machine's hardware and what a machine has,
         # read from its kernel, and the one comparison of the two (Q-318):
         # the build derives the one, the installer, the updater and doctor

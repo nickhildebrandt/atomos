@@ -454,7 +454,12 @@ updater and `atomos doctor` refuse, and [decision
 0097](docs/decisions/0097-the-velocity-brake.md), which made the velocity
 brake -- one count, one ledger and one approval, executed alike by every
 party where an act takes effect and signed in the command line -- a crate
-of its own that none of them owns, and the owner's decision of 2026-12-18
+of its own that none of them owns, and [decision
+0127](docs/decisions/0127-volumes-replicated-by-atomos.md), which made the
+decisions of atomos's own replication of the volumes that do not replicate
+themselves -- the fencing token, the node agent's Lease held on the boot
+clock, whom a copy is pulled from and the snapshots' grid -- a leaf every
+party decides alike by, and the owner's decision of 2026-12-18
 that rewrote the GNOME desktop in Rust, [decision
 0103](docs/decisions/0103-the-desktop-s-licence-boundary.md), whose apps are
 a model and a program each, built on a kit and tested by a harness of
@@ -518,6 +523,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-xtask` | The workspace's own tasks, run as `cargo xtask`: the manual built and checked; the Debian packages the oracles ask pinned and laid out; never shipped |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
+| `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, and the MO file the C library looks a translation up in, written |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its translations, its settings, its about dialog and its keyboard shortcuts, on GTK 4 and libadwaita |
 | `atomos-desktop-testkit` | The atomos Desktop's test harness: a headless display a GTK test draws on, a widget's rendering held to its reference image, its accessibility tree asserted, and an app's translations compiled for a test |
@@ -577,6 +583,12 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   command line signs what they check: `atomos-update` executes it on the
   machine, `atomos-config` reads a project's limits into it, `atomos-cli`
   signs its approvals (decision 0097).
+- `atomos-replication` depends on nothing of this project. It decides and
+  does nothing -- no process, no file, no clock read, no Kubernetes client
+  -- so that the node agent that holds a Lease, the program a copy is
+  pulled by and the model check that holds both to their properties run
+  one function each, and a successor, the holder and a copy weigh a
+  generation alike (decision 0127).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`

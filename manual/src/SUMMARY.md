@@ -72,6 +72,7 @@
   - [Updates and boot assessment](concepts/updates-and-boot-assessment.md)
   - [Rate limits and floods](concepts/rate-limits-and-floods.md)
   - [Backups](concepts/backups.md)
+  - [Replication and failover](concepts/replication-and-failover.md)
   - [Sealed journals](concepts/sealed-journals.md)
   - [XDP before the network stack](concepts/xdp-before-the-stack.md)
   - [The velocity brake](concepts/the-velocity-brake.md)
