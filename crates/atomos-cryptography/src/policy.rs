@@ -969,9 +969,8 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
     },
     ExceptionRow {
         exception: Exception::Ex7,
-        place: "legacy reads: XChaCha20-Poly1305 vaults, SSHSIG admissions and commits, \
-                PKCS#8 Ed25519 administrator keys, a converted project's SHA-1 history, and \
-                the SHA-1 object names of atomos's own repository, read at build time",
+        place: "legacy reads: SSHSIG admissions and commits, PKCS#8 Ed25519 administrator \
+                keys, a converted project's SHA-1 history, and the SHA-1 object names of atomos's own repository, read at build time",
         algorithm: "read-only, converted on contact",
         constraint: "data written before",
         ends: "1.0",

@@ -36,7 +36,7 @@ operation:
 | What | Where | Was | Now |
 | --- | --- | --- | --- |
 | The vault's key derivation, Argon2id | `atomos-vault` | `argon2` | `openssl::kdf::argon2id` (OpenSSL 3.2 and later), the same parameters, the lanes in sequence as before: 1.40 s rather than 1.09 s ([measurement 0048](../measurements/0048-openssls-argon2id.md)) |
-| The vault's seal | `atomos-vault` | `chacha20poly1305`, XChaCha20-Poly1305 | OpenSSL's AES-256-GCM-SIV, a 96-bit random nonce ([Q-236](../QUESTIONS.md#settled)); the old cipher read by `atomos vault check` alone, to seal an old vault again, until 1.0 |
+| The vault's seal | `atomos-vault` | `chacha20poly1305`, XChaCha20-Poly1305 | OpenSSL's AES-256-GCM-SIV, a 96-bit random nonce ([Q-236](../QUESTIONS.md#settled)); the old cipher read by `atomos vault check` alone, to seal an old vault again, until 1.0 -- that read removed 2026-12-20 (no compatibility before 1.0) |
 | The runtime vault's key, HKDF-SHA256 | `atomos-vault` | `hkdf` | OpenSSL's HKDF |
 | base64 | `atomos-vault`, `atomos-dyndns` | `base64ct`, a decoder of our own | `openssl::base64` |
 | SHA-256 | config, settings, oci, engine, vault | `sha2` | `openssl::sha` |
@@ -61,6 +61,11 @@ hold with vaults written by the old code. Its cipher is the one thing OpenSSL
 does not have, XChaCha20-Poly1305's 192-bit nonce: the owner's answer to
 [Q-236](../QUESTIONS.md#settled) made it AES-256-GCM-SIV, and
 `chacha20poly1305` stays only to read a vault sealed before, until 1.0.
+
+*Amended 2026-12-20:* that read is gone, and `chacha20poly1305` with it,
+under the owner's rule of 2026-12-14 -- no compatibility before 1.0. A vault
+sealed before Q-236 is refused as any vault that does not open; OpenSSL is
+the one cipher implementation in atomos's own code.
 
 ## The alternatives
 

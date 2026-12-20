@@ -850,8 +850,10 @@ check_dependency_direction() {
         "atomos-cryptography: atomos-journal"
         # The atomos Desktop (decision 0103): a family nothing else of atomos
         # depends on. GNU gettext's catalogues, a file format both a test and
-        # the build write: a leaf. The kit every app is built on: the identity
-        # its about dialog shows and an error said whole (§5d rule 39). An
+        # the build write: a leaf. The C library's message domains bound, the
+        # third unsafe exception crate (§3, decision 0120): a leaf. The kit
+        # every app is built on: the identity its about dialog shows, an
+        # error said whole (§5d rule 39) and the app's domain bound. An
         # app's model depends on no GTK and nothing of this project but the
         # catalogues' leaf, whose printf filler is the desktop's one (rules
         # R9.2); its program on its model, the kit and the same leaves. The harness,
@@ -859,7 +861,8 @@ check_dependency_direction() {
         # ever a development dependency (§5d rule 3); it is built on the
         # harness of atomos-testkit, whose timeouts it waits by.
         "atomos-gettext:"
-        "atomos-desktop-kit: atomos-journal atomos-version"
+        "atomos-textdomain:"
+        "atomos-desktop-kit: atomos-journal atomos-textdomain atomos-version"
         "atomos-desktop-testkit: atomos-gettext atomos-testkit"
         "atomos-calculator-model: atomos-gettext"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
@@ -877,6 +880,11 @@ check_dependency_direction() {
         "atomos-graphics:"
         "atomos-wayland: atomos-journal"
         "atomos-compositor: atomos-graphics atomos-journal atomos-wayland"
+        # A bill of materials held to CycloneDX's own JSON Schema (decision
+        # 0119): on no line's right-hand side, so that it is only ever a
+        # development dependency -- atomos-engine's tests hold every bill a
+        # build writes to it -- and depending on nothing of this project.
+        "atomos-cyclonedx:"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -1638,6 +1646,15 @@ check_no_external_commands() {
     # in no product binary; one path again.
     local writer_path="crates/atomos-testkit/src/executable.rs"
 
+    # The harness's runner of a program a test runs to its end: the owner's
+    # decision of 2026-12-20 (Q-520) that put snapbox's place in
+    # atomos-testkit, recorded in decision 0072's amendment of that day.
+    # `atomos` as a reader of the manual runs it, typed its input, what it
+    # says kept, within a deadline that ends its process group. In no
+    # image, linked into no product binary, only ever a development
+    # dependency (§5d rule 3); one path again.
+    local runner_path="crates/atomos-testkit/src/run.rs"
+
     # The assertion daemon, for the same reason and a narrower one. §3 is about
     # what an operator's build reaches for; this runs on the target, in a test
     # image only (§5), and *running programs to see what the machine says* is
@@ -1688,6 +1705,7 @@ check_no_external_commands() {
         [ "$relpath" = "$sandbox_path" ] && continue
         [ "$relpath" = "$harness_path" ] && continue
         [ "$relpath" = "$writer_path" ] && continue
+        [ "$relpath" = "$runner_path" ] && continue
         [ "$relpath" = "$daemon_path" ] && continue
         [ "$relpath" = "$resolution_path" ] && continue
         # Inside a #[cfg(test)] module the same exemption applies.
@@ -4653,16 +4671,17 @@ check_core_paths() {
 # Stage: unsafe — §3, and the reason the check is not optional
 # ---------------------------------------------------------------------------
 
-# The granted exceptions (§3, §15.1): atomos-init's syscall module, and
+# The granted exceptions (§3, §15.1): atomos-init's syscall module,
 # atomos-graphics' module of foreign calls into Mesa (the owner's graphics
-# exception of 2026-12-18, decision 0113). Adding a path here is a visible
-# diff.
-UNSAFE_ALLOWLIST=("crates/atomos-init/src/sys.rs" "crates/atomos-graphics/src/raw.rs")
+# exception of 2026-12-18, decision 0113), and atomos-textdomain's module of
+# foreign calls into the C library's gettext (the owner's of 2026-12-20,
+# decision 0120). Adding a path here is a visible diff.
+UNSAFE_ALLOWLIST=("crates/atomos-init/src/sys.rs" "crates/atomos-graphics/src/raw.rs" "crates/atomos-textdomain/src/raw.rs")
 # A crate that holds such a module cannot carry forbid and still hold it:
 # forbid is deliberately not liftable from inside the crate. Its root carries
 # deny, and this stage supplies the strength the attribute would have. See
 # Q-004.
-UNSAFE_DENY_ROOTS=("crates/atomos-init/src/main.rs" "crates/atomos-graphics/src/lib.rs")
+UNSAFE_DENY_ROOTS=("crates/atomos-init/src/main.rs" "crates/atomos-graphics/src/lib.rs" "crates/atomos-textdomain/src/lib.rs")
 
 is_unsafe_deny_root() {
     local candidate="$1"
@@ -4686,7 +4705,7 @@ stage_unsafe() {
         fi
         grep -qE '^[[:space:]]*#!\[forbid\(unsafe_code\)\]' "$root" && continue
         fail "$relpath must carry #![forbid(unsafe_code)] (§3)"
-        action "add it at the crate root; only atomos-init and atomos-graphics are exempt, and they use deny"
+        action "add it at the crate root; only atomos-init, atomos-graphics and atomos-textdomain are exempt, and they use deny"
     done < <(crate_roots)
 
     # deny is softenable by a further #[allow]; forbid is not. That difference
@@ -4699,8 +4718,8 @@ stage_unsafe() {
         [ "$count" -eq 0 ] && continue
         allow_total=$((allow_total + count))
         if ! is_unsafe_allowlisted "$relpath"; then
-            fail "$relpath lifts the unsafe lint (§3 permits that only in the two allowlisted modules)"
-            action "a system call belongs in atomos-init's syscall module, a call into Mesa in atomos-graphics' raw module, not here"
+            fail "$relpath lifts the unsafe lint (§3 permits that only in the three allowlisted modules)"
+            action "a system call belongs in atomos-init's syscall module, a call into Mesa in atomos-graphics' raw module, a call into the C library's gettext in atomos-textdomain's, not here"
         elif [ "$count" -ne 1 ]; then
             fail "$relpath carries $count allow(unsafe_code) attributes (§3 permits exactly one)"
         fi
@@ -4713,7 +4732,7 @@ stage_unsafe() {
             [ -z "$line" ] && continue
             unsafe_uses=$((unsafe_uses + 1))
             if ! is_unsafe_allowlisted "$relpath"; then
-                fail "$relpath:$line uses unsafe outside the two allowlisted modules (§3, §15)"
+                fail "$relpath:$line uses unsafe outside the three allowlisted modules (§3, §15)"
                 continue
             fi
             # Walk up through the comment block directly above, not just the
@@ -4757,7 +4776,7 @@ stage_unsafe() {
     if [ "$unsafe_uses" -eq 0 ]; then
         note "no unsafe anywhere; every crate root forbids or denies it"
     else
-        note "$unsafe_uses unsafe use(s), each in one of the two allowlisted modules under a SAFETY comment"
+        note "$unsafe_uses unsafe use(s), each in one of the three allowlisted modules under a SAFETY comment"
     fi
     check_gtk_macros
 }

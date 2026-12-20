@@ -1700,18 +1700,38 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     assert!(!said.contains("vault-entry-unused"), "{said}");
 }
 
+/// The passphrase [`under_a_passphrase`] seals its vault under.
+const BEFORE_0057: &str = "the passphrase of a vault sealed before decision 0057";
+
+/// A vault sealed under [`BEFORE_0057`], as a project's vault was before
+/// decision 0057, at the floor's cost: its entries `pppoe-isp` and
+/// `wlan_office`.
+fn under_a_passphrase() -> String {
+    use secrecy::SecretBox;
+    let mut vault = atomos_vault::Vault::create(
+        &SecretBox::new(Box::from(BEFORE_0057)),
+        atomos_cryptography::password::Cost::FLOOR,
+    )
+    .expect("a vault");
+    for (name, secret) in [
+        ("pppoe-isp", "hunter2"),
+        ("wlan_office", "the wireless passphrase"),
+    ] {
+        vault
+            .put(name, &SecretBox::new(Box::new(secret.as_bytes().to_vec())))
+            .expect("put");
+    }
+    vault.written().expect("written")
+}
+
 #[test]
 fn a_vault_sealed_under_a_passphrase_is_moved_to_its_first_administrator_s_key() {
-    // A vault of then (written 2026-10-19, XChaCha20-Poly1305, before Q-236),
-    // and of before decision 0057, sealed under a passphrase: its project's
-    // first administrator moves it to their key, every entry as it was.
-    let at = project_of_gw("before-q236");
-    let phrase = "the passphrase of a vault written with RustCrypto";
-    std::fs::write(
-        at.join("atomos.project.vault"),
-        include_str!("../../atomos-vault/data/before-openssl.vault"),
-    )
-    .expect("the old vault");
+    // A vault of before decision 0057, sealed under a passphrase: its
+    // project's first administrator moves it to their key, every entry as it
+    // was.
+    let at = project_of_gw("before-0057");
+    let phrase = BEFORE_0057;
+    std::fs::write(at.join("atomos.project.vault"), under_a_passphrase()).expect("the old vault");
     let (ok, said) = run(&at, &["vault", "set", "token"], &[PHRASE, "a secret"]);
     assert!(!ok, "{said}");
     assert!(said.contains("`atomos vault move"), "{said}");
@@ -1915,12 +1935,8 @@ fn a_vault_sealed_under_a_passphrase_moves_only_to_a_list_vouched_for() {
     // until `vault move` has, and that encrypts it to the list only once each
     // fingerprint is vouched for -- the file is anyone's who can write to it.
     let at = filled("moved-when-vouched");
-    let phrase = "the passphrase of a vault written with RustCrypto";
-    std::fs::write(
-        at.join("atomos.project.vault"),
-        include_str!("../../atomos-vault/data/before-openssl.vault"),
-    )
-    .expect("the old vault");
+    let phrase = BEFORE_0057;
+    std::fs::write(at.join("atomos.project.vault"), under_a_passphrase()).expect("the old vault");
     let (ok, said) = run(&at, &["vault", "show", "pppoe-isp", "--reveal"], &[PHRASE]);
     assert!(!ok && said.contains("`atomos vault move"), "{said}");
     // Its names are read as they are, needing nothing.

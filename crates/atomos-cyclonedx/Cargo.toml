@@ -1,0 +1,26 @@
+[package]
+name = "atomos-cyclonedx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused"
+
+[dependencies]
+# The documents a schema and a bill are, as atomos-engine writes them.
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The SHA-256 the schema's and the examples' pins are taken with (decision
+# 0074).
+atomos-cryptography = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+hex = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

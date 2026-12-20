@@ -24,14 +24,12 @@
 #
 # kind	subject	scope	ends	why
 dependency	atomos-vault/openssl	normal	phase 2, items 2 to 5 and 18	the administrators' keys, their SSHSIG signatures and the vault's age recipients, and the internal CA's P-384 keys and certificates
-dependency	atomos-vault/chacha20poly1305	dev	EX-7	the tests of the conversion make a vault sealed as before Q-236; atomos-cryptography reads the cipher, until 1.0
 file	crates/atomos-vault/src/administrator/key.rs	code	phase 2, item 4	the administrator's Ed25519 key in encrypted PKCS#8, which the seed file replaces
 file	crates/atomos-vault/src/administrator/mod.rs	code	phase 2, item 4	an administrator's key read and its errors, which the seed file replaces
 file	crates/atomos-vault/src/administrator/recipient.rs	code	phase 2, item 3	the vault's key wrapped age-style to X25519 under HKDF-SHA-256 with a salt, which HPKE with MLKEM1024-P384 replaces
 file	crates/atomos-vault/src/administrator/signature.rs	code	phase 2, items 2 and 5	SSHSIG over SHA-512, which the composite signature replaces
 file	crates/atomos-vault/src/authority.rs	code	phase 2, item 18	the internal CA: P-384 keys, HKDF-SHA-384 scalars and X.509, until its one scalar function moves into derive
 file	crates/atomos-vault/src/format.rs	test	test	the test module's OpenSSL error, the cause of a refusal the cryptography passes on, said in the vault's words
-file	crates/atomos-vault/src/lib.rs	test	EX-7	the test module's vault sealed as before Q-236, to show it converted
 file	crates/atomos-vault/tests/authority.rs	test	test	the CA's certificates read back and checked by OpenSSL's own verifier, the reference
 dependency	atomos-engine/openssl	normal	phase 2, items 4, 9, 13, 14 and 22	SSH and WireGuard keys, Secure Boot's signature, the PCR policy's, Debian's and OpenZFS's OpenPGP signatures, the test world's certificates
 file	crates/atomos-engine/src/material.rs	code	phase 2, items 4 and 9	SSH's Ed25519 keys (EX-4) and WireGuard's X25519 keys, which the keys module makes
@@ -66,10 +64,6 @@ file	crates/atomos-testd/src/probe/tls.rs	test	phase 2, item 10	a TLS server of 
 dependency	tempfile/getrandom	normal	non-security	a temporary file's name
 dependency	zip/getrandom	normal	non-security	the zip crate's salt and ZipCrypto header of an encrypted entry it writes, which the Archive Manager never asks for, and the name of a folder its streamed extraction stages in, which the Archive Manager does not use
 dependency	tempfile/fastrand	normal	non-security	a temporary file's name
-dependency	ahash/getrandom	normal	non-security	a hash table's seed, against collisions an input is made for
-dependency	jsonschema/getrandom	normal	non-security	its hash tables' seed, on WebAssembly alone
-dependency	jsonschema-value/getrandom	normal	non-security	its hash tables' seed, on WebAssembly alone
-dependency	referencing/getrandom	normal	non-security	its hash tables' seed, on WebAssembly alone
 dependency	jobserver/getrandom	normal	non-security	a Windows semaphore's name, at build time
 dependency	proptest/rand	normal	non-security	the cases a property test is run on
 dependency	proptest/chacha20	normal	non-security	the generator a property test's cases come from

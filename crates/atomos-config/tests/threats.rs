@@ -839,7 +839,9 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
 /// the pages an app of the atomos Desktop shows a person as a link -- the
 /// project's manual and website, the page of the GNOME app it ports --
 /// which the person's browser opens, judged by the protection like any
-/// other page; and a feed's host, which the machines that fetch it pass, as
+/// other page; the identifier of JSON Schema's draft 7, a name a schema's
+/// `$schema` gives and `atomos-cyclonedx` compares, never fetched; and a
+/// feed's host, which the machines that fetch it pass, as
 /// the test above says of those its machine fetches.
 fn reached_by_nobody(host: &str) -> bool {
     let reserved = ["example", "invalid", "test", "localhost", "local"];
@@ -854,6 +856,9 @@ fn reached_by_nobody(host: &str) -> bool {
             // pages of the Clocks and the Archive Manager link as their
             // origins: links a person may follow, never fetched.
             "gitlab.gnome.org",
+            // `http://json-schema.org/draft-07/schema#`: a URI the draft
+            // names itself by, compared as text (decision 0119).
+            "json-schema.org",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == host)

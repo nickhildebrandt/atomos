@@ -153,7 +153,9 @@ every entry goes into a vault encrypted to them;
 that vault is opened again with the administrator's key and every entry
 held to the old one's; only then is it written in the old one's place, in
 one rename. A vault of before 2026-10-28 (Q-236) is read with its cipher on
-the way. `atomos vault passphrase` is gone.
+the way (*amended 2026-12-20:* no longer -- that read went under the
+owner's rule of 2026-12-14, no compatibility before 1.0, and such a vault
+is refused as any that does not open). `atomos vault passphrase` is gone.
 
 **The vault, not the file, says whom it is encrypted to** once it is.
 Adding and removing an administrator compare the file's list with the

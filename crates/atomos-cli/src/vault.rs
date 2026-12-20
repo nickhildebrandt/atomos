@@ -501,9 +501,7 @@ fn moved(
     let reopened = project::Vault::open(&new, key).context(format!(
         "the moved vault does not open with your key, and {left}"
     ))?;
-    let old = Vault::open(written, passphrase)
-        .or_else(|_| Vault::converted(written, passphrase))
-        .context("opening the vault as it was")?;
+    let old = Vault::open(written, passphrase).context("opening the vault as it was")?;
     held_alike(&old, &reopened, &Vault::names(written)?).context(left)?;
     Ok((reopened, new))
 }

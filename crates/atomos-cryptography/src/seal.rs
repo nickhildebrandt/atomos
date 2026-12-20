@@ -2,14 +2,12 @@
 
 //! atomos's own seal under a long-lived key: AES-256-GCM-SIV (RFC 8452,
 //! Q-236), a fresh random nonce in front of what is sealed and the tag after
-//! it, bound to what it belongs to -- and the cipher before it,
-//! XChaCha20-Poly1305, read alone until 1.0 (EX-7).
+//! it, bound to what it belongs to.
 //!
 //! Moved here from the vault (decision 0074), byte for byte: a vault sealed
-//! before opens as it did, and what is sealed now is what was sealed.
+//! under AES-256-GCM-SIV before the move opens as it did, and what is sealed
+//! now is what was sealed. A vault sealed before Q-236 opens no more.
 
-use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use openssl::cipher::Cipher;
 use openssl::cipher_ctx::CipherCtx;
 use secrecy::{ExposeSecret as _, SecretBox};
@@ -41,10 +39,6 @@ pub const TAG: usize = policy::SEAL.tag;
 // The key every seal takes is the cipher's: a policy that named a cipher of
 // another key length would not build.
 const _: () = assert!(policy::SEAL.aead.key() == KEY);
-
-/// The nonce of the cipher a vault was sealed with before Q-236,
-/// XChaCha20-Poly1305: 192 bits.
-pub const NONCE_BEFORE: usize = 24;
 
 /// Why nothing was sealed.
 #[derive(Debug, thiserror::Error)]
@@ -135,41 +129,11 @@ pub fn unseal(key: &Key, sealed: &[u8], about: &[u8]) -> Result<SecretBox<Vec<u8
     Ok(plain)
 }
 
-/// Open something sealed with the cipher a vault had before Q-236,
-/// XChaCha20-Poly1305, its 192-bit nonce in front: read by the vault's
-/// conversion alone, which seals it again, and by an open that says a vault
-/// is in that form. The one place the `RustCrypto` crate stays, until 1.0
-/// (Q-122, EX-7).
-///
-/// # Errors
-///
-/// [`Shut`], whatever kept it shut.
-pub fn unseal_before_q236(
-    key: &Key,
-    sealed: &[u8],
-    about: &[u8],
-) -> Result<SecretBox<Vec<u8>>, Shut> {
-    let (nonce, rest) = sealed.split_at_checked(NONCE_BEFORE).ok_or(Shut)?;
-    let cipher = XChaCha20Poly1305::new(key.expose_secret().into());
-
-    let nonce: [u8; NONCE_BEFORE] = nonce.try_into().map_err(|_| Shut)?;
-    let plain = cipher
-        .decrypt(
-            &XNonce::from(nonce),
-            Payload {
-                msg: rest,
-                aad: about,
-            },
-        )
-        .map_err(|_| Shut)?;
-    Ok(SecretBox::new(Box::new(plain)))
-}
-
 #[cfg(test)]
 mod tests {
     use secrecy::SecretBox;
 
-    use super::{NONCE_BEFORE, seal, unseal, unseal_before_q236};
+    use super::{seal, unseal};
     use crate::secret::{KEY, Key};
 
     fn key(byte: u8) -> Key {
@@ -253,36 +217,6 @@ mod tests {
         for length in 0..24 {
             assert!(unseal(&key(1), &vec![0u8; length], b"n").is_err());
         }
-    }
-
-    #[test]
-    fn what_was_sealed_before_q236_opens_bound_to_what_it_was_bound_to() {
-        use chacha20poly1305::aead::{Aead as _, KeyInit as _, Payload};
-        use chacha20poly1305::{XChaCha20Poly1305, XNonce};
-        use secrecy::ExposeSecret as _;
-
-        let nonce = [9u8; NONCE_BEFORE];
-        let mut sealed = nonce.to_vec();
-        sealed.extend(
-            XChaCha20Poly1305::new((&[1u8; KEY]).into())
-                .encrypt(
-                    &XNonce::from(nonce),
-                    Payload {
-                        msg: b"a secret",
-                        aad: b"its name",
-                    },
-                )
-                .expect("sealed"),
-        );
-        let opened = unseal_before_q236(&key(1), &sealed, b"its name").expect("opened");
-        assert_eq!(opened.expose_secret().as_slice(), b"a secret");
-        assert!(unseal_before_q236(&key(1), &sealed, b"another name").is_err());
-        assert!(unseal_before_q236(&key(2), &sealed, b"its name").is_err());
-        assert!(unseal_before_q236(&key(1), &sealed[..NONCE_BEFORE - 1], b"its name").is_err());
-        // And the cipher of today does not open it, nor it the cipher of today.
-        assert!(unseal(&key(1), &sealed, b"its name").is_err());
-        let today = seal(&key(1), b"a secret", b"its name").expect("sealed");
-        assert!(unseal_before_q236(&key(1), &today, b"its name").is_err());
     }
 
     #[test]

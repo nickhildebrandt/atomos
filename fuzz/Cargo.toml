@@ -24,6 +24,9 @@ atomos-cache = { path = "../crates/atomos-cache" }
 # `choice-not-written` from any input (decision 0100).
 atomos-config = { path = "../crates/atomos-config", features = ["recommended"] }
 atomos-cryptography = { path = "../crates/atomos-cryptography" }
+# A JSON schema as the checker of a bill of materials reads it, and a
+# document held to CycloneDX's schema (`read_json_schema`, decision 0119).
+atomos-cyclonedx = { path = "../crates/atomos-cyclonedx" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
 # A machine's hardware as its kernel says it and the record of it
@@ -101,7 +104,8 @@ flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 # editor's model of either.
 granit-parser = "=1.3.0"
 serde-saphyr = "=1.3.0"
-serde_json = "1.0.151"
+# The workspace's floor: 1.0.157 fixed the three advisories of 2026-12-06.
+serde_json = "1.0.157"
 
 [[bin]]
 name = "check_machine"
@@ -444,6 +448,10 @@ path = "targets/check_texture_upload.rs"
 [[bin]]
 name = "check_shm_buffer"
 path = "targets/check_shm_buffer.rs"
+
+[[bin]]
+name = "read_json_schema"
+path = "targets/read_json_schema.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.

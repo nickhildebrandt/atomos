@@ -75,6 +75,9 @@ zeroize = { workspace = true }
 [dev-dependencies]
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { workspace = true, features = ["recommended"] }
+# The bill of materials held to CycloneDX's own JSON Schema, as published and
+# pinned by its hashes (decisions 0046 and 0119): no network, no TLS.
+atomos-cyclonedx = { workspace = true }
 # Where atomos-init finds what a build carries for a boot on trial
 # (decision 0067), held equal to where the build writes it -- the same
 # direction as the keyring's below.
@@ -88,9 +91,6 @@ atomos-keyring = { workspace = true }
 atomos-pools = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
-# The bill of materials held to CycloneDX's own JSON schema, vendored with
-# its checksum (decision 0046): no network, no file loading, no TLS.
-jsonschema = { workspace = true }
 # The order of a build's steps is a property of any graph of them, not of the
 # few a fixture shows (Q-106).
 proptest = { workspace = true }

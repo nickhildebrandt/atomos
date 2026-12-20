@@ -6,7 +6,8 @@ the implementation of roadmap M14.9; replaces the design's `trycmd`
 [0087](0087-the-documentation-explains-the-principles.md) (2026-12-14): what
 is printed is held by `atomos_testkit::transcript`, `[..]` one field of a
 line, and the brain's transcripts by the same rule in `tests/documented.rs`;
-snapbox runs the commands
+snapbox runs the commands -- and on 2026-12-20 (below, "Later"):
+`atomos_testkit::run` runs them, and snapbox is gone
 
 ## Context
 
@@ -106,3 +107,26 @@ stage 3 marker.
   the three, an `atomos` that asks what the page does not say -- fails in
   stage 3, on the test laptop; the stage-2 test refuses the first kind
   already.
+
+## Later
+
+**2026-12-20.** snapbox is replaced by a runner of atomos's own,
+`atomos_testkit::run` -- a `Run` over `std::process::Command` with the
+words of that type and of snapbox's `cmd`: arguments, environment and
+directory, `stdin` typed through a pipe of its own, `stderr_to_stdout`,
+and `timeout`, which takes a `Timeout` category rather than a duration
+(CONTRIBUTING.md §5d rule 35). The owner's decision of that day: what was
+left of snapbox here was that one helper, and it brought five crates for
+it; its diff, which nothing read any more since the output is held by
+`atomos_testkit::transcript` (0087), went with it. The runner holds only
+what the tests use, and does better what they need: the deadline bounds
+the whole run, reading included -- the program is started in a process
+group of its own, and at the deadline the whole group is killed and the run
+is an error that says what ran, the deadline and what it had said, where
+snapbox killed the program alone, returned its killed status as though it
+had ended, and kept reading a pipe a child of it still held. A program
+that ends without reading all its input is no failure of the run's. The
+format stays trycmd's, read by atomos's own code already: the page's
+transcripts by `tests/common/transcript.rs`, the output by
+`atomos_testkit::transcript`. The decision keeps its name, which says what
+was decided on 2026-12-13.

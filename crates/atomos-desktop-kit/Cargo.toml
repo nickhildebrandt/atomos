@@ -17,10 +17,11 @@ harness = false
 adw = { workspace = true }
 # What a failure is said as, with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
+# The C library's message domain bound for the app, by atomos's own binding
+# (decision 0120).
+atomos-textdomain = { workspace = true }
 # The version and commit the about dialog shows (decision 0068).
 atomos-version = { workspace = true }
-# The C library's gettext, bound for the app's domain (decision 0104).
-gettext-rs = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

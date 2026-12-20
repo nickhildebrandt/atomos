@@ -27,12 +27,15 @@ including what a person sees and what a screen reader reads.
    - `sourceview5` 0.11 with `v5_16`.
 
    They link Debian's libraries dynamically (decision 0039).
-2. **Translations through the C library**, with `gettext-rs` 0.9 and its
-   `gettext-system` feature:
-   - On glibc its build script runs nothing.
-   - Only its safe `bindtextdomain` and `bind_textdomain_codeset` are
-     called. GTK sets the locale in `gtk_init`, so nothing calls
-     `setlocale`, which gettext-rs marks `unsafe`.
+2. **Translations through the C library**, the domain bound by
+   `atomos-textdomain`, atomos's own binding of the C library's two calls
+   (**changed 2026-12-20**, [decision
+   0120](0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md):
+   `gettext-rs` 0.9 made them before, with its `gettext-system` feature):
+   - Nothing is compiled: glibc holds both functions.
+   - Only `bindtextdomain` and `bind_textdomain_codeset` are called. GTK
+     sets the locale in `gtk_init`, so nothing calls `setlocale`, which is
+     not safe while other threads run.
    - Every message is looked up with its domain named (`dgettext`,
      `dngettext`, `dpgettext2`), as GtkBuilder does for an interface whose
      `<interface domain="...">` names one.

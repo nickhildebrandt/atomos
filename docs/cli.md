@@ -734,8 +734,7 @@ for each of them and for no other. Then that passphrase is asked once more,
 every entry is put into a vault encrypted to them, that vault is opened
 again with your key and each entry held to the old one's, and only then is
 it written in the old one's place -- a run cut short, or an entry that
-differs, leaves the old one as it was. A vault sealed before 2026-10-28
-(Q-236) is moved the same way, read with the cipher it was sealed with.
+differs, leaves the old one as it was.
 
 | Verb | |
 | --- | --- |

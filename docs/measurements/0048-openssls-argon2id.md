@@ -38,6 +38,9 @@ compiled for x86-64-v3, as everything this workspace compiles is.
 runtime vault written on the same day by the `argon2`, `hkdf` and `base64ct`
 crates (`crates/atomos-vault/data/` and `tests/fixtures/conversion/`) with
 OpenSSL's Argon2id, HKDF and base64. A key derived differently opens neither.
+*2026-12-20:* that test and its two files are gone with the read of a vault
+sealed before Q-236 (no compatibility before 1.0). The times above stand;
+that the crates and OpenSSL derive the same key is no longer held by a test.
 
 ## What it means
 

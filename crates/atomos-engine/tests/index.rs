@@ -441,71 +441,6 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     }
 }
 
-/// CycloneDX's own JSON schema, vendored (decision 0046): the four files, by
-/// the name the main one refers to the others by.
-const SCHEMAS: [(&str, &str); 4] = [
-    (
-        "bom-1.7.schema.json",
-        include_str!("fixtures/cyclonedx/bom-1.7.schema.json"),
-    ),
-    (
-        "spdx.schema.json",
-        include_str!("fixtures/cyclonedx/spdx.schema.json"),
-    ),
-    (
-        "jsf-0.82.schema.json",
-        include_str!("fixtures/cyclonedx/jsf-0.82.schema.json"),
-    ),
-    (
-        "cryptography-defs.schema.json",
-        include_str!("fixtures/cyclonedx/cryptography-defs.schema.json"),
-    ),
-];
-
-/// Hands the schema the files beside it, and nothing from anywhere else.
-struct Vendored;
-
-impl jsonschema::Retrieve for Vendored {
-    fn retrieve(
-        &self,
-        uri: &jsonschema::Uri<String>,
-    ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
-        let wanted = uri.path().as_str().rsplit('/').next().unwrap_or_default();
-        let (_, text) = SCHEMAS
-            .iter()
-            .find(|(name, _)| *name == wanted)
-            .ok_or_else(|| format!("{uri} is not one of the vendored schemas"))?;
-        Ok(serde_json::from_str(text)?)
-    }
-}
-
-/// The validator for a document of the version the writer says it writes.
-fn cyclonedx_schema() -> jsonschema::Validator {
-    let sums = include_str!("fixtures/cyclonedx/SHA256SUMS");
-    for (name, text) in SCHEMAS {
-        let line = sums
-            .lines()
-            .find(|line| line.ends_with(&format!("  {name}")))
-            .unwrap_or_else(|| panic!("SHA256SUMS has no line for {name}"));
-        let hex = sha256(text.as_bytes());
-        assert!(
-            line.starts_with(&hex),
-            "{name} is not the file CycloneDX published"
-        );
-    }
-    assert_eq!(
-        SCHEMAS[0].0,
-        format!("bom-{}.schema.json", atomos_engine::sbom::SPEC_VERSION),
-        "the writer and the schema name one version"
-    );
-    let main: serde_json::Value = serde_json::from_str(SCHEMAS[0].1).expect("the schema is JSON");
-    jsonschema::options()
-        .with_retriever(Vendored)
-        .should_validate_formats(true)
-        .build(&main)
-        .expect("CycloneDX's schema compiles")
-}
-
 /// The component of the bill of materials `sbom` named `name`.
 fn component<'a>(sbom: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
     sbom["components"]
@@ -581,22 +516,29 @@ fn every_package_names_its_source_and_what_it_was_built_using_as_its_ancestors()
 
 #[test]
 fn the_sbom_is_valid_cyclonedx() {
-    let schema = cyclonedx_schema();
+    // CycloneDX's own schema, as published and pinned, read by the checker
+    // whose one job that is (decisions 0046 and 0119).
+    let schema = atomos_cyclonedx::published()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    assert_eq!(
+        atomos_cyclonedx::VERSION,
+        atomos_engine::sbom::SPEC_VERSION,
+        "the writer and the schema name one version"
+    );
+    let violations = |document: &serde_json::Value| -> Vec<String> {
+        schema
+            .violations(document)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    };
     let mut record = record();
     // As built, and with nothing known of a package or a disk but its name.
     let document: serde_json::Value =
         serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
-    let errors: Vec<String> = schema
-        .iter_errors(&document)
-        .map(|error| {
-            format!(
-                "{} at {}",
-                atomos_journal::said(&error),
-                error.instance_path()
-            )
-        })
-        .collect();
-    assert!(errors.is_empty(), "{errors:#?}");
+    let found = violations(&document);
+    assert!(found.is_empty(), "{found:#?}");
     record.outputs.clear();
     for package in &mut record.packages {
         package.sha256 = None;
@@ -604,13 +546,25 @@ fn the_sbom_is_valid_cyclonedx() {
     }
     let bare: serde_json::Value =
         serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
-    assert!(schema.is_valid(&bare));
+    let found = violations(&bare);
+    assert!(found.is_empty(), "{found:#?}");
     // And the schema is not one that takes anything: a document that breaks
-    // it is refused.
+    // it is refused, at each place it breaks it.
     let mut broken = document;
     broken["components"][0]["type"] = "software".into();
     broken["serialNumber"] = "urn:uuid:not-one".into();
-    assert_eq!(schema.iter_errors(&broken).count(), 2);
+    let found = violations(&broken);
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(
+        found
+            .iter()
+            .any(|said| said.starts_with("/components/0/type: ")),
+        "{found:#?}"
+    );
+    assert!(
+        found.iter().any(|said| said.starts_with("/serialNumber: ")),
+        "{found:#?}"
+    );
 }
 
 #[test]

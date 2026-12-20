@@ -36,13 +36,18 @@ cryptography.** It depends on `openssl` (and, for EX-7's legacy read,
 it; one that still names an algorithm itself is a row of the list below,
 with what ends it.
 
+*Amended 2026-12-20:* EX-7's vault read is gone, and `chacha20poly1305`
+with it, under the owner's rule of 2026-12-14 -- no compatibility before
+1.0: a vault sealed before Q-236 is refused as any vault that does not
+open, and the crate depends on `openssl` alone.
+
 | Module | Holds | Moved from |
 | --- | --- | --- |
 | `policy` | the standard as data: each purpose's row (algorithm, parameters, sources, the standing exception it is, and where the code stands -- `Held` with the profile the code reads, `Planned` with the plan item and what the code does today, `Delegated` to the software that chooses, or `Unbuilt`), the standing exceptions EX-1 to EX-9 with their constraint and their end, and the typed profiles the modules read: `SEAL`, `PASSWORD`, `KEY_DERIVATION`, `MAC`, `TLS_CLIENT`, and `TLS_SERVER` (added 2026-12-14 by the scan's block: the standard's server rows, still `Planned`, read by the test server alone) | new |
 | `digest` | SHA-256, at once and streamed (`io::Write`), for formats and identifiers | `openssl::sha` in cli, config, engine, image, modules, oci, pools, settings, vault |
 | `random` | `private` (OpenSSL's private generator) for what stays secret, `public` for salts, nonces and identifiers | vault, engine, dyndns, pppoe; `/dev/urandom` in cli and testd |
 | `secret` | the 256-bit `Key` and `Bytes` of any length in a wiping box, and `equal`, the one constant-time comparison | vault, dyndns |
-| `seal` | AES-256-GCM-SIV, nonce, tag and binding as the vault had them; XChaCha20-Poly1305 read-only (EX-7) | `atomos-vault/src/seal.rs` |
+| `seal` | AES-256-GCM-SIV, nonce, tag and binding as the vault had them; XChaCha20-Poly1305 read-only (EX-7), removed 2026-12-20 | `atomos-vault/src/seal.rs` |
 | `password` | Argon2id with `Cost`'s floor, default and ceiling, a `Salt` that is one, and its PHC name and version | vault |
 | `derive` | HKDF-SHA-256, extract and expand, no salt, a label per use (`subkey`) | vault, engine |
 | `mac` | HMAC-SHA-256 for the protocols that fix it, its key in `secret::Bytes`, verified in constant time | dyndns, testd |

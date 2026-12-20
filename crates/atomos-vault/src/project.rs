@@ -615,7 +615,7 @@ impl Vault {
     /// sealed under a passphrase, as a project's vault was before decision
     /// 0057 -- opened with `passphrase` and put into a new vault for
     /// `administrators`: the migration, which leaves the old file to its
-    /// caller. A vault sealed before Q-236 is read as it was sealed, too.
+    /// caller.
     ///
     /// # Errors
     ///
@@ -626,10 +626,7 @@ impl Vault {
         passphrase: &SecretBox<str>,
         administrators: &[PublicKey],
     ) -> Result<Self, Error> {
-        let old = match crate::Vault::open(written, passphrase) {
-            Err(Error::Before) => crate::Vault::converted(written, passphrase)?,
-            opened => opened?,
-        };
+        let old = crate::Vault::open(written, passphrase)?;
         let mut vault = Self::create(administrators)?;
         for name in crate::Vault::names(written)? {
             vault.put(&name, &old.get(&name)?)?;
@@ -950,28 +947,6 @@ mod tests {
     fn what_a_key_could_not_do_is_said_as_it_said_it() {
         let error = said(&crate::administrator::Error::Passphrase);
         assert!(matches!(&error, Error::Unusable { what } if what.contains("passphrase")));
-    }
-
-    #[test]
-    fn a_vault_sealed_before_q236_is_migrated_as_it_was_sealed() {
-        let admins = keys(1);
-        let passphrase = SecretBox::new(Box::from(
-            "the passphrase of a vault written with RustCrypto",
-        ));
-        let migrated = Vault::migrated(
-            include_str!("../data/before-openssl.vault"),
-            &passphrase,
-            &public(&admins),
-        )
-        .expect("migrated");
-        assert_eq!(
-            migrated
-                .get("pppoe-isp")
-                .expect("held")
-                .expose_secret()
-                .as_slice(),
-            b"hunter2"
-        );
     }
 
     #[test]

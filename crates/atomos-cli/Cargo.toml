@@ -152,7 +152,9 @@ zeroize = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { workspace = true, features = ["recommended"] }
 # The harness the acceptance test boots the example configurations with, and
-# their pairwise variants: a development dependency only (§5d rule 3).
+# their pairwise variants; and each command a page of the manual shows, run
+# within a deadline, what it says held to the page (`run` and `transcript`,
+# decision 0072): a development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }
 # A db key and its certificate, made for the test of the firmware that
 # enrols it, as an operator makes them (Q-163).
@@ -166,10 +168,6 @@ proptest = { workspace = true }
 # mdBook renders with, with its extensions -- by the one reader of the
 # manual's blocks its tests share (decision 0072).
 pulldown-cmark = { workspace = true }
-# The manual's transcripts: each command a page shows run, under a time
-# limit, and what it says held to what the page shows, `[..]` and `...`
-# standing for what changes from run to run (decision 0072).
-snapbox = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

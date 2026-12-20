@@ -47,9 +47,9 @@ fn the_restore_transcript_says_what_atomos_restore_says_and_writes_the_order_the
     for command in &commands {
         let ran = reader(env!("CARGO_BIN_EXE_atomos"), own.path(), &home)
             .args(&command.command[1..])
-            .timeout(Timeout::Start.duration())
+            .timeout(Timeout::Start)
             .output()
-            .expect("atomos runs");
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         wrong.extend(held(&transcript.at, command, &ran));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
