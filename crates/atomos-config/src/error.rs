@@ -216,13 +216,13 @@ mod tests {
             problem: "two things".to_owned(),
             primary: Anchor {
                 location: place,
-                field: "outputs".to_owned(),
+                field: "pools".to_owned(),
                 note: "one".to_owned(),
             },
             related: Vec::new(),
             remedy: "say one".to_owned(),
         }));
-        assert_eq!(contradiction.field(), "outputs");
+        assert_eq!(contradiction.field(), "pools");
     }
 
     #[test]

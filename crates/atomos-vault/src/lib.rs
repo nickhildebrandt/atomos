@@ -330,24 +330,6 @@ impl Vault {
         self.derived(&label, &format!("the key of the pool {pool}"))
     }
 
-    /// The key the GUIDs of the partitions a build marks as the members of
-    /// a machine's pools are derived with (Q-370): from this vault's master
-    /// key with HKDF-SHA256, under the label `atomos pool member guid v1` and a
-    /// NUL. The machine
-    /// takes a partition as a member only where the list on its ESP names
-    /// its GUID, and a GUID anybody could work out from the pool's name is
-    /// one anybody could put on a disk of their own: derived from the vault,
-    /// a rebuild gives the same GUIDs to whoever holds it, and nobody else
-    /// can foresee them.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Unusable`] if the derivation refuses, which it does for no
-    /// key of this length.
-    pub fn members_key(&self) -> Result<SecretBox<[u8; POOL_KEY]>, Error> {
-        self.derived(MEMBERS_LABEL, "the key of the pools' members")
-    }
-
     /// A key of 32 bytes derived from this vault's master key with
     /// HKDF-SHA256 under `label` -- the runtime vault's and each pool's are
     /// that long -- `what` it is for said where the derivation refuses.
@@ -371,11 +353,6 @@ pub const POOL_KEY: usize = 32;
 /// What a pool's key is derived under, its name after it (Q-131), so that it
 /// is no other key this vault's master key could give.
 const POOL_LABEL: &[u8] = b"atomos pool ";
-
-/// What the key of the pools' members' GUIDs is derived under (Q-370), so
-/// that it is no other key this vault's master key could give: ended by a
-/// byte no pool's label holds, which is `atomos pool ` and a name.
-const MEMBERS_LABEL: &[u8] = b"atomos pool member guid v1\0";
 
 /// What the runtime vault's key is derived under, so that it is no other key
 /// this vault's master key could give.

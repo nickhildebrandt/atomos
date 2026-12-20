@@ -106,7 +106,7 @@ fn a_real_machine_of_a_project_that_consents_takes_its_microcode_and_firmware() 
 
 #[test]
 fn a_virtual_machine_takes_no_microcode_or_firmware_whatever_the_project_consents_to() {
-    let config = on("proprietary: true\n", "target: vm\noutputs: [qcow2]\n");
+    let config = on("proprietary: true\n", "target: vm\n");
     assert!(atomos_config::proprietary::taken(&config));
     assert_eq!(
         atomos_config::proprietary::parts(&config),
@@ -131,7 +131,7 @@ fn a_virtual_machine_takes_no_microcode_or_firmware_whatever_the_project_consent
     );
     // Under `false` it goes without nothing, and nothing is raised: an
     // acknowledgement of it would answer nothing.
-    let config = on(&without(""), "target: vm\noutputs: [qcow2]\n");
+    let config = on(&without(""), "target: vm\n");
     assert_eq!(
         atomos_config::proprietary::left_out(&config),
         Vec::<String>::new()
@@ -167,7 +167,7 @@ fn what_a_machine_takes_is_decided_and_said_with_the_consent_s_line() {
     // card's firmware and decoding, and no microcode.
     let passed = decided(
         "proprietary: true\n",
-        "target: vm\noutputs: [qcow2]\nhardware: [amd_graphics]\n",
+        "target: vm\nhardware: [amd_graphics]\n",
     );
     assert_eq!(
         passed.decided,
@@ -317,8 +317,12 @@ fn only_the_project_s_acknowledgement_answers_it_and_without_one_it_does_not_bui
 fn a_machine_alone_takes_what_atomos_recommends() {
     // atomos's own machine -- the prober's -- in the project it is read
     // in: the recommendation, as its site's UTC is.
-    let config = atomos_config::project::alone("prober.atomos.yaml", "prober", "target: vm\noutputs: [qcow2]\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n")
-        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let config = atomos_config::project::alone(
+        "prober.atomos.yaml",
+        "prober",
+        "target: vm\nkeyboard: us\nlocale: C.UTF-8\njournal: { keep: 90d }\nsleep: allowed\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(config.proprietary.value);
 }
 

@@ -12,8 +12,8 @@
 //! zeroes is not in the file, as a cluster of zeroes is not in a qcow2.
 //!
 //! The header is little-endian, unlike qcow2's and VHD's. Nothing in it changes
-//! from one build to the next: the disk's content identifier is derived by the
-//! caller, as every identifier on the disk is (§13).
+//! from one write to the next: the disk's content identifier is derived by the
+//! caller, as the disk's own identifiers are (§13).
 
 use std::io::Write;
 
@@ -74,9 +74,27 @@ pub enum Error {
         bytes: u64,
     },
 
+    /// A name the description cannot call the file by ([`names`]).
+    #[error(
+        "{name:?} is no name a VMDK's description holds: it has a quote or a control character"
+    )]
+    Unnamable {
+        /// The name.
+        name: String,
+    },
+
     /// The output could not be written.
     #[error("writing the disk image")]
     Io(#[from] std::io::Error),
+}
+
+/// Whether a VMDK's description can call its file `name`: a quoted string on
+/// a line of its own, which holds no quote and no control character.
+#[must_use]
+pub fn names(name: &str) -> bool {
+    !name
+        .chars()
+        .any(|character| character == '"' || character.is_control())
 }
 
 /// Write the disk; answers the file's length.
@@ -86,8 +104,14 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// [`Error`] for a disk that could not be described, or what the writer said.
+/// [`Error`] for a disk that could not be described, a name the description
+/// cannot hold, or what the writer said.
 pub fn write(disk: &Disk<'_>, name: &str, id: u32, out: &mut impl Write) -> Result<u64, Error> {
+    if !names(name) {
+        return Err(Error::Unnamable {
+            name: name.to_owned(),
+        });
+    }
     let bytes = disk.checked()?;
     let mut out = Counted { out, written: 0 };
 
@@ -307,5 +331,27 @@ mod tests {
         assert!(counted.out.get_ref().is_empty(), "still buffered");
         counted.flush().unwrap();
         assert_eq!(out.get_ref(), b"grain");
+    }
+
+    #[test]
+    fn a_name_the_description_cannot_quote_is_refused_before_a_byte() {
+        for name in ["runner.vmdk", "vm disk.vmdk", "caf\u{e9}.vmdk"] {
+            assert!(super::names(name), "{name}");
+        }
+        let disk = crate::sparse::Disk {
+            sectors: 8,
+            extents: &[],
+        };
+        for name in ["run\"ner.vmdk", "run\nner.vmdk", "run\u{7f}.vmdk"] {
+            assert!(!super::names(name), "{name:?}");
+            let mut out = Vec::new();
+            let refused = super::write(&disk, name, 1, &mut out).expect_err("refused");
+            let said = atomos_journal::said(&refused);
+            assert!(
+                said.contains("no name a VMDK's description holds"),
+                "{said}"
+            );
+            assert!(out.is_empty(), "nothing written");
+        }
     }
 }

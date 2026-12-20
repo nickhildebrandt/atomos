@@ -122,7 +122,9 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // the test hands with its keys; a name an operator's test asks
             // for, which the world's zone has; a file system it mounts
             // (M3.24) and a pool on disks of its own (Q-370), which the test
-            // stands disks of the machine's own in for; the domain's
+            // stands disks of the machine's own in for, or on a partition of
+            // its own disk, which the test lays there (decision 0141); the
+            // domain's
             // provider, which the test hands as `provider`; a WLAN's access
             // point, in the machine's own air, which its daemon stands for;
             // a DNS threat feed, whose page the test hands as a `page`
@@ -134,6 +136,7 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                 | Kind::Name
                 | Kind::Mount
                 | Kind::Pool
+                | Kind::Partition
                 | Kind::Dyndns
                 | Kind::Radio
                 | Kind::Feed
@@ -955,6 +958,7 @@ mod tests {
                 Kind::Name => &["wiki.example.org", "-"],
                 Kind::Mount => &["label", "atomos-work", "-", "/srv/work"],
                 Kind::Pool => &["data", "2", "536870912"],
+                Kind::Partition => &["data", "8589934592"],
                 Kind::Dyndns => &[
                     "rfc2136",
                     "ns1.example.net",

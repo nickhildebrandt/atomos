@@ -492,7 +492,7 @@ mod tests {
         // boot, its journal on a pool or in memory.
         let blocks = "domain: office.example.com\ntelemetry:\n  to: \
                       https://telemetry.office.example.com:4318\n";
-        let shipping = "target: vm\noutputs: [qcow2]\nvault:\n  unlock: passphrase\n";
+        let shipping = "target: vm\nvault:\n  unlock: passphrase\n";
         let pooled = format!(
             "{shipping}pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
              capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n"

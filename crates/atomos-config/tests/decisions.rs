@@ -375,7 +375,7 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
             "persistence",
             "journal",
             "proprietary",
-            "outputs"
+            "built"
         ]
     );
 }
@@ -399,14 +399,32 @@ fn a_wireless_card_says_which_country_it_was_given_and_why() {
 fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
     // Q-071: with a data partition it keeps like an installation, without
     // one nothing outlives a boot -- derived, and said.
-    let stateless = decided("target: vm\noutputs: [qcow2]\n");
+    let stateless = decided("target: vm\n");
+    // Built as its UKI, as every machine is: its disk is the installer's,
+    // in the format the file it is written into ends in (decision 0141).
+    let built = about(&stateless, "built");
+    assert_eq!(built.decided, "uki");
+    assert!(
+        built.because.contains("`target: vm`, line ")
+            && built
+                .because
+                .contains("atomos installer write <file> <machine>"),
+        "{built:?}"
+    );
+    let installation = decided("");
+    let installed = about(&installation, "built");
+    assert!(
+        installed
+            .because
+            .contains("the installer lays onto the machine's disks"),
+        "{installed:?}"
+    );
     let kept = about(&stateless, "persistence");
     assert_eq!(kept.decided, "none: a stateless image");
     assert!(kept.because.contains("no pool"), "{kept:?}");
 
     let stateful = decided(indoc! {"
         target: vm
-        outputs: [qcow2]
         pools:
           - name: data
             capacity: 8GiB

@@ -3,7 +3,6 @@
 # other, by whichever way out it is taking.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lan-ber

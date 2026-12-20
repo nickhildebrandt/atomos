@@ -27,6 +27,7 @@ pub mod disk;
 pub mod elf;
 pub mod fat;
 pub mod floor;
+pub mod format;
 pub mod gpt;
 pub mod initramfs;
 pub mod installer;

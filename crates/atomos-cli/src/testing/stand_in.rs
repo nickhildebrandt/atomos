@@ -183,6 +183,21 @@ fn member_bytes(least: u64) -> Option<u64> {
         .map(|bytes| bytes.max(MEMBER_SIZE))
 }
 
+/// A virtual machine's pools, `partitions`, as the partitions of its own
+/// disk the test lays around its UKI (decision 0141): each pool's one
+/// member, of the bytes the world gives it, its GUID drawn as the installer
+/// draws it (Q-543) -- the machine takes a member by the GUID the list on
+/// its ESP names, whichever it is.
+///
+/// # Errors
+///
+/// No randomness to draw from.
+pub(crate) fn partitions(
+    partitions: &[atomos_config::expectations::wire::Partition],
+) -> Result<Vec<atomos_image::disk::Data>> {
+    atomos_engine::disks::virtual_data(partitions).context("the GUIDs of the pools' members")
+}
+
 /// The members of `pools` the image does not carry itself, each disk's
 /// GUIDs drawn from the system's randomness, as the installer draws them
 /// (Q-370): the machine takes a member by the GUID its ESP lists, which
@@ -198,11 +213,7 @@ pub(crate) fn drawn(
     pools: &[Members],
     carried: &[atomos_pools::members::Listed],
 ) -> Result<Vec<Member>> {
-    let guid = || -> Result<atomos_image::gpt::Guid> {
-        let bytes = atomos_cryptography::random::public_array::<16>()
-            .context("the GUIDs of the pools' members")?;
-        Ok(atomos_image::gpt::Guid::from_bytes(bytes))
-    };
+    let guid = || atomos_engine::disks::drawn().context("the GUIDs of the pools' members");
     let mut out = Vec::new();
     for Members { pool, disks, least } in pools {
         let bytes = member_bytes(*least).with_context(|| {
@@ -267,7 +278,7 @@ fn members(run: &Path, machine: &str, members: &[Member]) -> Result<Vec<PathBuf>
         bytes,
     } in members
     {
-        let sector = atomos_engine::outputs::VIRTUAL_DISK_SECTOR;
+        let sector = super::building::SECTOR;
         let written = atomos_image::disk::member_disk(
             (*table, *partition),
             (pool, *number),

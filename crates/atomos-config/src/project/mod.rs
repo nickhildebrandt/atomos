@@ -400,9 +400,6 @@ pub struct MachineFile {
     /// the machine is right anyway (Q-225).
     #[serde(default)]
     pub acknowledge: Vec<Acknowledgement>,
-    /// What a build adds to what its target produces.
-    #[serde(default)]
-    pub outputs: Vec<Spanned<crate::schema::Artefact>>,
     /// A field the file writes with nothing in it: found as it is read
     /// ([`machine`]) and said once the assembled machine's own fields are
     /// checked -- a field's own check says more of an empty list it
@@ -1318,7 +1315,6 @@ fn assemble_one(
         target: chosen.target,
         acknowledge: machine.acknowledge,
         project_acknowledge: project.acknowledge.clone(),
-        outputs: machine.outputs,
         machine: None,
         from_the_project: Vec::new(),
         written_empty: None,

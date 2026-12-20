@@ -7,16 +7,18 @@ listing: get-started/first-image
 # Your first image
 
 In this tutorial, you make an atomos project, describe one machine, check the
-description, build an image of Debian 13 for the machine, and start that image
-in a virtual machine that atomos tests for you. Every command you type here is
+description, build an image of Debian 13 for the machine, write the machine's
+disk from it, and start that disk in a virtual machine that atomos tests for
+you. Every command you type here is
 one that atomos's own pipeline runs too, and every output shown is the output
 it compares.
 
 ## What you build
 
 You build a project called `first-image` with one machine of the same name.
-The machine is a virtual machine: atomos delivers it as a disk in QEMU's
-format, with a British keyboard and British English at its console. It has no
+The machine is a virtual machine: atomos builds its image, and the installer
+writes its disk from the image in QEMU's format. It has a British keyboard and
+British English at its console. It has no
 network of its own and keeps nothing between boots, which makes it the
 smallest machine atomos builds.
 
@@ -24,7 +26,8 @@ At the end, you have the following:
 
 - A project directory that holds the configuration, the project's vault and
   the keys that sign the machine's image.
-- `first-image.qcow2`, the machine's disk, its system signed for Secure Boot.
+- The machine's image, its system signed for Secure Boot.
+- `first-image.qcow2`, the machine's disk, written from the image.
 - A test report: every claim the configuration implies, each asked of the
   running machine.
 
@@ -93,11 +96,11 @@ these lines:
 Each field says one thing about the machine:
 
 - `target: vm` makes the image reach its machine as the disk of a virtual
-  machine. The other target is `installation`, for a computer that atomos
-  installs onto its own disks.
+  machine, which the installer writes from the image. The other target is
+  `installation`, for a computer that atomos installs onto its own disks.
 - `keyboard` and `locale` set the console's keyboard layout and language.
-- `outputs` names the files the build writes. `qcow2` is the disk format
-  QEMU reads.
+- `journal` says how long the machine's log keeps what it is told, and `sleep`
+  whether the machine may be suspended.
 
 Everything you leave out has a default. The next step shows which defaults
 atomos took, and why.
@@ -172,11 +175,11 @@ $ atomos validate
 Validate ./first-image.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error: ./first-image.atomos.yaml:19:11: expected one of uki, qcow2, vmdk, vhd, raw here, and found another word
+error: ./first-image.atomos.yaml:16:8: expected one of allowed, never here, and found another word
 ```
 
 The error names the file, the line and the column of the mistake, and what
-atomos expected there. Correct the line to `outputs: [qcow2]` before you go
+atomos expected there. Correct the line to `sleep: allowed` before you go
 on.
 
 ## 5. Build the image
@@ -202,11 +205,37 @@ wrote beside the project:
 
 | File | What it is |
 | --- | --- |
-| `first-image.qcow2` | The machine's disk. Its system is in a slot of its own, which the kernel verifies as it reads it, and the project's Secure Boot key signs its boot image. |
+| `first-image.efi` | The machine's boot image: its kernel and what starts its system, signed with the project's Secure Boot key. |
+| `first-image.root.raw`, `first-image.root-verity.raw` | Its system, and the hashes the kernel verifies the system by as it reads it. |
+| `first-image.loader.efi` | The boot loader that starts the boot image from the machine's disk. |
+| `first-image.update-manifest` | The proof of the version, signed with your administrator key, which the machine starts a version by. |
 | `first-image.manifest.json` | The build record: every input of the build, every package with its version and checksum, and the time of the build. |
 | `first-image.cdx.json` | The bill of materials, in CycloneDX format, for scanners and audits. |
 
-## 6. Start the machine and test it
+## 6. Write the machine's disk
+
+A build makes one image for every target. The disk a virtual machine starts
+from is written from it by the installer, as an installed computer's disks
+are:
+
+<!-- stage 3: writing the disk reads the build of step 5, which stage 3 makes; stage 3 follows the page and writes it -->
+```console,ignore
+$ atomos installer write first-image.qcow2 first-image.atomos.yaml
+...
+```
+
+The file's ending names the format a hypervisor takes: `.qcow2` for QEMU and
+Proxmox, `.vmdk` for VMware and VirtualBox, `.vhd` for Hyper-V and Azure,
+and `.img` or `.raw` for the raw disk every one of them imports. The
+installer checks every file of the build against its record, and the boot
+image against the project's Secure Boot certificate, before it writes
+anything. Then it lays the disk out: the boot image on its EFI System
+Partition, the system in its first slot, and the second slot empty for the
+next version. The disk is laid out in 512-byte sectors, as a hypervisor
+presents a disk unless you tell it otherwise. For a hypervisor you tell to
+present the disk in 4096-byte sectors, add `--sector-size 4096`.
+
+## 7. Start the machine and test it
 
 Start the image in QEMU and ask it every claim it carries:
 
@@ -240,6 +269,8 @@ with its answer. A claim that does not hold fails the test and says why.
 - `atomos validate` checks a configuration before any build, and names the
   line and column of a mistake.
 - `atomos build` makes a signed image, with a record of every input.
+- `atomos installer write` writes a virtual machine's disk from the image,
+  in the format its file's ending names.
 - `atomos test` proves that the running machine does what the configuration
   says.
 

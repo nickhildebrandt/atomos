@@ -4,7 +4,6 @@
 # passphrase its hypervisor hands it, as every test machine's does.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lan

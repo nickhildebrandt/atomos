@@ -21,7 +21,6 @@ use std::sync::Mutex;
 
 use atomos_cache::collection::{Collected, GRACE, Policy};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
-use atomos_config::schema::Artefact;
 use atomos_engine::build::{self, Built, Delivery};
 use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::progress::{Ended, Progress};
@@ -30,7 +29,6 @@ use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
 use atomos_engine::variables::Filled;
 use atomos_engine::{deliver, material, outputs};
-use atomos_image::sparse::Sink;
 use atomos_modulekit::module::Module;
 use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
@@ -179,14 +177,12 @@ impl Progress for Watching {
     }
 }
 
-/// Where a build writes its files: a directory, one file a format.
+/// Where a build writes its UKI: a directory.
 struct Files(PathBuf);
 
 impl outputs::Outputs for Files {
-    fn open(&mut self, artefact: Artefact) -> std::io::Result<Box<dyn Sink + Send>> {
-        Ok(Box::new(std::fs::File::create(
-            self.0.join(format!("gw.{}", artefact.word())),
-        )?))
+    fn open(&mut self) -> std::io::Result<Box<dyn std::io::Write + Send>> {
+        Ok(Box::new(std::fs::File::create(self.0.join("gw.efi"))?))
     }
 }
 
@@ -297,9 +293,6 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     let written = work.join(format!("written-{}", asked.named));
     std::fs::create_dir_all(&written).expect("a directory for the files");
     let program = common::init();
-    // The machine's key of its members' GUIDs, as a build has it from the
-    // vault or the material (Q-370).
-    let members = atomos_engine::outputs::MembersKey::new(zeroize::Zeroizing::new([7; 32]));
     let built = build::build(
         (&config, &registry, &sources),
         &sandbox,
@@ -322,7 +315,6 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
                 node: config.ships_its_journal().then_some(program.as_slice()),
                 vault,
             }),
-            members: Some(&members),
             variables: &[site()],
             commit: Some("0123456789abcdef0123456789abcdef01234567"),
             version: asked.version,
@@ -562,7 +554,7 @@ fn installs_and_says(work: &Path) {
     let formats: Vec<&str> = built.outputs.iter().map(|output| output.format).collect();
     assert_eq!(formats, ["uki", "root", "root-verity", "loader"]);
     assert_eq!(built.outputs[1].bytes, built.system.image.len() as u64);
-    let uki = std::fs::read(work.join("written-gw/gw.uki")).expect("written");
+    let uki = std::fs::read(work.join("written-gw/gw.efi")).expect("written");
     assert_eq!(&uki[..2], b"MZ");
     assert_eq!(uki.len() as u64, built.bytes);
     assert_eq!(built.outputs[0].bytes, built.bytes);
@@ -957,7 +949,7 @@ fn the_same_root_the_slow_way(work: &Path) {
 
 /// The command line of the UKI a build of `work` wrote.
 fn command_line(work: &Path) -> String {
-    let uki = std::fs::read(work.join("written-gw").join("gw.uki")).expect("the UKI it wrote");
+    let uki = std::fs::read(work.join("written-gw").join("gw.efi")).expect("the UKI it wrote");
     let line = atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline)
         .expect("a command line");
     String::from_utf8_lossy(line).into_owned()

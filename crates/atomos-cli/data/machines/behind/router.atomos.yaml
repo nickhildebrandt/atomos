@@ -2,7 +2,6 @@
 # provider of `lan`, which it routes out.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: uplink

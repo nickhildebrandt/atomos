@@ -1,9 +1,9 @@
-# A virtual machine with nothing else to it, written as a disk and as its UKI,
-# whose system the flipped-bit tests put into slot A as they choose -- one bit
-# flipped, or past what the parity repairs (decision 0061).
+# A virtual machine with nothing else to it, whose system the flipped-bit
+# tests put into slot A as they choose -- one bit flipped, or past what the
+# parity repairs (decision 0061) -- and whose disk the installer writes for
+# the update tests in 512- and 4096-byte sectors (decision 0141).
 
 target: vm
-outputs: [qcow2, uki]
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed

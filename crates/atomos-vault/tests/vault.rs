@@ -598,29 +598,6 @@ fn a_pool_s_key_is_the_vault_s_own_for_that_pool_and_no_other() {
 }
 
 #[test]
-fn the_key_of_the_pools_members_is_the_vault_s_own_and_no_pool_s() {
-    // Q-370: the same for one vault however it was opened -- a rebuild
-    // gives its disks the same GUIDs -- another for another vault, and
-    // neither the runtime vault's nor any pool's.
-    use secrecy::ExposeSecret as _;
-    let (vault, written) = two_entries();
-    let key = |vault: &Vault| *vault.members_key().expect("a key").expose_secret();
-    let members = key(&vault);
-    let reopened = Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
-    assert_eq!(key(&reopened), members);
-    let other = Vault::create(&phrase("a long passphrase"), Cost::FLOOR).expect("a vault");
-    assert_ne!(key(&other), members);
-    for pool in ["data", "member", "member guid v1"] {
-        assert_ne!(
-            *vault.pool_key(pool).expect("a key").expose_secret(),
-            members,
-            "{pool}"
-        );
-    }
-    assert!(members.iter().any(|byte| *byte != 0));
-}
-
-#[test]
 fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
     // The shadow a test opens (Q-170): every entry, and the key the machine's
     // runtime vault is wrapped with, as the operator's vault has them -- and
@@ -739,7 +716,7 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     // operator's vault, its runtime vault and an early key, written once and
     // never by the tree they test. Every entry opens as it was sealed, and
     // every key derived -- the passphrase's by Argon2id, the runtime key,
-    // each pool's and the members' by HKDF under their labels -- is the one
+    // each pool's by HKDF under its label -- is the one
     // pinned: a changed label, cost or derivation fails here.
     use secrecy::ExposeSecret as _;
 
@@ -757,10 +734,6 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     assert_eq!(
         hex::encode(vault.pool_key("tank").expect("a key").expose_secret()),
         keys["pool tank"]
-    );
-    assert_eq!(
-        hex::encode(vault.members_key().expect("a key").expose_secret()),
-        keys["members"]
     );
     let runtime = Runtime::open(
         include_str!("fixtures/known/operator.runtime"),

@@ -55,7 +55,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(services(config));
     out.extend(backed_up(config));
     out.extend(velocity_brake(config));
-    out.extend(output(config));
+    out.push(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
     out
@@ -1081,20 +1081,24 @@ fn services(config: &Config) -> impl Iterator<Item = Decision> + '_ {
     })
 }
 
-/// What a build produces of an installation, which no file writes: its
-/// UKI, which the machine boots, and what its `outputs` add.
-fn output(config: &Config) -> Option<Decision> {
-    if config.target.value != Target::Installation {
-        return None;
+/// What a build produces, which no file writes: the UKI the machine boots
+/// and the system for its slot, of every target alike -- every delivery the
+/// installer's, laid out for where it goes (decisions 0133 and 0141).
+fn output(config: &Config) -> Decision {
+    let line = config.target.defined.line();
+    Decision {
+        about: "built",
+        decided: "uki".to_owned(),
+        because: match config.target.value {
+            Target::Installation => format!(
+                "`target: installation`, line {line}: an installation boots its UKI, which the \
+                 installer lays onto the machine's disks"
+            ),
+            Target::Vm => format!(
+                "`target: vm`, line {line}: a virtual machine boots its UKI, which the installer \
+                 lays onto its disk in the format its hypervisor takes, told by the file's \
+                 ending (`atomos installer write <file> <machine>`)"
+            ),
+        },
     }
-    let made: Vec<&str> = config.artefacts().iter().map(|a| a.word()).collect();
-    Some(Decision {
-        about: "outputs",
-        decided: made.join(", "),
-        because: format!(
-            "`target: installation`, line {}: an installation boots its UKI, which the \
-             installer lays onto the machine's disks",
-            config.target.defined.line()
-        ),
-    })
 }

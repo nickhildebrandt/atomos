@@ -148,15 +148,9 @@ pub(crate) fn the_same_build_again_is_its_cache_s(at: &Path, configuration: &str
         assert!(out.status.success(), "the build again failed:\n{said}");
         let record = record_of(at);
         let steps = record["steps"].as_array().expect("a list of steps");
-        // The file [`built`] read: a virtual machine's qcow2, where the record
-        // names it first, and the UKI otherwise.
-        let first = record["outputs"]
-            .get(0)
-            .and_then(|written| written["format"].as_str())
-            .filter(|format| *format == "qcow2")
-            .unwrap_or("efi");
+        // The UKI, which [`built`] read.
         let image =
-            std::fs::read(output(at, first)).expect("the image is where it was asked to be");
+            std::fs::read(output(at, "efi")).expect("the image is where it was asked to be");
         if archive_state(&record) != archive_state(&before) {
             // The steps before the first one that installs still came from
             // the cache, and it and every one after it ran.

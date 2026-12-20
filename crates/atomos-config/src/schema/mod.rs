@@ -55,7 +55,7 @@ use kiosk::Kiosk;
 use mounts::Mount;
 use networks::{Network, Role};
 
-pub use delivery::{Artefact, Target, artefacts};
+pub use delivery::Target;
 pub use files::{FileCopy, parse_mode};
 pub use packages::is_package_name;
 pub use ssh::{GENERATE, Ssh, SshUser};
@@ -224,12 +224,6 @@ pub struct Config {
     /// raised at a line of the project's file alone
     /// ([`crate::warnings::said`]).
     pub project_acknowledge: Vec<acknowledge::Acknowledgement>,
-
-    /// What a build run adds to what its target produces: a virtual
-    /// machine's disks, an installation's live installer or boot stick
-    /// ([`artefacts`]). Sits last in the file because it is the last thing
-    /// worth knowing.
-    pub outputs: Vec<Spanned<Artefact>>,
 
     /// The one machine this configuration is built for, when the build is
     /// given its settings: never in the file, which describes a system and
@@ -711,13 +705,6 @@ impl Config {
         self.host_name().strip_suffix(crate::project::DEVICE)
     }
 
-    /// The artefacts this configuration produces: what its target produces,
-    /// and what its `outputs` add ([`artefacts`]).
-    #[must_use]
-    pub fn artefacts(&self) -> Vec<Artefact> {
-        artefacts(&self.outputs, self.target.value)
-    }
-
     /// The network the internet reaches into, the public address's, if the
     /// machine has one (Q-330): of several, the one its ways out take first
     /// (Q-272), where the address it is reached at is while that one is up.
@@ -812,7 +799,6 @@ impl Config {
             .collect();
         networks::validate(path, &self.networks, &self.bonds, &tunnels)?;
         hardware::validate(path, &self.hardware)?;
-        delivery::validate(path, &self.outputs, &self.target)?;
         vm::validate(path, &self.pools)?;
         variables::validate(path, &self.variables)?;
         if let Some(dns) = &self.dns {

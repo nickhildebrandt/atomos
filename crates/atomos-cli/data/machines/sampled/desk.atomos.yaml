@@ -2,7 +2,6 @@
 # address is one device's.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lan

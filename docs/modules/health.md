@@ -173,7 +173,7 @@ and under the drop-in: over the ceiling bare, under it confined.
 | `health:watchdog` | systemd asks for a minute (`RuntimeWatchdogUSec`), and where `/dev/watchdog0` is there it has pinged it (`WatchdogLastPingTimestamp`) | the watchdog let go over the bus, `RuntimeWatchdogUSec` 0, and a minute again |
 
 **Scenario (L3–L4).** The virtual machine's acceptance test
-(`a_virtual_machine_boots_from_the_disk_it_was_built_as`) boots **on a bench**:
+(`a_virtual_machine_boots_from_the_disk_the_installer_wrote`) boots **on a bench**:
 a machine systemd takes for hardware — the processor's hypervisor flag off,
 the firmware's tables naming a bench of atomos's, its BIOS table without the
 bit that says "virtual machine" — with an empty SATA disk on an AHCI

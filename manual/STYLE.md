@@ -81,7 +81,7 @@ $ atomos validate
 ? failed
 ...
    [2/6] Check schema and coherence                                               failed after [..] s
-error: ./first-image.atomos.yaml:13:11: expected one of uki, qcow2, vmdk, vhd, raw here, and found another word
+error: ./first-image.atomos.yaml:16:8: expected one of allowed, never here, and found another word
 ```
 ````
 

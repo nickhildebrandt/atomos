@@ -146,8 +146,9 @@ least a tenth of what `zpool get size` says, at most 4 GiB.
 ### Created at the first start, never forced, never degraded
 
 A pool's disks are **marked** before the machine first starts (Q-370): a
-virtual machine's by the build, which writes its pool's partition empty, of
-atomos's own GPT type `a9bfc33b-a71f-4296-b2bf-445dbabb14dc` and named
+virtual machine's by the installer as it writes the machine's disk
+([decision 0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)),
+its pool's partition empty, of atomos's own GPT type `a9bfc33b-a71f-4296-b2bf-445dbabb14dc` and named
 `<pool>:<n>` — the pool's name, a colon, the member's number from one — and
 an installation's the same way by the installer, a partition on each disk
 (M8.4). A pool's name is 32 characters at most, so that the name fits a GPT
@@ -158,9 +159,9 @@ disk they put in, on any bus — USB, an SD card, Thunderbolt, FireWire, a SATA
 disk plugged in while the machine runs. So whoever marks a member also
 **lists** it, by its partition's GUID, on the ESP the machine boots from:
 `EFI/atomos/members.id`, a line per member, `<pool>:<n> <partition GUID>
-<transport>` — the `vm` target as it writes its disk, `atomos install` on every
-disk's ESP, `atomos test` for the disks it stands in, and the installer
-(M8.6). A member is a partition whose GUID is listed for its pool and number
+<transport>` — `atomos install` on every disk's ESP, `atomos installer
+write` on a virtual machine's disk, and `atomos test` for the disks it
+stands in. A member is a partition whose GUID is listed for its pool and number
 **and** whose type and name are what the list says, carried as the list says,
 its GUID on no other partition; anything else is never one:
 
@@ -182,22 +183,12 @@ its GUID on no other partition; anything else is never one:
 
 **GUIDs nobody foresees.** The list is only as good as the GUIDs on it: one
 anybody could work out is one anybody could write on a stick. So no member's
-GUID is derived from what is public — the configuration, the pool's name:
-
-- the `vm` target derives each with HKDF-SHA256 from a key of the machine's
-  own, for the machine's name and `<pool>:<n>` — the key its vault's master
-  key gives under the label `atomos pool member guid v1`, where the build
-  holds the machine's vault open (a machine of a project whose vault opens at
-  boot), and otherwise `pool-members.key`, made once from the system's
-  randomness and kept at 0600 in the machine's directory of the project's
-  keys, `atomos.project.keys/<machine>/`, which the project's `.gitignore`
-  keeps out of its repository (§13's exception for cryptographic material) —
-  never beside a configuration, in a working tree. A rebuild gives
-  the same GUIDs to whoever holds the vault or the material, and nobody else
-  can foresee them;
-- `atomos install` and `atomos test` draw each at random from the system's
-  randomness, as the installer will (M8.6): what they mark they list there and
-  then, and nothing is rebuilt from them.
+GUID is derived from anything: each is drawn from the system's randomness
+as its disk is laid out — by `atomos install`, by `atomos installer write`
+for a virtual machine's disk, and by `atomos test` — one way for every disk
+(`atomos_engine::disks::drawn`, Q-543). What is marked is listed there and
+then, and nothing is rebuilt from it: a virtual machine's disk written twice
+from one build has other members' GUIDs each time.
 
 The disk's and the ESP's own GUIDs stay derived from the configuration: no list
 names them.
@@ -752,8 +743,8 @@ create real pools:
 - **the gateway** boots with two disks marked as its pool `system`'s
   members, as the installer marks them, creates the mirror on them, and
   answers every claim of the pool's and the journal's on it;
-- **the runner** creates its pool on the partition its build marked
-  (`a_virtual_machine_boots_from_the_disk_it_was_built_as`), and so do
+- **the runner** creates its pool on the partition the installer marked
+  (`a_virtual_machine_boots_from_the_disk_the_installer_wrote`), and so do
   **`a_machine_with_a_pool_loads_the_openzfs_its_build_signed`** — under
   Secure Boot, every claim of the pool's, its scrub and its trim among them
   — and **`a_machine_keeps_the_host_key_its_first_boot_made`**, whose first
@@ -831,14 +822,6 @@ the journal is where they see it. A disk moved from one kind of carrier to
 the other — an internal disk put in an enclosure — is refused until a person
 says so on its line of `EFI/atomos/members.id`.
 
-**The member key is material.** `pool-members.key`, in the project's keys
-for a machine whose vault the build does not open, is what a rebuild derives
-the same members' GUIDs from: lost, the next build of a `vm` disk lists other
-GUIDs — which matters only for a disk written anew, whose pools are new as
-well — and copied to somebody else, it lets them foresee them. It is kept as a
-private key is, the builder's alone, and the secrets scan names a file of
-that name anywhere in a repository.
-
 ## Example
 
 ```yaml
@@ -857,7 +840,6 @@ its filesystem's UUID, and a subvolume of a volume labelled `scratch`:
 ```yaml
 # runner.atomos.yaml
 target: vm
-outputs: [qcow2]
 mounts:
   - path: /srv/cache
     uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b

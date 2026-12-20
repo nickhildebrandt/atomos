@@ -11,7 +11,7 @@ test rewrites pins nothing.
 | `operator.vault` | an operator's vault at the floor's cost, two entries | the passphrase's key by Argon2id, the master key's wrapping, each entry's seal, the seal over every line |
 | `operator.runtime` | a runtime vault under that vault's runtime key | the runtime key, derived by HKDF |
 | `operator.early` | an early key sealed under the vault's passphrase | the early key's file and its wrapping |
-| `operator.keys` | the early key, and the pool and members keys the vault derives | the pool key of `tank` and the members key, by HKDF under their labels |
+| `operator.keys` | the early key, and the pool key the vault derives | the pool key of `tank`, by HKDF under its label |
 | `administrator.key` | an administrator's key file, encrypted PKCS#8 (scrypt, AES-256-CBC) under its passphrase | the key file's read |
 | `project.vault` | a project's vault for that administrator, one entry generated, anchored to the key as founder and administrator | the recipient's wrapping, the entries' seals, the anchor's seal |
 
@@ -47,7 +47,6 @@ fn main() {
     let mut keys = String::new();
     keys += &format!("early {}\n", hex::encode(early.bytes()));
     keys += &format!("pool tank {}\n", hex::encode(vault.pool_key("tank").unwrap().expose_secret()));
-    keys += &format!("members {}\n", hex::encode(vault.members_key().unwrap().expose_secret()));
     std::fs::write("operator.keys", keys).unwrap();
 }
 ```

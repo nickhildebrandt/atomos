@@ -169,8 +169,7 @@ impl Held {
 /// verified, whatever is put at its names meanwhile.
 #[derive(Debug)]
 pub(crate) struct Build {
-    /// The UKI -- the file, or the one a disk of it holds -- as it was held
-    /// to the db certificate.
+    /// The UKI, as it was held to its record and the db certificate.
     pub(crate) uki: Vec<u8>,
     /// The boot loader beside it, as it was held to its record and the db
     /// certificate.
@@ -221,8 +220,8 @@ impl Build {
         let held = route.add(format!("Hold it to {}", record_at.display()));
         let signed = route.add(format!("Hold its UKI to {}", certificate.display()));
         route.plan();
-        let files = route.run(held, || held_to(&record, (uki, &record_at), &machine))?;
-        let [file, loader, image, verity] = files;
+        let [file, loader, image, verity] =
+            route.run(held, || held_to(&record, (uki, &record_at), &machine))?;
         let signed = route.run(signed, || signed_by((&file, &loader), &certificate, output))?;
         Ok(Self {
             uki: signed.uki,
@@ -250,9 +249,9 @@ fn held_to(record: &str, (uki, record_at): (&Path, &Path), machine: &str) -> Res
             record.configuration
         );
     }
-    // The file named is of one of the formats the configuration names; the
-    // system, its verity partition and the boot loader are the record's
-    // `root`, `root-verity` and `loader`.
+    // The file named is the record's `uki`; the system, its verity
+    // partition and the boot loader are its `root`, `root-verity` and
+    // `loader`.
     let held = |file: PathBuf, names: Vec<&str>| -> Result<Held> {
         let opened = Held::opened(&file)?;
         if !names.contains(&opened.sha256.as_str()) {
@@ -267,10 +266,7 @@ fn held_to(record: &str, (uki, record_at): (&Path, &Path), machine: &str) -> Res
         Ok(opened)
     };
     Ok([
-        held(
-            uki.to_path_buf(),
-            record.sha256s(|format| !["root", "root-verity", "loader"].contains(&format)),
-        )?,
+        held(uki.to_path_buf(), record.sha256s(|format| format == "uki"))?,
         held(
             uki.with_extension("loader.efi"),
             record.sha256s(|format| format == "loader"),
@@ -297,9 +293,10 @@ struct Signed {
     certificate: Option<Vec<u8>>,
 }
 
-/// The UKI `file` holds -- the file, or the one a disk of it holds -- and
-/// the boot loader `loader`, which the firmware starts, read through what
-/// was opened and each held to the key of the db certificate at
+/// The UKI `file` is and the boot loader `loader`, which the firmware
+/// starts, read through what was opened -- each held again to what the
+/// record names as it is read -- and each held to the key of the db
+/// certificate at
 /// `certificate`, where there is one; said where there is none, and not
 /// checked. What is answered is what was held: the two read once, and the
 /// certificate as it was read.
@@ -308,24 +305,7 @@ fn signed_by(
     certificate: &Path,
     output: &Output,
 ) -> Result<Signed> {
-    let image = std::io::Seek::rewind(&mut &file.file)
-        .map_err(anyhow::Error::from)
-        .and_then(|()| {
-            atomos_image::read::from_reader(&file.file, file.bytes, &file.path)
-                .map_err(anyhow::Error::from)
-        })
-        .with_context(|| format!("reading the UKI out of {}", file.path.display()))?;
-    // What was read of it held again to what the record names: a UKI by its
-    // own bytes, which are the file's, and a disk by the file hashed once
-    // more through what was opened, after its UKI was read out of it.
-    let read = if image.format == atomos_image::read::Format::Uki {
-        atomos_engine::manifest::digest_of(&mut image.uki.as_slice())?
-    } else {
-        std::io::Seek::rewind(&mut &file.file)?;
-        atomos_engine::manifest::digest_of(&mut &file.file)?
-    };
-    file.unchanged(&read)?;
-    let (uki, loader_bytes) = (image.uki, loader.read()?);
+    let (uki, loader_bytes) = (file.read()?, loader.read()?);
     let Ok(text) = std::fs::read_to_string(certificate) else {
         output.note(&format!(
             "{} is not there: the signatures of the UKI and the boot loader are not checked -- \
@@ -501,34 +481,28 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_uki_of_a_disk_is_read_out_of_what_was_opened_and_the_disk_held_again() {
+    fn the_uki_is_read_out_of_what_was_opened_and_held_again_as_it_is_read() {
+        // What `signed_by` holds to the db key is what was held to the
+        // record: read through the descriptor opened then, never by its name
+        // again, and hashed once more as it is read.
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         let uki = an_image();
-        let layout = atomos_image::disk::Layout {
-            sector: atomos_image::sector::Size::Bytes512,
-            guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
-            esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
-            uki: &uki,
-            beside: &[],
-            system: None,
-            data: Vec::new(),
-            whole: None,
-        };
-        let disk = at.join("laptop.raw");
-        crate::install::raw_at(
-            &disk,
-            &crate::device::Laid::disk(&layout).expect("laid out"),
-            true,
-        )
-        .expect("written");
+        let file = at.join("laptop.efi");
+        std::fs::write(&file, &uki).expect("written");
         let loader = at.join("laptop.loader.efi");
         std::fs::write(&loader, b"MZ, systemd-boot").expect("written");
+        let held = (
+            super::Held::opened(&file).expect("opened"),
+            super::Held::opened(&loader).expect("opened"),
+        );
+        // Another UKI put at its name after it was held: what was opened is
+        // what is read.
+        let other = at.join("other.efi");
+        std::fs::write(&other, b"MZ, another UKI").expect("written");
+        std::fs::rename(&other, &file).expect("put in its place");
         let signed = super::signed_by(
-            (
-                &super::Held::opened(&disk).expect("opened"),
-                &super::Held::opened(&loader).expect("opened"),
-            ),
+            (&held.0, &held.1),
             &at.join("keys/secure-boot-db.crt"),
             &Output::new(false),
         )
@@ -536,6 +510,22 @@ pub(crate) mod tests {
         assert_eq!(signed.uki, uki);
         assert_eq!(signed.loader, b"MZ, systemd-boot");
         assert_eq!(signed.certificate, None);
+        // What was opened written to after it was held: refused.
+        let held = super::Held::opened(&file).expect("opened");
+        std::fs::write(&file, b"MZ, changed here").expect("written over");
+        let said = format!(
+            "{:#}",
+            super::signed_by(
+                (&held, &super::Held::opened(&loader).expect("opened")),
+                &at.join("keys/secure-boot-db.crt"),
+                &Output::new(false),
+            )
+            .expect_err("changed")
+        );
+        assert!(
+            said.contains("laptop.efi changed after it was held to its record"),
+            "{said}"
+        );
     }
 
     #[test]
@@ -576,7 +566,8 @@ pub(crate) mod tests {
             .expect_err("no UKI")
         );
         assert!(
-            said.contains(&format!("reading the UKI out of {}", none.display())),
+            said.contains(&format!("{} is not one the db key of", none.display()))
+                && said.contains("not an image a signature can cover"),
             "{said}"
         );
     }

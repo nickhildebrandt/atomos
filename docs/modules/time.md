@@ -342,7 +342,7 @@ on the gateway of its acceptance test, the clock answers from the network it
 serves and from no other.
 
 The hypervisor's clock is asked on both sides of its condition. On the
-runner's bench (`a_virtual_machine_boots_from_the_disk_it_was_built_as`), a
+runner's bench (`a_virtual_machine_boots_from_the_disk_the_installer_wrote`), a
 machine systemd takes for hardware, `atomos-ptp-kvm.service` and
 `modprobe@ptp_kvm.service` are skipped by their conditions, nothing fails to
 start, chrony starts without the clock, and `time:hypervisor_clock` holds as

@@ -9,7 +9,6 @@
 # journal itself, which what was taken is held to.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lan

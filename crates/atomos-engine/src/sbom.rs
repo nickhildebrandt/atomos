@@ -123,8 +123,9 @@ const IMAGE: &str = "image";
 pub fn cyclonedx(record: &Manifest) -> String {
     let mut components = Vec::new();
     let mut dependencies = Vec::new();
-    // Every file the build wrote but the UKI itself, which is the image: each
-    // a format that holds it (Q-085).
+    // Every file the build wrote but the UKI itself, which is the image:
+    // what goes with it -- its system, the verity partition and the boot
+    // loader.
     for output in record
         .outputs
         .iter()

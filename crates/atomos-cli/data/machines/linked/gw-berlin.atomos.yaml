@@ -2,7 +2,6 @@
 # hands it -- the end of the link that dials the other.
 
 target: vm
-outputs: [qcow2]
 
 networks:
   - network: lan-ber

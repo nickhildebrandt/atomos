@@ -66,5 +66,3 @@ pools:
 # system is, then what to build from it.
 target: installation
 
-outputs:
-  - uki

@@ -14,7 +14,6 @@ use std::sync::{Mutex, PoisonError};
 use anyhow::{Context as _, Result};
 use atomos_cache::collection::Collected;
 use atomos_cache::usage::Reference;
-use atomos_config::schema::Artefact;
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::upstream::Asked;
@@ -99,8 +98,9 @@ struct Ready {
     /// `atomos-feeds` where it fetches feeds, and `atomos-ingress`
     /// where it attaches the XDP program.
     booted: Booted,
-    /// What the machine's pools take (Q-370).
-    pools: Pooled,
+    /// `atomos-pools`, which creates the machine's pools at its first
+    /// start, for a machine with a pool (Q-370).
+    pools: Option<Vec<u8>>,
     /// The keyring and the vault it opens, for a vault that opens at boot.
     vaulted: Option<Carried>,
     /// What the project derives that this build made, the vault lacking it.
@@ -151,14 +151,6 @@ struct Booted {
     ingress: Option<Vec<u8>>,
     /// The atomos Manual, for a machine with a desktop session (M12.16).
     manual: Option<atomos_engine::manual::Manual>,
-}
-
-/// What a machine's pools take (Q-370): `atomos-pools`, which creates them,
-/// for a machine with a pool; and the key a virtual machine's disk derives
-/// the GUIDs of their members with, for a disk that marks any.
-struct Pooled {
-    program: Option<Vec<u8>>,
-    members: Option<atomos_engine::outputs::MembersKey>,
 }
 
 /// The vault an image carries, and the programs that come with it: the
@@ -362,53 +354,6 @@ fn own_vault(
     Ok((opens, Some(own)))
 }
 
-/// The key a virtual machine's disk derives the GUIDs of its pools' members
-/// with (Q-370), for a disk that marks any: the machine's own vault's, where
-/// the build holds it open -- a machine of a project's whose vault opens at
-/// boot -- or else the one kept in the machine's directory of its project's
-/// keys, `atomos.project.keys/<machine>/`, made the first time: never beside
-/// a configuration, in a working tree one `git add` from a commit, and never
-/// where `--keys` points, which may be anywhere. A file of its own, which is
-/// no project's machine, has no such directory and is refused.
-fn members_key(
-    config: &atomos_config::schema::Config,
-    own: Option<&crate::vault::MachineVault>,
-    place: &Place,
-    route: &Route,
-) -> Result<Option<atomos_engine::outputs::MembersKey>> {
-    use secrecy::ExposeSecret as _;
-    // A virtual machine is built as its disk, always.
-    let marks =
-        config.target.value == atomos_config::schema::Target::Vm && !config.pools.is_empty();
-    if !marks {
-        return Ok(None);
-    }
-    if let Some(own) = own {
-        return Ok(Some(atomos_engine::outputs::MembersKey::new(
-            zeroize::Zeroizing::new(*own.members.expose_secret()),
-        )));
-    }
-    let Place::Machine { .. } = place else {
-        anyhow::bail!(
-            "{} marks the members of its pools on its disk, whose GUIDs are derived from a key \
-             kept in its project's keys, and it is no project's machine",
-            place.file().display()
-        );
-    };
-    let kept_in = place.keys();
-    let key = route.step(
-        format!(
-            "Load the key of the pools' members from {}",
-            kept_in.display()
-        ),
-        || {
-            material::members_key(&kept_in)
-                .with_context(|| format!("keeping the material in {}", kept_in.display()))
-        },
-    )?;
-    Ok(Some(atomos_engine::outputs::MembersKey::new(key)))
-}
-
 /// What a build for a test needs, here rather than after minutes of
 /// building: the daemon the test lays over the image, which it reads again
 /// then. The db key every build needs, and reads before it builds.
@@ -518,7 +463,6 @@ fn ready(
     // proven with, opened before anything takes minutes (decision 0078).
     let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
     let proving = crate::proof::of(config, (place.home(), asking), today)?;
-    let members = members_key(config, own.as_ref(), place, route)?;
     let (booted, pools, vaulted, named, servers) =
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
@@ -571,10 +515,7 @@ fn ready(
         display,
         read,
         booted,
-        pools: Pooled {
-            program: pools,
-            members,
-        },
+        pools,
         vaulted,
         derived,
         named,
@@ -652,11 +593,9 @@ fn recorded_from(path: &Path) -> Result<atomos_engine::recorded::Recorded> {
 
 /// What a build placed, for what comes after it.
 pub(crate) struct Made {
-    /// The file of the first format the configuration names that a build
-    /// writes: what a test starts.
-    pub(crate) first: Option<PathBuf>,
-    /// The formats it placed a file of, as a configuration names them.
-    pub(crate) written: Vec<&'static str>,
+    /// The UKI it placed: what a test starts, and what the installer lays
+    /// onto a disk (decision 0141).
+    pub(crate) uki: PathBuf,
     /// Every warning the build raised, for the command to say at the end of
     /// what it says -- after a test, where one follows.
     pub(crate) warnings: Vec<Said>,
@@ -812,14 +751,13 @@ pub(crate) fn build(
         prepared.locked(crate::lock::locking(taking.as_ref(), &config.name.value)),
         atomos_engine::build::Delivery {
             init: &booted.init,
-            pools: pools.program.as_deref(),
+            pools: pools.as_deref(),
             update: booted.update.as_deref(),
             threats: booted.threats.as_deref(),
             prover: crate::proof::handed(proving.as_ref()),
             ingress: booted.ingress.as_deref(),
             manual: booted.manual.as_ref(),
             vault: vaulted.as_ref().map(Carried::delivered),
-            members: pools.members.as_ref(),
             variables: &read.variables.how,
             commit: atomos_version::COMMIT,
             version: version.as_deref(),
@@ -900,7 +838,6 @@ impl Made {
         named: &placing::Named,
         (built, cached): (atomos_engine::build::Built, BTreeSet<Reference>),
     ) -> Self {
-        let written: Vec<Artefact> = config.artefacts();
         // Not a failure -- the image is there -- but not silence either: a
         // build that caches nothing looks exactly like one that is slow for a
         // reason nobody can see. And an image whose packages are older than
@@ -922,8 +859,7 @@ impl Made {
             .chain(built.warnings)
             .collect();
         Self {
-            first: written.first().map(|artefact| named.file(*artefact)),
-            written: written.iter().map(|artefact| artefact.word()).collect(),
+            uki: named.uki(),
             warnings,
             vault: None,
             class: config.device_of().map(str::to_owned),
@@ -1247,38 +1183,23 @@ fn summary(
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
     read.told(&mut summary);
 
-    // Each file the build wrote, and what a raw disk of a machine that is not
-    // virtual is, where nobody can miss it (Q-085).
+    // Each file the build wrote.
     summary.section("Files");
-    for row in files_said(&read.config, named, built) {
+    for row in files_said(named, built) {
         summary.row(row);
     }
     summary
 }
 
-/// The summary's rows of files: each the build wrote, by its format, its
-/// size and its name; the system for a slot and its verity partition; the
+/// The summary's rows of files: the UKI, by its size and its name; the
+/// system for a slot and its verity partition, and the boot loader; the
 /// record and the bill of materials.
-fn files_said(
-    config: &atomos_config::schema::Config,
-    named: &placing::Named,
-    built: &atomos_engine::build::Built,
-) -> Vec<[String; 3]> {
-    let mut rows = Vec::new();
-    for artefact in config.artefacts() {
-        let Some(written) = built
-            .outputs
-            .iter()
-            .find(|output| output.format == artefact.word())
-        else {
-            continue;
-        };
-        rows.push([
-            artefact.word().to_owned(),
-            sized(written.bytes),
-            named.file(artefact).display().to_string(),
-        ]);
-    }
+fn files_said(named: &placing::Named, built: &atomos_engine::build::Built) -> Vec<[String; 3]> {
+    let mut rows = vec![[
+        "uki".to_owned(),
+        sized(built.bytes),
+        named.uki().display().to_string(),
+    ]];
     rows.extend([
         [
             "system".to_owned(),
@@ -1295,6 +1216,8 @@ fn files_said(
             sized(built.system.loader.len() as u64),
             named.loader().display().to_string(),
         ],
+    ]);
+    rows.extend([
         [
             "record".to_owned(),
             String::new(),
@@ -1433,12 +1356,8 @@ mod tests {
     #[test]
     fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
         use atomos_engine::material::{Given, Kind, Material, Want};
-        let config = atomos_config::recommended::alone(
-            "gw.atomos.yaml",
-            "gw",
-            "target: vm\noutputs: [qcow2]\n",
-        )
-        .expect("parses");
+        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
+            .expect("parses");
         let material = Material::produced(
             &[Want {
                 name: "ssh-nick".to_owned(),
@@ -1501,104 +1420,6 @@ mod tests {
         // Its daemon there -- any ELF program stands for it here.
         let daemon = std::env::current_exe().expect("this test's own program");
         assert!(testable(Wanted::ATest(Some(&daemon))).is_ok());
-    }
-
-    #[test]
-    fn a_virtual_machine_s_members_are_derived_from_its_vault_or_else_its_material() {
-        // Q-370: the key the members' GUIDs are derived with -- the machine
-        // vault's, where the build holds it open; else the one kept in the
-        // project's keys, made once; and none for a disk that marks no
-        // member.
-        use secrecy::SecretBox;
-        let vm = atomos_config::recommended::alone(
-            "runner.atomos.yaml",
-            "runner",
-            "target: vm\noutputs: [qcow2]\npools:\n  - name: data\n    disks: 1\n    \
-             mirrored: false\n    capacity: 1GiB\n    datasets: [{ name: work, path: /srv/work }]\n",
-        )
-        .expect("parses");
-        let directory = tempfile::tempdir().expect("a directory");
-        let machine = |project: &std::path::Path| crate::reading::Place::Machine {
-            project: project.join("atomos.project.yaml"),
-            name: "runner".to_owned(),
-            file: project.join("runner.atomos.yaml"),
-        };
-        let place = machine(directory.path());
-        let output = atomos_output::Output::new(false);
-        let route = output.route("Build runner");
-        let guid = |key: Option<atomos_engine::outputs::MembersKey>| {
-            key.expect("a key")
-                .guid("runner", "data", 1)
-                .expect("derived")
-        };
-        // Without a vault the build opens: made once in the machine's
-        // directory of the project's keys, the builder's alone, and the same
-        // GUIDs at the next build.
-        let kept = guid(super::members_key(&vm, None, &place, &route).expect("made"));
-        let file = directory
-            .path()
-            .join("atomos.project.keys/runner")
-            .join(crate::material::MEMBERS_KEY);
-        let mode = |path: &std::path::Path| {
-            use std::os::unix::fs::PermissionsExt as _;
-            std::fs::metadata(path).expect("there").permissions().mode() & 0o777
-        };
-        assert_eq!(mode(&file), 0o600);
-        assert_eq!(mode(file.parent().expect("a directory")), 0o700);
-        assert_eq!(
-            guid(super::members_key(&vm, None, &place, &route).expect("read")),
-            kept
-        );
-        // Nowhere to keep one: said, naming where; and a file that is no
-        // project's machine has nowhere at all.
-        let blocked = directory.path().join("a-file");
-        std::fs::write(&blocked, b"").expect("written");
-        let refused =
-            super::members_key(&vm, None, &machine(&blocked), &route).expect_err("no directory");
-        assert!(
-            refused.to_string().starts_with("keeping the material in "),
-            "{}",
-            atomos_journal::said(refused.as_ref())
-        );
-        let alone = crate::reading::Place::File(directory.path().join("runner.atomos.yaml"));
-        let refused = super::members_key(&vm, None, &alone, &route).expect_err("no project");
-        assert!(
-            refused
-                .to_string()
-                .ends_with("and it is no project's machine"),
-            "{}",
-            atomos_journal::said(refused.as_ref())
-        );
-        let own = crate::vault::MachineVault {
-            path: directory.path().join("vault"),
-            written: String::new(),
-            passphrase: SecretBox::new(Box::from("a passphrase")),
-            holds: Vec::new(),
-            made: false,
-            members: SecretBox::new(Box::new([9; 32])),
-        };
-        let vaulted = guid(super::members_key(&vm, Some(&own), &alone, &route).expect("given"));
-        assert_ne!(vaulted, kept);
-        assert_eq!(
-            Some(vaulted),
-            atomos_engine::outputs::MembersKey::new(zeroize::Zeroizing::new([9; 32]))
-                .guid("runner", "data", 1)
-                .ok()
-        );
-        for none in [
-            "target: vm\noutputs: [qcow2]\n",
-            "target: installation\npools:\n  - name: data\n    \
-             disks: 1\n    mirrored: false\n    datasets: [{ name: work, path: /srv/work }]\n",
-        ] {
-            let config = atomos_config::recommended::alone("runner.atomos.yaml", "runner", none)
-                .expect("parses");
-            assert!(
-                super::members_key(&config, None, &place, &route)
-                    .expect("none")
-                    .is_none(),
-                "{none}"
-            );
-        }
     }
 
     #[test]
@@ -1833,7 +1654,7 @@ mod tests {
         };
         let received = "domain: office.example.com\ntelemetry:\n  to: \
                         https://telemetry.office.example.com:4318\n";
-        let vaulted = "target: vm\noutputs: [qcow2]\nvault:\n  unlock: passphrase\n";
+        let vaulted = "target: vm\nvault:\n  unlock: passphrase\n";
         let shipping = atomos_config::recommended::on(received, vaulted).expect("it reads");
         let carried = super::Carried::programs(&shipping, &asked)
             .expect("read")
@@ -2000,7 +1821,7 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let file = directory.path().join("gw.atomos.yaml");
-        std::fs::write(&file, "target: vm\noutputs: [qcow2]\n").expect("a configuration");
+        std::fs::write(&file, "target: vm\n").expect("a configuration");
         atomos_config::recommended::write(&file).expect("its choices written");
         let route = atomos_output::Output::new(false).route("Build gw");
         let reading = crate::reading::Reading::on(&route);
@@ -2040,23 +1861,15 @@ mod tests {
 
     #[test]
     fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
-        let config = atomos_config::recommended::alone(
-            "gw.atomos.yaml",
-            "gw",
-            "target: vm\noutputs: [uki, raw]\n",
-        )
-        .expect("a configuration");
+        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
+            .expect("a configuration");
         let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
         let made = Made::of(
             &config,
             &named,
             (built(), std::collections::BTreeSet::new()),
         );
-        assert_eq!(
-            made.first.as_deref(),
-            Some(std::path::Path::new("out/gw.efi"))
-        );
-        assert_eq!(made.written, ["uki", "raw"]);
+        assert_eq!(made.uki, std::path::Path::new("out/gw.efi"));
         assert_eq!(made.class, None);
         assert!(made.vault.is_none());
         let said: Vec<String> = made
@@ -2084,45 +1897,31 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_names_every_file_a_build_wrote_by_its_format_and_its_size() {
-        let config = atomos_config::recommended::alone(
-            "gw.atomos.yaml",
-            "gw",
-            "target: vm\noutputs: [qcow2, raw]\n",
-        )
-        .expect("a configuration");
-        let named = placing::Named::new(Some(std::path::Path::new("out/gw.qcow2")), &config);
-        let mut built = built();
-        built.outputs = ["qcow2", "raw"]
-            .map(|format| manifest::Output {
-                format,
-                bytes: 4096,
-                sha256: String::new(),
-            })
-            .to_vec();
-        let rows = files_said(&config, &named, &built);
-        let said: Vec<(&str, &str)> = rows
-            .iter()
-            .map(|[what, _, file]| (what.as_str(), file.as_str()))
-            .collect();
-        assert_eq!(
-            said,
-            [
-                ("qcow2", "out/gw.qcow2"),
-                ("raw", "out/gw.img"),
-                ("system", "out/gw.root.raw"),
-                ("verity", "out/gw.root-verity.raw"),
-                ("loader", "out/gw.loader.efi"),
-                ("record", "out/gw.manifest.json"),
-                ("sbom", "out/gw.cdx.json"),
-            ]
-        );
-        assert_eq!(
-            rows[1][1],
-            sized(4096),
-            "a raw disk is a disk, no more said"
-        );
-        assert_eq!(rows[2][1], sized(atomos_image::verity::BLOCK as u64));
+    fn the_summary_names_every_file_a_build_wrote_by_what_it_is_and_its_size() {
+        // The UKI and its system, a virtual machine's too: no disk, which
+        // the installer writes (decision 0141).
+        let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
+            .expect("a configuration");
+        let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
+        let built = built();
+        let what = |rows: &[[String; 3]]| -> Vec<(String, String)> {
+            rows.iter()
+                .map(|[what, _, file]| (what.clone(), file.clone()))
+                .collect()
+        };
+        let rows = files_said(&named, &built);
+        let every = [
+            ("uki", "out/gw.efi"),
+            ("system", "out/gw.root.raw"),
+            ("verity", "out/gw.root-verity.raw"),
+            ("loader", "out/gw.loader.efi"),
+            ("record", "out/gw.manifest.json"),
+            ("sbom", "out/gw.cdx.json"),
+        ]
+        .map(|(what, file)| (what.to_owned(), file.to_owned()));
+        assert_eq!(what(&rows), every);
+        assert_eq!(rows[0][1], sized(built.bytes));
+        assert_eq!(rows[1][1], sized(atomos_image::verity::BLOCK as u64));
     }
 
     #[test]

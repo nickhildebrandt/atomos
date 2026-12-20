@@ -108,9 +108,10 @@ pub struct Image {
 /// One file a build wrote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Output {
-    /// Its format, as the configuration names it; `root` and `root-verity`
+    /// What it is: `uki`, the file `<name>.efi`; `root` and `root-verity`
     /// for the system for a slot and its verity partition, the files
-    /// `<name>.root.raw` and `<name>.root-verity.raw` (decision 0061).
+    /// `<name>.root.raw` and `<name>.root-verity.raw` (decision 0061);
+    /// and `loader`, `<name>.loader.efi`.
     pub format: &'static str,
     /// How large it is.
     pub bytes: u64,
@@ -270,7 +271,7 @@ impl Manifest {
             // Hashed already when the UKI is one of the files.
             sha256: outputs
                 .iter()
-                .find(|file| file.format == atomos_config::schema::Artefact::Uki.word())
+                .find(|file| file.format == "uki")
                 .map_or_else(|| digest(uki), |file| file.sha256.clone()),
             root_hash: verity.root_hash(),
         };
@@ -658,7 +659,7 @@ pub struct Finished {
 /// A file a record names, as [`Output`] writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Named {
-    /// Its format: one the configuration names, or `root` and `root-verity`.
+    /// What it is, as [`Output::format`] names it.
     pub format: String,
     /// How large it is.
     pub bytes: u64,
@@ -741,6 +742,8 @@ pub(crate) mod tests {
         hashing.write_all(&large).expect("written");
         let _ = hashing.write(b"a tail").expect("written");
         hashing.flush().expect("flushed");
+        // Said by its name alone, never by what it has hashed so far.
+        assert_eq!(format!("{hashing:?}"), "Hashing { .. }");
         let hashed = hashing.sha256();
 
         assert_eq!(

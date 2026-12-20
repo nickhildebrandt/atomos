@@ -5,8 +5,14 @@
 > **Changed 2026-12-13** (Q-404, Q-405, [decision 0063](../decisions/0063-one-machine-type.md)): `network_boot`
 > and PXE are gone, and a virtual machine is the same PC as every other: a
 > vTPM, firmware enrolling the project's keys, slots and verity, the vault
-> opened by its TPM. Only its delivery differs, a disk image instead of the
-> installer.
+> opened by its TPM.
+>
+> **Changed 2026-12-20** ([decision 0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md)):
+> a virtual machine is built as every machine is, its UKI and its system for
+> a slot, and its disk is the installer's, as every delivery is:
+> `atomos installer write <file> <machine>` writes it in the format the
+> file's ending names -- qcow2, VMDK, VHD or raw -- and in the logical
+> sectors its hypervisor presents, 512 bytes or 4096.
 
 A third way an image reaches its machine, beside `installation` and
 `network_boot`: **`vm`**, for a machine whose hardware is known before the build
@@ -14,9 +20,10 @@ starts. Its first purpose is a runner for a pipeline — something a CI job boot
 uses and throws away — and like PXE it needs no installer and no configuration
 from anybody.
 
-It is also the first target with an output that is not a `.efi`: **a qcow2 disk
-image, and nothing else**, bootable by a standard `qemu-system-x86_64` call that
-belongs in the documentation rather than in a wrapper script we ship.
+Its delivery is **a disk image a hypervisor imports**, which the installer
+writes from the build in the hypervisor's format, bootable by a standard
+`qemu-system-x86_64` call that belongs in the documentation rather than in a
+wrapper script we ship.
 
 ## What "optimised for where it runs" means here
 
@@ -66,8 +73,8 @@ which is what makes the oracles real rather than aspirational.
 ### 1. The target itself · **done**
 
 `target: vm` in the schema, `/etc/atomos/target` saying `vm`, and the rules that
-follow: a VM is built as one `qcow2` and nothing else, and a `qcow2` is asked of
-nothing but a VM. Each pool says its partition's `capacity`, which a VM requires
+follow: a VM is built as every machine is, and its disk is written by the
+installer, in the format the file's ending names; no build writes a disk. Each pool says its partition's `capacity`, which a VM requires
 and every other target refuses (Q-070); each is one partition, so `disks: 1`. First-boot work is remembered
 when there is a pool and repeats when there is none (Q-071) — derived, printed,
 and claimed on the running machine.
@@ -82,15 +89,19 @@ makes them testable without a machine — and each is read back by somebody else
 implementation: `mtools`, `partx`, and `qemu-img` for the last one, which also
 converts the file back to raw and finds the bytes that were written.
 
-Above them, [`disk`](../../crates/atomos-image/src/disk.rs) lays the disk out:
-the ESP at one mebibyte, at least 5 GiB and larger for a larger UKI (Q-138), then one partition per pool in
-declaration order, every one aligned to a mebibyte, the disk the sum plus the
-backup table. Each pool's partition is empty and marked as the pool's member
--- atomos's own GPT type, named `<pool>:1` -- and the machine creates the pool
+Above them, [`disk`](../../crates/atomos-image/src/disk.rs) lays the disk out,
+called by the installer (`atomos_engine::disks::around_the_uki`) in the logical
+sectors the hypervisor presents: the ESP of a gibibyte at one mebibyte, the
+system's two slots, then one partition per pool in declaration order, every one
+aligned to a mebibyte, the disk at least 20 GB
+([decision 0099](../decisions/0099-hardware-requirements-per-image.md)) and
+larger where its pools need it. Each pool's partition is empty and marked as the pool's member
+-- atomos's own GPT type, named `<pool>:1`, by a GUID the installer draws as
+it writes and lists on the ESP (Q-543) -- and the machine creates the pool
 on it at its first start (Q-370, [decision 0054](../decisions/0054-zfs-the-one-filesystem.md);
-until then the build wrote an empty btrfs there, [decision 0029](../decisions/0029-a-btrfs-writer-of-our-own.md)). An acceptance test boots it through OVMF with nothing but the
-qcow2 on a `virtio` disk, and the kernel finds both partitions where the table
-put them.
+until then the build wrote an empty btrfs there, [decision 0029](../decisions/0029-a-btrfs-writer-of-our-own.md)). Acceptance tests boot the disk the installer wrote, in each
+format and in 512- and 4096-byte sectors, through OVMF on a `virtio` disk, and
+the machine creates its pool on the partition the installer marked.
 
 ### 3. What optimises it for a hypervisor · **done**
 
@@ -129,7 +140,8 @@ the morning.
   given — and **several** data partitions have to be expressible, which the
   configuration can already say.
 - **How large is the disk?** It **follows from the partitions**, rather than
-  being a fixed ceiling in the tool. A qcow2 grows as it is written, so the
+  being a fixed ceiling in the tool, and is never smaller than a boot disk of
+  atomos's, 20 GB. A qcow2 grows as it is written, so the
   declared size is a ceiling and not an allocation; what it must not be is a
   number that contradicts what the configuration asked for.
 - **Which modules may go?** **None.** See step 4.

@@ -92,7 +92,7 @@ every rule below serves:
 ## Blocks
 
 - **A block that is a list is named by a plural noun** — `networks`, `users`,
-  `pools`, `outputs`; **a block that is one map by a singular noun** — `ssh`,
+  `pools`, `mounts`; **a block that is one map by a singular noun** — `ssh`,
   `kiosk`, the project's `backup`. The one block named for what the file does rather
   than what it holds is `acknowledge`.
 - **A field sits on the noun whose property it is** (P1). Nesting only where
@@ -292,9 +292,7 @@ narrowing count as one, the two sides of who reaches what (a service's
 `ports` open, a route's narrow). A field that is a choice or a fact where
 it applies and a consequence elsewhere is of the first kind, and where it
 applies is part of its row: `sleep`, free on a machine that provides
-nothing and following from `role: provider` on one that does, is a choice;
-`outputs`, the disk format a virtual machine's hypervisor takes and
-following from `target: installation` on an installation, is a fact. Apart are a record, as no
+nothing and following from `role: provider` on one that does, is a choice. Apart are a record, as no
 person writes one; a removed key, which names nothing there is; a test's
 kind key, which names the property the test asks of (`tests.dhcp`) rather
 than setting it (`networks.dhcp`); and a reference named, by P3, for the
@@ -351,8 +349,7 @@ a consequence, a narrowing and the tool's own never.
   and re-addresses a server. So are `dot_files`, a pool's `disks`, a bond's
   `mode` (a wrong guess of LACP leaves a bond that never comes up), an
   account's `service` (person or program), a kiosk's `display` beside a
-  `command`, a virtual machine's `outputs` (the disk format its hypervisor
-  takes), and the name upstream resolvers prove over TLS beside
+  `command`, and the name upstream resolvers prove over TLS beside
   `dns.upstream` where atomos does not know the resolvers -- plain DNS is
   the deviation `tls_name: none`, acknowledged. Within a block the file
   writes, the block's one field is required to say what it was written for
@@ -596,7 +593,7 @@ involves.
 | `size` | How much room something may take at most: the project's cache's | `max_size`, `limit` |
 | `file_cache` | The share of memory the file cache may take of what is left once what the machine runs has its share: ZFS's adaptive replacement cache, on a machine with a pool | `arc`, `zfs_arc`, `cache` |
 | `proprietary` | Whether the project's images take what is not free -- processor microcode, non-free firmware, codecs under patent pools -- one consent for all of it (Q-521) | `non_free`, `unfree`, `third_party`, `codecs`, `firmware` |
-| `capacity` | The room a disk the build makes offers, sparse until written: a virtual machine's pool's partition -- an extent, not a bound | `size`, `disk_size` |
+| `capacity` | The room a disk the installer writes offers, sparse until written: a virtual machine's pool's partition -- an extent, not a bound | `size`, `disk_size` |
 | `from`, `to` | Where something starts and where it goes | `source`, `destination`, `src` |
 | `reachable_from` | The networks that reach a thing | `allowed_from`, `expose` |
 | `user` | An account the machine has, by name | `account`, `owner` (but a file's owner) |

@@ -72,7 +72,7 @@ fn a_target_is_one_of_two_and_network_boot_is_refused_naming_its_decision() {
     // One machine type (Q-405): installed, or a virtual machine's disk.
     for (written, read_as, disk) in [
         ("installation", Target::Installation, ""),
-        ("vm", Target::Vm, "outputs: [qcow2]\n"),
+        ("vm", Target::Vm, ""),
     ] {
         let config = alone(&format!("target: {written}\n{disk}")).expect(written);
         assert_eq!(config.target.value, read_as);

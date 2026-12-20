@@ -159,7 +159,6 @@ row of each.
 | `networks.socket` | fact | none, the installer's to bind |
 | `networks.tagged` | fact | none; refused beside `socket`, which needs it |
 | `networks.way_out` | fact | derived where the machine has one way out, and said (D8); refused where it has several: which it goes out by, only the operator knows |
-| `outputs` | fact | a uki alone on an installation, where `uki` written is refused; refused where not written on a virtual machine, which names the disk format its hypervisor takes |
 | `packages` | fact | none |
 | `pools` | list | none, and a stateless machine |
 | `pools.capacity` | fact | none; on a virtual machine, refused: the room its partition offers, which only the operator knows the machine will need; written nowhere else |
