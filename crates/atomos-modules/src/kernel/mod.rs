@@ -1,0 +1,401 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `kernel` — what the machine boots, in the image it boots.
+//!
+//! Every atomos machine boots a Unified Kernel Image, so every image needs a
+//! kernel and the stub that starts it. Neither is a field: there is nothing to
+//! choose between here, and a configuration that could ask for no kernel would
+//! be a configuration that describes a system nobody can start.
+//!
+//! ## Why they are installed rather than taken from the build machine
+//!
+//! The kernel, its modules and the EFI stub all come **from the image being
+//! built**, through [`crate::apt`], and not from the machine running the
+//! build. The alternative — reading `/boot/vmlinuz` and
+//! `/usr/lib/systemd/boot/efi` off the builder — would make the image depend
+//! on which distribution the operator happens to run, which is the thing this
+//! project is for. It also means the kernel version, the modules beside it and
+//! the stub are one set that was installed together.
+//!
+//! ## No initramfs from the distribution
+//!
+//! Installing a kernel on Debian pulls `initramfs-tools`, whose hook builds an
+//! initramfs for that kernel. This system's initramfs is
+//! [built by atomos](../../../docs/output/initramfs.md) and lives inside the
+//! UKI, so the distribution's would be thirty-six megabytes nothing ever
+//! reads.
+//!
+//! Two things stop it, and they are two because the first is somebody else's
+//! script: `INITRD=No` in the environment every package is installed under
+//! ([`crate::apt`]), which is what that hook reads and exits on — and, after
+//! the install, the file itself if one appeared anyway. The second costs
+//! nothing when the first worked and is the difference between a hook that
+//! changed under us and thirty-six silent megabytes.
+//!
+//! Not the two other ways there are. Recording `initramfs-tools` as installed
+//! without installing it, as the first atomos did, makes dpkg's database say
+//! something that is not so (§12a). And a drop-in has nowhere to go:
+//! `update-initramfs.conf` reads no directory of drop-ins, and its
+//! `update_initramfs=no` stops an update (`-u`), not the creation (`-c`) the
+//! kernel's own hook asks for. `INITRD=No` is the switch that hook reads.
+//!
+//! ## No module that is blocked, and none that needs one
+//!
+//! The modules no atomos machine loads ([`crate::blocklist`]) are not in the
+//! image at all (the owner, 2026-12-20): dpkg leaves them out of the
+//! kernel's package as it unpacks it, by [`crate::apt`]'s filters, and the
+//! package's own `postinst` lists what it did unpack with `depmod`, so
+//! `modules.dep`, `modules.alias` and the rest name nothing that is not
+//! there. Nothing is deleted from what a package laid (§12a).
+//!
+//! What that could break, the step proves it did not, after every install:
+//! no blocked module is in the tree -- a filter that no longer matches the
+//! kernel's file names would ship them silently -- and every module that is
+//! needs nothing that is not, by the modules each one names in its own
+//! `.modinfo` ([`modinfo`]), which the kernel's build worked out from the
+//! symbols it uses. A module that stayed and needs one that went refuses the
+//! image, naming both: the blocklist names every module that depends on one
+//! it names, and a kernel that grew a new one is found here, not on a
+//! machine that cannot load it.
+
+pub mod modinfo;
+
+use std::collections::BTreeSet;
+use std::io::Read as _;
+
+use atomos_config::schema::Config;
+use atomos_journal::said;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modulekit::step::Step;
+
+use crate::apt::{self, MODULE_TREE, Request};
+use crate::blocklist;
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "kernel";
+
+/// The kernel and the program the firmware starts.
+///
+/// `linux-image-amd64` is the metapackage that tracks the current ABI, which
+/// is what an image built today should have. `systemd-boot-efi` carries the
+/// stub the UKI is assembled around; nothing about it is a boot loader, and
+/// nothing installs one.
+const PACKAGES: &[&str] = &["linux-image-amd64", "systemd-boot-efi"];
+
+/// What a real machine of a project that consents to what is proprietary
+/// takes beside them (Q-521, amending Q-068;
+/// [`atomos_config::proprietary::parts`]).
+///
+/// **The microcode for both vendors**: nearly every update is a published
+/// processor vulnerability, the delivery step loads it early from the UKI --
+/// the only way an update applies before the kernel has done anything with
+/// the processor -- and the processor is not known when the image is built,
+/// so the wrong vendor's is inert. **The general firmware**: a network card,
+/// a storage controller or a graphics card that needs a blob to come up is
+/// not a driver category anybody thinks to name; `firmware-linux-nonfree` is
+/// Debian's own metapackage for it, until M3.51 derives the families
+/// (Q-466).
+///
+/// None of it on a virtual machine, whatever the project consents to: the
+/// kernel loads no microcode under a hypervisor, whose host applies its
+/// processor's, and virtual hardware needs no firmware.
+const PROPRIETARY: &[&str] = &[
+    "intel-microcode",
+    "amd64-microcode",
+    "firmware-linux-nonfree",
+    "firmware-misc-nonfree",
+];
+
+/// What the step says of a machine whose image takes the microcode and the
+/// firmware, and of one whose image does not.
+const TAKEN: &str = "taken";
+const LEFT_OUT: &str = "left out";
+
+/// What a kernel step installs: with the microcode and the firmware, or
+/// without.
+fn packages(proprietary: &str) -> Vec<&'static str> {
+    let more: &[&str] = if proprietary == TAKEN {
+        PROPRIETARY
+    } else {
+        &[]
+    };
+    PACKAGES.iter().chain(more).copied().collect()
+}
+
+/// What the distribution's initramfs is called, as the key of an entry in the
+/// image.
+const DISTRIBUTION_INITRAMFS: &str = "boot/initrd.img-";
+
+/// The module.
+#[derive(Debug)]
+pub struct Kernel;
+
+impl Module for Kernel {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
+    }
+
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
+    fn after(&self) -> &'static [&'static str] {
+        // The conventions it writes through have to be registered, or the
+        // declaration that this module calls them is only a comment. Where its
+        // steps run is worked out from what they read and write (Q-106).
+        &[apt::ID]
+    }
+
+    fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+        // One step, always, whatever the configuration says -- like the
+        // firewall, and for the same kind of reason: a machine that cannot
+        // start is not a machine this project builds. What it installs depends
+        // on one thing, whether the machine takes the microcode and the
+        // firmware -- real hardware, and the project's consent -- and that is
+        // an input, so that one step is not served the other's.
+        let (proprietary, summary) =
+            if atomos_config::proprietary::parts(config).microcode_and_firmware {
+                (TAKEN, "Install Linux kernel, microcode and firmware")
+            } else {
+                (LEFT_OUT, "Install Linux kernel")
+            };
+        Ok(vec![
+            apt::installing(
+                Step::new(ID, summary, crate::limits::INSTALLS),
+                packages(proprietary).iter().copied(),
+            )
+            .with("proprietary", proprietary),
+        ])
+    }
+
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let proprietary = step
+            .inputs
+            .get("proprietary")
+            .map_or(LEFT_OUT, String::as_str);
+        apt::install(build, &Request::of(packages(proprietary))?)?;
+
+        // If one appeared anyway. The hook that makes it is a script in
+        // somebody else's package, and thirty-six megabytes nothing reads is
+        // not something to find out about later.
+        let unwanted: Vec<String> = build
+            .image
+            .entries()
+            .keys()
+            .filter(|path| path.starts_with(DISTRIBUTION_INITRAMFS))
+            .map(|path| format!("/{path}"))
+            .collect();
+        for path in unwanted {
+            build.image.remove(&path).map_err(|source| {
+                Error::tree(ID, "taking the distribution's initramfs back out", source)
+            })?;
+        }
+        modules_whole(build.image)
+    }
+}
+
+/// The most a module may be once decompressed: twice the largest in
+/// Debian's kernel today, `amdgpu`'s 36 MiB, rounded up.
+const LARGEST_MODULE: u64 = 128 << 20;
+
+/// A module file of the tree: its path, as the tree keys it, and its name,
+/// as `modprobe` compares one ([`blocklist::normalised`]).
+struct ModuleFile<'a> {
+    path: &'a str,
+    name: String,
+}
+
+/// That no blocked module is in the image, and that every module that is
+/// finds every module it needs, in each release's tree.
+fn modules_whole(image: &Rootfs) -> Result<(), Error> {
+    let tree = MODULE_TREE.trim_start_matches('/');
+    let releases: BTreeSet<&str> = image
+        .entries()
+        .keys()
+        .filter_map(|path| {
+            path.strip_prefix(tree)?
+                .strip_prefix('/')?
+                .split('/')
+                .next()
+        })
+        .filter(|release| !release.is_empty())
+        .collect();
+    for release in releases {
+        let under = format!("{tree}/{release}/");
+        let files = module_files(image, release, &under)?;
+        if let Some(blocked) = files.iter().find(|file| blocklist::blocked(&file.name)) {
+            return Err(unsupported(format!(
+                "/{} is a module every image blocks, and dpkg's filter did not keep it out of \
+                 the kernel's package: the kernel names its files in a way the filter does not \
+                 match (crate::blocklist)",
+                blocked.path
+            )));
+        }
+        let builtin = builtin(image, &under);
+        let present: BTreeSet<&str> = files.iter().map(|file| file.name.as_str()).collect();
+        let mut wanting = Vec::new();
+        for (file, needed) in all_needs(image, &files)? {
+            let needed = blocklist::normalised(&needed);
+            if !present.contains(needed.as_str()) && !builtin.contains(&needed) {
+                wanting.push(format!("{} needs {needed}", file.name));
+            }
+        }
+        if !wanting.is_empty() {
+            return Err(unsupported(format!(
+                "the image's modules for {release} need modules it does not carry: {}. A module \
+                 that needs a blocked one is blocked too -- named in crate::blocklist beside it",
+                wanting.join(", ")
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// How a module's file ends: Kbuild's object, and the one compression
+/// Debian's kernel uses.
+const MODULE_SUFFIXES: &[&str] = &[".ko", ".ko.xz"];
+
+/// What a module's file name holds before a compression's suffix.
+const COMPRESSED: &str = ".ko.";
+
+/// The module files of `release`'s tree, which lies under `under`, each
+/// with its name. Refused: a file compressed in a way the step does not read
+/// (`.ko.zst`, say) -- whose module would be neither proven nor refused, and
+/// which dpkg's filter, matching `.ko*`, still keeps out if it is blocked --
+/// and a tree that holds files but not one module the step reads, where
+/// every proof below would hold of nothing. A release's directory with no
+/// file at all is no module tree: what a stand-in kernel leaves.
+fn module_files<'a>(
+    image: &'a Rootfs,
+    release: &str,
+    under: &str,
+) -> Result<Vec<ModuleFile<'a>>, Error> {
+    let mut files = Vec::new();
+    let mut others = 0_usize;
+    let in_tree = image
+        .entries()
+        .range(under.to_owned()..)
+        .take_while(|(path, _)| path.starts_with(under))
+        .filter(|(_, entry)| !matches!(entry.content, Content::Directory));
+    for (path, _) in in_tree {
+        let file = path.rsplit('/').next().unwrap_or(path);
+        if let Some(name) = MODULE_SUFFIXES
+            .iter()
+            .find_map(|suffix| file.strip_suffix(suffix))
+        {
+            files.push(ModuleFile {
+                path,
+                name: blocklist::normalised(name),
+            });
+        } else if file.contains(COMPRESSED) {
+            return Err(unsupported(format!(
+                "/{path} is a module compressed in a way the kernel step does not read (it reads \
+                 {}): whether it is blocked, or needs one that is, could not be proven",
+                MODULE_SUFFIXES.join(", ")
+            )));
+        } else {
+            others += 1;
+        }
+    }
+    if files.is_empty() && others > 0 {
+        return Err(unsupported(format!(
+            "the kernel's tree for {release} holds {others} files and not one module the kernel \
+             step reads ({}): what it proves of the modules would hold of none",
+            MODULE_SUFFIXES.join(", ")
+        )));
+    }
+    Ok(files)
+}
+
+/// How an xz stream begins, as Kbuild compresses Debian's modules.
+const XZ: &[u8] = b"\xfd7zXZ\0";
+
+/// The modules built into the kernel of the tree under `under`, as
+/// `modules.builtin` lists them -- none where it lists none.
+fn builtin(image: &Rootfs, under: &str) -> BTreeSet<String> {
+    image
+        .read(&format!("/{under}modules.builtin"))
+        .map_or_default(|listed| {
+            String::from_utf8_lossy(listed)
+                .lines()
+                .filter_map(|line| line.rsplit('/').next()?.strip_suffix(".ko"))
+                .map(blocklist::normalised)
+                .collect()
+        })
+}
+
+/// Every module each of `files` needs, beside it: read on every processor
+/// there is, since a kernel has four thousand modules to decompress -- half
+/// a gigabyte, three seconds on one processor. As many threads as the
+/// machine has processors, whatever else it runs: the build's step is the
+/// one that waits for them, and they end with it. Each thread fills a slot of
+/// its own; one that panics is the scope's panic, said where it began.
+fn all_needs<'a>(
+    image: &Rootfs,
+    files: &'a [ModuleFile<'a>],
+) -> Result<Vec<(&'a ModuleFile<'a>, String)>, Error> {
+    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let chunks: Vec<&[ModuleFile<'a>]> =
+        files.chunks(files.len().div_ceil(threads).max(1)).collect();
+    let mut read: Vec<Result<Vec<(&ModuleFile<'a>, String)>, Error>> =
+        chunks.iter().map(|_| Ok(Vec::new())).collect();
+    std::thread::scope(|scope| {
+        for (chunk, slot) in chunks.iter().zip(read.iter_mut()) {
+            scope.spawn(move || {
+                *slot = chunk
+                    .iter()
+                    .map(|file| {
+                        Ok(needs(image, file.path)?
+                            .into_iter()
+                            .map(move |needed| (file, needed)))
+                    })
+                    .collect::<Result<Vec<_>, Error>>()
+                    .map(|each| each.into_iter().flatten().collect());
+            });
+        }
+    });
+    read.into_iter().try_fold(Vec::new(), |mut all, one| {
+        all.extend(one?);
+        Ok(all)
+    })
+}
+
+/// The modules the module at `path` names as the ones it needs.
+fn needs(image: &Rootfs, path: &str) -> Result<Vec<String>, Error> {
+    let file = image
+        .read(&format!("/{path}"))
+        .ok_or_else(|| unsupported(format!("/{path} is a module that is no regular file")))?;
+    let object = if file.starts_with(XZ) {
+        let mut object = Vec::new();
+        liblzma::read::XzDecoder::new(file)
+            .take(LARGEST_MODULE)
+            .read_to_end(&mut object)
+            .map_err(|error| {
+                unsupported(format!(
+                    "/{path} could not be decompressed: {}",
+                    said(&error)
+                ))
+            })?;
+        object
+    } else {
+        file.to_vec()
+    };
+    modinfo::read(&object)
+        .map(|modinfo| modinfo.depends)
+        .map_err(|error| unsupported(format!("/{path}: {}", said(&error))))
+}
+
+/// What this module cannot do, said as its own.
+fn unsupported(problem: String) -> Error {
+    Error::Unsupported {
+        module: ID,
+        problem,
+    }
+}

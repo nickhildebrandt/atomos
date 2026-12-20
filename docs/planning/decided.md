@@ -1794,6 +1794,37 @@ whose packages carry them, refused by the same guard as Debian's non-free
 components -- with what `false` cannot take out, Mesa's Vulkan Video
 decoders, said in the warning's own words.
 
+### Image contents, decided 2026-12-20
+
+The owner asked for every removal from an image to be listed and decided
+item by item, never at random; the inventory is the coordination's
+`research/image-removals.md`, with each place in the code
+([Q-519](../QUESTIONS.md#settled)).
+
+**Built** (M15.57): every package's translations on every image (Q-055
+amended); OpenZFS's package shipping everything OpenZFS has but the Python
+diagnostics, as the owner said -- the unsigned copies of the modules and
+the initramfs hooks left out besides, as facts already decided imply
+(signed modules; `INITRD=No`), and the PAM module's profile, as the
+coordinator's detail, since the build's `pam-auth-update` would put it
+into every login's stack
+([zfs](../modules/zfs.md#what-it-ships-and-what-it-leaves-out)); the
+blocked kernel modules not shipped, proven at the build to break no module
+that stays ([kernel](../modules/kernel.md#no-module-that-is-blocked-and-none-that-needs-one));
+`chromium-l10n` on every kiosk; the fontconfig log's link held by an oracle.
+
+**Accepted as they are**: the build's leftovers (`/etc/passwd-` and its
+siblings), the caches of `ldconfig`, `man` and debconf, machine-unique keys
+and identities; Debian's initramfs never generated; the build machine's
+SELinux and IMA attributes dropped; OpenZFS's debugging information
+stripped; `Recommends` never installed, every module naming what it needs.
+
+**Left, each to be decided with the owner**, from the inventory's "Open for
+the owner": the `/vmlinuz*` and `/initrd.img*` links taken with the kernel,
+`random-seed` and `credential.secret`, and -- as each bears on a desktop --
+the units of plain packages left disabled (Q-398) and no package tooling
+(Q-402).
+
 ### Struck
 
 - **Raspberry Pi and generic arm64**: atomos stays x86_64. The Pi does not

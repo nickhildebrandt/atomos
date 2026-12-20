@@ -248,6 +248,7 @@ dependencies = [
  "atomos-init",
  "atomos-jinja",
  "atomos-modulekit",
+ "atomos-modules",
  "atomos-mounts",
  "atomos-oci",
  "atomos-pools",
@@ -351,6 +352,26 @@ version = "0.1.0"
 dependencies = [
  "atomos-config",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-modules"
+version = "0.1.0"
+dependencies = [
+ "atomos-config",
+ "atomos-cryptography",
+ "atomos-epoch",
+ "atomos-feeds",
+ "atomos-ingress",
+ "atomos-journal",
+ "atomos-modulekit",
+ "atomos-template",
+ "atomos-vault",
+ "hex",
+ "liblzma",
+ "openssl",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]

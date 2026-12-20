@@ -165,6 +165,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 || rest.starts_with("modules/")
                 || rest.starts_with("kernel/")
                 || rest.starts_with("blocked/")
+                || rest.starts_with("not_shipped/")
             {
                 continue;
             }
@@ -258,7 +259,7 @@ fn every_blocked_module_is_refused_by_name_and_by_alias() {
     // and a name asked for directly still loads. `install ... /bin/false`
     // replaces loading with a program that fails, so both are written.
     let blocklist = text(&build("", &Nothing), BLOCKLIST);
-    for (_, modules) in atomos_modules::hardening::BLOCKED {
+    for (_, modules) in atomos_modules::blocklist::BLOCKED {
         for module in *modules {
             assert!(
                 blocklist.contains(&format!("install {module} /bin/false\n")),
@@ -277,7 +278,7 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
     // The categories are the owner's (Q-064), and so are the two exceptions:
     // squashfs, because the image is one, and Thunderbolt, because docks and
     // displays use it.
-    let every: Vec<&str> = atomos_modules::hardening::BLOCKED
+    let every: Vec<&str> = atomos_modules::blocklist::BLOCKED
         .iter()
         .flat_map(|(_, modules)| modules.iter().copied())
         .collect();
@@ -455,7 +456,7 @@ fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
 
     // What it parsed. modprobe spells every name with underscores.
     let parsed = modprobe(&["--showconfig"]);
-    let blocked: Vec<String> = atomos_modules::hardening::BLOCKED
+    let blocked: Vec<String> = atomos_modules::blocklist::BLOCKED
         .iter()
         .flat_map(|(_, modules)| modules.iter().map(|m| m.replace('-', "_")))
         .collect();

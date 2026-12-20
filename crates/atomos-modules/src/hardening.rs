@@ -42,7 +42,11 @@
 //! failing halfway through. Every module that needs a blocked one is named in
 //! its own right, so each one is refused cleanly and a person reading the file
 //! sees everything it stops. The names are the Debian kernel's own, and the
-//! oracle that asks `modprobe` checks them against a real one.
+//! oracle that asks `modprobe` checks them against a real one. The list is
+//! [`crate::blocklist`]'s, which the image's module tree is cut by as well:
+//! what is blocked is not shipped either (the owner, 2026-12-20), and this
+//! file stays as defence in depth -- a module a later package brings, or one
+//! put there by hand, is refused all the same.
 //!
 //! [§12]: ../../../CONTRIBUTING.md
 
@@ -56,6 +60,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::step::Step;
 
+use crate::blocklist::BLOCKED;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -68,98 +73,6 @@ const SYSCTL: &str = "/etc/sysctl.d/90-atomos.conf";
 /// Where the blocklist goes. The number puts it after a distribution's own
 /// files, so a later one cannot quietly undo it.
 const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
-
-/// What no atomos machine loads, by category, with the reason each category is
-/// here.
-///
-/// Signed is not the same as wanted: every one of these is a Debian module
-/// with a Debian signature, and every one of them is attack surface on a
-/// machine that has no use for it. The categories are the owner's (Q-064); the
-/// names are the Debian kernel's, each root with everything that depends on it.
-pub const BLOCKED: &[(&str, &[&str])] = &[
-    (
-        "network protocols no atomos machine speaks and no hardware needs, and \
-         the drivers that exist only to carry them. CAN, ATM, 802.15.4, NFC, \
-         Phonet, L2TP and qrtr are not here: each is also how a real device talks",
-        &[
-            // Transports nothing here uses, each a history of remote bugs.
-            "dccp",
-            "dccp_diag",
-            "dccp_ipv4",
-            "dccp_ipv6",
-            "sctp",
-            "sctp_diag",
-            "rds",
-            "rds_rdma",
-            "rds_tcp",
-            "tipc",
-            "tipc_diag",
-            "kcm",
-            "smc",
-            "smc_diag",
-            "llc2",
-            // AppleTalk, and the 802.2 helpers only it and IPX use. `llc`
-            // itself stays: the bridge's spanning tree needs it.
-            "appletalk",
-            "psnap",
-            "p8022",
-            // AFS's transport, and the filesystem that is its only user.
-            "rxrpc",
-            "kafs",
-            // Amateur radio, and the drivers that exist only to carry it.
-            "ax25",
-            "netrom",
-            "rose",
-            "6pack",
-            "baycom_par",
-            "baycom_ser_fdx",
-            "baycom_ser_hdx",
-            "bpqether",
-            "hdlcdrv",
-            "mkiss",
-            "yam",
-        ],
-    ),
-    (
-        "FireWire: a bus with direct memory access and no use on these machines. \
-         Thunderbolt is not here -- docks and displays use it",
-        &[
-            "firewire-core",
-            "firewire-ohci",
-            "firewire-sbp2",
-            "firewire-net",
-            "sbp_target",
-            "firedtv",
-            "snd-firewire-lib",
-            "snd-bebob",
-            "snd-dice",
-            "snd-fireface",
-            "snd-firewire-digi00x",
-            "snd-firewire-motu",
-            "snd-firewire-tascam",
-            "snd-fireworks",
-            "snd-isight",
-            "snd-oxfw",
-        ],
-    ),
-    (
-        "old filesystems a machine has no reason to mount, and whose parsers are \
-         a way in for a crafted disk. squashfs is not here: the image is one",
-        &[
-            // Not built in Debian's kernel today; listed so that it stays out
-            // if it ever is.
-            "cramfs", "freevxfs", "jffs2", "hfs", "hfsplus", "udf", "gfs2",
-            // And the rest of the exotic ones no atomos machine mounts (Q-074).
-            "adfs", "affs", "befs", "bfs", "efs", "hpfs", "minix", "nilfs2", "omfs", "qnx4", "qnx6",
-            "romfs", "sysv", "ufs",
-        ],
-    ),
-    (
-        "a virtual video device for testing drivers, which has been the way in \
-         for more than one privilege escalation",
-        &["vivid"],
-    ),
-];
 
 /// What every image gets, whatever it is for.
 ///

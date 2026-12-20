@@ -64,12 +64,14 @@ fn what_the_kiosk_keeps_is_in_memory_of_its_own_mounted_before_it_starts() {
 }
 
 #[test]
-fn the_kiosk_installs_what_shows_it_and_its_languages_only_where_they_are_needed() {
-    for (system, languages) in [
-        ("locale: de_DE.UTF-8\n", true),
-        ("locale: en_GB.UTF-8\n", true),
-        ("locale: en_US.UTF-8\n", false),
-        ("", false),
+fn the_kiosk_installs_what_shows_it_and_its_languages_whatever_the_locale() {
+    // chromium-l10n beside Chromium on every kiosk (the owner, 2026-12-20):
+    // a page may ask for its own language, whatever the machine's is.
+    for system in [
+        "locale: de_DE.UTF-8\n",
+        "locale: en_GB.UTF-8\n",
+        "locale: en_US.UTF-8\n",
+        "",
     ] {
         let sandbox = Recording::default();
         let _ = build(&kiosk(system), &sandbox);
@@ -80,9 +82,8 @@ fn the_kiosk_installs_what_shows_it_and_its_languages_only_where_they_are_needed
                 "{package}: {asked:?}"
             );
         }
-        assert_eq!(
+        assert!(
             asked.iter().any(|word| word == "chromium-l10n"),
-            languages,
             "{system:?}: {asked:?}"
         );
         assert!(

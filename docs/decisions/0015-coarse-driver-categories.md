@@ -54,7 +54,9 @@ Three things this decides:
   read, and whether any of it reaches the images is the project's one consent,
   `proprietary`; without it a category brings its free parts alone.)
 - **The kernel is Debian's**, with every module it ships. No category removes
-  one and nothing runs `depmod` (§12c).
+  one and nothing runs `depmod` (§12c). **Amended 2026-12-20** (the owner):
+  every module but the ones every image blocks, which are not shipped; the
+  kernel's own `depmod` lists what stayed (Q-064 amended, Q-519).
 
 ## Alternatives
 
