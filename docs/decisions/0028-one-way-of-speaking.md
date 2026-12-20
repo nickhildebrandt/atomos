@@ -91,7 +91,8 @@ doing, so a package step says which package it is unpacking. `-q`, `-vv` and
 **Nobody there.** `-y`/`--yes`, the same on every command: every confirmation
 counts as given and every answer comes from an argument, a file or standard
 input. A command checks before its first step that it can run that way:
-`write-image` onto a device with no terminal and no `--yes` is refused then;
+`write-image` onto a device with no terminal and no `--yes` is refused then
+(`atomos installer write` since [decision 0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md));
 a vault command under `--yes` refuses a standard input that is a terminal,
 naming the answers it would read from it. Without a terminal, a command behaves
 as under `--yes` but gives no confirmation of its own accord.

@@ -475,9 +475,9 @@ acknowledge:
   - warning: pool-on-external-disks
     because: the archive is a disk that leaves the building for the night, and is encrypted
 
-# What a build writes besides what follows from the target -- an
-# installation's uki: raw and live_installer, and for a vm the disk format
-# its hypervisor takes, qcow2, vmdk or vhd, which a vm writes. Last in the
-# file.
-outputs: [raw]
+# `outputs` -- what a build writes besides what follows from the target --
+# is a virtual machine's: its disk in the formats its hypervisor takes
+# (branch.atomos.yaml). An installation writes none: its UKI follows from
+# the target, its disks are written by `atomos install` and its installer
+# medium by `atomos installer write` (decision 0133).
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone

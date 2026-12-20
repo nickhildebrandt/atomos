@@ -52,9 +52,6 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
             "journal: sealing"
         ]
     );
-
-    let installer = "outputs: [live_installer]\n";
-    assert_eq!(unbuilt(installer), ["outputs: live_installer"]);
 }
 
 #[test]

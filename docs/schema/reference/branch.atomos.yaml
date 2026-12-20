@@ -83,7 +83,7 @@ acknowledge:
   - warning: updates-by-stick-alone
     because: the branch's owner forbids any server on it, and its hypervisor is handed each version
 
-outputs: [qcow2, vmdk, vhd]
+outputs: [qcow2, vmdk, vhd, raw]
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 journal: { keep: 90d }  # incidents surface late; nothing personal is kept longer than needed

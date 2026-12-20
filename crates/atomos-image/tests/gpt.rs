@@ -15,6 +15,7 @@ use std::io::Write as _;
 use std::process::Command;
 
 use atomos_image::gpt::{self, Error, Guid, Kind, Partition, Table};
+use atomos_image::sector::Size;
 
 use common::{guid, u32_at, u64_at};
 
@@ -26,6 +27,7 @@ const SECTORS: u64 = 64 * 1024 * 2;
 fn two() -> Table {
     Table {
         guid: guid(0x00),
+        sector: Size::Bytes512,
         sectors: SECTORS,
         partitions: vec![
             Partition {
@@ -78,14 +80,14 @@ fn what_the_table_reserves_is_what_a_caller_lays_a_disk_out_against() {
     // goes, answered by the encoder rather than repeated by whoever builds a
     // disk: a second copy of "34" somewhere else is a disk whose first partition
     // overlaps its own table.
-    assert_eq!(gpt::Written::reserved_at_the_end(), 33);
+    assert_eq!(gpt::Written::reserved_at_the_end(Size::Bytes512), 33);
 
     // LBA 0 to 33: the protective MBR, the header, and 32 sectors of entries.
     let written = gpt::write(&two()).expect("a table");
     assert_eq!(written.front.len() / 512, 34);
     assert_eq!(
         written.back.len() / 512,
-        usize::try_from(gpt::Written::reserved_at_the_end()).expect("it fits")
+        usize::try_from(gpt::Written::reserved_at_the_end(Size::Bytes512)).expect("it fits")
     );
 }
 
@@ -407,7 +409,8 @@ fn table_on_disk(name: &str, table: &Table) -> tempfile::NamedTempFile {
     // The middle is the partitions themselves, which this test does not fill:
     // what is being asked is whether the table is readable, and a sparse hole is
     // exactly what a disk with an unwritten partition has in it.
-    let middle = usize::try_from(table.sectors).expect("it fits") * 512
+    let one = usize::try_from(table.sector.bytes()).expect("it fits");
+    let middle = usize::try_from(table.sectors).expect("it fits") * one
         - written.front.len()
         - written.back.len();
     file.write_all(&vec![0u8; middle]).expect("the middle");
@@ -478,7 +481,7 @@ fn a_table_read_takes_partitions_beside_those_it_held_which_stay_byte_for_byte()
     // Decision 0061: the slots go beside another system's partitions, whose
     // entries are kept as they were.
     let written = gpt::write(&two()).expect("a table");
-    let found = gpt::read(&written.front).expect("read");
+    let found = gpt::read(&written.front, Size::Bytes512).expect("read");
     assert_eq!(found.guid(), guid(0x00));
     assert_eq!(found.backup(), SECTORS - 1);
     assert_eq!(found.last_usable(), SECTORS - 34);
@@ -505,7 +508,7 @@ fn a_table_read_takes_partitions_beside_those_it_held_which_stay_byte_for_byte()
     );
     // What any reader of a table reads: the three, both copies agreeing --
     // the same as a table written whole with them.
-    let again = gpt::read(&added.front).expect("read again");
+    let again = gpt::read(&added.front, Size::Bytes512).expect("read again");
     assert_eq!(again.held().len(), 3);
     assert_eq!(again.held()[2].name, "atomos");
     assert!(again.backed_by(&added.back));
@@ -523,7 +526,7 @@ fn each_partition_held_is_numbered_as_the_kernel_numbers_it() {
     let mut three = two();
     three.partitions.push(third("third"));
     let written = gpt::write(&three).expect("a table");
-    let found = gpt::read(&written.front).expect("read");
+    let found = gpt::read(&written.front, Size::Bytes512).expect("read");
     let numbers: Vec<u32> = found.held().iter().map(|held| held.number).collect();
     assert_eq!(numbers, [1, 2, 3]);
     assert_eq!(found.written(), written, "written back as it was read");
@@ -531,7 +534,8 @@ fn each_partition_held_is_numbered_as_the_kernel_numbers_it() {
 
 #[test]
 fn a_partition_added_over_another_outside_the_table_or_past_its_entries_is_refused() {
-    let found = gpt::read(&gpt::write(&two()).expect("a table").front).expect("read");
+    let found =
+        gpt::read(&gpt::write(&two()).expect("a table").front, Size::Bytes512).expect("read");
     let over = Partition {
         first: 4096,
         ..third("over")
@@ -567,10 +571,10 @@ fn a_table_that_is_none_fails_its_checksums_or_is_laid_out_unusually_is_not_edit
         changed[512 + 16..512 + 20].fill(0);
         let crc = crc32(&changed[512..512 + 92]);
         changed[512 + 16..512 + 20].copy_from_slice(&crc.to_le_bytes());
-        gpt::read(&changed)
+        gpt::read(&changed, Size::Bytes512)
     };
     assert_eq!(
-        gpt::read(&front[..1024]),
+        gpt::read(&front[..1024], Size::Bytes512),
         Err(gpt::Malformed::Unpartitioned)
     );
     assert_eq!(
@@ -580,13 +584,13 @@ fn a_table_that_is_none_fails_its_checksums_or_is_laid_out_unusually_is_not_edit
     let mut broken = front.clone();
     broken[512 + 40] ^= 1;
     assert_eq!(
-        gpt::read(&broken),
+        gpt::read(&broken, Size::Bytes512),
         Err(gpt::Malformed::Checksum { what: "header" })
     );
     let mut entries = front.clone();
     entries[1024 + 60] ^= 1;
     assert_eq!(
-        gpt::read(&entries)
+        gpt::read(&entries, Size::Bytes512)
             .expect_err("the entries changed")
             .to_string(),
         "the partition table's entry array fails its checksum"
@@ -637,7 +641,7 @@ fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_w
     };
     let before = listed(&at);
     let bytes = std::fs::read(&at).expect("read");
-    let found = gpt::read(&bytes[..34 * 512]).expect("sfdisk's table");
+    let found = gpt::read(&bytes[..34 * 512], Size::Bytes512).expect("sfdisk's table");
     assert!(found.backed_by(&bytes[bytes.len() - 33 * 512..]));
     let added = found.with(&[third("atomos")]).expect("added");
     let mut edited = bytes.clone();
@@ -661,4 +665,389 @@ fn a_table_sfdisk_wrote_takes_the_slots_and_sfdisk_reads_every_partition_as_it_w
         assert!(after.contains(line), "{line}\n{after}");
     }
     assert!(after.contains("name=\"atomos\""), "{after}");
+}
+
+// --- in sectors of 4096 bytes (decision 0133) ---------------------------
+
+/// [`SECTORS`] in sectors of 4096 bytes: the same sixty-four mebibytes.
+const LARGE_SECTORS: u64 = SECTORS / 8;
+
+/// The table of [`two`] in sectors of 4096 bytes: the same partitions at the
+/// same bytes, counted in the sectors of a disk of native 4096-byte sectors.
+fn two_large() -> Table {
+    Table {
+        guid: guid(0x00),
+        sector: Size::Bytes4096,
+        sectors: LARGE_SECTORS,
+        partitions: vec![
+            Partition {
+                kind: Kind::EfiSystem,
+                guid: guid(0x01),
+                first: 256,
+                sectors: 32 * 256,
+                name: "ESP".to_owned(),
+            },
+            Partition {
+                kind: Kind::PoolMember,
+                guid: guid(0x02),
+                first: 256 + 32 * 256,
+                sectors: 16 * 256,
+                name: "atomos-data".to_owned(),
+            },
+        ],
+    }
+}
+
+/// A third partition, after the two of [`two_large`]: [`third`]'s bytes.
+fn third_large(name: &str) -> Partition {
+    Partition {
+        first: 256 + 48 * 256,
+        sectors: 8 * 256,
+        ..third(name)
+    }
+}
+
+#[test]
+fn what_a_table_reserves_follows_from_the_sector_it_counts_in() {
+    // 16 KiB of entries is 32 sectors of 512 bytes and 4 of 4096: the
+    // first usable sector is past the MBR, the header and those.
+    assert_eq!(gpt::first_usable(Size::Bytes512), 34);
+    assert_eq!(gpt::first_usable(Size::Bytes4096), 6);
+    assert_eq!(gpt::front_bytes(Size::Bytes512), 34 * 512);
+    assert_eq!(gpt::front_bytes(Size::Bytes4096), 6 * 4096);
+    assert_eq!(gpt::Written::reserved_at_the_end(Size::Bytes512), 33);
+    assert_eq!(gpt::Written::reserved_at_the_end(Size::Bytes4096), 5);
+    let written = gpt::write(&two_large()).expect("a table");
+    assert_eq!(written.front.len(), 6 * 4096);
+    assert_eq!(written.back.len(), 5 * 4096);
+}
+
+#[test]
+fn a_table_of_4096_byte_sectors_has_its_header_at_byte_4096_and_its_entries_in_four_sectors() {
+    let written = gpt::write(&two_large()).expect("a table");
+    let front = &written.front;
+
+    // The protective MBR in the first 512 bytes of the first sector, its
+    // count in sectors of 4096, and noughts in the rest of that sector.
+    assert_eq!(front[450], 0xEE);
+    assert_eq!(u32_at(front, 454), 1);
+    assert_eq!(
+        u32_at(front, 458),
+        u32::try_from(LARGE_SECTORS - 1).expect("it fits")
+    );
+    assert_eq!(&front[510..512], &[0x55, 0xAA]);
+    assert!(front[512..4096].iter().all(|byte| *byte == 0), "noughts");
+
+    // The header in the second sector, byte 4096, and nothing at 512.
+    let primary = &front[4096..8192];
+    let backup = &written.back[4 * 4096..5 * 4096];
+    for header in [primary, backup] {
+        assert_eq!(&header[0..8], b"EFI PART");
+        assert_eq!(u64_at(header, 40), 6, "the first usable sector");
+        assert_eq!(u64_at(header, 48), LARGE_SECTORS - 6, "the last usable");
+        assert_eq!((u32_at(header, 80), u32_at(header, 84)), (128, 128));
+        let mut zeroed = header[0..92].to_vec();
+        zeroed[16..20].fill(0);
+        assert_eq!(u32_at(header, 16), crc32(&zeroed), "the header's own CRC");
+        assert!(
+            header[92..].iter().all(|byte| *byte == 0),
+            "a sector of noughts"
+        );
+    }
+    assert_eq!(
+        (
+            u64_at(primary, 24),
+            u64_at(primary, 32),
+            u64_at(primary, 72)
+        ),
+        (1, LARGE_SECTORS - 1, 2),
+        "the primary: here, the backup at the last sector, the entries at the third"
+    );
+    assert_eq!(
+        (u64_at(backup, 24), u64_at(backup, 32), u64_at(backup, 72)),
+        (LARGE_SECTORS - 1, 1, LARGE_SECTORS - 5),
+        "the backup: at the last sector, its entries in the four before it"
+    );
+
+    // The entries in sectors 2 to 5, the same bytes in the backup, the
+    // partitions where they were put, in sectors of 4096.
+    let entries = &front[2 * 4096..6 * 4096];
+    assert_eq!(entries, &written.back[..4 * 4096]);
+    assert_eq!(u32_at(primary, 88), crc32(entries));
+    assert_eq!(
+        (u64_at(entries, 32), u64_at(entries, 40)),
+        (256, 256 + 8192 - 1)
+    );
+    assert_eq!(
+        (u64_at(entries, 128 + 32), u64_at(entries, 128 + 40)),
+        (8448, 8448 + 4096 - 1)
+    );
+}
+
+#[test]
+fn a_table_read_in_the_other_sector_size_is_no_table() {
+    // A table is a table only in the sectors it was laid out in: firmware
+    // and the kernel look for the header in the second sector of the disk's
+    // own, and find noughts where a table of the other size is.
+    let large = gpt::write(&two_large()).expect("a table");
+    assert_eq!(
+        gpt::read(&large.front, Size::Bytes512),
+        Err(gpt::Malformed::Unpartitioned)
+    );
+    // The front of a disk laid out in 512, as far as a reader in 4096 reads
+    // it: its table, and the noughts of the first partition's room after.
+    let mut small = gpt::write(&two()).expect("a table").front;
+    assert_eq!(
+        gpt::read(&small, Size::Bytes4096),
+        Err(gpt::Malformed::Unpartitioned),
+        "shorter than the front of a disk of 4096-byte sectors"
+    );
+    small.resize(6 * 4096, 0);
+    assert_eq!(
+        gpt::read(&small, Size::Bytes4096),
+        Err(gpt::Malformed::Unpartitioned)
+    );
+    // Too short for the front of a disk of 4096-byte sectors.
+    assert_eq!(
+        gpt::read(&large.front[..5 * 4096], Size::Bytes4096),
+        Err(gpt::Malformed::Unpartitioned)
+    );
+    let found = gpt::read(&large.front, Size::Bytes4096).expect("read");
+    assert_eq!(found.sector(), Size::Bytes4096);
+}
+
+#[test]
+fn a_table_of_4096_byte_sectors_is_read_edited_and_backed_as_one_of_512_is() {
+    let written = gpt::write(&two_large()).expect("a table");
+    let found = gpt::read(&written.front, Size::Bytes4096).expect("read");
+    assert_eq!(found.guid(), guid(0x00));
+    assert_eq!(found.backup(), LARGE_SECTORS - 1);
+    assert_eq!(found.last_usable(), LARGE_SECTORS - 6);
+    let held = found.held();
+    assert_eq!(
+        held.iter()
+            .map(|held| (held.number, held.first, held.sectors))
+            .collect::<Vec<_>>(),
+        [(1, 256, 8192), (2, 8448, 4096)]
+    );
+    assert!(found.backed_by(&written.back));
+    assert!(!found.backed_by(&written.back[4096..]), "too short");
+    let mut disagreeing = written.back.clone();
+    disagreeing[4 * 4096 + 48] ^= 1;
+    assert!(
+        !found.backed_by(&disagreeing),
+        "a backup that says otherwise"
+    );
+    assert_eq!(found.written(), written, "written back as it was read");
+
+    let added = found.with(&[third_large("atomos")]).expect("added");
+    assert_eq!(
+        added.front[..4096],
+        written.front[..4096],
+        "the MBR as it was"
+    );
+    assert_eq!(
+        added.front[2 * 4096..2 * 4096 + 256],
+        written.front[2 * 4096..2 * 4096 + 256],
+        "the two entries it held as they were"
+    );
+    let again = gpt::read(&added.front, Size::Bytes4096).expect("read again");
+    assert_eq!(again.held().len(), 3);
+    assert!(again.backed_by(&added.back));
+    assert!(
+        !again.backed_by(&written.back),
+        "the old backup is not its own"
+    );
+    let mut whole = two_large();
+    whole.partitions.push(third_large("atomos"));
+    assert_eq!(gpt::write(&whole).expect("a table"), added);
+    // Over a partition it holds, or before the sixth sector.
+    assert!(matches!(
+        found.with(&[Partition {
+            first: 300,
+            ..third_large("over")
+        }]),
+        Err(Error::Overlap { .. })
+    ));
+    assert!(matches!(
+        found.with(&[Partition {
+            first: 5,
+            sectors: 1,
+            ..third_large("inside")
+        }]),
+        Err(Error::Impossible { .. })
+    ));
+}
+
+#[test]
+fn a_table_of_4096_byte_sectors_is_held_to_its_own_limits() {
+    let partition = |first: u64, sectors: u64| Partition {
+        kind: Kind::PoolMember,
+        guid: guid(1),
+        first,
+        sectors,
+        name: "p".to_owned(),
+    };
+    let with = |partitions: Vec<Partition>| {
+        gpt::write(&Table {
+            partitions,
+            ..two_large()
+        })
+    };
+    // From the sixth sector to the last usable, and no further either way.
+    assert!(with(vec![partition(6, LARGE_SECTORS - 6 - 5)]).is_ok());
+    assert!(matches!(
+        with(vec![partition(5, 8)]),
+        Err(Error::Impossible {
+            why: "starts inside the partition table itself",
+            ..
+        })
+    ));
+    assert!(matches!(
+        with(vec![partition(6, LARGE_SECTORS - 6 - 4)]),
+        Err(Error::OutOfRange { usable, .. }) if usable == LARGE_SECTORS - 6
+    ));
+    // The smallest disk a table of 4096-byte sectors fits on: twelve.
+    assert!(
+        gpt::write(&Table {
+            sectors: 12,
+            partitions: Vec::new(),
+            ..two_large()
+        })
+        .is_ok()
+    );
+    assert!(matches!(
+        gpt::write(&Table {
+            sectors: 11,
+            partitions: Vec::new(),
+            ..two_large()
+        }),
+        Err(Error::TooSmall { needed: 12, .. })
+    ));
+}
+
+#[test]
+fn a_table_of_4096_byte_sectors_that_fails_its_checksums_is_not_edited() {
+    let front = gpt::write(&two_large()).expect("a table").front;
+    let mut header = front.clone();
+    header[4096 + 40] ^= 1;
+    assert_eq!(
+        gpt::read(&header, Size::Bytes4096),
+        Err(gpt::Malformed::Checksum { what: "header" })
+    );
+    let mut entries = front.clone();
+    entries[2 * 4096 + 60] ^= 1;
+    assert_eq!(
+        gpt::read(&entries, Size::Bytes4096),
+        Err(gpt::Malformed::Checksum {
+            what: "entry array"
+        })
+    );
+}
+
+proptest::proptest! {
+    #[test]
+    fn any_table_of_either_sector_size_is_read_back_as_it_was_written(
+        large in proptest::bool::ANY,
+        sizes in proptest::collection::vec(1u64..4096, 0..12),
+        spare in 0u64..4096,
+    ) {
+        // Partitions one after another from the first usable sector, on a
+        // disk just large enough and `spare` sectors more: read back, each
+        // as it was written, numbered as the kernel numbers them, and the
+        // backup the table's own.
+        let sector = if large { Size::Bytes4096 } else { Size::Bytes512 };
+        let mut next = gpt::first_usable(sector);
+        let partitions: Vec<Partition> = sizes
+            .iter()
+            .zip(0u8..)
+            .map(|(sectors, index)| {
+                let partition = Partition {
+                    kind: Kind::LinuxData,
+                    guid: guid(index),
+                    first: next,
+                    sectors: *sectors,
+                    name: format!("p{index}"),
+                };
+                next += sectors;
+                partition
+            })
+            .collect();
+        let sectors = next + gpt::Written::reserved_at_the_end(sector) + spare;
+        let table = Table {
+            guid: guid(0xff),
+            sector,
+            sectors,
+            partitions: partitions.clone(),
+        };
+        let written = gpt::write(&table).expect("a table");
+        proptest::prop_assert_eq!(written.front.len(), gpt::front_bytes(sector));
+        let found = gpt::read(&written.front, sector).expect("read");
+        proptest::prop_assert!(found.backed_by(&written.back));
+        proptest::prop_assert_eq!(found.backup(), sectors - 1);
+        let held: Vec<(u32, u64, u64, String)> = found
+            .held()
+            .into_iter()
+            .map(|held| (held.number, held.first, held.sectors, held.name))
+            .collect();
+        let expected: Vec<(u32, u64, u64, String)> = (1..)
+            .zip(&partitions)
+            .map(|(number, partition)| {
+                (number, partition.first, partition.sectors, partition.name.clone())
+            })
+            .collect();
+        proptest::prop_assert_eq!(held, expected);
+        proptest::prop_assert_eq!(found.written(), written);
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs sfdisk, and the mechanism stage runs it"]
+fn sfdisk_reads_a_table_of_4096_byte_sectors_as_it_was_written() {
+    // Another's reader of a table, told the disk's sectors are 4096 bytes,
+    // as the kernel tells it of a 4Kn disk: the partitions at the sectors
+    // written, and nothing it would mend.
+    let mut table = two_large();
+    table.partitions.push(third_large("atomos"));
+    let disk = table_on_disk("sfdisk-4096", &table);
+    let at = disk.path().to_string_lossy().into_owned();
+    let verified = Command::new("/usr/sbin/sfdisk")
+        .args(["--sector-size", "4096", "--verify", &at])
+        .output()
+        .expect("sfdisk runs");
+    let said = |output: &std::process::Output| {
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )
+    };
+    assert!(verified.status.success(), "{}", said(&verified));
+    let dumped = Command::new("/usr/sbin/sfdisk")
+        .args(["--sector-size", "4096", "--dump", &at])
+        .output()
+        .expect("sfdisk runs");
+    assert!(dumped.status.success(), "{}", said(&dumped));
+    let listed = String::from_utf8_lossy(&dumped.stdout).into_owned();
+    for line in [
+        "first-lba: 6",
+        &format!("last-lba: {}", LARGE_SECTORS - 6),
+        "sector-size: 4096",
+        "start=         256, size=        8192, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B",
+        "start=        8448, size=        4096, type=A9BFC33B-A71F-4296-B2BF-445DBABB14DC",
+        "start=       12544, size=        2048, type=4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709",
+    ] {
+        assert!(listed.contains(line), "{line:?} in:\n{listed}");
+    }
+    // Told the sectors are 512 bytes, it finds a disk with no table where
+    // the header would be -- only the protective MBR.
+    let misread = Command::new("/usr/sbin/sfdisk")
+        .args(["--sector-size", "512", "--dump", &at])
+        .output()
+        .expect("sfdisk runs");
+    assert!(
+        !String::from_utf8_lossy(&misread.stdout).contains("first-lba: 6"),
+        "{}",
+        said(&misread)
+    );
 }

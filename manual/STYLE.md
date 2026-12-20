@@ -81,7 +81,7 @@ $ atomos validate
 ? failed
 ...
    [2/6] Check schema and coherence                                               failed after [..] s
-error: ./first-image.atomos.yaml:13:11: unknown variant `qcow3`, expected one of uki, live_installer, qcow2, vmdk, vhd, raw
+error: ./first-image.atomos.yaml:13:11: unknown variant `qcow3`, expected one of uki, qcow2, vmdk, vhd, raw
 ```
 ````
 

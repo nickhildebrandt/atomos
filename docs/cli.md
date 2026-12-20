@@ -2067,63 +2067,135 @@ enrols its own db certificate, which signed its systemd-boot, and a run key
 of its own, which signs the test image it starts. An image made for a test
 already is started as it is, and boots only where its build signed it.
 
-## `atomos write-image <source> <destination>`
+## `atomos installer write <destination> [config]`
 
-Puts a `raw` image — a boot stick from `output: [raw]` — onto a device, with the
-progress on the screen (Q-085, Q-111). Building an image and putting it on a
-stick are two acts, so this is a command and nothing in a configuration.
+Writes the project's **installer medium** onto a stick or a disk, or into a
+file standing for one
+([decision 0133](decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
+Q-324): every machine of the project whose target is an installation, on
+one medium. It is laid out for the disk it is written onto, never copied
+from an image laid out for no disk in particular. Building it and writing it
+are two acts, so this is a command and nothing in a configuration.
 
-```console
-$ sudo atomos write-image gw.img /dev/sdb
-Write gw.img to /dev/sdb · 4 steps
- ✓ [1/4] Check source image gw.img                                                             0.0 s
- ✓ [2/4] Check destination /dev/sdb                                                            0.0 s
-Everything on /dev/sdb (SanDisk Cruzer Blade, 28.7 GiB, removable) will be overwritten. Type yes to go on: yes
- ✓ [3/4] Write image                                                                       1 min 52 s
- ✓ [4/4] Flush to the device                                                                   2.1 s
-┌─ Image written ──────────────────────────────────────────────────────────────────────────────────┐
-│ Image       gw.img                                                                               │
-│ Written to  /dev/sdb (SanDisk Cruzer Blade, 28.7 GiB, removable)                                 │
-│ Size        4.1 GiB (4362076160 bytes)                                                           │
-│ Took        1 min 54 s                                                                           │
-│ Rate        36.5 MiB/s                                                                           │
-│ Device      flushed; it may be removed now                                                       │
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```text
+atomos installer write <destination> [config] [--images DIR] [--keys DIR] [--cache DIR] [--sector-size BYTES]
 ```
 
-**The disk is named and confirmed** before a byte is written: its vendor, model,
-size and whether it comes out, as the kernel knows them under `/sys/block`, and
-the word `yes` typed in full — anything else, `y` included, is no. `--yes`
-confirms in advance, for a script; with no terminal and no `--yes` the command
-is refused before its first step. A disk that is not removable is named as such
-and not refused: a server's second disk is a disk somebody writes an image onto.
+```text
+atomos build office/atomos.project.yaml
+sudo atomos installer write /dev/sdb office/atomos.project.yaml
+atomos installer write office-medium.img office --sector-size 4096
+```
 
-Everything else that would stop it is asked first too, and the answer says that
-nothing has been written:
+| Option | |
+| --- | --- |
+| `<destination>` | The disk, by the name the kernel gives it -- `/dev/sdb`, never a partition of it nor a link to it -- or a file, made or written over |
+| `[config]` | The project, its directory, or one of its machines, whose project is meant; the project in the working directory where none is named |
+| `--images <dir>` | Where the machines' finished builds are, each `<machine>.efi` with its system and record beside it, as `atomos build` writes them; the working directory where none is named |
+| `--keys <dir>` | Where the project's db certificate is found; each machine's own keys, `atomos.project.keys/<machine>/`, where none is named |
+| `--cache <dir>` | Where the image written onto a device is laid out first; the user cache where none is named |
+| `--sector-size <bytes>` | For a file: 512, where it is not given, or 4096 for a 4Kn disk the file is written onto later. A device answers for itself and is refused it |
+
+- **The project's machines, each installed.** Every machine of the project
+  whose target is an installation goes onto the medium, in the project's
+  order; naming one machine names its project. A virtual machine is no
+  machine a medium carries -- its disk image is still its build's output
+  (roadmap M8.28) -- and a project of virtual machines alone is refused.
+- **What each build is, is held to its record** before anything is
+  written, as [`atomos install`](#atomos-install-config---settings-file)
+  holds it: the record beside the UKI is the machine's, every file it names
+  is the one by its SHA-256, and the UKI and the boot loader are ones the
+  db key signed where `--keys` -- or the machine's own keys -- hold
+  `secure-boot-db.crt`. Each file is opened once, never through a link,
+  and what is written is read through what was verified: a file put at its
+  name afterwards is never read, and one written to in place is refused, its
+  system hashed again as it is written.
+- **One boot loader every machine trusts.** The firmware starts one
+  systemd-boot from the medium, and each machine's firmware trusts what the
+  project's db key signed (Q-405): the pair `atomos init` makes once, which
+  every machine of the project takes a copy of. Machines whose db
+  certificates differ are refused, naming them.
+- **What is on it.** The partition table; an ESP of a gibibyte, larger
+  where the machines' UKIs need it, holding systemd-boot at the fallback
+  path, its `loader/loader.conf`, an entry for each machine,
+  `loader/entries/<machine>.conf`, titled by the machine and listed in the
+  project's order (`sort-key`), and each
+  machine's UKI and the manifest that proves its version under
+  `EFI/atomos/<machine>/`; and each machine's system and verity partition
+  beside the ESP, `medium-<n>` and `medium-<n>-verity`, as large as they
+  hold to the mebibyte, copied from their build files as the medium is
+  written and never held in memory. A medium carries one version of each
+  machine and no second slot: the versions a machine keeps are an installed machine's
+  ([`docs/output/disks.md`](output/disks.md#the-installer-medium)).
+- **It starts the machine chosen.** systemd-boot shows its menu for ten
+  seconds and starts the entry chosen there, or the project's first machine
+  where none is. atomos Setup, which every image carries (M8.24), will
+  install the chosen machine from it; until Setup is built, the medium
+  starts the chosen machine's system and installs nothing.
+- **In the destination's own sectors.** A device is laid out in the
+  logical sectors the kernel says of it (`BLKSSZGET`), 512 bytes or 4096
+  (4Kn), and refused `--sector-size`. A file is a disk of 512-byte sectors,
+  or of 4096 where `--sector-size 4096` says the disk it is written onto
+  later has them.
+- **Opened once, by its own name.** The destination is opened as a path,
+  never through a link, and what was opened is asked what it is: a block
+  device, or a regular file, which is written through what was opened. A
+  link is refused, saying where it leads. Under `/dev`, where the kernel
+  names its disks, only a device is written: a name there the kernel made
+  nothing of -- a stick not settled yet -- is refused, never made a file
+  in memory. What is under `/dev` is known by its file system's device
+  number, so `/dev` reached through a link or mounted elsewhere is `/dev`
+  too, and a file not there yet is made in the directory opened for it,
+  never through a link. What was written is read back through what it was
+  written through.
+- **The disk is named and confirmed** before a byte is written: its name
+  as the kernel gives it, `sdb`, with its maker, model, size, serial and
+  whether it comes out, as the kernel knows them under `/sys`, and its name
+  typed in full. Under `--yes` the name is `--yes`'s value,
+  `--yes=sdb`: given for another disk, or not given, nothing is written;
+  given where a file is written, which has no name to confirm, it is
+  refused. The serial is the disk's, its controller's or the USB device's
+  above it, and never a hub's beyond that. With no terminal and no `--yes` the command is refused before its first
+  step.
+
+Everything else that would stop it is asked first too, and the answer says
+that nothing has been written:
 
 | Refused | Because |
 | --- | --- |
-| Not root, for a device | Writing to a disk needs it: the message gives the `sudo` line to run |
-| A qcow2, a VMDK or a VHD | A hypervisor's disk, which a machine does not read: the raw one is the `.img` |
-| No GUID partition table | Not a disk image atomos writes |
-| A partition, `/dev/sdb1` | An image is a whole disk with its own table |
+| Not root, for a device | Writing to a disk needs it; the builds are named with `--images`, as root never builds |
+| A partition, `/dev/sdb1` | A medium is a whole disk with its own table |
+| A link, `/dev/disk/by-id/...` | A disk is written by its own name; the message names where the link leads |
+| A name under `/dev` that is not there, or a file there | Only a device the kernel made is written under `/dev` |
 | A disk that is mounted, or one of its partitions is | The message names where |
-| A disk something else holds — a swap, a RAID, a volume group | Opened for this program alone, which the kernel refuses then |
-| A disk smaller than the image | It does not fit |
+| A disk something else holds -- a swap, a RAID, a volume group | Opened for this program alone, which the kernel refuses then |
+| A disk of other sectors than 512 or 4096, or one whose sectors the kernel does not say | No disk atomos lays out has them |
+| A disk smaller than the medium | It does not fit |
+| `--sector-size` for a device | The device answers for itself |
+| A file of a build the medium is written from | Writing it would destroy what it reads |
+| Machines signed by different db keys | No one boot loader starts them all |
 
-The device gets every byte of the image: what the image holds is written, and
-where it holds nothing the device is told to zero the range itself
-(`FALLOC_FL_ZERO_RANGE`, the kernel's `BLKZEROOUT`) — a stick holds whatever was
-on it before, and a disk that can zero a range does it without the zeroes
-crossing the bus. A file as the destination is a copy, holes and all. It
-finishes by making sure everything reached the device, so a stick pulled out
-when it says so has the image on it.
+**Onto a device, past the page cache**: what the medium holds is written,
+and where it holds nothing within its partitions the device is told to zero
+the range itself (`FALLOC_FL_ZERO_RANGE`, the kernel's `BLKZEROOUT`) -- a
+stick holds whatever was on it before, and a disk that can zero a range does
+it without the zeroes crossing the bus. Between the last partition and the
+device's last mebibyte, on a stick larger than the medium, what was there
+is left: nothing reads it, and a stick that cannot zero a range would have
+every byte of it written. The last mebibyte is zeroed with the table's
+backup, where an md superblock or a ZFS label of what the disk was would
+otherwise still be found. It finishes by making sure everything reached
+the device, so a stick pulled out when it says so has the medium on it.
+Into a file, the medium is laid out there, sparse. Either way it is read
+back: systemd-boot where the firmware looks, and every machine's UKI and
+entry where it starts them.
 
-**Into a file it is faster than `dd`** (Q-111 asks for at least as fast): it
-asks the image where its data is instead of reading every zero, and hands the
-data to the kernel to copy — measured in
-[0028](measurements/0028-writing-an-image.md). Onto a device the comparison
-needs root and is still to run.
+The summary names the project, each machine and its version, where the
+medium went, the sectors it is laid out in, how it starts and how long it
+took. **A file is laid out for a disk of exactly its size**, its table's
+backup at its end, which the summary says: written onto a larger stick
+later, the backup is not at the stick's end. A stick or a disk is written
+by naming its device, for which the medium is laid out whole.
 
 ## `atomos install [config] --settings <file>`
 
@@ -2203,8 +2275,26 @@ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image d
   and what it would have to.
 - **Writing over a device is confirmed** by typing the machine's name, every
   disk said by its path, serial and size -- or `--yes`. A device is written as
-  [`atomos write-image`](#atomos-write-image-source-destination) writes one,
-  every range nothing is written to zeroed by the device.
+  [`atomos installer write`](#atomos-installer-write-destination-config)
+  writes one, past the page cache, every range of a partition nothing is
+  written to zeroed by the device.
+- **Every disk is laid out in its own logical sectors**, 512 bytes or 4096
+  (4Kn), its table and its ESP's FAT counted in them
+  ([decision 0133](decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)):
+  a device's as the kernel says them (`BLKSSZGET`); a disk that is a file
+  is laid out in 512, or in what **`--sector-size <bytes>`** says, `4096`
+  for a 4Kn disk the file is written onto later. A device is refused the
+  option.
+- **The hardware selection is said, where it was not detected.** Which
+  socket each network is on and which disk each pool is are the settings',
+  never read from the machine that installs. Where that is not the machine
+  the disks are for -- a disk that is a file, one carried by what anybody
+  takes out, `--for-another-machine` -- or a socket the settings name is not
+  on it, the installation says so first, as
+  [`hardware-selection-not-detected`](warnings/hardware-selection-not-detected.md):
+  why, and what to check on the machine before it first starts -- each
+  socket by name, each pool's disk by its serial -- and that `atomos doctor`
+  there says whether it carries the image.
 - **The machine's ID is made here**, the same on every disk's ESP, as the
   firmware may start any of them ([Q-130](planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)).
 - **Every pool's member is listed** on every disk's ESP, `EFI/atomos/members.id`,
@@ -2789,7 +2879,7 @@ Every command takes the same two options, and no others for the same purpose
 | | |
 | --- | --- |
 | `-v`, `--verbose` | Everything: every line every part of atomos logs — each key, each command the sandbox runs, each request to a registry, what each part took — laid out between the steps. Without it, the steps, the warnings and the summary. A switch, not a count: `-vv` is refused |
-| `-y`, `--yes` | Nobody is there: every confirmation counts as given, and every answer comes from an argument, a file or standard input. What a run without a person would lack is said before the first step, naming every answer missing |
+| `-y`, `--yes[=<NAME>]` | Nobody is there: every confirmation counts as given, and every answer comes from an argument, a file or standard input. What a run without a person would lack is said before the first step, naming every answer missing. Writing over a device, which a person confirms by typing its name, takes that name as the value, `--yes=sdb`, with `=`: given for another disk, or not given, nothing is written. Any other command refuses a name it would not read |
 
 With `--verbose`, a logged line is its time since the command started, how loud
 it is, which part of atomos said it, and what:

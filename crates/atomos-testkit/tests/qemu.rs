@@ -771,6 +771,7 @@ fn slot_disk(
     let mut file = std::fs::File::create(&disk).expect("a writable disk file");
     atomos_image::disk::write(
         &atomos_image::disk::Layout {
+            sector: atomos_image::sector::Size::Bytes512,
             guid: guid(0),
             esp: guid(1),
             uki,
@@ -1129,8 +1130,13 @@ fn add_with_their_libraries(fs: &mut Initramfs, programs: Vec<(&str, Vec<u8>)>) 
         .unwrap();
 }
 
-/// A root filesystem with a shell and something to run.
-fn root_with_an_init(shell: &[u8]) -> Vec<u8> {
+/// What the probe's system calls itself, and so reports: the laptop's.
+const PROBE: &[u8] = b"atomos-init-probe\n";
+
+/// A root filesystem with a shell and something to run, calling itself
+/// `hostname`: the laptop's [`PROBE`], or another machine's, told from the
+/// laptop's by what it reports.
+fn root_named(shell: &[u8], hostname: &'static [u8]) -> Vec<u8> {
     let mut tree = Tree::new();
     let node = |mode, data: &'static [u8]| Node {
         mode,
@@ -1140,15 +1146,7 @@ fn root_with_an_init(shell: &[u8]) -> Vec<u8> {
         xattrs: Vec::new(),
         content: Content::File(data),
     };
-    tree.add(
-        "etc/hostname",
-        node(
-            0o644,
-            b"atomos-init-probe
-",
-        ),
-    )
-    .unwrap();
+    tree.add("etc/hostname", node(0o644, hostname)).unwrap();
     tree.add("sbin/init", node(0o755, REAL_INIT.as_bytes()))
         .unwrap();
     tree.add(
@@ -1185,6 +1183,14 @@ fn image_with_the_shipped_init(parts: &Parts, at: &Path) -> PathBuf {
 /// read it through dm-verity -- the signed command line naming the root
 /// hash, as a build writes it (decision 0061).
 fn the_shipped_init_s_system(parts: &Parts) -> (Vec<u8>, Vec<u8>, atomos_image::verity::Written) {
+    the_shipped_init_s_system_named(parts, PROBE)
+}
+
+/// [`the_shipped_init_s_system`], its system calling itself `hostname`.
+fn the_shipped_init_s_system_named(
+    parts: &Parts,
+    hostname: &'static [u8],
+) -> (Vec<u8>, Vec<u8>, atomos_image::verity::Written) {
     let mut fs = Initramfs::new();
     add_the_init(&mut fs);
     for (name, relative) in [
@@ -1208,7 +1214,7 @@ fn the_shipped_init_s_system(parts: &Parts) -> (Vec<u8>, Vec<u8>, atomos_image::
         )
         .unwrap();
     }
-    let (system, written) = held(&root_with_an_init(&parts.busybox));
+    let (system, written) = held(&root_named(&parts.busybox, hostname));
     let line = the_image_s_line(&written);
     add_the_line(&mut fs, &line);
     let image = uki_of(parts, &fs, b"ID=atomos\n", line.as_bytes());
@@ -1414,7 +1420,7 @@ const VENDOR_DATA: [u8; 24] = [
 fn firmware_with_an_entry(at: &Path, enforced: bool, file: &str, optional: &[u8]) -> Firmware {
     use atomos_image::load_option::{ACTIVE, HardDrive, LoadOption, Node};
     use atomos_qemu::variables::{BOOT, GLOBAL_VARIABLE, SECURE_BOOT_ENABLE_DISABLE, SETTING};
-    let (first, sectors) = atomos_image::disk::place(&[]).esp;
+    let (first, sectors) = atomos_image::disk::place(&[], atomos_image::sector::Size::Bytes512).esp;
     let entry = LoadOption {
         attributes: ACTIVE,
         description: "the test's own".to_owned(),
@@ -1725,6 +1731,7 @@ fn vm_disk(at: &Path, uki: &[u8], data: Vec<atomos_image::disk::Data>) -> PathBu
     let mut file = std::fs::File::create(&disk).expect("a writable disk file");
     atomos_image::disk::write(
         &atomos_image::disk::Layout {
+            sector: atomos_image::sector::Size::Bytes512,
             guid: guid(0),
             esp: guid(1),
             uki,
@@ -1739,118 +1746,96 @@ fn vm_disk(at: &Path, uki: &[u8], data: Vec<atomos_image::disk::Data>) -> PathBu
     disk
 }
 
-// --- atomos write-image --------------------------------------------------
+// --- atomos installer write, as root, onto block devices -----------------
 
-/// How large the image `write-image` writes is, in MiB.
-const IMAGE_MIB: usize = 8;
-
-/// The MiB of the image the word `later` starts, after a hole.
-const LATER_MIB: usize = 5;
-
-/// How large the device it is written onto is, in MiB: larger than the
-/// image, so that a write past its end would show.
-const DEVICE_MIB: usize = 16;
-
-/// What the device holds before the image is written onto it: not zeroes, so
-/// that a hole left unwritten shows.
+/// What a disk holds before the medium is written onto it, where the medium
+/// leaves a hole: not zeroes, so that a hole left unwritten shows.
 const BEFORE: u8 = 0xee;
 
-/// The image: a GUID partition table where one starts -- the protective
-/// MBR's signature and the header's -- the word `later` at [`LATER_MIB`], and
-/// nothing between, which is the hole.
-fn written_image() -> Vec<u8> {
-    let mut image = vec![0u8; IMAGE_MIB << 20];
-    image[510..512].copy_from_slice(&[0x55, 0xaa]);
-    image[512..520].copy_from_slice(b"EFI PART");
-    image[LATER_MIB << 20..(LATER_MIB << 20) + 5].copy_from_slice(b"later");
-    image
+/// Where on each disk [`BEFORE`] is, and how long: a mebibyte in the free
+/// space of the medium's ESP, which is a hole of the medium, and the last
+/// mebibyte but its last 64 KiB -- where the table's backup goes -- where
+/// what was there before says what it was (md's 0.90 superblock, 64 KiB to
+/// 128 KiB before the end; a ZFS label). Each is zeroes once the medium is
+/// written.
+const STALE: [(u64, usize); 2] = [
+    (512 << 20, 1 << 20),
+    (
+        atomos_image::disk::BOOT_DISK - (1 << 20),
+        (1 << 20) - (64 << 10),
+    ),
+];
+
+/// The project the medium is written of: the laptop's, and a second
+/// machine, the desk, each with its system -- told apart by what it calls
+/// itself -- and its entry in the medium's menu.
+fn two_machines() -> String {
+    format!("{PROJECT}  - name: desk\n    instances: one\n")
 }
 
-/// What PID 1 does in the guest that writes the image: the shipped `atomos`
-/// as root, onto a whole disk of its own, `/dev/vdb`, of 512-byte sectors --
-/// and then onto `/dev/vdc`, of 4096-byte sectors, which it refuses.
-///
-/// The archive stores every byte of `/gw.img`, zeroes too, and the kernel
-/// unpacks them as data; so the image `write-image` reads is copied into one
-/// whose zeroes are holes -- the first MiB and the one with `later` written,
-/// the rest never -- which is how a build leaves an image, and what has the
-/// command zero a range rather than copy one. How much of it is stored is
-/// reported, so that a guest whose image has no holes fails the test rather
-/// than passing it for the wrong reason; and the sectors the kernel says
-/// each disk has, so that a guest whose second disk is not of 4096 fails it
-/// too.
-fn write_guest() -> String {
-    format!(
-        r#"#!/bin/busybox sh
+/// What the desk's system calls itself.
+const DESK: &[u8] = b"atomos-desk-probe\n";
+
+/// A disk at `at` as large as a boot disk is held to be, sparse, holding
+/// [`BEFORE`] at each of [`STALE`] and nothing anywhere else.
+fn a_disk_with_something_stale(at: &Path) {
+    use std::os::unix::fs::FileExt as _;
+    let file = std::fs::File::create(at).expect("a writable workspace");
+    file.set_len(atomos_image::disk::BOOT_DISK)
+        .expect("a sparse disk");
+    for (offset, length) in STALE {
+        file.write_all_at(&vec![BEFORE; length], offset)
+            .expect("something stale on it");
+    }
+}
+
+/// What PID 1 does in the guest that writes the installer medium: the
+/// shipped `atomos` as root, the finished builds of the project's two
+/// machines, onto two whole disks of its own -- `/dev/vdb`, of 512-byte
+/// sectors, and `/dev/vdc`, of 4096 -- each in the sectors the kernel says
+/// of it, confirmed by its name under `--yes`, and the sectors it says of
+/// each reported, so that a guest whose disks are not of those sizes fails
+/// the test rather than passing it for the wrong reason. Under `--yes` with
+/// another disk's name first: refused, nothing written. The device links
+/// udev would make under `/dev/block` made by hand, as nothing else here
+/// would.
+fn medium_guest() -> String {
+    r#"#!/bin/busybox sh
 B=/bin/busybox
 $B mount -t proc proc /proc
 $B mount -t sysfs sys /sys
 $B mount -t devtmpfs dev /dev
 $B insmod /modules/virtio_blk.ko.xz
 n=0
-while {{ [ ! -b /dev/vdb ] || [ ! -b /dev/vdc ]; }} && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
-$B mv /gw.img /stored.img
-$B truncate -s {IMAGE_MIB}M /gw.img
-$B dd if=/stored.img of=/gw.img bs=1M count=1 conv=notrunc status=none
-$B dd if=/stored.img of=/gw.img bs=1M skip={LATER_MIB} seek={LATER_MIB} count=1 conv=notrunc status=none
-$B rm /stored.img
-echo "PROBE stored $($B du -k /gw.img | $B cut -f 1)"
-echo "PROBE vdb-sectors $($B cat /sys/block/vdb/queue/logical_block_size)"
-echo "PROBE vdc-sectors $($B cat /sys/block/vdc/queue/logical_block_size)"
-/usr/bin/atomos write-image /gw.img /dev/vdb --yes
-echo "PROBE written $?"
-/usr/bin/atomos write-image /gw.img /dev/vdc --yes
-echo "PROBE large $?"
+while { [ ! -b /dev/vdb ] || [ ! -b /dev/vdc ]; } && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
+$B mkdir -p /dev/block /cache
+for device in /sys/class/block/*; do
+    $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
+done
+$B mount -t tmpfs tmpfs /cache
+/usr/bin/atomos --yes=vdc installer write /dev/vdb /project/atomos.project.yaml \
+    --images /build --cache /cache > /other.txt 2>&1
+echo "PROBE other-name $?"
+$B cat /other.txt
+for disk in vdb vdc; do
+    echo "PROBE $disk-sectors $($B cat /sys/block/$disk/queue/logical_block_size)"
+    /usr/bin/atomos --yes=$disk installer write /dev/$disk /project/atomos.project.yaml \
+        --images /build --cache /cache > /$disk.txt 2>&1
+    echo "PROBE $disk-written $?"
+    $B cat /$disk.txt
+done
+$B sync
 echo PROBE done
 $B poweroff -f
 "#
-    )
+    .to_owned()
 }
 
-/// The first byte of `on_the_device` that is not `image`'s, past it every
-/// byte still [`BEFORE`]; `None` where every byte is where it belongs.
-fn misplaced(on_the_device: &[u8], image: &[u8]) -> Option<String> {
-    if on_the_device.len() != DEVICE_MIB << 20 {
-        return Some(format!("the device is {} bytes", on_the_device.len()));
-    }
-    if let Some(at) = on_the_device[..image.len()]
-        .iter()
-        .zip(image)
-        .position(|(there, meant)| there != meant)
-    {
-        return Some(format!(
-            "byte {at} of the device is {:#04x} where the image has {:#04x}: not every byte of \
-             the image arrived, holes as zeroes",
-            on_the_device[at], image[at]
-        ));
-    }
-    on_the_device[image.len()..]
-        .iter()
-        .position(|byte| *byte != BEFORE)
-        .map(|past| {
-            format!(
-                "byte {} of the device, past the image's {} bytes, is {:#04x} and was \
-                 {BEFORE:#04x}: the write went past the image",
-                image.len() + past,
-                image.len(),
-                on_the_device[image.len() + past]
-            )
-        })
-}
-
-#[test]
-fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_past_it() {
-    // The whole way onto a block device, as root, with the binary that ships:
-    // what no host test may do, since only root makes a device to write onto.
-    // The guest is root and has two disks of its own, files here: one of
-    // 512-byte sectors, the image's, and one of 4096-byte sectors -- an
-    // Advanced Format 4Kn disk, which virtio answers in as a 4Kn NVMe drive
-    // does -- that the image's table, laid out in 512, would not boot from.
-    let parts = Parts::fetched();
-    let at = workspace("write-image");
-    let image = written_image();
-
-    let mut fs = disk_guest(&parts, &write_guest());
+/// The UKI of the guest that writes the installer medium: its script,
+/// busybox, the shipped `atomos` and the finished builds of
+/// [`two_machines`].
+fn medium_guest_image(parts: &Parts) -> Vec<u8> {
+    let mut fs = disk_guest(parts, &medium_guest());
     fs.add("bin/busybox", 0o755, Entry::File(parts.busybox.clone()))
         .unwrap();
     add_with_its_libraries(
@@ -1858,85 +1843,207 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
         "usr/bin/atomos",
         std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
     );
-    fs.add("gw.img", 0o644, Entry::File(image.clone())).unwrap();
-    let uki = uki_of(&parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1");
+    let builds = finished_builds(parts, &two_machines(), &[("laptop", PROBE), ("desk", DESK)]);
+    with_finished_builds(&mut fs, builds, &["laptop", "desk"]);
+    uki_of(parts, &fs, b"ID=atomos\n", b"console=ttyS0 panic=1")
+}
+
+/// That the medium on the disk `medium`, of `sector` sectors, is laid out
+/// in them -- its table's header in the second, its ESP's FAT counting in
+/// them, as atomos's own reader and the shared ESP editor of the init each
+/// find it -- carries both machines' UKIs and entries, and that each stale
+/// range is zeroes now, as `said` tells.
+fn laid_out_in(medium: &Path, sector: atomos_image::sector::Size, said: &str) {
+    use std::os::unix::fs::FileExt as _;
+    assert_eq!(
+        atomos_image::read::sector(medium).expect("a table"),
+        sector,
+        "{} is laid out in other sectors:\n{said}",
+        medium.display()
+    );
+    let esp = atomos_image::read::esp(medium).expect("an ESP");
+    assert_eq!(
+        esp.sector, sector,
+        "the ESP's FAT counts otherwise:\n{said}"
+    );
+    let file = std::fs::File::open(medium).expect("the medium");
+    let shared = atomos_init::esp::shared::Shared::open(&file, esp.at, esp.size)
+        .expect("FAT32 in the disk's sectors");
+    for machine in ["laptop", "desk"] {
+        for path in [
+            atomos_image::installer::boot_image(machine, VERSION),
+            atomos_image::installer::entry(machine),
+        ] {
+            assert!(
+                shared.file(&path).expect("read").is_some(),
+                "{path} is not on the medium's ESP:\n{said}"
+            );
+        }
+    }
+    for (offset, length) in STALE {
+        let mut stale = vec![0; length];
+        file.read_exact_at(&mut stale, offset).expect("read");
+        assert!(
+            stale.iter().all(|byte| *byte == 0),
+            "what was at {offset} on {} before is still there:\n{said}",
+            medium.display()
+        );
+    }
+}
+
+/// The vendor of systemd-boot's variables, as the firmware's store keeps
+/// a GUID.
+const LOADER_VARIABLES: atomos_qemu::variables::Guid = atomos_qemu::variables::Guid::new(
+    0x4a67_b082,
+    0x0a4c,
+    0x41cf,
+    [0xb6, 0xc7, 0x44, 0x0b, 0x29, 0xbb, 0x8c, 0x4f],
+);
+
+/// The machine started from the medium on `medium`, presented in `sector`
+/// sectors: the firmware starts systemd-boot from its ESP, which starts the
+/// entry `chosen` -- as `systemctl reboot --boot-loader-entry` chooses one,
+/// in its `LoaderEntryOneShot` variable -- or, where none is, the project's
+/// first machine when its menu's time is up; that machine's UKI the init
+/// that ships, and the init its system, which reports itself as `expected`.
+fn started_from_the_medium(
+    at: &Path,
+    medium: &Path,
+    sector: atomos_image::sector::Size,
+    (chosen, expected): (Option<&str>, &str),
+) {
+    std::fs::create_dir_all(at).expect("a directory for the start");
+    let firmware = match chosen {
+        Some(entry) => firmware(at).changed(at, "chosen.vars.fd", |store| {
+            store
+                .set(
+                    "LoaderEntryOneShot",
+                    LOADER_VARIABLES,
+                    atomos_qemu::variables::BOOT,
+                    &utf_16(&format!("{entry}\0")),
+                )
+                .expect("room");
+        }),
+        None => firmware(at),
+    };
+    let mut machine = Machine::start(
+        &firmware,
+        at,
+        &machine::Machine {
+            memory: machine::mebibytes(1024),
+            disks: vec![machine::Disk {
+                format: machine::Format::Raw,
+                written: machine::Written::Discarded,
+                block: sector.block(),
+                ..booted_from(medium)
+            }],
+            ..described(at)
+        },
+    );
+    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    drop(machine);
+    let atomos = reported(&said);
+    assert_eq!(
+        atomos.get("hostname").copied(),
+        Some(expected),
+        "{expected} did not start from the medium on {}:\n{said}",
+        medium.display()
+    );
+    assert!(
+        atomos.contains_key("handover") && atomos.contains_key("done"),
+        "{said}"
+    );
+}
+
+#[test]
+fn atomos_installer_write_lays_a_medium_out_in_each_disk_s_sectors_and_it_starts() {
+    // Decision 0133 and Q-324, the whole way onto block devices, as root,
+    // with the binary that ships: what no host test may do, since only root
+    // makes a device to write onto. The guest is root and has two disks of
+    // its own, files here: one of 512-byte sectors and one of 4096 -- an
+    // Advanced Format 4Kn disk, which virtio answers in as a 4Kn NVMe drive
+    // does. Onto each the installer writes the project's medium -- the
+    // laptop and the desk, each its system beside the ESP and its entry in
+    // the menu -- laid out in the sectors the kernel says of it (BLKSSZGET),
+    // every hole zeroed past the page cache, confirmed by the disk's name.
+    // Each medium then starts a machine, presented in its own sectors: the
+    // 512 one the laptop, the first, which starts when nobody chooses; the
+    // 4096 one the desk, chosen.
+    let parts = Parts::fetched();
+    let at = workspace("installer-write");
+    let uki = medium_guest_image(&parts);
     let disk = vm_disk(&at, &uki, Vec::new());
-    let device = at.join("device.raw");
-    std::fs::write(&device, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
-    let large = at.join("large.raw");
-    std::fs::write(&large, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
+    let (small, large) = (at.join("small.raw"), at.join("large.raw"));
+    a_disk_with_something_stale(&small);
+    a_disk_with_something_stale(&large);
 
     let mut machine = Machine::start(
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: machine::mebibytes(2048),
             disks: vec![
                 booted_from(&disk),
-                beside(&device, Bus::Virtio, 0),
+                beside(&small, Bus::Virtio, 0),
                 machine::Disk {
-                    sectors: machine::Sectors::Bytes4096,
+                    block: atomos_image::sector::Size::Bytes4096.block(),
                     ..beside(&large, Bus::Virtio, 1)
                 },
             ],
             ..described(&at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
-    // Stopped before the devices are read: the bytes are the ones a machine
+    let said = plain(&machine.finished(Timeout::Scenario.duration()));
+    // Stopped before the disks are read: the bytes are the ones a machine
     // that is no longer there left.
     drop(machine);
     let probe = reported(&said);
-
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its script:\n{said}"
-    );
-    let stored = probe
-        .get("stored")
-        .and_then(|kilobytes| kilobytes.parse::<usize>().ok())
-        .unwrap_or_else(|| {
-            panic!("the guest did not say how much of its image is stored:\n{said}")
-        });
-    assert!(
-        stored < IMAGE_MIB << 10,
-        "the image the guest wrote stores {stored} KiB of {} -- it has no holes, and the test \
-         would say nothing about them:\n{said}",
-        IMAGE_MIB << 10
     );
     assert_eq!(
         (probe.get("vdb-sectors"), probe.get("vdc-sectors")),
         (Some(&"512"), Some(&"4096")),
         "the guest's disks are not of the sectors the test is about:\n{said}"
     );
-
-    // Onto 512-byte sectors: every byte, past the page cache -- a device
-    // the kernel takes no write past it on, or says no alignment for, is
-    // refused before a byte.
-    assert_eq!(
-        probe.get("written").copied(),
+    assert_ne!(
+        probe.get("other-name").copied(),
         Some("0"),
-        "atomos write-image did not succeed:\n{said}"
+        "--yes with another disk's name wrote:\n{said}"
     );
-    let on_the_device = std::fs::read(&device).expect("the device's file is readable");
-    if let Some(why) = misplaced(&on_the_device, &image) {
-        panic!("{why}\n{said}");
+    assert!(
+        said.contains("--yes=vdc names another disk than /dev/vdb, which is vdb"),
+        "the refusal does not say the disk's own name:\n{said}"
+    );
+    for disk in ["vdb", "vdc"] {
+        assert_eq!(
+            probe.get(format!("{disk}-written").as_str()).copied(),
+            Some("0"),
+            "atomos installer write onto /dev/{disk} did not succeed:\n{said}"
+        );
     }
-
-    // Onto 4096-byte sectors: refused before a byte, by the sectors the
-    // kernel says of the opened device (BLKSSZGET).
     assert!(
-        probe.get("large").is_some_and(|code| *code != "0"),
-        "atomos write-image wrote onto a disk of 4096-byte sectors:\n{said}"
+        said.contains("Laid out in") && said.contains("4096-byte sectors"),
+        "the summary does not say the sectors it laid the medium out in:\n{said}"
     );
     assert!(
-        said.contains("/dev/vdc has sectors of 4096 bytes"),
-        "the refusal did not name the disk's sectors:\n{said}"
+        said.contains("laptop 20") && said.contains("desk 20"),
+        "the summary does not name both machines:\n{said}"
     );
-    let on_the_large = std::fs::read(&large).expect("the device's file is readable");
-    assert!(
-        on_the_large.iter().all(|byte| *byte == BEFORE),
-        "the disk of 4096-byte sectors was written to before the refusal:\n{said}"
+    laid_out_in(&small, atomos_image::sector::Size::Bytes512, &said);
+    laid_out_in(&large, atomos_image::sector::Size::Bytes4096, &said);
+    started_from_the_medium(
+        &at.join("small"),
+        &small,
+        atomos_image::sector::Size::Bytes512,
+        (None, "atomos-init-probe"),
+    );
+    started_from_the_medium(
+        &at.join("large"),
+        &large,
+        atomos_image::sector::Size::Bytes4096,
+        (Some("desk.conf"), "atomos-desk-probe"),
     );
 }
 
@@ -1956,6 +2063,7 @@ fn another_system_s_disk(at: &Path) -> Vec<u8> {
     let file = std::fs::File::create(at).expect("a disk");
     file.set_len(sectors * 512).expect("its size");
     let table = atomos_image::gpt::write(&atomos_image::gpt::Table {
+        sector: atomos_image::sector::Size::Bytes512,
         guid: guid(10),
         sectors,
         partitions: vec![
@@ -1992,7 +2100,11 @@ fn another_system_s_disk(at: &Path) -> Vec<u8> {
                 contents: b"deleted through a mount\n",
             },
         ],
-        u32::try_from(THEIR_ESP.1).expect("small"),
+        (
+            u32::try_from(THEIR_ESP.0).expect("small"),
+            u32::try_from(THEIR_ESP.1).expect("small"),
+        ),
+        atomos_image::sector::Size::Bytes512,
     )
     .expect("their ESP");
     for piece in &volume.pieces {
@@ -2016,22 +2128,26 @@ const PROJECT: &str = include_str!("../data/laptop/atomos.project.yaml");
 /// The machine `laptop`'s file in [`PROJECT`], every choice of its written.
 const LAPTOP: &str = include_str!("../data/laptop/laptop.atomos.yaml");
 
-/// The machine `laptop` of [`PROJECT`], read as `atomos build` reads it.
-fn the_laptop() -> atomos_config::schema::Config {
+/// The machine `name` of the project `project`, read as `atomos build`
+/// reads it, each of its machines' file [`LAPTOP`].
+fn the_machine(project: &str, name: &str) -> atomos_config::schema::Config {
     let project =
-        atomos_config::project::read(atomos_config::project::FILE, PROJECT).expect("parses");
-    let machine = atomos_config::project::machine("laptop.atomos.yaml", LAPTOP).expect("parses");
-    let (_, _, config) = atomos_config::project::assemble_every(
-        &project,
-        atomos_config::project::FILE,
-        vec![(
-            &project.machines[0],
-            "laptop.atomos.yaml".to_owned(),
-            machine,
-        )],
-    )
-    .expect("assembled")
-    .remove(0);
+        atomos_config::project::read(atomos_config::project::FILE, project).expect("parses");
+    let every = project
+        .machines
+        .iter()
+        .map(|entry| {
+            let file = format!("{}.atomos.yaml", entry.name.value);
+            let machine = atomos_config::project::machine(&file, LAPTOP).expect("parses");
+            (entry, file, machine)
+        })
+        .collect();
+    let (_, _, config) =
+        atomos_config::project::assemble_every(&project, atomos_config::project::FILE, every)
+            .expect("assembled")
+            .into_iter()
+            .find(|(_, _, config)| config.name.value == name)
+            .expect("the machine");
     config
 }
 
@@ -2045,55 +2161,72 @@ fn the_laptop() -> atomos_config::schema::Config {
 /// of under `project/`, its db certificate where the project keeps the
 /// machine's keys.
 fn a_finished_build(parts: &Parts) -> Vec<(String, Vec<u8>)> {
-    let (uki, image, held) = the_shipped_init_s_system(parts);
-    let loader = signed(parts.loader.clone());
-    let outputs = [
-        ("uki", &uki),
-        ("root", &image),
-        ("root-verity", &held.partition),
-        ("loader", &loader),
-    ]
-    .map(|(format, bytes)| atomos_engine::manifest::Output {
-        format,
-        bytes: bytes.len() as u64,
-        sha256: atomos_engine::manifest::digest_of(&mut bytes.as_slice())
-            .expect("hashed in memory"),
-    });
-    let record = atomos_engine::manifest::Manifest::of(
-        &the_laptop(),
-        (
-            atomos_engine::moment::of_version(VERSION).expect("a version"),
-            VERSION,
-        ),
-        (&uki, &held.verity),
-        outputs.into(),
-    );
-    vec![
+    finished_builds(parts, PROJECT, &[("laptop", PROBE)])
+}
+
+/// The project `project` under `project/`, and a finished build of each of
+/// `machines` -- its name, and what its system calls itself -- as
+/// [`a_finished_build`] makes the laptop's, each machine's file [`LAPTOP`]
+/// and its keys holding the one db certificate of the project.
+fn finished_builds(
+    parts: &Parts,
+    project: &str,
+    machines: &[(&str, &'static [u8])],
+) -> Vec<(String, Vec<u8>)> {
+    let mut files = vec![
         (
             format!("project/{}", atomos_config::project::FILE),
-            PROJECT.as_bytes().to_vec(),
-        ),
-        (
-            "project/laptop.atomos.yaml".to_owned(),
-            LAPTOP.as_bytes().to_vec(),
+            project.as_bytes().to_vec(),
         ),
         (
             "project/settings.yaml".to_owned(),
             b"hostname: laptop\n".to_vec(),
         ),
-        ("build/laptop.efi".to_owned(), uki),
-        ("build/laptop.root.raw".to_owned(), image),
-        ("build/laptop.root-verity.raw".to_owned(), held.partition),
-        ("build/laptop.loader.efi".to_owned(), loader),
-        (
-            "build/laptop.manifest.json".to_owned(),
-            record.json().into_bytes(),
-        ),
-        (
-            "project/atomos.project.keys/laptop/secure-boot-db.crt".to_owned(),
-            signing().1.clone().into_bytes(),
-        ),
-    ]
+    ];
+    for (name, hostname) in machines {
+        let (uki, image, held) = the_shipped_init_s_system_named(parts, hostname);
+        let loader = signed(parts.loader.clone());
+        let outputs = [
+            ("uki", &uki),
+            ("root", &image),
+            ("root-verity", &held.partition),
+            ("loader", &loader),
+        ]
+        .map(|(format, bytes)| atomos_engine::manifest::Output {
+            format,
+            bytes: bytes.len() as u64,
+            sha256: atomos_engine::manifest::digest_of(&mut bytes.as_slice())
+                .expect("hashed in memory"),
+        });
+        let record = atomos_engine::manifest::Manifest::of(
+            &the_machine(project, name),
+            (
+                atomos_engine::moment::of_version(VERSION).expect("a version"),
+                VERSION,
+            ),
+            (&uki, &held.verity),
+            outputs.into(),
+        );
+        files.extend([
+            (
+                format!("project/{name}.atomos.yaml"),
+                LAPTOP.as_bytes().to_vec(),
+            ),
+            (format!("build/{name}.efi"), uki),
+            (format!("build/{name}.root.raw"), image),
+            (format!("build/{name}.root-verity.raw"), held.partition),
+            (format!("build/{name}.loader.efi"), loader),
+            (
+                format!("build/{name}.manifest.json"),
+                record.json().into_bytes(),
+            ),
+            (
+                format!("project/atomos.project.keys/{name}/secure-boot-db.crt"),
+                signing().1.clone().into_bytes(),
+            ),
+        ]);
+    }
+    files
 }
 
 /// The other system's boot entry, as its installer writes one into the
@@ -2167,7 +2300,7 @@ for module in virtio_blk fat vfat nls_cp437 nls_ascii nls_utf8 efivarfs; do
     $B insmod /modules/$module.ko.xz
 done
 n=0
-while {{ [ ! -b /dev/vdb2 ] || [ ! -b /dev/vdc ]; }} && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
+while [ ! -b /dev/vdb2 ] && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
 $B mkdir -p /dev/block /esp /cache
 for device in /sys/class/block/*; do
     $B ln -s ../$($B basename $device) /dev/block/$($B cat $device/dev)
@@ -2184,11 +2317,6 @@ table() {{ $B dd if=/dev/vdb bs=512 count=34 status=none | $B sha256sum | $B cut
 install() {{
     /usr/bin/atomos --yes install /project/laptop.atomos.yaml         --settings /project/settings.yaml --image /build/laptop.efi         --beside $1 --cache /cache
 }}
-echo "PROBE vdc-sectors $($B cat /sys/block/vdc/queue/logical_block_size)"
-install /dev/vdc > /large.txt 2>&1
-echo "PROBE large $?"
-$B cat /large.txt
-$B grep -q '/dev/vdc has sectors of 4096 bytes' /large.txt && echo "PROBE large_said"
 $B mount -t vfat /dev/vdb1 /esp
 echo written > /esp/EFI/OTHER/NEW.TXT
 $B rm /esp/EFI/OTHER/OLD.TXT
@@ -2230,6 +2358,32 @@ $B poweroff -f
     )
 }
 
+/// The laptop's project and its finished build ([`a_finished_build`]) in
+/// the guest's `fs`: the project under `/project`, the build under
+/// `/build`.
+fn with_the_finished_build(parts: &Parts, fs: &mut Initramfs) {
+    with_finished_builds(fs, a_finished_build(parts), &["laptop"]);
+}
+
+/// `files` in the guest's `fs`, with the directories they are in: the
+/// project, the keys of each of `machines`, and the builds.
+fn with_finished_builds(fs: &mut Initramfs, files: Vec<(String, Vec<u8>)>, machines: &[&str]) {
+    for directory in ["project", "project/atomos.project.keys", "build"] {
+        fs.add(directory, 0o755, Entry::Directory).unwrap();
+    }
+    for machine in machines {
+        fs.add(
+            &format!("project/atomos.project.keys/{machine}"),
+            0o755,
+            Entry::Directory,
+        )
+        .unwrap();
+    }
+    for (path, contents) in files {
+        fs.add(&path, 0o644, Entry::File(contents)).unwrap();
+    }
+}
+
 /// The UKI of the guest that installs beside another system: its script,
 /// busybox, the modules of FAT and of efivarfs, `atomos` and `fsck.fat`,
 /// the finished build, the other system's boot entry as efivarfs takes a
@@ -2265,18 +2419,7 @@ fn beside_guest_image(parts: &Parts) -> Vec<u8> {
             ("usr/sbin/fsck.fat", parts.fsck_fat.clone()),
         ],
     );
-    let build = a_finished_build(parts);
-    for directory in [
-        "project",
-        "project/atomos.project.keys",
-        "project/atomos.project.keys/laptop",
-        "build",
-    ] {
-        fs.add(directory, 0o755, Entry::Directory).unwrap();
-    }
-    for (path, contents) in build {
-        fs.add(&path, 0o644, Entry::File(contents)).unwrap();
-    }
+    with_the_finished_build(parts, &mut fs);
     let mut theirs = atomos_image::load_option::ATTRIBUTES.to_le_bytes().to_vec();
     theirs.extend(their_entry().bytes().expect("small"));
     fs.add("their-entry", 0o644, Entry::File(theirs)).unwrap();
@@ -2386,28 +2529,6 @@ fn named_as_the_firmware_names_the_disk(probe: &BTreeMap<&str, &str>, number: u1
     );
 }
 
-/// That the guest's disk of 4096-byte sectors, the file `large` here, was
-/// one, and that `atomos install --beside` refused it by its sectors before
-/// a byte of it was written, as `probe` and `said` tell.
-fn refused_by_its_sectors(probe: &BTreeMap<&str, &str>, large: &Path, said: &str) {
-    assert_eq!(
-        probe.get("vdc-sectors").copied(),
-        Some("4096"),
-        "the guest's third disk is not of 4096-byte sectors:\n{said}"
-    );
-    assert!(
-        probe.get("large").is_some_and(|code| *code != "0") && probe.contains_key("large_said"),
-        "the disk of 4096-byte sectors was not refused by its sectors:\n{said}"
-    );
-    assert!(
-        std::fs::read(large)
-            .expect("the device's file is readable")
-            .iter()
-            .all(|byte| *byte == BEFORE),
-        "the disk of 4096-byte sectors was written to before the refusal:\n{said}"
-    );
-}
-
 #[test]
 fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_it_clean() {
     // Finding 8 of stage 3, on a real block device: the ESP written through
@@ -2420,31 +2541,20 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
     // the kernel's `validate_load_option` lets through, as real firmware
     // keeps it -- read back there, first in the boot order, naming the disk
     // by the path OVMF's own entry for it names it by (decision 0102), and
-    // starting atomos from the disk when the guest starts again. And
-    // before all of it, a disk of 4096-byte sectors refused before a byte,
-    // by the sectors the kernel says of the opened device (BLKSSZGET).
+    // starting atomos from the disk when the guest starts again.
     let parts = Parts::fetched();
     let at = workspace("install-beside-as-root");
     let uki = beside_guest_image(&parts);
     let booted = vm_disk(&at, &uki, Vec::new());
     let disk = at.join("disk.raw");
     let theirs = another_system_s_disk(&disk);
-    let large = at.join("large.raw");
-    std::fs::write(&large, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
 
     let mut machine = Machine::start(
         &firmware(&at),
         &at,
         &machine::Machine {
             memory: machine::mebibytes(2048),
-            disks: vec![
-                booted_from(&booted),
-                beside(&disk, Bus::Virtio, 0),
-                machine::Disk {
-                    sectors: machine::Sectors::Bytes4096,
-                    ..beside(&large, Bus::Virtio, 1)
-                },
-            ],
+            disks: vec![booted_from(&booted), beside(&disk, Bus::Virtio, 0)],
             ..described(&at)
         },
     );
@@ -2461,7 +2571,6 @@ fn atomos_install_beside_as_root_sees_what_a_mount_of_the_esp_wrote_and_leaves_i
         probe.contains_key("theirs"),
         "the other system's entry was not written through efivarfs:\n{said}"
     );
-    refused_by_its_sectors(&probe, &large, &said);
     assert_ne!(
         probe.get("mounted").copied(),
         Some("0"),
@@ -2572,7 +2681,7 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
 /// own, from 0x18 up, where its bus has slots; every other one of virtio
 /// and `NVMe` of 4096-byte sectors.
 fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machine::Disk> {
-    use machine::{Disk, Format, Sectors, Written};
+    use machine::{Disk, Format, Written};
     // A file of each disk's own: QEMU locks an image against a second
     // writer, as it does a second machine's.
     let raw = |index: usize| {
@@ -2624,10 +2733,10 @@ fn disks_in(at: &Path, kinds: &[(u8, bool, bool, bool)]) -> Vec<machine::Disk> {
                 },
                 // QEMU takes a boot index once.
                 boot_order: (*first && index == 0).then_some(0),
-                sectors: if bus != Bus::Sata && index % 2 == 1 {
-                    Sectors::Bytes4096
+                block: if bus != Bus::Sata && index % 2 == 1 {
+                    4096
                 } else {
-                    Sectors::Bytes512
+                    machine::BLOCK
                 },
             }
         })

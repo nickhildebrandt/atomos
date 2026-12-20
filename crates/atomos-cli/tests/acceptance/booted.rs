@@ -366,9 +366,12 @@ pub(crate) fn pool_disks(at: &std::path::Path, pool: &str, disks: u32) -> Vec<st
     (1..=disks)
         .map(|number| {
             let guid = |role: u8| pool_guid(number, role);
-            let written =
-                atomos_image::disk::member_disk((guid(1), guid(2)), (pool, number), BYTES / 512)
-                    .expect("a member's table");
+            let written = atomos_image::disk::member_disk(
+                (guid(1), guid(2)),
+                (pool, number),
+                (BYTES / 512, atomos_engine::outputs::VIRTUAL_DISK_SECTOR),
+            )
+            .expect("a member's table");
             let path = at.join(format!("member-{pool}-{number}.raw"));
             let mut file = std::fs::File::create(&path).expect("a disk file");
             file.set_len(BYTES).expect("its size");

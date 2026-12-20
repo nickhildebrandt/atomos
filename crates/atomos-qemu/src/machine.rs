@@ -201,25 +201,41 @@ pub enum Error {
         /// The disk, by its place among the machine's.
         disk: usize,
     },
-    /// A SATA disk of 4096-byte sectors, which QEMU's SATA disks never
-    /// answer in.
+    /// A logical block QEMU takes for no disk: not a power of two from 512
+    /// bytes to 32 KiB.
     #[error(
-        "disk {disk} is a SATA disk of 4096-byte sectors, and QEMU's SATA disks answer in 512: \
-         put it on virtio or NVMe"
+        "disk {disk} answers in blocks of {block} bytes, and QEMU takes a power of two from 512 \
+         to 32768"
+    )]
+    Block {
+        /// The disk, by its place among the machine's.
+        disk: usize,
+        /// The block it was said to answer in.
+        block: u32,
+    },
+    /// A SATA disk of larger blocks, which QEMU's SATA disks never answer
+    /// in.
+    #[error(
+        "disk {disk} is a SATA disk of {block}-byte sectors, and QEMU's SATA disks answer in \
+         512: put it on virtio or NVMe"
     )]
     LargeSectors {
         /// The disk, by its place among the machine's.
         disk: usize,
+        /// The block it was said to answer in.
+        block: u32,
     },
-    /// A directory of 4096-byte sectors: QEMU serves one as a FAT of
-    /// 512-byte sectors, which a disk of 4096 would not read.
+    /// A directory of larger blocks: QEMU serves one as a FAT of 512-byte
+    /// sectors, which a disk of others would not read.
     #[error(
-        "disk {disk} is a directory of 4096-byte sectors, and QEMU serves a directory as a FAT \
-         of 512-byte sectors"
+        "disk {disk} is a directory of {block}-byte sectors, and QEMU serves a directory as a \
+         FAT of 512-byte sectors"
     )]
     DirectorySectors {
         /// The disk, by its place among the machine's.
         disk: usize,
+        /// The block it was said to answer in.
+        block: u32,
     },
     /// A socket that cannot be told by its name in the machine's directory.
     #[error(transparent)]
@@ -507,22 +523,18 @@ pub struct Disk {
     /// Its place in the firmware's order of what to start from: `0` is
     /// first. None leaves the order to the firmware's variables.
     pub boot_order: Option<u16>,
-    /// The sectors it answers in.
-    pub sectors: Sectors,
+    /// The logical block it answers in, in bytes, as QEMU's
+    /// `logical_block_size` takes it -- its physical block the same: the
+    /// sector the kernel reads and writes it in and a partition table on it
+    /// is laid out in. [`BLOCK`], or 4096 for a disk of native 4 KiB sectors
+    /// (Advanced Format 4Kn).
+    pub block: u32,
 }
 
-/// The sectors a disk answers in: its logical block, which the kernel reads
-/// and writes it in and a partition table on it is laid out in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sectors {
-    /// 512 bytes, as most disks answer -- QEMU's own, and the only one its
-    /// SATA disks have.
-    Bytes512,
-    /// 4096 bytes, physical and logical: a disk of native 4 KiB sectors
-    /// (Advanced Format 4Kn), as some drives are formatted -- most of 4 KiB
-    /// physical sectors answer in 512 (512e).
-    Bytes4096,
-}
+/// The logical block a disk answers in when nobody says another: 512
+/// bytes, as most disks answer -- QEMU's own, and the only one its SATA
+/// disks and the FAT it serves a directory as have.
+pub const BLOCK: u32 = 512;
 
 /// What a disk's file holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -811,11 +823,15 @@ impl Machine {
             if disk.bus == Bus::Nvme && disk.serial.is_none() {
                 return Err(Error::Unnumbered { disk: index });
             }
-            if disk.bus == Bus::Sata && disk.sectors == Sectors::Bytes4096 {
-                return Err(Error::LargeSectors { disk: index });
+            let block = disk.block;
+            if !block.is_power_of_two() || !(BLOCK..=32 << 10).contains(&block) {
+                return Err(Error::Block { disk: index, block });
             }
-            if disk.format == Format::Directory && disk.sectors == Sectors::Bytes4096 {
-                return Err(Error::DirectorySectors { disk: index });
+            if disk.bus == Bus::Sata && block != BLOCK {
+                return Err(Error::LargeSectors { disk: index, block });
+            }
+            if disk.format == Format::Directory && block != BLOCK {
+                return Err(Error::DirectorySectors { disk: index, block });
             }
             match (disk.bus, disk.slot) {
                 (_, None) => {}
@@ -1094,8 +1110,12 @@ impl Disk {
         if let Some(order) = self.boot_order {
             let _ = write!(device, ",bootindex={order}");
         }
-        if self.sectors == Sectors::Bytes4096 {
-            device.push_str(",logical_block_size=4096,physical_block_size=4096");
+        if self.block != BLOCK {
+            let block = self.block;
+            let _ = write!(
+                device,
+                ",logical_block_size={block},physical_block_size={block}"
+            );
         }
         Ok([
             "-drive".to_owned(),
@@ -1303,9 +1323,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Accelerator, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display, Error,
-        FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, LAST_SLOT, Machine, Moment,
-        Network, Place, Port, Reboot, SATA_PORTS, SERIAL_NUMBER_LENGTH, Sectors, Serial,
+        Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display,
+        Error, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity, LAST_SLOT, Machine,
+        Moment, Network, Place, Port, Reboot, SATA_PORTS, SERIAL_NUMBER_LENGTH, Serial,
         SerialNumber, Start, TESTD_PORT, Written, bench_table, quoted,
     };
     use crate::tpm::Tpm;
@@ -1346,7 +1366,7 @@ mod tests {
             serial: None,
             written: Written::Kept,
             boot_order: None,
-            sectors: Sectors::Bytes512,
+            block: BLOCK,
         }
     }
 
@@ -1499,11 +1519,11 @@ mod tests {
                 },
                 Disk {
                     serial: Some(serial("ATOMOS,NVME")),
-                    sectors: Sectors::Bytes4096,
+                    block: 4096,
                     ..disk("/run/m/nvme.raw", Bus::Nvme)
                 },
                 Disk {
-                    sectors: Sectors::Bytes4096,
+                    block: 4096,
                     ..disk("/run/m/member.raw", Bus::Virtio)
                 },
             ],
@@ -2116,24 +2136,36 @@ mod tests {
             disks: vec![
                 disk("/run/m/sata", Bus::Sata),
                 Disk {
-                    sectors: Sectors::Bytes4096,
+                    block: 4096,
                     ..disk("/run/m/sata", Bus::Sata)
                 },
             ],
             ..bare()
         };
         let refused = machine.arguments().expect_err("IDE answers in 512");
-        assert_eq!(refused, Error::LargeSectors { disk: 1 });
+        assert_eq!(
+            refused,
+            Error::LargeSectors {
+                disk: 1,
+                block: 4096
+            }
+        );
         let directory = Machine {
             disks: vec![Disk {
                 format: Format::Directory,
-                sectors: Sectors::Bytes4096,
+                block: 4096,
                 ..disk("/run/m/esp", Bus::Virtio)
             }],
             ..bare()
         };
         let served = directory.arguments().expect_err("vvfat's FAT is of 512");
-        assert_eq!(served, Error::DirectorySectors { disk: 0 });
+        assert_eq!(
+            served,
+            Error::DirectorySectors {
+                disk: 0,
+                block: 4096
+            }
+        );
         assert_eq!(
             served.to_string(),
             "disk 0 is a directory of 4096-byte sectors, and QEMU serves a directory as a FAT of \
@@ -2143,6 +2175,41 @@ mod tests {
             refused.to_string(),
             "disk 1 is a SATA disk of 4096-byte sectors, and QEMU's SATA disks answer in 512: put \
              it on virtio or NVMe"
+        );
+        // A block QEMU takes for no disk: told nothing, rather than a machine
+        // QEMU refuses to start or one answering in what nobody asked for.
+        for block in [0, 1000, 256, 64 << 10] {
+            let odd = Machine {
+                disks: vec![Disk {
+                    block,
+                    ..disk("/run/m/odd.raw", Bus::Virtio)
+                }],
+                ..bare()
+            };
+            let refused = odd.arguments().expect_err("no block QEMU takes");
+            assert_eq!(refused, Error::Block { disk: 0, block });
+            assert_eq!(
+                refused.to_string(),
+                format!(
+                    "disk 0 answers in blocks of {block} bytes, and QEMU takes a power of two \
+                     from 512 to 32768"
+                )
+            );
+        }
+        // Every block it takes is told as it is: 32 KiB the largest.
+        let largest = Machine {
+            disks: vec![Disk {
+                block: 32 << 10,
+                ..disk("/run/m/large.raw", Bus::Virtio)
+            }],
+            ..bare()
+        };
+        assert!(
+            largest
+                .arguments()
+                .expect("taken")
+                .join(" ")
+                .contains("logical_block_size=32768,physical_block_size=32768")
         );
     }
 

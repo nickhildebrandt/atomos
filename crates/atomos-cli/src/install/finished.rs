@@ -51,52 +51,195 @@ pub(super) fn not_built_by_root(given: Option<&Path>, root: bool) -> Result<()> 
 ///
 /// # Errors
 ///
-/// No record beside it, one of another machine, a file it does not name by
-/// that SHA-256, or a UKI the db key did not sign.
+/// As [`Build::of`].
 pub(crate) fn verified(
     place: &reading::Place,
     uki: &Path,
     keys: Option<&PathBuf>,
     output: &Output,
 ) -> Result<PathBuf> {
-    let machine = match place {
-        reading::Place::Machine { name, .. } => name.clone(),
-        reading::Place::File(file) => file
-            .file_stem()
-            .map_or_default(|stem| stem.to_string_lossy().into_owned()),
-    };
-    let record_at = uki.with_extension("manifest.json");
-    let record = std::fs::read_to_string(&record_at).with_context(|| {
-        format!(
-            "reading {}, the record its build wrote beside {}: a finished build is installed \
-             only as its record names it",
-            record_at.display(),
-            uki.display()
-        )
-    })?;
-    let certificate = db_certificate(place, keys);
-    let route = output.route(format!("Verify the build at {}", uki.display()));
-    let held = route.add(format!("Hold it to {}", record_at.display()));
-    let signed = route.add(format!("Hold its UKI to {}", certificate.display()));
-    route.plan();
-    route.run(held, || held_to(&record, (uki, &record_at), &machine))?;
-    route.run(signed, || signed_by(uki, &certificate, output))?;
-    Ok(uki.to_path_buf())
+    Build::of(place, uki, keys, output).map(|_| uki.to_path_buf())
 }
 
 /// Where the project's db certificate is: in `keys`, or in the keys of
 /// `place` where none are named -- what a build signs the UKI and the boot
 /// loader with the key of, and what firmware under Secure Boot must hold.
-pub(super) fn db_certificate(place: &reading::Place, keys: Option<&PathBuf>) -> PathBuf {
+pub(crate) fn db_certificate(place: &reading::Place, keys: Option<&PathBuf>) -> PathBuf {
     keys.cloned()
         .unwrap_or_else(|| place.keys())
         .join("secure-boot-db.crt")
 }
 
+/// A file of a finished build, opened once -- never through a link, and a
+/// regular file alone -- and held open from the moment it is verified until
+/// it is used: whatever is put at its name meanwhile is never read.
+#[derive(Debug)]
+pub(crate) struct Held {
+    /// Its name, as it is said.
+    pub(crate) path: PathBuf,
+    /// What was opened.
+    pub(crate) file: std::fs::File,
+    /// How many bytes it held when it was opened.
+    pub(crate) bytes: u64,
+    /// The SHA-256 of what it held when it was opened, read through what was
+    /// opened.
+    pub(crate) sha256: String,
+}
+
+impl Held {
+    /// The file at `path`, opened for reading (`O_NOFOLLOW`, and
+    /// `O_NONBLOCK` so that a named pipe there cannot stall it), refused
+    /// where it is anything but a regular file, and hashed through what was
+    /// opened.
+    ///
+    /// # Errors
+    ///
+    /// A file not there or not to be read, a link, or what is no file.
+    pub(crate) fn opened(path: &Path) -> Result<Self> {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        let flags = atomos_syscall::fs::OFlags::NOFOLLOW | atomos_syscall::fs::OFlags::NONBLOCK;
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(flags.bits().cast_signed())
+            .open(path)
+            .with_context(|| {
+                format!(
+                    "reading {}, a file of the build, never through a link",
+                    path.display()
+                )
+            })?;
+        // What was opened asked what it is, and hashed through it: one
+        // step, said as one.
+        let (bytes, sha256) = file
+            .metadata()
+            .and_then(|found| {
+                if !found.file_type().is_file() {
+                    return Err(std::io::Error::other(
+                        "it is no file a build writes, and nothing has been written: a build's \
+                         files are regular files",
+                    ));
+                }
+                Ok((found.len(), atomos_engine::manifest::digest_of(&mut &file)?))
+            })
+            .with_context(|| format!("reading {}, a file of the build", path.display()))?;
+        Ok(Self {
+            path: path.to_path_buf(),
+            file,
+            bytes,
+            sha256,
+        })
+    }
+
+    /// Everything it holds, read through what was opened, and held to the
+    /// SHA-256 it was opened with: the bytes that were verified, or refused.
+    ///
+    /// # Errors
+    ///
+    /// What reading it said; a file that changed since it was opened.
+    pub(crate) fn read(&self) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        std::io::Seek::rewind(&mut &self.file)
+            .and_then(|()| std::io::Read::read_to_end(&mut &self.file, &mut bytes))
+            .with_context(|| format!("reading {}", self.path.display()))?;
+        self.unchanged(&atomos_engine::manifest::digest_of(&mut bytes.as_slice())?)?;
+        Ok(bytes)
+    }
+
+    /// Refused where `sha256`, of what was read of it now, is not what it
+    /// held when it was opened: changed since, by whoever may write it.
+    ///
+    /// # Errors
+    ///
+    /// Another SHA-256.
+    pub(crate) fn unchanged(&self, sha256: &str) -> Result<()> {
+        if sha256 != self.sha256 {
+            anyhow::bail!(
+                "{} changed after it was held to its record: its SHA-256 is {sha256} now, and \
+                 was {} -- what was read of it is not used",
+                self.path.display(),
+                self.sha256
+            );
+        }
+        Ok(())
+    }
+}
+
+/// A finished build held to its record and the db certificate, every file
+/// of it opened once ([`Held`]): what is installed from it is what was
+/// verified, whatever is put at its names meanwhile.
+#[derive(Debug)]
+pub(crate) struct Build {
+    /// The UKI -- the file, or the one a disk of it holds -- as it was held
+    /// to the db certificate.
+    pub(crate) uki: Vec<u8>,
+    /// The boot loader beside it, as it was held to its record and the db
+    /// certificate.
+    pub(crate) loader: Vec<u8>,
+    /// The record beside it, as it was read.
+    pub(crate) record: String,
+    /// The system image, opened.
+    pub(crate) image: Held,
+    /// Its verity partition, opened.
+    pub(crate) verity: Held,
+    /// The db certificate the UKI and the boot loader were held to, as it
+    /// was read: none where there is none.
+    pub(crate) certificate: Option<Vec<u8>>,
+}
+
+impl Build {
+    /// The finished build at `uki` -- of the machine at `place`, its db
+    /// certificate in `keys` or its own -- opened and held to its record
+    /// and the certificate.
+    ///
+    /// # Errors
+    ///
+    /// No record beside it, one of another machine, a file it does not name
+    /// by that SHA-256, or a UKI the db key did not sign.
+    pub(crate) fn of(
+        place: &reading::Place,
+        uki: &Path,
+        keys: Option<&PathBuf>,
+        output: &Output,
+    ) -> Result<Self> {
+        let machine = match place {
+            reading::Place::Machine { name, .. } => name.clone(),
+            reading::Place::File(file) => file
+                .file_stem()
+                .map_or_default(|stem| stem.to_string_lossy().into_owned()),
+        };
+        let record_at = uki.with_extension("manifest.json");
+        let record = std::fs::read_to_string(&record_at).with_context(|| {
+            format!(
+                "reading {}, the record its build wrote beside {}: a finished build is \
+                 installed only as its record names it",
+                record_at.display(),
+                uki.display()
+            )
+        })?;
+        let certificate = db_certificate(place, keys);
+        let route = output.route(format!("Verify the build at {}", uki.display()));
+        let held = route.add(format!("Hold it to {}", record_at.display()));
+        let signed = route.add(format!("Hold its UKI to {}", certificate.display()));
+        route.plan();
+        let files = route.run(held, || held_to(&record, (uki, &record_at), &machine))?;
+        let [file, loader, image, verity] = files;
+        let signed = route.run(signed, || signed_by((&file, &loader), &certificate, output))?;
+        Ok(Self {
+            uki: signed.uki,
+            loader: signed.loader,
+            record,
+            image,
+            verity,
+            certificate: signed.certificate,
+        })
+    }
+}
+
 /// The build at `uki` held to `record`, read from `record_at`: of the
-/// machine `machine`, and every file installed from it the one the record
-/// names.
-fn held_to(record: &str, (uki, record_at): (&Path, &Path), machine: &str) -> Result<()> {
+/// machine `machine`, and every file installed from it -- the file named,
+/// its boot loader, its system and its verity partition, each opened once
+/// ([`Held`]) -- the one the record names.
+fn held_to(record: &str, (uki, record_at): (&Path, &Path), machine: &str) -> Result<[Held; 4]> {
     let record = atomos_engine::manifest::Finished::read(record)
         .with_context(|| format!("{}", record_at.display()))?;
     if record.configuration != machine {
@@ -110,63 +253,91 @@ fn held_to(record: &str, (uki, record_at): (&Path, &Path), machine: &str) -> Res
     // The file named is of one of the formats the configuration names; the
     // system, its verity partition and the boot loader are the record's
     // `root`, `root-verity` and `loader`.
-    for (file, names) in [
-        (
-            uki.to_path_buf(),
-            record.sha256s(|format| !["root", "root-verity", "loader"].contains(&format)),
-        ),
-        (
-            uki.with_extension("loader.efi"),
-            record.sha256s(|format| format == "loader"),
-        ),
-        (
-            uki.with_extension("root.raw"),
-            record.sha256s(|format| format == "root"),
-        ),
-        (
-            uki.with_extension("root-verity.raw"),
-            record.sha256s(|format| format == "root-verity"),
-        ),
-    ] {
-        let digest = std::fs::File::open(&file)
-            .and_then(|mut opened| atomos_engine::manifest::digest_of(&mut opened))
-            .with_context(|| format!("reading {}", file.display()))?;
-        if !names.contains(&digest.as_str()) {
+    let held = |file: PathBuf, names: Vec<&str>| -> Result<Held> {
+        let opened = Held::opened(&file)?;
+        if !names.contains(&opened.sha256.as_str()) {
             anyhow::bail!(
-                "{} is not the file {} names: its SHA-256 is {digest}, and nothing has been \
-                 written -- build it again, or name the build the record is of",
+                "{} is not the file {} names: its SHA-256 is {}, and nothing has been written \
+                 -- build it again, or name the build the record is of",
                 file.display(),
-                record_at.display()
+                record_at.display(),
+                opened.sha256
             );
         }
-    }
-    Ok(())
+        Ok(opened)
+    };
+    Ok([
+        held(
+            uki.to_path_buf(),
+            record.sha256s(|format| !["root", "root-verity", "loader"].contains(&format)),
+        )?,
+        held(
+            uki.with_extension("loader.efi"),
+            record.sha256s(|format| format == "loader"),
+        )?,
+        held(
+            uki.with_extension("root.raw"),
+            record.sha256s(|format| format == "root"),
+        )?,
+        held(
+            uki.with_extension("root-verity.raw"),
+            record.sha256s(|format| format == "root-verity"),
+        )?,
+    ])
 }
 
-/// The UKI at `uki` -- the file, or the one a disk of it holds -- and the
-/// boot loader beside it, which the firmware starts, each signed by the key
-/// of the db certificate at `certificate`, where there is one; said where
-/// there is none, and not checked.
-fn signed_by(uki: &Path, certificate: &Path, output: &Output) -> Result<()> {
+/// What [`signed_by`] held to the db certificate, as it held it.
+#[derive(Debug)]
+struct Signed {
+    /// The UKI.
+    uki: Vec<u8>,
+    /// The boot loader.
+    loader: Vec<u8>,
+    /// The certificate, as it was read: none where there is none.
+    certificate: Option<Vec<u8>>,
+}
+
+/// The UKI `file` holds -- the file, or the one a disk of it holds -- and
+/// the boot loader `loader`, which the firmware starts, read through what
+/// was opened and each held to the key of the db certificate at
+/// `certificate`, where there is one; said where there is none, and not
+/// checked. What is answered is what was held: the two read once, and the
+/// certificate as it was read.
+fn signed_by(
+    (file, loader): (&Held, &Held),
+    certificate: &Path,
+    output: &Output,
+) -> Result<Signed> {
+    let image = std::io::Seek::rewind(&mut &file.file)
+        .map_err(anyhow::Error::from)
+        .and_then(|()| {
+            atomos_image::read::from_reader(&file.file, file.bytes, &file.path)
+                .map_err(anyhow::Error::from)
+        })
+        .with_context(|| format!("reading the UKI out of {}", file.path.display()))?;
+    // A UKI is the file itself: held again to what the record names, as it
+    // was read to be held to the key.
+    if image.format == atomos_image::read::Format::Uki {
+        let read = atomos_engine::manifest::digest_of(&mut image.uki.as_slice())?;
+        file.unchanged(&read)?;
+    }
+    let (uki, loader_bytes) = (image.uki, loader.read()?);
     let Ok(text) = std::fs::read_to_string(certificate) else {
         output.note(&format!(
             "{} is not there: the signatures of the UKI and the boot loader are not checked -- \
              name the project's keys with --keys, where the build signed them",
             certificate.display()
         ));
-        return Ok(());
+        return Ok(Signed {
+            uki,
+            loader: loader_bytes,
+            certificate: None,
+        });
     };
     let vouching = atomos_engine::secure_boot::Vouching::new(&text)
         .with_context(|| format!("{}", certificate.display()))?;
-    let loader = uki.with_extension("loader.efi");
-    for (path, bytes) in [
-        (uki.to_path_buf(), crate::slot::read(uki)?.0),
-        (
-            loader.clone(),
-            std::fs::read(&loader).with_context(|| format!("reading {}", loader.display()))?,
-        ),
-    ] {
-        vouching.vouches_for(&bytes).with_context(|| {
+    for (path, bytes) in [(&file.path, &uki), (&loader.path, &loader_bytes)] {
+        vouching.vouches_for(bytes).with_context(|| {
             format!(
                 "{} is not one the db key of {} signed, and nothing has been written",
                 path.display(),
@@ -174,7 +345,11 @@ fn signed_by(uki: &Path, certificate: &Path, output: &Output) -> Result<()> {
             )
         })?;
     }
-    Ok(())
+    Ok(Signed {
+        uki,
+        loader: loader_bytes,
+        certificate: Some(text.into_bytes()),
+    })
 }
 
 #[cfg(test)]
@@ -202,7 +377,7 @@ pub(crate) mod tests {
     }
 
     /// The machine `laptop` of a project in `at`, its keys under `keys/`.
-    fn laptop(at: &Path) -> reading::Place {
+    pub(crate) fn laptop(at: &Path) -> reading::Place {
         std::fs::write(
             at.join("atomos.project.yaml"),
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
@@ -265,7 +440,7 @@ pub(crate) mod tests {
 
     /// [`a_build`] of `laptop`: [`a_system`] beside it, its boot loader
     /// `uki` too.
-    fn a_laptop_build(at: &Path, of: &str, uki: &[u8]) -> PathBuf {
+    pub(crate) fn a_laptop_build(at: &Path, of: &str, uki: &[u8]) -> PathBuf {
         let (system, verity) = a_system();
         a_build(
             at,
@@ -273,6 +448,82 @@ pub(crate) mod tests {
             (uki, [&system, &verity, uki]),
             crate::slot::tests::RECORDED,
         )
+    }
+
+    #[test]
+    fn a_build_s_file_is_opened_once_never_through_a_link_and_read_as_it_was_verified() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let file = at.join("gw.loader.efi");
+        std::fs::write(&file, b"MZ, systemd-boot").expect("written");
+        let held = super::Held::opened(&file).expect("opened");
+        assert_eq!(held.bytes, 16);
+        assert_eq!(
+            held.sha256,
+            hex::encode(atomos_cryptography::digest::sha256(b"MZ, systemd-boot"))
+        );
+        // Another file put at its name: what was opened is read.
+        let other = at.join("other");
+        std::fs::write(&other, b"MZ, other things").expect("written");
+        std::fs::rename(&other, &file).expect("put in its place");
+        assert_eq!(held.read().expect("as verified"), b"MZ, systemd-boot");
+        // What was opened written to: refused.
+        let held = super::Held::opened(&file).expect("opened");
+        std::fs::write(&file, b"MZ, changed here").expect("written over");
+        let said = format!("{:#}", held.read().expect_err("changed"));
+        assert!(
+            said.contains("gw.loader.efi changed after it was held to its record"),
+            "{said}"
+        );
+        // A link, and what is no file.
+        let link = at.join("link.efi");
+        std::os::unix::fs::symlink(&file, &link).expect("a link");
+        let said = format!("{:#}", super::Held::opened(&link).expect_err("a link"));
+        assert!(said.contains("never through a link"), "{said}");
+        let said = format!("{:#}", super::Held::opened(at).expect_err("a directory"));
+        assert!(said.contains("is no file a build writes"), "{said}");
+        // What was opened, read and failing: said by its name.
+        let failing = super::Held {
+            path: at.to_path_buf(),
+            file: std::fs::File::open(at).expect("a directory opened"),
+            bytes: 0,
+            sha256: String::new(),
+        };
+        let said = format!("{:#}", failing.read().expect_err("a directory"));
+        assert!(
+            said.starts_with(&format!("reading {}", at.display())),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn what_is_no_uki_is_never_held_to_the_db_key() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let output = Output::new(false);
+        let keys = at.join("keys");
+        std::fs::create_dir_all(&keys).expect("made");
+        a_db_key(&keys);
+        let uki = a_laptop_build(at, "laptop", &an_image());
+        // What is no UKI, with the certificate there: said, never vouched for.
+        let none = at.join("none.efi");
+        std::fs::write(&none, b"no UKI").expect("written");
+        let said = format!(
+            "{:#}",
+            super::signed_by(
+                (
+                    &super::Held::opened(&none).expect("opened"),
+                    &super::Held::opened(&uki.with_extension("loader.efi")).expect("opened")
+                ),
+                &keys.join("secure-boot-db.crt"),
+                &output
+            )
+            .expect_err("no UKI")
+        );
+        assert!(
+            said.contains(&format!("reading the UKI out of {}", none.display())),
+            "{said}"
+        );
     }
 
     #[test]

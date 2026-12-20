@@ -37,18 +37,18 @@ holds its zeroes in memory, and most do not store them at all.
 | [`qcow2`](qcow2.md) | `.qcow2` | QEMU, libvirt, Proxmox | Only the 64 KiB clusters that hold anything |
 | `vmdk` | `.vmdk` | VMware, VirtualBox, and the clouds that import a VMware disk | Only the 64 KiB grains that hold anything, each compressed with deflate |
 | `vhd` | `.vhd` | Hyper-V, and Azure, which takes no other | The disk byte for byte and a 512-byte footer; written sparse |
-| `raw` | `.img` | Every hypervisor's import, and `atomos write-image` | The disk byte for byte; written sparse |
+| `raw` | `.img` | Every hypervisor's import | The disk byte for byte; written sparse |
 
-`qcow2`, `vmdk` and `vhd` are a virtual machine's disks and nothing else's. `raw`
-fits every target: for a virtual machine it is the whole disk, pools included;
-for a machine that is installed it is **the ESP and the system's slots
-alone, no pool** — a boot stick, not an installed system,
-because the installer is what lays out the pools on the machine's own disks —
-and the build says so beside the file and as a warning:
-
-```
-  raw:          gw.img, 18792579072 bytes -- ONLY THE ESP AND THE SYSTEM, NO POOL: a boot stick, not an installed system
-```
+All four are a virtual machine's disks and nothing else's, laid out in
+512-byte logical sectors, as a hypervisor presents a virtual disk unless it
+is told otherwise (`VIRTUAL_DISK_SECTOR`). A machine that is installed is
+delivered through the installer, never as a disk the build lays out: its
+build writes the UKI and the system beside it, and `atomos install` or
+`atomos installer write` lays the disk out for the disk it goes onto, in
+that disk's own logical sectors, 512 bytes or 4096
+([decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md)).
+`raw` asked of such a machine is refused at its line, and `live_installer`
+names no format.
 
 **Every identifier on a disk is derived from the configuration** — the table's,
 the partitions', a pool's filesystem's, a VHD's, a VMDK's content identifier —
@@ -63,6 +63,29 @@ other, so each is written on a thread of its own, the UKI itself among them
 all of it the ESP's empty space — measured when the ESP was 4 GiB. Since the
 slots (decision 0061) a disk is 17.5 GiB and more, nearly all of it slot B and
 the empty rest of slot A, about three times as much to hash.
+
+## The installer medium
+
+`atomos installer write` lays out the project's medium (Q-324,
+[decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md),
+`atomos_image::installer`): no disk a build writes, but laid out by the
+installer for the disk it goes onto, in its own logical sectors, from the
+finished builds of every machine of the project whose target is an
+installation.
+
+| Partition | Type | Size | Holds |
+| --- | --- | --- | --- |
+| ESP | EFI System, FAT32 | 1 GiB, larger where the UKIs need it | systemd-boot at the fallback path; `loader/loader.conf` (`timeout 10`, the project's first machine the default); `loader/entries/<machine>.conf`, one a machine, titled by it and sorted in the project's order (`sort-key atomos-001` onwards); `EFI/atomos/<machine>/atomos_<version>.efi` and, for a machine that takes updates, its `.manifest` |
+| `medium-1` | Root (x86-64) | the first machine's system image, to the mebibyte | its system |
+| `medium-1-verity` | Root verity (x86-64) | its verity partition, to the mebibyte | its hash tree and parity |
+| `medium-2`, ... | | | each further machine's, in the project's order |
+
+A medium holds one version of each machine and no slot B: it is never
+updated. Its pairs are no slots -- `atomos_image::disk::slots` holds a
+disk's two to the names `atomos-a` to `atomos-b-verity` -- so an update
+never writes one machine's system over another's. The chosen entry's UKI
+finds its system as it finds a slot, by the verity partition whose top block
+its root hash is the digest of.
 
 ## vmdk, stream-optimised
 
@@ -97,8 +120,9 @@ gigabytes to anybody who reads it.
 `atomos test <image>` is handed whatever a build wrote, on whatever machine, and
 reads the claims out of the UKI on it (`atomos_image::read`): a `.efi` is the
 UKI; a disk is read in its format as a hypervisor reads it -- the disk a guest
-sees, wherever the format keeps each part of it -- then the partition table for
-the partition of the ESP's type, then FAT32 for the UKI the disk starts: the
+sees, wherever the format keeps each part of it -- then the partition table, in
+the logical sectors the disk is laid out in, found where its header is, byte
+512 or byte 4096 (decision 0133), for the partition of the ESP's type, then FAT32 for the UKI the disk starts: the
 version's under `EFI/Linux/` that systemd-boot at the fallback path starts, or,
 on a disk with no system in a slot, `EFI/BOOT/BOOTX64.EFI` itself, which is
 what the firmware starts. Beside another system, systemd-boot is

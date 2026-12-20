@@ -42,8 +42,8 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_journal::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
-    self, Accelerator, Bus, Card, Credential, Disk, Display, Format, Handed, Identity, Port, QEMU,
-    QEMU_PACKAGE, Reboot, Sectors, Serial, Start, TESTD_PORT, Written,
+    self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, Handed, Identity, Port,
+    QEMU, QEMU_PACKAGE, Reboot, Serial, Start, TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
@@ -183,6 +183,9 @@ pub(crate) struct Machine<'a> {
     /// Its disk, the one it has: a qcow2 -- written around a UKI, or over a
     /// disk image -- which it starts from, as a machine starts from its own.
     pub(crate) disk: &'a Path,
+    /// The logical sector its disk is presented in: the one it is laid out
+    /// in (decision 0133).
+    pub(crate) sector: atomos_image::sector::Size,
     /// How much memory it gets, in mebibytes.
     pub(crate) memory: NonZeroU64,
     /// The clock it keeps.
@@ -386,9 +389,12 @@ impl Machine<'_> {
             serial: None,
             written,
             boot_order,
-            sectors: Sectors::Bytes512,
+            block: BLOCK,
         };
-        let mut disks = vec![disk(self.disk, Format::Qcow2, Written::Discarded, Some(0))];
+        let mut disks = vec![Disk {
+            block: self.sector.block(),
+            ..disk(self.disk, Format::Qcow2, Written::Discarded, Some(0))
+        }];
         disks.extend(
             self.stood_in
                 .iter()
@@ -816,8 +822,8 @@ mod tests {
 
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
-        Accelerator, Bus, Capture, Card, Credential, Disk, Display, Format, Handed, Identity,
-        Network, Place, Port, Reboot, Sectors, Serial, Start, Written, mebibytes,
+        Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, Format, Handed,
+        Identity, Network, Place, Port, Reboot, Serial, Start, Written, mebibytes,
     };
     use atomos_qemu::tpm::Tpm;
     use atomos_testkit::timeout::Timeout;
@@ -909,6 +915,7 @@ mod tests {
         Machine {
             name: "gw",
             disk: Path::new("/run/gw,1.disk.qcow2"),
+            sector: atomos_image::sector::Size::Bytes512,
             memory: mebibytes(1536),
             clock: super::Clock::Real,
             firmware,
@@ -919,6 +926,26 @@ mod tests {
             asked: false,
             stood_in: Vec::new(),
         }
+    }
+
+    #[test]
+    fn a_disk_laid_out_in_4096_byte_sectors_is_presented_in_them_and_a_stand_in_in_512() {
+        // Decision 0133: the firmware finds the table where the disk's own
+        // sectors put it; a disk stood in for a mount is QEMU's usual.
+        let machine = Machine {
+            sector: atomos_image::sector::Size::Bytes4096,
+            stood_in: vec![PathBuf::from("/run/standin0.raw")],
+            ..gateway(&FIRMWARE)
+        };
+        let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
+        let described = machine.described(
+            Path::new("/run"),
+            Path::new("/run"),
+            Path::new("/run/gw.vars.fd"),
+            &tpm,
+        );
+        let blocks: Vec<u32> = described.disks.iter().map(|disk| disk.block).collect();
+        assert_eq!(blocks, [4096, BLOCK]);
     }
 
     #[test]
@@ -979,7 +1006,7 @@ mod tests {
                         serial: None,
                         written: Written::Discarded,
                         boot_order: Some(0),
-                        sectors: Sectors::Bytes512,
+                        block: BLOCK,
                     },
                     // The disk standing for a file system it mounts by its
                     // label, written.
@@ -991,7 +1018,7 @@ mod tests {
                         serial: None,
                         written: Written::Kept,
                         boot_order: None,
-                        sectors: Sectors::Bytes512,
+                        block: BLOCK,
                     },
                 ],
                 cards: machine.cards.clone(),

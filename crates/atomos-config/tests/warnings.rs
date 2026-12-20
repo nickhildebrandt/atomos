@@ -82,8 +82,8 @@ fn a_warning_acknowledged_with_a_reason_is_said_as_acknowledged() {
 #[test]
 fn an_acknowledgement_nothing_answers_is_a_warning_once_every_warning_is_known() {
     let config = alone(
-        "acknowledge:\n  - warning: raw-image-is-only-the-esp\n    because: it is a boot stick \
-         and nothing more\n",
+        "acknowledge:\n  - warning: account-id-displaced\n    because: its files move with it \
+         by name\n",
     )
     .expect("accepted");
     let said = warnings::said(&config, Vec::new(), true);
@@ -99,7 +99,7 @@ fn an_acknowledgement_nothing_answers_is_a_warning_once_every_warning_is_known()
     // its own -- nothing is said of it.
     assert_eq!(warnings::said(&config, Vec::new(), false), Vec::new());
     // And raised, it is answered.
-    let raised = vec![Warning::new(&warnings::RAW_IMAGE_IS_ONLY_THE_ESP, "said")];
+    let raised = vec![Warning::new(&warnings::ACCOUNT_ID_DISPLACED, "said")];
     let said = warnings::said(&config, raised, true);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].because.is_some());

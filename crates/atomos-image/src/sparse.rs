@@ -14,7 +14,11 @@
 
 use std::io::{Seek, Write};
 
-/// A sector.
+/// The unit the disk image formats count a disk's size and their own
+/// structures in: 512 bytes, in qcow2, VMDK, VHD and a raw file alike,
+/// whatever the logical sector of the disk inside them is
+/// ([`crate::sector::Size`]) -- a hypervisor is told that apart from the
+/// file.
 pub const SECTOR: u64 = 512;
 
 /// A piece of the disk that has something in it.
@@ -32,7 +36,8 @@ pub struct Extent<'a> {
 /// A disk: how large it is, and what is on it.
 #[derive(Debug, Clone)]
 pub struct Disk<'a> {
-    /// The virtual size, in 512-byte sectors. What a guest sees.
+    /// The virtual size, in units of [`SECTOR`]: the bytes a guest sees,
+    /// counted as the formats count them.
     pub sectors: u64,
     /// What is on it, in order and not overlapping.
     pub extents: &'a [Extent<'a>],

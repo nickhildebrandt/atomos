@@ -26,6 +26,7 @@ mod brake;
 mod build;
 mod cache;
 mod derived;
+mod device;
 mod direct;
 mod dns;
 mod doctor;
@@ -33,6 +34,7 @@ mod fetching;
 mod git_signing;
 mod init;
 mod install;
+mod installer;
 mod journal;
 mod lock;
 mod machine;
@@ -48,7 +50,6 @@ mod slot;
 mod testing;
 mod validate;
 mod vault;
-mod write_image;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
@@ -114,6 +115,8 @@ fn one_machine_where_asked(
 /// but for `atomos lock update`, whose exit says whether anything changed,
 /// and `atomos scan`, whose exit says whether a finding holds an image back.
 fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
+    named_only_where_a_device_is_written(cli)?;
+    let yes = cli.unattended();
     let ran = match &cli.command {
         Command::Validate {
             config,
@@ -121,21 +124,18 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             plan,
         } => validate::every(config.as_deref(), *expectations, *plan, output),
         Command::Render { config } => render(&reading::found(config.as_deref())?),
-        Command::WriteImage {
-            source,
-            destination,
-        } => write_image::write_image(source, destination, cli.yes, output),
-        asked @ Command::Install { .. } => install::command(asked, cli.yes, output),
-        asked @ Command::Build { .. } => built(asked, cli.yes, output),
-        Command::Test(arguments) => test(arguments, cli.yes, output),
+        Command::Installer { what } => installer::command(what, (yes, cli.yes_to()), output),
+        asked @ Command::Install { .. } => install::command(asked, yes, output),
+        asked @ Command::Build { .. } => built(asked, yes, output),
+        Command::Test(arguments) => test(arguments, yes, output),
         Command::Completions { shell } => {
             completions(*shell);
             Ok(())
         }
         Command::Manual { directory } => manual(directory),
-        Command::Vault { what } => secrets(what, cli.yes, output),
-        Command::Admin { what } => administrators(what, cli.yes, output),
-        Command::Init(arguments) => founded(arguments, cli.yes, output),
+        Command::Vault { what } => secrets(what, yes, output),
+        Command::Admin { what } => administrators(what, yes, output),
+        Command::Init(arguments) => founded(arguments, yes, output),
         Command::Settings { what } => match what {
             Machine::Check { settings } => machine::check(settings, output),
         },
@@ -146,16 +146,29 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
         Command::Cache { what } => cache::command(what, output),
-        Command::Journal { what } => return journal::command(what, cli.yes, output),
-        Command::Lock { what } => return lock::command(what, cli.yes, output),
+        Command::Journal { what } => return journal::command(what, yes, output),
+        Command::Lock { what } => return lock::command(what, yes, output),
         Command::Scan(arguments) => return scan::command(arguments, output),
         Command::Doctor(arguments) => return doctor::command(arguments, output),
-        Command::Publish(arguments) => publish::command(arguments, cli.yes, output),
-        Command::Approve(arguments) => approve::command(arguments, cli.yes, output),
+        Command::Publish(arguments) => publish::command(arguments, yes, output),
+        Command::Approve(arguments) => approve::command(arguments, yes, output),
         Command::Brake { what } => brake::command(what),
         Command::Restore(arguments) => restore::command(arguments, output),
     };
     ran.map(|()| ExitCode::SUCCESS)
+}
+
+/// Refused where `--yes` is given a name and the command writes over no
+/// device it would confirm by one: a name nothing reads is a confirmation
+/// nobody checked.
+fn named_only_where_a_device_is_written(cli: &Cli) -> Result<()> {
+    match (cli.yes_to(), &cli.command) {
+        (Some(name), command) if !matches!(command, Command::Installer { .. }) => anyhow::bail!(
+            "--yes={name} names a device to write over, and this command writes over none: \
+             --yes alone says nobody is there"
+        ),
+        _ => Ok(()),
+    }
 }
 
 /// `atomos admin <verb>`: each verb, with the project it names or the one in

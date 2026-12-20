@@ -96,8 +96,8 @@ use acceptance::router::{
 };
 use acceptance::slots::{
     Started, Update, after_the_last, fell_back_after_three_tries, held_with_the_updater,
-    installed_beside_another_system, read_at, until_said, updated, with_its_system_spoiled,
-    writes_said,
+    installed_beside_another_system, read_at, until_said, updated, updated_on,
+    with_its_system_spoiled, writes_said,
 };
 use acceptance::threats::{kept_through_a_reboot, refused_and_let_through};
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
@@ -2198,8 +2198,24 @@ fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
     // Decisions 0061, 0067 and 0098, stage 3: a newer version pushed with
     // `atomos publish`, written, started by systemd-boot after the restart,
     // marked good, kept -- and the publication waits for it.
-    let at = workspace("slot-update");
-    let update = updated(&at, Update::AsBuilt);
+    pushed_started_and_marked_good("slot-update", atomos_image::sector::Size::Bytes512);
+}
+
+#[test]
+fn a_version_pushed_onto_a_disk_of_4096_byte_sectors_starts_and_is_marked_good() {
+    // Decision 0133: an update is unaffected by the disk's sectors -- the
+    // daemon reads the table in the disk's own, writes the free slot through
+    // its partition and its ESP through the kernel's FAT -- on a disk laid
+    // out in 4096-byte sectors and presented to the machine in them.
+    pushed_started_and_marked_good("slot-update-4kn", atomos_image::sector::Size::Bytes4096);
+}
+
+/// A newer version pushed onto a machine whose disk is laid out in, and
+/// presented in, `sector` sectors: written, started after the restart,
+/// marked good and kept, the publication waiting for it.
+fn pushed_started_and_marked_good(name: &str, sector: atomos_image::sector::Size) {
+    let at = workspace(name);
+    let update = updated_on(&at, Update::AsBuilt, sector);
     let Started { machine, port } = update.started(&at);
     let line = |version: &str| format!("atomos-init: the version is {version}");
     let (before, started) = (line(&update.before), line(&update.after));
@@ -2623,7 +2639,26 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
     // standing for it, named by its serial -- written as a disk of its own,
     // the system in slot A, and booted as `atomos test` boots a disk image:
     // every claim holds on what was installed.
-    let at = workspace("atomos-install");
+    installed_and_booted("atomos-install", atomos_image::sector::Size::Bytes512);
+}
+
+#[test]
+fn atomos_install_lays_a_disk_of_4096_byte_sectors_out_in_its_own_and_the_disk_boots() {
+    // Decision 0133: the installer lays a disk out in the disk's own logical
+    // sectors -- its GPT counted in them, its ESP's FAT built in them -- a
+    // disk of 4096-byte sectors as one of 512, by the one path; and the
+    // firmware, the kernel and every claim on it read it in them, the disk
+    // presented to the machine in 4096-byte sectors.
+    installed_and_booted("atomos-install-4kn", atomos_image::sector::Size::Bytes4096);
+}
+
+/// `atomos install` of the installed fixture onto a disk that is a file,
+/// laid out in `sector` sectors (`--sector-size`, given only where they are
+/// not 512, the default), its build-PC warning
+/// said, and the disk booted in those sectors by `atomos test`: every
+/// claim holds.
+fn installed_and_booted(name: &str, sector: atomos_image::sector::Size) {
+    let at = workspace(name);
     let project = at.join("box");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
@@ -2644,6 +2679,7 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
         project.join("settings.yaml"),
     );
     let (cache, programs) = (at.join("cache"), every_program("install"));
+    let bytes = sector.bytes().to_string();
     let mut arguments: Vec<&std::ffi::OsStr> = vec![
         "install".as_ref(),
         machine.as_os_str(),
@@ -2654,10 +2690,32 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
         "--cache".as_ref(),
         cache.as_os_str(),
     ];
+    // 512 where nothing is said: only a disk of other sectors is named so.
+    if sector != atomos_image::sector::Size::Bytes512 {
+        arguments.extend([std::ffi::OsStr::new("--sector-size"), bytes.as_ref()]);
+    }
     arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
     let said = atomos_installed(&arguments);
     assert!(said.contains("Installed"), "{said}");
     assert!(said.contains("Read every disk back"), "{said}");
+    // Installed from the build PC onto a disk that is a file: the hardware
+    // selection is the machine's settings', and said to be not detected
+    // here, with what to check on the machine (decision 0133).
+    assert!(
+        said.contains("hardware-selection-not-detected")
+            && said.contains("was NOT DETECTED on the machine installing it")
+            && said.contains("the disks are for another machine"),
+        "the build PC's install did not say its selection was not detected:\n{said}"
+    );
+    // Laid out in the sectors asked for: the GPT's header in the second of
+    // them, the ESP's FAT counting in them.
+    assert_eq!(
+        atomos_image::read::sector(&disk).expect("a disk laid out"),
+        sector,
+        "the disk's sectors"
+    );
+    let esp = atomos_image::read::esp(&disk).expect("the disk's ESP");
+    assert_eq!(esp.sector, sector, "the ESP's sectors");
     // What was installed is what the firmware starts: the UKI on the disk's
     // ESP, the machine's ID beside it.
     let read = atomos_image::read::image(&disk).expect("a disk image with a UKI");

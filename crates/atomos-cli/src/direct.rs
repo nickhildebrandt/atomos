@@ -31,8 +31,9 @@
 //! deleted through the mount would be read back from it, and written back.
 //! So a device is opened with `O_DIRECT`, and every read and write is of
 //! whole aligned blocks from aligned memory, read whole first where a write
-//! covers a block only in part. `atomos write-image` opens its device past
-//! the cache the same way, and writes there with the alignment found.
+//! covers a block only in part. `atomos install` and `atomos installer write`
+//! open a whole disk past the cache the same way, and write there with the
+//! alignment found.
 
 use std::fs::File;
 use std::os::unix::fs::FileExt;
@@ -174,8 +175,8 @@ pub(crate) fn past_the_cache(file: &File) -> Result<Option<Alignment>> {
 
 /// `file`, the disk or partition at `at`, read and written past the page
 /// cache where `device` says it is a block device, and how that is aligned
-/// -- the one way `atomos write-image` and `atomos install --beside` open a
-/// device so. A device's own page cache is never trusted: a mounted
+/// -- the one way `atomos install`, `atomos installer write` and `atomos
+/// install --beside` open a device so. A device's own page cache is never trusted: a mounted
 /// partition beside it keeps the whole disk's from ever being thrown away,
 /// and the progress of a write through it is memory's. A file that stands
 /// for a disk shares one cache with every reader of it, and is read and

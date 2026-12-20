@@ -6,8 +6,8 @@
 //!
 //! ## Why it is a crate of its own
 //!
-//! Both sides of §5 read the table: `atomos write-image` to refuse a disk that
-//! is mounted, the build sandbox to make every mount under a place read-only,
+//! Both sides of §5 read the table: the installer to refuse a disk that is
+//! mounted, the build sandbox to make every mount under a place read-only,
 //! and the test daemon inside an image to find the places it fills. Three
 //! parsers with three rules -- one unescaped a path, one split at the dash,
 //! one did neither -- were one too many, and no crate both sides may reach

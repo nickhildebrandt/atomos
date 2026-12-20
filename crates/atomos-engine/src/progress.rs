@@ -191,10 +191,7 @@ impl Stages {
         let pack = next("Compress root filesystem (squashfs, zstd)", limits::PACK);
         let boot = next("Assemble initramfs and unified kernel image", limits::BOOT);
         let outputs = listed.names.len();
-        for artefact in artefacts
-            .iter()
-            .filter(|artefact| **artefact != Artefact::LiveInstaller)
-        {
+        for artefact in artefacts {
             listed.phase(format!("Write {artefact}"), limits::OUTPUT);
         }
         let Listed { names, bounds } = listed;

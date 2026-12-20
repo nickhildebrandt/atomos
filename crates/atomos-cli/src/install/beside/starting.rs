@@ -187,7 +187,12 @@ mod tests {
     fn beside_another_system(at: &Path) -> (PathBuf, Plan, PathBuf) {
         let disk = at.join("disk.raw");
         a_disk_beside_another_system(&disk, &[], "Basic data partition");
-        let plan = Plan::of(&File::open(&disk).expect("opened"), SECTORS * 512).expect("a plan");
+        let plan = Plan::of(
+            &File::open(&disk).expect("opened"),
+            SECTORS * 512,
+            atomos_image::sector::Size::Bytes512,
+        )
+        .expect("a plan");
         let efivars = at.join("efivars");
         std::fs::create_dir(&efivars).expect("made");
         (disk, plan, efivars)

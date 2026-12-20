@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use atomos_image::disk::{self, Data, Layout};
 use atomos_image::overlay::{self, Started};
 use atomos_image::read::{self, Format};
+use atomos_image::sector::Size;
 use atomos_image::sparse::Disk;
 use atomos_image::{qcow2, raw, vhd, vmdk};
 
@@ -49,6 +50,11 @@ fn of_its_own(name: &str) -> tempfile::TempDir {
 /// update's UKI under `EFI/Linux/`, the list of its pool's members, the
 /// system in slot A and the pool's partition.
 fn a_machine_s_disk(at: &Path, format: Format) -> PathBuf {
+    a_machine_s_disk_in(at, format, Size::Bytes512)
+}
+
+/// [`a_machine_s_disk`], laid out in sectors of `sector`'s size.
+fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
     let image = vec![5; 2 * atomos_image::verity::BLOCK];
     let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
     let beside = [
@@ -62,6 +68,7 @@ fn a_machine_s_disk(at: &Path, format: Format) -> PathBuf {
         },
     ];
     let layout = Layout {
+        sector,
         guid: guid(0),
         esp: guid(1),
         uki: b"MZ, the UKI the build wrote",
@@ -84,7 +91,7 @@ fn a_machine_s_disk(at: &Path, format: Format) -> PathBuf {
     let laid = disk::lay_out(&layout).expect("laid out");
     let extents = laid.extents();
     let disk = Disk {
-        sectors: laid.sectors(),
+        sectors: laid.bytes() / 512,
         extents: &extents,
     };
     let path = at.join(format!("machine.{}", format.qemu().expect("a disk")));
@@ -514,4 +521,73 @@ fn qemu_img_reads_the_overlay_over_its_image_as_this_does() {
         flat.started,
         read::image(&image).expect("the image").started
     );
+}
+
+#[test]
+fn a_disk_of_4096_byte_sectors_is_started_again_in_its_own_sectors() {
+    // The ESP written again in the sectors the image was laid out in: read
+    // through the overlay, the test's UKI where the image's was, every
+    // partition the image's.
+    let uki = test_uki();
+    for format in [Format::Qcow2, Format::Raw] {
+        let place = of_its_own("started-4096");
+        let image = a_machine_s_disk_in(place.path(), format, Size::Bytes4096);
+        let esp = read::esp(&image).expect("read");
+        assert_eq!((esp.sector, esp.at), (Size::Bytes4096, 1 << 20));
+        let start = started_over(
+            &image,
+            Started {
+                uki: &uki,
+                members: b"",
+            },
+        );
+        let own = read::image(&image).expect("the image");
+        let again = read::overlay(&start, &std::fs::canonicalize(&image).expect("there"))
+            .unwrap_or_else(|why| panic!("{format:?}: {why}"));
+        assert!(again.uki == uki, "{format:?}: the test's UKI");
+        assert_eq!(again.started, own.started, "{format:?}");
+        assert_eq!(again.partitions, own.partitions, "{format:?}");
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs qemu-img, and the mechanism stage runs it"]
+fn qemu_img_reads_an_overlay_over_a_disk_of_4096_byte_sectors_with_its_fat_in_them() {
+    // What QEMU reads of the overlay, flattened: an ESP whose FAT counts in
+    // 4096-byte sectors, as the disk beneath it does.
+    let place = of_its_own("qemu-img-4096");
+    let image = a_machine_s_disk_in(place.path(), Format::Qcow2, Size::Bytes4096);
+    let uki = test_uki();
+    let start = started_over(
+        &image,
+        Started {
+            uki: &uki,
+            members: b"",
+        },
+    );
+    let flattened = place.path().join("flattened.raw");
+    let (ok, said) = qemu_img(&[
+        "convert",
+        "-O",
+        "raw",
+        start.to_str().expect("UTF-8"),
+        flattened.to_str().expect("UTF-8"),
+    ]);
+    assert!(ok, "{said}");
+    let esp = read::esp(&flattened).expect("the disk QEMU reads");
+    assert_eq!(esp.sector, Size::Bytes4096);
+    let mut boot = [0u8; 14];
+    std::os::unix::fs::FileExt::read_exact_at(
+        &File::open(&flattened).expect("there"),
+        &mut boot,
+        esp.at,
+    )
+    .expect("read");
+    assert_eq!(
+        u16::from_le_bytes([boot[11], boot[12]]),
+        4096,
+        "bytes per sector"
+    );
+    assert_eq!(boot[13], 1, "sectors per cluster");
+    assert!(read::image(&flattened).expect("read").uki == uki);
 }

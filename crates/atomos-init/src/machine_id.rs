@@ -897,7 +897,8 @@ mod tests {
                 path: esp::ID_FILE,
                 contents: b"0123456789abcdef0123456789abcdef\n",
             }],
-            u32::try_from(BYTES / 512).expect("sectors"),
+            (0, u32::try_from(BYTES / 512).expect("sectors")),
+            atomos_image::sector::Size::Bytes512,
         )
         .expect("a volume");
         let file = std::fs::OpenOptions::new()

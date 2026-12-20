@@ -196,17 +196,17 @@ fn the_default_output_is_claimed_as_a_default() {
     assert!(
         !expectations
             .iter()
-            .any(|expectation| expectation.id == "output:built/live_installer"),
+            .any(|expectation| expectation.id == "output:built/qcow2"),
         "a claim must follow from a declaration"
     );
 }
 
 #[test]
 fn a_declared_output_carries_its_line() {
-    let expectations = claims("outputs:\n  - live_installer\n");
+    let expectations = claims("target: vm\noutputs:\n  - qcow2\n");
     let claim = expectations
         .iter()
-        .find(|expectation| expectation.id == "output:built/live_installer")
-        .expect("the live installer claim");
-    assert_eq!(claim.origin.line, Some(2));
+        .find(|expectation| expectation.id == "output:built/qcow2")
+        .expect("the qcow2 claim");
+    assert_eq!(claim.origin.line, Some(3));
 }
