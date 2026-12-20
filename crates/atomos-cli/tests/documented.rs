@@ -193,9 +193,9 @@ fn run_transcript(block: &Block, blocks: &[Block]) -> Vec<String> {
         };
         let ran = reader(env!("CARGO_BIN_EXE_atomos"), &directory, &home)
             .args(&shown.command[1..])
-            .timeout(Timeout::Start.duration())
+            .timeout(Timeout::Start)
             .output()
-            .expect("atomos runs");
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         wrong.extend(held(&block.at, &shown, &ran));
     }
     wrong

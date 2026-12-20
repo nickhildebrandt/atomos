@@ -24,15 +24,24 @@ formats would be two ways to say one thing.
 
 - The SPDX writer, its tests and the `pyspdxtools` oracle are gone. The
   image's bill of materials is CycloneDX 1.7, `<image>.cdx.json`, held by a
-  unit test to CycloneDX's own JSON schema, vendored with its checksums in
-  `crates/atomos-engine/tests/fixtures/cyclonedx/`, so no tool outside the build
-  is needed to check it and no oracle is skipped where one is missing.
+  unit test to CycloneDX's own JSON schema, vendored with its checksums --
+  since 2026-12-20 in `crates/atomos-cyclonedx/data/`, read by atomos's own
+  checker ([decision
+  0119](0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) -- so
+  no tool outside the build is needed to check it and no oracle is skipped
+  where one is missing.
 - The serial number is a UUID (RFC 9562, version 8) made from the image's
   hash: the same image is the same document, as 0025 had it for SPDX's
   namespace.
 - Downstream tools that wanted SPDX convert; none of atomos's do.
 
 ## The dependency: `jsonschema`
+
+**Replaced 2026-12-20** by `atomos-cyclonedx`, a checker of exactly the
+keywords CycloneDX's schema uses, held to CycloneDX's own valid and invalid
+examples ([decision
+0119](0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)); the
+paragraph below is the record of why it was taken.
 
 A test-only dependency of `atomos-engine` (§4): it holds the bill of materials
 to CycloneDX's own schema, a draft-07 JSON Schema of four files.

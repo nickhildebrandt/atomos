@@ -241,9 +241,9 @@ fn run(block: &Block) -> Vec<String> {
         }
         let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, &home)
             .args(arguments)
-            .timeout(Timeout::Start.duration())
+            .timeout(Timeout::Start)
             .output()
-            .expect("atomos runs");
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         wrong.extend(held(&block.at, &shown, &ran));
     }
     wrong
@@ -591,9 +591,9 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
     let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, directory.path())
         .args(["init", "--mail", "you@example.org"])
         .stdin(format!("true\n{0}\n{0}\n", common::manual::PASSPHRASE))
-        .timeout(Timeout::Start.duration())
+        .timeout(Timeout::Start)
         .output()
-        .expect("atomos runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let said = String::from_utf8_lossy(&ran.stdout);
     assert!(ran.status.success(), "{said}");
     let listing = Path::new(MANUAL).join("listings/get-started/first-image");

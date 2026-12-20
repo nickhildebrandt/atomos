@@ -86,10 +86,10 @@ and never installed.
 
 ## §3 `unsafe` and the no-C policy
 
-Every crate except `atomos-init` and `atomos-graphics` carries
-`#![forbid(unsafe_code)]` at the crate root.
+Every crate except `atomos-init`, `atomos-graphics` and `atomos-textdomain`
+carries `#![forbid(unsafe_code)]` at the crate root.
 
-They are the **two** exceptions, each because it holds a clearly delimited
+They are the **three** exceptions, each because it holds a clearly delimited
 module that cannot do its job without `unsafe`:
 
 - `atomos-init`, its syscall module (`src/sys.rs`): `finit_module`,
@@ -99,8 +99,14 @@ module that cannot do its job without `unsafe`:
   compositor draws through (the owner, 2026-12-18; decision 0113). Each of
   its functions makes one foreign call and nothing else, and each `SAFETY:`
   comment names the preconditions (GR-1 to GR-12) it relies on.
+- `atomos-textdomain`, its `raw` module (`src/raw.rs`): the C library's
+  `bindtextdomain(3)` and `bind_textdomain_codeset(3)`, which bind an app
+  of the atomos Desktop's message domain to its catalogues and to UTF-8
+  (the owner, 2026-12-20; decision 0120), in place of the `gettext-rs`
+  crate. Each function makes one call, and each `SAFETY:` comment names
+  the preconditions (TD-1 to TD-3) it relies on.
 
-A third exception is argued on its own, never a widening of these two.
+A further exception is argued on its own, never a widening of these three.
 
 Each carries `#![deny(unsafe_code)]` instead, and exactly one
 `#[allow(unsafe_code)]`, on its module, with a comment stating why.
@@ -110,7 +116,7 @@ module at the same time. The strength that `forbid` would have given is supplied
 by the check instead, which is why that check is not optional. See
 [Q-004](docs/QUESTIONS.md).
 
-In those two modules:
+In those three modules:
 
 - They are the only places in the entire workspace with `unsafe`. Not "the
   main places" — the only ones.
@@ -224,8 +230,8 @@ a build runs on the operator's.
 **Enforcement:** the `contract` stage rejects `std::process::Command` and its
 relatives anywhere outside test code, which is what makes "inside the binary" a
 rule rather than an aspiration. The `unsafe` stage verifies that
-`#![forbid(unsafe_code)]` is present in every crate root except the two
-exceptions; that each of them carries `#![deny(unsafe_code)]`; that exactly two
+`#![forbid(unsafe_code)]` is present in every crate root except the three
+exceptions; that each of them carries `#![deny(unsafe_code)]`; that exactly three
 hard-coded module paths carry `#[allow(unsafe_code)]`, one in each; and that
 every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
 
@@ -383,10 +389,11 @@ literal or a configuration line (the standard's item 21 adds the token
 audit), and one assembled at run time (the claims on a running machine).
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
-`sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
-through `atomos-https` ([Q-237](docs/QUESTIONS.md#settled)), and so is the
-vault's cipher, AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)) --
-`chacha20poly1305` stays only to read a vault sealed before, until 1.0.
+`sha2` and `base64ct`, `chacha20poly1305`, and `rustls` with `ring` are gone:
+HTTPS is OpenSSL's, through `atomos-https`
+([Q-237](docs/QUESTIONS.md#settled)), and so is the vault's cipher,
+AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)); a vault sealed before
+it is not read (no compatibility before 1.0).
 Every client offers the hybrid key exchange, and the claims of every TLS
 server hold the group it agrees; chrony's GnuTLS has no
 hybrid in Debian 13, and the internal CA is P-384 (Q-202) until roadmap
@@ -397,13 +404,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All forty-three crates are created on day one, even while empty. Cutting a grown
+All fifty-five crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -451,7 +458,12 @@ of its own that none of them owns, and the owner's decision of 2026-12-18
 that rewrote the GNOME desktop in Rust, [decision
 0103](docs/decisions/0103-the-desktop-s-licence-boundary.md), whose apps are
 a model and a program each, built on a kit and tested by a harness of
-their own, translated through a catalogue every side writes the one way).
+their own, translated through a catalogue every side writes the one way, and
+decisions 0119 and 0120 of 2026-12-20, which made the check of a bill of
+materials against CycloneDX's own schema a development dependency of its
+own in place of a general validator, and the C library's binding of a
+message domain the third crate that may say `unsafe`, in place of
+another's binding).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -520,6 +532,8 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
+| `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, every other keyword refused |
+| `atomos-textdomain` | The C library's message domains: a domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3) behind a safe interface |
 | `atomos-scan` | The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
@@ -613,8 +627,7 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project but
   `atomos-journal`, a leaf whose one form it says OpenSSL's errors in (§5d
-  rule 39), and on OpenSSL
-  (with `chacha20poly1305` for EX-7's legacy read). Every crate but
+  rule 39), and on OpenSSL. Every crate but
   `atomos-init` may reach it -- PID 1 stays free of OpenSSL -- and it
   reaches into none: the policy cannot inherit what it governs. The TLS
   checker's handshake (Q-249), which offers what the policy refuses, is not
@@ -709,6 +722,11 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   environment (decision 0074), and on `atomos-removal`, by which it takes
   an earlier list's tree away whole (§5d rule 41); nothing depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
+- `atomos-cyclonedx` depends on nothing of this project, and nothing
+  depends on it but as a development dependency: `atomos-engine`'s tests
+  hold every bill of materials a build writes to CycloneDX's own schema
+  through it (decision 0119). It is a check, not the product's, and the
+  direction table names it on no crate's line.
 - `atomos-testkit` is the exception that proves it: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -735,7 +753,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `atomos-desktop-kit`, on `atomos-version`, whose identity its
   about dialog shows, and on `atomos-journal`, whose one form it says an
   error in (§5d rule 39); no app depends on another app. The kit depends on
-  `atomos-version` and `atomos-journal` alone, and on GTK and libadwaita.
+  `atomos-version`, `atomos-journal` and `atomos-textdomain` alone, and on
+  GTK and libadwaita. `atomos-textdomain` depends on nothing of this
+  project: it is the C library's two calls that bind a domain, behind a
+  safe interface, and nothing else (§3).
   `atomos-gettext` depends on nothing of this project: the catalogues are a
   file format both a test and, once the desktop module installs an app, the
   build write. `atomos-desktop-testkit` is a harness, as `atomos-testkit`
@@ -1013,7 +1034,8 @@ rule.
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
    on `atomos-testkit` -- a harness may depend on the harness, whose
    timeouts it waits by (rule 35) -- and only ever a development dependency
-   too (decision 0104).
+   too (decision 0104). So is `atomos-cyclonedx`, the check of a bill of
+   materials against CycloneDX's own schema (decision 0119).
 4. **Another's crate changed is a fork under `forks/`** (decision 0112):
    the `.crate` file crates.io serves, unpacked whole, with one recorded
    change and nothing else. `ci/forks.tsv` names it with the `.crate`'s
@@ -1850,7 +1872,7 @@ asking is mandatory:
 | The archive's signature, as our own verifier reads it (Q-083) | `sqv`, the verifier apt runs, and `gpgv`, on Debian's own release files with random edits — never more lenient than either |
 | A DNS update signed with TSIG, and the answers believed ([decision 0038](docs/decisions/0038-the-dyndns-program.md)) | BIND's `nsupdate` — the update `atomos-dyndns` signs carries the MAC nsupdate's carries, byte for byte, and an answer nsupdate refuses is refused |
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate` and `dig` against its zone server — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over socat's TLS among them |
-| The bill of materials | CycloneDX's own JSON schema, vendored with its checksums ([decision 0046](docs/decisions/0046-cyclonedx-only.md)) — every document a build writes, and a broken one refused |
+| The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
 | A template's answer, as the engine gives it ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) | Jinja2 itself — Debian's `python3-jinja2` — rendering every recorded case again, each answer the same or the difference named |
 | An archive the Archive Manager writes, and one GNU tar writes for it to read ([decision 0114](docs/decisions/0114-the-archive-manager-reads-archives-in-rust.md)) | GNU `tar` and Info-ZIP's `unzip` extract what the engine writes — `unzip -t` checks every CRC-32 — to the tree it was made from, and the engine extracts GNU and pax archives `tar` writes to theirs; Debian's, pinned (decision 0077) |
 
@@ -4268,9 +4290,10 @@ still finds it; the eighth, the tenth and the fourteenth places are withdrawn
 ones. The fourth was withdrawn and is granted again, the eleventh and twelfth
 are granted and not built yet, and the fifth narrowed to dpkg when apt left:
 
-1. **The syscall module in `atomos-init` and the `raw` module in
-   `atomos-graphics` may use `unsafe`** (§3; the second the owner's of
-   2026-12-18, decision 0113).
+1. **The syscall module in `atomos-init` and the `raw` modules in
+   `atomos-graphics` and `atomos-textdomain` may use `unsafe`** (§3; the
+   second the owner's of 2026-12-18, decision 0113; the third the owner's
+   of 2026-12-20, decision 0120).
 2. **The live installer system logs in automatically without a password** and
    runs the TUI as the payload of PID 1. Justification: the live system has no
    state, no secrets, and no network services; its only purpose is to show the
@@ -4488,7 +4511,9 @@ grants it. Until then, the rule applies.
 **Enforcement:** the `unsafe` and `contract` stages carry exactly these
 allowlist entries and no others — and more that are test environment,
 never on a build path: `atomos-testkit/src/qemu.rs` starts QEMU for the
-acceptance tests, `atomos-desktop-testkit/src/display.rs` starts, each
+acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
+to its end -- `atomos` as a reader of the manual runs it -- and ends its
+process group at its deadline, `atomos-desktop-testkit/src/display.rs` starts, each
 under `setpriv --pdeathsig KILL` and by that one program, the headless
 compositor and the bus daemon a test of a window draws and registers on and
 the test binary again on them, its environment written whole (decision

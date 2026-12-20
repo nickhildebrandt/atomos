@@ -93,7 +93,7 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
 | libadwaita | 1.7.6 | `adw` = `libadwaita` 0.9 | `v1_7`, `gtk_v4_18` |
 | GLib, GIO | 2.84.4 | `glib`, `gio` 0.22 | `v2_84` |
 | GtkSourceView | 5.16 | `sourceview5` 0.11 | `v5_16` |
-| GNU gettext (glibc) | 2.41 | `gettext-rs` 0.9 | `gettext-system` |
+| GNU gettext (glibc) | 2.41 | `atomos-textdomain` (atomos's own, decision 0120) | -- |
 
 - **R2.1** Every desktop crate takes these from `[workspace.dependencies]`,
   under the names in the table.

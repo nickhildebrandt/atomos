@@ -174,9 +174,9 @@ fn followed(page: &Path, at: &Path) -> Followed {
                         .env("XDG_CACHE_HOME", &cache_home)
                         .args(arguments)
                         .stdin(typed_to(arguments))
-                        .timeout(Timeout::Scenario.duration())
+                        .timeout(Timeout::Scenario)
                         .output()
-                        .expect("atomos runs");
+                        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
                     let wrong = held(&block.at, &shown, &ran);
                     followed.said.push((
                         shown.command.clone(),

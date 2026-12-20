@@ -620,40 +620,6 @@ fn the_key_of_the_pools_members_is_the_vault_s_own_and_no_pool_s() {
     assert!(members.iter().any(|byte| *byte != 0));
 }
 
-/// What the vaults in `fixtures/` were written with.
-const PASSPHRASE: &str = "the passphrase of a vault written with RustCrypto";
-
-#[test]
-fn a_vault_written_before_openssl_is_converted_as_it_was_written() {
-    // Written on 2026-10-19 by the vault as it was then -- Argon2id from the
-    // `argon2` crate, HKDF from `hkdf`, base64 from `base64ct`, randomness
-    // from getrandom(2), every sealing XChaCha20-Poly1305's -- and read by
-    // whatever derives the keys now (decision 0040). Opened, it says it is
-    // in the form before Q-236; converted, every entry is as it was written.
-    let written = include_str!("../data/before-openssl.vault");
-    let kept_file = include_str!("fixtures/conversion/before-openssl.runtime");
-    assert!(matches!(
-        Vault::open(written, &phrase(PASSPHRASE)),
-        Err(Error::Before)
-    ));
-    let vault = Vault::converted(written, &phrase(PASSPHRASE)).expect("converted");
-    assert_eq!(seen(&vault, "wlan_office"), b"the wireless passphrase");
-    assert_eq!(seen(&vault, "pppoe-isp"), b"hunter2");
-    // The same passphrase gives the same key, and the same vault the same
-    // runtime key: the machine's runtime vault of then, which a build makes
-    // anew, is told to be in the old form -- which only the key that
-    // unwraps its master key is told -- rather than another vault's.
-    assert!(matches!(
-        Runtime::open(kept_file, vault.runtime_key().expect("a key")),
-        Err(Error::Before)
-    ));
-    // And it is written again as a vault the same code opens: what changed
-    // is how, never what.
-    let again = vault.written().expect("written");
-    let reopened = Vault::open(&again, &phrase(PASSPHRASE)).expect("it opens");
-    assert_eq!(seen(&reopened, "pppoe-isp"), b"hunter2");
-}
-
 /// What the vaults of `fixtures/move/` were written with.
 const BEFORE_THE_MOVE: &str = "the passphrase of a vault written before the move";
 

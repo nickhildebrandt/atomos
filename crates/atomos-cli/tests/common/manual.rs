@@ -20,6 +20,7 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
@@ -323,9 +324,9 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
     let ran = reader(env!("CARGO_BIN_EXE_atomos"), &project, home)
         .args(["init", "--mail", "you@example.org"])
         .stdin(format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"))
-        .timeout(Timeout::Start.duration())
+        .timeout(Timeout::Start)
         .output()
-        .expect("atomos runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(
         ran.status.success(),
         "atomos init, as a reader runs it:\n{}",
@@ -340,12 +341,8 @@ pub(crate) fn prepared(listing: &str, at: &Path, home: &Path) -> PathBuf {
 /// of the person running the tests, and what it says to standard output and
 /// standard error together, as a terminal shows them.
 #[must_use]
-pub(crate) fn reader(
-    program: impl AsRef<std::ffi::OsStr>,
-    directory: &Path,
-    home: &Path,
-) -> snapbox::cmd::Command {
-    snapbox::cmd::Command::new(program)
+pub(crate) fn reader(program: impl AsRef<std::ffi::OsStr>, directory: &Path, home: &Path) -> Run {
+    Run::new(program)
         .current_dir(directory)
         .env("HOME", home)
         .env("USER", "reader")

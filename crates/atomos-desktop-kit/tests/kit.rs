@@ -331,19 +331,25 @@ fn refused_domain() {
         let error = translation::bind(domain, Path::new(program::LOCALE_DIRECTORY))
             .map(|()| "bound")
             .expect_err(domain);
-        assert_eq!(error.domain, domain);
-        assert_eq!(error.directory, program::LOCALE_DIRECTORY);
-        assert_eq!(error.source.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(
+            matches!(&error.source, atomos_textdomain::Error::Domain { domain: named } if named == domain),
+            "{}",
+            atomos_journal::said(&error)
+        );
     }
     let error = translation::bind(PROGRAM.domain, Path::new("/usr/share/\0locale"))
         .map(|()| "bound")
         .expect_err("a directory with a zero byte");
-    assert_eq!(error.source.kind(), std::io::ErrorKind::InvalidInput);
     assert!(
-        atomos_journal::said(&error)
-            .starts_with("the translations of atomos-kit-test could not be bound to "),
+        matches!(error.source, atomos_textdomain::Error::Directory { .. }),
         "{}",
         atomos_journal::said(&error)
+    );
+    assert_eq!(
+        atomos_journal::said(&error),
+        "the app's translations could not be bound: the directory \"/usr/share/\\0locale\" holds \
+         a zero byte, which the C library cannot be told",
+        "each name said once"
     );
 }
 

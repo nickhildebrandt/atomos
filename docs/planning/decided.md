@@ -1391,6 +1391,8 @@ reason:
 - **Q-235** — The long tier is **started by the agent itself**, which may use
   the whole machine. No timer at lowest priority.
 - **Q-236** — a: **AES-256-GCM-SIV**; `atomos vault check` converts old vaults.
+  *2026-12-20:* the conversion of old vaults and `chacha20poly1305` with it
+  removed under no compatibility before 1.0; an old vault is refused.
 - **Q-237** — a: a new crate **`atomos-https`** (only `openssl` and `ureq`),
   with Debian's certificate list and no second built-in trust store. **And**:
   a list for the owner of **every place in the code that downloads anything**

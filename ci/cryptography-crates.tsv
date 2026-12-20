@@ -13,16 +13,6 @@ openssl	policy	Debian's OpenSSL, the one implementation of atomos's cryptography
 openssl-sys	policy	the binding's C declarations, linking libssl3t64
 openssl-macros	policy	the binding's own macros
 foreign-types	policy	the binding's ownership of OpenSSL's objects
-chacha20poly1305	legacy	XChaCha20-Poly1305, read by the vault's conversion alone, until 1.0 (Q-236, EX-7)
-aead	legacy	chacha20poly1305's interface
-chacha20	legacy	chacha20poly1305's cipher; proptest's generator, no secret's
-poly1305	legacy	chacha20poly1305's MAC
-cipher	legacy	chacha20's interface
-universal-hash	legacy	poly1305's interface
-crypto-common	legacy	the RustCrypto interfaces' common types
-block-buffer	legacy	cipher's buffering
-ctutils	legacy	universal-hash's constant-time selection
-cmov	legacy	ctutils's conditional moves
 secrecy	memory	the box a secret lives in, wiped and never printed
 zeroize	memory	memory wiped when a secret goes
 zeroize_derive	memory	zeroize's derive, for the zip crate's ZipCrypto and AES keys, which the Archive Manager never gives (its D3)
@@ -33,5 +23,8 @@ rand	non-security	proptest's cases
 rand_core	non-security	the interface of rand's and getrandom's generators
 sha2	non-security	mdBook's fingerprints of the manual's files, in the names a browser caches them under (atomos-xtask, never shipped)
 digest	non-security	sha2's interface
+crypto-common	non-security	digest's common types
+block-buffer	non-security	digest's buffering
+chacha20	non-security	proptest's generator, no secret's
 const-oid	non-security	digest's object identifiers
 siphasher	non-security	phf's perfect hash of a table built at compile time

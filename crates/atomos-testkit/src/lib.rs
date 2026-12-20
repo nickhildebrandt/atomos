@@ -16,7 +16,9 @@
 //! [`held`] open, as the kernel says. And the log of a test's process,
 //! [`heard`]. And what a page's [`transcript`] shows, held to what the
 //! program printed. And a sealed journal file changed where only its seal
-//! notices, [`sealed`].
+//! notices, [`sealed`]. And a program a test [`run`]s to its end, typed
+//! its input, what it says kept, within a deadline that ends its whole
+//! process group.
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`].
@@ -38,6 +40,7 @@ pub mod pairwise;
 pub mod prefaced;
 pub mod published;
 pub mod qemu;
+pub mod run;
 pub mod screen;
 pub mod sealed;
 pub mod served;

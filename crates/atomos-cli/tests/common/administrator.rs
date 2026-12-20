@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 /// The administrator with the key at `key` admitted to the project `project`
@@ -35,7 +36,7 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
         std::path::PathBuf::from(name)
     };
     let _held = (!public.exists()).then(|| held(key));
-    let out = snapbox::cmd::Command::new(env!("CARGO_BIN_EXE_atomos"))
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", key)
         .args([
             "admin".as_ref(),
@@ -46,9 +47,9 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
             "tester@example.org".as_ref(),
         ])
         .stdin(format!("{passphrase}\n{passphrase}\n"))
-        .timeout(Timeout::Start.duration())
+        .timeout(Timeout::Start)
         .output()
-        .expect("atomos admin init runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -111,7 +112,7 @@ pub(crate) fn atomos_typed_within(
     typed: &[&str],
     within: Timeout,
 ) -> String {
-    let out = snapbox::cmd::Command::new(crate::common::released::alone())
+    let out = Run::new(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", key)
         .args(arguments)
         .stdin(
@@ -120,9 +121,9 @@ pub(crate) fn atomos_typed_within(
                 .flat_map(|line| [*line, "\n"])
                 .collect::<String>(),
         )
-        .timeout(within.duration())
+        .timeout(within)
         .output()
-        .expect("atomos runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

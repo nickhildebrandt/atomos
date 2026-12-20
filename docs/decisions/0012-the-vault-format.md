@@ -78,6 +78,11 @@ same freedom by its size; OpenSSL has no XChaCha20, and the owner's answer to
 the old form is refused, saying so, and `atomos vault check` seals it again --
 the one place the old cipher is read, until 1.0.
 
+*Amended 2026-12-20:* that read is gone, and `chacha20poly1305` with it,
+under the owner's rule of 2026-12-14 -- no compatibility before 1.0. A vault
+in the old form is refused as any vault whose master key does not open, and
+nothing converts it.
+
 Each entry is sealed with **its own name as associated data**, and the master
 key is sealed with **the whole header line as associated data**. So:
 
@@ -99,7 +104,7 @@ input like any other.
 | Crate | For | Why this one |
 | --- | --- | --- |
 | `argon2` | The key derivation decision 0001 fixed | RustCrypto's, pure Rust, and the only maintained implementation with PHC parsing |
-| `chacha20poly1305` | Reading a vault sealed before Q-236, to seal it again | RustCrypto's XChaCha20-Poly1305, which sealed every vault until 2026-10-28; read by `atomos vault check` alone, until 1.0. Sealing is OpenSSL's AES-256-GCM-SIV (decision 0040) |
+| `chacha20poly1305` | Reading a vault sealed before Q-236, to seal it again | **Removed 2026-12-20** with that read (no compatibility before 1.0). RustCrypto's XChaCha20-Poly1305, which sealed every vault until 2026-10-28; read by `atomos vault check` alone, until 1.0. Sealing is OpenSSL's AES-256-GCM-SIV (decision 0040) |
 | `secrecy` | Keys in memory | Named by the master prompt. A key that cannot be printed by accident |
 | `zeroize` | The same | Named by the master prompt. Memory that does not keep a copy |
 | `rustix` | `getrandom(2)` for salts and nonces | **Already in this workspace** (decision 0011), so no second version of anything comes with it |
