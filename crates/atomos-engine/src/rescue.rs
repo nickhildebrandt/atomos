@@ -14,6 +14,8 @@
 //! Reachable only by the command line, which Secure Boot makes part of what is
 //! signed: whoever can add `atomos.rescue` could already replace the image.
 
+use atomos_archive::tar;
+
 use crate::index::Catalogue;
 use crate::manifest::{Package, built_using, source};
 use crate::store::{Cache, Unstored};
@@ -35,11 +37,12 @@ pub enum Error {
         url: String,
     },
     /// The package holds no program that can be used.
-    #[error("{url}: {why}")]
+    #[error("{url}")]
     Unusable {
         /// Where it was fetched from.
         url: String,
         /// Why not.
+        #[source]
         why: Unusable,
     },
 }
@@ -51,16 +54,18 @@ pub enum Unusable {
     #[error(transparent)]
     Package(#[from] crate::deb::Error),
     /// Its `data.tar` does not read.
-    #[error("its contents do not read: {why}")]
+    #[error("its contents do not read")]
     Contents {
         /// What reading it said.
-        why: std::io::Error,
+        #[source]
+        why: tar::Error,
     },
     /// The program does not read.
-    #[error("{} does not read: {why}", PROGRAM)]
+    #[error("{} does not read", PROGRAM)]
     Unreadable {
         /// What reading it said.
-        why: std::io::Error,
+        #[source]
+        why: tar::Error,
     },
     /// The program is larger than a busybox is.
     #[error("{} is larger than a busybox is", PROGRAM)]
@@ -168,7 +173,7 @@ fn program(deb: &[u8]) -> Result<Vec<u8>, Unusable> {
     {
         // `dpkg-deb` writes every name under `./`.
         let name = member.name.strip_prefix(b"./").unwrap_or(&member.name);
-        if name != PROGRAM.as_bytes() || member.kind != atomos_oci::tar::Kind::Regular {
+        if name != PROGRAM.as_bytes() || member.kind != tar::Kind::Regular {
             continue;
         }
         let program = archive
@@ -371,10 +376,10 @@ mod tests {
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &elf(1, 62))]);
         let url = format!("{ARCHIVE}/{FILE}");
         let refused = |catalogue: &Catalogue, served: &[u8]| {
-            shell(catalogue, &Cache::none(), &|_: &str| Ok(served.to_vec()))
+            let refused = shell(catalogue, &Cache::none(), &|_: &str| Ok(served.to_vec()))
                 .map(|_| ())
-                .unwrap_err()
-                .to_string()
+                .unwrap_err();
+            atomos_journal::said(&refused)
         };
         assert_eq!(
             refused(&Catalogue::default(), &deb),

@@ -18,6 +18,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use atomos_archive::{tar, zip};
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::destination::Destination;
@@ -31,7 +32,7 @@ use atomos_archive_manager_model::sources;
 use atomos_archive_manager_model::time::Utc;
 use atomos_archive_manager_model::writing;
 
-use common::{Node, created, entry_path, lay_out, opened, said, scratch, tree};
+use common::{Node, created, entry_path, lay_out, opened, said, scratch, tar_at, tree, zip_at};
 
 /// The tree every round trip starts from.
 const TREE: [(&str, &str); 7] = [
@@ -442,29 +443,41 @@ fn a_damaged_archive_is_left_as_it_was_when_a_change_fails() {
 #[test]
 fn a_stopped_operation_leaves_nothing_half_written() {
     let root = scratch();
-    let path = project_archive(root.path(), ".tar");
-    let archive = opened(&path);
-    let control = Control::new();
-    control.cancel();
-    let out = root.path().join("out");
-    fs::create_dir(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let destination = Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let request = Request {
-        keep_structure: true,
-        ..Request::default()
-    };
-    let result = extraction::extract(&archive, &request, &destination, &Utc, &control);
-    assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
-    assert_eq!(tree(&out), BTreeMap::new());
-    let deleted = writing::delete(&archive, &[1], Level::Normal, &Utc, &control);
-    assert!(matches!(deleted, Err(Error::Cancelled)), "{deleted:?}");
-    assert_eq!(opened(&path).listing, archive.listing);
-    assert!(matches!(
-        reading::test(&archive, &control),
-        Err(Error::Cancelled)
-    ));
-    let listed = reading::open(&path, &Limits::default(), &control);
-    assert!(matches!(listed, Err(Error::Cancelled)), "{listed:?}");
+    for extension in [".tar", ".zip"] {
+        let path = project_archive(&root.path().join(extension), extension);
+        let archive = opened(&path);
+        let control = Control::new();
+        control.cancel();
+        let out = root.path().join(format!("out{extension}"));
+        fs::create_dir(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let destination =
+            Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let request = Request {
+            keep_structure: true,
+            ..Request::default()
+        };
+        let result = extraction::extract(&archive, &request, &destination, &Utc, &control);
+        assert!(
+            matches!(result, Err(Error::Cancelled)),
+            "{extension}: {result:?}"
+        );
+        assert_eq!(tree(&out), BTreeMap::new());
+        let deleted = writing::delete(&archive, &[1], Level::Normal, &Utc, &control);
+        assert!(
+            matches!(deleted, Err(Error::Cancelled)),
+            "{extension}: {deleted:?}"
+        );
+        assert_eq!(opened(&path).listing, archive.listing);
+        assert!(matches!(
+            reading::test(&archive, &control),
+            Err(Error::Cancelled)
+        ));
+        let listed = reading::open(&path, &Limits::default(), &control);
+        assert!(
+            matches!(listed, Err(Error::Cancelled)),
+            "{extension}: {listed:?}"
+        );
+    }
 }
 
 #[test]
@@ -627,30 +640,20 @@ fn an_archive_is_told_by_its_content_and_raw_lzma_by_its_name() {
 fn a_link_and_a_hard_link_are_extracted_as_links() {
     let root = scratch();
     let path = root.path().join("links.tar");
-    let mut builder = tar::Builder::new(Vec::new());
-    let mut header = tar::Header::new_gnu();
-    header.set_size(5);
-    header.set_mode(0o640);
-    header.set_cksum();
-    builder
-        .append_data(&mut header, "data.txt", &b"hello"[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut link = tar::Header::new_gnu();
-    link.set_entry_type(tar::EntryType::Link);
-    link.set_size(0);
-    builder
-        .append_link(&mut link, "again.txt", "data.txt")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut symbolic = tar::Header::new_gnu();
-    symbolic.set_entry_type(tar::EntryType::Symlink);
-    symbolic.set_size(0);
-    builder
-        .append_link(&mut symbolic, "pointer", "data.txt")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let bytes = builder
-        .into_inner()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    fs::write(&path, bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
+    tar_at(
+        &path,
+        &[
+            (
+                tar::Header {
+                    mode: 0o640,
+                    ..tar::Header::file(b"data.txt", 5)
+                },
+                b"hello",
+            ),
+            (tar::Header::hard_link(b"again.txt", b"data.txt"), b""),
+            (tar::Header::symlink(b"pointer", b"data.txt"), b""),
+        ],
+    );
     let archive = opened(&path);
     assert!(matches!(
         archive.listing.entries()[1].kind,
@@ -790,17 +793,13 @@ fn names_keep_their_bytes_and_their_separators() {
     // A ZIP archive made on Windows, its folder parted by a backslash, and
     // one made on Unix, whose backslash is part of a name.
     let path = root.path().join("windows.zip");
-    let mut writer = zip::ZipWriter::new(
-        fs::File::create(&path).unwrap_or_else(|error| panic!("{}", said(&error))),
+    zip_at(
+        &path,
+        &[
+            (zip::Header::file("docs\\a.txt"), b""),
+            (zip::Header::file("odd\\name"), b""),
+        ],
     );
-    for name in ["docs\\a.txt", "odd\\name"] {
-        writer
-            .start_file(name, zip::write::SimpleFileOptions::default())
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-    }
-    writer
-        .finish()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut bytes = fs::read(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let central = bytes
         .windows(4)

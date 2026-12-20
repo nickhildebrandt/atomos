@@ -57,6 +57,9 @@ name = "package_units"
 required-features = ["network"]
 
 [dependencies]
+# The two tars of a package atomos builds itself, written as ustar
+# (decision 0056) by atomos's own writer (decision 0135).
+atomos-archive = { workspace = true }
 atomos-config = { workspace = true }
 # The key a recipe's result is kept under: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }

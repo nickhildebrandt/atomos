@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the engine's integration tests share: a directory of the test's
-//! own, a tree of files laid out and read back, and archives opened and
-//! made with the engine's defaults.
+//! own, a tree of files laid out and read back, archives opened and made
+//! with the engine's defaults, and archives made by hand.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -10,6 +10,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use atomos_archive::{tar, zip};
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::format::Format;
@@ -138,4 +139,38 @@ pub(crate) fn created(target: &Path, format: Format, paths: &[PathBuf]) {
 pub(crate) fn entry_path(name: &str) -> EntryPath {
     EntryPath::read(name.as_bytes(), &Limits::default())
         .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"))
+}
+
+/// A tar archive at `path` of `members`, each a header and the data it
+/// says it has, written by atomos's own writer in PAX's format.
+pub(crate) fn tar_at(path: &Path, members: &[(tar::Header<'_>, &[u8])]) {
+    let mut writer = tar::Writer::new(Vec::new(), tar::Format::Pax);
+    for (header, data) in members {
+        writer
+            .put(header, &mut &**data)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    let bytes = writer
+        .finish()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    fs::write(path, bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// A ZIP archive at `path` of `entries`, each a header and its data.
+pub(crate) fn zip_at(path: &Path, entries: &[(zip::Header<'_>, &[u8])]) {
+    let mut writer =
+        zip::Writer::new(fs::File::create(path).unwrap_or_else(|error| panic!("{}", said(&error))))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    for (header, data) in entries {
+        writer
+            .put(
+                header,
+                &mut &**data,
+                u64::try_from(data.len()).unwrap_or(u64::MAX),
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    }
+    writer
+        .finish()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
 }

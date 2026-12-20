@@ -236,3 +236,55 @@ fn a_cache_that_cannot_be_written_is_said_rather_than_swallowed() {
         "and said so for every step it could not keep: {report:?}"
     );
 }
+
+/// The atomos crates this one depends on, as its manifest names them.
+fn atomos_crates_depended_on() -> Vec<String> {
+    let manifest = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
+        .expect("the crate's manifest");
+    let section = manifest
+        .split("\n[dependencies]\n")
+        .nth(1)
+        .and_then(|after| after.split("\n[").next())
+        .expect("a dependencies section");
+    section
+        .lines()
+        .filter_map(|line| line.split_once(" = "))
+        .map(|(name, _)| name.trim().to_owned())
+        .filter(|name| name.starts_with("atomos-"))
+        .collect()
+}
+
+/// The source trees the build script hashes into every module's epoch: the
+/// string literals of its `FOUNDATION`.
+fn foundation_hashed() -> Vec<String> {
+    let script = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/build.rs"))
+        .expect("the build script");
+    let list = script
+        .split("const FOUNDATION: &[&str] = &[")
+        .nth(1)
+        .and_then(|after| after.split("\n];").next())
+        .expect("the FOUNDATION list");
+    list.lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with('"'))
+        .map(|line| line.trim_end_matches(',').trim_matches('"').to_owned())
+        .collect()
+}
+
+#[test]
+fn every_atomos_crate_a_module_can_call_invalidates_its_cached_results() {
+    let hashed = foundation_hashed();
+    let depended = atomos_crates_depended_on();
+    assert!(
+        depended.contains(&"atomos-archive".to_owned()),
+        "the manifest read: {depended:?}"
+    );
+    let missing: Vec<&String> = depended
+        .iter()
+        .filter(|name| !hashed.contains(&format!("../{name}/src")))
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "{missing:?} can change what a module produces and are not hashed: {hashed:?}"
+    );
+}

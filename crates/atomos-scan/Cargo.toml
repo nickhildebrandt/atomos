@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The vulnerability scan (round 16): the feeds it reads -- Debian's security tracker, OSV, NVD, CISA's KEV and FIRST's EPSS -- fetched over `atomos-https`, held to their digests and kept; what an image's bill of materials names matched against them; and the findings, one model for every kind a scan reports"
 
 [dependencies]
+# OSV's archive of an ecosystem's records, `all.zip`: read by atomos's own
+# ZIP reader (decision 0135).
+atomos-archive = { workspace = true }
 # The feeds are kept between scans, under their digests, in the store every
 # build's results are kept in: bounded, a miss for anything it cannot serve.
 atomos-cache = { workspace = true }
@@ -24,9 +27,9 @@ atomos-engine = { workspace = true }
 atomos-https = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-journal = { workspace = true }
-# NVD's and FIRST's feeds are gzip files, Debian's tracker is served
-# gzip-encoded, and OSV's archive holds its records deflated: Debian's zlib,
-# as every other reader of a compressed file in atomos takes it.
+# NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
+# gzip-encoded: Debian's zlib, as every other reader of a compressed file in
+# atomos takes it.
 flate2 = { workspace = true }
 # A digest written as hexadecimal (decision 0053).
 hex = { workspace = true }

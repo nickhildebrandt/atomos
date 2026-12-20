@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A tar archive, as the layer reader and the rescue shell read one, before
-//! gzip or xz is in front of it (§7: every parser boundary): what a registry
-//! or Debian's archive sends, under the decompression.
+//! A tar archive, as the layer reader, the package reader, the rescue shell
+//! and the Archive Manager read one, before gzip or xz is in front of it
+//! (§7: every parser boundary): what a registry, Debian's archive or a file
+//! somebody opens holds, under the decompression -- ustar, pax and GNU's,
+//! sparse files in each of their forms.
 //!
 //! Every member and its contents, as far as they go: the reader answers or
 //! refuses, never panics, and stops.
 
-use atomos_oci::tar::Reader;
+use atomos_archive::tar::Reader;
 
 fn exercise(data: &[u8]) {
     let mut reader = Reader::new(data);

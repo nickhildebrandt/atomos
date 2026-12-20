@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::io::Write as _;
 
+use atomos_archive::tar;
 use atomos_oci::layer::{self, Allowance, Entry, Error, Kind};
 
 /// One PAX record, prefixed by its own total length -- including the digits of
@@ -24,151 +25,136 @@ fn pax_record(record: &str) -> String {
     }
 }
 
+/// A header block written as it is, `..`, bytes that are not text and
+/// flags no writer writes included: ustar's fields, `name`, `flag`, `size`,
+/// `link` and `uid`, its checksum computed. A layer from somewhere else does
+/// not ask atomos's writer.
+fn raw_block(name: &[u8], flag: u8, size: u64, link: &[u8], uid: u64) -> [u8; 512] {
+    let mut block = [0u8; 512];
+    block[..name.len()].copy_from_slice(name);
+    block[100..108].copy_from_slice(b"0000644\0");
+    let uid = if uid < 1 << 21 {
+        format!("{uid:07o}\0").into_bytes()
+    } else {
+        // GNU's base-256: a first byte of 0x80, then the number.
+        let mut field = vec![0x80u8];
+        field.extend_from_slice(&uid.to_be_bytes()[1..]);
+        field
+    };
+    block[108..116].copy_from_slice(&uid);
+    block[116..124].copy_from_slice(b"0000000\0");
+    block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+    block[136..148].copy_from_slice(b"00000000000\0");
+    block[156] = flag;
+    block[157..157 + link.len()].copy_from_slice(link);
+    block[257..265].copy_from_slice(b"ustar\x0000");
+    block[148..156].fill(b' ');
+    let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+    block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    block
+}
+
 /// A layer under construction: a tar, gzip-compressed at the end.
-struct Layer(tar::Builder<Vec<u8>>);
+struct Layer(Vec<u8>);
 
 impl Layer {
     fn new() -> Self {
-        Self(tar::Builder::new(Vec::new()))
+        Self(Vec::new())
     }
 
-    fn file(mut self, path: &str, mode: u32, contents: &[u8]) -> Self {
-        let mut header = tar::Header::new_ustar();
-        header.set_entry_type(tar::EntryType::Regular);
-        header.set_mode(mode);
-        header.set_size(contents.len() as u64);
-        header.set_uid(0);
-        header.set_gid(0);
-        header.set_cksum();
-        self.0
-            .append_data(&mut header, path, contents)
-            .expect("append");
+    /// The member `header` says, with `contents`, written by atomos's
+    /// writer.
+    fn put(mut self, header: &tar::Header<'_>, contents: &[u8]) -> Self {
+        let mut writer = tar::Writer::new(&mut self.0, tar::Format::Pax);
+        writer
+            .put(header, &mut &contents[..])
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         self
     }
 
-    fn owned(mut self, path: &str, uid: u64, gid: u64) -> Self {
-        let mut header = tar::Header::new_ustar();
-        header.set_entry_type(tar::EntryType::Regular);
-        header.set_mode(0o600);
-        header.set_size(0);
-        header.set_uid(uid);
-        header.set_gid(gid);
-        header.set_cksum();
-        self.0
-            .append_data(&mut header, path, &[][..])
-            .expect("append");
+    /// A member written as it is, with `contents` padded to its block.
+    fn raw(mut self, block: &[u8; 512], contents: &[u8]) -> Self {
+        self.0.extend_from_slice(block);
+        self.0.extend_from_slice(contents);
+        self.0.resize(self.0.len().next_multiple_of(512), 0);
         self
     }
 
-    fn directory(mut self, path: &str, mode: u32) -> Self {
-        let mut header = tar::Header::new_ustar();
-        header.set_entry_type(tar::EntryType::Directory);
-        header.set_mode(mode);
-        header.set_size(0);
-        header.set_uid(0);
-        header.set_gid(0);
-        header.set_cksum();
-        self.0
-            .append_data(&mut header, path, &[][..])
-            .expect("append");
-        self
+    fn file(self, path: &str, mode: u32, contents: &[u8]) -> Self {
+        let header = tar::Header {
+            mode,
+            ..tar::Header::file(path.as_bytes(), contents.len() as u64)
+        };
+        self.put(&header, contents)
     }
 
-    fn symlink(mut self, path: &str, target: &str) -> Self {
-        let mut header = tar::Header::new_ustar();
-        header.set_entry_type(tar::EntryType::Symlink);
-        header.set_mode(0o777);
-        header.set_size(0);
-        header.set_uid(0);
-        header.set_gid(0);
-        header.set_link_name(target).expect("link name");
-        header.set_cksum();
-        self.0
-            .append_data(&mut header, path, &[][..])
-            .expect("append");
-        self
+    fn owned(self, path: &str, uid: u64, gid: u64) -> Self {
+        let header = tar::Header {
+            mode: 0o600,
+            uid,
+            gid,
+            ..tar::Header::file(path.as_bytes(), 0)
+        };
+        self.put(&header, b"")
     }
 
-    fn hard_link(mut self, path: &str, target: &str) -> Self {
-        let mut header = tar::Header::new_ustar();
-        header.set_entry_type(tar::EntryType::Link);
-        header.set_mode(0o644);
-        header.set_size(0);
-        header.set_uid(0);
-        header.set_gid(0);
-        header.set_link_name(target).expect("link name");
-        header.set_cksum();
-        self.0
-            .append_data(&mut header, path, &[][..])
-            .expect("append");
-        self
+    fn directory(self, path: &str, mode: u32) -> Self {
+        let header = tar::Header {
+            mode,
+            ..tar::Header::directory(path.as_bytes())
+        };
+        self.put(&header, b"")
+    }
+
+    fn symlink(self, path: &str, target: &str) -> Self {
+        self.put(
+            &tar::Header::symlink(path.as_bytes(), target.as_bytes()),
+            b"",
+        )
+    }
+
+    fn hard_link(self, path: &str, target: &str) -> Self {
+        self.put(
+            &tar::Header::hard_link(path.as_bytes(), target.as_bytes()),
+            b"",
+        )
     }
 
     /// A PAX header of these records, which applies to the entry after it.
-    fn pax(mut self, records: &[&str]) -> Self {
+    fn pax(self, records: &[&str]) -> Self {
         let pax: String = records.iter().map(|record| pax_record(record)).collect();
-        let mut header = tar::Header::new_ustar();
-        header.set_entry_type(tar::EntryType::XHeader);
-        header.set_mode(0o644);
-        header.set_uid(0);
-        header.set_gid(0);
-        header.set_size(pax.len() as u64);
-        header.set_cksum();
-        self.0
-            .append_data(&mut header, "PaxHeaders/0", pax.as_bytes())
-            .expect("append");
-        self
+        let block = raw_block(b"PaxHeaders/0", b'x', pax.len() as u64, b"", 0);
+        self.raw(&block, pax.as_bytes())
     }
 
     /// A file with an extended attribute, which tar carries in a PAX header
     /// written in front of the entry it belongs to.
-    fn with_xattr(mut self, path: &str, name: &str, value: &str) -> Self {
+    fn with_xattr(self, path: &str, name: &str, value: &str) -> Self {
         // Two records: the attribute, and one of the many a real PAX header
         // also carries. The second is there because a reader that took every
         // record as an attribute would invent `mtime` and `path` ones.
         let record = format!("SCHILY.xattr.{name}={value}\n");
-        // A PAX record is prefixed by its own total length, including the
-        // digits of the length itself -- so the number has to be found rather
-        // than computed in one step.
-        let pax = format!(
-            "{}{}",
-            pax_record(&record),
-            pax_record("mtime=1700000000\n")
-        );
-
-        let mut header = tar::Header::new_ustar();
-        header.set_entry_type(tar::EntryType::XHeader);
-        header.set_mode(0o644);
-        header.set_uid(0);
-        header.set_gid(0);
-        header.set_size(pax.len() as u64);
-        header.set_cksum();
-        self.0
-            .append_data(&mut header, "PaxHeaders/0", pax.as_bytes())
-            .expect("append");
-
-        self.file(path, 0o755, b"ELF")
+        self.pax(&[&record, "mtime=1700000000\n"])
+            .file(path, 0o755, b"ELF")
     }
 
-    fn device(mut self, path: &str, entry_type: tar::EntryType) -> Self {
-        let mut header = tar::Header::new_ustar();
-        header.set_entry_type(entry_type);
-        header.set_mode(0o666);
-        header.set_size(0);
-        header.set_uid(0);
-        header.set_gid(0);
-        header.set_cksum();
+    fn device(self, path: &str, kind: tar::Kind) -> Self {
+        let header = tar::Header {
+            kind,
+            mode: 0o666,
+            ..tar::Header::file(path.as_bytes(), 0)
+        };
+        self.put(&header, b"")
+    }
+
+    /// The tar, ended by its two blocks of zeros.
+    fn tar(mut self) -> Vec<u8> {
+        self.0.extend_from_slice(&[0; 1024]);
         self.0
-            .append_data(&mut header, path, &[][..])
-            .expect("append");
-        self
     }
 
     fn build(self) -> Vec<u8> {
-        let tar = self.0.into_inner().expect("finish the tar");
-        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-        encoder.write_all(&tar).expect("compress");
-        encoder.finish().expect("finish")
+        gzip(&self.tar())
     }
 }
 
@@ -304,19 +290,36 @@ fn something_the_image_cannot_carry_is_refused_and_named() {
     // The build sandbox cannot create a device node and the packer cannot
     // describe one, so a base image that shipped one would produce an image
     // quietly missing it.
-    for (entry_type, expected) in [
-        (tar::EntryType::Char, "character device"),
-        (tar::EntryType::Block, "block device"),
-        (tar::EntryType::Fifo, "named pipe"),
+    // A GNU sparse file: no data, a size of a kilobyte, all of it a hole.
+    let mut sparse = raw_block(b"./dev/thing", b'S', 0, b"", 0);
+    sparse[257..265].copy_from_slice(b"ustar  \0");
+    sparse[483..495].copy_from_slice(b"00000002000\0");
+    sparse[148..156].fill(b' ');
+    let sum: u32 = sparse.iter().map(|byte| u32::from(*byte)).sum();
+    sparse[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    for (layer, expected) in [
         (
-            tar::EntryType::Continuous,
+            Layer::new().device("./dev/thing", tar::Kind::CharacterDevice),
+            "character device",
+        ),
+        (
+            Layer::new().device("./dev/thing", tar::Kind::BlockDevice),
+            "block device",
+        ),
+        (
+            Layer::new().device("./dev/thing", tar::Kind::Fifo),
+            "named pipe",
+        ),
+        (
+            Layer::new().device("./dev/thing", tar::Kind::Contiguous),
+            "kind of file atomos does not carry",
+        ),
+        (
+            Layer::new().raw(&sparse, b""),
             "kind of file atomos does not carry",
         ),
     ] {
-        let Err(error) = layer::read(
-            &Layer::new().device("./dev/thing", entry_type).build(),
-            &mut Allowance::whole(),
-        ) else {
+        let Err(error) = layer::read(&layer.build(), &mut Allowance::whole()) else {
             panic!("{expected} should be refused");
         };
         let Error::Unsupported { path, kind } = &error else {
@@ -366,23 +369,6 @@ fn an_empty_layer_is_empty_rather_than_an_error() {
     assert_eq!(read(&Layer::new().build()), Vec::<Entry>::new());
 }
 
-/// A tar entry whose name is written into the header as it is, `..` and
-/// all: the tar library refuses to write one, and a layer from somewhere
-/// else does not ask it.
-fn raw_entry(name: &str, kind: tar::EntryType, link: &str, uid: u64) -> Vec<u8> {
-    let mut header = tar::Header::new_gnu();
-    header.set_entry_type(kind);
-    header.set_mode(0o644);
-    header.set_size(0);
-    header.set_uid(uid);
-    header.set_gid(0);
-    let bytes = header.as_mut_bytes();
-    bytes[..name.len()].copy_from_slice(name.as_bytes());
-    bytes[157..157 + link.len()].copy_from_slice(link.as_bytes());
-    header.set_cksum();
-    header.as_bytes().to_vec()
-}
-
 fn gzip(tar: &[u8]) -> Vec<u8> {
     let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
     encoder.write_all(tar).expect("compress");
@@ -393,19 +379,14 @@ fn gzip(tar: &[u8]) -> Vec<u8> {
 fn a_name_that_is_not_text_is_refused_rather_than_changed() {
     // Read as text, `caf\xe9` would become `caf\u{FFFD}` -- and so would any
     // other name that differs only there, two files becoming one.
-    for (name, kind, link) in [
-        (&b"etc/caf\xe9"[..], tar::EntryType::Regular, &b""[..]),
-        (b"etc/link", tar::EntryType::Symlink, b"caf\xe9"),
+    for (name, flag, link) in [
+        (&b"etc/caf\xe9"[..], b'0', &b""[..]),
+        (b"etc/link", b'2', b"caf\xe9"),
     ] {
-        let mut tar = raw_entry("", kind, "", 0);
-        tar[..name.len()].copy_from_slice(name);
-        tar[157..157 + link.len()].copy_from_slice(link);
-        let mut header = tar::Header::new_gnu();
-        header.as_mut_bytes().copy_from_slice(&tar[..512]);
-        header.set_cksum();
-        let mut tar = header.as_bytes().to_vec();
-        tar.extend_from_slice(&[0; 1024]);
-        let Err(error) = layer::read(&gzip(&tar), &mut Allowance::whole()) else {
+        let tar = Layer::new()
+            .raw(&raw_block(name, flag, 0, link, 0), b"")
+            .build();
+        let Err(error) = layer::read(&tar, &mut Allowance::whole()) else {
             panic!("{} is not text", name.escape_ascii());
         };
         assert!(
@@ -425,14 +406,14 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
 fn a_name_that_climbs_out_of_the_image_is_refused() {
     // The first package step writes the tree out onto the build machine, and
     // `..` there is the build machine.
-    for (name, kind, link) in [
-        ("../escaped", tar::EntryType::Regular, ""),
-        ("etc/../../escaped", tar::EntryType::Regular, ""),
-        ("usr/bin/sh", tar::EntryType::Link, "../../etc/passwd"),
+    for (name, flag, link) in [
+        ("../escaped", b'0', ""),
+        ("etc/../../escaped", b'0', ""),
+        ("usr/bin/sh", b'1', "../../etc/passwd"),
     ] {
-        let mut tar = raw_entry(name, kind, link, 0);
-        tar.extend_from_slice(&[0; 1024]);
-        let Err(error) = layer::read(&gzip(&tar), &mut Allowance::whole()) else {
+        let block = raw_block(name.as_bytes(), flag, 0, link.as_bytes(), 0);
+        let tar = Layer::new().raw(&block, b"").build();
+        let Err(error) = layer::read(&tar, &mut Allowance::whole()) else {
             panic!("{name} -> {link:?} should be refused");
         };
         assert!(
@@ -451,9 +432,9 @@ fn a_name_that_climbs_out_of_the_image_is_refused() {
 #[test]
 fn an_owner_past_what_an_owner_can_be_is_refused_rather_than_wrapped() {
     // Wrapped, 4294967296 is 0: a setuid file would be setuid root.
-    let mut tar = raw_entry("usr/bin/thing", tar::EntryType::Regular, "", 1 << 32);
-    tar.extend_from_slice(&[0; 1024]);
-    let Err(error) = layer::read(&gzip(&tar), &mut Allowance::whole()) else {
+    let block = raw_block(b"usr/bin/thing", b'0', 0, b"", 1 << 32);
+    let tar = Layer::new().raw(&block, b"").build();
+    let Err(error) = layer::read(&tar, &mut Allowance::whole()) else {
         panic!("an owner of 2^32 should be refused");
     };
     assert!(
@@ -470,9 +451,7 @@ fn a_layer_compressed_in_several_members_is_read_to_its_end() {
     let tar = Layer::new()
         .file("etc/one", 0o644, b"1")
         .file("etc/two", 0o644, b"2")
-        .0
-        .into_inner()
-        .expect("finish the tar");
+        .tar();
     let (first, rest) = tar.split_at(1024);
     let mut compressed = gzip(first);
     compressed.extend(gzip(rest));
@@ -484,17 +463,9 @@ fn a_layer_compressed_in_several_members_is_read_to_its_end() {
 
 #[test]
 fn a_global_header_is_refused_by_its_own_name() {
-    let mut header = tar::Header::new_ustar();
-    header.set_entry_type(tar::EntryType::XGlobalHeader);
-    header.set_mode(0o644);
-    header.set_size(0);
-    header.set_cksum();
-    let mut builder = tar::Builder::new(Vec::new());
-    builder
-        .append_data(&mut header, "pax_global_header", &[][..])
-        .expect("append");
+    let block = raw_block(b"pax_global_header", b'g', 0, b"", 0);
     let Err(error) = layer::read(
-        &gzip(&builder.into_inner().expect("finish")),
+        &Layer::new().raw(&block, b"").build(),
         &mut Allowance::whole(),
     ) else {
         panic!("a global header is not applied, so it is refused");

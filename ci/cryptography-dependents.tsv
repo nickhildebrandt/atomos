@@ -62,7 +62,6 @@ file	crates/atomos-testd/src/handshake.rs	code	audit	the TLS checker's handshake
 file	crates/atomos-testd/src/tls.rs	code	audit	the TLS checker judges the certificates a handshake met: their keys, signatures, names and lifetimes
 file	crates/atomos-testd/src/probe/tls.rs	test	phase 2, item 10	a TLS server of the test's, until test acceptors take the policy's server profile
 dependency	tempfile/getrandom	normal	non-security	a temporary file's name
-dependency	zip/getrandom	normal	non-security	the zip crate's salt and ZipCrypto header of an encrypted entry it writes, which the Archive Manager never asks for, and the name of a folder its streamed extraction stages in, which the Archive Manager does not use
 dependency	tempfile/fastrand	normal	non-security	a temporary file's name
 dependency	jobserver/getrandom	normal	non-security	a Windows semaphore's name, at build time
 dependency	proptest/rand	normal	non-security	the cases a property test is run on

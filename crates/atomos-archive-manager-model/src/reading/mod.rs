@@ -13,7 +13,7 @@
 
 mod single;
 mod tar;
-mod zip;
+pub(crate) mod zip;
 
 use std::collections::BTreeMap;
 use std::fs::{File, Metadata};
@@ -224,6 +224,37 @@ pub(crate) fn opened(path: &Path) -> Result<File, Error> {
     })
 }
 
+/// The bounds a tar or ZIP reader is held to, of the engine's `limits`:
+/// its count of entries. A name is not bounded there, as the engine
+/// refuses a name too long as that entry's alone. Nor are sizes, their
+/// total, or a compression's ratio: extraction refuses, before a byte is
+/// written, what the destination cannot hold, and stops a stream that
+/// says more than its header did, so such a bound would only refuse a
+/// disk image the destination can hold. The bound of metadata stays the
+/// readers' own.
+pub(crate) fn bounds(limits: &Limits) -> atomos_archive::limits::Limits {
+    atomos_archive::limits::Limits {
+        entries: limits.entries,
+        name_bytes: usize::MAX,
+        entry_bytes: u64::MAX,
+        expanded_bytes: u64::MAX,
+        ratio: u64::MAX,
+        ..atomos_archive::limits::Limits::default()
+    }
+}
+
+/// The error of an archive changed since it was listed: it no longer holds
+/// an entry it was listed with.
+pub(crate) fn changed(path: &Path) -> Error {
+    damaged(
+        path,
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the archive no longer holds the entry it was listed with",
+        ),
+    )
+}
+
 /// The error of an archive that cannot be read through.
 pub(crate) fn damaged(path: &Path, source: io::Error) -> Error {
     Error::Damaged {
@@ -349,6 +380,8 @@ mod tests {
     use std::io::{self, Cursor, Read};
     use std::path::Path;
 
+    use atomos_archive::tar::{Format, Header, Writer};
+
     use super::{Stoppable, settled, tar};
     use crate::control::{Control, Limits};
     use crate::error::Error;
@@ -377,17 +410,14 @@ mod tests {
 
     /// A tar archive of one entry of `size` zeros, and one after it.
     fn large(size: u64) -> Vec<u8> {
-        let mut builder = ::tar::Builder::new(Vec::new());
-        for (name, size) in [("large.bin", size), ("after.txt", 0)] {
-            let mut header = ::tar::Header::new_gnu();
-            header.set_size(size);
-            header.set_cksum();
-            builder
-                .append_data(&mut header, name, io::repeat(0).take(size))
+        let mut writer = Writer::new(Vec::new(), Format::Pax);
+        for (name, size) in [(&b"large.bin"[..], size), (b"after.txt", 0)] {
+            writer
+                .put(&Header::file(name, size), &mut io::repeat(0).take(size))
                 .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         }
-        builder
-            .into_inner()
+        writer
+            .finish()
             .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
     }
 

@@ -18,6 +18,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use atomos_archive::{tar, zip};
 use atomos_archive_manager_model::codec::Level;
 use atomos_archive_manager_model::control::{Control, Limits};
 use atomos_archive_manager_model::destination::Destination;
@@ -31,7 +32,7 @@ use atomos_archive_manager_model::sources::{self, AdditionKind};
 use atomos_archive_manager_model::time::{Civil, Modified, Utc};
 use atomos_archive_manager_model::writing;
 
-use common::{Node, created, entry_path, lay_out, opened, said, scratch, tree};
+use common::{Node, created, entry_path, lay_out, opened, said, scratch, tar_at, tree, zip_at};
 
 /// A ZIP archive.
 const ZIP: Format = Format {
@@ -126,26 +127,13 @@ fn a_folder_one_may_not_write_into_fails_every_kind_of_entry() {
         );
     }
     let hard = root.path().join("hard.tar");
-    let mut builder = tar::Builder::new(Vec::new());
-    let mut header = tar::Header::new_gnu();
-    header.set_size(1);
-    header.set_cksum();
-    builder
-        .append_data(&mut header, "data", &b"x"[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut link = tar::Header::new_gnu();
-    link.set_entry_type(tar::EntryType::Link);
-    link.set_size(0);
-    builder
-        .append_link(&mut link, "ro/again", "data")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    fs::write(
+    tar_at(
         &hard,
-        builder
-            .into_inner()
-            .unwrap_or_else(|error| panic!("{}", said(&error))),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+        &[
+            (tar::Header::file(b"data", 1), b"x"),
+            (tar::Header::hard_link(b"ro/again", b"data"), b""),
+        ],
+    );
     let result = extract(&hard, &out, &everything());
     assert!(matches!(result, Err(Error::Write { .. })), "{result:?}");
     chmod(&out.join("ro"), 0o755);
@@ -226,21 +214,26 @@ fn the_destination_s_own_calls_refuse_what_they_must() {
 
 /// A ZIP archive of one stored file, `a.txt`, its bytes as written.
 fn stored_zip(path: &Path, data: &[u8]) -> Vec<u8> {
-    let mut writer = zip::ZipWriter::new(
-        fs::File::create(path).unwrap_or_else(|error| panic!("{}", said(&error))),
+    zip_at(
+        path,
+        &[(
+            zip::Header {
+                method: zip::Method::Stored,
+                ..zip::Header::file("a.txt")
+            },
+            data,
+        )],
     );
-    writer
-        .start_file(
-            "a.txt",
-            zip::write::SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Stored),
-        )
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::io::Write::write_all(&mut writer, data).unwrap_or_else(|error| panic!("{}", said(&error)));
-    writer
-        .finish()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     fs::read(path).unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// Gives the tar header `block` the type `flag`, and the checksum that
+/// makes it whole again.
+fn retyped(block: &mut [u8], flag: u8) {
+    block[156] = flag;
+    block[148..156].fill(b' ');
+    let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+    block[148..155].copy_from_slice(format!("{sum:06o}\0").as_bytes());
 }
 
 #[test]
@@ -356,43 +349,26 @@ fn damaged_and_unnamed_compressed_files_are_said() {
 fn unusual_tar_members_are_listed_as_what_they_are() {
     let root = scratch();
     let path = root.path().join("odd.tar");
-    let mut builder = tar::Builder::new(Vec::new());
-    let mut global = tar::Header::new_ustar();
-    global.set_entry_type(tar::EntryType::XGlobalHeader);
-    global.set_size(0);
-    global.set_cksum();
-    builder
-        .append_data(&mut global, "pax_global_header", &b""[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut empty_link = tar::Header::new_gnu();
-    empty_link.set_entry_type(tar::EntryType::Symlink);
-    empty_link.set_size(0);
-    empty_link.set_cksum();
-    builder
-        .append_data(&mut empty_link, "nowhere", &b""[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut timeless = tar::Header::new_gnu();
-    timeless.set_size(1);
-    timeless.set_mtime(u64::MAX);
-    timeless.set_cksum();
-    builder
-        .append_data(&mut timeless, "timeless", &b"t"[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for _ in 0..2 {
-        let mut twice = tar::Header::new_gnu();
-        twice.set_size(5);
-        twice.set_cksum();
-        builder
-            .append_data(&mut twice, "twice", &b"again"[..])
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-    }
-    fs::write(
+    tar_at(
         &path,
-        builder
-            .into_inner()
-            .unwrap_or_else(|error| panic!("{}", said(&error))),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+        &[
+            (tar::Header::file(b"pax_global_header", 0), b""),
+            (tar::Header::symlink(b"nowhere", b""), b""),
+            (
+                tar::Header {
+                    mtime: i64::MAX,
+                    ..tar::Header::file(b"late", 1)
+                },
+                b"t",
+            ),
+            (tar::Header::file(b"twice", 5), b"again"),
+            (tar::Header::file(b"twice", 5), b"again"),
+        ],
+    );
+    // The first member made a global PAX header, which no writer writes.
+    let mut bytes = fs::read(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    retyped(&mut bytes[..512], b'g');
+    fs::write(&path, &bytes).unwrap_or_else(|error| panic!("{}", said(&error)));
     let archive = opened(&path);
     let kinds: Vec<(String, EntryKind)> = archive
         .listing
@@ -404,12 +380,16 @@ fn unusual_tar_members_are_listed_as_what_they_are() {
         kinds,
         [
             ("nowhere".to_owned(), EntryKind::Special),
-            ("timeless".to_owned(), EntryKind::File),
+            ("late".to_owned(), EntryKind::File),
             ("twice".to_owned(), EntryKind::File),
             ("twice".to_owned(), EntryKind::File),
         ]
     );
-    assert_eq!(archive.listing.entries()[1].modified, None);
+    // A time later than any file system holds is listed as said.
+    assert_eq!(
+        archive.listing.entries()[1].modified,
+        Some(Modified::Unix(i64::MAX))
+    );
     let out = root.path().join("out");
     fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let report =
@@ -441,27 +421,14 @@ fn a_link_whose_name_is_taken_is_skipped_or_replaced() {
         TAR,
         &[("data", "x"), ("pointer", "-> data")],
     );
-    let mut builder = tar::Builder::new(Vec::new());
-    let mut header = tar::Header::new_gnu();
-    header.set_size(1);
-    header.set_cksum();
-    builder
-        .append_data(&mut header, "data", &b"x"[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut link = tar::Header::new_gnu();
-    link.set_entry_type(tar::EntryType::Link);
-    link.set_size(0);
-    builder
-        .append_link(&mut link, "again", "data")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let hard = root.path().join("hard.tar");
-    fs::write(
+    tar_at(
         &hard,
-        builder
-            .into_inner()
-            .unwrap_or_else(|error| panic!("{}", said(&error))),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+        &[
+            (tar::Header::file(b"data", 1), b"x"),
+            (tar::Header::hard_link(b"again", b"data"), b""),
+        ],
+    );
     let out = root.path().join("out");
     lay_out(&out, &[("pointer", "mine")]);
     let kept =
@@ -540,20 +507,13 @@ fn a_zip_archive_of_more_entries_than_the_limit_is_refused() {
 fn a_zip_link_without_a_target_or_with_a_damaged_one_is_said() {
     let root = scratch();
     let path = root.path().join("links.zip");
-    let mut writer = zip::ZipWriter::new(
-        fs::File::create(&path).unwrap_or_else(|error| panic!("{}", said(&error))),
+    zip_at(
+        &path,
+        &[
+            (zip::Header::symlink("empty"), b""),
+            (zip::Header::symlink("pointer"), b"xxxxxxxxxxxxxxxx"),
+        ],
     );
-    let options =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    writer
-        .add_symlink("empty", "", options)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    writer
-        .add_symlink("pointer", "xxxxxxxxxxxxxxxx", options)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    writer
-        .finish()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let archive = opened(&path);
     assert_eq!(archive.listing.entries()[0].kind, EntryKind::Special);
     assert_eq!(
@@ -786,35 +746,21 @@ fn an_archive_gone_before_a_change_is_said() {
 fn hard_links_and_special_members_survive_or_leave_a_rewrite_as_they_must() {
     let root = scratch();
     let path = root.path().join("links.tar");
-    let mut builder = tar::Builder::new(Vec::new());
-    let mut header = tar::Header::new_gnu();
-    header.set_size(1);
-    header.set_cksum();
-    builder
-        .append_data(&mut header, "data", &b"x"[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for name in ["again", "more"] {
-        let mut link = tar::Header::new_gnu();
-        link.set_entry_type(tar::EntryType::Link);
-        link.set_size(0);
-        builder
-            .append_link(&mut link, name, "data")
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-    }
-    let mut fifo = tar::Header::new_gnu();
-    fifo.set_entry_type(tar::EntryType::Fifo);
-    fifo.set_size(0);
-    fifo.set_cksum();
-    builder
-        .append_data(&mut fifo, "pipe", &b""[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    fs::write(
+    tar_at(
         &path,
-        builder
-            .into_inner()
-            .unwrap_or_else(|error| panic!("{}", said(&error))),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+        &[
+            (tar::Header::file(b"data", 1), b"x"),
+            (tar::Header::hard_link(b"again", b"data"), b""),
+            (tar::Header::hard_link(b"more", b"data"), b""),
+            (
+                tar::Header {
+                    kind: tar::Kind::Fifo,
+                    ..tar::Header::file(b"pipe", 0)
+                },
+                b"",
+            ),
+        ],
+    );
     let archive = opened(&path);
     writing::delete(&archive, &[2], Level::Normal, &Utc, &Control::new())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -837,29 +783,14 @@ fn hard_links_and_special_members_survive_or_leave_a_rewrite_as_they_must() {
 /// A tar archive at `path` of the file `data` and the hard links `again`
 /// and `more` to it.
 fn linked(path: &Path) {
-    let mut builder = tar::Builder::new(Vec::new());
-    let mut header = tar::Header::new_gnu();
-    header.set_size(3);
-    header.set_mode(0o644);
-    header.set_cksum();
-    builder
-        .append_data(&mut header, "data", &b"old"[..])
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for name in ["again", "more"] {
-        let mut link = tar::Header::new_gnu();
-        link.set_entry_type(tar::EntryType::Link);
-        link.set_size(0);
-        builder
-            .append_link(&mut link, name, "data")
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-    }
-    fs::write(
+    tar_at(
         path,
-        builder
-            .into_inner()
-            .unwrap_or_else(|error| panic!("{}", said(&error))),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+        &[
+            (tar::Header::file(b"data", 3), b"old"),
+            (tar::Header::hard_link(b"again", b"data"), b""),
+            (tar::Header::hard_link(b"more", b"data"), b""),
+        ],
+    );
 }
 
 /// A file added over the one hard links name keeps the links, to the new
@@ -950,31 +881,14 @@ fn hard_links_chosen_without_their_file_share_one_copy() {
 fn a_hard_link_to_a_file_appended_again_links_its_last() {
     let root = scratch();
     let path = root.path().join("appended.tar");
-    let mut builder = tar::Builder::new(Vec::new());
-    let file = |builder: &mut tar::Builder<Vec<u8>>, data: &[u8]| {
-        let mut header = tar::Header::new_gnu();
-        header.set_size(u64::try_from(data.len()).unwrap_or(0));
-        header.set_mode(0o644);
-        header.set_cksum();
-        builder
-            .append_data(&mut header, "data", data)
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-    };
-    file(&mut builder, b"old");
-    let mut link = tar::Header::new_gnu();
-    link.set_entry_type(tar::EntryType::Link);
-    link.set_size(0);
-    builder
-        .append_link(&mut link, "again", "data")
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    file(&mut builder, b"new");
-    fs::write(
+    tar_at(
         &path,
-        builder
-            .into_inner()
-            .unwrap_or_else(|error| panic!("{}", said(&error))),
-    )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+        &[
+            (tar::Header::file(b"data", 3), b"old"),
+            (tar::Header::hard_link(b"again", b"data"), b""),
+            (tar::Header::file(b"data", 3), b"new"),
+        ],
+    );
     let out = root.path().join("out");
     fs::create_dir(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let report =
@@ -1097,14 +1011,18 @@ fn an_archive_replaced_by_garbage_after_it_was_opened_is_said_as_damage() {
 }
 
 /// A ZIP archive of one entry, `name`, whose data is `data` compressed by
-/// bzip2 (APPNOTE.TXT method 12), its CRC-32 `crc`: written by hand, as
-/// this program writes no bzip2 entry.
-fn bzip2_zip(path: &Path, name: &str, data: &[u8], crc: u32) {
+/// `method` -- bzip2 (APPNOTE.TXT method 12) or Zstandard (93) -- its
+/// CRC-32 `crc`: written by hand, as this program writes neither.
+fn packed_zip(path: &Path, name: &str, method: u16, data: &[u8], crc: u32) {
     let mut packed = Vec::new();
-    std::io::Read::read_to_end(
-        &mut bzip2::read::BzEncoder::new(data, bzip2::Compression::default()),
-        &mut packed,
-    )
+    match method {
+        12 => std::io::Read::read_to_end(
+            &mut bzip2::read::BzEncoder::new(data, bzip2::Compression::default()),
+            &mut packed,
+        )
+        .map(drop),
+        _ => zstd::stream::copy_encode(data, &mut packed, 3),
+    }
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let small =
         |value: usize| u16::try_from(value).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -1114,7 +1032,7 @@ fn bzip2_zip(path: &Path, name: &str, data: &[u8], crc: u32) {
     local.extend_from_slice(b"PK\x03\x04");
     local.extend_from_slice(&46_u16.to_le_bytes());
     local.extend_from_slice(&0_u16.to_le_bytes());
-    local.extend_from_slice(&12_u16.to_le_bytes());
+    local.extend_from_slice(&method.to_le_bytes());
     local.extend_from_slice(&[0, 0, 0x21, 0]);
     local.extend_from_slice(&crc.to_le_bytes());
     local.extend_from_slice(&large(packed.len()).to_le_bytes());
@@ -1144,19 +1062,94 @@ fn bzip2_zip(path: &Path, name: &str, data: &[u8], crc: u32) {
 }
 
 #[test]
-fn a_bzip2_zip_entry_is_read_and_held_to_its_checksum() {
+fn bzip2_and_zstandard_zip_entries_are_read_and_held_to_their_checksums() {
     let root = scratch();
-    let data = b"bzip2 inside a ZIP archive, as Info-ZIP's zip -Z bzip2 writes it";
-    let mut sum = flate2::Crc::new();
-    sum.update(data);
-    let good = root.path().join("good.zip");
-    bzip2_zip(&good, "a.txt", data, sum.sum());
+    for (method, data) in [
+        (
+            12,
+            &b"bzip2 inside a ZIP archive, as Info-ZIP's zip -Z bzip2 writes it"[..],
+        ),
+        (93, b"Zstandard inside a ZIP archive, as 7-Zip writes it"),
+    ] {
+        let mut sum = flate2::Crc::new();
+        sum.update(data);
+        let good = root.path().join(format!("good-{method}.zip"));
+        packed_zip(&good, "a.txt", method, data, sum.sum());
+        let out = root.path().join(format!("out-{method}"));
+        fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+        extract(&good, &out, &everything()).unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert_eq!(tree(&out).get("a.txt"), Some(&Node::File(data.to_vec())));
+        let bad = root.path().join(format!("bad-{method}.zip"));
+        packed_zip(&bad, "a.txt", method, data, sum.sum() ^ 1);
+        let tested = reading::test(&opened(&bad), &Control::new());
+        assert!(
+            matches!(tested, Err(Error::Damaged { .. })),
+            "{method}: {tested:?}"
+        );
+    }
+}
+
+/// An archive that lost an entry since it was listed is said as damaged,
+/// whether its entries are extracted or copied into a changed archive:
+/// never a success that left the entry out.
+#[test]
+fn an_archive_that_lost_an_entry_since_it_was_listed_is_said_as_damaged() {
+    let root = scratch();
+    for (format, name) in [(TAR, "lost.tar"), (ZIP, "lost.zip")] {
+        let path = archive_of(root.path(), name, format, &[("a", "a"), ("b", "b")]);
+        let archive = opened(&path);
+        let shorter = archive_of(root.path(), &format!("short-{name}"), format, &[("a", "a")]);
+        fs::rename(&shorter, &path).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let out = root.path().join(format!("out-{name}"));
+        fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let destination =
+            Destination::open(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let extracted =
+            extraction::extract(&archive, &everything(), &destination, &Utc, &Control::new());
+        assert!(
+            matches!(&extracted, Err(Error::Damaged { path: said, .. }) if *said == path),
+            "{name}: {extracted:?}"
+        );
+        let deleted = writing::delete(&archive, &[0], Level::Normal, &Utc, &Control::new());
+        assert!(
+            matches!(&deleted, Err(Error::Damaged { path: said, .. }) if *said == path),
+            "{name}: {deleted:?}"
+        );
+        // The archive is left as it was found.
+        assert_eq!(opened(&path).listing.entries().len(), 1);
+    }
+}
+
+/// A member dated before 1970 is listed with its time, and extracted
+/// without it: a file system's time is no earlier than the epoch here.
+#[test]
+fn a_time_before_the_epoch_is_listed_and_not_given_to_the_file() {
+    let root = scratch();
+    let path = root.path().join("old.tar");
+    tar_at(
+        &path,
+        &[(
+            tar::Header {
+                mtime: -86_400,
+                ..tar::Header::file(b"old.txt", 3)
+            },
+            b"old",
+        )],
+    );
+    let archive = opened(&path);
+    assert_eq!(
+        archive.listing.entries()[0].modified,
+        Some(Modified::Unix(-86_400))
+    );
     let out = root.path().join("out");
     fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", said(&error)));
-    extract(&good, &out, &everything()).unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(tree(&out).get("a.txt"), Some(&Node::File(data.to_vec())));
-    let bad = root.path().join("bad.zip");
-    bzip2_zip(&bad, "a.txt", data, sum.sum() ^ 1);
-    let tested = reading::test(&opened(&bad), &Control::new());
-    assert!(matches!(tested, Err(Error::Damaged { .. })), "{tested:?}");
+    extract(&path, &out, &everything()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        tree(&out).get("old.txt"),
+        Some(&Node::File(b"old".to_vec()))
+    );
+    let modified = fs::metadata(out.join("old.txt"))
+        .and_then(|metadata| metadata.modified())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(modified > std::time::UNIX_EPOCH, "{modified:?}");
 }

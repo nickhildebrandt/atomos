@@ -24,6 +24,9 @@ harness = false
 name = "sandbox"
 
 [dependencies]
+# A package's data.tar, read one member at a time: atomos's own reader of
+# ustar, pax and GNU's tar (decision 0135).
+atomos-archive = { workspace = true }
 # Where the updater's writer finds the boot and the TPM's clock its velocity
 # brake counts by, and the commands its unit reads them with outside the
 # sandbox (decision 0097).
@@ -99,10 +102,6 @@ atomos-testkit = { workspace = true }
 # The order of a build's steps is a property of any graph of them, not of the
 # few a fixture shows (Q-106).
 proptest = { workspace = true }
-# The base image the tests keep in a cache: layers written by a tar
-# implementation that is not the reader under test, compressed as a registry
-# serves them (by flate2, above).
-tar = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

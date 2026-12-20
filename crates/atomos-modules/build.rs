@@ -36,7 +36,8 @@ use atomos_epoch::{START, hash};
 /// The crates whose source can change what any module produces.
 ///
 /// Relative to this crate. Over-inclusion costs a rebuild; under-inclusion
-/// costs a wrong image, so anything a module can see is in here.
+/// costs a wrong image, so anything a module can see is in here: every
+/// atomos crate this one depends on, which a test holds this list to.
 const FOUNDATION: &[&str] = &[
     "../atomos-modulekit/src",
     "../atomos-config/src",
@@ -50,6 +51,25 @@ const FOUNDATION: &[&str] = &[
     // The XDP program's sources and the names its unit is written with
     // (decision 0086); the sources themselves are in the step it writes.
     "../atomos-ingress/src",
+    // Writes the two tars of every package the modules build themselves
+    // (src/deb.rs, decision 0135): its writer decides their bytes.
+    "../atomos-archive/src",
+    // The escrow's recipients as the keyring reads them, and the sealing's
+    // interval (src/journal.rs), and the rights an administrator's key is
+    // written with (src/ssh.rs).
+    "../atomos-vault/src",
+    // The digests a module writes down: a package's in its index, the XDP
+    // program's and the zfs module's.
+    "../atomos-cryptography/src",
+    // How an error is said: nothing a step writes today, and in here all
+    // the same, as every crate this one depends on is (tests/caching.rs).
+    "../atomos-journal/src",
+    // The values a module takes, as the configuration's reader hands them
+    // over with where each was written (decision 0126).
+    "../atomos-yaml/src",
+    // The journal shipper's settings, written by the telemetry module as the
+    // shipper reads them (roadmap M7.5).
+    "../atomos-node/src",
 ];
 
 fn main() {

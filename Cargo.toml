@@ -1,4 +1,4 @@
-# The sixty-one crates of CONTRIBUTING.md §5, each added deliberately and
+# The sixty-two crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -67,6 +67,7 @@ members = [
     "crates/atomos-network-plan",
     "crates/atomos-network-manager",
     "crates/atomos-syscall",
+    "crates/atomos-archive",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -180,7 +181,6 @@ socket2 = "0.6.7"
 # 5.16.
 sourceview5 = { version = "0.11.3", features = ["v5_16"] }
 syn = { version = "3.0.6", default-features = false }
-tar = "0.4.46"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
@@ -204,19 +204,13 @@ xcursor = "0.3.12"
 # D-3). Without its wayland feature, whose memmap2 maps a client's keymap.
 xkbcommon = { version = "0.9.0", default-features = false }
 zeroize = "1.9.0"
-# ZIP, read and written by the Archive Manager in its own process (decision
-# 0114): deflate through Debian's zlib as flate2's is, zstd as above; its
-# own AES, SHA-1 and LZMA left out (CONTRIBUTING §4: OpenSSL is the one
-# cryptography library; liblzma the one LZMA), and its bzip2, whose either
-# feature brings the Rust port of libbzip2 in: the model decodes a bzip2
-# entry with the bzip2 above.
-zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2-zlib", "zstd"] }
 zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
 
 # The workspace's own crates that another depends on, by path. The programs
 # no crate links (atomos-installer, -testd, -xtask) are not here: Cargo warns
 # of a workspace dependency nobody uses. atomos-cli is, for the grammar of its
 # command line, which atomos-xtask renders the manual's reference from.
+atomos-archive = { path = "crates/atomos-archive", version = "0.1.0" }
 atomos-brake = { path = "crates/atomos-brake", version = "0.1.0" }
 atomos-cache = { path = "crates/atomos-cache", version = "0.1.0" }
 atomos-cli = { path = "crates/atomos-cli", version = "0.1.0" }

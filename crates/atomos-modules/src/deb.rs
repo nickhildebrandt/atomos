@@ -21,6 +21,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_archive::tar;
 use atomos_journal::said;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
@@ -49,6 +50,10 @@ pub enum Error {
         /// The link.
         path: String,
     },
+    /// The tar writer refused an entry for another reason than its path's
+    /// or its link's length: a date past what ustar holds.
+    #[error("a tar of the package: {0}")]
+    Archive(String),
     /// OpenSSL could not make the MD5 `md5sums` lists.
     #[error("the MD5 of a file, for md5sums: {0}")]
     Digest(String),
@@ -155,8 +160,8 @@ pub fn written(
     let mut deb = b"!<arch>\n".to_vec();
     for (name, contents) in [
         ("debian-binary", b"2.0\n".to_vec()),
-        ("control.tar", members.finished()),
-        ("data.tar", data.finished()),
+        ("control.tar", members.finished()?),
+        ("data.tar", data.finished()?),
     ] {
         member(&mut deb, name, &contents, mtime);
     }
@@ -230,139 +235,90 @@ fn member(archive: &mut Vec<u8>, name: &str, contents: &[u8], mtime: u64) {
     archive.extend_from_slice(contents);
 }
 
-/// A POSIX ustar archive, written entry by entry.
+/// A package's tar, written by atomos-archive's writer (decision 0135):
+/// ustar alone, as decision 0056 has it -- what ustar cannot hold is
+/// refused, never put in a pax header -- every entry owned by root and dated
+/// as the package is.
 struct Tar {
-    bytes: Vec<u8>,
-    mtime: u64,
-}
-
-/// The kinds of entry a package's tar holds.
-#[derive(Debug, Clone, Copy)]
-enum Kind {
-    File,
-    Symlink,
-    Directory,
-}
-
-impl Kind {
-    /// The type flag ustar writes it with.
-    fn flag(self) -> u8 {
-        match self {
-            Self::File => b'0',
-            Self::Symlink => b'2',
-            Self::Directory => b'5',
-        }
-    }
+    archive: tar::Writer<Vec<u8>>,
+    mtime: i64,
 }
 
 impl Tar {
     fn new(mtime: u64) -> Self {
         Self {
-            bytes: Vec::new(),
-            mtime,
+            archive: tar::Writer::new(Vec::new(), tar::Format::Ustar),
+            // A date past what an i64 counts is past what ustar holds, and
+            // the writer refuses it as one.
+            mtime: i64::try_from(mtime).unwrap_or(i64::MAX),
         }
     }
 
     fn file(&mut self, path: &str, mode: u32, contents: &[u8]) -> Result<(), Error> {
-        self.header(path, mode, (Kind::File, ""), contents.len() as u64)?;
-        self.bytes.extend_from_slice(contents);
-        self.bytes
-            .resize(self.bytes.len().next_multiple_of(BLOCK), 0);
-        Ok(())
+        let header = tar::Header {
+            mode,
+            ..tar::Header::file(path.as_bytes(), contents.len() as u64)
+        };
+        self.put(&header, contents)
     }
 
     fn directory(&mut self, path: &str, mode: u32) -> Result<(), Error> {
-        self.header(path, mode, (Kind::Directory, ""), 0)
+        let header = tar::Header {
+            mode,
+            ..tar::Header::directory(path.as_bytes())
+        };
+        self.put(&header, b"")
     }
 
     fn symlink(&mut self, path: &str, target: &str) -> Result<(), Error> {
-        if target.len() > 100 {
-            return Err(Error::LongTarget {
-                path: path.to_owned(),
-                target: target.to_owned(),
-            });
-        }
-        self.header(path, 0o777, (Kind::Symlink, target), 0)
+        self.put(
+            &tar::Header::symlink(path.as_bytes(), target.as_bytes()),
+            b"",
+        )
     }
 
-    /// One header block.
-    fn header(
-        &mut self,
-        path: &str,
-        mode: u32,
-        (kind, target): (Kind, &str),
-        size: u64,
-    ) -> Result<(), Error> {
-        let (prefix, name) = divided(path).ok_or_else(|| Error::LongPath {
-            path: path.to_owned(),
-        })?;
-        let mut block = [0u8; BLOCK];
-        put(&mut block[0..100], name.as_bytes());
-        put(
-            &mut block[100..108],
-            octal(u64::from(mode & 0o7777), 7).as_bytes(),
-        );
-        put(&mut block[108..116], octal(0, 7).as_bytes());
-        put(&mut block[116..124], octal(0, 7).as_bytes());
-        put(&mut block[124..136], octal(size, 11).as_bytes());
-        put(&mut block[136..148], octal(self.mtime, 11).as_bytes());
-        block[148..156].fill(b' ');
-        block[156] = kind.flag();
-        put(&mut block[157..257], target.as_bytes());
-        put(&mut block[257..265], b"ustar\x0000");
-        put(&mut block[265..297], b"root");
-        put(&mut block[297..329], b"root");
-        put(&mut block[329..337], octal(0, 7).as_bytes());
-        put(&mut block[337..345], octal(0, 7).as_bytes());
-        put(&mut block[345..500], prefix.as_bytes());
-        let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
-        put(&mut block[148..156], format!("{sum:06o}\0 ").as_bytes());
-        self.bytes.extend_from_slice(&block);
-        Ok(())
+    /// One entry: `header`, owned by root and dated, and `contents`.
+    fn put(&mut self, header: &tar::Header<'_>, mut contents: &[u8]) -> Result<(), Error> {
+        let header = tar::Header {
+            user: b"root",
+            group: b"root",
+            mtime: self.mtime,
+            ..*header
+        };
+        self.archive
+            .put(&header, &mut contents)
+            .map_err(|error| match error {
+                tar::Error::Unholdable { name, what: "name" } => Error::LongPath { path: name },
+                tar::Error::Unholdable {
+                    name,
+                    what: "link's target",
+                } => Error::LongTarget {
+                    path: name,
+                    target: String::from_utf8_lossy(header.link).into_owned(),
+                },
+                other => other.into(),
+            })
     }
 
     /// The archive, ended by its two blocks of zeros.
-    fn finished(mut self) -> Vec<u8> {
-        self.bytes.resize(self.bytes.len() + 2 * BLOCK, 0);
-        self.bytes
+    fn finished(self) -> Result<Vec<u8>, Error> {
+        Ok(self.archive.finish()?)
     }
 }
 
-/// A tar block.
-const BLOCK: usize = 512;
-
-/// `path` divided into ustar's prefix and name: the name the last hundred
-/// bytes at most, the prefix what is before the slash before it, at most a
-/// hundred and fifty-five. None for a path that cannot be.
-fn divided(path: &str) -> Option<(&str, &str)> {
-    if path.len() <= 100 {
-        return Some(("", path));
+/// What the tar writer refused, other than a name or a link's target ustar
+/// cannot hold, said with its causes.
+impl From<tar::Error> for Error {
+    fn from(error: tar::Error) -> Self {
+        Self::Archive(said(&error))
     }
-    // A directory's own slash belongs to its name, not to the division.
-    let body = path.strip_suffix('/').unwrap_or(path);
-    body.match_indices('/')
-        .map(|(at, _)| at)
-        .find(|at| path.len() - at - 1 <= 100 && *at <= 155)
-        .map(|at| (&path[..at], &path[at + 1..]))
-}
-
-/// `value` in octal, `digits` long, zero-padded, ended by a NUL.
-fn octal(value: u64, digits: usize) -> String {
-    format!("{value:0digits$o}\0")
-}
-
-/// Copy `value` to the front of `field`, which is long enough by
-/// construction: every caller's field is wider than what it puts there.
-fn put(field: &mut [u8], value: &[u8]) {
-    let length = value.len().min(field.len());
-    field[..length].copy_from_slice(&value[..length]);
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_modulekit::rootfs::{Entry, Rootfs};
 
-    use super::{Control, Error, Scripts, divided, md5, octal, paragraph, written};
+    use super::{Control, Error, Scripts, md5, paragraph, written};
 
     fn control() -> Control {
         Control {
@@ -411,24 +367,44 @@ mod tests {
 
     #[test]
     fn a_long_path_is_divided_at_a_slash_and_one_that_cannot_be_is_refused() {
-        assert_eq!(divided("./usr/bin/zpool"), Some(("", "./usr/bin/zpool")));
-        let long = format!("./usr/{}/{}", "a".repeat(120), "b".repeat(90));
-        let (prefix, name) = divided(&long).expect("divided");
-        assert_eq!(format!("{prefix}/{name}"), long);
-        assert!(name.len() <= 100 && prefix.len() <= 155);
-        let directory = format!("./{}/{}/", "a".repeat(60), "b".repeat(99));
-        let (prefix, name) = divided(&directory).expect("a directory's slash stays with it");
-        assert_eq!(
-            (prefix.len(), name),
-            (62, format!("{}/", "b".repeat(99)).as_str())
+        let long = format!(
+            "usr/{}/{}/{}",
+            "a".repeat(60),
+            "b".repeat(60),
+            "c".repeat(90)
         );
-        assert_eq!(divided(&format!("./{}", "c".repeat(120))), None);
-        assert_eq!(divided(&format!("./{}/d", "c".repeat(200))), None);
+        let directory = format!("{}/{}", "a".repeat(60), "b".repeat(99));
+        let mut tree = Rootfs::new();
+        tree.write(&format!("/{long}"), b"", 0o644).expect("a file");
+        tree.put(&format!("/{directory}"), Entry::directory(0o755))
+            .expect("a directory whose slash stays with its name");
+        let deb = written(&control(), &Scripts::default(), &tree, 0).expect("written");
+        let paths: Vec<String> = atomos_engine::deb::read(&deb)
+            .expect("a package dpkg reads")
+            .into_iter()
+            .map(|member| member.path)
+            .collect();
+        assert!(paths.contains(&long), "{paths:?}");
+        assert!(paths.contains(&directory), "{paths:?}");
+        for undividable in [
+            format!("/{}", "c".repeat(120)),
+            // Its directories divide; its own prefix would be longer than
+            // ustar's, its name with any less of it than ustar's.
+            format!("/{}/{}/{}", "c".repeat(99), "d".repeat(99), "e".repeat(60)),
+        ] {
+            let mut tree = Rootfs::new();
+            tree.write(&undividable, b"", 0o644).expect("a long name");
+            assert_eq!(
+                written(&control(), &Scripts::default(), &tree, 0),
+                Err(Error::LongPath {
+                    path: format!(".{undividable}")
+                })
+            );
+        }
     }
 
     #[test]
-    fn numbers_are_octal_and_a_digest_hexadecimal() {
-        assert_eq!(octal(0o755, 7), "0000755\0");
+    fn a_digest_is_hexadecimal() {
         assert_eq!(
             md5(b"").expect("a digest"),
             "d41d8cd98f00b204e9800998ecf8427e"
@@ -468,6 +444,44 @@ mod tests {
                 "{absent}"
             );
         }
+    }
+
+    #[test]
+    fn a_package_keeps_the_bytes_the_writer_of_decision_0056_wrote() {
+        // Every kind of entry, a path ustar divides at a slash, and every
+        // script: its SHA-256 taken of the package the writer wrote before
+        // the tar writer became atomos-archive's (decision 0135), so that
+        // a change of writer changes no image's bytes.
+        let mut tree = Rootfs::new();
+        tree.put("/usr", Entry::directory(0o755))
+            .expect("a directory");
+        tree.write("/usr/sbin/zpool", b"#!/bin/sh\nexit 0\n", 0o755)
+            .expect("a file");
+        tree.write("/etc/zfs/zed.d/zed.rc", &[7u8; 1300], 0o640)
+            .expect("a file of three blocks");
+        tree.link("/usr/sbin/zfs", "zpool").expect("a link");
+        tree.write(
+            &format!("/usr/share/{}/{}", "a".repeat(90), "b".repeat(90)),
+            b"",
+            0o644,
+        )
+        .expect("a path divided");
+        let scripts = Scripts {
+            postinst: Some("#!/bin/sh\n".to_owned()),
+            triggers: Some("activate-noawait ldconfig\n".to_owned()),
+            conffiles: vec!["/etc/zfs/zed.d/zed.rc".to_owned()],
+        };
+        let deb = written(&control(), &scripts, &tree, 1_764_720_000).expect("written");
+        let digest = openssl::hash::hash(openssl::hash::MessageDigest::sha256(), &deb)
+            .map(hex::encode)
+            .expect("a digest");
+        assert_eq!(
+            (deb.len(), digest.as_str()),
+            (
+                16_064,
+                "b6b64976a73299fded33c8cef7fd13fb021a36f653e91a94bcac38e1b45b50d6"
+            )
+        );
     }
 
     #[test]
@@ -529,5 +543,13 @@ mod tests {
             written(&control(), &Scripts::default(), &deep, 0),
             Err(Error::LongPath { .. })
         ));
+        // A date past ustar's twelve octal digits (the year 2242) is refused.
+        let mut one = Rootfs::new();
+        one.write("/a", b"x", 0o644).expect("a file");
+        let late = written(&control(), &Scripts::default(), &one, 1 << 33);
+        assert!(
+            matches!(&late, Err(Error::Archive(said)) if said.contains("modification time")),
+            "{late:?}"
+        );
     }
 }

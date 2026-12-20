@@ -36,3 +36,9 @@ tar
 gzip
 xz-utils
 unzip
+# libarchive's bsdtar, Info-ZIP's zip and 7-Zip: what reads the tar and
+# ZIP archives atomos's own writers write, and writes those its readers
+# read (decision 0135).
+libarchive-tools
+zip
+7zip

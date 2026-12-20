@@ -395,7 +395,7 @@ fn taken(deb: &[u8], wanted: &[(String, String)]) -> BTreeMap<String, Vec<u8>> {
     while let Some(member) = contents.next_member().expect("contents that read") {
         // `dpkg-deb` writes every name under `./`.
         let name = member.name.strip_prefix(b"./").unwrap_or(&member.name);
-        if member.kind != atomos_oci::tar::Kind::Regular {
+        if member.kind != atomos_archive::tar::Kind::Regular {
             continue;
         }
         if let Some((kept, _)) = wanted.iter().find(|(_, path)| path.as_bytes() == name) {

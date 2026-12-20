@@ -834,7 +834,13 @@ fn as_their_packages_say(
             ),
             unlike.is_empty() && new > 0,
         ),
-        Err(why) => (format!("the packages could not be held to: {why}"), false),
+        Err(why) => (
+            format!(
+                "the packages could not be held to: {}",
+                atomos_journal::said(&why)
+            ),
+            false,
+        ),
     }
 }
 

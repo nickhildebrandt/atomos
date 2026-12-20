@@ -13,11 +13,14 @@ license = "Apache-2.0 AND GPL-3.0-or-later"
 
 [dependencies]
 afl = "0.18.2"
-# A root of the cache, and a step's references (`read_cache_root`).
+# tar and ZIP, read as everything of atomos's reads them (`read_tar`,
+# `read_zip`, and OSV's archive in `read_vulnerability_feeds`).
+atomos-archive = { path = "../crates/atomos-archive" }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
 atomos-brake = { path = "../crates/atomos-brake" }
+# A root of the cache, and a step's references (`read_cache_root`).
 atomos-cache = { path = "../crates/atomos-cache" }
 # `recommended`: the documented test-only helper that writes every choice a
 # file leaves out as recommended, so that `check_machine` reaches past
@@ -161,6 +164,10 @@ path = "targets/read_layer.rs"
 [[bin]]
 name = "read_tar"
 path = "targets/read_tar.rs"
+
+[[bin]]
+name = "read_zip"
+path = "targets/read_zip.rs"
 
 [[bin]]
 name = "read_deb"

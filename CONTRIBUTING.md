@@ -425,13 +425,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All sixty-two crates are created on day one, even while empty. Cutting a grown
+All sixty-three crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -503,7 +503,11 @@ a reader of atomos's own -- one grammar for the configuration, the
 settings file, the editor and the template, every refusal in the file's
 terms); and [decision 0131](docs/decisions/0131-multiprecision-adopted-from-rug.md),
 which adopted rug as a crate of atomos's own, the one place atomos talks to
-GNU GMP, MPFR and MPC, its `unsafe` held to one module (§3); and Q-366, which folded telemetry into one agent per
+GNU GMP, MPFR and MPC, its `unsafe` held to one module (§3); and [decision
+0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md) of the same day,
+which made tar and ZIP atomos's own: one reader and writer of each, a leaf
+every reader of an archive reaches, in place of two crates and three
+implementations of atomos's own; and Q-366, which folded telemetry into one agent per
 device, `atomos-node`, a program of its own on the target that reads the
 journal and asks over HTTPS --
 [decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md)).
@@ -576,6 +580,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-clocks` | The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita |
 | `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
+| `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
@@ -780,8 +785,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   it says, and on `atomos-engine`, whose order of Debian's versions -- dpkg's own, held to
   `dpkg --compare-versions` -- and moment as a record writes it it takes
   rather than a second copy, on `atomos-cryptography`, whose SHA-256
-  pins each feed (decision 0074), and on `atomos-journal`, whose one form it
-  says a feed's errors in (§5d rule 39). It is the build side's: a scan runs where
+  pins each feed (decision 0074), on `atomos-journal`, whose one form it
+  says a feed's errors in (§5d rule 39), and on `atomos-archive`, whose ZIP
+  reader reads OSV's archive. It is the build side's: a scan runs where
   images are built, never on a device (round 16), and nothing on the target
   reaches it. `atomos-cli` runs it as `atomos scan`.
 - `atomos-syscall` depends on nothing of this project, and any crate may
@@ -789,6 +795,14 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   standard library's goes through its safe functions, and the only `unsafe`
   of the workspace outside the graphics exception is under its `raw` module
   (§3, [decision 0125](docs/decisions/0125-atomos-syscall.md)).
+- `atomos-archive` depends on nothing of this project. It is tar and ZIP,
+  read and written ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)):
+  the layer reader (`atomos-oci`), the package reader and writer
+  (`atomos-engine`, `atomos-modules`), the scan's OSV archive
+  (`atomos-scan`) and the Archive Manager's model reach the one reader of
+  each under one set of bounds, and a name it hands over becomes a path
+  only in the crate that writes it -- the refusal of `..` and of a link
+  that leads out stays there.
 - `atomos-epoch` depends on nothing of this project, and is only ever a
   build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
   share to work out their cache epochs (§5d rule 8).
@@ -840,9 +854,11 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   of the rest of atomos depends on any of them. An app is two crates: its
   model, `atomos-<app>-model`, which depends on no GTK and on nothing of
   this project but `atomos-gettext`, whose filler puts the values into a
-  message's placeholders, and the Calculator's on `atomos-multiprecision`
-  too, whose numbers it counts with -- what the app knows without a screen, tested to
-  every line and fuzzed -- and its program, `atomos-<app>`, which may depend
+  message's placeholders, the Calculator's on `atomos-multiprecision`
+  too, whose numbers it counts with, and the Archive Manager's on
+  `atomos-archive`, the formats it reads and writes (decision 0135) --
+  what the app knows without a screen, tested to every line and fuzzed --
+  and its program, `atomos-<app>`, which may depend
   on its model, on `atomos-gettext` for the same filler, on
   `atomos-desktop-kit`, on `atomos-version`, whose identity its
   about dialog shows, and on `atomos-journal`, whose one form it says an
@@ -1211,8 +1227,9 @@ only shrinks: four files that read another crate's source as source), and a
     crate that owns them. A foreign type in a public signature is re-exported
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
-    only what `lib.rs` defines: config, cryptography, dyndns, engine, hardware,
-    image, init, keyring, modulekit, modules, oci, qemu, scan, testkit. A crate with
+    only what `lib.rs` defines: archive, config, cryptography, dyndns, engine,
+    hardware, image, init, keyring, modulekit, modules, oci, qemu, scan,
+    testkit. A crate with
     a small surface keeps its modules private behind the root: jinja, output,
     settings, template. A crate may have a module of each kind -- pppoe's
     `frame` and vault's `authority` are `pub` beside a
@@ -2041,6 +2058,7 @@ asking is mandatory:
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate` and `dig` against its zone server — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over socat's TLS among them |
 | The bill of materials | CycloneDX's own JSON schema, as published and pinned by its hashes, read by `atomos-cyclonedx` -- itself held to every valid and invalid example CycloneDX publishes ([decisions 0046](docs/decisions/0046-cyclonedx-only.md) and [0119](docs/decisions/0119-cyclonedx-held-to-its-schema-by-atomos-s-own-checker.md)) — every document a build writes, and a broken one refused |
 | A template's answer, as the engine gives it ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) | Jinja2 itself — Debian's `python3-jinja2` — rendering every recorded case again, each answer the same or the difference named |
+| A tar or ZIP archive atomos's own writers write, and those its readers read ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)) | GNU `tar` and libarchive's `bsdtar` extract and list what the tar writer writes -- in pax and in ustar, long names and links, owners and times past octal -- to the tree it was made from; Info-ZIP's `unzip -t` and `7z t` check every CRC-32 of what the ZIP writer writes, and `unzip`, `7z` and `bsdtar` extract it to its tree; what the pinned `zip` writes today is read back; and every format GNU tar, bsdtar, zip and 7-Zip write, as fixtures the crate's generators make again byte for byte; Debian's, pinned (decision 0077) |
 | An archive the Archive Manager writes, and one GNU tar writes for it to read ([decision 0114](docs/decisions/0114-the-archive-manager-reads-archives-in-rust.md)) | GNU `tar` and Info-ZIP's `unzip` extract what the engine writes — `unzip -t` checks every CRC-32 — to the tree it was made from, and the engine extracts GNU and pax archives `tar` writes to theirs; Debian's, pinned (decision 0077) |
 
 The same rule applies to whatever comes next: if the target tool can be asked,

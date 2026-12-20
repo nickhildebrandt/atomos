@@ -15,7 +15,7 @@
 
 use std::io::Read;
 
-use atomos_oci::tar::{Kind, Reader};
+use atomos_archive::tar::{self, Kind, Reader};
 
 /// Why a package does not read.
 #[derive(Debug, thiserror::Error)]
@@ -42,10 +42,11 @@ pub enum Error {
         name: String,
     },
     /// Its `data.tar` is not a tar that reads.
-    #[error("its contents do not read: {why}")]
+    #[error("its contents do not read")]
     Contents {
         /// What reading it said.
-        why: std::io::Error,
+        #[source]
+        why: tar::Error,
     },
 }
 
@@ -152,7 +153,7 @@ pub fn read(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use atomos_oci::tar::Kind;
+    use atomos_archive::tar::Kind;
 
     use super::{Shipped, members, read};
 

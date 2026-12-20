@@ -26,7 +26,6 @@ pub mod kev;
 pub mod nvd;
 pub mod osv;
 pub mod tracker;
-pub mod zip;
 
 /// A feed.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]

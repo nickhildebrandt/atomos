@@ -42,7 +42,7 @@ Dialog AtomosArchiveManagerProperties [named]
                                 Generic GtkBox
                                   Generic GtkBox
                                     Label GtkLabel "Compressed Size" [named]
-                                    Label GtkLabel "306 bytes" [named]
+                                    Label GtkLabel "308 bytes" [named]
                               ListItem AdwActionRow [named] [described]
                                 Generic GtkBox
                                   Generic GtkBox

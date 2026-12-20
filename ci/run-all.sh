@@ -732,9 +732,11 @@ check_dependency_direction() {
         # carries and the proof signs (Q-318).
         # And where the updater's writer finds the brake's clock reading, and
         # the commands its unit reads it with (decision 0097).
+        # And Debian's packages and an image's layers read, and a test's
+        # written, by the one tar reader and writer (decision 0135).
         # And where a value of the configuration was written, which a
         # refusal names (decision 0126).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -743,7 +745,9 @@ check_dependency_direction() {
         # 0074). Build side: nothing on a device reaches it.
         # And an error made text, said with every cause under it (§5d rule
         # 39).
-        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-journal"
+        # And OSV's archive of advisories, read by the one ZIP reader
+        # (decision 0135).
+        "atomos-scan: atomos-cache atomos-config atomos-engine atomos-https atomos-cryptography atomos-journal atomos-archive"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf. And the response policy zones and the fetcher's
         # settings, written by the threats module as the fetcher reads them
@@ -753,13 +757,16 @@ check_dependency_direction() {
         # and the names its unit and loader share (decision 0086). And the
         # journal shipper's settings, written by the telemetry module as the
         # shipper reads them (roadmap M7.5).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node"
+        # And a package's two tar archives, written by the one tar writer in
+        # ustar, which dpkg reads (decision 0135).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
         # the cache's lock a file arriving in a place of it is written under,
         # which its collection takes part in (PF-3).
-        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-journal atomos-syscall"
+        # And a layer's tar, read by the one tar reader (decision 0135).
+        "atomos-oci: atomos-cache atomos-https atomos-cryptography atomos-journal atomos-syscall atomos-archive"
         # The ESP read and written in place, its long names and the disk it
         # goes through: atomos-init's, the lower crate, which PID 1 repairs
         # the ESP with before mounting it, as atomos-pools reads a partition
@@ -960,7 +967,13 @@ check_dependency_direction() {
         "atomos-clocks: atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall"
         "atomos-sound-recorder-model: atomos-gettext"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version"
-        "atomos-archive-manager-model: atomos-syscall"
+        # The tar and ZIP formats, read and written by atomos itself
+        # (decision 0135): a leaf, depending on nothing of this project, so
+        # that every reader of an archive -- the Archive Manager's model,
+        # the build's, the scan's -- is the one reader under one set of
+        # bounds.
+        "atomos-archive:"
+        "atomos-archive-manager-model: atomos-syscall atomos-archive"
         "atomos-archive-manager: atomos-archive-manager-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         # The compositor (decision 0112): Mesa behind the graphics exception
         # crate, a leaf (decision 0113); the Wayland protocol as atomos's own
@@ -6888,10 +6901,12 @@ oracle_groups() {
         # FAT32 code: fsck.fat finds it whole and mtools reads every file
         # back (decision 0061).
         "atomos-init:/usr/sbin/mkfs.fat /usr/sbin/fsck.fat mtype mdir:an_esp_mkfs_fat_made_"
-        # The tar reader, held to what Python's tarfile and GNU tar write, as
-        # tarfile reads it (Q-205).
-        "atomos-oci:python3:tarfile_and_this_reader_agree"
-        "atomos-oci:tar python3:gnu_tar_s_archives_read_as_tarfile_reads_them"
+        # atomos's own tar and ZIP (decision 0135): what its writers write,
+        # extracted and listed by GNU tar and libarchive's bsdtar, tested and
+        # extracted by Info-ZIP's unzip and 7-Zip; and what Info-ZIP's zip
+        # writes today read back. Debian's, pinned (decision 0077); what
+        # they wrote once is the crate's fixtures, read by its plain tests.
+        "atomos-archive:pinned /usr/bin/tar /usr/bin/bsdtar /usr/bin/unzip /usr/bin/zip /usr/bin/7z unshare"
         "atomos-engine:ssh-keygen"
         # The manual pages clap_mangen writes, read by mandoc's lint and by
         # groff, the two readers of man(7) on a Debian machine (decision 0071).

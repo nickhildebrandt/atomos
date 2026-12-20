@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! An entry's data: its stored bytes, and what they decode to, held to the
+//! size and the CRC-32 its directory names.
+
+use std::io::{self, Read, Seek, SeekFrom};
+
+use super::{Entry, Error, Method};
+
+/// Data held to a size and a CRC-32: it hands on no byte past the size,
+/// and fails, as [`io::ErrorKind::InvalidData`], where the data ends before
+/// the size, goes on past it, or does not sum to the CRC-32.
+#[derive(Debug)]
+pub struct Checked<R> {
+    /// The data.
+    inner: R,
+    /// The entry's name, for an error.
+    name: String,
+    /// The size the data must be.
+    size: u64,
+    /// The sum it must have.
+    crc32: u32,
+    /// How much was read.
+    read: u64,
+    /// The sum of what was read.
+    sum: flate2::Crc,
+}
+
+impl<R: Read> Read for Checked<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        if buffer.is_empty() {
+            return Ok(0);
+        }
+        let failed = |why| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                Error::Contents {
+                    name: self.name.clone(),
+                    why,
+                },
+            )
+        };
+        if self.read == self.size {
+            // At the size: the data must end, and sum to the CRC-32.
+            if self.inner.read(&mut [0u8; 1])? != 0 {
+                return Err(failed("goes on past the size its directory names"));
+            }
+            if self.sum.sum() != self.crc32 {
+                return Err(failed("is not the CRC-32 its directory names"));
+            }
+            return Ok(0);
+        }
+        let room = usize::try_from(self.size - self.read).unwrap_or(usize::MAX);
+        let room = room.min(buffer.len());
+        let got = self.inner.read(&mut buffer[..room])?;
+        if got == 0 {
+            return Err(failed("ends before the size its directory names"));
+        }
+        self.sum.update(&buffer[..got]);
+        self.read += got as u64;
+        Ok(got)
+    }
+}
+
+impl Entry {
+    /// Its stored bytes in `input`, the archive it was read from: as they
+    /// are, compressed or encrypted.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`], where `input` cannot be read.
+    pub fn raw<'a, R: Read + Seek>(&self, input: &'a mut R) -> Result<io::Take<&'a mut R>, Error> {
+        input.seek(SeekFrom::Start(self.at))?;
+        Ok(input.take(self.compressed))
+    }
+
+    /// `inner`, data said to be this entry's, held to its size and its
+    /// CRC-32: for a decoder of a method [`Entry::data`] does not decode.
+    pub fn checked<T: Read>(&self, inner: T) -> Checked<T> {
+        Checked {
+            inner,
+            name: self.name.clone(),
+            size: self.size,
+            crc32: self.crc32,
+            read: 0,
+            sum: flate2::Crc::new(),
+        }
+    }
+
+    /// Its data from `input`, the archive it was read from: stored, or
+    /// inflated by Debian's zlib, and checked.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Encrypted`] for an encrypted entry, [`Error::Method`] for
+    /// another method, and [`Error::Read`] where `input` cannot be read.
+    pub fn data<'a, R: Read + Seek>(
+        &self,
+        input: &'a mut R,
+    ) -> Result<Checked<Box<dyn Read + 'a>>, Error> {
+        if let Some(encryption) = self.encryption {
+            return Err(Error::Encrypted {
+                name: self.name.clone(),
+                encryption,
+            });
+        }
+        let inner: Box<dyn Read + 'a> = match self.method {
+            Method::Stored => Box::new(self.raw(input)?),
+            Method::Deflated => Box::new(flate2::read::DeflateDecoder::new(self.raw(input)?)),
+            method => {
+                return Err(Error::Method {
+                    name: self.name.clone(),
+                    method,
+                });
+            }
+        };
+        Ok(self.checked(inner))
+    }
+
+    /// Its data from `input` whole, as [`Entry::data`] reads it.
+    ///
+    /// # Errors
+    ///
+    /// What [`Entry::data`] says, and [`Error::Contents`] for data that
+    /// does not decode, or not to what the directory says.
+    pub fn contents(&self, input: &mut (impl Read + Seek)) -> Result<Vec<u8>, Error> {
+        let mut out = Vec::new();
+        self.data(input)?
+            .read_to_end(&mut out)
+            .map_err(|error| self.failed(error))?;
+        Ok(out)
+    }
+
+    /// What a failure to read this entry's data is: the archive's file
+    /// failing, or the data -- a check of [`Checked`]'s, or an inflation
+    /// zlib refused.
+    fn failed(&self, error: io::Error) -> Error {
+        if !matches!(
+            error.kind(),
+            io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput
+        ) {
+            return Error::Read(error);
+        }
+        match error
+            .into_inner()
+            .map(<dyn std::error::Error + Send + Sync>::downcast::<Error>)
+        {
+            Some(Ok(checked)) => *checked,
+            _ => Error::Contents {
+                name: self.name.clone(),
+                why: "does not decode",
+            },
+        }
+    }
+}
