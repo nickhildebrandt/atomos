@@ -52,7 +52,9 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # Mesa's EGL and its drivers -- llvmpipe where there is no GPU -- to draw
 # with, and Valgrind's memcheck, which the graphics crate's foreign calls
 # are run under. Its input (D-3): libinput and libudev to read the seat's
-# devices through, xkbcommon and XKB's data to compile keymaps with.
+# devices through, xkbcommon and XKB's data to compile keymaps with. The
+# Public Suffix List, whose suffixes atomos-dhcp refuses as search domains,
+# read by its tests as an image reads it (decision 0137).
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libgtk-4-dev libadwaita-1-dev libgtksourceview-5-dev \
     libmpfr-dev libmpc-dev libgmp-dev \
@@ -68,7 +70,8 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware protobuf-compiler ovmf \
     chromium swtpm swtpm-tools tpm2-tools systemd-boot-efi socat \
-    cargo-mutants dpkg-dev mmdebstrap mandoc groff graphviz xz-utils acl
+    cargo-mutants dpkg-dev mmdebstrap mandoc groff graphviz xz-utils acl \
+    publicsuffix
 
 # The Sound Recorder (decision 0111): GStreamer to build against, and the
 # plugins its tests record, encode, decode and play with -- the base and

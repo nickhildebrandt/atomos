@@ -806,7 +806,10 @@ check_dependency_direction() {
         # socket does. And the XDP program's loader and frames' layout, which
         # it asks the kernel's verdicts and the attached program's tag with,
         # and the statements Kea's start reads (decision 0086).
-        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version atomos-world atomos-ingress atomos-hardware atomos-syscall"
+        # And DHCP's messages, read and written by the one codec the
+        # machine's client speaks (decision 0137): the server a breaker and
+        # the prober run, the flood's discoveries and their answers.
+        "atomos-testd: atomos-cryptography atomos-journal atomos-mounts atomos-version atomos-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal"
@@ -858,6 +861,12 @@ check_dependency_direction() {
         # towards, a journal line and systemd told as every service does,
         # and what it says to --version; nothing from the build side.
         "atomos-network-manager: atomos-network-plan atomos-journal atomos-version atomos-syscall"
+        # DHCPv4 and the IPv4 address a link learns (decision 0137): the
+        # codec, the client, the option policy, conflict detection and
+        # link-local, shared by the Network Manager's engines, the test
+        # daemon's server and the installer's probe. It decides and does
+        # nothing, and says an error with its causes as every crate does.
+        "atomos-dhcp: atomos-journal"
         # §5 lets the installer depend on atomos-settings and atomos-tui too;
         # it links neither, and the edge is added here when it does.
         "atomos-installer: atomos-output atomos-version"
@@ -6872,6 +6881,13 @@ oracle_groups() {
         # server of the daemon's own that nothing stands in front of, its
         # offers and acknowledgements counted (decision 0086).
         "atomos-testd:unshare nsenter ip busybox:a_flood_of_made_up_clients_is_sent"
+        # The DHCPv4 client against Kea as an atomos router runs it, from a
+        # network namespace of Kea's own: leased, renewed, confirmed by
+        # INIT-REBOOT, refused, released, and leased on the project's own
+        # network (decision 0137).
+        "atomos-dhcp:pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip nsenter unshare:kea_leases_to_the_client"
+        # And busybox's client's discovery, read by the codec.
+        "atomos-dhcp:pinned busybox /usr/sbin/ip unshare:busybox_s_discovery_is_read_by_the_codec"
         # The XDP program as Debian's clang-19 compiles it, read by aya's
         # reader as the loader reads it: its maps, its program, the same
         # bytes twice, and the digest the build pins (decision 0086).
@@ -7536,6 +7552,19 @@ CORE_PATHS=(
     # A reader of what comes from outside (M0.17): the frames of a PPPoE
     # server on the wire.
     "crates/atomos-pppoe/src/frame.rs"
+    # Readers of what comes from outside (M0.17): what anyone on a link
+    # sends a machine before it has an address -- DHCP's messages and their
+    # options, the search domains' compressed names, the IPv4 and UDP around
+    # them, ARP's packets -- and the policy and the client that act on them
+    # (decision 0137).
+    "crates/atomos-dhcp/src/message.rs"
+    "crates/atomos-dhcp/src/option.rs"
+    "crates/atomos-dhcp/src/name.rs"
+    "crates/atomos-dhcp/src/search.rs"
+    "crates/atomos-dhcp/src/datagram.rs"
+    "crates/atomos-dhcp/src/arp.rs"
+    "crates/atomos-dhcp/src/lease.rs"
+    "crates/atomos-dhcp/src/client.rs"
     # A reader of what comes from outside (M0.17): the DNS messages a
     # dynamic-DNS provider's server answers with.
     "crates/atomos-dyndns/src/wire.rs"

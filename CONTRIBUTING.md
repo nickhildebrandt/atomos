@@ -425,13 +425,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All sixty-three crates are created on day one, even while empty. Cutting a grown
+All sixty-four crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -510,7 +510,11 @@ every reader of an archive reaches, in place of two crates and three
 implementations of atomos's own; and Q-366, which folded telemetry into one agent per
 device, `atomos-node`, a program of its own on the target that reads the
 journal and asks over HTTPS --
-[decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md)).
+[decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md); and [decision
+0137](docs/decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md), which
+made DHCPv4 -- one codec, the client as a state machine, the option policy
+and the privacy of each network -- a crate the Network Manager's engines,
+the test daemon's server and the installer's probe share).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -542,6 +546,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-feeds` | The lists a machine that serves or forwards for a network fetches from the internet (decisions 0089 and 0092) -- the threat feeds and DB-IP's database of countries: fetched over HTTPS by a process with the network alone, each checked and kept at its last good version, and written as the resolver's response policy zones and the firewall's sets |
 | `atomos-ingress` | The XDP ingress program in front of the network stack (decision 0086): compiled by the build; loaded and pinned, and attached to each network's port, by short-lived units that alone hold CAP_BPF; told the clients that hold a lease by a service that holds no capability; and the networks Kea serves held to those it protects |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
+| `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, and telling systemd when it holds it |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
@@ -687,6 +692,13 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   over (decisions 0121, 0125). It runs on the target, the one writer of a machine's
   links, their addresses, routes and rules, and nothing from the build side
   reaches it.
+- `atomos-dhcp` depends on nothing of this project but `atomos-journal`,
+  which says a refused option with its causes. It decides and does
+  nothing -- no socket, no clock, no randomness of its own (decision 0137)
+  --, so that the Network Manager's engines, `atomos-testd`'s DHCP server
+  and the installer's probe speak one codec and whoever runs it inherits
+  nothing through it; `atomos-testd` depends on it for the server a
+  breaker or the prober stands for and the frames the prober floods with.
 - `atomos-installer` may depend on `atomos-settings`, the file it writes, on
   `atomos-output` and `atomos-tui`, through which it shows and asks, and on
   what it needs to look at the machine in front of it, and on nothing from the
@@ -2048,6 +2060,7 @@ asking is mandatory:
 | An ESP another system made, atomos's files written into it | `fsck.fat -n` finds nothing wrong, and `mtype` reads atomos's files and the other system's as they are |
 | The firmware's boot entry atomos writes beside another system (decision 0061) | `efibootdump` decodes it as naming atomos's loader on its ESP, and it matches the entry `efibootmgr` writes for the same loader byte for byte |
 | The DHCP server a breaker or the prober stands for in a test (`atomos-testd serve-dhcp`) | busybox's `udhcpc` in a network namespace of its own, alone and beside a way out with a default route, is handed the lease on its own network |
+| The DHCPv4 client and its codec ([decision 0137](docs/decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md)) | Kea, Debian's pinned, in a network namespace of its own, leases to the client, renews its lease from the address, confirms it by INIT-REBOOT, refuses an address of another network and frees a released one, saying so in its log; and the codec reads busybox's `udhcpc`'s discovery off the wire, and writes it again the same |
 | A qcow2 disk | `qemu-img check`, `info` and `convert` — no fault in the file, and the disk it describes holds exactly what was written |
 | A whole virtual machine's disk | `qemu-img`, `partx` and `mtype` together — firmware and a kernel would read it the way it was meant |
 | A reference table copied into the tree (tzdata's) | The build machine's own copy — the one in the tree has not drifted |

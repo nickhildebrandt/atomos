@@ -1,0 +1,12 @@
+// ===BEGIN ICANN DOMAINS===
+com
+co.uk
+uk
+*.ck
+!www.ck
+// xn--fiqs8s ("Zhongguo/China", Chinese, Simplified) : CN
+xn--fiqs8s
+// ===END ICANN DOMAINS===
+// ===BEGIN PRIVATE DOMAINS===
+github.io
+// ===END PRIVATE DOMAINS===

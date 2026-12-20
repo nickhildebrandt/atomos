@@ -10,6 +10,10 @@
 
 use std::net::Ipv4Addr;
 
+use atomos_dhcp::datagram::{self, Checksum};
+use atomos_dhcp::message::{CLIENT_PORT, HardwareAddress, Kind, Message, Op, SERVER_PORT};
+use atomos_dhcp::{message, option};
+
 /// The broadcast hardware address.
 pub(crate) const BROADCAST: [u8; 6] = [0xff; 6];
 
@@ -117,25 +121,18 @@ fn datagram(
     ethernet(destination, source, IPV4, &ipv4(from, to, UDP, &udp))
 }
 
-/// DHCP's magic cookie, after the fixed part of a message (RFC 2131).
-const COOKIE: [u8; 4] = [99, 130, 83, 99];
-
 /// A DHCP client's message from `hardware`, with the transaction `xid`,
 /// of the message type `kind` and the options `options` after it, asking
 /// to be answered by broadcast -- so that the answer reaches the wire
-/// whatever address it was for (RFC 2131, 4.1, the broadcast bit).
-fn client_message(hardware: [u8; 6], xid: u32, kind: u8, options: &[u8]) -> Vec<u8> {
-    let mut message = vec![1, 1, 6, 0];
-    message.extend_from_slice(&xid.to_be_bytes());
-    message.extend_from_slice(&[0, 0, 0x80, 0]);
-    message.extend_from_slice(&[0; 16]);
-    message.extend_from_slice(&hardware);
-    message.extend_from_slice(&[0; 10 + 64 + 128]);
-    message.extend_from_slice(&COOKIE);
-    message.extend_from_slice(&[53, 1, kind]);
-    message.extend_from_slice(options);
-    message.push(255);
-    message
+/// whatever address it was for (RFC 2131, 4.1, the broadcast bit): as
+/// atomos-dhcp writes it, the codec the machine's own client speaks.
+fn client_message(hardware: [u8; 6], xid: u32, kind: Kind, options: &[(u8, Ipv4Addr)]) -> Vec<u8> {
+    let mut message = Message::new(kind, xid, HardwareAddress(hardware));
+    message.broadcast = true;
+    for (code, address) in options {
+        message.options.insert(*code, address.octets().to_vec());
+    }
+    message.bytes()
 }
 
 /// A DHCP client's discovery from `hardware`, with the transaction `xid`,
@@ -145,8 +142,8 @@ pub(crate) fn discovery(hardware: [u8; 6], xid: u32) -> Vec<u8> {
     datagram(
         (BROADCAST, hardware),
         (Ipv4Addr::UNSPECIFIED, Ipv4Addr::BROADCAST),
-        (68, 67),
-        &client_message(hardware, xid, 1, &[]),
+        (CLIENT_PORT, SERVER_PORT),
+        &client_message(hardware, xid, Kind::Discover, &[]),
     )
 }
 
@@ -158,8 +155,8 @@ pub(crate) fn unicast_discovery(hardware: [u8; 6], xid: u32, server: Ipv4Addr) -
     datagram(
         (MACHINE, hardware),
         (Ipv4Addr::UNSPECIFIED, server),
-        (68, 67),
-        &client_message(hardware, xid, 1, &[]),
+        (CLIENT_PORT, SERVER_PORT),
+        &client_message(hardware, xid, Kind::Discover, &[]),
     )
 }
 
@@ -172,15 +169,19 @@ pub(crate) fn request(
     xid: u32,
     (offered, server): (Ipv4Addr, Ipv4Addr),
 ) -> Vec<u8> {
-    let mut options = vec![50, 4];
-    options.extend_from_slice(&offered.octets());
-    options.extend_from_slice(&[54, 4]);
-    options.extend_from_slice(&server.octets());
     datagram(
         (BROADCAST, hardware),
         (Ipv4Addr::UNSPECIFIED, Ipv4Addr::BROADCAST),
-        (68, 67),
-        &client_message(hardware, xid, 3, &options),
+        (CLIENT_PORT, SERVER_PORT),
+        &client_message(
+            hardware,
+            xid,
+            Kind::Request,
+            &[
+                (option::REQUESTED_ADDRESS, offered),
+                (option::SERVER_IDENTIFIER, server),
+            ],
+        ),
     )
 }
 
@@ -202,50 +203,38 @@ pub(crate) fn arp_request(hardware: [u8; 6]) -> Vec<u8> {
 pub(crate) struct Answered {
     /// The client's transaction.
     pub(crate) xid: u32,
-    /// The message type: 2 an offer, 5 an acknowledgement.
-    pub(crate) kind: u8,
+    /// The message type.
+    pub(crate) kind: Kind,
     /// The address it is for (`yiaddr`).
     pub(crate) address: Ipv4Addr,
     /// The server's identifier (option 54), where it says one.
     pub(crate) server: Option<Ipv4Addr>,
 }
 
-/// A DHCP server's answer, where `frame` is one: IPv4 in Ethernet II, UDP
-/// from port 67 to 68, a reply carrying DHCP's cookie, its message type
-/// the first option.
+/// A DHCP server's answer, where `frame` is one: an IPv4 datagram in an
+/// untagged Ethernet II frame from port 67 to 68, a server's DHCP message,
+/// each as atomos-dhcp reads it -- its UDP checksum unheld, as nothing
+/// says whether it is ready.
 #[must_use]
 pub(crate) fn answered(frame: &[u8]) -> Option<Answered> {
-    let ip = frame.get(14..)?;
-    if frame.get(12..14) != Some(&IPV4.to_be_bytes()[..])
-        || ip.first().map(|byte| byte >> 4) != Some(4)
-        || ip.get(9) != Some(&UDP)
-    {
+    if frame.get(12..14) != Some(&IPV4.to_be_bytes()[..]) {
         return None;
     }
-    let udp = ip.get(usize::from(ip[0] & 0x0f) * 4..)?;
-    let message = udp.get(8..)?;
-    if udp.get(0..4) != Some(&[0, 67, 0, 68][..])
-        || message.first() != Some(&2)
-        || message.get(236..240) != Some(&COOKIE[..])
-        || message.get(240..242) != Some(&[53, 1][..])
-    {
+    // Read off a packet socket without the kernel's auxiliary data: a
+    // server's checksum left to its card's offload, which a virtual wire
+    // never completes, is passed over.
+    let datagram = datagram::read(frame.get(NETWORK..)?, Checksum::NotReady).ok()?;
+    if (datagram.source.port(), datagram.destination.port()) != (SERVER_PORT, CLIENT_PORT) {
         return None;
     }
-    let four = |at: usize| -> Option<[u8; 4]> { message.get(at..at + 4)?.try_into().ok() };
-    let mut server = None;
-    let mut at = 243;
-    // Up to the end option, 255, which has no length.
-    while let (Some(&code @ 0..=254), Some(&length)) = (message.get(at), message.get(at + 1)) {
-        if code == 54 && length == 4 {
-            server = four(at + 2).map(Ipv4Addr::from);
-        }
-        at += 2 + usize::from(length);
-    }
+    let message = message::read(datagram.payload)
+        .ok()
+        .filter(|message| message.op == Op::Reply)?;
     Some(Answered {
-        xid: u32::from_be_bytes(four(4)?),
-        kind: *message.get(242)?,
-        address: Ipv4Addr::from(four(16)?),
-        server,
+        xid: message.transaction,
+        kind: message.kind,
+        address: message.your_address,
+        server: message.options.server_identifier().and_then(Result::ok),
     })
 }
 
@@ -346,6 +335,7 @@ pub(crate) fn hardware_length(frame: &[u8], length: u8) -> Vec<u8> {
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_dhcp::message::Kind;
     use proptest::prelude::*;
 
     use super::{
@@ -357,7 +347,7 @@ mod tests {
     /// The transaction of the offer `frame` is, where it is one.
     fn offer_of(frame: &[u8]) -> Option<u32> {
         answered(frame)
-            .filter(|answer| answer.kind == 2)
+            .filter(|answer| answer.kind == Kind::Offer)
             .map(|answer| answer.xid)
     }
 
@@ -408,7 +398,11 @@ mod tests {
         assert_eq!(&message[4..8], &[0x12, 0x34, 0x56, 0x78]);
         assert_eq!(&message[10..12], &[0x80, 0]);
         assert_eq!(&message[28..34], &hardware);
-        assert_eq!(&message[236..], &[99, 130, 83, 99, 53, 1, 1, 255]);
+        // The cookie, the message type and the end, padded to BOOTP's 300
+        // bytes (RFC 1542, 2.1), as atomos-dhcp writes every message.
+        assert_eq!(&message[236..244], &[99, 130, 83, 99, 53, 1, 1, 255]);
+        assert_eq!(message.len(), 300);
+        assert!(message[244..].iter().all(|byte| *byte == 0));
         assert_eq!(offer_of(&frame), None, "a discovery is no offer");
         assert!(to_a_server(&frame));
         assert!(!to_a_server(&frame[..20]));
@@ -491,9 +485,10 @@ mod tests {
         assert!(to_a_server(&frame));
         let options = &frame[42 + 240..];
         assert_eq!(
-            options,
+            &options[..16],
             &[53, 1, 3, 50, 4, 10, 30, 0, 100, 54, 4, 10, 30, 0, 1, 255]
         );
+        assert!(options[16..].iter().all(|byte| *byte == 0), "padding");
         let unicast = unicast_discovery(hardware, 9, server);
         assert_eq!(&unicast[..6], &MACHINE);
         assert_eq!(&unicast[26..34], &[0, 0, 0, 0, 10, 30, 0, 1]);
@@ -519,16 +514,23 @@ mod tests {
             answered(&ack),
             Some(Answered {
                 xid: 7,
-                kind: 5,
+                kind: Kind::Ack,
                 address: Ipv4Addr::new(10, 30, 0, 100),
                 server: Some(Ipv4Addr::new(10, 30, 0, 1)),
             })
         );
         assert_eq!(offer_of(&ack), None);
-        // Options that run past the message end the reading.
+        // A frame cut short is no datagram its IPv4 header's length says.
         let mut cut = ack.clone();
         cut.truncate(42 + 247);
-        assert_eq!(answered(&cut).map(|answer| answer.server), Some(None));
+        assert_eq!(answered(&cut), None);
+        // Nor is a reply from another port, or a client's message.
+        let mut other_port = ack.clone();
+        other_port[34..36].copy_from_slice(&[0, 68]);
+        assert_eq!(answered(&other_port), None);
+        let mut from_a_client = ack.clone();
+        from_a_client[42] = 1;
+        assert_eq!(answered(&from_a_client), None);
         let mut udp = ack;
         udp[23] = 6;
         assert_eq!(answered(&udp), None);

@@ -140,6 +140,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-dhcp"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
@@ -219,6 +227,7 @@ dependencies = [
  "atomos-config",
  "atomos-cryptography",
  "atomos-cyclonedx",
+ "atomos-dhcp",
  "atomos-dyndns",
  "atomos-engine",
  "atomos-feeds",
@@ -551,6 +560,7 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dhcp",
  "atomos-hardware",
  "atomos-ingress",
  "atomos-journal",

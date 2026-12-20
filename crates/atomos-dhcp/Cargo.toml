@@ -1,0 +1,32 @@
+[package]
+name = "atomos-dhcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains"
+
+[dependencies]
+# An option refused with every cause under it, as a lease records why
+# it left an option out (§5d rule 39).
+atomos-journal = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The oracle's packet socket read with its timeout through `Uninterrupted`,
+# which a signal never ends (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# How long an oracle test waits for Kea's answer: the harness's categories
+# (§7), and Debian's pinned Kea laid over the machine's own (decision 0077).
+atomos-testkit = { workspace = true }
+# The codec and the client held to their laws over any input (§7); the afl
+# targets are fuzz/targets/read_dhcp4_*.rs and drive_dhcp4_client.rs.
+proptest = { workspace = true }
+# The oracle's sockets: a datagram socket bound to the client's card, and a
+# packet socket that hears what Kea answers before the card has an address.
+socket2 = { workspace = true, features = ["all"] }
+
+[lints]
+workspace = true

@@ -30,6 +30,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_dhcp::message::Kind;
 use atomos_ingress::xdp::budgets::{self, Budget, Class, Scope};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrAny, SocketType, eth};
 
@@ -494,7 +495,7 @@ fn heard(
     }
     let index = answer.xid & 0x00ff_ffff;
     match (answer.kind, answer.server) {
-        (2, Some(server)) => {
+        (Kind::Offer, Some(server)) => {
             *offers += 1;
             send(&request(
                 flooder(salt, index),
@@ -502,7 +503,7 @@ fn heard(
                 (answer.address, server),
             ));
         }
-        (5, _) => *leases += 1,
+        (Kind::Ack, _) => *leases += 1,
         _ => {}
     }
 }
@@ -562,11 +563,13 @@ fn flooded(
 
 #[cfg(test)]
 mod tests {
-    use std::net::Ipv4Addr;
+    use std::net::{Ipv4Addr, SocketAddrV4};
     use std::os::fd::OwnedFd;
     use std::process::ExitCode;
     use std::time::Duration;
 
+    use atomos_dhcp::message::{self, Kind, Message};
+    use atomos_dhcp::option;
     use atomos_syscall::net::AddressFamily;
 
     use super::super::tests::standing;
@@ -975,11 +978,11 @@ mod tests {
             server,
         };
         for each in [
-            answer(MARK | 3, 2, Some(server)),
-            answer(MARK | 3, 5, Some(server)),
-            answer(3, 2, Some(server)),
-            answer(MARK | 4, 2, None),
-            answer(MARK | 4, 6, Some(server)),
+            answer(MARK | 3, Kind::Offer, Some(server)),
+            answer(MARK | 3, Kind::Ack, Some(server)),
+            answer(3, Kind::Offer, Some(server)),
+            answer(MARK | 4, Kind::Offer, None),
+            answer(MARK | 4, Kind::Nak, Some(server)),
         ] {
             heard(each, [1, 2], &mut record, (&mut offers, &mut leases));
         }
@@ -1060,6 +1063,35 @@ mod tests {
         std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket")
     }
 
+    /// A server's answer to the client's message in `frame`, as a frame: an
+    /// offer to a discovery, an acknowledgement to anything else, of the
+    /// same transaction and card, from the server at 10.30.0.1 -- written by
+    /// atomos-dhcp, the codec the flood reads answers with.
+    fn answer_of(frame: &[u8]) -> Vec<u8> {
+        let asked =
+            atomos_dhcp::datagram::read(&frame[14..], atomos_dhcp::datagram::Checksum::Ready)
+                .ok()
+                .and_then(|datagram| message::read(datagram.payload).ok())
+                .expect("a client's message");
+        let kind = if asked.kind == Kind::Discover {
+            Kind::Offer
+        } else {
+            Kind::Ack
+        };
+        let mut reply = Message::new(kind, asked.transaction, asked.hardware);
+        reply.your_address = Ipv4Addr::new(10, 30, 0, 100);
+        reply
+            .options
+            .insert(option::SERVER_IDENTIFIER, vec![10, 30, 0, 1]);
+        let mut out = frame[..14].to_vec();
+        out.extend_from_slice(&atomos_dhcp::datagram::bytes(
+            SocketAddrV4::new(Ipv4Addr::new(10, 30, 0, 1), 67),
+            SocketAddrV4::new(Ipv4Addr::BROADCAST, 68),
+            &reply.bytes(),
+        ));
+        out
+    }
+
     /// A client on the loopback that sends its discovery to `flood`, then
     /// answers every discovery it is sent with an offer of the same
     /// transaction and every request with an acknowledgement, for
@@ -1084,14 +1116,7 @@ mod tests {
                     std::thread::sleep(Duration::from_millis(5));
                     continue;
                 };
-                let mut reply = frame[..length].to_vec();
-                let kind = if reply[42 + 242] == 1 { 2 } else { 5 };
-                reply[34..38].copy_from_slice(&[0, 67, 0, 68]);
-                reply[42] = 2;
-                reply[42 + 242] = kind;
-                // The server's identifier, after the message type.
-                reply.truncate(42 + 243);
-                reply.extend_from_slice(&[54, 4, 10, 30, 0, 1, 255]);
+                let reply = answer_of(&frame[..length]);
                 answered += u64::from(client.send_to(&reply, flood).is_ok());
             }
             answered

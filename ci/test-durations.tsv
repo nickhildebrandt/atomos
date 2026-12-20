@@ -223,3 +223,4 @@ crates/atomos-node/src/watching.rs	Duration::from_millis(10)	a window in which n
 crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	the bound of its own time handed to the waiting under test, which a program that never ends is to pass
 crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second
+crates/atomos-dhcp/tests/oracle.rs	Duration::from_millis(4_750)	the earliest a renewal may come: T1 of 5 s brought forward by a twentieth at most, asserted of what Kea and the client did

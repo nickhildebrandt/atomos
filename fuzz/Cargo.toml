@@ -30,6 +30,12 @@ atomos-cryptography = { path = "../crates/atomos-cryptography" }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
 atomos-cyclonedx = { path = "../crates/atomos-cyclonedx" }
+# A DHCPv4 server's message, the IPv4 and UDP around it and the search list
+# in it (`read_dhcp4_message`, `read_dhcp4_datagram`, `read_domain_search`),
+# ARP's packets (`read_arp_packet`), the Public Suffix List
+# (`read_public_suffix_list`), and a client driven over its life
+# (`drive_dhcp4_client`).
+atomos-dhcp = { path = "../crates/atomos-dhcp" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
 # A machine's hardware as its kernel says it and the record of it
@@ -558,6 +564,30 @@ path = "targets/read_journal_entries.rs"
 [[bin]]
 name = "read_shipper_state"
 path = "targets/read_shipper_state.rs"
+
+[[bin]]
+name = "read_dhcp4_message"
+path = "targets/read_dhcp4_message.rs"
+
+[[bin]]
+name = "read_dhcp4_datagram"
+path = "targets/read_dhcp4_datagram.rs"
+
+[[bin]]
+name = "read_arp_packet"
+path = "targets/read_arp_packet.rs"
+
+[[bin]]
+name = "read_domain_search"
+path = "targets/read_domain_search.rs"
+
+[[bin]]
+name = "read_public_suffix_list"
+path = "targets/read_public_suffix_list.rs"
+
+[[bin]]
+name = "drive_dhcp4_client"
+path = "targets/drive_dhcp4_client.rs"
 
 # The workspace's calloop, forked by one line of its manifest (decision 0112):
 # fuzz/ resolves its own graph, so it names the fork again.
