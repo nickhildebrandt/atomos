@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! A stopwatch as the window shows it (GNOME Clocks 51.0's
+//! `Stopwatch.Face` state, `src/stopwatch-face.vala`, whose state machine is
+//! the model's [`Stopwatch`]): its name, its time as hours, minutes, seconds
+//! and the tenth, whether it runs or is paused, and its laps, the newest
+//! first.
+//!
+//! Upstream had one stopwatch, its state in its face. Here a person keeps
+//! several (the owner, 2026-12-20), each an item the overview's row and the
+//! stopwatch's page show alike; each says when it changed, so that the
+//! stopwatches are kept across a restart (decision 0138). The time counted
+//! is the model's by the time since boot, which goes on while the machine
+//! sleeps (F7); a row or a page that shows a running stopwatch redraws it
+//! on its frames ([`StopwatchItem::redraw`]), and nothing redraws it
+//! otherwise.
+
+mod imp;
+
+use std::time::Duration;
+
+use atomos_clocks_model::alarm::new_id;
+use atomos_clocks_model::moment::Moment;
+use atomos_clocks_model::stopwatch::{self, Lap, Named, State, Stopwatch};
+use atomos_clocks_model::text::Text;
+use gio::prelude::*;
+use glib::subclass::prelude::*;
+
+use crate::clock::Clock;
+use crate::lap_item::LapItem;
+use crate::messages;
+
+glib::wrapper! {
+    /// A stopwatch as the window shows it.
+    pub struct StopwatchItem(ObjectSubclass<imp::StopwatchItem>);
+}
+
+impl StopwatchItem {
+    /// A new stopwatch, at zero and unnamed, counting by `clock`.
+    #[must_use]
+    pub fn new(clock: &Clock) -> Self {
+        Self::of(new_id(), String::new(), Stopwatch::new(), clock)
+    }
+
+    /// The stopwatch a person kept, counted on from `now`, by `clock`.
+    #[must_use]
+    pub fn restored(named: &Named, now: &Moment, clock: &Clock) -> Self {
+        Self::of(
+            named.id.clone(),
+            named.name.clone(),
+            Stopwatch::restored(&named.kept, now),
+            clock,
+        )
+    }
+
+    /// The item of a stopwatch, its identifier and name.
+    fn of(id: String, name: String, stopwatch: Stopwatch, clock: &Clock) -> Self {
+        let item: Self = glib::Object::builder().property("clock", clock).build();
+        let imp = item.imp();
+        imp.identifier.replace(id);
+        imp.name.replace(name);
+        let laps = item.laps_store();
+        for lap in stopwatch.laps() {
+            laps.insert(0, &LapItem::new(lap));
+        }
+        imp.stopwatch.replace(stopwatch);
+        item.retitle();
+        item.restate();
+        item
+    }
+
+    /// The stopwatch as it is kept, its identifier and name with it, read
+    /// at `now`.
+    #[must_use]
+    pub fn named(&self, now: &Moment) -> Named {
+        Named {
+            id: self.identifier(),
+            name: self.name(),
+            kept: self.imp().stopwatch.borrow().kept(now),
+        }
+    }
+
+    /// Where it is.
+    #[must_use]
+    pub fn state(&self) -> State {
+        self.imp().stopwatch.borrow().state()
+    }
+
+    /// The time it counted, by the clock; none where the kernel would not
+    /// say the time since boot ([`Clock::boot`]).
+    #[must_use]
+    pub fn elapsed(&self) -> Option<Duration> {
+        let now = self.now()?;
+        Some(self.imp().stopwatch.borrow().elapsed(now))
+    }
+
+    /// Its laps, the oldest first.
+    #[must_use]
+    pub fn laps(&self) -> Vec<Lap> {
+        self.imp().stopwatch.borrow().laps().to_vec()
+    }
+
+    /// The laps' items, the newest first.
+    #[must_use]
+    pub fn laps_store(&self) -> &gio::ListStore {
+        self.imp().laps.get_or_init(gio::ListStore::new::<LapItem>)
+    }
+
+    /// The laps' items, the newest first.
+    #[must_use]
+    pub fn lap_items(&self) -> Vec<LapItem> {
+        self.laps_store().iter::<LapItem>().flatten().collect()
+    }
+
+    /// The time since boot, by the clock; none where the kernel would not
+    /// say it ([`Clock::boot`]).
+    fn now(&self) -> Option<Duration> {
+        self.clock().boot()
+    }
+
+    /// Start, Pause or Resume.
+    pub fn primary(&self) {
+        let Some(now) = self.now() else { return };
+        {
+            let mut stopwatch = self.imp().stopwatch.borrow_mut();
+            match stopwatch.state() {
+                State::Reset | State::Stopped => stopwatch.start(now),
+                State::Running => stopwatch.stop(now),
+            }
+        }
+        self.changed();
+    }
+
+    /// Pauses it where it runs; whether it ran.
+    #[must_use]
+    pub fn pause(&self) -> bool {
+        let running = self.state() == State::Running;
+        if running {
+            self.primary();
+        }
+        running
+    }
+
+    /// Lap while it runs, Reset while it is paused.
+    pub fn secondary(&self) {
+        match self.state() {
+            State::Running => self.lap(),
+            State::Stopped => self.reset(),
+            State::Reset => {}
+        }
+    }
+
+    /// Takes a lap, while it runs and fewer than the model's limit are
+    /// taken.
+    pub fn lap(&self) {
+        let Some(now) = self.now() else { return };
+        let lap = self.imp().stopwatch.borrow_mut().lap(now);
+        if let Some(lap) = lap {
+            self.laps_store().insert(0, &LapItem::new(&lap));
+            self.changed();
+        }
+    }
+
+    /// Back to zero, the laps cleared.
+    pub fn reset(&self) {
+        self.imp().stopwatch.borrow_mut().reset();
+        self.laps_store().remove_all();
+        self.changed();
+    }
+
+    /// After a change of its state or its laps: shown anew, and said, to be
+    /// kept.
+    fn changed(&self) {
+        self.restate();
+        self.emit_by_name::<()>("changed", &[]);
+    }
+
+    /// Writes the states, the laps' count and the time anew.
+    fn restate(&self) {
+        let imp = self.imp();
+        let state = self.state();
+        if imp.running.replace(state == State::Running) != (state == State::Running) {
+            self.notify_running();
+        }
+        if imp.paused.replace(state == State::Stopped) != (state == State::Stopped) {
+            self.notify_paused();
+        }
+        let count = imp.stopwatch.borrow().laps().len();
+        let label = if count == 0 {
+            String::new()
+        } else {
+            let count = u64::try_from(count).unwrap_or(u64::MAX);
+            messages::text(&Text::counted(
+                messages::LAPS,
+                count,
+                vec![Text::Literal(count.to_string())],
+            ))
+        };
+        if *imp.laps_label.borrow() != label {
+            imp.laps_label.replace(label);
+            self.notify_laps_label();
+        }
+        self.redraw();
+    }
+
+    /// Writes the time counted anew, as the clock says it now.
+    pub fn redraw(&self) {
+        let imp = self.imp();
+        let Some(elapsed) = self.elapsed() else {
+            return;
+        };
+        let face = stopwatch::face(elapsed);
+        // Upstream's left-to-right marks after the hours and the minutes.
+        let hours = format!("{:02}\u{200e}", face.hours);
+        let minutes = format!("{:02}\u{200e}", face.minutes);
+        let seconds = format!("{:02}", face.seconds);
+        let tenths = face.tenths.to_string();
+        let time = format!("{hours}\u{2236}{minutes}\u{2236}{seconds}.{tenths}");
+        if set(&imp.hours, hours) {
+            self.notify_hours();
+        }
+        if set(&imp.minutes, minutes) {
+            self.notify_minutes();
+        }
+        if set(&imp.seconds, seconds) {
+            self.notify_seconds();
+        }
+        if set(&imp.tenths, tenths) {
+            self.notify_tenths();
+        }
+        if set(&imp.time, time) {
+            self.notify_time();
+        }
+    }
+
+    /// Its title anew: its name, or "Stopwatch".
+    fn retitle(&self) {
+        let imp = self.imp();
+        let name = imp.name.borrow().clone();
+        let title = if name.is_empty() {
+            messages::translated(messages::STOPWATCH)
+        } else {
+            name
+        };
+        if set(&imp.title, title) {
+            self.notify_title();
+        }
+    }
+
+    /// Calls `then` when the stopwatch changed and is to be kept.
+    pub fn connect_changed<F: Fn(&Self) + 'static>(&self, then: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "changed",
+            false,
+            glib::closure_local!(move |item: &Self| then(item)),
+        )
+    }
+}
+
+/// Sets a text; whether it changed.
+fn set(cell: &std::cell::RefCell<String>, value: String) -> bool {
+    if *cell.borrow() == value {
+        return false;
+    }
+    cell.replace(value);
+    true
+}

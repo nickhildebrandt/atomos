@@ -12,6 +12,7 @@ use crate::clock::Clock;
 use crate::keys;
 use crate::ringing_panel::RingingPanel;
 use crate::stopwatch_face::StopwatchFace;
+use crate::stopwatch_page::StopwatchPage;
 use crate::timer_face::TimerFace;
 use crate::world_face::WorldFace;
 use crate::world_standalone::WorldStandalone;
@@ -21,7 +22,11 @@ use crate::world_standalone::WorldStandalone;
 #[properties(wrapper_type = super::Window)]
 #[template(file = "../../data/ui/window.ui")]
 pub struct Window {
-    /// The main page, the standalone page and the ringing page.
+    /// The toasts, over every page.
+    #[template_child]
+    pub(super) toast_overlay: TemplateChild<adw::ToastOverlay>,
+    /// The main page, the standalone page, a stopwatch's page and the
+    /// ringing page.
     #[template_child]
     pub(super) navigation_view: TemplateChild<adw::NavigationView>,
     /// The main page.
@@ -30,6 +35,9 @@ pub struct Window {
     /// The standalone page.
     #[template_child]
     pub(super) world_subpage: TemplateChild<adw::NavigationPage>,
+    /// The page of a stopwatch.
+    #[template_child]
+    pub(super) stopwatch_subpage: TemplateChild<adw::NavigationPage>,
     /// The ringing page.
     #[template_child]
     pub(super) alarm_subpage: TemplateChild<adw::NavigationPage>,
@@ -48,7 +56,7 @@ pub struct Window {
     /// The alarms.
     #[template_child]
     pub(super) alarm: TemplateChild<AlarmFace>,
-    /// The stopwatch.
+    /// The stopwatches.
     #[template_child]
     pub(super) stopwatch: TemplateChild<StopwatchFace>,
     /// The timers.
@@ -57,6 +65,9 @@ pub struct Window {
     /// The standalone clock.
     #[template_child]
     pub(super) world_standalone: TemplateChild<WorldStandalone>,
+    /// The stopwatch of the stopwatch's page.
+    #[template_child]
+    pub(super) stopwatch_page: TemplateChild<StopwatchPage>,
     /// The ringing alarm.
     #[template_child]
     pub(super) alarm_ringing_panel: TemplateChild<RingingPanel>,
@@ -79,6 +90,7 @@ impl ObjectSubclass for Window {
         WorldFace::ensure_type();
         AlarmFace::ensure_type();
         StopwatchFace::ensure_type();
+        StopwatchPage::ensure_type();
         TimerFace::ensure_type();
         WorldStandalone::ensure_type();
         RingingPanel::ensure_type();

@@ -10,7 +10,7 @@ use glib::prelude::*;
 use glib::subclass::Signal;
 use glib::subclass::prelude::*;
 
-use crate::bell::Bell;
+use crate::alarm_service::AlarmService;
 use crate::clock::Clock;
 
 /// The alarm item's subclass.
@@ -59,8 +59,9 @@ pub struct AlarmItem {
     /// Whether it rang unanswered.
     #[property(get)]
     pub(super) missed: Cell<bool>,
-    /// Its bell, which rings while it rings.
-    pub(super) bell: Bell,
+    /// The service it is the service's alarm of, which every change is
+    /// asked of.
+    pub(super) service: RefCell<Option<AlarmService>>,
 }
 
 impl Default for AlarmItem {
@@ -80,16 +81,16 @@ impl Default for AlarmItem {
             ringing: Cell::default(),
             snoozing: Cell::default(),
             missed: Cell::default(),
-            bell: Bell::new(),
+            service: RefCell::default(),
         }
     }
 }
 
 impl AlarmItem {
-    /// Switches the alarm on or off, from its switch.
+    /// Switches the alarm on or off, from its switch: asked of the
+    /// service.
     fn set_active(&self, active: bool) {
-        self.obj()
-            .change(true, |alarm, now| alarm.set_active(active, now));
+        self.obj().switch(active);
     }
 }
 
@@ -104,16 +105,12 @@ impl ObjectImpl for AlarmItem {
     fn signals() -> &'static [Signal] {
         static SIGNALS: LazyLock<Vec<Signal>> = LazyLock::new(|| {
             vec![
-                // The alarm changed, and is to be kept.
-                Signal::builder("changed").build(),
-                // A person set it to ring: it is on and waits for its time.
-                Signal::builder("armed").build(),
+                // A person switched it on or off: whether on.
+                Signal::builder("switched")
+                    .param_types([bool::static_type()])
+                    .build(),
             ]
         });
         SIGNALS.as_ref()
-    }
-
-    fn dispose(&self) {
-        self.bell.stop();
     }
 }

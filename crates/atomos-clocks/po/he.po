@@ -89,20 +89,44 @@ msgstr "_עצירה"
 msgid "S_nooze"
 msgstr "_נודניק"
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "איפוס"
+
+msgid "Start"
+msgstr "התחלה"
+
+msgid "Pause"
+msgstr "השהייה"
+
 msgid "St_art"
 msgstr "הת_חלה"
 
 msgid "Title…"
 msgstr "כותרת…"
-
-msgid "Pause"
-msgstr "השהייה"
-
-msgid "Start"
-msgstr "התחלה"
-
-msgid "Reset"
-msgstr "איפוס"
 
 msgid "Quick Start"
 msgstr "התחלה מהירה"
@@ -203,6 +227,9 @@ msgstr "_קוצב זמן"
 
 msgid "Clock"
 msgstr "שעון"
+
+msgid "Stopwatch"
+msgstr ""
 
 msgid "Alarm Ringing"
 msgstr "צליל התראה"
@@ -473,6 +500,24 @@ msgstr "צעצועים"
 msgid "Lap %i"
 msgstr "סיבוב %i"
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -572,6 +617,9 @@ msgstr "נגמר הזמן!"
 msgid "Timer countdown finished"
 msgstr "הספירה לאחור הסתיימה"
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr "_השהיה"
 
@@ -583,6 +631,39 @@ msgstr "_המשך"
 
 msgid "_Clear"
 msgstr "_ניקוי"
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "General"
@@ -657,6 +738,10 @@ msgid "Reset"
 msgstr "איפוס"
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr "קוצב זמן"
 
@@ -694,18 +779,6 @@ msgid "Configured world clocks"
 msgstr "Configured world clocks"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "Configured alarms"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr "Configured Timers"
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"

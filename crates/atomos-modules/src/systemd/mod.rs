@@ -36,6 +36,8 @@
 mod mounts;
 
 mod sayable;
+// A person's own services, which their service manager runs.
+mod user;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -54,6 +56,7 @@ use sayable::{is_condition, left_behind, sayable_value, unsayable};
 
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
+pub use user::{USER_DIRECTORY, UserService, install_user, rendered as rendered_user};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "systemd-unit";
@@ -214,6 +217,12 @@ pub struct Service {
     /// A login session on a console of the machine's, for a service that
     /// puts something on its screen.
     pub session: Option<Session>,
+    /// The socket systemd listens on for it, for a service its first
+    /// connection starts: a `.socket` unit of the service's name written
+    /// beside it and enabled for `sockets.target`, the socket handed to the
+    /// one process as its standard input (`StandardInput=socket`,
+    /// `Accept=no`) -- so that no descriptor's number is taken on trust.
+    pub listening: Option<Listening>,
     /// What pulls it in. Empty means nothing starts it, which is right for a
     /// service a timer or a socket activates.
     pub wanted_by: Vec<String>,
@@ -706,6 +715,24 @@ pub enum Capability {
     /// network stack is loaded with (decision 0086), beside
     /// [`Capability::ManageNetwork`], which attaches it.
     LoadPrograms,
+    /// Set a timer that wakes the machine from suspend
+    /// (`CLOCK_BOOTTIME_ALARM`): what the broker of a person's alarm holds,
+    /// and nothing else (decision 0138). Its unit is written without
+    /// `ProtectClock=`, which would take it away again; the clock stays
+    /// closed to it by the system calls and devices it is given.
+    WakeAlarm,
+}
+
+/// A socket of records systemd listens on for a service
+/// ([`Service::listening`]): `SOCK_SEQPACKET`, each record kept whole and
+/// the connection the client's, bound to a path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listening {
+    /// Where, an absolute path under `/run`.
+    pub path: String,
+    /// Who may connect, as a file's mode says it: `0o666` for everyone,
+    /// where the service judges each connection itself.
+    pub mode: u32,
 }
 
 /// A device a service may reach.
@@ -914,6 +941,7 @@ impl Service {
             wanted_by: Vec::new(),
             exception: None,
             session: None,
+            listening: None,
             early: false,
             failing: Failing::Said,
             succeeding: Succeeding::Said,
@@ -1039,6 +1067,7 @@ impl Capability {
             Self::ReachHardware => "CAP_SYS_RAWIO",
             Self::ReadEverything => "CAP_DAC_READ_SEARCH",
             Self::LoadPrograms => "CAP_BPF",
+            Self::WakeAlarm => "CAP_WAKE_ALARM",
         }
     }
 }
@@ -1139,6 +1168,11 @@ fn what_it_is(out: &mut String, service: &Service) {
     for (directive, value) in &service.conditions {
         let _ = writeln!(out, "{directive}={}", value.said());
     }
+    if service.listening.is_some() {
+        // Its socket, which hands it its standard input.
+        let _ = writeln!(out, "Requires={}.socket", service.name);
+        let _ = writeln!(out, "After={}.socket", service.name);
+    }
     if let Some(session) = &service.session {
         // The console's getty makes way, and the session starts once logins
         // are allowed at all.
@@ -1182,15 +1216,32 @@ fn directories(out: &mut String, service: &Service) {
     }
 }
 
-/// The part of `[Service]` the caller described.
-fn what_it_does(out: &mut String, service: &Service) {
-    let _ = writeln!(out, "\n[Service]");
-    let _ = writeln!(out, "Type={}", service.kind.directive());
-    if service.failing == Failing::Halts || service.standard_error == Output::JournalAndConsole {
+/// Where its standard streams lead: its socket in, for a service its
+/// socket starts, and what it says to the journal -- left to systemd, its
+/// output would go where its input comes from, the socket; and its errors
+/// to the console as well where somebody at the machine has to read them.
+fn streams(out: &mut String, service: &Service) {
+    let to_console =
+        service.failing == Failing::Halts || service.standard_error == Output::JournalAndConsole;
+    if to_console {
         // The reason the machine stops, or a word that has to leave it,
         // where somebody at it reads it.
         let _ = writeln!(out, "StandardError=journal+console");
     }
+    if service.listening.is_some() {
+        let _ = writeln!(out, "StandardInput=socket");
+        let _ = writeln!(out, "StandardOutput=journal");
+        if !to_console {
+            let _ = writeln!(out, "StandardError=journal");
+        }
+    }
+}
+
+/// The part of `[Service]` the caller described.
+fn what_it_does(out: &mut String, service: &Service) {
+    let _ = writeln!(out, "\n[Service]");
+    let _ = writeln!(out, "Type={}", service.kind.directive());
+    streams(out, service);
     if matches!(service.kind, Kind::Standing | Kind::Held) {
         let _ = writeln!(out, "RemainAfterExit=yes");
     }
@@ -1542,6 +1593,19 @@ fn what_was_decided(out: &mut String, service: &Service) {
         {
             continue;
         }
+        if *directive == "ProtectClock" && service.capabilities.contains(&Capability::WakeAlarm) {
+            // systemd's ProtectClock= takes CAP_WAKE_ALARM out of the bounding
+            // set again; what else it does holds without it: the calls that
+            // set the clock are outside @system-service, the real-time
+            // clock's device behind DevicePolicy=closed, and CAP_SYS_TIME
+            // outside the bounding set written above.
+            let _ = writeln!(
+                out,
+                "# ProtectClock= left out: it would take CAP_WAKE_ALARM away again; \
+                 the clock's calls and device stay closed to it."
+            );
+            continue;
+        }
         let value = service
             .exception
             .and_then(|exception| exception.narrows(directive))
@@ -1610,6 +1674,13 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .iter()
                 .map(|target| Place::path(format!("{DIRECTORY}/{target}.wants/{file}"))),
         )
+        .chain(service.listening.iter().flat_map(|_| {
+            let socket = format!("{}.socket", service.name);
+            [
+                Place::path(format!("{DIRECTORY}/{socket}")),
+                Place::path(format!("{DIRECTORY}/sockets.target.wants/{socket}")),
+            ]
+        }))
         .collect()
 }
 
@@ -2546,7 +2617,46 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
             .link(&link, &format!("../{file}"))
             .map_err(doing(format!("enabling {file} for {target}")))?;
     }
+    if let Some(listening) = &service.listening {
+        let socket = format!("{}.socket", service.name);
+        systemfile::install(
+            rootfs,
+            &SystemFile {
+                path: format!("{DIRECTORY}/{socket}"),
+                contents: socket_unit(service, listening),
+                because: format!("the socket of the {} service", service.name),
+            },
+        )?;
+        rootfs
+            .link(
+                &format!("{DIRECTORY}/sockets.target.wants/{socket}"),
+                &format!("../{socket}"),
+            )
+            .map_err(doing(format!("enabling {socket} for sockets.target")))?;
+    }
     Ok(())
+}
+
+/// The `.socket` unit of a service [`Service::listening`] on `listening`:
+/// one socket of records, its directory everyone's to enter, the socket
+/// handed whole to the one process it starts.
+fn socket_unit(service: &Service, listening: &Listening) -> String {
+    format!(
+        "[Unit]\n\
+         Description=The socket of: {}\n\
+         \n\
+         [Socket]\n\
+         ListenSequentialPacket={}\n\
+         SocketMode={:04o}\n\
+         DirectoryMode=0755\n\
+         Accept=no\n\
+         \n\
+         [Install]\n\
+         WantedBy=sockets.target\n",
+        service.description.replace('%', "%%"),
+        listening.path,
+        listening.mode
+    )
 }
 
 /// A timer that starts a service of atomos's own now and then: a `.timer`

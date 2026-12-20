@@ -26,8 +26,10 @@
 //!   [`locations`] the table of places and its search, [`world`] what a
 //!   world clock shows;
 //! - [`sound`], [`alarm`] and [`record`] are the alarms, their sounds and
-//!   the settings' records of alarms and timers; [`timer`] and
-//!   [`stopwatch`] are the two state machines over the time since boot.
+//!   the records alarms, timers and stopwatches are kept in; [`timer`] and
+//!   [`stopwatch`] are the two state machines over the time since boot, and
+//!   [`moment`] the moment on both clocks they are kept by across a restart;
+//!   [`export`] writes a stopwatch's laps for a spreadsheet and a file.
 //!
 //! Upstream has no tests: its `meson.build` declares none and its tree has
 //! no test directory. Every test of this crate is the port's own, its rows
@@ -41,9 +43,12 @@
 pub mod alarm;
 pub mod clock_face;
 pub mod difference;
+pub mod export;
 pub mod locale;
 pub mod locations;
+pub mod moment;
 pub mod record;
+pub mod schedule;
 pub mod sound;
 pub mod span;
 pub mod stopwatch;

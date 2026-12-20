@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The timers: the setup and its quick starts, the fields' carry, the rows
-//! and their actions, the countdown on the clock, the end and its one
-//! bell, the blink of a paused timer, the dialog of one more, Escape, and
-//! the timers kept in the settings.
-
-use std::cell::Cell;
-use std::rc::Rc;
+//! and their actions, the countdown on the clock, the end, the blink of a
+//! paused timer, the dialog of one more, Escape, and the timers the alarm
+//! service holds -- each start, pause, reset and title asked of it, and
+//! what it says shown.
 
 use adw::prelude::*;
+use atomos_clocks::alarm_service::AlarmService;
 use atomos_clocks::clock::Clock;
 use atomos_clocks::settings::keys as setting;
 use atomos_clocks::timer_face::TimerFace;
@@ -17,13 +16,15 @@ use atomos_clocks::timer_row::TimerRow;
 use atomos_clocks::timer_setup::TimerSetup;
 use atomos_clocks::timer_setup_dialog::TimerSetupDialog;
 use atomos_clocks::window::Window;
+use atomos_clocks_interface::interface::Call;
+use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{State, Timer};
 use atomos_desktop_testkit::harness::Test;
 
 use crate::stopwatch::pictured;
 use crate::{
-    SECOND, TENTH, act, clock, dialog, fresh_settings, key_pressed, narrowest, of_type, part, said,
-    settled, test, window_with,
+    SECOND, TENTH, act, advance, clock, dialog, engine, fresh_settings, key_pressed, narrowest,
+    of_type, part, said, settled, test, window_with,
 };
 
 /// The tests of the timers.
@@ -34,10 +35,7 @@ pub(crate) fn timer_tests() -> Vec<Test> {
             "the_timer_fields_carry_and_start_needs_a_duration",
             fields_carried,
         ),
-        test(
-            "a_timer_counts_down_and_rings_once_at_its_end",
-            counted_and_rang,
-        ),
+        test("a_timer_counts_down_to_its_end", counted_down),
         test(
             "a_timer_row_pauses_resumes_resets_and_blinks_while_paused",
             row_actions,
@@ -49,7 +47,7 @@ pub(crate) fn timer_tests() -> Vec<Test> {
         test("a_timer_is_deleted_by_its_row", deleted),
         test("the_timer_dialog_starts_one_more_timer", dialog_started),
         test("escape_pauses_every_running_timer", escape_pauses_timers),
-        test("the_timers_are_kept_in_the_settings", timers_kept),
+        test("the_timers_are_the_alarm_services", timers_held),
         test(
             "a_timer_wakes_every_second_only_while_its_row_shows",
             wakes_while_shown,
@@ -59,6 +57,10 @@ pub(crate) fn timer_tests() -> Vec<Test> {
             unattached_timer_face,
         ),
         test("the_timers_are_drawn_and_named", timers_drawn),
+        test(
+            "while_the_time_since_boot_is_withheld_the_timers_stand_as_they_were",
+            timers_without_boot,
+        ),
     ]
 }
 
@@ -96,10 +98,24 @@ fn page(stack: &impl IsA<gtk::Widget>) -> String {
         .unwrap_or_default()
 }
 
-/// Starts a timer of `seconds` on the face.
+/// Starts a timer of `seconds` on the face, as the setup does.
 fn started(face: &TimerFace, seconds: u32, name: &str) -> TimerItem {
-    face.start(Timer::new(seconds, name.to_owned()))
-        .unwrap_or_else(|| panic!("the face has no clock"))
+    let timer = Timer::new(seconds, name.to_owned());
+    face.start(&timer);
+    settled();
+    face.item(&timer.id)
+        .unwrap_or_else(|| panic!("the timer {} was not started", timer.id))
+}
+
+/// The timer the alarm service holds of an identifier.
+fn held_timer(identifier: &str) -> Timer {
+    engine()
+        .schedule()
+        .timers()
+        .iter()
+        .find(|timer| timer.id == identifier)
+        .cloned()
+        .unwrap_or_else(|| panic!("the service holds no {identifier}"))
 }
 
 /// GTK's animations on while it lives: the harness turns them off, so that
@@ -150,6 +166,7 @@ fn quick_started() {
     );
     let timers = face.timers();
     assert_eq!(timers.len(), 1);
+    assert_eq!(held_timer(&timers[0].identifier()).state(), State::Running);
     assert_eq!(timers[0].state(), State::Running);
     assert_eq!(timers[0].countdown(), countdown(1, 5, 0));
     assert!(face.has_timers());
@@ -225,55 +242,38 @@ fn fields_carried() {
     window.destroy();
 }
 
-/// A running timer counts down by the clock, ends stopped and rings once;
-/// started again, its bell stops.
-fn counted_and_rang() {
+/// A running timer counts down by the clock and ends stopped, as the
+/// service says; started again it runs. A face outside a window shows the
+/// end alike.
+fn counted_down() {
     let (window, clock) = timer_window();
     let face = window.timer();
     let item = started(&face, 2, "Eggs");
-    let rings = Rc::new(Cell::new(0_u32));
-    item.connect_ring({
-        let rings = rings.clone();
-        move |_| rings.set(rings.get() + 1)
-    });
-    settled();
     assert_eq!(item.countdown(), countdown(0, 0, 2));
     let row = row_of_timer(&face, &item);
     let label: gtk::Label = part(&row, "countdown_label");
     assert_eq!(label.label(), countdown(0, 0, 2));
     assert!(label.has_css_class("accent"));
-    clock.advance(TENTH * 15);
-    settled();
+    advance(&clock, TENTH * 15);
     assert_eq!(item.countdown(), countdown(0, 0, 1));
     assert_eq!(label.label(), countdown(0, 0, 1));
-    clock.advance(TENTH * 5);
-    settled();
-    assert_eq!(rings.get(), 1);
-    assert_eq!(item.state(), State::Stopped, "stopped before it rings");
-    assert!(item.is_belling());
+    advance(&clock, TENTH * 5);
+    assert_eq!(held_timer(&item.identifier()).state(), State::Stopped);
+    assert_eq!(item.state(), State::Stopped);
     assert_eq!(item.countdown(), countdown(0, 0, 2));
     assert_eq!(item.wakes(), (false, false));
     assert!(!face.running());
-    clock.advance(SECOND * 10);
-    settled();
-    assert_eq!(rings.get(), 1, "an ended timer does not ring again");
     act(&row_of_timer(&face, &item), "timer-row.start", None);
-    assert!(
-        !item.is_belling(),
-        "a timer started again silences its bell"
-    );
+    assert_eq!(held_timer(&item.identifier()).state(), State::Running);
     assert_eq!(item.state(), State::Running);
     item.reset();
-    // A timer that ends outside a window says so in a notification.
-    let alone: TimerFace = glib::Object::new();
-    alone.attach(&clock, &fresh_settings());
-    let lone = started(&alone, 1, "");
-    clock.advance(SECOND);
     settled();
+    // A face outside a window.
+    let alone: TimerFace = glib::Object::new();
+    alone.attach(&clock, &AlarmService::session());
+    let lone = started(&alone, 1, "");
+    advance(&clock, SECOND);
     assert_eq!(lone.state(), State::Stopped);
-    assert!(lone.is_belling());
-    lone.silence();
-    assert!(!lone.is_belling());
     window.destroy();
 }
 
@@ -311,8 +311,9 @@ fn row_actions() {
     );
     assert!(name_revealer.reveals_child());
     assert!(!row.is_blinking());
-    clock.advance(SECOND * 30);
+    advance(&clock, SECOND * 30);
     act(&row, "timer-row.pause", None);
+    assert_eq!(held_timer(&item.identifier()).state(), State::Paused);
     assert_eq!(item.state(), State::Paused);
     assert_eq!(
         pages(),
@@ -326,8 +327,7 @@ fn row_actions() {
     assert!(row.is_blinking());
     assert_eq!(item.countdown(), countdown(0, 1, 0));
     assert_eq!(item.wakes(), (false, false), "a paused timer sleeps");
-    clock.advance(SECOND * 30);
-    settled();
+    advance(&clock, SECOND * 30);
     assert_eq!(
         item.countdown(),
         countdown(0, 1, 0),
@@ -338,6 +338,7 @@ fn row_actions() {
     assert!(!row.is_blinking());
     act(&row, "timer-row.pause", None);
     act(&row, "timer-row.reset", None);
+    assert_eq!(held_timer(&item.identifier()).state(), State::Stopped);
     assert_eq!(item.state(), State::Stopped);
     assert!(!row.is_blinking());
     assert!(label.has_css_class("dimmed"));
@@ -356,17 +357,13 @@ fn row_actions() {
         name_revealer.reveals_child(),
         "a stopped timer's title is edited"
     );
-    // A title set again as it is changes nothing.
-    let saves = Rc::new(Cell::new(0_u32));
-    item.connect_changed({
-        let saves = saves.clone();
-        move |_| saves.set(saves.get() + 1)
-    });
+    // A title set again as it is changes nothing; another reaches the
+    // service.
     item.set_name(item.name());
-    assert_eq!(saves.get(), 0);
-    // A running timer without a title hides it.
     item.set_name(String::new());
-    assert_eq!(saves.get(), 1);
+    settled();
+    assert_eq!(held_timer(&item.identifier()).name, "");
+    // A running timer without a title hides it.
     act(&row, "timer-row.start", None);
     assert!(!name_revealer.reveals_child());
     window.destroy();
@@ -380,8 +377,7 @@ fn blink_follows_the_state() {
     let face = window.timer();
     let paused = started(&face, 300, "Paused");
     let running = started(&face, 600, "Running");
-    settled();
-    clock.advance(SECOND * 5);
+    advance(&clock, SECOND * 5);
     act(&row_of_timer(&face, &paused), "timer-row.pause", None);
     assert!(row_of_timer(&face, &paused).is_blinking());
     // The other timer stops, and the list sorts anew.
@@ -398,29 +394,28 @@ fn blink_follows_the_state() {
     window.destroy();
 }
 
-/// Delete removes a timer, silenced; the last one gone, the setup is shown
-/// again, and the header offers no new timer.
+/// Delete removes a timer from the service and the list, its wake-ups
+/// gone; the last one gone, the setup is shown again, and the header
+/// offers no new timer.
 fn deleted() {
     let (window, clock) = timer_window();
     let face = window.timer();
-    let item = started(&face, 1, "");
-    settled();
-    clock.advance(SECOND);
-    settled();
-    assert!(item.is_belling());
+    let item = started(&face, 60, "");
+    act(&row_of_timer(&face, &item), "timer-row.pause", None);
+    advance(&clock, SECOND);
     let row = row_of_timer(&face, &item);
     let delete: gtk::Button = part(&row, "delete_button");
     delete.emit_clicked();
     settled();
     assert_eq!(face.timers().len(), 0);
-    assert!(!item.is_belling(), "a deleted timer's bell stops");
+    assert_eq!(engine().schedule().timers(), &[]);
+    assert_eq!(item.wakes(), (false, false));
     assert!(!face.has_timers());
     let stack: adw::ViewStack = part(&face, "stack");
     assert_eq!(page(&stack), "empty");
     let new_button: gtk::Button = part(&window, "new_button");
     assert!(!new_button.is_visible());
     // An unknown timer is not there to remove.
-    face.remove("timer-none");
     act(&face, "timer.remove", Some(&"timer-none".to_variant()));
     assert_eq!(face.timers().len(), 0);
     window.destroy();
@@ -481,17 +476,18 @@ fn escape_pauses_timers() {
     };
     assert!(escape());
     assert_eq!((one.state(), two.state()), (State::Paused, State::Paused));
+    assert_eq!(held_timer(&one.identifier()).state(), State::Paused);
     assert_eq!(stopped.state(), State::Stopped);
     assert!(!escape(), "nothing runs");
     window.destroy();
 }
 
-/// The timers are written to the settings with their durations and titles,
-/// a title changed in its row too, and read back stopped; a record that
-/// does not read is left out.
-fn timers_kept() {
-    let settings = fresh_settings();
-    let (window, _clock) = opened_with(&settings);
+/// The timers are the service's: one started is held with its duration
+/// and title, a title changed in its row too; one another client sets or
+/// starts is shown, counting down by the wall clock where the service's
+/// clocks are of another boot, and one it removes goes.
+fn timers_held() {
+    let (window, clock) = timer_window();
     let face = window.timer();
     let item = started(&face, 90, "Pasta");
     item.reset();
@@ -500,43 +496,29 @@ fn timers_kept() {
     title.set_text("Rice");
     settled();
     assert_eq!(item.name(), "Rice");
-    let kept = settings.value(setting::TIMERS);
-    assert_eq!(kept.n_children(), 1);
-    let record = glib::VariantDict::new(Some(&kept.child_value(0)));
-    assert_eq!(record.lookup::<i32>("duration").ok().flatten(), Some(90));
-    assert_eq!(
-        record.lookup::<String>("name").ok().flatten().as_deref(),
-        Some("Rice")
-    );
-    window.destroy();
-    // A record without a duration, beside one that reads.
-    let broken = glib::VariantDict::new(None);
-    broken.insert_value("name", &"Nothing".to_variant());
-    let records = glib::Variant::array_from_iter_with_type(
-        glib::VariantTy::VARDICT,
-        [broken.end(), kept.child_value(0)],
-    );
-    settings
-        .set_value(setting::TIMERS, &records)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let (window, _clock) = opened_with(&settings);
-    let face = window.timer();
-    let timers = face.timers();
-    assert_eq!(timers.len(), 1);
-    assert_eq!(timers[0].name(), "Rice");
-    assert_eq!(timers[0].state(), State::Stopped);
-    // A record that does not read stays until the list changes.
-    assert_eq!(settings.value(setting::TIMERS).n_children(), 2);
-    let _more = started(&face, 10, "");
-    assert_eq!(settings.value(setting::TIMERS).n_children(), 2);
-    assert_eq!(
-        glib::VariantDict::new(Some(&settings.value(setting::TIMERS).child_value(0)))
-            .lookup::<String>("name")
-            .ok()
-            .flatten()
-            .as_deref(),
-        Some("Rice")
-    );
+    let kept = held_timer(&item.identifier());
+    assert_eq!((kept.duration, kept.name.as_str()), (90, "Rice"));
+    // Another client's timer, started there.
+    let engine = engine();
+    let other = Timer::new(600, "Bread".to_owned());
+    let now = engine
+        .clocks()
+        .reading()
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .moment;
+    let _ = engine.call(Call::SetTimer(record::timer_record(&other, &now)));
+    let _ = engine.call(Call::StartTimer(other.id.clone()));
+    advance(&clock, SECOND * 61);
+    let shown = face
+        .item(&other.id)
+        .unwrap_or_else(|| panic!("the other client's timer is not shown"));
+    assert_eq!(shown.state(), State::Running);
+    assert_eq!(shown.countdown(), countdown(0, 8, 59));
+    let _ = engine.call(Call::RemoveTimer(other.id.clone()));
+    settled();
+    assert!(face.item(&other.id).is_none());
+    assert_eq!(shown.wakes(), (false, false), "a timer gone sleeps");
+    assert_eq!(face.timers(), vec![item]);
     window.destroy();
 }
 
@@ -546,7 +528,6 @@ fn wakes_while_shown() {
     let (window, clock) = timer_window();
     let face = window.timer();
     let item = started(&face, 5, "");
-    settled();
     assert!(item.visible());
     assert_eq!(item.wakes(), (true, true));
     item.set_visible(true);
@@ -558,8 +539,7 @@ fn wakes_while_shown() {
     act(&window, "win.set-page", Some(&"world".to_variant()));
     assert!(!item.visible());
     assert_eq!(item.wakes(), (true, false));
-    clock.advance(SECOND * 2);
-    settled();
+    advance(&clock, SECOND * 2);
     assert_eq!(
         item.countdown(),
         countdown(0, 0, 5),
@@ -575,13 +555,21 @@ fn wakes_while_shown() {
     window.destroy();
 }
 
-/// A face never attached to a clock opens no dialog and starts no timer.
+/// A face never attached to a clock opens no dialog and starts no timer;
+/// an item of no service changes nothing.
 fn unattached_timer_face() {
     let face: TimerFace = glib::Object::new();
     assert!(face.activate_new().is_none());
-    assert!(face.start(Timer::new(5, String::new())).is_none());
+    face.start(&Timer::new(5, String::new()));
+    face.remove("timer-none");
     assert!(!face.escape());
+    assert!(!face.is_read());
     assert_eq!(face.timers().len(), 0);
+    // An item of no service asks nothing.
+    let item = TimerItem::new(Timer::new(5, String::new()), &clock(), None);
+    item.start();
+    item.set_name("Tea".to_owned());
+    assert_eq!(item.state(), State::Stopped);
 }
 
 /// The list of a running, a paused and a stopped timer.
@@ -592,12 +580,43 @@ fn timers_drawn() {
     let paused = started(&face, 600, "Tea");
     let stopped = started(&face, 90, "");
     stopped.reset();
-    clock.advance(SECOND * 61);
-    settled();
+    advance(&clock, SECOND * 61);
     paused.pause();
     settled();
     assert_eq!(running.countdown(), countdown(0, 58, 59));
     pictured(&window, "timer-list");
     narrowest(&window, "timer-list");
+    window.destroy();
+}
+
+/// While the kernel would not say the time since boot, no timer is started
+/// and the service's changes wait; once it says it again, the timers shown
+/// are the service's.
+fn timers_without_boot() {
+    let (window, clock) = timer_window();
+    let face = window.timer();
+    clock.withhold_boot(true);
+    let refused = Timer::new(60, "Eggs".to_owned());
+    face.start(&refused);
+    settled();
+    assert!(face.item(&refused.id).is_none(), "started without a time");
+    let engine = engine();
+    let other = Timer::new(600, "Bread".to_owned());
+    let now = engine
+        .clocks()
+        .reading()
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .moment;
+    let _ = engine.call(Call::SetTimer(record::timer_record(&other, &now)));
+    settled();
+    assert!(face.item(&other.id).is_none(), "read without a time");
+    clock.withhold_boot(false);
+    let item = started(&face, 90, "Pasta");
+    assert_eq!(item.state(), State::Running);
+    assert!(
+        face.item(&other.id).is_some(),
+        "the service's timer is shown"
+    );
+    let _ = engine.call(Call::RemoveTimer(other.id.clone()));
     window.destroy();
 }

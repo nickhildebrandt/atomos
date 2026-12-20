@@ -3,13 +3,14 @@
 //! The timers (GNOME Clocks 51.0's `Timer.Face`, `src/timer-face.vala`,
 //! `data/ui/timer-face.ui`): the setup of a first timer while there is
 //! none, then the list of timers -- running and paused ones first, by what
-//! remains, then stopped ones, by their durations -- kept in the settings
-//! as records of their durations and titles (a running timer is not kept
-//! across a restart: D26), and the dialog that starts one more.
+//! remains, then stopped ones, by their durations -- and the dialog that
+//! starts one more.
 //!
-//! A timer that ends rings its own bell once (F23), and says so in a
-//! notification when the window is not the active one, as upstream.
-//! Escape pauses every running timer.
+//! The timers are the alarm service's (decision 0138), which counts them,
+//! rings a timer that ends once (F23) and says so in a notification, and
+//! keeps them, running ones too, across a restart (D26). The face shows
+//! what the service last said ([`AlarmService`]) and asks it for every
+//! change. Escape pauses every running timer.
 
 mod imp;
 
@@ -17,22 +18,18 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_clocks_interface::interface::Call;
 use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{self, State, Timer};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 
+use crate::alarm_service::AlarmService;
 use crate::binding;
 use crate::clock::Clock;
-use crate::messages;
-use crate::records;
-use crate::settings::{self, keys};
 use crate::timer_item::TimerItem;
 use crate::timer_row::TimerRow;
 use crate::timer_setup_dialog::TimerSetupDialog;
-
-/// The identifier of the notification of a timer that ended.
-pub const NOTIFICATION: &str = "timer-is-up";
 
 glib::wrapper! {
     /// The timers.
@@ -63,26 +60,70 @@ impl TimerFace {
         ));
     }
 
-    /// Reads the timers from `settings`, counts them by `clock`, and keeps
-    /// them in the settings from now on.
-    pub fn attach(&self, clock: &Clock, settings: &gio::Settings) {
+    /// Shows the timers `service` holds, counted by `clock`, and follows
+    /// them.
+    pub fn attach(&self, clock: &Clock, service: &AlarmService) {
         let imp = self.imp();
         let _ = imp.clock.set(clock.clone());
+        let _ = imp.service.set(service.clone());
         let model = gtk::SortListModel::new(
             Some(self.timers_store().clone()),
             Some(self.sorter().clone()),
         );
         imp.timers_list
             .bind_model(Some(&model), |item| binding::row_of(item, TimerRow::new));
-        for record in records::read(&settings.value(keys::TIMERS)) {
-            match record::timer(&record) {
-                Ok(timer) => {
-                    self.append(timer);
-                }
-                Err(error) => journal::failed(Priority::Warning, "a timer is left out", &error),
+        service.connect_changed(glib::clone!(
+            #[weak(rename_to = face)]
+            self,
+            #[strong]
+            clock,
+            move |service: &AlarmService| face.read(service, &clock)
+        ));
+        self.read(service, clock);
+    }
+
+    /// Shows the timers as `service` holds them, counted by `clock`: each
+    /// kept item shown anew, a new one added, one gone removed. A record
+    /// that does not read is left out, said to the journal.
+    fn read(&self, service: &AlarmService, clock: &Clock) {
+        let Some(now) = service.moment(clock) else {
+            return;
+        };
+        let held: Vec<Timer> = service
+            .timers()
+            .iter()
+            .filter_map(|kept| {
+                record::timer(kept, &now)
+                    .inspect_err(|error| {
+                        journal::failed(Priority::Warning, "a timer is left out", error);
+                    })
+                    .ok()
+            })
+            .collect();
+        for gone in self
+            .timers()
+            .into_iter()
+            .filter(|item| !held.iter().any(|timer| timer.id == item.identifier()))
+        {
+            // Out of the list first: its row, as it goes, shows it no more,
+            // which would wake it again.
+            self.timers_store()
+                .retain(|timer| timer != gone.upcast_ref::<glib::Object>());
+            gone.silence();
+        }
+        for timer in held {
+            match self.item(&timer.id) {
+                Some(item) => item.update(timer),
+                None => self.append(timer, clock, service),
             }
         }
-        let _ = imp.settings.set(settings.clone());
+    }
+
+    /// Whether the service has said what it holds: the face shows nothing
+    /// before, and nothing where no service answers.
+    #[must_use]
+    pub fn is_read(&self) -> bool {
+        self.imp().service.get().is_some_and(AlarmService::is_read)
     }
 
     /// The order of the list at the clock's time: the timers that count
@@ -121,21 +162,10 @@ impl TimerFace {
             .find(|item| item.identifier() == identifier)
     }
 
-    /// Adds a timer to the list, and follows it; none before the face is
-    /// attached to a clock.
-    fn append(&self, timer: Timer) -> Option<TimerItem> {
-        let clock = self.imp().clock.get()?;
-        let item = TimerItem::new(timer, clock);
-        item.connect_changed(glib::clone!(
-            #[weak(rename_to = face)]
-            self,
-            move |_| face.save()
-        ));
-        item.connect_ring(glib::clone!(
-            #[weak(rename_to = face)]
-            self,
-            move |_| face.rang()
-        ));
+    /// Adds a timer `service` holds to the list, counted by `clock`, and
+    /// follows it.
+    fn append(&self, timer: Timer, clock: &Clock, service: &AlarmService) {
+        let item = TimerItem::new(timer, clock, Some(service));
         for property in ["running", "paused", "stopped"] {
             item.connect_notify_local(
                 Some(property),
@@ -147,30 +177,38 @@ impl TimerFace {
             );
         }
         self.timers_store().append(&item);
-        Some(item)
+    }
+
+    /// Asks the service `call`.
+    fn ask(&self, call: &Call) {
+        if let Some(service) = self.imp().service.get() {
+            service.call(call);
+        }
     }
 
     /// Adds `timer` and starts it.
-    #[must_use]
-    pub fn start(&self, timer: Timer) -> Option<TimerItem> {
-        let item = self.append(timer)?;
-        item.start();
-        Some(item)
+    pub fn start(&self, timer: &Timer) {
+        let imp = self.imp();
+        let (Some(service), Some(clock)) = (imp.service.get(), imp.clock.get()) else {
+            return;
+        };
+        let Some(now) = service.moment(clock) else {
+            return;
+        };
+        let mut stopped = timer.clone();
+        stopped.reset();
+        service.call(&Call::SetTimer(record::timer_record(&stopped, &now)));
+        service.call(&Call::StartTimer(timer.id.clone()));
     }
 
     /// Starts the timer the setup describes (Start, or a quick start).
     fn start_set_up(&self) {
-        let _ = self.start(self.imp().timer_setup.timer());
+        self.start(&self.imp().timer_setup.timer());
     }
 
-    /// Removes a timer, silenced first.
+    /// Removes a timer.
     pub fn remove(&self, identifier: &str) {
-        let Some(item) = self.item(identifier) else {
-            return;
-        };
-        item.silence();
-        self.timers_store()
-            .retain(|timer| timer != item.upcast_ref::<glib::Object>());
+        self.ask(&Call::RemoveTimer(identifier.to_owned()));
     }
 
     /// Pauses every running timer; whether there was one
@@ -198,7 +236,7 @@ impl TimerFace {
             #[weak(rename_to = face)]
             self,
             move |dialog| {
-                let _ = face.start(dialog.timer());
+                face.start(&dialog.timer());
                 dialog.close();
             }
         ));
@@ -206,8 +244,8 @@ impl TimerFace {
         Some(dialog)
     }
 
-    /// The list changed: the page shown, whether there are timers and run,
-    /// and the settings.
+    /// The list changed: the page shown, and whether there are timers and
+    /// run.
     fn listed(&self) {
         let imp = self.imp();
         let has_timers = self.timers_store().n_items() != 0;
@@ -217,7 +255,6 @@ impl TimerFace {
             self.notify_has_timers();
         }
         self.restate();
-        self.save();
     }
 
     /// A timer's state changed: the list sorted anew, and whether a timer
@@ -231,30 +268,6 @@ impl TimerFace {
             .any(|item| item.state() == State::Running);
         if imp.running.replace(running) != running {
             self.notify_running();
-        }
-    }
-
-    /// A timer ended: says so in a notification, unless the face's window
-    /// is the active one; a face in no window says nothing.
-    fn rang(&self) {
-        let application = self
-            .root()
-            .and_downcast::<gtk::Window>()
-            .filter(|window| !window.is_active())
-            .and_then(|window| window.application());
-        if let Some(application) = application {
-            let note = gio::Notification::new(&messages::translated(messages::TIME_IS_UP));
-            note.set_body(Some(&messages::translated(messages::TIMER_FINISHED)));
-            note.set_priority(gio::NotificationPriority::High);
-            application.send_notification(Some(NOTIFICATION), &note);
-        }
-    }
-
-    /// Keeps the timers in the settings.
-    fn save(&self) {
-        if let Some(settings) = self.imp().settings.get() {
-            let kept: Vec<_> = self.timers().iter().map(TimerItem::record).collect();
-            settings::written(settings.set_value(keys::TIMERS, &records::written(&kept)));
         }
     }
 }

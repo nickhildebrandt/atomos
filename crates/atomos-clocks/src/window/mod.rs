@@ -4,33 +4,41 @@
 //! `data/ui/window.ui`, with the header bar of `src/header-bar.vala`): the
 //! four faces behind a view switcher -- in the header, or at the bottom
 //! below 600 sp -- the standalone page of a world clock, the page of a
-//! ringing alarm, and the toasts.
+//! stopwatch, the page of a ringing alarm, and the toasts.
 //!
 //! The face shown is written when it changes (F12: upstream delayed it to
 //! the window's closing, and lost it on a crash). The window's size and
 //! whether it is maximized are the kit's to remember, written as the window
 //! closes, as every app of the desktop keeps them (the rulebook, R23.13).
-//! Closing the window hides it, as upstream: the alarms and timers go on,
-//! and ring, while the application runs (D31).
+//! The alarms and timers are the alarm service's (decision 0138), which
+//! rings them whether the window is open or not (D31): the window shows
+//! them and the page of an alarm the service says rings, and says in a
+//! toast when the service did not make a change asked of it.
 //!
-//! Escape is the face's (the stopwatch's and the timers') on the main page,
-//! and leaves the standalone page; the ringing page is left by Stop or
-//! Snooze alone, where upstream's Escape left it with the alarm ringing.
+//! Escape is the face's (the stopwatches' and the timers') on the main
+//! page, and leaves the standalone page; on a stopwatch's page it is the
+//! stopwatch's, and leaves the page once the stopwatch is reset. The
+//! ringing page is left by Stop or Snooze alone, where upstream's Escape
+//! left it with the alarm ringing.
 
 mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_clocks_interface::messages::ALARM;
 use atomos_clocks_model::clock_face::Format;
 use atomos_desktop_kit::window_state;
 
 use crate::alarm_face::AlarmFace;
 use crate::alarm_item::AlarmItem;
+use crate::alarm_service::AlarmService;
 use crate::clock::Clock;
 use crate::messages::{self, translated};
 use crate::panel::Panel;
 use crate::settings::{self, keys};
 use crate::stopwatch_face::StopwatchFace;
+use crate::stopwatch_item::StopwatchItem;
+use crate::stopwatch_page::StopwatchPage;
 use crate::timer_face::TimerFace;
 use crate::world_face::WorldFace;
 use crate::world_item::WorldItem;
@@ -61,9 +69,15 @@ impl Window {
         let _ = imp.settings.set(settings.clone());
         window.follow_format(clock, interface);
         imp.world.attach(clock, settings);
-        imp.alarm.attach(clock, settings);
+        let service = AlarmService::session();
+        imp.alarm.attach(clock, &service);
         imp.stopwatch.attach(clock);
-        imp.timer.attach(clock, settings);
+        imp.timer.attach(clock, &service);
+        service.connect_refused(glib::clone!(
+            #[weak]
+            window,
+            move || window.not_changed()
+        ));
         window.restore(settings);
         // The title is the page's from the start, not the program's name.
         window.page_changed();
@@ -98,6 +112,20 @@ impl Window {
             self,
             move |_| window.set_seconds(false)
         ));
+        imp.stopwatch.connect_closure(
+            "show-stopwatch",
+            false,
+            glib::closure_local!(
+                #[weak(rename_to = window)]
+                self,
+                move |_: StopwatchFace, item: StopwatchItem| window.show_stopwatch(&item)
+            ),
+        );
+        imp.stopwatch_page.connect_delete(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, item| window.delete_stopwatch(item)
+        ));
         imp.alarm.connect_closure(
             "ring",
             false,
@@ -120,7 +148,6 @@ impl Window {
                 move |_, _| window.header()
             ),
         );
-        self.connect_is_active_notify(|window| window.activated(window.is_active()));
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed(glib::clone!(
             #[weak(rename_to = window)]
@@ -223,7 +250,7 @@ impl Window {
     }
 
     /// Shows the "new" button for the face, named by what it adds; the
-    /// stopwatch has none, and the timers have one only beside timers.
+    /// timers have one only beside timers.
     //
     // A mirror, not a binding: the button's name follows the face shown,
     // and its visibility the timer face's list as well (R4.5).
@@ -232,7 +259,7 @@ impl Window {
         let label = match self.panel() {
             Panel::World => Some(messages::ADD_LOCATION),
             Panel::Alarm => Some(messages::NEW_ALARM),
-            Panel::Stopwatch => None,
+            Panel::Stopwatch => Some(messages::NEW_STOPWATCH),
             Panel::Timer => imp.timer.has_timers().then_some(messages::NEW_TIMER),
         };
         imp.new_button.set_visible(label.is_some());
@@ -245,8 +272,8 @@ impl Window {
         }
     }
 
-    /// Adds to the face shown, as `win.new` does: a place, an alarm or a
-    /// timer; the stopwatch adds nothing.
+    /// Adds to the face shown, as `win.new` does: a place, an alarm, a
+    /// stopwatch or a timer.
     pub fn activate_new(&self) {
         let imp = self.imp();
         match self.panel() {
@@ -255,7 +282,7 @@ impl Window {
             Panel::World => drop(imp.world.activate_new()),
             Panel::Alarm => drop(imp.alarm.activate_new()),
             Panel::Timer => drop(imp.timer.activate_new()),
-            Panel::Stopwatch => {}
+            Panel::Stopwatch => drop(imp.stopwatch.add()),
         }
     }
 
@@ -266,9 +293,13 @@ impl Window {
         let page = imp.navigation_view.visible_page();
         let ringing = page.as_ref() == Some(&*imp.alarm_subpage);
         let title = if ringing {
-            translated(messages::ALARM)
+            translated(ALARM)
         } else if page.as_ref() == Some(&*imp.world_subpage) {
             imp.world_standalone
+                .item()
+                .map_or_default(|item| item.title())
+        } else if page.as_ref() == Some(&*imp.stopwatch_subpage) {
+            imp.stopwatch_page
                 .item()
                 .map_or_default(|item| item.title())
         } else {
@@ -285,6 +316,29 @@ impl Window {
         self.set_seconds(true);
         item.update(&self.clock());
         imp.navigation_view.push(&*imp.world_subpage);
+    }
+
+    /// Shows a stopwatch on its own page.
+    fn show_stopwatch(&self, item: &StopwatchItem) {
+        let imp = self.imp();
+        imp.stopwatch_page.set_item(Some(item));
+        imp.navigation_view.push(&*imp.stopwatch_subpage);
+        imp.stopwatch_page.grab_focus();
+    }
+
+    /// Deletes the stopwatch of the stopwatch's page, back on the list,
+    /// with a toast that offers Undo.
+    fn delete_stopwatch(&self, item: &StopwatchItem) {
+        let imp = self.imp();
+        imp.navigation_view.pop_to_page(&*imp.main_page);
+        let _ = imp.stopwatch.delete(item);
+    }
+
+    /// Says in a toast that a change of the alarms or timers was not made.
+    fn not_changed(&self) {
+        self.imp()
+            .toast_overlay
+            .add_toast(adw::Toast::new(&translated(messages::NOT_CHANGED)));
     }
 
     /// Ticks every second, or every minute.
@@ -332,6 +386,8 @@ impl Window {
             }
         } else if page.as_ref() == Some(&*imp.world_subpage) {
             imp.navigation_view.pop()
+        } else if page.as_ref() == Some(&*imp.stopwatch_subpage) {
+            imp.stopwatch_page.escape() || imp.navigation_view.pop()
         } else {
             false
         };
@@ -339,27 +395,6 @@ impl Window {
             glib::Propagation::Stop
         } else {
             glib::Propagation::Proceed
-        }
-    }
-
-    /// The window became active, or stopped being active: active, it
-    /// withdraws the notifications, as it says it all now
-    /// (`on_window_active`).
-    pub fn activated(&self, active: bool) {
-        if active {
-            self.withdraw_notifications();
-        }
-    }
-
-    /// Withdraws the notifications of the timers and of every ringing
-    /// alarm: the window says it all now (`on_window_active`).
-    pub fn withdraw_notifications(&self) {
-        let Some(application) = self.application() else {
-            return;
-        };
-        application.withdraw_notification(crate::timer_face::NOTIFICATION);
-        for item in self.imp().alarm.alarms() {
-            application.withdraw_notification(&crate::alarm_face::notification(&item.identifier()));
         }
     }
 
@@ -389,10 +424,16 @@ impl Window {
         self.imp().alarm.get()
     }
 
-    /// The stopwatch.
+    /// The stopwatches.
     #[must_use]
     pub fn stopwatch(&self) -> StopwatchFace {
         self.imp().stopwatch.get()
+    }
+
+    /// The page of a stopwatch.
+    #[must_use]
+    pub fn stopwatch_page(&self) -> StopwatchPage {
+        self.imp().stopwatch_page.get()
     }
 
     /// The timers.
@@ -401,13 +442,15 @@ impl Window {
         self.imp().timer.get()
     }
 
-    /// The page shown: `main`, `standalone` or `ringing`.
+    /// The page shown: `main`, `standalone`, `stopwatch` or `ringing`.
     #[must_use]
     pub fn page(&self) -> &'static str {
         let imp = self.imp();
         let page = imp.navigation_view.visible_page();
         if page.as_ref() == Some(&*imp.world_subpage) {
             "standalone"
+        } else if page.as_ref() == Some(&*imp.stopwatch_subpage) {
+            "stopwatch"
         } else if page.as_ref() == Some(&*imp.alarm_subpage) {
             "ringing"
         } else {
@@ -418,7 +461,7 @@ impl Window {
 
 /// Names a menu button's inner toggle button, the one the focus reaches,
 /// by the menu button's tooltip: GTK names the menu button alone.
-fn name_toggle(button: &gtk::MenuButton) {
+pub(crate) fn name_toggle(button: &gtk::MenuButton) {
     let name = button.tooltip_text().unwrap_or_default();
     // The menu button's one child is its toggle button.
     let mut child = button.first_child();

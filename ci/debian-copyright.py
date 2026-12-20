@@ -3,7 +3,11 @@
 (DEP-5, https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/),
 made from the lock (decision 0069).
 
-atomos's own code is under Apache-2.0 (CONTRIBUTING.md, section 11). Every
+atomos's own code is under Apache-2.0 (CONTRIBUTING.md, section 11), but
+the crates of the atomos Desktop that port GNOME's code, GPL-3.0-or-later as
+their manifests say: a program the package ships built from one -- the
+Clocks' alarm service, decision 0138 -- has its workspace crates named in a
+Files paragraph under the GPL's terms. Every
 crate outside the workspace that the shipped programs are built from has a
 Files paragraph of its own: the crate where `cargo vendor --versioned-dirs`
 lays it out, its copyright holders as its licence files name them (the
@@ -113,6 +117,11 @@ APACHE_TAIL = re.compile(
 APACHE_REFERENCE = (
     "On Debian systems, the complete text of the Apache License, Version 2.0,\n"
     "can be found in /usr/share/common-licenses/Apache-2.0."
+)
+
+GPL_REFERENCE = (
+    "On Debian systems, the complete text of the GNU General Public License,\n"
+    "version 3, can be found in /usr/share/common-licenses/GPL-3."
 )
 
 # A copyright notice in a licence file, and the templates licence texts
@@ -605,7 +614,10 @@ def manual(metadata):
 
 def document(metadata, roots, sysroot, target):
     crates = {}
+    gpl = []
     for package in reachable(metadata, roots):
+        if package["id"] in metadata["workspace_members"] and package.get("license") == "GPL-3.0-or-later":
+            gpl.append(package["name"])
         if package["source"]:
             crates[(package["name"], package["version"])] = package
         elif package["id"] not in metadata["workspace_members"]:
@@ -633,6 +645,14 @@ def document(metadata, roots, sysroot, target):
         "License: Apache-2.0",
         " " + APACHE_REFERENCE.replace("\n", "\n "),
     ]
+    if gpl:
+        out += [
+            "",
+            "Files: " + " ".join(f"crates/{name}/*" for name in sorted(gpl)),
+            "Copyright: The atomos authors",
+            "License: GPL-3+",
+            " " + GPL_REFERENCE.replace("\n", "\n "),
+        ]
     for key in sorted(crates):
         out.append("")
         out += crate_paragraph(crates[key])

@@ -177,6 +177,18 @@ pub enum Command {
         #[arg(long)]
         manual: Option<PathBuf>,
 
+        /// The broker that wakes the suspended machine for a person's
+        /// alarm, for a machine with a desktop session. Defaults to
+        /// `atomos-wake` beside this program.
+        #[arg(long)]
+        wake: Option<PathBuf>,
+
+        /// The service of each person's session that rings the Clocks'
+        /// alarms and timers, for a machine with a desktop session.
+        /// Defaults to `atomos-clocks-alarms` beside this program.
+        #[arg(long)]
+        alarms: Option<PathBuf>,
+
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]
         cache: Option<PathBuf>,
@@ -386,6 +398,18 @@ pub enum Command {
         /// beside this program.
         #[arg(long)]
         manual: Option<PathBuf>,
+
+        /// The broker that wakes the suspended machine for a person's
+        /// alarm, for a machine with a desktop session. Defaults to
+        /// `atomos-wake` beside this program.
+        #[arg(long)]
+        wake: Option<PathBuf>,
+
+        /// The service of each person's session that rings the Clocks'
+        /// alarms and timers, for a machine with a desktop session.
+        /// Defaults to `atomos-clocks-alarms` beside this program.
+        #[arg(long)]
+        alarms: Option<PathBuf>,
 
         /// Build from an earlier build's record, `<name>.manifest.json`:
         /// exactly its inputs -- the archive's state and every package,
@@ -1060,6 +1084,18 @@ pub struct PublishArguments {
     #[arg(long)]
     pub manual: Option<PathBuf>,
 
+    /// The broker that wakes the suspended machine for a person's
+    /// alarm, for a machine with a desktop session. Defaults to
+    /// `atomos-wake` beside this program.
+    #[arg(long)]
+    pub wake: Option<PathBuf>,
+
+    /// The service of each person's session that rings the Clocks'
+    /// alarms and timers, for a machine with a desktop session.
+    /// Defaults to `atomos-clocks-alarms` beside this program.
+    #[arg(long)]
+    pub alarms: Option<PathBuf>,
+
     /// Where results are kept between builds. Defaults to the user cache.
     #[arg(long)]
     pub cache: Option<PathBuf>,
@@ -1301,6 +1337,18 @@ pub struct TestArguments {
     /// program.
     #[arg(long)]
     pub manual: Option<PathBuf>,
+
+    /// The broker that wakes the suspended machine for a person's
+    /// alarm, for a machine with a desktop session. Defaults to
+    /// `atomos-wake` beside this program.
+    #[arg(long)]
+    pub wake: Option<PathBuf>,
+
+    /// The service of each person's session that rings the Clocks'
+    /// alarms and timers, for a machine with a desktop session.
+    /// Defaults to `atomos-clocks-alarms` beside this program.
+    #[arg(long)]
+    pub alarms: Option<PathBuf>,
 
     /// The keys directory: for a machine of a project, where its
     /// cryptographic material is kept, as for `atomos build`,
@@ -1564,6 +1612,18 @@ pub enum Pins {
         /// beside this program.
         #[arg(long)]
         manual: Option<PathBuf>,
+
+        /// The broker that wakes the suspended machine for a person's
+        /// alarm, for a machine with a desktop session. Defaults to
+        /// `atomos-wake` beside this program.
+        #[arg(long)]
+        wake: Option<PathBuf>,
+
+        /// The service of each person's session that rings the Clocks'
+        /// alarms and timers, for a machine with a desktop session.
+        /// Defaults to `atomos-clocks-alarms` beside this program.
+        #[arg(long)]
+        alarms: Option<PathBuf>,
 
         /// Where results are kept between builds. Defaults to the user cache.
         #[arg(long)]

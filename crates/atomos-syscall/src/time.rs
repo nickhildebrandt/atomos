@@ -67,6 +67,11 @@ pub enum TimerfdClockId {
     Realtime,
     /// `CLOCK_BOOTTIME`.
     Boottime,
+    /// `CLOCK_BOOTTIME_ALARM`: the boot clock, and the machine woken from
+    /// suspend for the timer's expiry -- the kernel's `alarmtimer` sets the
+    /// real-time clock to the earliest such timer as the machine suspends.
+    /// Made only with `CAP_WAKE_ALARM`.
+    BoottimeAlarm,
 }
 
 bitflags! {
@@ -113,11 +118,13 @@ pub fn clock_gettime(clock: ClockId) -> Result<Timespec, Errno> {
 ///
 /// # Errors
 ///
-/// What the kernel answered.
+/// What the kernel answered: [`Errno::PERM`] for
+/// [`TimerfdClockId::BoottimeAlarm`] without `CAP_WAKE_ALARM`.
 pub fn timerfd_create(clock: TimerfdClockId, flags: TimerfdFlags) -> Result<OwnedFd, Errno> {
     let clock = match clock {
         TimerfdClockId::Realtime => libc::CLOCK_REALTIME,
         TimerfdClockId::Boottime => libc::CLOCK_BOOTTIME,
+        TimerfdClockId::BoottimeAlarm => libc::CLOCK_BOOTTIME_ALARM,
     };
     raw::time::timerfd_create(clock, flags.bits().cast_signed())
 }
@@ -239,8 +246,39 @@ mod tests {
     }
 
     #[test]
+    fn a_timer_that_wakes_the_machine_needs_the_capability_to_wake_it() {
+        // The tests run without CAP_WAKE_ALARM, as every atomos program but
+        // the wake broker does: the kernel refuses the clock. Where a run
+        // holds it -- root in a test machine -- the timer is made and set.
+        match super::timerfd_create(
+            TimerfdClockId::BoottimeAlarm,
+            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
+        ) {
+            Err(errno) => assert_eq!(errno, Errno::PERM),
+            Ok(timer) => {
+                let now = super::clock_gettime(ClockId::Boottime).expect("read");
+                let later = Itimerspec {
+                    it_interval: Timespec {
+                        tv_sec: 0,
+                        tv_nsec: 0,
+                    },
+                    it_value: Timespec {
+                        tv_sec: now.tv_sec + 3600,
+                        tv_nsec: 0,
+                    },
+                };
+                super::timerfd_settime(&timer, TimerfdTimerFlags::ABSTIME, &later).expect("set");
+            }
+        }
+    }
+
+    #[test]
     fn every_constant_is_the_kernel_s() {
         use linux_raw_sys::general as kernel;
+        assert_eq!(
+            libc::CLOCK_BOOTTIME_ALARM.cast_unsigned(),
+            kernel::CLOCK_BOOTTIME_ALARM
+        );
         assert_eq!(TimerfdFlags::NONBLOCK.bits(), kernel::O_NONBLOCK);
         assert_eq!(TimerfdFlags::CLOEXEC.bits(), kernel::O_CLOEXEC);
         assert_eq!(TimerfdTimerFlags::ABSTIME.bits(), 1);

@@ -178,6 +178,7 @@ dependencies = [
  "atomos-oci",
  "atomos-syscall",
  "atomos-template",
+ "atomos-wake",
  "atomos-world",
  "atomos-yaml",
  "flate2",
@@ -263,6 +264,7 @@ dependencies = [
  "atomos-text-editor-model",
  "atomos-update",
  "atomos-vault",
+ "atomos-wake",
  "atomos-wayland",
  "atomos-world",
  "atomos-yaml",
@@ -372,6 +374,7 @@ dependencies = [
  "atomos-node",
  "atomos-template",
  "atomos-vault",
+ "atomos-wake",
  "atomos-yaml",
  "hex",
  "liblzma",
@@ -634,6 +637,16 @@ version = "0.1.0"
 dependencies = [
  "atomos-journal",
  "atomos-revision",
+]
+
+[[package]]
+name = "atomos-wake"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-version",
+ "thiserror",
 ]
 
 [[package]]

@@ -326,6 +326,28 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
 // --- a desktop session --------------------------------------------------------
 
 #[test]
+fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
+    // Decision 0138, and measurement 0127: `ada`, logged in, starts a timer
+    // of 90 seconds through the alarm service's interface; the service asks
+    // the broker to wake the machine 30 seconds before it ends; the machine
+    // suspends to memory, and its real-time clock wakes it -- QEMU says
+    // SUSPEND, then WAKEUP, and nothing of the host's asked for either --
+    // and the timer ends. Then the breakers: a transient unit under the
+    // service's name is refused while the unit is there, and the service's
+    // own program run in another unit is refused by the broker, where the
+    // unit's own process was held (the control).
+    use acceptance::alarms::{
+        a_desktop_to_log_in_to, a_timer_wakes_the_machine, hardware_said, only_the_service_asks,
+    };
+
+    let at = workspace("built-alarms");
+    let desktop = a_desktop_to_log_in_to(&at);
+    hardware_said(&desktop);
+    a_timer_wakes_the_machine(&desktop);
+    only_the_service_asks(&desktop);
+}
+
+#[test]
 fn a_desktop_session_carries_its_manual_and_opens_it_in_the_browser() {
     // What F1 opens, on the machine it opens on (M12.16): a desktop session's
     // image carries the atomos Manual's HTML at /usr/share/doc/atomos/html,

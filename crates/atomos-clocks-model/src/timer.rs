@@ -40,6 +40,27 @@ pub enum State {
     Paused,
 }
 
+impl State {
+    /// Every state, in the order a timer goes through them.
+    pub const ALL: [Self; 3] = [Self::Stopped, Self::Running, Self::Paused];
+
+    /// The word a record keeps the state by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Stopped => "stopped",
+            Self::Running => "running",
+            Self::Paused => "paused",
+        }
+    }
+
+    /// The state of a word; none for a word no state has.
+    #[must_use]
+    pub fn of_word(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|state| state.word() == word)
+    }
+}
+
 /// A timer's countdown, by the time since boot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Progress {
@@ -58,9 +79,12 @@ pub enum Progress {
     },
 }
 
-/// A timer: its duration, its title and its countdown.
+/// A timer: its identifier, its duration, its title and its countdown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Timer {
+    /// The identifier that tells it from every other timer, 32 hexadecimal
+    /// digits ([`crate::alarm::new_id`]).
+    pub id: String,
     /// The whole countdown, in seconds, 1 to [`MAXIMUM`].
     pub duration: u32,
     /// The title a person gave it, possibly empty.
@@ -70,10 +94,12 @@ pub struct Timer {
 }
 
 impl Timer {
-    /// A stopped timer of a duration, bounded to 1 second and [`MAXIMUM`].
+    /// A stopped timer of a duration, bounded to 1 second and [`MAXIMUM`],
+    /// with an identifier of its own.
     #[must_use]
     pub fn new(duration: u32, name: String) -> Self {
         Self {
+            id: crate::alarm::new_id(),
             duration: duration.clamp(1, MAXIMUM),
             name,
             progress: Progress::Stopped,
@@ -286,6 +312,15 @@ mod tests {
         assert_eq!(timer.countdown(at(0)), (0, 1, 30));
         assert_eq!(timer.deadline(), None);
         assert_eq!(timer.next_change(at(0)), None);
+    }
+
+    #[test]
+    fn every_timer_state_is_read_back_from_its_word_and_no_other_word_is() {
+        for state in State::ALL {
+            assert_eq!(State::of_word(state.word()), Some(state));
+        }
+        assert_eq!(State::of_word("reset"), None);
+        assert_eq!(State::of_word("Running"), None);
     }
 
     #[test]

@@ -16,7 +16,9 @@
 //!
 //! Upstream's dialog listed Escape as "Pause All" under the stopwatch and as
 //! "Reset" under the timers, the opposite of what the faces do (F27); each
-//! title is under the face that does it. F1 opens the manual through the
+//! title is under the face that does it. With several stopwatches, Escape
+//! pauses them all on their list and resets the one of a stopwatch's page,
+//! so the stopwatch's section lists both. F1 opens the manual through the
 //! kit's `app.help`, where upstream had `win.help`, and Ctrl+W, which
 //! upstream's dialog did not list, closes the window.
 
@@ -25,7 +27,7 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 use crate::messages;
 
 /// Every key of the Clocks, in the order of the shortcuts dialog.
-pub const TABLE: [Shortcut; 16] = [
+pub const TABLE: [Shortcut; 18] = [
     Shortcut {
         section: messages::SECTION_GENERAL,
         title: messages::SHORTCUT_HELP,
@@ -103,6 +105,18 @@ pub const TABLE: [Shortcut; 16] = [
         title: messages::SHORTCUT_ADD_ALARM,
         action: Some("win.new"),
         keys: &["<Control>n"],
+    },
+    Shortcut {
+        section: messages::SECTION_STOPWATCH,
+        title: messages::SHORTCUT_NEW_STOPWATCH,
+        action: Some("win.new"),
+        keys: &["<Control>n"],
+    },
+    Shortcut {
+        section: messages::SECTION_STOPWATCH,
+        title: messages::SHORTCUT_TIMER_ESCAPE,
+        action: None,
+        keys: &["Escape"],
     },
     Shortcut {
         section: messages::SECTION_STOPWATCH,

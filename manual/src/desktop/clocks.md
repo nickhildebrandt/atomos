@@ -6,7 +6,7 @@ area: desktop
 # Clocks
 
 Clocks shows the time in other places of the world, rings alarms, and
-measures time with a stopwatch and timers. It is GNOME Clocks 51.0,
+measures time with stopwatches and timers. It is GNOME Clocks 51.0,
 rewritten in Rust. A switcher at the top of the window, or at its bottom
 where the window is narrow, chooses one of its four sections, **World**,
 **Alarms**, **Stopwatch** and **Timer**.
@@ -43,18 +43,57 @@ change the alarm. When an alarm rings, the window shows it with **Stop**
 and **Snooze**, and a notification says it too. An alarm that passed
 without ringing says it was missed.
 
-Alarms ring only while Clocks runs. Closing the window, with Ctrl+W or its
-close button, hides it and keeps Clocks running for the alarms; Ctrl+Q
-quits it, and no alarm rings until it starts again. Clocks does not wake
-a machine that is asleep.
+Alarms and timers ring whether Clocks runs or not. They are kept by the
+alarm service, a program of your session that starts with it, rings them
+and shows their notifications; Clocks only shows them and passes on what
+you change. Closing the window, with Ctrl+W or its close button, or
+quitting Clocks with Ctrl+Q changes nothing for them: the notification's
+**Stop** and **Snooze** answer an alarm with Clocks closed. A machine
+that is asleep is woken for the next alarm or the end of a timer, where
+its firmware can set the real-time clock's alarm. Where the alarm
+service cannot be reached, Clocks shows no alarms and no timers and says
+that a change could not be made.
 
-## Measure with the stopwatch
+## Measure with stopwatches
 
-In Stopwatch, **Start** starts it, **Lap** records a lap with its time and
-its difference from the lap before, **Pause** and **Resume** stop and go
-on, and **Clear** sets it back to zero. A stopwatch keeps at most 10,000
-laps. Escape pauses a running stopwatch and clears a paused one. The
-stopwatch is not kept when Clocks quits.
+Stopwatch lists your stopwatches, one at first. **New Stopwatch**, or
+Ctrl+N, adds another, up to 100; several run at once. Each row shows the
+stopwatch's name, if it has one, its time and how many laps it took, with
+a **Lap** button and a **Start** or **Pause** button.
+
+Select a row to open the stopwatch's page: its time large, and under it
+**Lap**, or **Reset** while it is paused, and **Start** or **Pause**. Each
+lap shows its time and its difference from the lap before, slower in red
+and faster in the accent colour; the newest is on top. A stopwatch keeps
+at most 10,000 laps. The menu of the page has:
+
+- **Rename**, to give the stopwatch a name.
+- **Copy Laps**, which copies the laps as a table that a spreadsheet
+  pastes into cells: the lap, its time and the total, in your language's
+  decimal format.
+- **Export Laps**, which saves them as a CSV file named after the
+  stopwatch and the day. The file follows RFC 4180, with a header line
+  `lap,lap seconds,total seconds` and seconds written with a point and
+  three decimals, so that every spreadsheet and program reads it alike
+  whatever its language.
+- **Delete**, which removes the stopwatch; **Undo** in the message that
+  follows brings it back, still counting.
+
+On the list, Escape pauses every running stopwatch. On a stopwatch's page,
+Escape pauses it, then resets it, then goes back to the list.
+
+Clocks keeps your stopwatches when it quits, a running one still counting.
+It stores each one's state and laps in the file
+`~/.local/state/atomos-clocks/stopwatches`, and for a running one the
+moment it started, read on two clocks: the time since the machine booted,
+and the date and time of day. Started again in the same boot, Clocks
+counts on by the time since boot, which a change of the date and time does
+not move. After a restart of the machine that count began anew, so Clocks
+counts on by the date and time of day instead: setting the clock back
+while the machine was off can make a stopwatch count too little, but
+never makes it count less than it had when it was kept. If the file cannot
+be read, Clocks shows one new stopwatch and leaves the file alone until
+your stopwatches change.
 
 ## Count down with a timer
 
@@ -63,8 +102,9 @@ hour, or set hours, minutes and seconds, up to 99 hours, 59 minutes and 59
 seconds; give it a title if you like, and start it. Ctrl+N adds another
 timer, and several run at once. Each timer can be paused, started again,
 reset and deleted. A timer that ends rings and sends a notification.
-Escape pauses every running timer. Clocks keeps the timers' durations and
-titles, but a timer running when Clocks quits does not go on.
+Escape pauses every running timer. The alarm service keeps the timers,
+running ones too: a timer goes on counting when Clocks quits, and across
+a restart of the machine by the clock's time.
 
 ## Time, zones and sleep
 
@@ -74,9 +114,9 @@ every clock follows at once, and an alarm set for 07:00 rings at 07:00 in
 the new zone. Whether times are shown in 12 or 24 hours is the system's
 setting, followed as it changes.
 
-The stopwatch and the timers count on while the machine sleeps, so that
-they say the time that really passed: a timer that ended during sleep
-rings as the machine wakes. The time of sunrise and sunset and the colour
+The stopwatches and the timers count on while the machine sleeps, so that
+they say the time that really passed: a timer that ends during sleep
+wakes the machine, where it can be woken, and rings. The time of sunrise and sunset and the colour
 of a world clock come from one calculation of the sun's position, which
 holds at the poles too, where the sun may neither rise nor set.
 
@@ -90,7 +130,7 @@ location service, and you add the places you want.
 | F1 | Opens this page |
 | F10 | Opens the main menu |
 | Ctrl+? | Lists the keys |
-| Ctrl+W | Closes the window; Clocks keeps running for the alarms |
+| Ctrl+W | Closes the window |
 | Ctrl+Q | Quits |
 | Ctrl+Alt+Page Down | Goes to the next section |
 | Ctrl+Alt+Page Up | Goes to the previous section |
@@ -98,7 +138,7 @@ location service, and you add the places you want.
 | Alt+2 | Goes to Alarms |
 | Alt+3 | Goes to Stopwatch |
 | Alt+4 | Goes to Timer |
-| Ctrl+N | Adds a world clock, an alarm or a timer, in that section |
-| Escape | In Stopwatch, pauses or clears; in Timer, pauses every timer |
+| Ctrl+N | Adds a world clock, an alarm, a stopwatch or a timer, in that section |
+| Escape | In Stopwatch, pauses every stopwatch, or on a stopwatch's page pauses, resets and goes back; in Timer, pauses every timer |
 
 Clocks has no settings of its own, and so no Preferences.

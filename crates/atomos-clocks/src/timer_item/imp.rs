@@ -3,14 +3,12 @@
 //! The timer item's subclass.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::sync::LazyLock;
 
 use atomos_clocks_model::timer::Timer;
 use glib::prelude::*;
-use glib::subclass::Signal;
 use glib::subclass::prelude::*;
 
-use crate::bell::Bell;
+use crate::alarm_service::AlarmService;
 use crate::clock::{Clock, Schedule};
 
 /// The timer item's subclass.
@@ -22,7 +20,7 @@ pub struct TimerItem {
     /// The clock it counts by.
     #[property(get, set, construct_only)]
     pub(super) clock: OnceCell<Clock>,
-    /// The identifier that tells it from the other timers of this run.
+    /// The identifier that tells it from every other timer.
     #[property(get)]
     pub(super) identifier: RefCell<String>,
     /// Its title, possibly empty.
@@ -48,8 +46,9 @@ pub struct TimerItem {
     /// The wake-up at the next change of its countdown, while it runs and
     /// is shown.
     pub(super) change: RefCell<Option<Schedule>>,
-    /// Its bell, which rings once when it ends.
-    pub(super) bell: Bell,
+    /// The service it is the service's timer of, which every change is
+    /// asked of.
+    pub(super) service: RefCell<Option<AlarmService>>,
 }
 
 impl Default for TimerItem {
@@ -66,13 +65,14 @@ impl Default for TimerItem {
             visible: Cell::default(),
             end: RefCell::default(),
             change: RefCell::default(),
-            bell: Bell::new(),
+            service: RefCell::default(),
         }
     }
 }
 
 impl TimerItem {
-    /// Retitles the timer, from its row's entry.
+    /// Retitles the timer, from its row's entry: shown at once, and asked
+    /// of the service.
     fn set_name(&self, name: String) {
         if *self.name.borrow() == name {
             return;
@@ -81,7 +81,7 @@ impl TimerItem {
         self.name.replace(name);
         let item = self.obj();
         item.notify_name();
-        item.emit_by_name::<()>("changed", &[]);
+        item.retitled();
     }
 
     /// Shows or hides its countdown, from its row.
@@ -103,21 +103,8 @@ impl ObjectSubclass for TimerItem {
 
 #[glib::derived_properties]
 impl ObjectImpl for TimerItem {
-    fn signals() -> &'static [Signal] {
-        static SIGNALS: LazyLock<Vec<Signal>> = LazyLock::new(|| {
-            vec![
-                // The timer ended and rings.
-                Signal::builder("ring").build(),
-                // Its title changed, and is to be kept.
-                Signal::builder("changed").build(),
-            ]
-        });
-        SIGNALS.as_ref()
-    }
-
     fn dispose(&self) {
         self.end.take();
         self.change.take();
-        self.bell.stop();
     }
 }

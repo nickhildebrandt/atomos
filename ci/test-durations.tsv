@@ -155,7 +155,9 @@ crates/atomos-clocks/tests/window.rs	Duration::from_mins(1)	a minute, the unit t
 crates/atomos-clocks/tests/window.rs	Duration::from_secs(1)	a second, the unit the Clocks' tests move a fixed clock by: a timer's and the stopwatch's
 crates/atomos-clocks/tests/window.rs	Duration::from_millis(100)	a tenth of a second, the stopwatch's resolution, and how far ahead the system clock's tests set a deadline
 crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(5)	a fixed clock's time since boot, which the deadline is set after
+crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(1)	how far a fixed clock is moved while its time since boot is withheld
 crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(7)	the time since boot of a fixed clock's deadline, which its description says
+crates/atomos-clocks/src/clock/mod.rs	Duration::from_secs(6)	a fixed clock's time since boot once moved, which it says again
 crates/atomos-sound-recorder/tests/window.rs	Duration::from_hours(24)	a day, by which a test recording is aged through its modification time
 crates/atomos-archive-manager-model/tests/archives.rs	Duration::from_hours(24)	a file a day newer than the archive's entry, set as its modification time
 crates/atomos-archive-manager-model/tests/failures.rs	Duration::from_hours(24 * 3650)	ten years before 1970, a time neither a DOS time nor a ZIP extended timestamp holds
@@ -224,3 +226,24 @@ crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	the bound of its own tim
 crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
 crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second
 crates/atomos-dhcp/tests/oracle.rs	Duration::from_millis(4_750)	the earliest a renewal may come: T1 of 5 s brought forward by a twentieth at most, asserted of what Kea and the client did
+crates/atomos-clocks-model/tests/schedule.rs	Duration::from_hours(1)	an hour, the unit the tests move their clocks and spans by
+crates/atomos-clocks-model/tests/schedule.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
+crates/atomos-clocks-model/tests/record.rs	Duration::from_hours(1)	an hour, the unit the tests move their clocks and spans by
+crates/atomos-clocks-model/src/moment.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
+crates/atomos-clocks-model/src/record.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
+crates/atomos-clocks-alarms/src/clocks.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
+crates/atomos-clocks-alarms/src/clocks.rs	Duration::from_millis(1)	a millisecond, the unit of the spans the tests read a clock in
+crates/atomos-clocks-alarms/src/store.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
+crates/atomos-clocks-alarms/tests/service.rs	Duration::from_secs(1)	a second, the unit the tests move their clocks and spans by
+crates/atomos-clocks-alarms/tests/service.rs	Duration::from_millis(1)	a millisecond, the unit of the spans the tests read a clock in
+crates/atomos-clocks-alarms/tests/service.rs	Duration::from_mins(1)	a minute, the unit the tests move a fixed clock by: an alarm's
+crates/atomos-clocks-alarms/tests/service.rs	Duration::from_hours(1)	an hour, the offset of London from Berlin the tests change the zone across
+crates/atomos-wake/src/wakes.rs	Duration::from_secs(1)	a moment of the boot clock the generated requests start from
+crates/atomos-wake/tests/serving.rs	Duration::from_mins(1)	a wake a minute ahead of the boot clock, the instant a person asks for
+crates/atomos-wake/tests/serving.rs	Duration::from_hours(1)	a wake an hour ahead of the boot clock, the instant a person asks for
+crates/atomos-wake/tests/serving.rs	Duration::from_hours(9 * 24)	a wake nine days ahead, one day beyond the horizon it is refused for
+crates/atomos-wake/tests/serving.rs	Duration::from_secs(1)	a wake one second after boot, an instant long past
+crates/atomos-wake/tests/serving.rs	Duration::from_millis(50)	a wake a moment ahead, which the broker is to see due
+crates/atomos-wake/tests/serving.rs	Duration::from_millis(20)	a wake a moment ahead, due before the service leaves
+crates/atomos-qemu/src/monitor.rs	Duration::from_secs(30)	the time an event is awaited for, an argument whose use the test is about
+crates/atomos-qemu/src/monitor.rs	Duration::from_millis(200)	a window: the event is never to come within it

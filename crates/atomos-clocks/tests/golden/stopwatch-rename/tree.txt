@@ -1,0 +1,84 @@
+Window AtomosClocksWindow [named]
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToastOverlay
+          Group AdwNavigationView
+            Group AdwNavigationPage [named]
+              Generic AtomosClocksStopwatchPage
+                Group AdwToolbarView
+                  Generic GtkBox
+                    Generic GtkBox
+                      Label GtkLabel "00\u{200e}" [named]
+                      Label GtkLabel "\u{2236}" [named]
+                      Label GtkLabel "00\u{200e}" [named]
+                      Label GtkLabel "\u{2236}" [named]
+                      Label GtkLabel "00" [named]
+                      Label GtkLabel "." [named]
+                      Label GtkLabel "0" [named]
+                    Generic GtkGrid
+                      Group GtkStack
+                        TabPanel GtkStackPage
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                        TabPanel GtkStackPage
+                      Group GtkStack
+                        TabPanel GtkStackPage
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                        TabPanel GtkStackPage
+                      Generic AdwBin
+                  Group GtkRevealer
+                    Generic GtkWindowHandle
+                      Generic GtkBox
+                        Group AdwHeaderBar
+                          Generic GtkWindowHandle
+                            Generic GtkCenterBox
+                              Generic AdwGizmo
+                                Generic GtkBox
+                                  Generic AdwBackButton
+                                    Button GtkButton [named]
+                                      Presentation GtkImage
+                              Generic AdwBin
+                                Generic AdwWindowTitle
+                                  Generic GtkBox
+                                    Label GtkLabel "Stopwatch" [named]
+                              Generic AdwGizmo
+                                Generic GtkBox
+                                  Button GtkMenuButton [named]
+                                    ToggleButton GtkToggleButton [named]
+                                      Generic GtkBox
+                                        Presentation GtkImage
+                                  Group GtkWindowControls
+                                    Button GtkButton [named] [described]
+                                      Presentation GtkImage
+                                    Button GtkButton [named] [described]
+                                      Presentation GtkImage
+                                    Button GtkButton [named] [described]
+                                      Presentation GtkImage
+                  Group GtkRevealer
+                    Generic GtkWindowHandle
+                      Generic GtkBox
+    AlertDialog AdwAlertDialog [named] [described]
+      Generic AdwBreakpointBin
+        Generic AdwFloatingSheet
+          Generic GtkWindowHandle
+          Generic AdwGizmo
+            Generic AdwBreakpointBin
+              Generic AdwGizmo
+                Generic GtkWindowHandle
+                  Generic GtkBox
+                    Generic GtkScrolledWindow
+                      Generic GtkViewport
+                        Generic GtkBox
+                          Generic AdwGizmo
+                            Label GtkLabel "Rename Stopwatch" [named]
+                          Generic AdwBin
+                            TextBox GtkEntry "" [named]
+                              None GtkText ""
+                                Label GtkLabel "Name" [named]
+                    Generic AdwGizmo
+                      Button GtkButton "_Cancel" [named]
+                        Label GtkLabel "_Cancel" [named]
+                      Button GtkButton "_Rename" [named]
+                        Label GtkLabel "_Rename" [named]

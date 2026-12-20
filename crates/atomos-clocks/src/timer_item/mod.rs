@@ -2,31 +2,33 @@
 
 //! A timer as the window shows it (GNOME Clocks 51.0's `Timer.Item`,
 //! `src/timer-item.vala`, whose state machine is the model's [`Timer`]):
-//! its title, its countdown, whether it runs, is paused or stopped, and the
-//! bell that rings once when it ends.
+//! its title, its countdown, and whether it runs, is paused or stopped.
+//!
+//! The timer is the alarm service's (decision 0138), which counts it, rings
+//! it when it ends and keeps it across a restart: the item shows the record
+//! the service last said ([`TimerItem::update`]) and asks the service for
+//! every change -- started, paused, reset, retitled.
 //!
 //! Upstream counted with `GLib.Timer`, which stops while the machine
 //! sleeps (F7), and polled it every 100 ms, also with the window hidden
 //! (F8). Here a running timer counts the time since boot and wakes twice
 //! at most: at its end, by a timer on `CLOCK_BOOTTIME` that fires on
 //! resume, and -- only while its row is shown -- when its countdown's text
-//! next changes. At its end it is stopped before it rings, so that it
-//! cannot ring twice, and its bell stops when it is started again, reset
-//! or removed (F23).
+//! next changes. At its end it is shown stopped, as the service stops it,
+//! so that it cannot ring twice (F23).
 
 mod imp;
 
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use atomos_clocks_model::record::{self, Record};
-use atomos_clocks_model::sound::TIMER_SOUND;
+use atomos_clocks_interface::interface::Call;
+use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{self, State, Timer};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
-use glib::prelude::*;
 use glib::subclass::prelude::*;
 
+use crate::alarm_service::AlarmService;
 use crate::clock::{Clock, Error, Schedule};
 
 glib::wrapper! {
@@ -34,33 +36,37 @@ glib::wrapper! {
     pub struct TimerItem(ObjectSubclass<imp::TimerItem>);
 }
 
-/// The number of timers this process made so far.
-static IDENTIFIERS: AtomicU64 = AtomicU64::new(0);
-
 impl TimerItem {
-    /// The item of `timer`, counting by `clock`.
+    /// The item of `timer`, counting by `clock`, whose changes are asked
+    /// of `service`.
     #[must_use]
-    pub fn new(timer: Timer, clock: &Clock) -> Self {
+    pub fn new(timer: Timer, clock: &Clock, service: Option<&AlarmService>) -> Self {
         let item: Self = glib::Object::builder().property("clock", clock).build();
         let imp = item.imp();
-        let number = IDENTIFIERS.fetch_add(1, Ordering::Relaxed);
-        imp.identifier.replace(format!("timer-{number}"));
-        imp.name.replace(timer.name.clone());
-        imp.timer.replace(timer);
-        item.refresh();
+        imp.identifier.replace(timer.id.clone());
+        imp.service.replace(service.cloned());
+        item.update(timer);
         item
+    }
+
+    /// Shows `timer`, as the service said it.
+    pub fn update(&self, timer: Timer) {
+        let imp = self.imp();
+        let named = *imp.name.borrow() != timer.name;
+        if named {
+            imp.name.replace(timer.name.clone());
+        }
+        imp.timer.replace(timer);
+        if named {
+            self.notify_name();
+        }
+        self.changed_state();
     }
 
     /// The timer.
     #[must_use]
     pub fn timer(&self) -> Timer {
         self.imp().timer.borrow().clone()
-    }
-
-    /// The timer's record, as the settings keep it.
-    #[must_use]
-    pub fn record(&self) -> Record {
-        record::timer_record(&self.imp().timer.borrow())
     }
 
     /// Where the timer is.
@@ -75,40 +81,43 @@ impl TimerItem {
         self.clock().boot()
     }
 
+    /// Asks the service `call`.
+    fn ask(&self, call: &Call) {
+        if let Some(service) = self.imp().service.borrow().as_ref() {
+            service.call(call);
+        }
+    }
+
     /// Starts it, from its whole duration or where it was paused.
     pub fn start(&self) {
-        let Some(now) = self.now() else { return };
-        self.imp().bell.stop();
-        self.imp().timer.borrow_mut().start(now);
-        self.changed_state();
+        self.ask(&Call::StartTimer(self.identifier()));
     }
 
     /// Pauses it.
     pub fn pause(&self) {
-        let Some(now) = self.now() else { return };
-        self.imp().timer.borrow_mut().pause(now);
-        self.changed_state();
+        self.ask(&Call::PauseTimer(self.identifier()));
     }
 
     /// Stops it, set to its whole duration again.
     pub fn reset(&self) {
-        self.imp().bell.stop();
-        self.imp().timer.borrow_mut().reset();
-        self.changed_state();
+        self.ask(&Call::ResetTimer(self.identifier()));
     }
 
-    /// Silences it for good, as when it is removed: no wake-up, no bell.
+    /// Its title changed: asked of the service, which keeps its countdown.
+    fn retitled(&self) {
+        let service = self.imp().service.borrow().clone();
+        if let Some(service) = service
+            && let Some(now) = service.moment(&self.clock())
+        {
+            service.call(&Call::SetTimer(record::timer_record(&self.timer(), &now)));
+        }
+    }
+
+    /// Stops following it, as when it is removed: no wake-up.
     pub fn silence(&self) {
         let imp = self.imp();
         imp.end.take();
         imp.change.take();
-        imp.bell.stop();
-    }
-
-    /// Whether its bell rings.
-    #[must_use]
-    pub fn is_belling(&self) -> bool {
-        self.imp().bell.is_ringing()
     }
 
     /// Whether it waits for its end, and for its countdown's next change.
@@ -205,33 +214,14 @@ impl TimerItem {
         self.wake_for_change();
     }
 
-    /// The end: stopped first, then it rings (F23).
+    /// The end: shown stopped, as the service stops it and rings it
+    /// (F23).
     fn end(&self) {
         let imp = self.imp();
         imp.timer.borrow_mut().finish();
         imp.end.take();
         imp.change.take();
         self.refresh();
-        imp.bell.ring(TIMER_SOUND, false);
-        self.emit_by_name::<()>("ring", &[]);
-    }
-
-    /// Calls `then` when the timer ends and rings.
-    pub fn connect_ring<F: Fn(&Self) + 'static>(&self, then: F) -> glib::SignalHandlerId {
-        self.connect_closure(
-            "ring",
-            false,
-            glib::closure_local!(move |item: &Self| then(item)),
-        )
-    }
-
-    /// Calls `then` when the timer's title changes.
-    pub fn connect_changed<F: Fn(&Self) + 'static>(&self, then: F) -> glib::SignalHandlerId {
-        self.connect_closure(
-            "changed",
-            false,
-            glib::closure_local!(move |item: &Self| then(item)),
-        )
     }
 }
 

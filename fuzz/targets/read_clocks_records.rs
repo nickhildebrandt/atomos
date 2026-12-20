@@ -7,10 +7,12 @@
 //! - `0`: the rest as a table of places, through `Table::read`: it reads or
 //!   fails naming a line within the text, never panics; a table that reads
 //!   finds each of its places by its identifier;
-//! - `1`: the rest decoded as a record of the settings -- keys and typed
-//!   values, the encoding below -- through `record::alarm` and
-//!   `record::timer`: each refuses or reads, never panics, and what reads
-//!   is written and reads back equal;
+//! - `1`: the rest decoded as a record -- keys and typed values, the
+//!   encoding below -- through `record::alarm`, `record::timer` and
+//!   `record::stopwatch`: each refuses or reads, never panics, and what
+//!   reads is written and reads back equal -- a timer read and written at
+//!   one moment --; a stopwatch read holds no more
+//!   laps than the limit, and the moment it started exactly while it runs;
 //! - `2`: the rest as a search of the embedded table, and as a world
 //!   clock's identifier: the search returns its limit, chosen by the second
 //!   byte, at most, and only places whose names -- or, for a city, whose
@@ -28,11 +30,15 @@
 //! new process every thousand runs, which bounds what a process leaks.
 
 use atomos_clocks_model::locations::{Kind, Name, Table, folded};
+use atomos_clocks_model::Timestamp;
+use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record::{self, Value};
+use atomos_clocks_model::stopwatch::{LAP_LIMIT, State};
 
-/// The keys an entry's first byte chooses from: every key of the two
-/// records, and one of neither.
-const KEYS: [&str; 11] = [
+/// The keys an entry's first byte chooses from: every key of the three
+/// records, and one of none (`colour`, kept at its index so that the
+/// corpus's entries keep their keys).
+const KEYS: [&str; 21] = [
     "id",
     "name",
     "hour",
@@ -44,7 +50,27 @@ const KEYS: [&str; 11] = [
     "sound",
     "duration",
     "colour",
+    "state",
+    "counted",
+    "started-boot",
+    "started",
+    "started-wall",
+    "laps",
+    "remaining",
+    "ends-boot",
+    "ends",
+    "ends-wall",
 ];
+
+/// The moment a timer is read and written at: a boot of its own, a day
+/// into it, at the start of 2026.
+fn now() -> Moment {
+    Moment {
+        boot: "6f1a2b3c-4d5e-4f60-8a9b-0c1d2e3f4a5b".to_owned(),
+        since_boot: std::time::Duration::from_secs(86_400),
+        wall: Timestamp::from_second(1_767_225_600).unwrap_or(Timestamp::UNIX_EPOCH),
+    }
+}
 
 /// The bytes of a run, read from the front.
 struct Bytes<'a>(&'a [u8]);
@@ -139,9 +165,20 @@ fn read_records(rest: &[u8]) {
         let again = record::alarm(&record::alarm_record(&alarm));
         assert_eq!(again.ok(), Some(alarm), "an alarm written reads back equal");
     }
-    if let Ok(timer) = record::timer(&entries) {
-        let again = record::timer(&record::timer_record(&timer));
+    let now = now();
+    if let Ok(timer) = record::timer(&entries, &now) {
+        let again = record::timer(&record::timer_record(&timer, &now), &now);
         assert_eq!(again.ok(), Some(timer), "a timer written reads back equal");
+    }
+    if let Ok(named) = record::stopwatch(&entries) {
+        assert!(named.kept.laps.len() <= LAP_LIMIT, "laps within the limit");
+        assert_eq!(
+            named.kept.started.is_some(),
+            named.kept.state == State::Running,
+            "a start exactly while it runs"
+        );
+        let again = record::stopwatch(&record::stopwatch_record(&named));
+        assert_eq!(again.ok(), Some(named), "a stopwatch written reads back equal");
     }
 }
 

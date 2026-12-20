@@ -89,20 +89,44 @@ msgstr "_Stabdyti"
 msgid "S_nooze"
 msgstr "_Atidėti"
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "Atstatyti"
+
+msgid "Start"
+msgstr "Paleisti"
+
+msgid "Pause"
+msgstr "Pristabdyti"
+
 msgid "St_art"
 msgstr "P_leisti"
 
 msgid "Title…"
 msgstr "Pavadinimas…"
-
-msgid "Pause"
-msgstr "Pristabdyti"
-
-msgid "Start"
-msgstr "Paleisti"
-
-msgid "Reset"
-msgstr "Atstatyti"
 
 msgid "Quick Start"
 msgstr "Greitai paleisti"
@@ -203,6 +227,9 @@ msgstr "_Laikmatis"
 
 msgid "Clock"
 msgstr "Laikrodžis"
+
+msgid "Stopwatch"
+msgstr ""
 
 msgid "Alarm Ringing"
 msgstr "Skamba žadintuvas"
@@ -468,6 +495,24 @@ msgstr "Žaislai"
 msgid "Lap %i"
 msgstr "Ratas %i"
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -566,6 +611,9 @@ msgstr "Laikas!"
 msgid "Timer countdown finished"
 msgstr "Laikmačio skaičiavimas baigėsi"
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr "_Pristabdyti"
 
@@ -577,6 +625,38 @@ msgstr "_Tęsti"
 
 msgid "_Clear"
 msgstr "Iš_valyti"
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "General"
@@ -651,6 +731,10 @@ msgid "Reset"
 msgstr "Atstatyti"
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr "Laikmatis"
 
@@ -688,18 +772,6 @@ msgid "Configured world clocks"
 msgstr "Nustatyti pasaulio laikrodžiai"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "Nustatyti žadintuvai"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr "Nustatyti laikmačiai"
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"

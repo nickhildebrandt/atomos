@@ -491,6 +491,17 @@ impl Machine {
         monitor::cable(&self.qmp, &format!("card{index}"), plugged)
     }
 
+    /// A connection of the test's own to the machine's QMP, for the events
+    /// it waits for (`monitor::Qmp::awaited`): made before what the event
+    /// follows, as an event QEMU sends while nobody listens is gone.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked.
+    pub fn monitor(&self) -> Result<monitor::Qmp, monitor::Error> {
+        monitor::Qmp::connect(&self.qmp)
+    }
+
     /// Press its reset button: started again at once, nothing shut down.
     ///
     /// # Errors
@@ -1168,6 +1179,7 @@ fn round_in(said: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead as _, Write as _};
     use std::path::Path;
     use std::time::Duration;
 
@@ -1398,6 +1410,51 @@ mod tests {
                 crate::timeout::Timeout::Boot.duration()
             ),
             "could not set up host forwarding rule\n"
+        );
+    }
+
+    #[test]
+    fn a_test_s_own_monitor_negotiates_on_its_machine_s_qmp_and_hears_its_events() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        // Under a directory deeper than an address: reached at its address.
+        let deep = deeper_than_an_address(temporary.path());
+        let mut machine = ended_before_its_line(&deep, "");
+        let directory = atomos_qemu::directory::Directory::open(&deep).expect("its directory");
+        machine.qmp = directory
+            .address(&deep.join("qmp.sock"))
+            .expect("an address");
+        let listener = std::os::unix::net::UnixListener::bind(&machine.qmp).expect("a socket");
+        // QEMU's side: its greeting, the negotiation answered, and an event
+        // after it, as one is sent while nobody asks.
+        let qemu = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            let mut reader = std::io::BufReader::new(stream);
+            writeln!(
+                writer,
+                r#"{{"QMP": {{"version": {{"qemu": {{"major": 10}}}}, "capabilities": []}}}}"#
+            )
+            .expect("greeted");
+            let mut negotiated = String::new();
+            reader.read_line(&mut negotiated).expect("negotiated");
+            writeln!(writer, r#"{{"return": {{}}}}"#).expect("answered");
+            writeln!(
+                writer,
+                r#"{{"event": "SUSPEND", "timestamp": {{"seconds": 1, "microseconds": 0}}}}"#
+            )
+            .expect("told");
+            negotiated
+        });
+        let mut monitor = machine
+            .monitor()
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let heard = monitor
+            .awaited("SUSPEND", crate::timeout::Timeout::Answer.duration())
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert!(heard.starts_with(r#"{"event": "SUSPEND""#), "{heard}");
+        assert_eq!(
+            qemu.join().expect("QEMU's side").trim(),
+            r#"{"execute":"qmp_capabilities"}"#
         );
     }
 

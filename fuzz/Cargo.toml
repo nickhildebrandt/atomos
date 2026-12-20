@@ -113,8 +113,8 @@ atomos-calculator-model = { path = "../crates/atomos-calculator-model" }
 # The integers, fractions and floats the Calculator's numbers are read
 # from, before GMP and MPFR read them (`read_multiprecision_numbers`).
 atomos-multiprecision = { path = "../crates/atomos-multiprecision" }
-# The Clocks' table of places, the settings' records of alarms and timers,
-# and a search for a place (`read_clocks_records`).
+# The Clocks' table of places, the records of alarms, timers and
+# stopwatches, and a search for a place (`read_clocks_records`).
 atomos-clocks-model = { path = "../crates/atomos-clocks-model" }
 # The Sound Recorder's waveform cache (`read_waveform`).
 atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
@@ -136,6 +136,9 @@ atomos-compositor = { path = "../crates/atomos-compositor" }
 atomos-text-editor-model = { path = "../crates/atomos-text-editor-model" }
 atomos-update = { path = "../crates/atomos-update" }
 atomos-vault = { path = "../crates/atomos-vault" }
+# A record on the wake broker's socket, and the files it judges who
+# connected by (`read_wake_request`, decision 0138).
+atomos-wake = { path = "../crates/atomos-wake" }
 # The world file the prober is handed, as both its readers read it
 # (`read_world`).
 atomos-world = { path = "../crates/atomos-world" }
@@ -464,6 +467,10 @@ path = "targets/read_kea_leases.rs"
 [[bin]]
 name = "read_link_fdinfo"
 path = "targets/read_link_fdinfo.rs"
+
+[[bin]]
+name = "read_wake_request"
+path = "targets/read_wake_request.rs"
 
 [[bin]]
 name = "read_protection"

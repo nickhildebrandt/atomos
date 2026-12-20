@@ -78,6 +78,28 @@ pub enum State {
     Missed,
 }
 
+impl State {
+    /// Every state, in the order an alarm goes through them.
+    pub const ALL: [Self; 4] = [Self::Ready, Self::Ringing, Self::Snoozing, Self::Missed];
+
+    /// The word a record keeps the state by.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Ringing => "ringing",
+            Self::Snoozing => "snoozing",
+            Self::Missed => "missed",
+        }
+    }
+
+    /// The state of a word; none for a word no state has.
+    #[must_use]
+    pub fn of_word(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|state| state.word() == word)
+    }
+}
+
 /// When an alarm rings next, and where it is in its ringing: kept by the
 /// alarm's methods alone, so that an alarm that is off is always ready.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -188,32 +210,50 @@ impl Alarm {
     /// Switches it on, ready for its next ring time, or off; an alarm
     /// already so is left as it is (`active`'s setter).
     pub fn set_active(&mut self, active: bool, now: &ZonedDateTime) {
-        if active == self.is_active() {
-            return;
-        }
-        self.schedule = Schedule {
-            ring_time: active.then(|| self.next_ring_time(now).timestamp()),
-            state: State::Ready,
-        };
-    }
-
-    /// After an edit: on, its ring time worked out anew, ready (`reset`).
-    pub fn reset(&mut self, now: &ZonedDateTime) {
-        self.schedule = Schedule {
-            ring_time: Some(self.next_ring_time(now).timestamp()),
-            state: State::Ready,
-        };
-    }
-
-    /// Snoozed: it rings again its snooze minutes after its ring time. An
-    /// alarm that is off stays off.
-    pub fn snooze(&mut self) {
-        if let Some(ring_time) = self.schedule.ring_time {
+        if active {
+            self.switch_on(now);
+        } else if self.is_active() {
             self.schedule = Schedule {
-                ring_time: Some(later(ring_time, self.snooze_minutes)),
-                state: State::Snoozing,
+                ring_time: None,
+                state: State::Ready,
             };
         }
+    }
+
+    /// Switches it on, ready for its next ring time, and says when it
+    /// rings; an alarm already on is left as it is.
+    pub fn switch_on(&mut self, now: &ZonedDateTime) -> Timestamp {
+        if let Some(ring_time) = self.schedule.ring_time {
+            return ring_time;
+        }
+        let ring_time = self.next_ring_time(now).timestamp();
+        self.schedule = Schedule {
+            ring_time: Some(ring_time),
+            state: State::Ready,
+        };
+        ring_time
+    }
+
+    /// After an edit: on, its ring time worked out anew, ready (`reset`);
+    /// says when it rings.
+    pub fn reset(&mut self, now: &ZonedDateTime) -> Timestamp {
+        let ring_time = self.next_ring_time(now).timestamp();
+        self.schedule = Schedule {
+            ring_time: Some(ring_time),
+            state: State::Ready,
+        };
+        ring_time
+    }
+
+    /// Snoozed: it rings again its snooze minutes after its ring time, which
+    /// it says. An alarm that is off stays off, and says none.
+    pub fn snooze(&mut self) -> Option<Timestamp> {
+        let ring_time = later(self.schedule.ring_time?, self.snooze_minutes);
+        self.schedule = Schedule {
+            ring_time: Some(ring_time),
+            state: State::Snoozing,
+        };
+        Some(ring_time)
     }
 
     /// Stopped, answered or `missed`: an alarm that rings once is switched
@@ -227,19 +267,20 @@ impl Alarm {
 
     /// The state at `now`: an alarm that is on rings from its ring time
     /// on, and counts as missed once its ring minutes have passed. Whether
-    /// its state changed.
+    /// its state or its ring time changed: a repeating alarm missed again
+    /// stays missed, set for its next day.
     pub fn tick(&mut self, now: &ZonedDateTime) -> bool {
         let Some(ring_time) = self.schedule.ring_time else {
             return false;
         };
-        let last = self.schedule.state;
+        let before = self.schedule.clone();
         let at = now.timestamp();
         if at >= later(ring_time, self.ring_minutes) {
             self.stop(now, true);
-        } else if last != State::Ringing && at >= ring_time {
+        } else if before.state != State::Ringing && at >= ring_time {
             self.schedule.state = State::Ringing;
         }
-        self.schedule.state != last
+        self.schedule != before
     }
 
     /// The zone changed: an alarm that waits for its ring time, ready or
@@ -249,6 +290,34 @@ impl Alarm {
         if self.is_active() && matches!(self.schedule.state, State::Ready | State::Missed) {
             self.schedule.ring_time = Some(self.next_ring_time(now).timestamp());
         }
+    }
+
+    /// The clock was set: an alarm that waits for its ring time, ready or
+    /// missed, takes the next occurrence of its wall-clock time after
+    /// `now` where that is sooner than its ring time -- the clock was set
+    /// back across it; a ring time the clock was set past stays, for
+    /// [`Alarm::tick`] to ring or miss.
+    pub fn reached_sooner(&mut self, now: &ZonedDateTime) {
+        if let Some(ring_time) = self.schedule.ring_time
+            && matches!(self.schedule.state, State::Ready | State::Missed)
+        {
+            let sooner = self.next_ring_time(now).timestamp();
+            if sooner < ring_time {
+                self.schedule.ring_time = Some(sooner);
+            }
+        }
+    }
+
+    /// The next instant its state changes at, while it is on: it begins to
+    /// ring at its ring time, and ringing, it is missed once its ring
+    /// minutes passed.
+    #[must_use]
+    pub fn next_change(&self) -> Option<Timestamp> {
+        let ring_time = self.schedule.ring_time?;
+        Some(match self.schedule.state {
+            State::Ringing => later(ring_time, self.ring_minutes),
+            State::Ready | State::Snoozing | State::Missed => ring_time,
+        })
     }
 
     /// Whether the two would ring at the same minute on some day: both on,
@@ -269,11 +338,17 @@ impl Alarm {
             && days(self).overlaps(days(other))
     }
 
-    /// The ring time a record holds, ready: on with it, off without.
-    pub fn restore(&mut self, ring_time: Option<Timestamp>) {
+    /// The ring time and state a record holds: on with a ring time, off
+    /// without. An alarm that is off is ready, or missed -- a one-time alarm
+    /// switched off as it rang unanswered ([`Alarm::stop`]); one that rings
+    /// or is snoozed has a ring time, and without one is taken as ready.
+    pub fn restore(&mut self, ring_time: Option<Timestamp>, state: State) {
         self.schedule = Schedule {
             ring_time,
-            state: State::Ready,
+            state: match (ring_time, state) {
+                (None, State::Ringing | State::Snoozing) => State::Ready,
+                (_, state) => state,
+            },
         };
     }
 }
@@ -423,18 +498,26 @@ mod tests {
         let evening = utc("2026-12-17T20:00:00Z");
         assert!(!alarm.tick(&evening), "an alarm that is off does nothing");
         alarm.set_active(true, &evening);
+        let ring_time = alarm.ring_time();
         alarm.set_active(true, &evening);
+        assert_eq!(alarm.ring_time(), ring_time, "an alarm on is left as it is");
+        assert_eq!(
+            Some(alarm.switch_on(&utc("2026-12-18T09:00:00Z"))),
+            ring_time,
+            "switched on again, it says the ring time it has"
+        );
         assert!(alarm.is_active());
         assert!(!alarm.tick(&utc("2026-12-18T06:59:59Z")));
         assert!(alarm.tick(&utc("2026-12-18T07:00:00Z")), "due at its time");
         assert_eq!(alarm.state(), State::Ringing);
         assert!(!alarm.tick(&utc("2026-12-18T07:01:00Z")));
-        alarm.snooze();
+        let snoozed = alarm.snooze();
         assert_eq!(alarm.state(), State::Snoozing);
         assert_eq!(
-            alarm.ring_time().map(|instant| instant.to_string()),
+            snoozed.map(|instant| instant.to_string()),
             Some("2026-12-18T07:10:00Z".to_owned())
         );
+        assert_eq!(alarm.ring_time(), snoozed);
         assert!(alarm.tick(&utc("2026-12-18T07:10:00Z")));
         assert!(
             alarm.tick(&utc("2026-12-18T07:15:00Z")),
@@ -442,7 +525,7 @@ mod tests {
         );
         assert_eq!(alarm.state(), State::Missed);
         assert!(!alarm.is_active(), "an alarm that rings once is off");
-        alarm.snooze();
+        assert_eq!(alarm.snooze(), None);
         assert!(!alarm.is_active(), "an alarm that is off is not snoozed");
     }
 
@@ -451,7 +534,10 @@ mod tests {
         let mut alarm = Alarm::new("a".to_owned(), 7, 0);
         alarm.days = Weekdays::EVERY_DAY;
         let morning = utc("2026-12-18T07:00:30Z");
-        alarm.reset(&utc("2026-12-18T06:00:00Z"));
+        assert_eq!(
+            alarm.reset(&utc("2026-12-18T06:00:00Z")).to_string(),
+            "2026-12-18T07:00:00Z"
+        );
         assert!(alarm.tick(&morning));
         alarm.stop(&morning, false);
         assert_eq!(alarm.state(), State::Ready);
@@ -461,6 +547,27 @@ mod tests {
         );
         alarm.set_active(false, &morning);
         assert!(!alarm.is_active());
+        alarm.set_active(false, &morning);
+        assert!(!alarm.is_active(), "an alarm off is left as it is");
+    }
+
+    #[test]
+    fn a_repeating_alarm_missed_again_is_set_for_its_next_day() {
+        let mut alarm = Alarm::new("a".to_owned(), 7, 0);
+        alarm.days = Weekdays::EVERY_DAY;
+        alarm.reset(&utc("2026-12-18T06:00:00Z"));
+        assert!(alarm.tick(&utc("2026-12-18T08:00:00Z")), "missed");
+        assert_eq!(alarm.state(), State::Missed);
+        assert!(
+            alarm.tick(&utc("2026-12-19T08:00:00Z")),
+            "missed again, its ring time moved"
+        );
+        assert_eq!(alarm.state(), State::Missed);
+        assert_eq!(
+            alarm.ring_time().map(|instant| instant.to_string()),
+            Some("2026-12-20T07:00:00Z".to_owned())
+        );
+        assert!(!alarm.tick(&utc("2026-12-19T09:00:00Z")), "nothing to move");
     }
 
     #[test]
@@ -503,12 +610,31 @@ mod tests {
     }
 
     #[test]
-    fn a_restored_alarm_is_ready() {
+    fn a_restored_alarm_keeps_its_state_and_one_that_is_off_is_ready() {
         let mut alarm = Alarm::new("a".to_owned(), 7, 0);
         let instant: Timestamp = Timestamp::from_second(0).unwrap_or(Timestamp::UNIX_EPOCH);
-        alarm.restore(Some(instant));
-        assert_eq!(alarm.ring_time(), Some(instant));
-        assert_eq!(alarm.state(), State::Ready);
+        for state in State::ALL {
+            alarm.restore(Some(instant), state);
+            assert_eq!(alarm.ring_time(), Some(instant));
+            assert_eq!(alarm.state(), state);
+            alarm.restore(None, state);
+            let off = if state == State::Missed {
+                State::Missed
+            } else {
+                State::Ready
+            };
+            assert_eq!(alarm.state(), off, "an alarm that is off");
+            assert!(!alarm.is_active());
+        }
+    }
+
+    #[test]
+    fn every_state_is_read_back_from_its_word_and_no_other_word_is() {
+        for state in State::ALL {
+            assert_eq!(State::of_word(state.word()), Some(state));
+        }
+        assert_eq!(State::of_word("rang"), None);
+        assert_eq!(State::of_word("Ready"), None);
     }
 
     #[test]

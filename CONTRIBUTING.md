@@ -425,13 +425,13 @@ on GnuTLS, and the kiosk's Chromium, on its bundled BoringSSL (decision
 
 ## §5 Workspace and dependency direction
 
-All sixty-six crates are created on day one, even while empty. Cutting a grown
+All sixty-nine crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-nine, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -548,6 +548,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer |
 | `atomos-dhcp` | DHCPv4 and the IPv4 address a link learns (decision 0137): one codec of DHCP's messages, the IPv4 and UDP around them and ARP's packets, shared by the client, atomos-testd's server and the installer's probe; the client as a state machine that decides and does nothing; the option policy and the privacy of each network; conflict detection by the authority over an address; IPv4 link-local; and public suffixes refused as search domains |
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, and telling systemd when it holds it |
+| `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
@@ -582,6 +583,8 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-calculator-model` | The Calculator's engine, without a screen: GNOME Calculator's language, numbers, units, functions and editing ported, every evaluation bounded in work |
 | `atomos-calculator` | The Calculator of the atomos Desktop: GNOME Calculator ported to Rust on GTK 4 and libadwaita |
 | `atomos-clocks-model` | The Clocks' engine, without a screen: GNOME Clocks' places, times, alarms, timers and stopwatch ported, the sun's elevation and every place's zone computed over the system's tz database |
+| `atomos-clocks-interface` | What the atomos Clocks and their alarm service share: the service's interface on the session bus, the engine's records as GVariants, and the files of a person's state |
+| `atomos-clocks-alarms` | The Clocks' alarm service of the atomos Desktop: a person's alarms and timers kept and rung with a sound and a notification while Clocks is closed, and the machine woken for them through atomos-wake |
 | `atomos-clocks` | The Clocks of the atomos Desktop: GNOME Clocks ported to Rust on GTK 4 and libadwaita |
 | `atomos-sound-recorder-model` | The Sound Recorder's model, without a screen: GNOME Sound Recorder's clock, ages, names, profiles, waveforms and the states of recording and playback ported, its waveform cache read and written |
 | `atomos-sound-recorder` | The Sound Recorder of the atomos Desktop: GNOME Sound Recorder ported to Rust on GTK 4, libadwaita and GStreamer |
@@ -607,8 +610,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
-  `atomos-testd`, `atomos-vault`, `atomos-keyring`, `atomos-dyndns` and `atomos-node`
-  depend on nothing from the build side. They run on the target
+  `atomos-wake`, `atomos-testd`, `atomos-vault`, `atomos-keyring`,
+  `atomos-dyndns` and `atomos-node` depend on nothing from the build side.
+  They run on the target
   system and must stay small and independently auditable.
 - `atomos-pools` depends on `atomos-init`, whose reader of a partition table
   it reads every disk's with, on `atomos-hardware`, whose one definition of
@@ -674,6 +678,18 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `atomos-modules` reads its writer of the shipper's settings and the name
   of its credential -- pure functions and data -- so that what the build
   writes and what the shipper reads are one format.
+- `atomos-wake` depends on `atomos-journal`, `atomos-version` and
+  `atomos-syscall`, whose pidfds, timers and `poll(2)` it judges a caller
+  and holds a wake by (decision 0125). It runs on the target as the one
+  holder of `CAP_WAKE_ALARM`, started by its socket (decision 0138). Its
+  `protocol` -- a pure reader and writer of a request and an answer -- is
+  the format decision 0138 states; the alarm service writes the same eight
+  bytes by its own copy, held to the same vectors, as a program's library
+  is no other program's dependency (§5d rule 4). `atomos-modules` and
+  `atomos-engine` read where its socket and its program are
+  (`serving::SOCKET`, `serving::PROGRAM`) -- constants, no process -- so
+  that the units the desktop writes and the program the build lays are
+  where the broker is.
 - `atomos-settings` depends on nothing of this project but
   `atomos-cryptography`, whose digest names a profile,
   `atomos-network-plan`, the plan it writes for the Network Manager,
@@ -880,6 +896,17 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `atomos-version`, `atomos-journal`, `atomos-textdomain` and
   `atomos-gettext` alone -- the last for the one message type every message
   of the desktop is named by (rule 28) -- and on GTK and libadwaita.
+  An app whose work goes on while its window is closed has a service of
+  its own beside it (decision 0138): the Clocks' alarm service,
+  `atomos-clocks-alarms`, a program on GLib, GIO and GStreamer without
+  GTK, which depends on the app's model, on `atomos-gettext`,
+  `atomos-textdomain`, `atomos-journal`, `atomos-version` and
+  `atomos-syscall`, whose clocks it watches. What the app and its service
+  share -- the service's interface on the bus, the records' form and the
+  files of a person's state -- is a library of its own,
+  `atomos-clocks-interface`, on the model and `atomos-gettext` alone,
+  which both programs depend on, as neither may depend on the other's
+  library (§5d rule 4).
   `atomos-textdomain` depends on nothing of this project: it is the C
   library's two calls that bind a domain, behind a safe interface, and
   nothing else (§3).

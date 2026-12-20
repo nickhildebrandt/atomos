@@ -70,6 +70,9 @@ const FOUNDATION: &[&str] = &[
     // The journal shipper's settings, written by the telemetry module as the
     // shipper reads them (roadmap M7.5).
     "../atomos-node/src",
+    // Where the wake broker's socket and program are, which the desktop's
+    // units name (decision 0138).
+    "../atomos-wake/src",
 ];
 
 fn main() {

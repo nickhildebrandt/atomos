@@ -485,7 +485,7 @@ check_toolchain() {
 # One list, so that adding one is a visible diff here; the deps stage holds
 # it to the manifests and to what links them (ci/licence-boundary.py).
 GPL_CRATES=(atomos-calculator atomos-calculator-model)
-GPL_CRATES+=(atomos-clocks atomos-clocks-model)
+GPL_CRATES+=(atomos-clocks atomos-clocks-model atomos-clocks-interface atomos-clocks-alarms)
 GPL_CRATES+=(atomos-sound-recorder atomos-sound-recorder-model)
 GPL_CRATES+=(atomos-archive-manager atomos-archive-manager-model)
 GPL_CRATES+=(atomos-compositor atomos-multiprecision)
@@ -736,8 +736,9 @@ check_dependency_direction() {
         # And Debian's packages and an image's layers read, and a test's
         # written, by the one tar reader and writer (decision 0135).
         # And where a value of the configuration was written, which a
-        # refusal names (decision 0126).
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive"
+        # refusal names (decision 0126). And where the wake broker's socket
+        # and program are (decision 0138).
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-wake"
         "atomos-modulekit: atomos-config"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -759,8 +760,10 @@ check_dependency_direction() {
         # journal shipper's settings, written by the telemetry module as the
         # shipper reads them (roadmap M7.5).
         # And a package's two tar archives, written by the one tar writer in
-        # ustar, which dpkg reads (decision 0135).
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive"
+        # ustar, which dpkg reads (decision 0135). And where the wake
+        # broker's socket and program are, which the desktop's units name
+        # (decision 0138).
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch atomos-cryptography atomos-journal atomos-feeds atomos-vault atomos-ingress atomos-yaml atomos-node atomos-archive atomos-wake"
         "atomos-cache: atomos-cryptography atomos-syscall"
         # And an error made text, said with every cause under it (§5d rule
         # 39): the fetch scheduler's stop names what stopped it whole. And
@@ -832,6 +835,10 @@ check_dependency_direction() {
         # certificate, the policy's TLS, the journal's reader of its files,
         # and its version; nothing from the build side.
         "atomos-node: atomos-cryptography atomos-https atomos-journal atomos-version atomos-syscall"
+        # The broker of a person's wake (decision 0138): what it says, its
+        # version, and the pidfds, timers and poll(2) it judges a caller and
+        # holds a wake by; nothing from the build side.
+        "atomos-wake: atomos-journal atomos-syscall atomos-version"
         # One HTTPS client (Q-237): both sides ask over it, so it depends on
         # nothing of this project but the policy's TLS client.
         "atomos-https: atomos-cryptography"
@@ -974,7 +981,9 @@ check_dependency_direction() {
         "atomos-calculator-model: atomos-gettext atomos-multiprecision"
         "atomos-calculator: atomos-calculator-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version"
         "atomos-clocks-model: atomos-gettext"
-        "atomos-clocks: atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall"
+        "atomos-clocks-interface: atomos-clocks-model atomos-gettext"
+        "atomos-clocks-alarms: atomos-clocks-interface atomos-clocks-model atomos-gettext atomos-journal atomos-syscall atomos-textdomain atomos-version"
+        "atomos-clocks: atomos-clocks-interface atomos-clocks-model atomos-desktop-kit atomos-gettext atomos-journal atomos-version atomos-syscall"
         "atomos-sound-recorder-model: atomos-gettext"
         "atomos-sound-recorder: atomos-desktop-kit atomos-gettext atomos-journal atomos-sound-recorder-model atomos-version"
         # The tar and ZIP formats, read and written by atomos itself
@@ -4595,7 +4604,7 @@ check_one_way_of_speaking() {
     # that build says as a warning.
     # And the atomos Desktop's one journal line (§5d rule 27): every app
     # inside an image says it through the kit's `journal::say`, one file.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node)/|^crates/atomos-desktop-kit/src/journal\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms)/|^crates/atomos-desktop-kit/src/journal\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

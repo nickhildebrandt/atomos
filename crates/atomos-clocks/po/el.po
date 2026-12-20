@@ -89,20 +89,44 @@ msgstr "_Διακοπή"
 msgid "S_nooze"
 msgstr "Α_ναβολή"
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "Επαναφορά"
+
+msgid "Start"
+msgstr "Έναρξη"
+
+msgid "Pause"
+msgstr "Παύση"
+
 msgid "St_art"
 msgstr "Έ_ναρξη"
 
 msgid "Title…"
 msgstr "Τίτλος…"
-
-msgid "Pause"
-msgstr "Παύση"
-
-msgid "Start"
-msgstr "Έναρξη"
-
-msgid "Reset"
-msgstr "Επαναφορά"
 
 msgid "Quick Start"
 msgstr "Γρήγορη εκκίνηση"
@@ -203,6 +227,9 @@ msgstr "_Αντίστροφη μέτρηση"
 
 msgid "Clock"
 msgstr "Ρολόι"
+
+msgid "Stopwatch"
+msgstr ""
 
 msgid "Alarm Ringing"
 msgstr "Κουδούνισμα ξυπνητιριού"
@@ -463,6 +490,24 @@ msgstr "Παιχνίδια"
 msgid "Lap %i"
 msgstr "Γύρος %i"
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -566,6 +611,9 @@ msgstr "Τέλος χρόνου!"
 msgid "Timer countdown finished"
 msgstr "Η αντίστροφη μέτρηση τελείωσε"
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr "_Παύση"
 
@@ -577,6 +625,37 @@ msgstr "Σ_υνέχεια"
 
 msgid "_Clear"
 msgstr "_Εκκαθάριση"
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "General"
@@ -651,6 +730,10 @@ msgid "Reset"
 msgstr "Επαναφορά"
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr "Αντίστροφη μέτρηση"
 
@@ -688,18 +771,6 @@ msgid "Configured world clocks"
 msgstr "Ρυθμισμένα παγκόσμια ρολόγια"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "Ρυθμισμένες ειδοποιήσεις"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr "Ρυθμισμένοι χρονοδιακόπτες"
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"

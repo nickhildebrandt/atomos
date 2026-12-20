@@ -89,20 +89,44 @@ msgstr "_გაჩერება"
 msgid "S_nooze"
 msgstr "ჩაჩუ_მება"
 
+msgid "No Stopwatches"
+msgstr ""
+
+msgid "_New Stopwatch"
+msgstr ""
+
+msgid "_Rename…"
+msgstr ""
+
+msgid "_Copy Laps"
+msgstr ""
+
+msgid "_Export Laps…"
+msgstr ""
+
+msgid "_Delete"
+msgstr ""
+
+msgid "Stopwatch Menu"
+msgstr ""
+
+msgid "Lap"
+msgstr ""
+
+msgid "Reset"
+msgstr "საწყისი პარამეტრები"
+
+msgid "Start"
+msgstr "გაშვება"
+
+msgid "Pause"
+msgstr "შეჩერება"
+
 msgid "St_art"
 msgstr "გ_აშვება"
 
 msgid "Title…"
 msgstr "სათაური…"
-
-msgid "Pause"
-msgstr "შეჩერება"
-
-msgid "Start"
-msgstr "გაშვება"
-
-msgid "Reset"
-msgstr "საწყისი პარამეტრები"
 
 msgid "Quick Start"
 msgstr "სწრაფი დაწყება"
@@ -203,6 +227,9 @@ msgstr "_წამმზომი"
 
 msgid "Clock"
 msgstr "საათი"
+
+msgid "Stopwatch"
+msgstr ""
 
 msgid "Alarm Ringing"
 msgstr "მაღვიძარა რეკავს"
@@ -463,6 +490,24 @@ msgstr "სათამაშოები"
 msgid "Lap %i"
 msgstr "წრე %i"
 
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Lap time"
+msgstr ""
+
+#. Translators: A column's heading of a stopwatch's laps, copied to
+#. be pasted into a spreadsheet
+msgctxt "Columns of the laps copied"
+msgid "Total"
+msgstr ""
+
 msgid "Keyboard Shortcuts"
 msgstr ""
 
@@ -559,6 +604,9 @@ msgstr "დრო გავიდა!"
 msgid "Timer countdown finished"
 msgstr "წამმზომის ათვლა დასრულდა"
 
+msgid "Alarms and timers could not be changed"
+msgstr ""
+
 msgid "_Pause"
 msgstr "_შეჩერება"
 
@@ -570,6 +618,37 @@ msgstr "გაგრძ_ელება"
 
 msgid "_Clear"
 msgstr "_გასუფთავება"
+
+#. Translators: Tooltip for the + button
+msgid "New Stopwatch"
+msgstr ""
+
+#. Translators: %s is how many laps a stopwatch took, such as 3.
+msgid "%s lap"
+msgid_plural "%s laps"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Rename Stopwatch"
+msgstr ""
+
+msgid "_Rename"
+msgstr ""
+
+msgid "Stopwatch deleted"
+msgstr ""
+
+msgid "_Undo"
+msgstr ""
+
+msgid "Laps copied"
+msgstr ""
+
+msgid "Export Laps"
+msgstr ""
+
+msgid "The laps could not be written"
+msgstr ""
 
 msgctxt "shortcut window"
 msgid "General"
@@ -644,6 +723,10 @@ msgid "Reset"
 msgstr "საწყისი პარამეტრები"
 
 msgctxt "shortcut window"
+msgid "New Stopwatch"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Timer"
 msgstr "წამმზომი"
 
@@ -681,18 +764,6 @@ msgid "Configured world clocks"
 msgstr "მორგებული მსოფლიო საათები"
 
 msgid "List of world clocks to show."
-msgstr ""
-
-msgid "Configured alarms"
-msgstr "მორგებული განგაშები"
-
-msgid "List of alarms set."
-msgstr ""
-
-msgid "Configured Timers"
-msgstr "მორგებული ტაიმერები"
-
-msgid "List of timers set."
 msgstr ""
 
 msgid "Panel state"

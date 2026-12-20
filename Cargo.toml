@@ -1,4 +1,4 @@
-# The sixty-two crates of CONTRIBUTING.md §5, each added deliberately and
+# The sixty-nine crates of CONTRIBUTING.md §5, each added deliberately and
 # with its reason written down. Cutting a grown monolith into crates afterwards
 # does not work: by the time you try, everything depends on everything.
 
@@ -54,6 +54,8 @@ members = [
     "crates/atomos-calculator-model",
     "crates/atomos-calculator",
     "crates/atomos-clocks-model",
+    "crates/atomos-clocks-interface",
+    "crates/atomos-clocks-alarms",
     "crates/atomos-clocks",
     "crates/atomos-sound-recorder-model",
     "crates/atomos-sound-recorder",
@@ -71,6 +73,7 @@ members = [
     "crates/atomos-dhcp",
     "crates/atomos-text-editor-model",
     "crates/atomos-text-editor",
+    "crates/atomos-wake",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
@@ -225,6 +228,8 @@ atomos-engine = { path = "crates/atomos-engine", version = "0.1.0" }
 atomos-epoch = { path = "crates/atomos-epoch", version = "0.1.0" }
 atomos-calculator-model = { path = "crates/atomos-calculator-model", version = "0.1.0" }
 atomos-clocks-model = { path = "crates/atomos-clocks-model", version = "0.1.0" }
+atomos-clocks-interface = { path = "crates/atomos-clocks-interface", version = "0.1.0" }
+atomos-clocks-alarms = { path = "crates/atomos-clocks-alarms", version = "0.1.0" }
 atomos-sound-recorder-model = { path = "crates/atomos-sound-recorder-model", version = "0.1.0" }
 atomos-archive-manager-model = { path = "crates/atomos-archive-manager-model", version = "0.1.0" }
 atomos-desktop-kit = { path = "crates/atomos-desktop-kit", version = "0.1.0" }
@@ -266,6 +271,7 @@ atomos-tui = { path = "crates/atomos-tui", version = "0.1.0" }
 atomos-update = { path = "crates/atomos-update", version = "0.1.0" }
 atomos-vault = { path = "crates/atomos-vault", version = "0.1.0" }
 atomos-version = { path = "crates/atomos-version", version = "0.1.0" }
+atomos-wake = { path = "crates/atomos-wake", version = "0.1.0" }
 atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
 atomos-world = { path = "crates/atomos-world", version = "0.1.0" }
 
