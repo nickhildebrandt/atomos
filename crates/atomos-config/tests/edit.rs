@@ -155,7 +155,7 @@ fn corpus() -> Vec<(String, String)> {
 
 /// The listings that are no YAML as written: a template's loop, which the
 /// editor refuses at its line until the configuration leaves Jinja (M3.1).
-const TEMPLATED: [&str; 1] = ["docs/schema/README.md:180"];
+const TEMPLATED: [&str; 1] = ["docs/schema/README.md:181"];
 
 /// The corpus, each read; a templated listing refused as one.
 fn documents() -> Vec<(String, String, Document)> {

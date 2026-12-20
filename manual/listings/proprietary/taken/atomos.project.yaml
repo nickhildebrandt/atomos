@@ -1,0 +1,20 @@
+# studio -- a project that takes what is proprietary: its desks get their
+# processors' microcode, the firmware their graphics, sound and wireless
+# need, and the video drivers that decode H.264 and HEVC.
+
+name: studio
+
+sites:
+  - name: studio
+    timezone: Europe/Berlin  # the machines' clocks: the zone they stand in
+    country: DE  # the radio's rules: channels and power a wireless card may use
+
+# Whether the images take what is proprietary: processor microcode, the
+# firmware most wireless, graphics and audio hardware needs, and codecs
+# under patent pools (H.264, HEVC, AAC). false keeps them out, but for
+# the decoders Mesa carries: a weakening, proprietary-left-out.
+proprietary: true
+
+machines:
+  - name: desk
+    instances: one

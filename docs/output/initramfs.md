@@ -11,7 +11,8 @@ decision 0061) -- the rescue shell `atomos.rescue` opens (Debian's static busybo
 entry replaces them, which the init reads the root from and holds the
 kernel's line to ([decision 0102](../decisions/0102-the-image-s-own-command-line.md),
 [the init](../boot/atomos-init.md#the-images-own-command-line)) — and, first
-of all, the processor's microcode. The root filesystem is not in it: it lies in its slot on the disk
+of all, the processor's microcode, on a real machine whose project consents
+to what is proprietary. The root filesystem is not in it: it lies in its slot on the disk
 ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)),
 on every machine (decision 0063).
 
@@ -105,8 +106,10 @@ images the way a build does, and the compressor is gone.
 ## The microcode goes first
 
 `kernel/x86/microcode/GenuineIntel.bin` and `kernel/x86/microcode/AuthenticAMD.bin`
-are the first entries in the archive, on every image ([§12c](../../CONTRIBUTING.md),
-Q-068). The kernel applies a microcode update before it does anything else, and
+are the first entries in the archive on every real machine whose project
+consents to what is proprietary ([§12c](../../CONTRIBUTING.md), Q-521,
+[decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md)).
+The kernel applies a microcode update before it does anything else, and
 it finds one only in an **uncompressed** archive at the **start** of the initrd,
 under exactly those names. The archive is uncompressed anyway (above), so one
 archive is both — no second one prepended to it.
@@ -114,9 +117,15 @@ archive is both — no second one prepended to it.
 Each file is every update the Debian package ships, concatenated in name order,
 which is what Debian's own initramfs hook does: the kernel picks the update that
 matches the processor it finds, and the wrong vendor's file is inert. An image
-without either is refused rather than shipped, because the `kernel` module
-installs both on every image and an image without them is one in which that step
-did not run.
+that should carry them and lacks either is refused rather than shipped, because
+the `kernel` module installs both there and an image without them is one in
+which that step did not run.
+
+A virtual machine's archive has none: Linux keeps its microcode loader off
+under a hypervisor (`check_loader_disabled_bsp()` in
+`arch/x86/kernel/cpu/microcode/core.c`), and the processor runs what its host
+loaded. A project that writes `proprietary: false` has none either, and says
+so by [`proprietary-left-out`](../warnings/proprietary-left-out.md).
 
 ## Related
 

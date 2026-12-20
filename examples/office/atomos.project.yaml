@@ -26,6 +26,8 @@ networks:
   - name: external
     internet: exposed
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 # Each machine, once: its name is its host name, and its file is named after
 # it (gw01.atomos.yaml). The gateway runs `private` and is told of every other
 # machine on it, which it answers by name there.

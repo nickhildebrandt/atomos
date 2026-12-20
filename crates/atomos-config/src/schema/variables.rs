@@ -244,9 +244,11 @@ fn unstructured(error: &serde_saphyr::Error) -> String {
 /// not a file anybody has open, and its name in the excerpt would be
 /// `<input>`.
 pub fn structured(text: &str) -> Result<Datum, Unstructured> {
-    serde_saphyr::from_str::<Datum>(text).map_err(|error| Unstructured {
-        why: Box::new(error),
-    })
+    serde_saphyr::from_str_with_options::<Datum>(text, crate::project::yaml_1_2()).map_err(
+        |error| Unstructured {
+            why: Box::new(error),
+        },
+    )
 }
 
 /// Just the variables, for reading the block before the file is renderable.
@@ -363,14 +365,17 @@ pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Spanned<Var
         "\n".repeat(usize::try_from(block.line).unwrap_or(1) - 1),
         block.text
     );
-    let read: JustTheBlock = serde_saphyr::from_str(&padded).map_err(|error| Error::Parse {
-        path: path.to_owned(),
-        location: error.location().map(|where_it_is| Location {
-            line: where_it_is.line(),
-            column: where_it_is.column(),
-        }),
-        message: format!("the variables block: {}", crate::parser_said(&error)),
-    })?;
+    let read: JustTheBlock =
+        serde_saphyr::from_str_with_options(&padded, crate::project::yaml_1_2()).map_err(
+            |error| Error::Parse {
+                path: path.to_owned(),
+                location: error.location().map(|where_it_is| Location {
+                    line: where_it_is.line(),
+                    column: where_it_is.column(),
+                }),
+                message: format!("the variables block: {}", crate::parser_said(&error)),
+            },
+        )?;
     validate(path, &read.variables)?;
     Ok(read.variables)
 }

@@ -40,6 +40,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(pools_on_external_disks(config));
     out.extend(root_over_ssh(config));
     out.extend(updates_by_stick_alone(config));
+    out.extend(proprietary_left_out(config));
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
     out.extend(external_administrators(config));
@@ -267,6 +268,31 @@ fn updates_by_stick_alone(config: &Config) -> Option<Warning> {
             ),
         )
         .at("updates.reachable_from", crate::schema::at(written)),
+    )
+}
+
+/// A project that takes nothing proprietary (Q-521): said at its
+/// `proprietary` line, for every machine of it that goes without something
+/// for it -- each part with what it costs there -- and a build error until
+/// the project acknowledges it; nothing on a machine that would take
+/// nothing proprietary anyway.
+fn proprietary_left_out(config: &Config) -> Option<Warning> {
+    let left_out = crate::proprietary::left_out(config);
+    if left_out.is_empty() {
+        return None;
+    }
+    let written = &config.proprietary;
+    Some(
+        Warning::new(
+            &warnings::PROPRIETARY_LEFT_OUT,
+            format!(
+                "the project takes nothing proprietary (proprietary: false, line {} of its file), \
+                 so this machine goes without {}",
+                written.defined.line(),
+                left_out.join("; ")
+            ),
+        )
+        .at("proprietary", crate::schema::at(written)),
     )
 }
 

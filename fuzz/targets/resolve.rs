@@ -20,7 +20,7 @@ fn exercise(data: &[u8]) {
     let Ok(text) = std::str::from_utf8(&table) else {
         return;
     };
-    let Ok(catalogue) = atomos_engine::index::Catalogue::of(text, "http://archive/debian") else {
+    let Ok(catalogue) = atomos_engine::index::Catalogue::of(text, "http://archive/debian", Some(atomos_engine::index::Component::Main)) else {
         return;
     };
     let universe = Universe::of(&catalogue);

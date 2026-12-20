@@ -3,7 +3,8 @@
 //! Everything atomos asks a person (CONTRIBUTING §6b).
 //!
 //! One crate for every question -- a passphrase, a confirmation before a disk
-//! is overwritten, and the installer's screens when they come -- so that the
+//! is overwritten, one of a few words, and the installer's screens when
+//! they come -- so that the
 //! look, the keys and the care taken cannot drift apart between two tools.
 //! `atomos-output` shows what a command does;
 //! this is the half that waits for an answer.
@@ -55,6 +56,17 @@ pub enum Error {
     /// What was typed is not text.
     #[error("{0} is not UTF-8 text")]
     NotText(String),
+
+    /// What was answered is none of the words the question takes. The
+    /// answer itself is not said: it may have been a line meant for the
+    /// next question, a passphrase.
+    #[error("{what} was answered with none of {}", .words.join(", "))]
+    NoneOf {
+        /// What was asked.
+        what: String,
+        /// The words it takes.
+        words: Vec<String>,
+    },
 
     /// A line longer than any answer here.
     #[error("{what} is longer than {LONGEST} bytes, which no passphrase or secret here is")]
@@ -121,6 +133,41 @@ pub fn confirm(question: &str, word: &str) -> Result<bool, Error> {
     let line = a_line(question, std::io::stdin().as_fd())?;
     let typed = std::str::from_utf8(&line).map_err(|_| Error::NotText(question.to_owned()))?;
     Ok(one_line(typed).trim() == word)
+}
+
+/// Ask a question one of `words` answers -- `true` or `false`, say -- and
+/// answer which: on the terminal where there is one, and as a line of
+/// standard input where there is not, which is how a script answers. The
+/// question is said on standard error either way, so that a log shows what
+/// the line answered.
+///
+/// # Errors
+///
+/// [`Error::NoneOf`] for an answer that is none of `words`, and [`Error`]
+/// where the answer cannot be read.
+pub fn answer(what: &str, question: &str, words: &[&str]) -> Result<String, Error> {
+    answer_from(what, question, words, std::io::stdin().as_fd())
+}
+
+/// [`answer`], asked of `input`.
+fn answer_from(
+    what: &str,
+    question: &str,
+    words: &[&str],
+    input: BorrowedFd<'_>,
+) -> Result<String, Error> {
+    prompt(&format!("{question} Answer {}: ", words.join(" or ")))?;
+    let line = a_line(what, input)?;
+    let typed = std::str::from_utf8(&line).map_err(|_| Error::NotText(what.to_owned()))?;
+    let typed = one_line(typed).trim();
+    words
+        .iter()
+        .find(|word| **word == typed)
+        .map(|word| (*word).to_owned())
+        .ok_or_else(|| Error::NoneOf {
+            what: what.to_owned(),
+            words: words.iter().map(|word| (*word).to_owned()).collect(),
+        })
 }
 
 /// A prompt on the terminal, the cursor left after it.
@@ -196,7 +243,7 @@ mod tests {
 
     use secrecy::ExposeSecret as _;
 
-    use super::{Error, one_line, secret_from};
+    use super::{Error, answer_from, one_line, secret_from};
 
     /// What [`secret_from`] reads of `written`, sent down a pipe -- no
     /// terminal, so no echo to turn off -- by a writer of its own, as a
@@ -230,6 +277,40 @@ mod tests {
         assert!(matches!(
             read_of(vec![b'x'; super::LONGEST + 1]),
             Err(Error::TooLong { .. })
+        ));
+    }
+
+    /// What [`answer_from`] answers of `written`, sent down a pipe.
+    fn answered(written: &[u8]) -> Result<String, Error> {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        writer.write_all(written).expect("written");
+        drop(writer);
+        answer_from(
+            "the consent",
+            "Take it?",
+            &["true", "false"],
+            reader.as_fd(),
+        )
+    }
+
+    #[test]
+    fn an_answer_is_one_of_the_words_and_nothing_else() {
+        assert_eq!(answered(b"true\n").ok().as_deref(), Some("true"));
+        assert_eq!(answered(b"  false \r\nmore").ok().as_deref(), Some("false"));
+        let none = answered(b"a passphrase\n").expect_err("none of the words");
+        assert!(matches!(&none, Error::NoneOf { what, .. } if what == "the consent"));
+        assert_eq!(
+            none.to_string(),
+            "the consent was answered with none of true, false",
+            "what was typed is not said: it may be a secret"
+        );
+        assert!(matches!(
+            answered(b"").expect_err("nothing"),
+            Error::NoneOf { .. }
+        ));
+        assert!(matches!(
+            answered(&[0xff, b'\n']),
+            Err(Error::NotText(what)) if what == "the consent"
         ));
     }
 

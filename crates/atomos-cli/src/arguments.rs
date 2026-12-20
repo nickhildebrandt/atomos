@@ -922,6 +922,12 @@ pub struct InitArguments {
     /// there, rather than print it: it is kept nowhere else.
     #[arg(long)]
     pub recovery_key_file: Option<PathBuf>,
+    /// Whether the project's images take what is proprietary: processor
+    /// microcode, non-free firmware, codecs under patent pools -- `true` or
+    /// `false`. Asked where it is not given; under `--yes`, nobody is asked,
+    /// and it is to be given.
+    #[arg(long, value_name = "TRUE_OR_FALSE")]
+    pub proprietary: Option<bool>,
 }
 
 /// What `atomos admin add` appoints the one it admits to (decision 0096).

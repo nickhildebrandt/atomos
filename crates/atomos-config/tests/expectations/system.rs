@@ -437,15 +437,23 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
     assert_eq!(partition.origin.line, Some(5));
     found_wherever_it_is(&partition.check);
 
-    // And it claims no firmware blobs, which a virtual machine is built without
-    // (Q-068) -- the booted machine is what found this claim being made of it.
-    assert!(
-        !vm.iter()
-            .any(|expectation| expectation.id == "base:firmware")
-    );
+    // And it claims neither firmware blobs nor microcode, which a virtual
+    // machine is built without (Q-521) -- the booted machine is what found
+    // the firmware claim being made of it -- and still the revision its
+    // processor runs.
+    for taken in [
+        "base:firmware",
+        "base:microcode/intel",
+        "base:microcode/amd",
+    ] {
+        assert!(
+            !vm.iter().any(|expectation| expectation.id == taken),
+            "{taken}"
+        );
+    }
     assert!(
         vm.iter()
-            .any(|expectation| expectation.id == "base:microcode/intel")
+            .any(|expectation| expectation.id == "base:microcode/revision")
     );
     let real = claims("");
     assert!(

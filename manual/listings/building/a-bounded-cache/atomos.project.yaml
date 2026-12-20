@@ -9,6 +9,8 @@ name: office
 cache:
   size: 80GiB
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 machines:
   - name: gw
     instances: one

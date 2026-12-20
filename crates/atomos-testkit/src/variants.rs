@@ -166,6 +166,8 @@ struct Draft {
     sleep: &'static str,
     /// Whether the project names the instance's domain.
     domain: bool,
+    /// Whether the project takes nothing proprietary (Q-521).
+    left_out: bool,
     /// Whole top-level blocks of the project's file, as written.
     project: Vec<String>,
     users: Vec<String>,
@@ -209,8 +211,9 @@ impl Draft {
     /// The project's file of the machine `name`: its domain, its one site
     /// -- a radio's country where the site's clock does not settle it -- the
     /// free threat feeds where the machine `asks` upstream or forwards, the
-    /// project's blocks, its networks, and its one machine.
-    fn project_file(&self, name: &str, asks: bool) -> String {
+    /// project's blocks, its consent, acknowledged where its machine
+    /// `goes_without` something by it, its networks, and its one machine.
+    fn project_file(&self, name: &str, asks: bool, goes_without: bool) -> String {
         let mut project = format!("name: {name}\n");
         if self.domain {
             project.push_str("domain: office.example.com\n");
@@ -225,6 +228,15 @@ impl Draft {
         }
         for block in &self.project {
             project.push_str(block);
+        }
+        if self.left_out {
+            project.push_str("proprietary: false\n");
+            if goes_without {
+                project.push_str(
+                    "acknowledge:\n  - warning: proprietary-left-out\n    because: the consent \
+                     of a test\n",
+                );
+            }
         }
         if !self.declared.is_empty() {
             project.push_str("networks:\n");
@@ -310,7 +322,15 @@ impl Draft {
         if pooled {
             self.top.push("file_cache: 50%\n".to_owned());
         }
-        let project = self.project_file(name, has(&self.top, "dns:") || !self.routes.is_empty());
+        // A project that takes nothing proprietary acknowledges it where its
+        // machine goes without something by it: a real machine its
+        // microcode, any its hardware's firmware.
+        let goes_without = !has(&self.top, "target: vm") || !self.hardware.is_empty();
+        let project = self.project_file(
+            name,
+            has(&self.top, "dns:") || !self.routes.is_empty(),
+            goes_without,
+        );
         let mut out = String::new();
         for block in &self.top {
             out.push_str(block);
@@ -592,6 +612,18 @@ const FACTORS: &[Factor] = &[
             }),
         ],
     },
+    // The project's one consent for everything proprietary (Q-521): taken
+    // as atomos recommends, or left out, which weakens and is acknowledged
+    // where it leaves the machine without something.
+    Factor {
+        name: "proprietary",
+        levels: &[
+            ("recommended", |d| {
+                d.project.push("proprietary: true\n".into());
+            }),
+            ("left out", |d| d.left_out = true),
+        ],
+    },
     Factor {
         name: "wireguard",
         levels: &[
@@ -870,7 +902,9 @@ fn drafted(row: &[usize], name: &str) -> Variant {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{FACTORS, NOT_VARIED, PROJECT_FILE, apart_by_index, level_of, pairwise, rows};
+    use super::{
+        Draft, FACTORS, NOT_VARIED, PROJECT_FILE, Variant, apart_by_index, level_of, pairwise, rows,
+    };
 
     #[test]
     fn the_last_row_is_a_machine_that_provides_nothing_and_writes_its_sleep() {
@@ -915,6 +949,55 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(at.join(PROJECT_FILE)).expect("the project's file"),
             variant.project
+        );
+    }
+
+    #[test]
+    fn a_project_without_consent_acknowledges_it_where_its_machine_goes_without() {
+        // Q-521: a machine that goes without something by it -- a real one
+        // its microcode, any its hardware's firmware -- has its project
+        // acknowledge the weakening; one that goes without nothing has no
+        // acknowledgement, which would answer nothing.
+        let left_out: Vec<Variant> = rows()
+            .into_iter()
+            .filter(|variant| variant.levels.contains("proprietary=left out"))
+            .collect();
+        assert!(!left_out.is_empty(), "no row takes nothing proprietary");
+        for variant in &left_out {
+            assert!(
+                variant.project.contains("proprietary: false\n"),
+                "{}",
+                variant.project
+            );
+            let goes_without =
+                !variant.machine.contains("target: vm") || variant.machine.contains("hardware:");
+            assert_eq!(
+                variant
+                    .project
+                    .contains("  - warning: proprietary-left-out\n"),
+                goes_without,
+                "{}\n{}",
+                variant.levels,
+                variant.project
+            );
+        }
+        let mut draft = Draft {
+            left_out: true,
+            ..Draft::default()
+        };
+        draft.top.push("target: vm\noutputs: [qcow2]\n".to_owned());
+        let (project, _) = draft.written("bare");
+        assert!(project.contains("proprietary: false\n"), "{project}");
+        assert!(!project.contains("acknowledge:"), "{project}");
+        let mut draft = Draft {
+            left_out: true,
+            ..Draft::default()
+        };
+        draft.top.push("target: installation\n".to_owned());
+        let (project, _) = draft.written("real");
+        assert!(
+            project.contains("acknowledge:\n  - warning: proprietary-left-out\n"),
+            "{project}"
         );
     }
 

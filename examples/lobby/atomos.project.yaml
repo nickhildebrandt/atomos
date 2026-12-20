@@ -13,6 +13,8 @@ networks:
   - name: office
     internet: outbound
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 machines:
   - name: kiosk01
     instances: one

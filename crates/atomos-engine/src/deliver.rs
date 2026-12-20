@@ -132,10 +132,11 @@ const RESCUE_SHELL: &str = "bin/busybox";
 
 /// The processor microcode, as the kernel's early loader looks for it.
 ///
-/// **Basic protection, not a choice** (§12c): almost every microcode update is
-/// a published processor vulnerability with a number, and nobody sensibly runs
-/// a machine without them. Both vendors, on every image — the wrong one is
-/// inert, and an image does not know which processor it will run on.
+/// **On a real machine of a project that consents** to what is proprietary
+/// (Q-521, [`atomos_config::proprietary`]): almost every microcode update is
+/// a published processor vulnerability with a number. Both vendors -- the
+/// wrong one is inert, and an image does not know which processor it will
+/// run on. None on a virtual machine, where the kernel loads none.
 ///
 /// *Early*, which is what makes this more than a file in the root filesystem:
 /// the kernel applies an update before it does anything else, from an
@@ -506,7 +507,12 @@ impl Ingredients {
 /// # Errors
 ///
 /// [`Error`], naming what the image was missing or what the kernel cannot do.
-pub fn ingredients(rootfs: &Rootfs, kernel: &Kernel, init: &[u8]) -> Result<Ingredients, Error> {
+pub fn ingredients(
+    rootfs: &Rootfs,
+    kernel: &Kernel,
+    init: &[u8],
+    microcode: bool,
+) -> Result<Ingredients, Error> {
     let version = &kernel.version;
     let settings = read(
         rootfs,
@@ -572,7 +578,11 @@ pub fn ingredients(rootfs: &Rootfs, kernel: &Kernel, init: &[u8]) -> Result<Ingr
         .to_vec(),
         drivers,
         disks: disk_drivers(rootfs, version)?,
-        microcode: microcode(rootfs)?,
+        microcode: if microcode {
+            early_microcode(rootfs)?
+        } else {
+            Vec::new()
+        },
         init_needs: needs(rootfs, init, "atomos-init")?,
     })
 }
@@ -1473,12 +1483,14 @@ fn fitted(
     Ok(open.close(image)?)
 }
 
-/// Every vendor's microcode, concatenated the way the early loader wants it.
+/// Every vendor's microcode, concatenated the way the early loader wants it:
+/// for an image whose machine takes it.
 ///
 /// A missing one is an error rather than an image without it: the `kernel`
-/// module installs both, so an image that has neither is an image in which that
-/// step did not run, and shipping it would be shipping known processor bugs.
-fn microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Error> {
+/// module installs both where the machine takes them, so an image that has
+/// neither is an image in which that step did not run, and shipping it
+/// would be shipping known processor bugs.
+fn early_microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Error> {
     let mut out = Vec::with_capacity(MICROCODE.len());
     for (name, directory, prefix) in MICROCODE {
         let mut joined = Vec::new();
@@ -1499,9 +1511,9 @@ fn microcode(rootfs: &Rootfs) -> Result<Vec<(&'static str, Vec<u8>)>, Error> {
             return Err(Error::Missing {
                 what: "processor microcode",
                 path: format!("/{directory}"),
-                remedy: "the `kernel` module installs intel-microcode and amd64-microcode on \
-                         every image, so an image without them is one in which that step did not \
-                         run",
+                remedy: "the `kernel` module installs intel-microcode and amd64-microcode on a \
+                         real machine of a project that consents to what is proprietary, so such \
+                         an image without them is one in which that step did not run",
             });
         }
         out.push((*name, joined));

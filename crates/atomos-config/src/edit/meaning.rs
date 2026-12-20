@@ -5,11 +5,12 @@
 //! mean the same are read the same by the configuration's reader.
 //!
 //! A plain scalar that reads as other than text -- a null, a boolean, a
-//! number, YAML 1.1's booleans among them, which `serde-saphyr` reads as one
-//! -- keeps that apart from the same characters quoted. Whatever begins as
-//! a number does, a day among them: wider than the core schema on purpose,
-//! so that text is never written where a reader could take it for another
-//! type.
+//! number -- keeps that apart from the same characters quoted, and so do
+//! YAML 1.1's booleans, which the configuration's reader takes for text by
+//! YAML 1.2's rules ([`crate::project::yaml_1_2`]) and a field of a yes or
+//! no refuses. Whatever begins as a number does, a day among them: wider
+//! than the core schema on purpose, so that text is never written where a
+//! reader could take it for another type.
 //!
 //! What the editor holds a document to mean is held in turn to how the
 //! configuration's reader itself reads it ([`agreed`]): every value the
@@ -140,9 +141,11 @@ pub(super) fn is_null(text: &str) -> bool {
     text.is_empty() || text == "~" || text.eq_ignore_ascii_case("null")
 }
 
-/// The plain scalars `serde-saphyr` may read as other than text that no
-/// number begins as, each in any case: the booleans of YAML 1.2 and 1.1,
-/// and the floats it reads without their point.
+/// The plain scalars a YAML reader may read as other than text that no
+/// number begins as, each in any case: the booleans of YAML 1.2 and 1.1 --
+/// the configuration's reader, by 1.2's rules, takes 1.1's for text, and
+/// the editor writes none of them unquoted as text all the same -- and the
+/// floats it reads without their point.
 const UNQUOTED_WORDS: [&str; 12] = [
     "true", "false", "yes", "no", "on", "off", "y", "n", "nan", "inf", "+inf", "-inf",
 ];
@@ -253,7 +256,8 @@ impl<'de> serde::de::Visitor<'de> for Reader {
 }
 
 /// Refused where `layout`, the layout of `text`, does not mean to the
-/// editor what `serde-saphyr` reads `text` as: a document it does not read,
+/// editor what `serde-saphyr`, with the configuration's own rules
+/// ([`crate::project::yaml_1_2`]), reads `text` as: a document it does not read,
 /// or a value the editor takes for text that it reads otherwise.
 ///
 /// # Errors
@@ -263,9 +267,10 @@ pub(super) fn agreed(text: &str, layout: &Layout) -> Result<(), Error> {
     let Some(root) = &layout.root else {
         return Ok(());
     };
-    let reading: Reading = serde_saphyr::from_str(text).map_err(|error| Error::Unread {
-        why: atomos_journal::said(&error),
-    })?;
+    let reading: Reading = serde_saphyr::from_str_with_options(text, crate::project::yaml_1_2())
+        .map_err(|error| Error::Unread {
+            why: atomos_journal::said(&error),
+        })?;
     misread(root, &reading).map_or(Ok(()), |at| {
         Err(Error::Unsupported {
             line: layout::line(text, at),

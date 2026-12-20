@@ -43,7 +43,7 @@ fn uki_of(
     world: &str,
 ) -> Result<Vec<u8>, deliver::Error> {
     let named = held(squashfs).verity.cmdline();
-    let ingredients = deliver::ingredients(image, &kernel(), &common::init())?;
+    let ingredients = deliver::ingredients(image, &kernel(), &common::init(), true)?;
     deliver::bootable(
         ingredients,
         &kernel(),
@@ -1247,7 +1247,7 @@ fn a_kernel_or_a_driver_that_is_not_a_file_of_its_own_is_named_rather_than_left_
     let mut image = bootable(CAPABLE);
     image.remove(&driver_at).expect("taking it out");
     image.link(&driver_at, "/somewhere").expect("a link");
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
         panic!("a link is not a driver");
     };
     assert!(
@@ -1281,7 +1281,7 @@ fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
     // The image is zstd-compressed. A squashfs driver that cannot read zstd
     // produces a machine that stops before it can say why.
     let image = bootable(&CAPABLE.replace("CONFIG_SQUASHFS_ZSTD=y", ""));
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
         panic!("a kernel that cannot read the image is not one to ship with it");
     };
     let said = error.to_string();
@@ -1293,7 +1293,7 @@ fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
 #[test]
 fn a_kernel_without_the_drivers_at_all_is_refused() {
     let image = bootable(&CAPABLE.replace("CONFIG_OVERLAY_FS=m", ""));
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
         panic!("a kernel that cannot stack an overlay cannot boot this");
     };
     let said = error.to_string();
@@ -1310,7 +1310,7 @@ fn a_driver_the_kernel_says_is_a_module_has_to_be_in_the_image() {
         ))
         .expect("taking it out");
 
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
         panic!("a driver that is neither built in nor present is not a boot");
     };
     assert!(
@@ -1341,7 +1341,7 @@ fn an_image_missing_the_stub_says_which_file_and_what_installs_it() {
         .remove("/usr/lib/systemd/boot/efi/linuxx64.efi.stub")
         .expect("taking it out");
 
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
         panic!("there is nothing to append the payloads to");
     };
     let said = error.to_string();
@@ -1356,7 +1356,7 @@ fn an_image_missing_the_boot_loader_says_which_file_and_what_installs_it() {
         .remove("/usr/lib/systemd/boot/efi/systemd-bootx64.efi")
         .expect("taking it out");
 
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
         panic!("a disk whose system is in a slot starts its UKI through it");
     };
     let said = error.to_string();
@@ -1369,7 +1369,7 @@ fn an_image_that_does_not_say_what_it_is_says_which_module_writes_that() {
     let mut image = bootable(CAPABLE);
     image.remove("/usr/lib/os-release").expect("taking it out");
 
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
         panic!("the boot menu reads it out of the image");
     };
     assert!(
@@ -1386,7 +1386,7 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
         .remove(&format!("/boot/config-{VERSION}"))
         .expect("taking it out");
 
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
         panic!("without it nothing here can be checked");
     };
     assert!(
@@ -1438,7 +1438,7 @@ fn initrd_of(uki: &[u8]) -> &[u8] {
 #[test]
 fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wants() {
     // The early loader reads the start of the initrd, from an uncompressed
-    // archive, and only finds a file with exactly this name (Q-068).
+    // archive, and only finds a file with exactly this name (Q-521).
     let uki = uki(&bootable(CAPABLE), b"x", false).expect("an image");
     let entries = entries_of(initrd_of(&uki));
     let files: Vec<&(String, Vec<u8>)> = entries
@@ -1456,10 +1456,53 @@ fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wan
 }
 
 #[test]
+fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
+    // A virtual machine, or a real one of a project that takes nothing
+    // proprietary (Q-521): its image has no microcode to carry, and what
+    // the early loader would read first is init.
+    let mut image = bootable(CAPABLE);
+    for path in [
+        "/usr/lib/firmware/intel-ucode/06-8e-0a",
+        "/usr/lib/firmware/intel-ucode/06-9e-0d",
+        "/usr/lib/firmware/amd-ucode/microcode_amd_fam17h.bin",
+        "/usr/lib/firmware/amd-ucode/microcode_amd_fam19h.bin",
+    ] {
+        image.remove(path).expect("there to remove");
+    }
+    let named = held(b"x").verity.cmdline();
+    let ingredients =
+        deliver::ingredients(&image, &kernel(), &common::init(), false).expect("nothing missing");
+    let uki = deliver::bootable(
+        ingredients,
+        &kernel(),
+        &common::init(),
+        None,
+        (true, named.as_str()),
+        deliver::Testable {
+            claims: "",
+            networks: "",
+            world: "",
+            breakers: "",
+        },
+        common::policy_key(),
+    )
+    .expect("an image");
+    let entries = entries_of(initrd_of(&uki));
+    assert_eq!(entries[0].0, "init");
+    assert!(
+        entries
+            .iter()
+            .all(|(name, _)| !name.starts_with("kernel/x86/microcode")),
+        "{:?}",
+        entries.iter().map(|(name, _)| name).collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn an_image_without_microcode_is_refused_rather_than_shipped() {
-    // The kernel module installs it on every image, so an image without it is
-    // one in which that step did not run -- and shipping it would be shipping
-    // known processor bugs.
+    // The kernel module installs it on a real machine of a project that
+    // consents, so such an image without it is one in which that step did
+    // not run -- and shipping it would be shipping known processor bugs.
     let mut image = bootable(CAPABLE);
     for path in [
         "/usr/lib/firmware/intel-ucode/06-8e-0a",
@@ -1467,8 +1510,8 @@ fn an_image_without_microcode_is_refused_rather_than_shipped() {
     ] {
         image.remove(path).expect("there to remove");
     }
-    let error =
-        deliver::ingredients(&image, &kernel(), &common::init()).expect_err("no Intel microcode");
+    let error = deliver::ingredients(&image, &kernel(), &common::init(), true)
+        .expect_err("no Intel microcode");
     let said = error.to_string();
     assert!(said.contains("microcode"), "{said}");
     assert!(said.contains("intel-ucode"), "{said}");
@@ -1522,7 +1565,8 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
             )
             .expect("a library");
     }
-    let ingredients = deliver::ingredients(&image, &kernel(), &program).expect("everything there");
+    let ingredients =
+        deliver::ingredients(&image, &kernel(), &program, true).expect("everything there");
     let verity = held(b"a root").verity.cmdline();
     let uki = deliver::bootable(
         ingredients,
@@ -1564,6 +1608,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         &missing,
         &kernel(),
         &std::fs::read(std::env::current_exe().expect("this test")).expect("readable"),
+        true,
     ) else {
         panic!("an init without its loader went in");
     };

@@ -76,6 +76,7 @@
   - [XDP before the network stack](concepts/xdp-before-the-stack.md)
   - [The velocity brake](concepts/the-velocity-brake.md)
   - [Debian underneath](concepts/debian-underneath.md)
+  - [What is not free: one consent](concepts/what-is-not-free.md)
   - [The build cache](concepts/the-build-cache.md)
   - [How a build fetches](concepts/how-a-build-fetches.md)
   - [Security model and hardening](concepts/security-model.md)

@@ -177,6 +177,8 @@ networks:
   - name: vaduz-uplink
     internet: exposed
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 # Every machine, once. Required: one at least.
 machines:
   # Its name: a single machine's host name, a class's name. Required.

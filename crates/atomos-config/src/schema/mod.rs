@@ -274,6 +274,13 @@ pub struct Config {
     /// upstream or forwards.
     pub threats: Option<Spanned<Vec<threats::Threat>>>,
 
+    /// Whether the machine's image takes what is proprietary -- codecs
+    /// under patent pools, non-free firmware, processor microcode: the
+    /// project's `proprietary`, taken from the project as the machine is
+    /// assembled; a choice every project writes (Q-521). What it takes on
+    /// this machine is [`crate::proprietary`]'s to say.
+    pub proprietary: Spanned<bool>,
+
     /// The project's `dns` block -- its allowances -- taken from the project
     /// as the machine is assembled (decision 0089).
     pub project_dns: Option<dns::ProjectDns>,

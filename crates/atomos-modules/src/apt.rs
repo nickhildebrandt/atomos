@@ -93,12 +93,13 @@ use crate::systemfile::{self, SystemFile};
 /// The name the configuration and the build log use.
 pub const ID: &str = "apt";
 
-/// Every component Debian has, because hardware support matters more than a
-/// purity argument nobody at a console cares about (§12c): the indexes of
-/// all four are read, so a package of any of them can be installed.
-///
-/// All four, always: the image is Debian stable and nothing older (§12c), so
-/// there is no release without `non-free-firmware` to make an exception for.
+/// Every component Debian has: the indexes of all four are read, so a
+/// package of any of them can be installed where the project consents to
+/// what is proprietary (Q-521). Whether it does is the project's
+/// `proprietary`, held where it can be seen whole: the build refuses an
+/// image of a project that takes nothing proprietary holding a package of
+/// `non-free` or `non-free-firmware`, by each package's path in the archive
+/// -- one index for both answers, and a refusal that names the package.
 const COMPONENTS: &str = "main contrib non-free non-free-firmware";
 
 /// Where the packages come from.

@@ -1,0 +1,19 @@
+# foundation -- a project that takes nothing proprietary, and says why in
+# its own file.
+
+name: foundation
+
+sites:
+  - name: foundation
+    timezone: UTC  # the machines' clocks: the zone they stand in
+
+# No microcode, no non-free firmware, no codecs under patent pools.
+proprietary: false
+
+acknowledge:
+  - warning: proprietary-left-out
+    because: the foundation's licence policy admits free software alone
+
+machines:
+  - name: server
+    instances: one

@@ -31,6 +31,7 @@ use atomos_output::{Output, Summary};
 pub(crate) fn init(
     directory: Option<&Path>,
     (administrator, mail, recovery_key_file): (Option<&str>, Option<&str>, Option<&Path>),
+    proprietary: Option<bool>,
     yes: bool,
     output: &Output,
 ) -> Result<()> {
@@ -62,6 +63,9 @@ pub(crate) fn init(
     let mail = crate::admin::mail_of(mail)?;
     crate::admin::recovery::free(recovery_key_file)?;
     let machine = directory.join(format!("{name}.atomos.yaml"));
+    // The project's consent, asked before anything is written: no answer, no
+    // project (Q-521).
+    let proprietary = consented(proprietary, yes, output)?;
     // Both, or neither -- each only where nothing is there (decision 0101).
     let made = |path: &Path, text: String| Replacement {
         path: path.to_owned(),
@@ -70,7 +74,7 @@ pub(crate) fn init(
         mode: 0o644,
     };
     edit::replaced(&[
-        made(&project, project_file(&name)),
+        made(&project, project_file(&name, proprietary)),
         made(&machine, machine_file(&name)),
     ])
     .with_context(|| format!("writing {} and {}", project.display(), machine.display()))?;
@@ -127,6 +131,53 @@ pub(crate) fn init(
     ]);
     output.summary(&summary);
     Ok(())
+}
+
+/// What `atomos init` says of the project's one consent for everything
+/// proprietary before it asks it (the owner, 2026-12-18; Q-521): what each
+/// answer takes and costs.
+const CONSENT: &str = "\
+The project states one consent for everything proprietary its images may take:
+  - processor microcode -- its vendor's security fixes, nearly every one a
+    published flaw of the processor;
+  - non-free firmware -- without which most wireless cards, current graphics
+    cards' acceleration and Intel's audio processors do not start;
+  - codecs under patent pools -- H.264, HEVC, VC-1, AAC -- whose licences for
+    commercial use are the project's to hold.
+true takes them where a machine's hardware needs them, and is recommended.
+false keeps them out: no microcode security fixes, most Wi-Fi and GPU
+acceleration missing, no video decoded through VA-API or VDPAU, and no
+package of Debian's non-free components or of the codecs' sources atomos
+names (FFmpeg, x264, x265 and Chromium among them) in any image. It cannot
+keep out what Debian builds into Mesa: a graphics card's Vulkan drivers
+still decode H.264 and H.265. false is a weakening the project then
+acknowledges (docs/warnings/proprietary-left-out.md). NVIDIA's own driver
+is none of it either way: atomos drives NVIDIA cards with nouveau alone.
+Does the project take what is proprietary?";
+
+/// The project's consent: as `given` with `--proprietary`, or asked --
+/// never under `--yes`, where nobody is, and where nothing answers for the
+/// person.
+fn consented(given: Option<bool>, yes: bool, output: &Output) -> Result<bool> {
+    if let Some(given) = given {
+        return Ok(given);
+    }
+    anyhow::ensure!(
+        !yes,
+        "--yes says nobody is there to ask, and whether the project takes what is proprietary \
+         -- microcode, non-free firmware, codecs under patent pools -- is a consent nobody gives \
+         for anybody: say --proprietary true or --proprietary false"
+    );
+    let answered = output
+        .suspended(|| {
+            atomos_tui::answer(
+                "whether the project takes what is proprietary",
+                CONSENT,
+                &["true", "false"],
+            )
+        })
+        .context("asking whether the project takes what is proprietary")?;
+    Ok(answered == "true")
 }
 
 /// The project's name, and its machine's, from the directory's: its letters,
@@ -285,9 +336,10 @@ fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>> {
 }
 
 /// The project file `atomos init` writes for `name`: one site, one machine,
-/// and the project's choices that apply, as atomos recommends them
-/// (decision 0100) -- until the assistant asks them (M3.61).
-fn project_file(name: &str) -> String {
+/// the project's consent for everything proprietary as it was answered
+/// (Q-521), and the project's other choices that apply, as atomos
+/// recommends them (decision 0100) -- until the assistant asks them (M3.61).
+fn project_file(name: &str, proprietary: bool) -> String {
     format!(
         "# {name} -- made by `atomos init`: what the project's machines share. The\n\
          # rules every block follows are in docs/schema/rules.md, the project in\n\
@@ -302,6 +354,12 @@ fn project_file(name: &str) -> String {
          sites:\n\
          \x20 - name: {name}\n\
          \x20   timezone: UTC\n\
+         \n\
+         # Whether the images take what is proprietary: processor microcode, the\n\
+         # firmware most wireless, graphics and audio hardware needs, and codecs\n\
+         # under patent pools (H.264, HEVC, AAC). false keeps them out, but for\n\
+         # the decoders Mesa carries: a weakening, proprietary-left-out.\n\
+         proprietary: {proprietary}\n\
          \n\
          # Every network, once: a machine says only that it is on one.\n\
          # networks:\n\
@@ -560,8 +618,9 @@ mod tests {
     fn what_init_writes_is_a_project_that_builds() {
         // One site, one machine, every block of the machine a comment: a
         // minimal, hardened Debian that boots to a console.
-        let project = atomos_config::project::read("atomos.project.yaml", &project_file("office"))
-            .expect("the project reads");
+        let project =
+            atomos_config::project::read("atomos.project.yaml", &project_file("office", true))
+                .expect("the project reads");
         let entry = &project.machines[0];
         assert_eq!(entry.file(), "office.atomos.yaml");
         let machine =
@@ -576,5 +635,31 @@ mod tests {
         .remove(0);
         assert_eq!(config.name.value, "office");
         assert!(config.users.is_empty() && config.networks.is_empty());
+        assert!(config.proprietary.value, "as it was answered");
+        // And as it was answered the other way: a project that takes
+        // nothing proprietary, whose machine an installation, says so.
+        let project =
+            atomos_config::project::read("atomos.project.yaml", &project_file("office", false))
+                .expect("the project reads");
+        let machine =
+            atomos_config::project::machine("office.atomos.yaml", &machine_file("office"))
+                .expect("the machine reads");
+        let (_, _, config) = atomos_config::project::assemble_every(
+            &project,
+            "atomos.project.yaml",
+            vec![(
+                &project.machines[0],
+                "office.atomos.yaml".to_owned(),
+                machine,
+            )],
+        )
+        .expect("it assembles")
+        .remove(0);
+        assert!(!config.proprietary.value);
+        let warned: Vec<&str> = atomos_config::caveats::derive(&config)
+            .iter()
+            .map(atomos_config::warnings::Warning::id)
+            .collect();
+        assert_eq!(warned, ["proprietary-left-out"]);
     }
 }

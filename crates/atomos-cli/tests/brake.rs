@@ -36,6 +36,7 @@ fn project_of_ada(name: &str) -> (Workspace, String) {
         &[
             "--yes",
             "init",
+            "--proprietary=true",
             "--administrator",
             "ada",
             "--mail",

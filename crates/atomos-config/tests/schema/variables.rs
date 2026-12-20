@@ -378,3 +378,20 @@ fn only_output_is_parsed_and_only_as_yaml() {
         "json is read as yaml, and has no key of its own"
     );
 }
+
+#[test]
+fn a_command_s_structured_output_is_read_by_the_configuration_s_own_rules() {
+    // YAML 1.2's yes and no (Q-521): a command that prints `yes` printed
+    // text, which a template renders as `yes` and a field of a yes or no
+    // refuses -- never `true`, the consent nobody wrote.
+    use atomos_config::schema::variables::{Datum, structured};
+    for printed in ["yes", "on", "y", "no", "off"] {
+        let read = structured(printed).expect("text is structured output");
+        assert!(
+            matches!(&read, Datum::Text(text) if text == printed),
+            "{printed}: {read:?}"
+        );
+    }
+    assert!(matches!(structured("true"), Ok(Datum::Truth(true))));
+    assert!(matches!(structured("false"), Ok(Datum::Truth(false))));
+}

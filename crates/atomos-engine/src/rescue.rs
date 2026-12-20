@@ -296,6 +296,7 @@ mod tests {
                 deb.len()
             ),
             ARCHIVE,
+            Some(crate::index::Component::Main),
         )
         .expect("a kept table")
     }

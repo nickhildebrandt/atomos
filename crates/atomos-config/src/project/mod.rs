@@ -111,6 +111,12 @@ pub struct Project {
     /// upstream or forwards (Q-496, Q-518, decision 0100).
     #[serde(default)]
     pub threats: Option<Spanned<Vec<crate::schema::threats::Threat>>>,
+    /// Whether the project's images take what is proprietary -- codecs
+    /// under patent pools, non-free firmware, processor microcode -- or
+    /// none of it: the project's one consent, a choice written in every
+    /// project (the owner, 2026-12-18; Q-521, [`crate::proprietary`]).
+    #[serde(default)]
+    pub proprietary: Option<Spanned<bool>>,
     /// How much of the build machine's disk the project's builds may keep
     /// in atomos's cache; without it, what an image or a record still uses
     /// is kept and nothing else (the owner, 2026-12-15).
@@ -479,6 +485,16 @@ fn refused(
     .at()
 }
 
+/// How a project's files are read, and everything read with their reader
+/// -- the variables block, a command's structured output, the editor's check
+/// of what a value means: by YAML 1.2's rules, whose only yes and no are
+/// `true` and `false` -- `yes`, `on` and `y` are text, and a field that
+/// takes a yes or no refuses them (rules.md, Values). The reader's default
+/// reads YAML 1.1's, which took `proprietary: yes` for a consent.
+pub(crate) fn yaml_1_2() -> serde_saphyr::Options {
+    serde_saphyr::options! { strict_booleans: true }
+}
+
 /// Read a project file and check it on its own terms: its names, its sites,
 /// its networks and its machines.
 ///
@@ -486,17 +502,18 @@ fn refused(
 ///
 /// [`Error`] naming the file, the line and the column.
 pub fn read(path: &str, source: &str) -> Result<Project, Error> {
-    let mut project: Project = serde_saphyr::from_str(source).map_err(|error| {
-        let location = error.location().map(|at| Location {
-            line: at.line(),
-            column: at.column(),
-        });
-        Error::Parse {
-            path: path.to_owned(),
-            location,
-            message: crate::parser_said(&error),
-        }
-    })?;
+    let mut project: Project =
+        serde_saphyr::from_str_with_options(source, yaml_1_2()).map_err(|error| {
+            let location = error.location().map(|at| Location {
+                line: at.line(),
+                column: at.column(),
+            });
+            Error::Parse {
+                path: path.to_owned(),
+                location,
+                message: crate::parser_said(&error),
+            }
+        })?;
     project.ends = last_line(source);
     project.check(path)?;
     crate::nothing_written(path, source)?;
@@ -1041,17 +1058,18 @@ impl Project {
 /// file does not take, among them what is its entry's or the project's to
 /// say, with the keys it takes.
 pub fn machine(path: &str, source: &str) -> Result<MachineFile, Error> {
-    let mut machine: MachineFile = serde_saphyr::from_str(source).map_err(|error| {
-        let location = error.location().map(|at| Location {
-            line: at.line(),
-            column: at.column(),
-        });
-        Error::Parse {
-            path: path.to_owned(),
-            location,
-            message: crate::parser_said(&error),
-        }
-    })?;
+    let mut machine: MachineFile = serde_saphyr::from_str_with_options(source, yaml_1_2())
+        .map_err(|error| {
+            let location = error.location().map(|at| Location {
+                line: at.line(),
+                column: at.column(),
+            });
+            Error::Parse {
+                path: path.to_owned(),
+                location,
+                message: crate::parser_said(&error),
+            }
+        })?;
     machine.settle(path)?;
     machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
     machine.ends = last_line(source);
@@ -1091,13 +1109,14 @@ pub fn alone(path: &str, name: &str, source: &str) -> Result<Config, Error> {
 }
 
 /// The project file [`alone`] reads its machine in: the machine, called
-/// `name`, a single one, at one site of the project's own, on UTC --
-/// atomos's own choice for a machine of no project of a person's.
+/// `name`, a single one, at one site of the project's own, on UTC, taking
+/// what is proprietary as atomos recommends -- atomos's own choices for a
+/// machine of no project of a person's.
 #[must_use]
 pub fn alone_s(name: &str) -> String {
     format!(
         "name: {name}\nsites:\n  - name: {name}\n    timezone: UTC\nmachines:\n  - name: \
-         {name}\n    instances: one\n"
+         {name}\n    instances: one\nproprietary: true\n"
     )
 }
 
@@ -1216,6 +1235,7 @@ fn assemble_one(
         published: published(project, project_path),
         updates: machine.updates,
         threats: project.threats.clone(),
+        proprietary: chosen.proprietary,
         project_dns: project.dns.clone(),
         recipients: recipients(project, project_path),
         administrators: appointed(
@@ -1535,6 +1555,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         owned.push(FromTheProject { at, field, written });
     };
     take(at(&config.name), "name", "machines.name");
+    take(at(&config.proprietary), "proprietary", "proprietary");
     if let Some(threats) = &config.threats {
         take(at(threats), "threats", "threats");
         for threat in &threats.value {

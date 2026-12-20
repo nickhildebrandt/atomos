@@ -680,6 +680,7 @@ mod tests {
                 deb.len()
             ),
             "http://archive/debian",
+            Some(crate::index::Component::Main),
         )
         .expect("a kept table")
     }

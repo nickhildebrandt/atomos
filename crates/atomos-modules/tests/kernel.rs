@@ -117,36 +117,64 @@ fn the_step_is_there_whatever_the_configuration_says() {
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         let steps = plan::steps_of(&plan, "kernel");
         assert_eq!(steps.len(), 1, "{source}");
-        assert_eq!(steps[0].step.summary, "Install Linux kernel and microcode");
+        assert_eq!(
+            steps[0].step.summary,
+            "Install Linux kernel, microcode and firmware"
+        );
     }
 }
 
-#[test]
-fn every_image_gets_both_vendors_microcode_and_a_real_machine_the_firmware() {
-    // §12c, Q-068: microcode is basic protection on every image; the general
-    // firmware is for real hardware.
+/// What the kernel step handed dpkg, for a machine `source` of a project
+/// whose blocks are `blocks`.
+fn asked_of(blocks: &str, source: &str) -> Vec<String> {
     let sandbox = KernelPackaging::new(false);
-    build("", &sandbox);
-    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
-    for package in [
-        "intel-microcode",
-        "amd64-microcode",
-        "firmware-linux-nonfree",
-        "firmware-misc-nonfree",
-    ] {
+    common::build_on(blocks, source, &sandbox);
+    sandbox.asked.lock().expect("nothing else holds it").clone()
+}
+
+/// The microcode and the general firmware, which the project's consent takes
+/// on real hardware (Q-521).
+const PROPRIETARY: [&str; 4] = [
+    "intel-microcode",
+    "amd64-microcode",
+    "firmware-linux-nonfree",
+    "firmware-misc-nonfree",
+];
+
+#[test]
+fn a_real_machine_of_a_project_that_consents_gets_both_vendors_microcode_and_the_firmware() {
+    let asked = asked_of("proprietary: true\n", "");
+    for package in PROPRIETARY {
         assert!(asked.contains(&package.to_owned()), "{package}: {asked:?}");
     }
 }
 
 #[test]
-fn a_virtual_machine_gets_the_microcode_and_no_firmware_blobs() {
-    // Virtual hardware needs no firmware (Q-068); the microcode still ships,
-    // because the image does not know what its host's processor will be.
-    let sandbox = KernelPackaging::new(false);
-    build("target: vm\noutputs: [qcow2]\n", &sandbox);
-    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
-    assert!(asked.contains(&"intel-microcode".to_owned()), "{asked:?}");
-    for package in ["firmware-linux-nonfree", "firmware-misc-nonfree"] {
+fn a_virtual_machine_gets_no_microcode_and_no_firmware_blobs() {
+    // The kernel loads no microcode under a hypervisor, and virtual hardware
+    // needs no firmware (Q-521): neither, whatever the project consents to.
+    let asked = asked_of("proprietary: true\n", "target: vm\noutputs: [qcow2]\n");
+    assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
+    for package in PROPRIETARY {
         assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");
     }
+}
+
+#[test]
+fn a_real_machine_of_a_project_that_takes_nothing_proprietary_gets_the_kernel_alone() {
+    let asked = asked_of("proprietary: false\n", "");
+    assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
+    assert!(asked.contains(&"systemd-boot-efi".to_owned()), "{asked:?}");
+    for package in PROPRIETARY {
+        assert!(!asked.contains(&package.to_owned()), "{package}: {asked:?}");
+    }
+    let config = common::on("proprietary: false\n", "");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let steps = plan::steps_of(&plan, "kernel");
+    assert_eq!(steps[0].step.summary, "Install Linux kernel");
+    assert_eq!(
+        steps[0].step.inputs.get("proprietary").map(String::as_str),
+        Some("left out")
+    );
 }

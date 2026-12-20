@@ -191,6 +191,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
             timezone: nowhere(timezone),
             country: None,
         }),
+        Fill::Proprietary(taken) => project.proprietary = Some(nowhere(taken)),
         Fill::TimeServers(servers) => {
             project.time = Some(nowhere(crate::schema::time::Time {
                 servers: servers.into_iter().map(nowhere).collect(),

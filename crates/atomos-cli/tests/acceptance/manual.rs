@@ -97,12 +97,13 @@ fn pages_for_stage_3() -> Vec<PathBuf> {
         .collect()
 }
 
-/// What the reader types to `atomos <arguments>`: the passphrase where the
-/// page says the command asks for it -- twice to `init`, which makes the
-/// key, once to `build`, which opens it -- and nothing anywhere else.
+/// What the reader types to `atomos <arguments>`: what the page says the
+/// command asks -- to `init` the project's consent, `true`, and the
+/// passphrase twice, which makes the key; once to `build`, which opens it --
+/// and nothing anywhere else.
 fn typed_to(arguments: &[String]) -> String {
     match arguments {
-        [first, ..] if first == "init" => format!("{PASSPHRASE}\n{PASSPHRASE}\n"),
+        [first, ..] if first == "init" => format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"),
         [only] if only == "build" => format!("{PASSPHRASE}\n"),
         _ => String::new(),
     }

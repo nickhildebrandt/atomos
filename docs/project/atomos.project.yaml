@@ -87,6 +87,8 @@ networks:
     internet: exposed
     vlan: 7
 
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+
 # Each machine a page shows, once: its name is its host name.
 machines:
   - name: gw01

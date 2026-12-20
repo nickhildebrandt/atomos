@@ -3508,16 +3508,30 @@ Three consequences, and each of them is checkable:
   own. A squashfs decompresses on demand, so modules nobody loads never reach
   memory, and only signed ones can load at all (§12) — so leaving them out buys
   a few tens of megabytes on disk and a new class of boot failure.
-- **All four repository components are enabled, for every target**: `main`,
-  `contrib`, `non-free` and `non-free-firmware`. Hardware support matters more
-  than a purity argument nobody at a console cares about, and a machine that
-  cannot see its own wireless card is not a machine somebody keeps.
-- **Every image carries the processor's microcode**, for both vendors, loaded
-  early from the UKI — basic protection, not a choice. **Every real machine**
-  also carries the general firmware (`firmware-linux-nonfree`,
-  `firmware-misc-nonfree`), in the spirit of rather more compatibility than
-  less; a virtual machine does not, because virtual hardware needs no firmware
-  blobs.
+- **All four repository components are read, for every target**: `main`,
+  `contrib`, `non-free` and `non-free-firmware`. What reaches an image from
+  `non-free` and `non-free-firmware` is the project's one consent for
+  everything proprietary (Q-521, amending Q-068; [decision
+  0118](docs/decisions/0118-one-consent-for-everything-proprietary.md)):
+  `proprietary: true` or `false` in its file, a choice without a default
+  that `atomos init` asks for. The build refuses an image of a project
+  without consent that holds a package of either component -- by the
+  component of the index that named it -- a package of a codec under a
+  patent pool, which Debian ships in `main` and atomos names in one list
+  of source packages (`atomos_config::proprietary`), or a package of no
+  provenance it can tell; before the first step, and again of the finished
+  image.
+- **Under that consent, every real machine carries the processor's
+  microcode**, for both vendors, loaded early from the UKI — nearly every
+  update is a published flaw of the processor — and the general firmware
+  (`firmware-linux-nonfree`, `firmware-misc-nonfree`); each hardware
+  category its own firmware, and each graphics category the video drivers
+  that decode H.264 and HEVC. A virtual machine carries neither: the kernel
+  loads no microcode under a hypervisor, and virtual hardware needs no
+  firmware blobs. `proprietary: false` is a weakening acknowledged as
+  [`proprietary-left-out`](docs/warnings/proprietary-left-out.md), which
+  names what the machine goes without — and what it keeps: Debian builds
+  no Mesa without H.264 and H.265 in its Vulkan drivers.
 
 ### Where software comes from
 

@@ -47,6 +47,18 @@ categories are named: `libgl1-mesa-dri`, `libglx-mesa0`, `libegl-mesa0`,
 `mesa-vdpau-drivers`, and the four tools that answer "does any of this work" at
 a console — `mesa-utils`, `vainfo`, `vdpauinfo`, `vulkan-tools`.
 
+What the project's consent decides (`proprietary`, Q-521), as
+`atomos_config::proprietary::parts` has it -- the one place that does:
+every `firmware-*` package above is the consent's firmware, and the video
+decoding -- `mesa-va-drivers`, `mesa-vdpau-drivers`, `vainfo`, `vdpauinfo`,
+and Intel's `intel-media-va-driver` and `i965-va-driver` -- its codecs;
+each is installed only under `proprietary: true`, and the step carries
+`firmware` and `codecs`, each `taken` or `left out`, as inputs of its key.
+The rest is installed either way. Mesa's Vulkan drivers carry Vulkan
+Video's H.264 and H.265 decoding as Debian builds them, and Mesa's shared
+library the gallium decoders, under `false` too -- the warning says both
+(roadmap M3.77).
+
 Three fields elsewhere reach this module, and only when `wifi` is named — two
 of them the machine's site's, in the project: the wireless country is derived
 from them ([Q-067](../QUESTIONS.md),
@@ -80,8 +92,14 @@ supplicant, and after [apt](apt.md), which installs every package. `wifi`'s
 and under the name the bus starts it by,
 `dbus-fi.w1.wpa_supplicant1.service`, as the package's script would: `apt`
 takes back what a script enables (Q-398). The firmware lives in
-`non-free-firmware`, and all four components are active on every target, so
-nothing has to be enabled for it.
+`non-free-firmware`, and each category takes it, with a graphics card's video
+decoding, only where the project writes `proprietary: true`
+([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md),
+Q-521): Debian builds its VA-API and VDPAU drivers with H.264, HEVC and VC-1
+in them. A project that takes nothing proprietary gets each category's free
+parts -- Mesa, PipeWire, the supplicant, the regulatory database -- and is
+told in the warning [`proprietary-left-out`](../warnings/proprietary-left-out.md)
+what each category goes without.
 
 ## Declared ports
 
@@ -156,16 +174,18 @@ records what it is asked:
 | `a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share` | L1 | AMD's firmware and the shared stack, and not another vendor's firmware |
 | `no_graphics_category_brings_a_display_server` | L1 | All three graphics categories together name no X server package, and the video path is whole |
 | `audio_names_what_recommends_would_have_brought`, `wifi_names_the_two_pieces_the_backend_only_recommends` | L1 | The packages that are only *recommends* elsewhere are named |
+| `a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alone` | L1 | Under `proprietary: false`, no firmware and no video decoding, every free part, and another key for the step |
 | `the_same_categories_in_a_different_order_are_the_same_step` | L1 | Order does not change the key; a different set does |
 | `a_wireless_card_is_told_the_country_the_configuration_implies`, `nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card`, `the_country_reaches_the_key_only_where_it_decides_something`, `a_step_that_lost_its_country_falls_back_to_the_world_domain` | L1 | `Europe/Berlin` becomes `DE`; no file without `wifi`; `00` when nothing said |
 | `a_step_that_names_something_that_is_not_a_category_is_refused`, `a_step_with_nothing_in_it_says_so`, `a_tree_that_will_not_take_the_packages_says_so` | L1 | The refusals, each naming what was wrong |
 | `every_package_a_category_names_is_a_package_debian_has` | oracle | Every name has a `Version:` record in a real package index (`apt-cache show`), and none of them depends, recursively, on `xserver-xorg-core` — Debian's own dependency graph asked, so a Mesa package that started depending on the X server is found rather than shipped. Run by the `mechanism` stage |
+| `what_a_project_without_consent_takes_is_free_by_debian_s_own_sections` | oracle | Nothing a category takes under `proprietary: false` is of a `non-free` section, what the firmware adds is all `non-free-firmware`, and what the codecs add is each refused without consent by its source or its own name (but `vainfo` and `vdpauinfo`): Debian's own records asked |
 
 The claims, derived from the block and answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `intel-media-va-driver`, `firmware-nvidia-graphics`, `pipewire`, `wpasupplicant` |
+| `hardware:<category>/installed` | L2 | The image's list (`/usr/lib/atomos/packages`) names the package the category would be useless without: `firmware-amd-graphics`, `firmware-intel-graphics`, `firmware-nvidia-graphics`, `pipewire`, `wpasupplicant` -- and, under `proprietary: false`, `libgl1-mesa-dri` for each graphics category |
 | `hardware:audio/starts_for_a_user` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists — the decision `pipewire`'s own maintainer script makes, which the [apt](apt.md#tests) network test shows surviving the sandbox |
 | `hardware:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at the site's `country` when that was written |
 

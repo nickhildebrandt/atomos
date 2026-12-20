@@ -1491,6 +1491,7 @@ fn handed_over_from_the_pool(work: &Path) {
     let catalogue = atomos_engine::index::Catalogue::of(
         &format!("one\t1\tall\t{digest}\tpool/main/o/one/one_1_all.deb\t0\t0\t\t\t\tno\t\t\t\t\n"),
         "http://archive/debian",
+        Some(atomos_engine::index::Component::Main),
     )
     .expect("a kept table");
     let asked = Mutex::new(0);

@@ -39,7 +39,7 @@
 //! `update_initramfs=no` stops an update (`-u`), not the creation (`-c`) the
 //! kernel's own hook asks for. `INITRD=No` is the switch that hook reads.
 
-use atomos_config::schema::{Config, Target};
+use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
@@ -50,44 +50,52 @@ use crate::apt::{self, Request};
 /// The name the configuration and the build log use.
 pub const ID: &str = "kernel";
 
-/// The kernel, the program the firmware starts, and what every processor needs.
+/// The kernel and the program the firmware starts.
 ///
 /// `linux-image-amd64` is the metapackage that tracks the current ABI, which
 /// is what an image built today should have. `systemd-boot-efi` carries the
 /// stub the UKI is assembled around; nothing about it is a boot loader, and
 /// nothing installs one.
+const PACKAGES: &[&str] = &["linux-image-amd64", "systemd-boot-efi"];
+
+/// What a real machine of a project that consents to what is proprietary
+/// takes beside them (Q-521, amending Q-068;
+/// [`atomos_config::proprietary::parts`]).
 ///
-/// **The microcode for both vendors, on every image** (§12c, Q-068). It is basic
-/// protection rather than a choice — nearly every update is a published
-/// processor vulnerability — and the delivery step loads it early from the UKI,
-/// which is the only way an update applies before the kernel has done anything
-/// with the processor. The wrong vendor's is inert.
-const PACKAGES: &[&str] = &[
-    "linux-image-amd64",
-    "systemd-boot-efi",
+/// **The microcode for both vendors**: nearly every update is a published
+/// processor vulnerability, the delivery step loads it early from the UKI --
+/// the only way an update applies before the kernel has done anything with
+/// the processor -- and the processor is not known when the image is built,
+/// so the wrong vendor's is inert. **The general firmware**: a network card,
+/// a storage controller or a graphics card that needs a blob to come up is
+/// not a driver category anybody thinks to name; `firmware-linux-nonfree` is
+/// Debian's own metapackage for it, until M3.51 derives the families
+/// (Q-466).
+///
+/// None of it on a virtual machine, whatever the project consents to: the
+/// kernel loads no microcode under a hypervisor, whose host applies its
+/// processor's, and virtual hardware needs no firmware.
+const PROPRIETARY: &[&str] = &[
     "intel-microcode",
     "amd64-microcode",
+    "firmware-linux-nonfree",
+    "firmware-misc-nonfree",
 ];
 
-/// The general firmware, on every machine that has real hardware (§12c).
-///
-/// In the spirit of rather more compatibility than less: a network card, a
-/// storage controller or a graphics card that needs a blob to come up is not a
-/// driver category anybody thinks to name. `firmware-linux-nonfree` is Debian's
-/// own metapackage for it. A virtual machine does not get it — virtual hardware
-/// needs no firmware blobs — which is why this is its own list: the `vm` target
-/// leaves it out.
-const FIRMWARE: &[&str] = &["firmware-linux-nonfree", "firmware-misc-nonfree"];
+/// What the step says of a machine whose image takes the microcode and the
+/// firmware, and of one whose image does not.
+const TAKEN: &str = "taken";
+const LEFT_OUT: &str = "left out";
 
-/// What the step says about hardware that is real, and about hardware that is
-/// not.
-const REAL: &str = "real";
-const VIRTUAL: &str = "virtual";
-
-/// What a kernel step installs on this kind of hardware.
-fn packages(hardware: &str) -> Vec<&'static str> {
-    let firmware: &[&str] = if hardware == VIRTUAL { &[] } else { FIRMWARE };
-    PACKAGES.iter().chain(firmware).copied().collect()
+/// What a kernel step installs: with the microcode and the firmware, or
+/// without.
+fn packages(proprietary: &str) -> Vec<&'static str> {
+    let more: &[&str] = if proprietary == TAKEN {
+        PROPRIETARY
+    } else {
+        &[]
+    };
+    PACKAGES.iter().chain(more).copied().collect()
 }
 
 /// What the distribution's initramfs is called, as the key of an entry in the
@@ -122,29 +130,30 @@ impl Module for Kernel {
         // One step, always, whatever the configuration says -- like the
         // firewall, and for the same kind of reason: a machine that cannot
         // start is not a machine this project builds. What it installs depends
-        // on one thing, whether the hardware is real, and that is an input so a
-        // virtual machine's kernel step is not served a real machine's.
-        let hardware = if config.target.value == Target::Vm {
-            VIRTUAL
-        } else {
-            REAL
-        };
+        // on one thing, whether the machine takes the microcode and the
+        // firmware -- real hardware, and the project's consent -- and that is
+        // an input, so that one step is not served the other's.
+        let (proprietary, summary) =
+            if atomos_config::proprietary::parts(config).microcode_and_firmware {
+                (TAKEN, "Install Linux kernel, microcode and firmware")
+            } else {
+                (LEFT_OUT, "Install Linux kernel")
+            };
         Ok(vec![
             apt::installing(
-                Step::new(
-                    ID,
-                    "Install Linux kernel and microcode",
-                    crate::limits::INSTALLS,
-                ),
-                packages(hardware).iter().copied(),
+                Step::new(ID, summary, crate::limits::INSTALLS),
+                packages(proprietary).iter().copied(),
             )
-            .with("hardware", hardware),
+            .with("proprietary", proprietary),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let hardware = step.inputs.get("hardware").map_or(REAL, String::as_str);
-        apt::install(build, &Request::of(packages(hardware))?)?;
+        let proprietary = step
+            .inputs
+            .get("proprietary")
+            .map_or(LEFT_OUT, String::as_str);
+        apt::install(build, &Request::of(packages(proprietary))?)?;
 
         // If one appeared anyway. The hook that makes it is a script in
         // somebody else's package, and thirty-six megabytes nothing reads is
