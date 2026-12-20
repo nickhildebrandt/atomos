@@ -34,6 +34,8 @@
 //! - [`loader`]: the program loaded and pinned, its tables written and its
 //!   links made, over aya.
 //! - [`ports`]: which port a network's frames arrive on.
+//! - [`runs`]: a run of the program by the kernel, made again where the
+//!   kernel cut it short, and told apart from one it refused.
 
 pub mod budgets;
 pub mod layout;
@@ -41,6 +43,7 @@ pub mod leases;
 pub mod links;
 pub mod loader;
 pub mod ports;
+pub mod runs;
 
 use std::collections::BTreeSet;
 use std::fmt;

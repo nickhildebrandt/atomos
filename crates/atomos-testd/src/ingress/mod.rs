@@ -18,6 +18,9 @@
 //!   pace themselves.
 //! - `served`, `held`, `late`, `remade`, `judged` and `unheld`: those
 //!   checks.
+//! - `stopped`: runs of the program stopped and continued while they run,
+//!   in a process of their own -- what `atomos_ingress::xdp::runs` relies
+//!   on, asked as part of `xdp-verdicts`.
 //! - `kernel`: the kernel and the units asked, the one file here that asks
 //!   them.
 
@@ -28,6 +31,7 @@ mod kernel;
 mod late;
 mod remade;
 mod served;
+mod stopped;
 mod unheld;
 mod units;
 
@@ -69,7 +73,9 @@ pub(crate) const VLAN_NETWORK: u32 = 2;
 
 /// What a run of frames came to on an instance of its own: each frame's
 /// verdict and the mean time of its runs, the records the program holds of
-/// each class's sources after, by their keys, and how long the run took.
+/// each class's sources after, by their keys, how long the run took, and
+/// how often the kernel cut a run short, each made again
+/// (`atomos_ingress::xdp::runs`).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Ran {
     /// Each frame's verdict, and what a run of it cost.
@@ -78,6 +84,8 @@ pub(crate) struct Ran {
     pub(crate) records: Vec<BTreeSet<[u8; 12]>>,
     /// How long the run took.
     pub(crate) took: Duration,
+    /// How often the kernel cut a run of a frame's short.
+    pub(crate) interruptions: u32,
 }
 
 /// What the daemon asks of the kernel about the program, or a test's
@@ -146,7 +154,30 @@ pub(crate) trait Kernel {
         known: &[[u8; 6]],
         frames: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
     ) -> Result<Ran, String>;
+
+    /// `frame` run in a process of its own, on an instance of the image's
+    /// program loaded there afresh as [`Kernel::verdicts`] loads it, while
+    /// the daemon stops and continues the process ([`stopped`]).
+    ///
+    /// # Errors
+    ///
+    /// Why the runs were not made.
+    fn stopped(&mut self, frame: &[u8]) -> Result<stopped::Stopped, String>;
 }
+
+/// [`stopped::COMMAND`]: this daemon again, making the runs it is told on
+/// the frame its arguments name, until its standard input ends.
+///
+/// # Errors
+///
+/// How it is called, where `arguments` are not that, or why the runs could
+/// not be made.
+pub(crate) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
+    kernel::stopped_runs(arguments)
+}
+
+/// The command [`stopped_runs`] answers to.
+pub(crate) const STOPPED_RUNS: &str = stopped::COMMAND;
 
 /// The claims about the ingress program, answered: none where `kind` is
 /// none of them.
@@ -489,9 +520,15 @@ fn most_records(class: Class, took: Duration) -> u64 {
 /// segment's and a martian's, each run [`MEASURED`] times.
 fn measured() -> Vec<(Vec<u8>, u32)> {
     vec![
-        (segment(CLIENT, (SENDER, OWN), ACK), MEASURED),
+        (passing(), MEASURED),
         (segment(CLIENT, (Ipv4Addr::LOCALHOST, OWN), SYN), MEASURED),
     ]
+}
+
+/// The frame measured to pass, and run stopped: an ordinary segment of the
+/// client's, whose verdict no earlier run of it changes.
+fn passing() -> Vec<u8> {
+    segment(CLIENT, (SENDER, OWN), ACK)
 }
 
 /// What is wrong with a scenario's run, if anything: a verdict not the one
@@ -593,17 +630,40 @@ fn verdicts(asked: &mut dyn Kernel) -> Answer {
             ran.took.as_millis()
         );
     }
-    let mut measured = measured().into_iter();
-    match asked.verdicts(&[], &mut measured) {
+    let costs = match asked.verdicts(&[], &mut measured().into_iter()) {
         Ok(ran) => match ran.verdicts[..] {
-            [(PASS, passed), (DROP, dropped)] => Answer::Measured(format!(
-                "a frame passed costs {} ns, a frame dropped {} ns; {flooded}",
+            [(PASS, passed), (DROP, dropped)] => format!(
+                "a frame passed costs {} ns, a frame dropped {} ns{}",
                 passed.as_nanos(),
-                dropped.as_nanos()
-            )),
-            _ => Answer::Failed(format!("the measured frames were given {:?}", ran.verdicts)),
+                dropped.as_nanos(),
+                interrupted(ran.interruptions)
+            ),
+            _ => {
+                return Answer::Failed(format!(
+                    "the measured frames were given {:?}",
+                    ran.verdicts
+                ));
+            }
         },
-        Err(why) => Answer::Failed(format!("not measured: {why}")),
+        Err(why) => return Answer::Failed(format!("not measured: {why}")),
+    };
+    let stopping = asked
+        .stopped(&passing())
+        .map_err(|why| format!("not stopped: {why}"))
+        .and_then(|ran| stopped::judged(&ran));
+    match stopping {
+        Ok(stopped) => Answer::Measured(format!("{costs}; {flooded}; {stopped}")),
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// What the measured runs' interruptions were, said beside their cost:
+/// nothing where a signal interrupted none of them.
+fn interrupted(interruptions: u32) -> String {
+    match interruptions {
+        0 => String::new(),
+        1 => ", measured again once the kernel cut its run short".to_owned(),
+        many => format!(", measured again each of the {many} times the kernel cut a run short"),
     }
 }
 
@@ -689,9 +749,10 @@ mod tests {
 
     use super::{
         CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
-        hex, most_records, program_shown, scenarios,
+        hex, most_records, passing, program_shown, scenarios,
     };
     use crate::answer::Answer;
+    use crate::ingress::stopped::{STOPPED, Stopped};
 
     /// The run of the flood, the last scenario, and of the measured frames
     /// after it.
@@ -699,7 +760,8 @@ mod tests {
     const MEASURED_RUN: usize = 9;
 
     /// A stand-in for the kernel: what it shows, the tag and digest it
-    /// gives, and what each run comes to -- each run's frames counted.
+    /// gives, what each run comes to -- each run's frames counted -- and
+    /// what the stopped runs come to, and the frame they were handed.
     struct Stand {
         port: Result<String, String>,
         cards: Option<Result<Vec<(String, u32)>, String>>,
@@ -710,6 +772,8 @@ mod tests {
         runs: Vec<Result<Ran, String>>,
         asked: Vec<usize>,
         looked_at: Vec<String>,
+        stopped: Result<Stopped, String>,
+        stopped_frames: Vec<Vec<u8>>,
     }
 
     impl Kernel for Stand {
@@ -749,7 +813,31 @@ mod tests {
             self.asked.push(frames.count());
             self.runs.remove(0)
         }
+
+        fn stopped(&mut self, frame: &[u8]) -> Result<Stopped, String> {
+            self.stopped_frames.push(frame.to_vec());
+            self.stopped.clone()
+        }
     }
+
+    /// Stopped runs as the kernel makes them: a run of many a stop fell
+    /// into cut short once and made again to its verdict, and 900 runs of
+    /// one never, 61 stops of 64 into one.
+    fn stopped_right() -> Stopped {
+        Stopped {
+            rounds: 1,
+            many: (PASS, 1),
+            ones: 900,
+            ones_interrupted: 0,
+            ones_verdicts: BTreeSet::from([PASS]),
+            stops: (61, 64),
+        }
+    }
+
+    /// What [`stopped_right`] says.
+    const STOPPED_SAID: &str = "stopped and continued, a run of 1000000 a stop fell into in round \
+                                1 was cut short once and made again to its verdict, and 900 runs \
+                                of one none of the 61 times a stop fell into one, of 64 stops";
 
     /// Every class's records, the `kept` among them.
     fn records(kept: &[(Class, [u8; 6])]) -> Vec<BTreeSet<[u8; 12]>> {
@@ -777,6 +865,7 @@ mod tests {
                         .collect(),
                     records: records(&scenario.kept),
                     took: Duration::from_millis(1_500),
+                    interruptions: 0,
                 })
             })
             .chain([Ok(Ran {
@@ -800,6 +889,8 @@ mod tests {
             runs,
             asked: Vec::new(),
             looked_at: Vec::new(),
+            stopped: Ok(stopped_right()),
+            stopped_frames: Vec::new(),
         }
     }
 
@@ -815,15 +906,67 @@ mod tests {
         let mut kernel = stand(right());
         assert_eq!(
             about_with("xdp-verdicts", &[], &mut kernel),
-            Some(Answer::Measured(
+            Some(Answer::Measured(format!(
                 "a frame passed costs 38 ns, a frame dropped 21 ns; 600000 frames from made-up \
-                 sources made 1 records of broadcasters and 0 of newcomers in 1500 ms"
-                    .to_owned()
-            ))
+                 sources made 1 records of broadcasters and 0 of newcomers in 1500 ms; \
+                 {STOPPED_SAID}"
+            )))
         );
         let flood = 2 + 2 * usize::try_from(FLOODED).expect("a count");
         assert_eq!(kernel.asked, [17, 6, 5, 40, 25, 26, 11, 21, flood, 2]);
         assert_eq!(MEASURED, 100_000);
+        // The stopped runs are handed the frame measured to pass.
+        assert_eq!(kernel.stopped_frames, [passing()]);
+        assert_eq!(STOPPED, 1_000_000);
+    }
+
+    #[test]
+    fn stopped_runs_the_kernel_did_not_make_as_relied_on_fail_the_verdicts() {
+        let mut kernel = stand(right());
+        kernel.stopped = Err("the kernel refused to run the program".to_owned());
+        assert_eq!(
+            about_with("xdp-verdicts", &[], &mut kernel),
+            Some(Answer::Failed(
+                "not stopped: the kernel refused to run the program".to_owned()
+            ))
+        );
+        let mut kernel = stand(right());
+        kernel.stopped = Ok(Stopped {
+            ones_interrupted: 1,
+            ..stopped_right()
+        });
+        assert_eq!(
+            about_with("xdp-verdicts", &[], &mut kernel),
+            Some(Answer::Failed(
+                "the kernel cut 1 of 900 runs of one short, which it is to count done before \
+                 it looks for a signal"
+                    .to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn measured_runs_the_kernel_cut_short_hold_and_say_they_were_made_again() {
+        for (interruptions, said) in [
+            (1, "measured again once the kernel cut its run short"),
+            (
+                3,
+                "measured again each of the 3 times the kernel cut a run short",
+            ),
+        ] {
+            let mut runs = right();
+            if let Ok(ran) = &mut runs[MEASURED_RUN] {
+                ran.interruptions = interruptions;
+            }
+            assert_eq!(
+                about_with("xdp-verdicts", &[], &mut stand(runs)),
+                Some(Answer::Measured(format!(
+                    "a frame passed costs 38 ns, a frame dropped 21 ns, {said}; 600000 frames \
+                     from made-up sources made 1 records of broadcasters and 0 of newcomers in \
+                     1500 ms; {STOPPED_SAID}"
+                )))
+            );
+        }
     }
 
     #[test]

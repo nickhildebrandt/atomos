@@ -27,7 +27,10 @@
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
 //! from there as `audit-tls` ([`tls`]); and a handshake from a forged
 //! source, and a flood of them, it sends and watches for there as
-//! `send-syn`, `watch-segments` and `flood-syns` ([`probe::forged`]).
+//! `send-syn`, `watch-segments` and `flood-syns` ([`probe::forged`]). And
+//! on the machine itself it runs the ingress program in a process of its
+//! own as `xdp-stopped`, which it stops and continues as the runs go on
+//! (`xdp-verdicts`).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -224,6 +227,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             exited("serve-page", answered)
         }
         Some("ask-time") => asking_the_time(rest),
+        // The ingress program run in a process of its own, which the daemon
+        // stops and continues as it runs (`xdp-verdicts`).
+        Some(ingress::STOPPED_RUNS) => exited(ingress::STOPPED_RUNS, ingress::stopped_runs(rest)),
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => tls::audit(rest),
         // And on a machine that joins a WLAN, the access points the test
@@ -714,6 +720,7 @@ mod tests {
             "watch-segments",
             "flood-syns",
             "flood-discoveries",
+            "xdp-stopped",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),

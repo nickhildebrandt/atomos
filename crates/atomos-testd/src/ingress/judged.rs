@@ -124,6 +124,10 @@ mod tests {
         ) -> Result<crate::ingress::Ran, String> {
             Err("not asked".to_owned())
         }
+
+        fn stopped(&mut self, _: &[u8]) -> Result<crate::ingress::stopped::Stopped, String> {
+            Err("not asked".to_owned())
+        }
     }
 
     fn bond(number: Result<u32, String>) -> Bond {

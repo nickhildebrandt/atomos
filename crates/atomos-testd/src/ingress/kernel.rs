@@ -7,17 +7,24 @@
 //! and its packet sockets in `/proc`, the networks' statements, the journal
 //! of the boot's assessment, the service manager's times, a card taken off
 //! its bus and found again, and the capabilities of atomos's units'
-//! processes; and the live program run once on a frame of the daemon's. Every
+//! processes; and the live program run once on a frame of the daemon's;
+//! and the daemon started again to make runs of its own, stopped and
+//! continued by `SIGSTOP` and `SIGCONT` and its state read in `/proc`. Every
 //! call acts on the kernel or the service manager of the booted machine
 //! and needs root, `CAP_BPF` among it, which the daemon has there; so no
 //! test outside a machine reaches it, and the file is on
 //! `ci/coverage-exceptions.tsv`. It decides nothing: the verdicts and their
-//! judging are `ingress`', and what each check of the units shows is its
-//! own file's, each covered whole, and the acceptance tests ask every claim
-//! through it.
+//! judging are `ingress`', the stopped runs' -- what they are told, how
+//! a stop is waited for and where it fell, every deadline, what they say
+//! and come to -- `stopped`'s, this file only the calls of its `Child`,
+//! and what each check of the units shows is its own file's,
+//! each covered whole, and the acceptance tests ask every claim through
+//! it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::{BufRead, Read, Write};
 use std::path::Path;
+use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
 use atomos_ingress::protected::{DIRECTORY, FILE};
@@ -27,9 +34,13 @@ use atomos_ingress::xdp::layout::{OBJECT, PINS};
 use atomos_ingress::xdp::loader::{Loaded, Pinned, source};
 use atomos_journal::said;
 
+use super::stopped::asking::{self, Child, Signal};
+use super::stopped::serving::{self, Runs};
+use super::stopped::{self, Stopped};
 use super::units::{Kea, Process, Units, machine_s_unit};
 use super::{Kernel, LOOPBACK, PORT_NETWORK, Ran, VLAN, VLAN_NETWORK};
-use crate::answer::output_within;
+use crate::answer::{Running, output_within, talk_to};
+use crate::probe::itself;
 
 /// How long `ip` is given.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -58,6 +69,137 @@ pub(super) struct Machine;
 fn loaded() -> Result<Loaded, String> {
     let object = std::fs::read(OBJECT).map_err(|error| format!("{OBJECT}: {}", said(&error)))?;
     Loaded::new(&object).map_err(|error| said(&error))
+}
+
+/// The image's object, loaded afresh, as [`Kernel::verdicts`] runs it:
+/// every protection set for the network that arrives untagged on the
+/// loopback and for the one tagged for [`VLAN`] there, `known` holding a
+/// lease on both.
+fn instance(known: &[[u8; 6]]) -> Result<Loaded, String> {
+    let mut instance = loaded()?;
+    let every = Protection::ALL
+        .into_iter()
+        .fold(0, |bits, protection| bits | protection.bit());
+    let networks = [
+        ([LOOPBACK, 0], PORT_NETWORK),
+        ([LOOPBACK, u32::from(VLAN)], VLAN_NETWORK),
+    ];
+    let known: BTreeSet<[u8; 12]> = networks
+        .iter()
+        .flat_map(|(_, number)| known.iter().map(|hardware| source(*number, *hardware)))
+        .collect();
+    for (at, number) in networks {
+        instance
+            .enter(at, [every, number])
+            .map_err(|error| said(&error))?;
+    }
+    instance.know(&known).map_err(|error| said(&error))?;
+    Ok(instance)
+}
+
+/// An instance's runs, as the stopped runs' process makes them.
+struct Instance(Loaded);
+
+impl Runs for Instance {
+    fn run(&mut self, frame: &[u8], repeat: u32) -> Result<(u32, u32), String> {
+        let run = self
+            .0
+            .run(frame, LOOPBACK, repeat)
+            .map_err(|error| said(&error))?;
+        Ok((run.ran.0, run.interruptions))
+    }
+}
+
+/// [`stopped::COMMAND`]'s process: runs of the frame its `arguments` name
+/// ([`serving::told`]) on an instance of its own, as its standard input
+/// tells, said on its standard output -- and an instance not loaded said
+/// there too, as the first line, which the daemon reads.
+///
+/// # Errors
+///
+/// How it is called, where `arguments` are not that; why the instance was
+/// not loaded, or the runs not told or said.
+pub(super) fn stopped_runs(arguments: &[String]) -> Result<(), String> {
+    let frame = serving::told(arguments)?;
+    let mut out = std::io::stdout().lock();
+    let mut instance = match instance(&[]) {
+        Ok(loaded) => Instance(loaded),
+        Err(why) => {
+            let _ = writeln!(out, "{}", stopped::Said::Failed(why.clone()));
+            return Err(why);
+        }
+    };
+    serving::serve(&frame, &mut instance, std::io::stdin().lock(), &mut out)
+}
+
+/// The daemon started again as [`stopped::COMMAND`] ([`talk_to`]): what it
+/// is told on, and its process's identifier. Killed and waited for when
+/// dropped.
+struct Runner {
+    running: Running,
+    told: Box<dyn Write + Send>,
+    pid: rustix::process::Pid,
+}
+
+impl Runner {
+    /// The daemon started on `frame`, and the lines it says, read by a
+    /// thread of their own as it says them.
+    fn started(frame: &[u8]) -> Result<(Self, Receiver<Result<String, String>>), String> {
+        let myself = itself()?;
+        let mut running = talk_to(&[&myself, stopped::COMMAND, &hex::encode(frame)])?;
+        let pid = i32::try_from(running.id())
+            .ok()
+            .and_then(rustix::process::Pid::from_raw)
+            .ok_or_else(|| format!("the runs' process has no identifier: {}", running.id()))?;
+        let (Some(told), Some(out)) = (running.input(), running.output()) else {
+            return Err("the runs' process has no pipes".to_owned());
+        };
+        let (says, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(out).lines() {
+                if says.send(line.map_err(|error| said(&error))).is_err() {
+                    break;
+                }
+            }
+        });
+        let runner = Self {
+            running,
+            told: Box::new(told),
+            pid,
+        };
+        Ok((runner, lines))
+    }
+}
+
+impl Child for Runner {
+    fn tell(&mut self, command: &str) -> Result<(), String> {
+        writeln!(self.told, "{command}")
+            .and_then(|()| self.told.flush())
+            .map_err(|error| said(&error))
+    }
+
+    fn signal(&mut self, signal: Signal) -> Result<(), String> {
+        let (signal, name) = match signal {
+            Signal::Stop => (rustix::process::Signal::STOP, "SIGSTOP"),
+            Signal::Continue => (rustix::process::Signal::CONT, "SIGCONT"),
+        };
+        rustix::process::kill_process(self.pid, signal)
+            .map_err(|error| format!("the runs' process was not sent {name}: {}", said(&error)))
+    }
+
+    fn proc(&mut self, file: &str) -> Result<String, String> {
+        let path = format!("/proc/{}/{file}", self.pid.as_raw_nonzero());
+        std::fs::read_to_string(&path).map_err(|error| format!("{path}: {}", said(&error)))
+    }
+
+    fn ended(&mut self) -> Option<(String, String)> {
+        let how = self.running.ended()?;
+        let mut complained = String::new();
+        if let Some(mut errors) = self.running.errors() {
+            let _ = errors.read_to_string(&mut complained);
+        }
+        Some((how, complained))
+    }
 }
 
 impl Kernel for Machine {
@@ -115,30 +257,16 @@ impl Kernel for Machine {
         known: &[[u8; 6]],
         frames: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
     ) -> Result<Ran, String> {
-        let mut instance = loaded()?;
-        let every = Protection::ALL
-            .into_iter()
-            .fold(0, |bits, protection| bits | protection.bit());
-        let networks = [
-            ([LOOPBACK, 0], PORT_NETWORK),
-            ([LOOPBACK, u32::from(VLAN)], VLAN_NETWORK),
-        ];
-        let known: BTreeSet<[u8; 12]> = networks
-            .iter()
-            .flat_map(|(_, number)| known.iter().map(|hardware| source(*number, *hardware)))
-            .collect();
-        for (at, number) in networks {
-            instance
-                .enter(at, [every, number])
-                .map_err(|error| said(&error))?;
-        }
-        instance.know(&known).map_err(|error| said(&error))?;
+        let mut instance = instance(known)?;
         let started = std::time::Instant::now();
+        let mut interruptions = 0;
         let verdicts = frames
             .map(|(frame, repeat)| {
-                instance
+                let run = instance
                     .run(&frame, LOOPBACK, repeat)
-                    .map_err(|error| said(&error))
+                    .map_err(|error| said(&error))?;
+                interruptions += run.interruptions;
+                Ok(run.ran)
             })
             .collect::<Result<Vec<_>, String>>()?;
         let took = started.elapsed();
@@ -150,7 +278,13 @@ impl Kernel for Machine {
             verdicts,
             records,
             took,
+            interruptions,
         })
+    }
+
+    fn stopped(&mut self, frame: &[u8]) -> Result<Stopped, String> {
+        let (mut runner, says) = Runner::started(frame)?;
+        asking::asked(&mut runner, says, asking::WITHIN)
     }
 }
 
