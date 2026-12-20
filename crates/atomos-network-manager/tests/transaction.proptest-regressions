@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc d40d190f2bd3c7cc18aa5a8abd6c3a7b8dfc2529c7769242eb2a9ab2022c6cc8 # shrinks to steps = [Add(0), Advance(false), Crash(0), Lease(0), Advance(false)]
+cc c98c1c1248580d660178993d9863ccb9ed9c398d18f363bd33a94181e7ac286d # shrinks to steps = [Add(1), Advance(false), Crash(0), Acknowledge, Remove(1), Advance(false), Lease(0), Crash(1), Acknowledge]
+cc 4e8a4746a13190d648780dd7d45b4e6488933e68a20c8e7fc38f3341089f6af9 # shrinks to steps = [Lease(0), Advance(false), Add(0), Advance(false), LeaseGone, Crash(2), Lease(0), Crash(1)]
+cc f38add852c6d9ed145ac95e159dfc6a2a89a0eace4a48d509cf00dc98f3cbbe0 # shrinks to steps = [Add(2), Advance(false), Acknowledge, Advance(false), Add(0), Advance(false), Acknowledge, Advance(false), Remove(2), Advance(false), Lease(0), Crash(1), Crash(0), Acknowledge]

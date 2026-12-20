@@ -348,6 +348,7 @@ fn each_learnt_network_without_a_place_has_a_table_and_a_rule_of_its_own() {
     };
     let facts = Facts {
         contained: false,
+        served: std::collections::BTreeMap::new(),
         leases: [
             (
                 name("uplink"),
@@ -605,6 +606,7 @@ fn of_two_leases_routes_over_one_subnet_the_one_asked_first_yields() {
     };
     let facts = Facts {
         contained: false,
+        served: std::collections::BTreeMap::new(),
         leases: [
             (name("uplink"), lease("203.0.113.10/24", "10.5.0.0/16")),
             (name("lab"), lease("198.51.100.10/24", "10.5.1.0/24")),

@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The network manager's transactions (manual/src/concepts/the-network-manager.md):
+// what a fact or an enforcement request goes through, in the fixed order
+// tighten first, protect before up, loosen last; the barrier the firewall's
+// writer acknowledges; what a missed barrier stops. The firewall's writer is
+// planned: dashed.
+
+digraph "One transaction of the network manager: tighten first, protect before up, loosen last" {
+    node [shape=box];
+    edge [fontsize=12];
+
+    asked [label="A fact or an enforcement request\nfrom an agent allowed to send it"];
+    validate [label="T0: validated whole\nagainst the plan and every bound"];
+    refused [label="Refused with the reason,\nnothing written", class="refused"];
+    tighten [label="T1: new blocks published\nfirst, as a new generation", class="accent"];
+    firewall [label="The firewall's writer, planned\nwrites the blocks, then acknowledges\nthe generation", style=dashed];
+    held [label="Barrier missed: nothing loosened,\nnothing new up; waited for again,\nlonger each time", class="refused"];
+    pass [label="T2 to T6: links made, protected,\naddressed, brought up, routed"];
+    loosen [label="T7: blocks taken away,\neverything published"];
+    answered [label="The caller answered with the\ngeneration that carried its change"];
+
+    asked -> validate [label="arrives"];
+    validate -> refused [label="breaks a rule"];
+    validate -> tighten [label="admitted"];
+    tighten -> firewall [label="published", style=dashed];
+    firewall -> pass [label="acknowledged within the deadline", style=dashed];
+    tighten -> held [label="no acknowledgement in time"];
+    pass -> loosen [label="the kernel holds the new state"];
+    loosen -> answered [label="published"];
+}

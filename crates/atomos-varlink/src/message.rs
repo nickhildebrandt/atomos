@@ -1,0 +1,391 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! One Varlink message, as the protocol defines it (varlink.org, "Protocol"):
+//! a JSON object -- a call, naming the method it calls, or a reply to one
+//! -- which the stream ends with a NUL byte. [`read`] reads one, without
+//! its NUL, and refuses what the protocol does not define: a field it does
+//! not know, a field of another type, a name that is no interface's and
+//! method's. A call's and a reply's `json` write one.
+//!
+//! Its fields are the protocol's and nothing else: a call has `method`,
+//! `parameters`, `oneway`, `more` and `upgrade`; a reply `parameters`,
+//! `continues` and `error`. A message with a `method` is a call; one
+//! without, a reply.
+
+use serde_json::{Map, Value};
+
+/// A call: the method called, its parameters, and how it is to be
+/// answered.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Call {
+    /// The method, by its interface's name and its own:
+    /// `org.varlink.service.GetInfo`.
+    pub method: String,
+    /// Its parameters, an object.
+    pub parameters: Map<String, Value>,
+    /// Whether no reply is wanted.
+    pub oneway: bool,
+    /// Whether further replies are wanted, each a reply that `continues`
+    /// but the last.
+    pub more: bool,
+    /// Whether the connection is to carry another protocol once the reply
+    /// is sent.
+    pub upgrade: bool,
+}
+
+/// A reply: parameters, or an error with its parameters.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Reply {
+    /// Its parameters, an object: the method's results, or the error's.
+    pub parameters: Map<String, Value>,
+    /// Whether another reply to the same call follows.
+    pub continues: bool,
+    /// The error, by its interface's name and its own, where the call
+    /// failed.
+    pub error: Option<String>,
+}
+
+/// A message: a call or a reply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Message {
+    /// A call.
+    Call(Call),
+    /// A reply.
+    Reply(Reply),
+}
+
+/// Why a message could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// It is not JSON.
+    #[error("the message is not JSON")]
+    Malformed(#[source] serde_json::Error),
+    /// It is JSON, and no object.
+    #[error("the message is JSON, but no object")]
+    NoObject,
+    /// It has a field the protocol does not define for its kind.
+    #[error("the {kind} has a field Varlink does not define: {field:?}")]
+    Unknown {
+        /// A call or a reply.
+        kind: &'static str,
+        /// The field.
+        field: String,
+    },
+    /// A field of the protocol's holds another type than the protocol's.
+    #[error("the message's field {0} is not {1}")]
+    Mistyped(&'static str, &'static str),
+    /// A name is no interface's name and member's.
+    #[error("{0:?} is no interface's name followed by a member's")]
+    Name(String),
+}
+
+/// Whether `component` is one part of an interface's name between its
+/// dots: a letter, then letters, digits and dashes, ending in no dash.
+fn is_component(component: &str) -> bool {
+    let mut characters = component.chars();
+    characters
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic())
+        && component
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '-')
+        && !component.ends_with('-')
+}
+
+/// Whether `name` is an interface's name: two components or more,
+/// joined by dots (`org.varlink.service`).
+#[must_use]
+pub fn is_interface(name: &str) -> bool {
+    name.split('.').count() >= 2 && name.split('.').all(is_component)
+}
+
+/// Whether `name` is a member's name -- a method's, an error's, a type's:
+/// a capital letter, then letters and digits (`GetInfo`).
+#[must_use]
+pub fn is_member(name: &str) -> bool {
+    name.chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_uppercase())
+        && name
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric())
+}
+
+/// The interface and the member `name` joins, where it is an interface's
+/// name, a dot and a member's.
+#[must_use]
+pub fn split(name: &str) -> Option<(&str, &str)> {
+    let (interface, member) = name.rsplit_once('.')?;
+    (is_interface(interface) && is_member(member)).then_some((interface, member))
+}
+
+/// The boolean field `field` of `object`, false where it is not there.
+fn flag(object: &Map<String, Value>, field: &'static str) -> Result<bool, Error> {
+    match object.get(field) {
+        None => Ok(false),
+        Some(Value::Bool(set)) => Ok(*set),
+        Some(_) => Err(Error::Mistyped(field, "a boolean")),
+    }
+}
+
+/// The parameters of `object`, empty where it has none.
+fn parameters(object: &mut Map<String, Value>) -> Result<Map<String, Value>, Error> {
+    match object.remove("parameters") {
+        None => Ok(Map::new()),
+        Some(Value::Object(parameters)) => Ok(parameters),
+        Some(_) => Err(Error::Mistyped("parameters", "an object")),
+    }
+}
+
+/// A name `object` holds in `field`, checked to be an interface's and a
+/// member's.
+fn name(object: &Map<String, Value>, field: &'static str) -> Result<Option<String>, Error> {
+    match object.get(field) {
+        None => Ok(None),
+        Some(Value::String(name)) if split(name).is_some() => Ok(Some(name.clone())),
+        Some(Value::String(name)) => Err(Error::Name(name.clone())),
+        Some(_) => Err(Error::Mistyped(field, "a string")),
+    }
+}
+
+/// The first field of `object` that is not one of `known`.
+fn unknown(object: &Map<String, Value>, known: &[&str], kind: &'static str) -> Result<(), Error> {
+    match object.keys().find(|field| !known.contains(&field.as_str())) {
+        Some(field) => Err(Error::Unknown {
+            kind,
+            field: field.clone(),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// One message, without the NUL that ends it on the stream.
+///
+/// # Errors
+///
+/// [`Error`], naming what the protocol does not define.
+pub fn read(input: &[u8]) -> Result<Message, Error> {
+    let Value::Object(mut object) = serde_json::from_slice(input).map_err(Error::Malformed)? else {
+        return Err(Error::NoObject);
+    };
+    if let Some(method) = name(&object, "method")? {
+        unknown(
+            &object,
+            &["method", "parameters", "oneway", "more", "upgrade"],
+            "call",
+        )?;
+        return Ok(Message::Call(Call {
+            method,
+            oneway: flag(&object, "oneway")?,
+            more: flag(&object, "more")?,
+            upgrade: flag(&object, "upgrade")?,
+            parameters: parameters(&mut object)?,
+        }));
+    }
+    unknown(&object, &["parameters", "continues", "error"], "reply")?;
+    Ok(Message::Reply(Reply {
+        error: name(&object, "error")?,
+        continues: flag(&object, "continues")?,
+        parameters: parameters(&mut object)?,
+    }))
+}
+
+/// `object` written as JSON: a map of strings to values cannot fail to be.
+fn written(object: Map<String, Value>) -> Vec<u8> {
+    Value::Object(object).to_string().into_bytes()
+}
+
+impl Call {
+    /// A call of `method` with `parameters`, answered once.
+    #[must_use]
+    pub fn new(method: &str, parameters: Map<String, Value>) -> Self {
+        Self {
+            method: method.to_owned(),
+            parameters,
+            ..Self::default()
+        }
+    }
+
+    /// The call as the wire carries it, without its NUL: the flags only
+    /// where they are set.
+    #[must_use]
+    pub fn json(&self) -> Vec<u8> {
+        let mut object = Map::new();
+        object.insert("method".to_owned(), Value::String(self.method.clone()));
+        object.insert(
+            "parameters".to_owned(),
+            Value::Object(self.parameters.clone()),
+        );
+        for (field, set) in [
+            ("oneway", self.oneway),
+            ("more", self.more),
+            ("upgrade", self.upgrade),
+        ] {
+            if set {
+                object.insert(field.to_owned(), Value::Bool(true));
+            }
+        }
+        written(object)
+    }
+}
+
+impl Reply {
+    /// A reply with `parameters`, the last to its call.
+    #[must_use]
+    pub fn new(parameters: Map<String, Value>) -> Self {
+        Self {
+            parameters,
+            ..Self::default()
+        }
+    }
+
+    /// The error `error`, with `parameters`.
+    #[must_use]
+    pub fn failed(error: &str, parameters: Map<String, Value>) -> Self {
+        Self {
+            parameters,
+            continues: false,
+            error: Some(error.to_owned()),
+        }
+    }
+
+    /// The reply as the wire carries it, without its NUL: `continues` only
+    /// where it is set, the error only where there is one.
+    #[must_use]
+    pub fn json(&self) -> Vec<u8> {
+        let mut object = Map::new();
+        object.insert(
+            "parameters".to_owned(),
+            Value::Object(self.parameters.clone()),
+        );
+        if self.continues {
+            object.insert("continues".to_owned(), Value::Bool(true));
+        }
+        if let Some(error) = &self.error {
+            object.insert("error".to_owned(), Value::String(error.clone()));
+        }
+        written(object)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, Value, json};
+
+    use super::{Call, Error, Message, Reply, is_interface, is_member, read, split};
+
+    fn object(value: Value) -> Map<String, Value> {
+        serde_json::from_value(value).expect("an object")
+    }
+
+    #[test]
+    fn a_call_is_read_with_its_flags_and_parameters() {
+        let message =
+            read(br#"{"method":"org.example.Thing.Get","parameters":{"a":1},"more":true}"#)
+                .expect("a call");
+        assert_eq!(
+            message,
+            Message::Call(Call {
+                method: "org.example.Thing.Get".to_owned(),
+                parameters: object(json!({"a": 1})),
+                oneway: false,
+                more: true,
+                upgrade: false,
+            })
+        );
+    }
+
+    #[test]
+    fn a_call_and_a_reply_read_back_as_themselves() {
+        let mut call = Call::new("org.varlink.service.GetInfo", object(json!({"x": [1, 2]})));
+        call.oneway = true;
+        call.upgrade = true;
+        call.more = true;
+        assert_eq!(
+            read(&call.json()).expect("read back"),
+            Message::Call(call.clone())
+        );
+        let mut reply = Reply::failed(
+            "org.varlink.service.InvalidParameter",
+            object(json!({"parameter": "x"})),
+        );
+        reply.continues = true;
+        assert_eq!(
+            read(&reply.json()).expect("read back"),
+            Message::Reply(reply)
+        );
+        let plain = Reply::new(Map::new());
+        assert_eq!(plain.json(), br#"{"parameters":{}}"#);
+        assert_eq!(
+            Call::new("a.b.C", Map::new()).json(),
+            br#"{"method":"a.b.C","parameters":{}}"#
+        );
+    }
+
+    #[test]
+    fn a_reply_without_parameters_has_none() {
+        assert_eq!(
+            read(br#"{"continues":false}"#).expect("a reply"),
+            Message::Reply(Reply::default())
+        );
+    }
+
+    #[test]
+    fn what_the_protocol_does_not_define_is_refused_by_name() {
+        let refused = |input: &[u8]| read(input).expect_err("refused").to_string();
+        assert_eq!(refused(b"[1]"), "the message is JSON, but no object");
+        assert_eq!(refused(b"{"), "the message is not JSON");
+        assert_eq!(
+            refused(br#"{"method":"a.b.C","continues":true}"#),
+            r#"the call has a field Varlink does not define: "continues""#
+        );
+        assert_eq!(
+            refused(br#"{"parameters":{},"method2":1}"#),
+            r#"the reply has a field Varlink does not define: "method2""#
+        );
+        assert_eq!(
+            refused(br#"{"method":"a.b.C","more":1}"#),
+            "the message's field more is not a boolean"
+        );
+        assert_eq!(
+            refused(br#"{"method":"a.b.C","parameters":[]}"#),
+            "the message's field parameters is not an object"
+        );
+        assert_eq!(
+            refused(br#"{"method":1}"#),
+            "the message's field method is not a string"
+        );
+        assert_eq!(
+            refused(br#"{"method":"nodot"}"#),
+            r#""nodot" is no interface's name followed by a member's"#
+        );
+        assert_eq!(
+            refused(br#"{"error":"a.b.lower"}"#),
+            r#""a.b.lower" is no interface's name followed by a member's"#
+        );
+        assert!(matches!(read(b"1"), Err(Error::NoObject)));
+    }
+
+    #[test]
+    fn names_are_held_to_the_protocol_s_grammar() {
+        assert!(is_interface("org.varlink.service"));
+        assert!(is_interface("org.atomos.NetworkManager"));
+        assert!(is_interface("io.systemd.a-b"));
+        assert!(!is_interface("org"));
+        assert!(!is_interface("org..x"));
+        assert!(!is_interface("org.1x"));
+        assert!(!is_interface("org.x-"));
+        assert!(!is_interface("org.x_y"));
+        assert!(is_member("GetInfo"));
+        assert!(is_member("V2"));
+        assert!(!is_member("getInfo"));
+        assert!(!is_member(""));
+        assert!(!is_member("Get-Info"));
+        assert_eq!(
+            split("org.varlink.service.GetInfo"),
+            Some(("org.varlink.service", "GetInfo"))
+        );
+        assert_eq!(split("GetInfo"), None);
+        assert_eq!(split("org.GetInfo"), None);
+    }
+}

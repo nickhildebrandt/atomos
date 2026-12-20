@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A client: calls sent and replies received over one connection, each
+//! wait bounded by a deadline the caller names.
+//!
+//! The socket itself is given no timeout (§5d rule 38): the client waits
+//! in poll(2) for as long as is left of its deadline, and a signal that
+//! interrupts the wait makes it wait again for what is left, never longer
+//! and never by starting over.
+
+use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+use atomos_syscall::Errno;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::time::Timespec;
+
+use crate::connection::{Connection, Descriptors, Error, Filled};
+use crate::message::{Call, Message, Reply};
+
+/// A reply received, with the descriptors that came with it.
+#[derive(Debug)]
+pub struct Answer {
+    /// The reply.
+    pub reply: Reply,
+    /// Its descriptors.
+    pub descriptors: Vec<OwnedFd>,
+}
+
+/// A client of one Varlink service.
+#[derive(Debug)]
+pub struct Client {
+    connection: Connection,
+}
+
+/// Waits until `connection` is ready for `events`, or `deadline` -- the
+/// end of `within` from when the call was asked -- has passed; a signal
+/// makes it wait again for what is left.
+fn ready(
+    connection: &Connection,
+    events: PollFlags,
+    (deadline, within): (Instant, Duration),
+) -> Result<(), Error> {
+    let ready = retry_on_intr(|| {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let timeout = Timespec {
+            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
+            tv_nsec: i64::from(left.subsec_nanos()),
+        };
+        atomos_syscall::event::poll(&mut [PollFd::new(connection, events)], Some(&timeout))
+    })
+    .map_err(Error::Socket)?;
+    if ready == 0 {
+        return Err(Error::TimedOut(within));
+    }
+    Ok(())
+}
+
+impl Client {
+    /// A client of the service at `path`, its replies at most `limit`
+    /// bytes long.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Socket`], where it cannot be connected to.
+    pub fn connect(path: &Path, limit: usize) -> Result<Self, Error> {
+        let stream = UnixStream::connect(path)
+            .map_err(|error| Error::Socket(Errno::from_io_error(&error).unwrap_or(Errno::IO)))?;
+        Ok(Self::over(stream, limit))
+    }
+
+    /// A client over a connected `stream`.
+    #[must_use]
+    pub fn over(stream: UnixStream, limit: usize) -> Self {
+        Self {
+            connection: Connection::new(stream, limit, Descriptors::Taken),
+        }
+    }
+
+    /// Sends `call` with `descriptors`, `within` at most.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TimedOut`] and [`Error::Socket`].
+    pub fn send(
+        &mut self,
+        call: &Call,
+        descriptors: Vec<OwnedFd>,
+        within: Duration,
+    ) -> Result<(), Error> {
+        let deadline = Instant::now() + within;
+        self.connection.send(&call.json(), descriptors);
+        while !self.connection.flush()? {
+            ready(&self.connection, PollFlags::OUT, (deadline, within))?;
+        }
+        Ok(())
+    }
+
+    /// The next reply, `within` at most.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TimedOut`], [`Error::Ended`] where the service ended the
+    /// connection, [`Error::Unexpected`] for a call, and what reading
+    /// fails with.
+    pub fn receive(&mut self, within: Duration) -> Result<Answer, Error> {
+        let deadline = Instant::now() + within;
+        loop {
+            if let Some(received) = self.connection.received()? {
+                return match received.message {
+                    Message::Reply(reply) => Ok(Answer {
+                        reply,
+                        descriptors: received.descriptors,
+                    }),
+                    Message::Call(_) => Err(Error::Unexpected("call")),
+                };
+            }
+            match self.connection.fill()? {
+                Filled::Read => {}
+                Filled::Ended => return Err(Error::Ended),
+                Filled::Waiting => ready(&self.connection, PollFlags::IN, (deadline, within))?,
+            }
+        }
+    }
+
+    /// `call` sent with `descriptors`, and its first reply, each `within`
+    /// at most.
+    ///
+    /// # Errors
+    ///
+    /// What [`Client::send`] and [`Client::receive`] fail with.
+    pub fn call(
+        &mut self,
+        call: &Call,
+        descriptors: Vec<OwnedFd>,
+        within: Duration,
+    ) -> Result<Answer, Error> {
+        self.send(call, descriptors, within)?;
+        self.receive(within)
+    }
+}

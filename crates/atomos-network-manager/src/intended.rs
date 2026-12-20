@@ -7,25 +7,32 @@
 //! No input, no output, no clock: what the kernel has is the reconciler's
 //! business, not this function's.
 //!
-//! Two of the layers are not here yet, and the function's signature says
-//! so rather than taking them empty: the desktop's user profiles (layer U)
-//! come with the desktop's interface (roadmap M21.31), and enforcement
-//! (layer E) is written by `atomos-firewall` with the transactions'
-//! barriers (M21.5, M21.19).
+//! Two of the layers are not here, and the function's signature says so
+//! rather than taking them empty: the desktop's user profiles (layer U)
+//! come with the desktop's interface (roadmap M21.31); and enforcement
+//! (layer E) is no kernel object the reconciler writes -- `atomos-firewall`
+//! writes it, ordered by the transactions' barriers ([`crate::transaction`]).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::IpAddr;
+use std::fmt;
+use std::net::{IpAddr, Ipv4Addr};
+use std::str::FromStr;
 
 use atomos_network_plan::{Addressing, Family, InterfaceName, LinkKind, Network, Plan, Prefix};
 
 use crate::kernel::MAIN;
 
-/// What the machine learnt of itself and its networks (layer F), as far as
-/// the intended state reads it.
+/// What the machine learnt of itself and its networks (layer F): what the
+/// intended state reads -- the leases, and whether the machine runs in a
+/// container -- and what the model only publishes, the leases its own DHCP
+/// servers gave.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Facts {
     /// The lease each learnt network holds, by the network's name.
     pub leases: BTreeMap<InterfaceName, Lease>,
+    /// The leases the machine's DHCP servers gave, by their network and
+    /// address.
+    pub served: BTreeMap<(InterfaceName, Ipv4Addr), Served>,
     /// Whether the machine runs in a container, where a wired card is the
     /// end of a virtual wire pair (`veth`) the container's host made.
     pub contained: bool,
@@ -74,6 +81,60 @@ pub const RULE_LEARNT: u32 = 32_800;
 
 /// The kernel's own rule that asks `main`.
 const RULE_MAIN: u32 = 32_766;
+
+/// A lease a DHCP server of the machine gave a client, as Kea's lease
+/// reader read it (research section 4.4): published for the agents that
+/// follow the clients, never read by the intended state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Served {
+    /// The client's hardware address.
+    pub hardware: Hardware,
+    /// The name the client gave, checked against RFC 1123 by the reader.
+    pub hostname: Option<String>,
+    /// When it ends, in seconds since 1970.
+    pub expires: u64,
+}
+
+/// An Ethernet hardware address (EUI-48).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Hardware(pub [u8; 6]);
+
+impl fmt::Display for Hardware {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let [one, two, three, four, five, six] = self.0;
+        write!(
+            formatter,
+            "{one:02x}:{two:02x}:{three:02x}:{four:02x}:{five:02x}:{six:02x}"
+        )
+    }
+}
+
+impl FromStr for Hardware {
+    type Err = Unhardware;
+
+    fn from_str(word: &str) -> Result<Self, Self::Err> {
+        let mut bytes = [0u8; 6];
+        let mut parts = word.split(':');
+        for byte in &mut bytes {
+            let part = parts.next().ok_or_else(|| Unhardware(word.to_owned()))?;
+            // `from_str_radix` takes a sign as well: "+1" is no two digits.
+            if part.len() != 2 || !part.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                return Err(Unhardware(word.to_owned()));
+            }
+            *byte = u8::from_str_radix(part, 16).map_err(|_| Unhardware(word.to_owned()))?;
+        }
+        if parts.next().is_some() {
+            return Err(Unhardware(word.to_owned()));
+        }
+        Ok(Self(bytes))
+    }
+}
+
+/// A word that is no hardware address: six bytes, each two hexadecimal
+/// digits, joined by colons.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0:?} is no hardware address of six bytes, each two hexadecimal digits, joined by colons")]
+pub struct Unhardware(pub String);
 
 /// The intended state.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -311,6 +372,29 @@ fn overlap(one: Prefix, other: Prefix) -> bool {
     one.contains(other.address()) || other.contains(one.address())
 }
 
+/// The table each learnt network of `plan` keeps its lease's routes in, by
+/// the network's name: its way out's place's, or one of its own counted
+/// from [`LEARNT_TABLES`] in the plan's order of learnt networks.
+#[must_use]
+pub fn learnt_tables(plan: &Plan) -> Vec<(InterfaceName, u32)> {
+    plan.networks
+        .iter()
+        .filter(|network| network.addressing == Addressing::Learnt)
+        .enumerate()
+        .map(|(index, network)| (network.name.clone(), learnt_table(network, index)))
+        .collect()
+}
+
+/// The table of `network`, `index` among the plan's learnt networks.
+fn learnt_table(network: &Network, index: usize) -> u32 {
+    // Fewer than two hundred learnt networks, as `RULE_LEARNT` says.
+    let index = u32::try_from(index).unwrap_or(u32::MAX);
+    network
+        .way_out
+        .and_then(|way_out| way_out.place)
+        .map_or(LEARNT_TABLES.saturating_add(index), |place| place.table)
+}
+
 /// A learnt network's lease, `index` among the plan's learnt networks: its
 /// routes in a table of the link's own -- never `main`,
 /// where a route of a rogue server's would precede a full tunnel's rule
@@ -325,9 +409,9 @@ fn overlap(one: Prefix, other: Prefix) -> bool {
 fn learnt(network: &Network, lease: &Lease, index: usize) -> Learnt {
     let family = lease.local.family();
     let place = network.way_out.and_then(|way_out| way_out.place);
+    let table = learnt_table(network, index);
     // Fewer than two hundred learnt networks, as `RULE_LEARNT` says.
     let index = u32::try_from(index).unwrap_or(u32::MAX);
-    let table = place.map_or(LEARNT_TABLES.saturating_add(index), |place| place.table);
     let metric = family.held_metric(place.map_or(0, |place| place.metric));
     let route = |destination: Prefix, gateway: Option<IpAddr>| IntendedRoute {
         destination: destination.network(),

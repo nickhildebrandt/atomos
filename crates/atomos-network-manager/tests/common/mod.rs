@@ -20,19 +20,28 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use atomos_journal::notify::Supervisor;
+use atomos_network_manager::control::INTERFACE;
 use atomos_network_manager::intended::{Facts, Lease};
 use atomos_network_manager::kernel::{
     Action, Kernel, KernelAddress, KernelKind, KernelLink, KernelRoute, MAIN, Made, Observed,
     UNICAST,
 };
+use atomos_network_manager::model::Kind;
 use atomos_network_manager::netlink::Error;
+use atomos_network_manager::program::{Keeper, Waiting};
+use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
+use atomos_network_manager::server::Server;
 use atomos_network_plan::{
     Address, Addressing, BondMode, Family, InterfaceName, Link, LinkKind, MacvlanMode, Network,
     Place, Plan, Prefix, Route, Rule, SecretReference, VlanId, WayOut, read,
 };
+use atomos_syscall::event::PollFd;
+use atomos_varlink::message::Call;
+use serde_json::{Map, Value};
 
 /// The protocol number the kernel's own routes carry (`RTPROT_KERNEL`).
 pub(crate) const KERNEL: u8 = 2;
@@ -377,6 +386,155 @@ impl Supervisor for Told {
     }
 }
 
+/// Where a test keeps the model across a restart: every snapshot kept, in
+/// order, or refused where it is told to fail; the name it was told was
+/// taken up; and the lineages it drew, counted.
+#[derive(Debug, Default)]
+pub(crate) struct Keeping {
+    /// What was kept, in order.
+    pub(crate) kept: Vec<Vec<u8>>,
+    /// Whether keeping fails.
+    pub(crate) failing: bool,
+    /// The name of the model taken up.
+    pub(crate) took: Option<String>,
+    /// The lineages drawn.
+    pub(crate) drawn: u8,
+    /// Whether no lineage can be drawn.
+    pub(crate) unrandom: bool,
+}
+
+impl Keeper for Keeping {
+    fn keep(&mut self, kept: &[u8]) -> io::Result<()> {
+        if self.failing {
+            return Err(io::Error::from_raw_os_error(28));
+        }
+        self.kept.push(kept.to_vec());
+        Ok(())
+    }
+
+    fn took(&mut self, name: &str) {
+        self.took = Some(name.to_owned());
+    }
+
+    fn lineage(&mut self) -> io::Result<String> {
+        if self.unrandom {
+            return Err(io::Error::from_raw_os_error(38));
+        }
+        self.drawn += 1;
+        Ok(lineage(self.drawn))
+    }
+}
+
+/// The lineage a test numbers `which`.
+pub(crate) fn lineage(which: u8) -> String {
+    format!("{which:032x}")
+}
+
+/// The seconds since 1970 a test's clock starts at.
+pub(crate) const WALL: u64 = 1_800_000_000;
+
+/// The waiting as a test makes it, on a clock of its own: how long each
+/// wait was allowed, whether the waits fail, and whether the kernel
+/// announces anything -- each wait ends with its time, the clock moved on
+/// by it.
+#[derive(Debug)]
+pub(crate) struct Heard {
+    /// How long each wait was allowed, in order.
+    pub(crate) longest: Vec<Option<Duration>>,
+    /// Whether the waits fail.
+    pub(crate) failing: bool,
+    /// Whether no announcement ever comes.
+    pub(crate) quiet: bool,
+    /// The clock's start.
+    pub(crate) started: Instant,
+    /// The time passed since.
+    pub(crate) passed: Duration,
+}
+
+impl Default for Heard {
+    fn default() -> Self {
+        Self {
+            longest: Vec::new(),
+            failing: false,
+            quiet: false,
+            started: Instant::now(),
+            passed: Duration::ZERO,
+        }
+    }
+}
+
+impl Heard {
+    /// Waits that announce nothing.
+    pub(crate) fn quiet() -> Self {
+        Self {
+            quiet: true,
+            ..Self::default()
+        }
+    }
+}
+
+impl Waiting for Heard {
+    fn wait(&mut self, _: &[PollFd<'_>], longest: Option<Duration>) -> Result<bool, Error> {
+        self.longest.push(longest);
+        if self.failing {
+            return Err(Error::Socket(io::Error::from_raw_os_error(9)));
+        }
+        self.passed += longest.unwrap_or_default();
+        Ok(!self.quiet)
+    }
+
+    fn now(&self) -> Instant {
+        self.started + self.passed
+    }
+
+    fn wall(&self) -> u64 {
+        WALL + self.passed.as_secs()
+    }
+}
+
+/// What a test's own account may do: everything.
+pub(crate) const EVERYTHING: Scope = Scope {
+    reads: &Kind::ALL,
+    tells: &[Kind::Lease, Kind::ServedLease],
+    sets: &["respond.quarantined"],
+    acknowledges: true,
+    administers: true,
+};
+
+/// A server on a socket in `directory`, the test's own account holding
+/// `scope`, and the socket's path.
+pub(crate) fn server(directory: &Path, scope: Scope) -> (Server, PathBuf) {
+    let uid = atomos_syscall::process::geteuid().as_raw();
+    // The image has a firewall's writer, of another uid: enforcement is
+    // asked for at all only where one holds it.
+    let firewall = uid.wrapping_add(1).max(1);
+    let passwd = format!(
+        "tester:x:{uid}:{uid}::/:/bin/false\natomos-firewall:x:{firewall}:{firewall}::/:/bin/false\n"
+    );
+    let path = directory.join("socket");
+    let server = Server::bind(
+        &path,
+        Scopes::of(&passwd, &[("tester", scope), ("atomos-firewall", ANYONE)]),
+    )
+    .expect("the socket");
+    (server, path)
+}
+
+/// The fields of `value`, an object.
+pub(crate) fn fields(value: Value) -> Map<String, Value> {
+    serde_json::from_value(value).expect("an object")
+}
+
+/// The call of `method` with `parameters`.
+pub(crate) fn call(method: &str, parameters: Value) -> Call {
+    Call::new(method, fields(parameters))
+}
+
+/// The call of the interface's `method` with `parameters`.
+pub(crate) fn ours(method: &str, parameters: Value) -> Call {
+    call(&format!("{INTERFACE}.{method}"), parameters)
+}
+
 /// A link's name.
 pub(crate) fn name(text: &str) -> InterfaceName {
     InterfaceName::try_from(text.to_owned()).expect("a link's name")
@@ -542,6 +700,7 @@ pub(crate) fn gateway() -> Plan {
 pub(crate) fn leased() -> Facts {
     Facts {
         contained: false,
+        served: BTreeMap::new(),
         leases: [(
             name("uplink"),
             Lease {

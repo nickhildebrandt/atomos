@@ -69,6 +69,13 @@
 //!   nothing else (as SC-5). A number the buffer could not hold is no
 //!   descriptor of the process: the kernel installs none it cannot write
 //!   (`MSG_CTRUNC`).
+//! - **SC-11** A descriptor systemd hands a service at its start
+//!   (`sd_listen_fds(3)`: from 3 on, without `FD_CLOEXEC`) is owned by one
+//!   `OwnedFd` once `io::take_inherited` has checked it open and not
+//!   close-on-exec -- a descriptor this crate or the standard library made
+//!   is close-on-exec from its first moment, so one that is not was
+//!   inherited across an `execve` -- and only once a process: a static
+//!   guard refuses a second taking.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -88,6 +95,7 @@ pub(crate) mod io;
 pub(crate) mod mount;
 pub(crate) mod net;
 pub(crate) mod process;
+pub(crate) mod random;
 pub(crate) mod system;
 pub(crate) mod termios;
 pub(crate) mod thread;
