@@ -171,6 +171,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`no-rescue-shell`](no-rescue-shell.md) | the build | The initramfs carries no rescue shell | no |
 | [`indexes-unread`](indexes-unread.md) | the build | The archive's package indexes could not be read | no |
 | [`not-kept`](not-kept.md) | the build | Something built was not kept in the cache | no |
+| [`not-pruned`](not-pruned.md) | the build | A version the publication store no longer keeps could not be taken away | no |
 | [`record-of-a-dirty-build`](record-of-a-dirty-build.md) | the build | The record was built by an atomos whose tree was not its commit | no |
 | [`below-recommended-memory`](below-recommended-memory.md) | the hardware | The machine has less memory than its image recommends | yes, required |
 | [`below-recommended-processors`](below-recommended-processors.md) | the hardware | The machine has fewer processors than its image recommends | yes, required |

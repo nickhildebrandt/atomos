@@ -662,11 +662,22 @@ pub(super) fn sources(root: &Path) -> Result<Vec<String>, Error> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         entries => entries.map_err(listing)?,
     };
+    let files = entries
+        .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+        .collect::<std::io::Result<Vec<_>>>()
+        .map_err(listing)?;
+    sorted_out(files).map_err(Error::Faults)
+}
+
+/// The diagrams' names among `files`, those of their directory, in order;
+/// or, where any is no diagram's source, each such fault, in the order of
+/// the files' names -- the same whatever order the files came in
+/// (CONTRIBUTING.md §5d rule 41).
+fn sorted_out(mut files: Vec<String>) -> Result<Vec<String>, Vec<String>> {
+    files.sort_unstable();
     let mut names = Vec::new();
     let mut faults = Vec::new();
-    for entry in entries {
-        let file = entry.map_err(listing)?.file_name();
-        let file = file.to_string_lossy();
+    for file in files {
         match file.strip_suffix(".dot").filter(|name| named(name)) {
             Some(name) => names.push(name.to_owned()),
             None => faults.push(format!(
@@ -675,11 +686,11 @@ pub(super) fn sources(root: &Path) -> Result<Vec<String>, Error> {
             )),
         }
     }
-    if !faults.is_empty() {
-        return Err(Error::Faults(faults));
+    if faults.is_empty() {
+        Ok(names)
+    } else {
+        Err(faults)
     }
-    names.sort();
-    Ok(names)
 }
 
 /// Whether `name` is a diagram's: lower-case letters, digits and hyphens.
@@ -826,11 +837,11 @@ pub(crate) mod tests {
     use std::collections::BTreeSet;
     use std::path::Path;
 
-    use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
+    use proptest::prelude::{Just, Strategy as _, any, prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Drawing, Error, RECIPE, coordinates, diagram, drawn, escaped, extent, fence, inline,
-        joined, rendering, sources, worded,
+        Drawing, Error, RECIPE, SOURCES, coordinates, diagram, drawn, escaped, extent, fence,
+        inline, joined, named, rendering, sorted_out, sources, worded,
     };
 
     /// What Graphviz 2.42 draws of
@@ -1222,7 +1233,15 @@ pub(crate) mod tests {
         let Err(Error::Faults(found)) = sources(wrong.path()) else {
             panic!("refused");
         };
-        assert_eq!(found.len(), 3, "{found:?}");
+        // Each said, in the order of the files' names.
+        assert_eq!(
+            found
+                .iter()
+                .map(|fault| fault.split(':').next().unwrap_or_default())
+                .collect::<Vec<_>>(),
+            [".dot", "Upper.dot", "notes.txt"].map(|file| format!("{SOURCES}/{file}")),
+            "{found:?}"
+        );
         assert!(found.iter().all(|fault| fault.ends_with(
             "the diagrams' directory holds sources alone, each `<name>.dot`, its name lower-case \
              letters, digits and hyphens"
@@ -1405,6 +1424,37 @@ pub(crate) mod tests {
             );
             let escaped_label = format!("{}</text>", escaped(&label));
             prop_assert!(drawing.figure.contains(&escaped_label));
+        }
+
+        #[test]
+        fn the_sources_and_their_faults_are_the_same_in_every_order_listed(
+            (files, listed) in proptest::collection::btree_set("[a-zA-Z0-9-]{0,6}(\\.dot|\\.txt)?", 0..10)
+                .prop_flat_map(|files| {
+                    let files: Vec<String> = files.into_iter().collect();
+                    (Just(files.clone()), Just(files).prop_shuffle())
+                })
+        ) {
+            let sorted = sorted_out(files.clone());
+            prop_assert_eq!(&sorted_out(listed), &sorted);
+            // In the order of the files' names: each a diagram's name, or
+            // where any is none, each that is none a fault.
+            let mut names = Vec::new();
+            let mut wrong = Vec::new();
+            for file in &files {
+                match file.strip_suffix(".dot").filter(|name| named(name)) {
+                    Some(name) => names.push(name.to_owned()),
+                    None => wrong.push(format!("{SOURCES}/{file}: ")),
+                }
+            }
+            match sorted {
+                Ok(sources) => prop_assert_eq!(sources, names),
+                Err(faults) => {
+                    prop_assert_eq!(faults.len(), wrong.len());
+                    for (fault, wrong) in faults.iter().zip(&wrong) {
+                        prop_assert!(fault.starts_with(wrong), "{}", fault);
+                    }
+                }
+            }
         }
     }
 }

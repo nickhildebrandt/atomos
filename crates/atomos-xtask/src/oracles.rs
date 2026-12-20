@@ -117,6 +117,9 @@ pub(crate) enum Error {
     /// The packages could not be unpacked.
     #[error("the packages do not unpack")]
     Unpacked(#[source] atomos_engine::bootstrap::Error),
+    /// An earlier list's tree could not be taken away.
+    #[error("an earlier list's tree could not be taken away")]
+    Removed(#[source] atomos_removal::Error),
 }
 
 /// A file's path, and what failing to do something to it is.
@@ -243,15 +246,37 @@ pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<Pa
     atomos_engine::bootstrap::extract(&mut tree, &packages).map_err(Error::Unpacked)?;
     drop(packages);
     if into.is_dir() {
-        for earlier in std::fs::read_dir(into).map_err(file("reading", into))? {
-            let earlier = earlier.map_err(file("reading", into))?.path();
-            std::fs::remove_dir_all(&earlier).map_err(file("removing", &earlier))?;
-        }
+        removed_aside(into)?;
     }
     let partial = laid.with_extension("partial");
     written(&tree, &partial)?;
     std::fs::rename(&partial, &laid).map_err(file("moving into place", &partial))?;
     Ok(laid)
+}
+
+/// Every tree beneath `into` taken away whole ([`atomos_removal::taken_away`]):
+/// one whose removal stops part of the way is out of its name, never
+/// answered as laid out should its list come back; what such a removal
+/// left is removed first (CONTRIBUTING.md §5d rule 41).
+///
+/// # Errors
+///
+/// [`Error::File`]: `into` cannot be listed; [`Error::Removed`]: a tree, or
+/// what was left of one, cannot be taken away.
+fn removed_aside(into: &Path) -> Result<(), Error> {
+    let names = std::fs::read_dir(into)
+        .map_err(file("reading", into))?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<std::io::Result<Vec<_>>>()
+        .map_err(file("reading", into))?;
+    let listing = atomos_removal::sorted_out(names);
+    for left in &listing.left {
+        atomos_removal::absent(&into.join(left)).map_err(Error::Removed)?;
+    }
+    for laid in &listing.rest {
+        atomos_removal::taken_away(&into.join(laid)).map_err(Error::Removed)?;
+    }
+    Ok(())
 }
 
 /// `package`, held to its size and SHA-256: from the archive, or where the
@@ -690,6 +715,87 @@ pub(crate) mod tests {
         assert_eq!(
             asked.lock().expect("held by nobody").len(),
             lock.packages().len()
+        );
+    }
+
+    #[test]
+    fn a_tree_whose_removal_stops_part_of_the_way_is_never_answered_as_laid_out() {
+        let (workspace, _) = pinned();
+        let listed = workspace.path().join(LOCK);
+        let into = directory();
+        let entries = || {
+            let mut names: Vec<String> = std::fs::read_dir(into.path())
+                .expect("read")
+                .map(|entry| {
+                    entry
+                        .expect("an entry")
+                        .file_name()
+                        .into_string()
+                        .expect("UTF-8")
+                })
+                .collect();
+            names.sort();
+            names
+        };
+        let set = |path: &Path, bits| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits)).expect("set");
+        };
+        let refused = |laid: Result<PathBuf, Error>| match laid {
+            Err(Error::Removed(refused)) => refused,
+            other => panic!("refused: {other:?}"),
+        };
+        // An earlier list's tree, a directory in it nothing may be removed
+        // from: whichever of its files the removal meets first, the tree is
+        // out of its name.
+        let earlier = into.path().join("0011223344556677");
+        let locked = earlier.join("locked");
+        std::fs::create_dir_all(&locked).expect("made");
+        for file in ["usr", "etc"] {
+            std::fs::write(earlier.join(file), file).expect("written");
+        }
+        std::fs::write(locked.join("held"), "").expect("written");
+        set(&locked, 0o500);
+        let gone = into.path().join("0011223344556677.gone");
+        let held = refused(lay(&listed, into.path(), &archive));
+        assert!(
+            matches!(&held, atomos_removal::Error::Removed { path, .. } if *path == gone),
+            "{held:?}"
+        );
+        assert_eq!(entries(), ["0011223344556677.gone"]);
+        // What was left is removed first, said where it cannot be.
+        let still = refused(lay(&listed, into.path(), &archive));
+        assert!(
+            matches!(&still, atomos_removal::Error::Removed { path, .. } if *path == gone),
+            "{still:?}"
+        );
+        set(&gone.join("locked"), 0o700);
+        // And a file left under such a name goes as well.
+        std::fs::write(into.path().join("notes.gone"), "left").expect("written");
+        let laid = lay(&listed, into.path(), &archive).expect("laid out");
+        assert_eq!(
+            entries(),
+            [laid.file_name().expect("named").to_string_lossy()]
+        );
+        std::fs::remove_dir_all(&laid).expect("removed");
+        // A tree that cannot be moved aside is said, and stays as it was.
+        let earlier = into.path().join("8899aabbccddeeff");
+        std::fs::create_dir(&earlier).expect("made");
+        set(into.path(), 0o500);
+        let unmoved = refused(lay(&listed, into.path(), &archive));
+        set(into.path(), 0o700);
+        assert!(
+            matches!(&unmoved, atomos_removal::Error::Moved { path, .. } if *path == earlier),
+            "{unmoved:?}"
+        );
+        assert_eq!(entries(), ["8899aabbccddeeff"]);
+        // The error says what it could not do, and why.
+        let said = atomos_journal::said(&Error::Removed(unmoved));
+        assert!(
+            said.starts_with(&format!(
+                "an earlier list's tree could not be taken away: moving {} aside: ",
+                earlier.display()
+            )),
+            "{said}"
         );
     }
 

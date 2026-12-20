@@ -32,7 +32,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-compositor | yes | yes | yes | no -- what a client sends is read by atomos-wayland, fuzzed there as `check_shm_buffer`; the program reads only its two arguments |
 | atomos-desktop-kit | yes | yes | no -- it reads nothing a person or a file hands it: its schemas are GLib's to read, its catalogues the C library's | no -- likewise |
 | atomos-desktop-testkit | yes | yes | no -- test machinery, reads what its own runs draw and write | no -- likewise |
-| atomos-cli | yes | yes | no -- its readers are the other crates', held there | no -- its arguments are clap's to read |
+| atomos-cli | yes | yes | yes | no -- its arguments are clap's to read |
 | atomos-config | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
@@ -57,6 +57,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | yes | no -- reads nothing |
 | atomos-pools | yes | yes | yes | yes |
 | atomos-pppoe | yes | yes | yes | yes |
+| atomos-removal | yes | no -- four functions over the file system, held by their unit tests and by their callers' tests of what they take away | yes | no -- reads nothing a person or a file hands it |
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | no -- fuzzed as `read_settings` | yes |

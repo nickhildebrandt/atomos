@@ -512,8 +512,7 @@ impl Domain {
             since: now.checked_sub(SLACK).unwrap_or(SystemTime::UNIX_EPOCH),
         };
 
-        // Oldest first, unreached before reached: the order a cap takes in.
-        found.sort_by_key(|found| (found.reached(), found.used));
+        in_taking_order(&mut found);
         let mut left = vec![true; found.len()];
         for (index, found) in found.iter().enumerate() {
             if !found.reached()
@@ -564,40 +563,55 @@ impl Domain {
         let recent_since = now
             .checked_sub(policy.grace)
             .unwrap_or(SystemTime::UNIX_EPOCH);
-        let mut weighed_already = BTreeSet::new();
+        let listed: Vec<(usize, String, PathBuf, std::fs::Metadata)> = self
+            .places
+            .iter()
+            .enumerate()
+            .flat_map(|(index, place)| {
+                self.entries(place)
+                    .into_iter()
+                    .map(move |(name, path, metadata)| (index, name, path, metadata))
+            })
+            .collect();
+        let weighing = weighed_under(
+            &listed
+                .iter()
+                .map(|(index, name, _, metadata)| {
+                    (*index, name.as_str(), (metadata.dev(), metadata.ino()))
+                })
+                .collect::<Vec<_>>(),
+        );
         let mut found = Vec::new();
-        for (index, place) in self.places.iter().enumerate() {
-            for (name, path, metadata) in self.entries(place) {
-                let used = crate::used(&metadata);
-                let reference = Reference::new(place.name, &name);
-                let first = weighed_already.insert((metadata.dev(), metadata.ino()));
-                let entry = Found {
-                    place: index,
-                    path,
-                    bytes: if first {
-                        crate::allocated(&metadata)
-                    } else {
-                        0
-                    },
-                    used,
-                    reach: roots.reached.remove(&reference),
-                    held: holding.holds(used) || roots.needed.contains(&reference),
-                    recent: used >= recent_since,
-                    reference,
-                };
-                if let Some(Reach::One { root, .. }) = entry.reach {
-                    survey.roots[root].exclusive.add(entry.bytes);
-                }
-                let standing = &mut survey.places[index].1;
-                if entry.reached() || entry.held {
-                    standing.kept.add(entry.bytes);
-                } else if entry.recent {
-                    standing.recent.add(entry.bytes);
+        for ((index, name, path, metadata), weighs) in listed.into_iter().zip(weighing) {
+            let place = &self.places[index];
+            let used = crate::used(&metadata);
+            let reference = Reference::new(place.name, &name);
+            let entry = Found {
+                place: index,
+                path,
+                bytes: if weighs {
+                    crate::allocated(&metadata)
                 } else {
-                    standing.unreached.add(entry.bytes);
-                }
-                found.push(entry);
+                    0
+                },
+                used,
+                reach: roots.reached.remove(&reference),
+                held: holding.holds(used) || roots.needed.contains(&reference),
+                recent: used >= recent_since,
+                reference,
+            };
+            if let Some(Reach::One { root, .. }) = entry.reach {
+                survey.roots[root].exclusive.add(entry.bytes);
             }
+            let standing = &mut survey.places[index].1;
+            if entry.reached() || entry.held {
+                standing.kept.add(entry.bytes);
+            } else if entry.recent {
+                standing.recent.add(entry.bytes);
+            } else {
+                standing.unreached.add(entry.bytes);
+            }
+            found.push(entry);
         }
         Sorted {
             found,
@@ -821,6 +835,40 @@ impl Taking<'_> {
     }
 }
 
+/// Whether each of `entries` -- each by its place, its name and its file's
+/// device and inode -- is the one its file's blocks are weighed under: the
+/// first of the file's names, by place and then by name, whatever order
+/// they were listed in (CONTRIBUTING.md §5d rule 41). An entry linked twice
+/// is weighed once.
+fn weighed_under(entries: &[(usize, &str, (u64, u64))]) -> Vec<bool> {
+    let mut first: BTreeMap<(u64, u64), (usize, &str)> = BTreeMap::new();
+    for &(place, name, file) in entries {
+        let named = first.entry(file).or_insert((place, name));
+        if (place, name) < *named {
+            *named = (place, name);
+        }
+    }
+    entries
+        .iter()
+        .map(|&(place, name, file)| first.get(&file) == Some(&(place, name)))
+        .collect()
+}
+
+/// `found` in the order a cap takes in: unreached before reached, longest
+/// unused first, and entries last used at the same moment by their place,
+/// then by their names -- the same whatever order they were listed in
+/// (CONTRIBUTING.md §5d rule 41).
+fn in_taking_order(found: &mut [Found]) {
+    found.sort_by(|one, other| {
+        (one.reached(), one.used, one.place, &one.reference.name).cmp(&(
+            other.reached(),
+            other.used,
+            other.place,
+            &other.reference.name,
+        ))
+    });
+}
+
 /// What is `left` of `found` that is `among` weighs.
 fn weighed(found: &[Found], left: &[bool], among: impl Fn(&Found) -> bool) -> Amount {
     let mut amount = Amount::default();
@@ -840,4 +888,138 @@ fn hexadecimal(path: &Path) -> Option<&str> {
     path.file_name()
         .and_then(|name| name.to_str())
         .filter(|name| !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
+#[cfg(test)]
+mod tests {
+    //! What a collection decides from a listing: the same in every order the
+    //! file system may list it in.
+
+    use std::path::PathBuf;
+    use std::time::{Duration, SystemTime};
+
+    use proptest::prelude::{Just, Strategy as _, prop_assert, prop_assert_eq, proptest};
+
+    use super::{Found, Reach, in_taking_order, weighed_under};
+    use crate::usage::Reference;
+
+    /// The entries of a listing: each its place, its name, its file and, for
+    /// the order a cap takes in, whether it is reached and when it was last
+    /// used -- a few moments, so that many were used at the same one.
+    type Listing = Vec<(usize, String, u64, bool, u64)>;
+
+    /// A listing as a strategy, and the same listing in some other order.
+    fn listings() -> impl proptest::strategy::Strategy<Value = (Listing, Listing)> {
+        proptest::collection::btree_map(
+            (0_usize..3, "[a-f0-9]{1,3}"),
+            (0_u64..4, proptest::bool::ANY, 0_u64..3),
+            0..16,
+        )
+        .prop_flat_map(|entries| {
+            let entries: Listing = entries
+                .into_iter()
+                .map(|((place, name), (file, reached, used))| (place, name, file, reached, used))
+                .collect();
+            (Just(entries.clone()), Just(entries).prop_shuffle())
+        })
+    }
+
+    /// What a collection found of `listing`, in its order.
+    fn found(listing: &Listing) -> Vec<Found> {
+        listing
+            .iter()
+            .map(|(place, name, _, reached, used)| Found {
+                place: *place,
+                reference: Reference::new(["files", "steps", "staging"][*place], name),
+                path: PathBuf::from(name),
+                bytes: 0,
+                used: SystemTime::UNIX_EPOCH + Duration::from_secs(*used),
+                reach: reached.then_some(Reach::Shared),
+                held: false,
+                recent: false,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_file_s_blocks_are_weighed_under_its_first_name_by_place_then_by_name() {
+        // Listed as no order of names would: a file's later name first, and
+        // a place after the one its other name is in.
+        let weighs = weighed_under(&[
+            (1, "b", (0, 1)),
+            (1, "a", (0, 1)),
+            (2, "a", (0, 2)),
+            (0, "z", (0, 2)),
+            (0, "c", (0, 3)),
+        ]);
+        assert_eq!(weighs, [false, true, false, true, true]);
+        assert_eq!(weighed_under(&[]), Vec::<bool>::new());
+    }
+
+    #[test]
+    fn a_cap_takes_unreached_first_then_the_longest_unused_then_by_place_and_name() {
+        let listing: Listing = vec![
+            (1, "b".to_owned(), 0, true, 0),
+            (1, "a".to_owned(), 1, true, 0),
+            (0, "z".to_owned(), 2, true, 0),
+            (2, "a".to_owned(), 3, false, 1),
+            (0, "y".to_owned(), 4, true, 1),
+        ];
+        let mut found = found(&listing);
+        in_taking_order(&mut found);
+        assert_eq!(
+            found
+                .iter()
+                .map(|found| (found.place, found.reference.name.as_str()))
+                .collect::<Vec<_>>(),
+            [(2, "a"), (0, "z"), (1, "a"), (1, "b"), (0, "y")]
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn a_file_s_blocks_are_weighed_under_the_same_name_in_every_order((listing, shuffled) in listings()) {
+            let weighed = |listing: &Listing| -> Vec<(usize, String)> {
+                let entries: Vec<(usize, &str, (u64, u64))> = listing
+                    .iter()
+                    .map(|(place, name, file, ..)| (*place, name.as_str(), (0, *file)))
+                    .collect();
+                let mut weighed: Vec<(usize, String)> = weighed_under(&entries)
+                    .into_iter()
+                    .zip(listing)
+                    .filter(|(weighs, _)| *weighs)
+                    .map(|(_, (place, name, ..))| (*place, name.clone()))
+                    .collect();
+                weighed.sort();
+                weighed
+            };
+            // One name of each file -- its first by place, then by name, as
+            // the listing in order shows it first.
+            let mut files = std::collections::BTreeSet::new();
+            let first: Vec<(usize, String)> = listing
+                .iter()
+                .filter(|(_, _, file, ..)| files.insert(*file))
+                .map(|(place, name, ..)| (*place, name.clone()))
+                .collect();
+            prop_assert_eq!(weighed(&shuffled), first.clone());
+            prop_assert_eq!(weighed(&listing), first);
+        }
+
+        #[test]
+        fn a_cap_takes_in_the_same_order_in_every_order_listed((listing, shuffled) in listings()) {
+            let taken = |listing: &Listing| -> Vec<(bool, SystemTime, usize, String)> {
+                let mut found = found(listing);
+                in_taking_order(&mut found);
+                found
+                    .iter()
+                    .map(|found| (found.reached(), found.used, found.place, found.reference.name.clone()))
+                    .collect()
+            };
+            let in_order = taken(&listing);
+            prop_assert_eq!(&taken(&shuffled), &in_order);
+            // Unreached before reached, longest unused first, then by place
+            // and by name: every pair in order.
+            prop_assert!(in_order.is_sorted());
+        }
+    }
 }

@@ -664,7 +664,9 @@ check_dependency_direction() {
         # And the proxy the build machine's environment names, read as the
         # one HTTPS client takes it, for the invocation's fetch scheduler
         # (PF-3).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware atomos-https atomos-brake"
+        # And a directory taken away whole, as the oracles' tree is (§5d
+        # rule 41): a leaf.
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-world atomos-hardware atomos-https atomos-brake atomos-removal"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -796,8 +798,9 @@ check_dependency_direction() {
         # environment named by the policy's digest (decision 0074); the
         # requirements page ends with what each part of a machine adds to
         # what its image needs, from the configuration's one list (Q-318).
-        # Nothing depends on it.
-        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config"
+        # An earlier list's tree taken away whole, as the command line takes
+        # a kept version away (§5d rule 41). Nothing depends on it.
+        "atomos-xtask: atomos-cli atomos-output atomos-journal atomos-engine atomos-modulekit atomos-modules atomos-oci atomos-cryptography atomos-config atomos-removal"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -821,6 +824,9 @@ check_dependency_direction() {
         "atomos-journal:"
         "atomos-mounts:"
         "atomos-world:"
+        # A directory taken away whole (§5d rule 41): the command line's kept
+        # versions and test runs, and the oracles' tree. A leaf.
+        "atomos-removal:"
         # What an image needs of a machine's hardware and what a machine has,
         # read from its kernel, and the one comparison of the two (Q-318):
         # the build derives the one, the installer, the updater and doctor

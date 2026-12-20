@@ -108,6 +108,9 @@ atomos-pools = { workspace = true }
 # (Q-157).
 atomos-pppoe = { workspace = true }
 atomos-qemu = { workspace = true }
+# A directory taken away whole -- a kept version, a test's run -- as `cargo
+# xtask` takes the oracles' tree away (CONTRIBUTING.md §5d rule 41).
+atomos-removal = { workspace = true }
 # `atomos scan`: the feeds, the matching and the report (round 16, M4.3).
 atomos-scan = { workspace = true }
 atomos-settings = { workspace = true }
@@ -154,6 +157,9 @@ atomos-testkit = { workspace = true }
 # A db key and its certificate, made for the test of the firmware that
 # enrols it, as an operator makes them (Q-163).
 openssl = { workspace = true }
+# Every order a directory may be listed in, handed to what is decided from
+# a listing (CONTRIBUTING.md §5d rule 41).
+proptest = { workspace = true }
 # The manual's pages read as mdBook reads them -- the CommonMark parser
 # mdBook renders with, with its extensions -- by the one reader of the
 # manual's blocks its tests share (decision 0072).

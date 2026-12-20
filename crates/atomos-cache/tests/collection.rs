@@ -999,6 +999,36 @@ fn a_project_of_no_root_takes_nothing_and_the_machine_s_cap_takes_from_everybody
 }
 
 #[test]
+fn entries_used_at_one_moment_are_taken_by_a_cap_in_the_order_of_their_names() {
+    // Two reached entries of one folder, last used at the same moment, made
+    // last by name first, and a cap that keeps one: the first by name goes
+    // -- the order a cap takes in is the collection's own, the same in
+    // every order a listing may give (its property tests).
+    let cache = Cache::new("cap-tie");
+    let record = cache.record("gw.manifest.json");
+    let moment = long_ago(10);
+    for key in ["aa02", "aa01"] {
+        cache.step(key, 1_000, moment);
+    }
+    cache.register(
+        &Anchor::File(record),
+        &[("steps", "aa01"), ("steps", "aa02")],
+        Registration::Replacing,
+    );
+    let (first, second) = (
+        cache.path().join("steps/aa/01"),
+        cache.path().join("steps/aa/02"),
+    );
+    let each = weighed(&[&first]);
+    let collected = cache
+        .domain()
+        .collect(&Policy::reached(Some(each)))
+        .expect("collected");
+    assert!(!first.exists() && second.exists());
+    assert_eq!(collected.over_cap.entries, 1);
+}
+
+#[test]
 fn an_entry_linked_twice_is_weighed_once_and_freed_with_its_last_name() {
     let cache = Cache::new("linked");
     let package = cache.file("packages/pool", "aa.deb", 8_192, long_ago(10));

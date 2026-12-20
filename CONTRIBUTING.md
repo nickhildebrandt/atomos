@@ -499,6 +499,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
 | `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; and the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099) |
 | `atomos-world` | The world file `atomos test` hands the prober, and the escaped, tab-separated line it shares with the claims: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
+| `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
 | `atomos-version` | The exact atomos a program is: the workspace's version and the commit it was built from, said one way by every program |
 | `atomos-revision` | The revision a source tree is, read from its Git repository by gitoxide without running Git: the commit checked out, the day it was committed, and whether the tree is still exactly that commit |
@@ -650,6 +651,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   it to hold the updater's record to what the machine shows
   (`atomos-testd`), and the updater carries none of the configuration's
   dependencies for it (§5d rule 28).
+- `atomos-removal` depends on nothing of this project. The command line
+  takes a kept version and a test's run away whole by it, and `cargo
+  xtask` the oracles' tree: one rule of taking a directory away (§5d rule
+  41) that no crate both may reach held (§5d rule 28).
 - `atomos-journal`, `atomos-mounts` and `atomos-world` depend on nothing of this project.
   Both sides need them and no crate both may reach holds what they hold (§5d
   rule 28): the programs inside an image say their journal lines with the
@@ -702,8 +707,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   it says its last word in (§5d rule 39), and on `atomos-engine`,
   `atomos-modulekit`, `atomos-modules` and `atomos-oci`, whose resolver,
   fetch scheduler and extractor pin and lay out the oracles' packages (decision
-  0077), and on `atomos-cryptography`, whose digest names a laid-out
-  environment (decision 0074); nothing depends on it. It runs in the repository, never on a
+  0077), on `atomos-cryptography`, whose digest names a laid-out
+  environment (decision 0074), and on `atomos-removal`, by which it takes
+  an earlier list's tree away whole (§5d rule 41); nothing depends on it. It runs in the repository, never on a
   machine atomos builds, and nothing it links is shipped.
 - `atomos-testkit` is the exception that proves it: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
@@ -1396,6 +1402,29 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     one wire are started in a directory both are below. A socket at a path the code fixes --
     `/run/atomos-keyring/give`, one systemd names -- is bound by that
     path; a socket a test binds for itself is rule 31's.
+41. **What is decided from a directory's listing is the same in every
+    order the listing may come in, and a directory a later listing knows
+    by a file in it is taken away whole.** `readdir(3)` -- `read_dir` --
+    leaves the order of a directory's entries unspecified, and a program
+    relies on none: the same tree read on another machine lists otherwise
+    ([measurement 0107](docs/measurements/0107-the-order-a-directory-lists-in.md)).
+    What a listing decides -- the first match taken, an output, a digest,
+    an archive, the faults a message lists, which entries are kept, taken
+    or weighed -- is a pure function of the entries, which puts them in an
+    order of its own -- by name, or by the order their meaning gives -- and
+    a property test hands it the same entries in every order
+    (`prop_shuffle`) and holds it to one result. A listing whose entries are
+    each treated alone, or only counted, decides nothing by its order and
+    needs none -- a walk that ends at the first entry it cannot read says a
+    true error whichever it meets first; where the first match is taken
+    from one that is not put in order, that there is only one is what is
+    checked. `remove_dir_all` removes in the listing's order and stops at
+    the first entry it cannot remove, so what it leaves is no program's
+    choice: a directory known by a file in it -- a kept version by its
+    record, a test's run by what it tests, the oracles' tree by its name --
+    is taken away by `atomos_removal::taken_away`, the one way: renamed out
+    of its name first, the rename synced, and only then removed; what such
+    a removal left is removed before the next decision.
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
@@ -1487,7 +1516,12 @@ machine's sockets -- the TPM's, the switch's, the provider's, the serial
 line typed at, the line to the daemon, QMP -- each under a directory whose
 path alone is longer than an address holds, with a name a label's 63
 bytes long; whether a path handed to `bind` is an address or a directory's
-path is beyond a reading of the source, and review holds a new place.
+path is beyond a reading of the source, and review holds a new place. Rule
+41 is held by review, by the property tests of each decision a listing
+reaches, which hand it its entries in every order, and by the tests of
+each place that takes a directory away whole, which stop its removal part
+of the way; whether the order of a listing reaches a result is beyond a
+reading of the source.
 
 ### The glossary
 

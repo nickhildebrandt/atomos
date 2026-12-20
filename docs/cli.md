@@ -2278,7 +2278,13 @@ minute, for an hour at most -- until it runs it, proven and marked good. A
 machine that falls back to the version before is said, and nothing after
 it is pushed. Every version published is kept beside the machine's keys,
 `published/<version>/`, for as long as it is its release's barrier or the
-newest. A run cut off is run again: it goes on where the machine is, and
+newest; what the store no longer keeps is taken away once the last hop
+settled, and what cannot be is the warning
+[`not-pruned`](warnings/not-pruned.md), tried again by the next
+publication -- the push has succeeded by then. One publication to a machine
+runs at a time: it holds `published/lock` from asking the machine first to
+the prune, and another waits two minutes for it, then stops naming it. A
+run cut off is run again: it goes on where the machine is, and
 where the machine runs the version asked for already, it pushes nothing.
 
 **The connection.** atomos's own TLS, both ends showing a certificate:

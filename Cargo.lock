@@ -264,6 +264,7 @@ dependencies = [
  "atomos-pools",
  "atomos-pppoe",
  "atomos-qemu",
+ "atomos-removal",
  "atomos-scan",
  "atomos-settings",
  "atomos-testkit",
@@ -277,6 +278,7 @@ dependencies = [
  "clap_mangen",
  "hex",
  "openssl",
+ "proptest",
  "pulldown-cmark",
  "roff",
  "rustix",
@@ -756,6 +758,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-removal"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-revision"
 version = "0.1.0"
 dependencies = [
@@ -993,6 +1005,7 @@ dependencies = [
  "atomos-modules",
  "atomos-oci",
  "atomos-output",
+ "atomos-removal",
  "atomos-testkit",
  "clap",
  "hex",

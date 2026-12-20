@@ -277,7 +277,7 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf> {
     // A run of this number before, which ended without cleaning up: its files
     // are this user's, and no run is using them.
     if run.exists() {
-        std::fs::remove_dir_all(&run)
+        atomos_removal::taken_away(&run)
             .with_context(|| format!("removing {}, left by an earlier run", run.display()))?;
     }
     std::fs::DirBuilder::new()
@@ -308,7 +308,7 @@ pub(super) fn workspace(root: &Path, subject: &Path) -> Result<PathBuf> {
 /// Where the run's own files cannot be removed.
 pub(super) fn passed(run: &Path) -> Result<()> {
     let subject = std::fs::read(run.join(SUBJECT)).ok();
-    std::fs::remove_dir_all(run)
+    atomos_removal::taken_away(run)
         .with_context(|| format!("removing {}, which the test is done with", run.display()))?;
     // The cache the run is in: `<cache>/test/<run>`.
     let root = run.ancestors().nth(2).unwrap_or(run);
@@ -335,6 +335,11 @@ fn kept_runs(root: &Path, now: std::time::SystemTime, passed: Option<&[u8]>) {
         if !run.file_type().is_ok_and(|kind| kind.is_dir()) {
             continue;
         }
+        // What a removal before could not finish: no run any more.
+        if atomos_removal::is_aside(&run.file_name()) {
+            let _ = atomos_removal::absent(&path);
+            continue;
+        }
         let said = path.join(SUBJECT);
         let (subject, since) = match std::fs::File::open(&said) {
             Ok(file) => {
@@ -353,7 +358,7 @@ fn kept_runs(root: &Path, now: std::time::SystemTime, passed: Option<&[u8]>) {
             since.is_ok_and(|since| now.duration_since(since).is_ok_and(|age| age >= KEPT_FOR));
         let fixed = passed.is_some_and(|passed| subject.as_deref() == Some(passed));
         if old || fixed {
-            let _ = std::fs::remove_dir_all(&path);
+            let _ = atomos_removal::taken_away(&path);
         }
     }
 }
@@ -757,10 +762,89 @@ mod tests {
         std::fs::write(runs.join("notes"), b"").expect("written");
         super::expired(root);
         assert!(runs.join("notes").exists());
-        let gone = runs.join("gone");
-        let refused = super::passed(&gone).expect_err("nothing to remove");
+        // A run another took away already: nothing left to remove.
+        super::passed(&runs.join("gone")).expect("nothing to remove");
+    }
+
+    #[test]
+    fn a_run_whose_removal_stops_part_of_the_way_never_looks_new() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-cli-taken-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let runs = root.join("test");
+        let gw = root.join("gw.efi");
+        let set = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
+        };
+        let entries = || {
+            let mut names: Vec<String> = std::fs::read_dir(&runs)
+                .expect("listed")
+                .map(|entry| {
+                    entry
+                        .expect("an entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect();
+            names.sort();
+            names
+        };
+        // Two failed runs of the test, each with a directory nothing may be
+        // removed from, made before what it tests and after it: whichever
+        // of its files a removal meets first, the run is out of its name.
+        for (name, subject_last) in [("4242", false), ("4243", true)] {
+            let run = runs.join(name);
+            let locked = run.join("locked");
+            std::fs::create_dir_all(&run).expect("made");
+            let said = || {
+                std::fs::write(run.join(super::SUBJECT), gw.as_os_str().as_encoded_bytes())
+                    .expect("said");
+            };
+            if !subject_last {
+                said();
+            }
+            std::fs::create_dir(&locked).expect("made");
+            std::fs::write(locked.join("held"), b"").expect("written");
+            if subject_last {
+                said();
+            }
+            set(&locked, 0o500);
+        }
+        // The test passes, and the runs it failed in go -- whole: renamed
+        // out of their names, where they cannot be removed, never left
+        // under them having lost what they test.
+        let passing = workspace(root, &gw).expect("a run");
+        super::passed(&passing).expect("passed");
+        assert_eq!(entries(), ["4242.gone", "4243.gone"]);
+        // Removed by the next sweep, once they can be.
+        for name in ["4242.gone", "4243.gone"] {
+            set(&runs.join(name).join("locked"), 0o700);
+        }
+        super::expired(root);
+        assert_eq!(entries(), Vec::<String>::new());
+        // A run of its own that cannot be removed is said, and gone from its
+        // name all the same.
+        let own = workspace(root, &gw).expect("a run");
+        let locked = own.join("locked");
+        std::fs::create_dir(&locked).expect("made");
+        std::fs::write(locked.join("held"), b"").expect("written");
+        set(&locked, 0o500);
+        let refused = super::passed(&own).expect_err("held");
+        let gone = atomos_removal::aside(&own);
+        set(&gone.join("locked"), 0o700);
         let said = atomos_journal::said(refused.as_ref());
-        assert!(said.contains("which the test is done with"), "{said}");
+        assert!(
+            said.contains(&format!(
+                "which the test is done with: taking away {}: ",
+                gone.display()
+            )),
+            "{said}"
+        );
+        assert!(!own.exists() && gone.exists());
     }
 
     #[test]

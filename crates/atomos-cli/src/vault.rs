@@ -1380,8 +1380,8 @@ pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs
 /// while what is in the vault is read again, changed and written, so that
 /// two builds at once -- two machines of one project -- never write over
 /// what the other kept, and a second root is never made beside a first one
-/// every machine already trusts. Released when the file is dropped. Waited
-/// for, polled, for `wait` at most.
+/// every machine already trusts ([`crate::material::locked`]). Released
+/// when the file is dropped. Waited for, polled, for `wait` at most.
 ///
 /// # Errors
 ///
@@ -1390,36 +1390,11 @@ pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs
 pub(crate) fn locked(path: &Path, wait: std::time::Duration) -> Result<std::fs::File> {
     let keys = crate::material::beside(path);
     crate::material::make(&keys)?;
-    let lock = keys.join("vault.lock");
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&lock)
-        .with_context(|| format!("opening {}", lock.display()))?;
-    let began = std::time::Instant::now();
-    loop {
-        match file.try_lock() {
-            Err(std::fs::TryLockError::WouldBlock) => {
-                anyhow::ensure!(
-                    began.elapsed() < wait,
-                    "{} is held by another command writing {}, and was not let go within {} \
-                     seconds: a lock is let go when its command ends, so one is still running \
-                     on this project -- let it finish, or stop it, and run this again",
-                    lock.display(),
-                    path.display(),
-                    wait.as_secs()
-                );
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
-            taken => {
-                return taken
-                    .map(|()| file)
-                    .map_err(std::io::Error::from)
-                    .with_context(|| format!("locking {}", lock.display()));
-            }
-        }
-    }
+    crate::material::locked(
+        &keys.join("vault.lock"),
+        &format!("writing {} of this project", path.display()),
+        wait,
+    )
 }
 
 /// Open a vault, with the passphrase already asked for.

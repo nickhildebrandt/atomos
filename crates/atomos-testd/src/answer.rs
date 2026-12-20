@@ -1067,7 +1067,10 @@ fn the_machines_own(root: &Path, path: &Path) -> bool {
     })
 }
 
-/// The first file under a directory that looks like private key material.
+/// The first file under a directory that looks like private key material,
+/// each directory's files looked at in the order of their names and its
+/// directories walked after them, in the order of theirs
+/// ([`in_walking_order`]): the same file named on every file system.
 ///
 /// A text file is read whole, a binary by its beginning (see
 /// [`holds_a_private_key`]). A directory or a file that cannot be read is an
@@ -1089,31 +1092,80 @@ fn private_key_under(root: &Path) -> Result<Option<String>, String> {
         {
             continue;
         }
-        let entries =
-            std::fs::read_dir(&directory).map_err(|error| unreadable(&directory, error))?;
-        for entry in entries {
+        let mut listed = Vec::new();
+        for entry in std::fs::read_dir(&directory).map_err(|error| unreadable(&directory, error))? {
             let entry = entry.map_err(|error| unreadable(&directory, error))?;
             let path = entry.path();
             let kind = entry
                 .file_type()
                 .map_err(|error| unreadable(&path, error))?;
-            if kind.is_dir() {
-                left.push(path);
-                continue;
-            }
             // Regular files alone. A link is followed neither for the walk nor
             // for the read -- one into a directory already being walked is a
             // walk that does not end -- and a pipe, a socket or a device holds
             // no key, and opening a pipe waits for a writer that never comes.
-            if !kind.is_file() || the_machines_own(root, &path) {
+            listed.push((
+                entry.file_name(),
+                if kind.is_dir() {
+                    Listed::Directory
+                } else if kind.is_file() {
+                    Listed::File
+                } else {
+                    Listed::Other
+                },
+            ));
+        }
+        let (files, directories) = in_walking_order(listed);
+        for file in files {
+            let path = directory.join(file);
+            if the_machines_own(root, &path) {
                 continue;
             }
             if holds_a_private_key(&path).map_err(|error| unreadable(&path, error))? {
                 return Ok(Some(path.to_string_lossy().into_owned()));
             }
         }
+        // The first by name is walked first: the last put on the stack.
+        left.extend(
+            directories
+                .into_iter()
+                .rev()
+                .map(|walked| directory.join(walked)),
+        );
     }
     Ok(None)
+}
+
+/// What an entry of a directory is, as the walk for a private key takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Listed {
+    /// A directory, walked.
+    Directory,
+    /// A regular file, looked at.
+    File,
+    /// Anything else -- a link, a pipe, a socket, a device -- passed over.
+    Other,
+}
+
+/// A directory's entries, `listed` by name and kind, in the order the walk
+/// takes them: its files, to be looked at, and its directories, to be
+/// walked after them, each in the order of their names -- the same
+/// whatever order the file system listed them in (CONTRIBUTING.md §5d
+/// rule 41).
+fn in_walking_order(
+    listed: Vec<(std::ffi::OsString, Listed)>,
+) -> (Vec<std::ffi::OsString>, Vec<std::ffi::OsString>) {
+    let mut files = Vec::new();
+    let mut directories = Vec::new();
+    for (name, kind) in listed {
+        match kind {
+            Listed::File => files.push(name),
+            Listed::Directory => directories.push(name),
+            Listed::Other => {}
+        }
+    }
+    files.sort_unstable();
+    directories.sort_unstable();
+    (files, directories)
 }
 
 /// Every regular file under a directory but the `excused` ones and what is
@@ -1291,7 +1343,9 @@ mod tests {
         assert!(why.ends_with("is not there"), "{why}");
     }
 
-    use super::{Answer, about, shorten};
+    use proptest::prelude::{Just, Strategy as _, prop_assert_eq, proptest};
+
+    use super::{Answer, Listed, about, in_walking_order, shorten};
     use crate::claim::Claim;
 
     /// A claim of this kind, with these fields.
@@ -1625,6 +1679,43 @@ mod tests {
 
         std::fs::remove_file(&key).expect("it goes again");
         assert_eq!(about(&claim("no-private-keys", &[&root])), Answer::Ok);
+
+        // Two: the first by name is said ([`in_walking_order`]).
+        for name in ["id_b", "id_a"] {
+            std::fs::write(deeper.join(name), "-----BEGIN PRIVATE KEY-----\n")
+                .expect("a writable file");
+        }
+        let Answer::Failed(why) = about(&claim("no-private-keys", &[&root])) else {
+            panic!("there are two");
+        };
+        assert!(why.contains("id_a") && !why.contains("id_b"), "{why}");
+    }
+
+    proptest! {
+        #[test]
+        fn a_directory_is_walked_the_same_in_every_order_listed(
+            (listed, shuffled) in proptest::collection::btree_map(
+                "[a-z_.]{1,6}",
+                proptest::sample::select(vec![Listed::Directory, Listed::File, Listed::Other]),
+                0..12,
+            )
+            .prop_flat_map(|listed| {
+                let listed: Vec<(std::ffi::OsString, Listed)> =
+                    listed.into_iter().map(|(name, kind)| (name.into(), kind)).collect();
+                (Just(listed.clone()), Just(listed).prop_shuffle())
+            })
+        ) {
+            let walked = in_walking_order(shuffled);
+            // The files by name, then the directories by name; nothing else.
+            let of = |wanted: Listed| -> Vec<std::ffi::OsString> {
+                listed
+                    .iter()
+                    .filter(|(_, kind)| *kind == wanted)
+                    .map(|(name, _)| name.clone())
+                    .collect()
+            };
+            prop_assert_eq!(walked, (of(Listed::File), of(Listed::Directory)));
+        }
     }
 
     #[test]

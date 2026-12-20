@@ -343,6 +343,11 @@ entries! {
     /// Something built was not kept in the cache.
     NOT_KEPT = "not-kept", Build, false, false,
         "Something built was not kept in the cache";
+    /// A publication pushed and proven its version, and could not take
+    /// away a version its store no longer keeps (decision 0098): kept a
+    /// while longer, tried again by every later publication.
+    NOT_PRUNED = "not-pruned", Build, false, false,
+        "A version the publication store no longer keeps could not be taken away";
     /// A build from a record of an atomos built from a tree that was not its
     /// commit, which this atomos's own mark equals (decision 0068): taken,
     /// and the mark does not show the changes beneath it to be the same.

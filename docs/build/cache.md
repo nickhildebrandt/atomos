@@ -311,8 +311,9 @@ at a time; one that finds another leaves the cache to it.
 - **The build machine's**, its operator's `--cache-size` or
   `ATOMOS_CACHE_SIZE` -- a size as a configuration writes one, `80GiB`, the
   flag before the variable -- bounds the whole cache. Past it, once
-  everything unreached is taken, what is reached goes, longest unused first,
-  whoever's it is.
+  everything unreached is taken, what is reached goes, longest unused first
+  -- entries last used at the same moment by their place, then by their
+  names, so that every file system takes the same -- whoever's it is.
 - **A project's**, `cache.size` ([its field](../schema/fields.md)), bounds
   what that project's roots alone reach, and is met by taking only that:
   an entry another project's root, or a root of no project, reaches too is

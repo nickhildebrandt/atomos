@@ -19,8 +19,13 @@
 //! build signed beside its UKI, which declares what the version carries of
 //! whom its machine trusts and how it brakes (decision 0097). A version is
 //! put in place whole -- copied under a name nothing reads, each file
-//! synced, and renamed -- so a store that was interrupted holds every
-//! version it names whole, or not at all.
+//! synced, and renamed -- and taken away whole
+//! ([`atomos_removal::taken_away`]) -- so a store that was interrupted, or
+//! could not remove a file, holds every version it names whole, or not at
+//! all. Every decision taken from the directory's listing is the same in
+//! whatever order the file system lists it, and none depends on the order
+//! in which a directory's files are removed (CONTRIBUTING.md §5d rule 41).
+//! One command uses the store at a time, holding its lock ([`Store::at`]).
 //!
 //! Beside the versions, what the velocity brake asks of a publication
 //! (decision 0097): the manifest last signed and pushed, [`MANIFEST`] --
@@ -32,6 +37,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
+use atomos_config::warnings::{self, Warning};
 use atomos_hardware::requirements::Requirements;
 use atomos_update::manifest::{Held, Manifest, Part};
 use atomos_vault::administrator::Day;
@@ -61,11 +67,26 @@ pub(crate) const BEFORE: &str = "manifest.before";
 /// version's name ends so.
 const STAGED: &str = ".new";
 
-/// The versions kept of one machine, in a directory of its own.
+/// The lock a command holds on the store for as long as it uses it, in its
+/// directory: no version's name, and none a prune takes away.
+const LOCK: &str = "lock";
+
+/// How long a publication waits for another command to let the store go:
+/// one that holds it briefly is waited out, and one publishing to the
+/// machine -- which holds it until each hop settled, up to an hour a hop --
+/// is said, rather than waited on for hours.
+pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// The versions kept of one machine, in a directory of its own, and the
+/// lock on it, held for as long as this is.
 #[derive(Debug)]
 pub(crate) struct Store {
     /// The directory.
     at: PathBuf,
+    /// The lock of [`LOCK`], taken: one command keeps, pushes and prunes
+    /// at a time, so that no prune takes away a version another run just
+    /// kept, and no two take the same version away at once.
+    _lock: std::fs::File,
 }
 
 /// A version kept, and its generation.
@@ -95,17 +116,24 @@ pub(crate) struct Hop {
 
 impl Store {
     /// The store at `at`, made where it is not there yet: the directory's
-    /// owner's alone.
+    /// owner's alone -- and locked, waiting for another command to let it
+    /// go for `wait` at most ([`crate::material::locked`]).
     ///
     /// # Errors
     ///
-    /// The directory cannot be made, or made its owner's.
-    pub(crate) fn at(at: PathBuf) -> Result<Self> {
+    /// The directory cannot be made, or made its owner's, or its lock
+    /// cannot be taken or is held past `wait`.
+    pub(crate) fn at(at: PathBuf, wait: std::time::Duration) -> Result<Self> {
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::create_dir_all(&at).with_context(|| format!("making {}", at.display()))?;
         std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700))
             .with_context(|| format!("making {} its owner's", at.display()))?;
-        Ok(Self { at })
+        let lock = crate::material::locked(
+            &at.join(LOCK),
+            &format!("publishing the versions kept in {}", at.display()),
+            wait,
+        )?;
+        Ok(Self { at, _lock: lock })
     }
 
     /// The directory: where the brake's manifests and approvals are, beside
@@ -119,35 +147,49 @@ impl Store {
         self.at.join(version).join(part.file(version))
     }
 
+    /// The directory's entries by name, sorted out
+    /// ([`atomos_removal::sorted_out`]): what earlier prunes left aside, and
+    /// the rest -- each in order, whatever order the file system lists them
+    /// in.
+    ///
+    /// # Errors
+    ///
+    /// The directory cannot be listed.
+    fn listing(&self) -> Result<atomos_removal::Listing<String>> {
+        let listing = || format!("listing {}", self.at.display());
+        let names = std::fs::read_dir(&self.at)
+            .with_context(listing)?
+            .map(|entry| entry.map(|entry| entry.file_name().to_string_lossy().into_owned()))
+            .collect::<std::io::Result<Vec<_>>>()
+            .with_context(listing)?;
+        Ok(atomos_removal::sorted_out(names))
+    }
+
+    /// The version kept under `name`: a directory whose record names it,
+    /// and its release. A directory still being filled, or anything else,
+    /// is none.
+    fn recorded(&self, name: &str) -> Option<Kept> {
+        let record = std::fs::read_to_string(self.at.join(name).join(RECORD)).ok()?;
+        let version = atomos_engine::manifest::version(&record)?;
+        let release = atomos_engine::manifest::release(&record)?;
+        (version == name).then_some(Kept { version, release })
+    }
+
     /// Every version kept, oldest first: each directory whose record names
-    /// it and its release. A directory still being filled, or anything
+    /// it and its release, in the order of their names, which versions
+    /// sort as. A directory still being filled or taken away, or anything
     /// else there, is passed over.
     ///
     /// # Errors
     ///
     /// The directory cannot be listed.
     pub(crate) fn kept(&self) -> Result<Vec<Kept>> {
-        let listing = std::fs::read_dir(&self.at)
-            .with_context(|| format!("listing {}", self.at.display()))?;
-        let mut kept = Vec::new();
-        for entry in listing {
-            let entry = entry.with_context(|| format!("listing {}", self.at.display()))?;
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Ok(record) = std::fs::read_to_string(entry.path().join(RECORD)) else {
-                continue;
-            };
-            let (Some(version), Some(release)) = (
-                atomos_engine::manifest::version(&record),
-                atomos_engine::manifest::release(&record),
-            ) else {
-                continue;
-            };
-            if version == name {
-                kept.push(Kept { version, release });
-            }
-        }
-        kept.sort_by(|one, other| one.version.cmp(&other.version));
-        Ok(kept)
+        Ok(self
+            .listing()?
+            .rest
+            .iter()
+            .filter_map(|name| self.recorded(name))
+            .collect())
     }
 
     /// The finished build at `uki` kept: its three files, its record and
@@ -177,10 +219,7 @@ impl Store {
             return Ok(kept);
         }
         let staged = self.at.join(format!("{}{STAGED}", kept.version));
-        if staged.exists() {
-            std::fs::remove_dir_all(&staged)
-                .with_context(|| format!("taking away {}", staged.display()))?;
-        }
+        atomos_removal::absent(&staged)?;
         std::fs::create_dir(&staged).with_context(|| format!("making {}", staged.display()))?;
         let from = [
             uki.with_extension("root.raw"),
@@ -205,23 +244,39 @@ impl Store {
     }
 
     /// Every version kept taken away but each generation's barrier and
-    /// `newest`: what a later chain may still need.
+    /// `newest` ([`pruning`]): what a later chain may still need. What an
+    /// earlier prune left aside is removed first, and each version is taken
+    /// away whole ([`atomos_removal::taken_away`]) -- a version another
+    /// command takes away at the same moment is as good as taken away.
     ///
-    /// # Errors
-    ///
-    /// The store cannot be listed, or a version taken away.
-    pub(crate) fn pruned(&self, newest: &str) -> Result<()> {
-        let kept = self.kept()?;
-        let barriers = barriers(&kept);
-        for gone in kept
+    /// Answers what could not be done, each once, naming its path: a
+    /// version left is kept a while longer and a directory left aside is
+    /// read as none, and the next prune tries each again -- so nothing here
+    /// fails a publication, whose push has succeeded by then.
+    pub(crate) fn pruned(&self, newest: &str) -> Vec<anyhow::Error> {
+        let listing = match self.listing() {
+            Ok(listing) => listing,
+            Err(unlisted) => return vec![unlisted],
+        };
+        let kept: Vec<Kept> = listing
+            .rest
             .iter()
-            .filter(|kept| kept.version != newest && !barriers.contains(kept))
-        {
-            let at = self.at.join(&gone.version);
-            std::fs::remove_dir_all(&at)
-                .with_context(|| format!("taking away {}", at.display()))?;
+            .filter_map(|name| self.recorded(name))
+            .collect();
+        let mut unpruned = std::collections::BTreeMap::new();
+        let left = listing
+            .left
+            .iter()
+            .map(|left| atomos_removal::absent(&self.at.join(left)));
+        let taken = pruning(&kept, newest)
+            .into_iter()
+            .map(|version| atomos_removal::taken_away(&self.at.join(version)));
+        for removed in left.chain(taken) {
+            if let Err(refused) = removed {
+                unpruned.entry(refused.path().to_owned()).or_insert(refused);
+            }
         }
-        Ok(())
+        unpruned.into_values().map(anyhow::Error::from).collect()
     }
 
     /// The manifest of the kept `hop` of the machine `machine` of `project`:
@@ -333,6 +388,21 @@ impl Store {
     }
 }
 
+/// The warning of what a prune could not do, `refused`, after `machine`
+/// settled on `version` ([`Store::pruned`]): the push succeeded, and is
+/// said to have; what is left is kept a while longer, and tried again.
+pub(crate) fn unpruned(machine: &str, version: &str, refused: &dyn std::error::Error) -> Warning {
+    Warning::new(
+        &warnings::NOT_PRUNED,
+        format!(
+            "{machine} runs {version}, pushed, proven and marked good -- the push succeeded -- \
+             and the store could not be pruned of what it no longer keeps: {}; every later \
+             publication tries again",
+            atomos_journal::said(refused)
+        ),
+    )
+}
+
 /// The manifest published in `directory`, where there is one, kept beside
 /// as [`BEFORE`] -- a copy, synced: the manifest stays where it is until
 /// the next is renamed over it.
@@ -388,16 +458,33 @@ fn held(path: &Path) -> Result<Held> {
     Ok(Held { bytes, sha256 })
 }
 
-/// The barrier of each generation of `kept`, oldest first: the first
-/// version kept of each release.
+/// The barrier of each generation of `kept`, oldest first: the oldest
+/// version kept of each release -- the same whatever order `kept` is in.
 fn barriers(kept: &[Kept]) -> Vec<Kept> {
-    let mut out: Vec<Kept> = Vec::new();
+    let mut oldest: std::collections::BTreeMap<&str, &Kept> = std::collections::BTreeMap::new();
     for one in kept {
-        if !out.iter().any(|barrier| barrier.release == one.release) {
-            out.push(one.clone());
+        let barrier = oldest.entry(&one.release).or_insert(one);
+        if one.version < barrier.version {
+            *barrier = one;
         }
     }
-    out
+    let mut barriers: Vec<Kept> = oldest.into_values().cloned().collect();
+    barriers.sort_unstable_by(|one, other| one.version.cmp(&other.version));
+    barriers
+}
+
+/// The versions of `kept` a prune takes away, oldest first: every one but
+/// each generation's barrier and `newest` -- the same whatever order
+/// `kept` is in.
+fn pruning(kept: &[Kept], newest: &str) -> Vec<String> {
+    let barriers = barriers(kept);
+    let mut taken: Vec<String> = kept
+        .iter()
+        .filter(|kept| kept.version != newest && !barriers.contains(kept))
+        .map(|kept| kept.version.clone())
+        .collect();
+    taken.sort_unstable();
+    taken
 }
 
 /// The pushes that bring a machine running `running` to `target`, which
@@ -551,7 +638,7 @@ mod tests {
     fn what_a_version_declares_is_its_build_s_own_manifest_s() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
-        let store = super::Store::at(at.clone()).expect("made");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let hop = super::Hop {
             version: "20240101T0000Z".to_owned(),
             requires: None,
@@ -595,7 +682,8 @@ mod tests {
     fn a_manifest_is_described_of_files_that_hold_together_and_never_of_others() {
         use atomos_update::manifest::Part;
         let directory = tempfile::tempdir().expect("a directory");
-        let store = super::Store::at(directory.path().join("published")).expect("made");
+        let at = directory.path().join("published");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let mut hop = super::Hop {
             version: "20240101T0000Z".to_owned(),
             requires: None,
@@ -607,7 +695,7 @@ mod tests {
                 .described(("office", "gw"), &hop, today)
                 .map_err(|error| atomos_journal::said(error.as_ref()))
         };
-        let version = directory.path().join("published").join(&hop.version);
+        let version = at.join(&hop.version);
         std::fs::create_dir(&version).expect("made");
         let file = |part: Part| store.part(&hop.version, part);
         std::fs::write(file(Part::Uki), b"no image").expect("written");
@@ -682,11 +770,7 @@ mod tests {
                 .expect_err("no target kept")
         };
         assert!(why.contains("20250101T0000Z"), "{why}");
-        needing(
-            &directory.path().join("published").join(&hop.target),
-            2 << 30,
-            1,
-        );
+        needing(&at.join(&hop.target), 2 << 30, 1);
         let manifest = store
             .described(("office", "gw"), &hop, today)
             .expect("described");
@@ -705,10 +789,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         // A directory that is another's is never taken for the store.
-        let others = super::Store::at("/".into()).expect_err("root's");
+        let others = super::Store::at("/".into(), super::LOCK_WAIT).expect_err("root's");
         let said = atomos_journal::said(others.as_ref());
         assert!(said.starts_with("making / its owner's"), "{said}");
-        let store = super::Store::at(at.join("published")).expect("made");
+        let store = super::Store::at(at.join("published"), super::LOCK_WAIT).expect("made");
         // Passed over: a directory with no record, one whose record names
         // no release, and one whose record is of another version.
         for (name, written) in [
@@ -782,33 +866,176 @@ mod tests {
             .expect("unlocked");
         let kept = store.keep(&uki).expect("kept");
         assert_eq!(kept.version, "20240601T0000Z");
-        // One release: the first version its barrier, kept with the newest,
-        // and what is between them goes -- said where it cannot.
-        for version in ["20240501T0000Z", "20240601T0000Z", "20240701T0000Z"] {
-            let kept_at = at.join("published").join(version);
-            std::fs::create_dir_all(&kept_at).expect("made");
-            std::fs::write(
-                kept_at.join(super::RECORD),
-                record(version, Some("bookworm")),
-            )
-            .expect("written");
-        }
-        let locked = at.join("published/20240601T0000Z/locked");
-        std::fs::create_dir_all(&locked).expect("made");
-        std::fs::write(locked.join("held"), "").expect("written");
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("locked");
-        let held = store.pruned("20240701T0000Z").err();
-        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700))
-            .expect("unlocked");
-        let said = atomos_journal::said(held.expect("held").as_ref());
-        assert!(said.starts_with("taking away "), "{said}");
-        store.pruned("20240701T0000Z").expect("pruned");
-        assert!(!at.join("published/20240601T0000Z").exists());
-        assert!(at.join("published/20240501T0000Z").exists());
         // A store whose directory is gone cannot be listed.
         std::fs::remove_dir_all(at.join("published")).expect("taken away");
         let unlisted = atomos_journal::said(store.kept().expect_err("gone").as_ref());
         assert!(unlisted.starts_with("listing "), "{unlisted}");
+        let unpruned = said_each(&store.pruned("x"));
+        assert!(
+            unpruned.len() == 1 && unpruned[0].starts_with("listing "),
+            "{unpruned:?}"
+        );
+    }
+
+    /// Each of `refused`, said.
+    fn said_each(refused: &[anyhow::Error]) -> Vec<String> {
+        refused
+            .iter()
+            .map(|refused| atomos_journal::said(refused.as_ref()))
+            .collect()
+    }
+
+    /// Every entry of the directory at `at`, by name, in order.
+    fn entries(at: &std::path::Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(at)
+            .expect("listed")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn a_version_is_taken_away_whole_and_what_cannot_be_is_said_and_tried_again() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |path: &std::path::Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
+        };
+        let (barrier, between, newest, next) = (
+            "20240501T0000Z",
+            "20240601T0000Z",
+            "20240701T0000Z",
+            "20240801T0000Z",
+        );
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path().join("published");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        let recorded = |version: &str| {
+            std::fs::create_dir(at.join(version)).expect("made");
+            std::fs::write(
+                at.join(version).join(super::RECORD),
+                record(version, Some("bookworm")),
+            )
+            .expect("written");
+        };
+        for version in [barrier, between, newest] {
+            recorded(version);
+        }
+        // One release: the first version its barrier, kept with the newest,
+        // and what is between them goes. Its removal stops part of the way,
+        // at a directory nothing may be removed from: whichever of its files
+        // were removed before, it is out of its name, never a version half
+        // there -- and that is said, and nothing more.
+        let locked = at.join(between).join("locked");
+        std::fs::create_dir(&locked).expect("made");
+        std::fs::write(locked.join("held"), "").expect("written");
+        mode(&locked, 0o500);
+        let gone = at.join(format!("{between}.gone"));
+        let held = said_each(&store.pruned(newest));
+        assert!(
+            held.len() == 1 && held[0].starts_with(&format!("taking away {}: ", gone.display())),
+            "{held:?}"
+        );
+        let both = [barrier, newest].map(|version| super::Kept {
+            version: version.to_owned(),
+            release: "bookworm".to_owned(),
+        });
+        assert_eq!(
+            (entries(&at), store.kept().expect("listed")),
+            (
+                vec![
+                    barrier.to_owned(),
+                    format!("{between}.gone"),
+                    newest.to_owned(),
+                    super::LOCK.to_owned()
+                ],
+                both.to_vec()
+            )
+        );
+        // Every later prune tries it again, said once more where it still
+        // cannot go, and does all else it is to do all the same.
+        recorded(next);
+        let still = said_each(&store.pruned(next));
+        assert!(
+            still.len() == 1 && still[0].starts_with(&format!("taking away {}: ", gone.display())),
+            "{still:?}"
+        );
+        assert_eq!(
+            entries(&at),
+            [
+                barrier.to_owned(),
+                format!("{between}.gone"),
+                next.to_owned(),
+                super::LOCK.to_owned()
+            ]
+        );
+        // Once it can go, it goes, and nothing is said.
+        mode(&gone.join("locked"), 0o700);
+        assert!(store.pruned(next).is_empty());
+        assert_eq!(entries(&at), [barrier, next, super::LOCK]);
+        // A version that cannot be renamed is said, and stays whole.
+        let last = "20240901T0000Z";
+        recorded(last);
+        mode(&at, 0o500);
+        let unmoved = said_each(&store.pruned(last));
+        mode(&at, 0o700);
+        assert!(
+            unmoved.len() == 1
+                && unmoved[0].starts_with(&format!("moving {} aside: ", at.join(next).display())),
+            "{unmoved:?}"
+        );
+        assert_eq!(entries(&at), [barrier, next, last, super::LOCK]);
+    }
+
+    #[test]
+    fn what_a_prune_could_not_do_is_warned_of_saying_that_the_push_succeeded() {
+        let refused =
+            anyhow::Error::from(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+                .context("taking away /keys/published/20240601T0000Z.gone");
+        let warning = super::unpruned("gw", "20240701T0000Z", refused.as_ref());
+        assert_eq!(
+            (warning.id(), warning.text.as_str()),
+            (
+                "not-pruned",
+                "gw runs 20240701T0000Z, pushed, proven and marked good -- the push succeeded \
+                 -- and the store could not be pruned of what it no longer keeps: taking away \
+                 /keys/published/20240601T0000Z.gone: permission denied; every later \
+                 publication tries again"
+            )
+        );
+    }
+
+    #[test]
+    fn one_command_uses_a_store_at_a_time_and_another_is_told_which_lock_holds_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path().join("published");
+        let store = super::Store::at(at.clone(), std::time::Duration::ZERO).expect("taken");
+        let held = super::Store::at(at.clone(), std::time::Duration::ZERO).expect_err("held");
+        let said = atomos_journal::said(held.as_ref());
+        assert!(
+            said.starts_with(&format!(
+                "{} is held by another command publishing the versions kept in {}, and was not \
+                 let go within 0 seconds",
+                at.join(super::LOCK).display(),
+                at.display()
+            )),
+            "{said}"
+        );
+        // Waited for, and taken once it is let go.
+        let letting_go = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(store);
+        });
+        let again = super::Store::at(at.clone(), super::LOCK_WAIT).expect("taken once let go");
+        letting_go.join().expect("let go");
+        drop(again);
+        super::Store::at(at, std::time::Duration::ZERO).expect("let go, and taken again");
     }
 
     #[test]
@@ -840,6 +1067,8 @@ mod tests {
             ("published".to_owned(), "next".to_owned())
         );
     }
+
+    use proptest::prelude::{Just, Strategy as _, prop_assert_eq};
 
     use super::{Hop, Kept, chain};
 
@@ -949,15 +1178,64 @@ mod tests {
     }
 
     #[test]
-    fn barriers_are_the_first_of_each_release_and_kept_when_the_rest_goes() {
+    fn barriers_are_the_oldest_of_each_release_and_kept_when_the_rest_goes() {
+        let barriers = kept(&[
+            ("20260101T0000Z", "trixie"),
+            ("20270101T0000Z", "forky"),
+            ("20290101T0000Z", "duke"),
+        ]);
+        assert_eq!(super::barriers(&kept(STORE)), barriers);
+        // Newest first, as no listing gives them and as one may: the same.
+        let mut reversed = kept(STORE);
+        reversed.reverse();
+        assert_eq!(super::barriers(&reversed), barriers);
         assert_eq!(
-            super::barriers(&kept(STORE)),
-            kept(&[
-                ("20260101T0000Z", "trixie"),
-                ("20270101T0000Z", "forky"),
-                ("20290101T0000Z", "duke"),
-            ])
+            super::pruning(&reversed, "20290201T0000Z"),
+            ["20260201T0000Z", "20270201T0000Z"]
         );
         assert_eq!(super::barriers(&[]), Vec::new());
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn what_a_prune_takes_and_a_chain_pushes_is_the_same_in_every_order(
+            (kept, listed) in proptest::collection::btree_map(0_u16..64, 0_usize..3, 1..12)
+                .prop_map(|kept| {
+                    kept.into_iter()
+                        .map(|(at, release)| Kept {
+                            version: format!("{at:04}"),
+                            release: ["trixie", "forky", "duke"][release].to_owned(),
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .prop_flat_map(|kept| (Just(kept.clone()), Just(kept).prop_shuffle()))
+        ) {
+            let newest = kept.last().map_or_default(|newest| newest.version.clone());
+            let barriers = super::barriers(&kept);
+            let taken = super::pruning(&kept, &newest);
+            prop_assert_eq!(&super::barriers(&listed), &barriers);
+            prop_assert_eq!(&super::pruning(&listed, &newest), &taken);
+            prop_assert_eq!(
+                chain(&listed, "", &newest).ok(),
+                chain(&kept, "", &newest).ok()
+            );
+            // Each version is taken, or a barrier, or the newest: one of
+            // the three, and the barrier the oldest of its release.
+            for one in &kept {
+                let barrier = barriers.contains(one);
+                prop_assert_eq!(
+                    taken.contains(&one.version),
+                    !barrier && one.version != newest,
+                    "{:?}",
+                    one
+                );
+                prop_assert_eq!(
+                    barrier,
+                    kept.iter()
+                        .filter(|other| other.release == one.release)
+                        .all(|other| other.version >= one.version)
+                );
+            }
+        }
     }
 }

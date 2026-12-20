@@ -150,7 +150,15 @@ assessment](../../manual/src/concepts/updates-and-boot-assessment.md#pushed-hop-
   the target requires, after the barrier that one requires, back to what
   the machine runs. A machine installed from a build older than every
   version published is pushed its own generation's barrier first. Kept are
-  each generation's barrier and the newest; the rest goes.
+  each generation's barrier and the newest; the rest goes, once the last
+  hop settled, each version taken away whole -- renamed out of its name
+  first (CONTRIBUTING.md §5d rule 41). What cannot be taken away is the
+  warning [`not-pruned`](../warnings/not-pruned.md), tried again by every
+  later publication, and never fails one whose push succeeded. One command
+  uses the store at a time: a publication holds its lock,
+  `<keys>/published/lock` (`flock(2)`), from keeping its version to the
+  prune, and another waits two minutes for it, then is refused naming it
+  (2026-12-20, M0.62).
 - **Each hop waited for.** After `written`, the machine starts again into
   the version, on trial. `atomos publish` asks for its report every
   quarter of a minute, for an hour at most -- a start, a trial window of a

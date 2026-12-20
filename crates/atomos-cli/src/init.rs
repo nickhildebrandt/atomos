@@ -43,14 +43,13 @@ pub(crate) fn init(
     // where a vault is. A keys directory made beforehand is kept and used.
     let project = directory.join(atomos_config::project::FILE);
     let vault = file_name(&crate::vault::beside(&project));
-    let held: Vec<String> = std::fs::read_dir(directory)
-        .with_context(|| format!("reading {}", directory.display()))?
-        .filter_map(Result::ok)
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| {
-            name.ends_with(".atomos.yaml") || name == atomos_config::project::FILE || *name == vault
-        })
-        .collect();
+    let held = held(
+        std::fs::read_dir(directory)
+            .with_context(|| format!("reading {}", directory.display()))?
+            .filter_map(Result::ok)
+            .filter_map(|entry| entry.file_name().into_string().ok()),
+        &vault,
+    );
     if !held.is_empty() {
         anyhow::bail!(
             "{} holds a configuration already -- {} -- and init makes the first one",
@@ -227,6 +226,20 @@ fn policy_key(keys: &Path) -> Result<String> {
     })
 }
 
+/// What among `names`, a directory's, is a configuration or a project's
+/// vault, `vault` -- in order, the same whatever order the names came in
+/// (CONTRIBUTING.md §5d rule 41).
+fn held(names: impl IntoIterator<Item = String>, vault: &str) -> Vec<String> {
+    let mut held: Vec<String> = names
+        .into_iter()
+        .filter(|name| {
+            name.ends_with(".atomos.yaml") || name == atomos_config::project::FILE || name == vault
+        })
+        .collect();
+    held.sort_unstable();
+    held
+}
+
 /// A path's last part, as text.
 fn file_name(path: &Path) -> String {
     path.file_name()
@@ -371,10 +384,39 @@ fn machine_file(name: &str) -> String {
 mod tests {
     use std::path::Path;
 
+    use proptest::prelude::{Just, Strategy as _, prop_assert_eq, proptest};
+
     use super::{
-        administrator_named, ignored, keys_directory, machine_file, named, policy_key,
+        administrator_named, held, ignored, keys_directory, machine_file, named, policy_key,
         project_file, secure_boot_keys,
     };
+
+    proptest! {
+        #[test]
+        fn what_a_directory_holds_already_is_named_the_same_in_every_order_listed(
+            (names, listed) in proptest::collection::btree_set(
+                "[a-z]{1,4}(\\.atomos\\.yaml|\\.yaml)?|atomos\\.project\\.(yaml|vault|keys)",
+                0..10,
+            )
+            .prop_flat_map(|names| {
+                let names: Vec<String> = names.into_iter().collect();
+                (Just(names.clone()), Just(names).prop_shuffle())
+            })
+        ) {
+            let named = held(listed, "atomos.project.vault");
+            // In the order of their names: each configuration and the
+            // vault, nothing else.
+            let expected: Vec<String> = names
+                .into_iter()
+                .filter(|name| {
+                    name.ends_with(".atomos.yaml")
+                        || name == "atomos.project.yaml"
+                        || name == "atomos.project.vault"
+                })
+                .collect();
+            prop_assert_eq!(named, expected);
+        }
+    }
 
     #[test]
     fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {

@@ -608,6 +608,48 @@ pub(crate) fn synced(directory: &Path) -> Result<()> {
         .with_context(|| format!("syncing {}", directory.display()))
 }
 
+/// The lock file at `lock`, made where it is not there, taken: `flock(2)`,
+/// exclusive, on the open file -- held while what it guards is read and
+/// written, `doing` it, so that two commands at once never write over
+/// what the other kept. Let go when the file is dropped, or its command
+/// ends however it ends. Waited for, polled, for `wait` at most: a lock
+/// held past it is said rather than waited on for ever.
+///
+/// # Errors
+///
+/// The lock file cannot be opened or locked, or another holds it past
+/// `wait`, naming it and what it guards.
+pub(crate) fn locked(lock: &Path, doing: &str, wait: std::time::Duration) -> Result<std::fs::File> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(lock)
+        .with_context(|| format!("opening {}", lock.display()))?;
+    let began = std::time::Instant::now();
+    loop {
+        match file.try_lock() {
+            Err(std::fs::TryLockError::WouldBlock) => {
+                anyhow::ensure!(
+                    began.elapsed() < wait,
+                    "{} is held by another command {doing}, and was not let go within {} \
+                     seconds: a lock is let go when its command ends, so one is still running \
+                     -- let it finish, or stop it, and run this again",
+                    lock.display(),
+                    wait.as_secs()
+                );
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            taken => {
+                return taken
+                    .map(|()| file)
+                    .map_err(std::io::Error::from)
+                    .with_context(|| format!("locking {}", lock.display()));
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! The directory, and the one thing that must never happen to it.
@@ -1190,6 +1232,33 @@ mod tests {
         assert!(
             said.starts_with(&format!("reading the key at {}", key.display())),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn a_directory_that_cannot_be_made_synced_or_locked_in_is_said() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let file = temporary.path().join("file");
+        std::fs::write(&file, "").expect("written");
+        let said = |refused: anyhow::Error| atomos_journal::said(refused.as_ref());
+        let unmade = said(super::make(&file.join("keys")).expect_err("under a file"));
+        assert!(
+            unmade.starts_with(&format!("making {}", file.join("keys").display())),
+            "{unmade}"
+        );
+        let missing = temporary.path().join("missing");
+        let unsynced = said(super::synced(&missing).expect_err("not there"));
+        assert!(
+            unsynced.starts_with(&format!("syncing {}: ", missing.display())),
+            "{unsynced}"
+        );
+        let lock = missing.join("lock");
+        let unopened = said(
+            super::locked(&lock, "doing it", std::time::Duration::ZERO).expect_err("not there"),
+        );
+        assert!(
+            unopened.starts_with(&format!("opening {}: ", lock.display())),
+            "{unopened}"
         );
     }
 }

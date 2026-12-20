@@ -122,8 +122,13 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
         &["--yes", "init", "--mail", "ada@example.org"],
         &[PHRASE, PHRASE],
     );
+    // Each named, in the order of their names, whatever order the file
+    // system lists them in.
     assert!(
-        !ok && said.contains("holds a configuration already"),
+        !ok && said.contains(
+            "holds a configuration already -- atomos.project.vault, atomos.project.yaml, \
+             office-gw.atomos.yaml --"
+        ),
         "{said}"
     );
 }

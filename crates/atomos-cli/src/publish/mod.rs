@@ -260,8 +260,10 @@ fn signer(project: &Path, key: &PrivateKey) -> Result<String> {
 /// # Errors
 ///
 /// A machine that says it is another, a build its record does not hold, a
-/// key the project does not admit, a hop the machine refuses or does not
-/// settle on in time, or a version that cannot be kept.
+/// key the project does not admit, a store another command holds past
+/// [`store::LOCK_WAIT`], a hop the machine refuses or does not settle on in
+/// time, or a version that cannot be kept. What the prune after the last
+/// hop cannot take away is a warning ([`store::unpruned`]), never an error.
 pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> Result<String> {
     let reading::Place::Machine { project, name, .. } = asked.place else {
         anyhow::bail!("a version is published to a machine of a project: name the machine's file");
@@ -286,6 +288,9 @@ pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> 
          --keys, where the build signed them",
         certificate.display()
     );
+    // One publication to the machine at a time, from what it runs to the
+    // prune: its store locked for all of it.
+    let store = Store::at(asked.keys.join(store::DIRECTORY), store::LOCK_WAIT)?;
     // The machine first: the one meant, and settled on what it runs.
     let mut report = link::reported(link)?;
     held_to(&report, (&project_name, name))?;
@@ -302,7 +307,6 @@ pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> 
     };
     let keys = asked.keys.to_path_buf();
     let uki = install::finished::verified(asked.place, &uki, Some(&keys), output)?;
-    let store = Store::at(asked.keys.join(store::DIRECTORY))?;
     let target = store.keep(&uki)?;
     // A run cut off after its last hop, run again: done once that settled.
     if report.version == target.version {
@@ -327,11 +331,14 @@ pub(crate) fn published(asked: &Asked<'_>, link: &dyn Link, output: &Output) -> 
         report = waiting.settled(&hop.version)?;
         held_to(&report, (&project_name, name))?;
     }
-    store.pruned(&target.version)?;
     output.note(&format!(
         "{name} runs {}, proven and marked good",
         target.version
     ));
+    for unpruned in store.pruned(&target.version) {
+        let warning = store::unpruned(name, &target.version, unpruned.as_ref());
+        output.warning(warning.id(), &warning.text);
+    }
     Ok(target.version)
 }
 
@@ -593,6 +600,11 @@ mod tests {
         /// For each push, the approval of the velocity brake handed over
         /// for its manifest where its writer asked, as the writer asks.
         approvals: Vec<Option<Vec<u8>>>,
+        /// The store the publication keeps the versions in, where the
+        /// test asks whether its lock is held while each version is pushed;
+        /// and for each push, whether it was.
+        store: Option<PathBuf>,
+        held: Vec<bool>,
     }
 
     /// A machine of the test's own.
@@ -619,6 +631,8 @@ mod tests {
                     unreachable: false,
                     written: Vec::new(),
                     approvals: Vec::new(),
+                    store: None,
+                    held: Vec::new(),
                 }),
             }
         }
@@ -674,6 +688,10 @@ mod tests {
 
         fn push(&self, files: &dyn Files) -> Result<Verdict> {
             let mut state = self.state.borrow_mut();
+            if let Some(store) = state.store.clone() {
+                let held = Store::at(store, Duration::ZERO).is_err();
+                state.held.push(held);
+            }
             let statement = atomos_cryptography::digest::sha256(files.manifest());
             state.approvals.push(files.approval(&statement));
             let signed = atomos_update::manifest::read(files.manifest())?;
@@ -947,7 +965,8 @@ mod tests {
             ("20240101T0000Z", Boot::Good)
         );
         // Kept beside the machine's keys, whole, and nothing staged left.
-        let store = Store::at(project.keys().join("published")).expect("the store");
+        let store = Store::at(project.keys().join("published"), super::store::LOCK_WAIT)
+            .expect("the store");
         assert_eq!(
             store
                 .kept()
@@ -970,7 +989,9 @@ mod tests {
         names.sort();
         // Beside it, the manifest pushed: what the next publication's
         // velocity brake counts against, and an approval names.
-        assert_eq!(names, ["20240101T0000Z", "manifest"]);
+        // Beside them, the lock a publication holds the store by.
+        assert_eq!(names, ["20240101T0000Z", "lock", "manifest"]);
+        drop(store);
         // Published again -- a run cut off after its last hop, run again --:
         // done, and nothing pushed.
         assert_eq!(
@@ -1026,8 +1047,12 @@ mod tests {
         // waited for -- and a hop out of turn is one the machine itself
         // refuses.
         let behind = Machine::running(project.administrators.clone(), "20230601T0000Z");
+        behind.state.borrow_mut().store = Some(project.keys().join("published"));
         let image = project.built("20260101T0000Z", "duke", 5);
         project.published(&image, &behind).expect("published");
+        // The store locked through every hop: no other command keeps,
+        // pushes or prunes beside it.
+        assert_eq!(behind.state.borrow().held, [true; 3]);
         assert_eq!(
             behind.written(),
             [
@@ -1042,7 +1067,8 @@ mod tests {
                 ),
             ]
         );
-        let store = Store::at(project.keys().join("published")).expect("the store");
+        let store = Store::at(project.keys().join("published"), super::store::LOCK_WAIT)
+            .expect("the store");
         assert_eq!(
             store
                 .kept()
@@ -1052,6 +1078,34 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["20240101T0000Z", "20250101T0000Z", "20260101T0000Z"]
         );
+    }
+
+    #[test]
+    fn what_the_prune_cannot_take_away_never_fails_a_publication_whose_push_succeeded() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let project = Project::new();
+        let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        // What an earlier prune left aside, and cannot remove: a directory
+        // in it nothing may be removed from.
+        let left = project.keys().join("published/20230601T0000Z.gone");
+        let locked = left.join("locked");
+        std::fs::create_dir_all(&locked).expect("made");
+        std::fs::write(locked.join("held"), "").expect("written");
+        let set = |mode| {
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).expect("set");
+        };
+        set(0o500);
+        let image = project.built("20240101T0000Z", "trixie", 1);
+        let published = project.published(&image, &machine);
+        set(0o700);
+        // Pushed and proven, and so published: what is left stays, read as
+        // no version, and is tried again by the next publication.
+        assert_eq!(published.expect("published"), "20240101T0000Z");
+        assert_eq!(machine.written(), [("20240101T0000Z".to_owned(), None)]);
+        assert!(locked.join("held").exists());
+        let image = project.built("20240201T0000Z", "trixie", 2);
+        project.published(&image, &machine).expect("published");
+        assert!(!left.exists());
     }
 
     #[test]
