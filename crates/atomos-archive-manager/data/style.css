@@ -1,7 +1,4 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* From File Roller 44.8's src/ui/app.css: the one class the templates still use. */
-
-.locationbar {
-  border-bottom: 1px solid var(--border-color);
-  padding: 10px;
-}
+/* File Roller 44.8's src/ui/app.css: none of its classes is left. Its last, */
+/* .locationbar, went with the location bar into the kit's path bar (M12.18); */
+/* libadwaita and the kit draw everything the templates use. */

@@ -34,6 +34,10 @@ pub struct Item {
     /// The folder it lies in, from the archive's top.
     #[property(get, set)]
     pub(super) location: RefCell<String>,
+    /// What the hidden columns of the narrow list show, in one line under
+    /// its name.
+    #[property(get, set)]
+    pub(super) details: RefCell<String>,
     /// Whether it is a folder.
     #[property(get, set)]
     pub(super) folder: Cell<bool>,

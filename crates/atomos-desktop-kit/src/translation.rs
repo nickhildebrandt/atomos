@@ -19,6 +19,7 @@
 
 use std::path::Path;
 
+use adw::prelude::*;
 use atomos_gettext::Message;
 
 /// The title of the shortcuts dialog the kit shows for every app.
@@ -86,10 +87,40 @@ pub const MANUAL_MISSING: Message = Message::new("The manual is not installed");
 /// The toast where the manual is installed and could not be opened.
 pub const MANUAL_UNOPENED: Message = Message::new("The manual could not be opened");
 
+/// The operations indicator's name and tooltip (R23.5).
+pub const OPERATIONS: Message = Message::new("Operations");
+
+/// The button that cancels one operation.
+pub const CANCEL: Message = Message::new("Cancel");
+
+/// What an operation that did what it was for says it ended as.
+pub const FINISHED: Message = Message::new("Finished");
+
+/// What an operation the person cancelled says it ended as.
+pub const CANCELLED: Message = Message::new("Cancelled");
+
+/// The notification of the work that ended while no window of the app
+/// was open.
+pub const OPERATIONS_ENDED: Message =
+    Message::counted("%d operation has ended", "%d operations have ended");
+
+/// Why the session should not end while work runs: what a logout's
+/// question names.
+pub const OPERATIONS_RUNNING: Message = Message::new("Operations are running");
+
+/// The path bar's search: its toggle and its entry (R23.4).
+pub const SEARCH: Message = Message::new("Search");
+
+/// The path bar's location, and its entry where a location is typed.
+pub const LOCATION: Message = Message::new("Location");
+
+/// The view options' button (R23.4).
+pub const VIEW_OPTIONS: Message = Message::new("View Options");
+
 /// Every message the kit shows, each looked up in the app's own domain: an
 /// app's template lists them beside its own, so that every catalogue
 /// translates them (the desktop's rulebook, R9.4).
-pub const MESSAGES: [Message; 18] = [
+pub const MESSAGES: [Message; 27] = [
     Message::new(SHORTCUTS),
     Message::new(TRANSLATOR_CREDITS),
     MENU_PREFERENCES,
@@ -108,6 +139,15 @@ pub const MESSAGES: [Message; 18] = [
     APACHE_2,
     MANUAL_MISSING,
     MANUAL_UNOPENED,
+    OPERATIONS,
+    CANCEL,
+    FINISHED,
+    CANCELLED,
+    OPERATIONS_ENDED,
+    OPERATIONS_RUNNING,
+    SEARCH,
+    LOCATION,
+    VIEW_OPTIONS,
 ];
 
 /// What the kit tells a translator of `message`, where its placeholders
@@ -124,6 +164,9 @@ pub fn note(message: &Message) -> Option<&'static str> {
         LIBRARY_LICENCE => Some(
             "Translators: %s is where the library's copyright file is on the machine, a link to keep as it is",
         ),
+        OPERATIONS_ENDED => {
+            Some("Translators: %d is how many operations ended while no window of the app was open")
+        }
         AUTHORS_OF => Some(
             "Translators: %s is the name of the project the app is based on, such as GNOME Calculator",
         ),
@@ -208,4 +251,17 @@ pub fn counted(domain: &str, message: &Message, count: u64) -> String {
     } else {
         looked_up
     }
+}
+
+/// `message` in the language of the locale, from the domain of the app
+/// `widget` is shown in (`program::of`): what a widget of the kit says,
+/// in the app's words. The message's English where the widget is in no
+/// app of the kit's yet -- a widget not yet in a window -- which a widget
+/// says again once it is (its `root`).
+#[must_use]
+pub fn in_app_of(widget: &impl IsA<gtk::Widget>, message: &Message) -> String {
+    crate::program::of(widget).map_or_else(
+        || message.english(None).to_owned(),
+        |program| self::message(program.domain, message),
+    )
 }

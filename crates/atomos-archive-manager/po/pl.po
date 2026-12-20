@@ -97,14 +97,32 @@ msgstr "Sprawdź _spójność"
 msgid "_Properties"
 msgstr "_Właściwości"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Wyświetlanie _wszystkich plików"
 
 msgid "View as a F_older"
 msgstr "Wyświetlanie w postaci kata_logu"
 
-msgid "Side_bar"
-msgstr "Panel _boczny"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Rozpakuj…"
 msgid "_Rename…"
 msgstr "Zmień n_azwę…"
 
-msgid "Extract Files"
-msgstr "Rozpakowuje pliki"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Rozpakuj…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Dodaje pliki"
-
 msgid "Main Menu"
 msgstr "Menu główne"
-
-msgid "Search"
-msgstr "Wyszukaj"
-
-msgid "Back"
-msgstr "Wstecz"
-
-msgid "Forward"
-msgstr "Dalej"
-
-msgid "Up"
-msgstr "W górę"
-
-msgid "Home"
-msgstr "Katalog domowy"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Położenie:"
 
 msgid "No Archive Opened"
 msgstr "Nie otwarto żadnego archiwum"
@@ -170,8 +158,25 @@ msgstr "Można otworzyć archiwum lub utworzyć nowe."
 msgid "New Archive"
 msgstr "Nowe archiwum"
 
-msgid "Folders"
-msgstr "Katalogi"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Wstecz"
+
+msgid "Forward"
+msgstr "Dalej"
+
+msgid "Extract Files"
+msgstr "Rozpakowuje pliki"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Rozpakuj…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Dodaje pliki"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Położenie"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Zatrzymanie działania"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -261,6 +268,34 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Wyszukaj"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -595,6 +630,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Katalogi"
+
 msgid "An error occurred."
 msgstr "Wystąpił błąd."
 
@@ -677,12 +715,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Wyświetlenie zawartości archiwum jako strukturę katalogów"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Odświeżenie"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Aktywacja położenia"
+
+msgid "Up"
+msgstr "W górę"
+
+msgid "Home"
+msgstr "Katalog domowy"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -773,6 +821,12 @@ msgstr "Wyświetlanie ścieżki"
 
 msgid "Display the path column in the main window."
 msgstr "Wyświetlanie kolumny ścieżki w głównym oknie."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Szerokość kolumny nazwy"

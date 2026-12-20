@@ -97,14 +97,32 @@ msgstr "_Probatu osotasuna"
 msgid "_Properties"
 msgstr "_Propietateak"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Ikusi _fitxategi guztiak"
 
 msgid "View as a F_older"
 msgstr "Ikusi _karpeta bezala"
 
-msgid "Side_bar"
-msgstr "Alboko _barra"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Erauzi…"
 msgid "_Rename…"
 msgstr "Be_rrizendatu…"
 
-msgid "Extract Files"
-msgstr "Erauzi fitxategiak"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Erauzi…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Gehitu fitxategiak"
-
 msgid "Main Menu"
 msgstr "Menu nagusia"
-
-msgid "Search"
-msgstr "Bilatu"
-
-msgid "Back"
-msgstr "Atzera"
-
-msgid "Forward"
-msgstr "Aurrera"
-
-msgid "Up"
-msgstr "Gora"
-
-msgid "Home"
-msgstr "Karpeta nagusia"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Kokalekua:"
 
 msgid "No Archive Opened"
 msgstr "Ez da artxiborik ireki"
@@ -170,8 +158,25 @@ msgstr "Ireki artxibo bat edo sortu berria"
 msgid "New Archive"
 msgstr "Artxibo berria"
 
-msgid "Folders"
-msgstr "Karpetak"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Atzera"
+
+msgid "Forward"
+msgstr "Aurrera"
+
+msgid "Extract Files"
+msgstr "Erauzi fitxategiak"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Erauzi…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Gehitu fitxategiak"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Kokalekua"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Gelditu eragiketa"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -253,6 +260,33 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Bilatu"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -585,6 +619,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Karpetak"
+
 msgid "An error occurred."
 msgstr "Errorea gertatu da."
 
@@ -667,12 +704,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Bistaratu artxibo baten edukia karpeten egitura gisa"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Freskatu"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Fokuratu kokalekua"
+
+msgid "Up"
+msgstr "Gora"
+
+msgid "Home"
+msgstr "Karpeta nagusia"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -763,6 +810,12 @@ msgstr "Bistaratu bide-izena"
 
 msgid "Display the path column in the main window."
 msgstr "Bistaratu bide-izenen zutabea leiho nagusian."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Izena zutabearen zabalera"

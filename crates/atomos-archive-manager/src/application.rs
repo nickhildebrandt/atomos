@@ -17,6 +17,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_archive_manager_model::format::TYPES;
+use atomos_archive_manager_model::ledger::Ledger;
 use atomos_desktop_kit::program::{self, Library, Licence, Origin, Program};
 use atomos_desktop_kit::{journal, settings, translation};
 use atomos_gettext::Message;
@@ -289,10 +290,38 @@ pub fn opened_prefix() -> String {
     format!("{OPENED}{}-", std::process::id())
 }
 
+/// The folder in the cache where the partial files of every operation
+/// are recorded while they are written ([`Ledger`]).
+const PARTIALS: &str = "partials";
+
+/// The ledger of the partial files operations write -- an archive's new
+/// file beside it, a file being extracted -- under `cache`.
+#[must_use]
+pub fn ledger(cache: &Path) -> Ledger {
+    Ledger::at(cache.join(PARTIALS))
+}
+
 /// Removes from `cache` the folders members were opened into by a process
-/// that ended without removing them -- killed, or crashed -- and leaves
+/// that ended without removing them -- killed, or crashed -- and the
+/// partial files such a process left wherever it wrote ([`ledger`]); leaves
 /// those of a process still running.
 pub fn swept(cache: &Path) {
+    match ledger(cache).swept() {
+        Ok(removed) => removed.iter().for_each(|partial| {
+            journal::say(
+                Priority::Notice,
+                &format!(
+                    "a partial file an ended process left was removed: {}",
+                    partial.display()
+                ),
+            );
+        }),
+        Err(error) => journal::failed(
+            Priority::Warning,
+            "the partial files ended processes left could not be looked for",
+            &error,
+        ),
+    }
     let Ok(entries) = std::fs::read_dir(cache) else {
         return;
     };

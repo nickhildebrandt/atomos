@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* The path bar (location/path_bar): its crumbs on a field of an entry's
+ * shape, so that the location entry and the search take its place
+ * without a jump, as GNOME Files's path bar; the crumbs packed close, in
+ * the text's own weight rather than a button's bold, the current one
+ * bold. */
+pathbar .crumbs {
+  border-radius: 6px;
+  background-color: alpha(currentColor, 0.1);
+}
+
+pathbar .crumb {
+  padding-left: 6px;
+  padding-right: 6px;
+  font-weight: normal;
+}
+
+pathbar .crumb.current {
+  font-weight: bold;
+}

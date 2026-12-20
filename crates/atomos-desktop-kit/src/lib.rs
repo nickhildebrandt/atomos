@@ -23,6 +23,13 @@
 //!   C library, as GtkBuilder looks up an interface definition's;
 //! - [`settings`]: the app's GSettings, opened without GLib's abort where a
 //!   schema is missing;
+//! - [`operations`]: the work an app runs that can outlast a second, and
+//!   the one indicator every window shows it in, with its progress and a
+//!   Cancel each;
+//! - [`sidebar`]: a window's sidebar, in libadwaita 1.9's `AdwSidebar`
+//!   shape, drawn of libadwaita 1.7's widgets;
+//! - [`location`]: an app of locations' path bar, which becomes its search,
+//!   and its view options;
 //! - [`toast`]: a toast in the window's own overlay;
 //! - [`journal`]: a line for the journal, as every atomos program says one.
 //!
@@ -43,12 +50,16 @@ pub mod about;
 pub mod help;
 pub mod journal;
 pub mod layout;
+pub mod location;
 pub mod menu;
+pub mod operations;
 pub mod program;
 pub mod settings;
 pub mod shortcuts;
+pub mod sidebar;
 pub mod toast;
 pub mod translation;
 pub mod window_state;
 
+mod application;
 mod widgets;

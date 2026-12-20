@@ -26,16 +26,11 @@ pub struct Session {
     /// Whether an operation runs.
     #[property(get)]
     pub(super) busy: Cell<bool>,
-    /// How much of it is done, from 0 to 1.
-    #[property(get)]
-    pub(super) fraction: Cell<f64>,
-    /// What it does, for the person.
-    #[property(get)]
-    pub(super) message: RefCell<String>,
     /// Whether the archive can be changed.
     #[property(get)]
     pub(super) modifiable: Cell<bool>,
-    /// The folder shown, as the location bar writes it.
+    /// The folder shown, as the path bar writes it: every file is listed,
+    /// and searched, from the archive's top.
     #[property(get)]
     pub(super) location: RefCell<String>,
     /// Whether there is a folder to go back to.
@@ -53,6 +48,9 @@ pub struct Session {
     /// What the search looks for; nothing where it is closed.
     #[property(get, set = Self::set_query, explicit_notify)]
     pub(super) query: RefCell<String>,
+    /// Whether what is hidden is listed: a name starting with a dot.
+    #[property(get, set = Self::set_show_hidden, explicit_notify)]
+    pub(super) show_hidden: Cell<bool>,
     /// How many entries were left out for their names.
     #[property(get)]
     pub(super) refused: Cell<u32>,
@@ -70,11 +68,14 @@ pub struct Session {
     pub(super) items: gio::ListStore,
     /// The rows of the sidebar's top: the archive itself.
     pub(super) roots: gio::ListStore,
+    /// The folders at the archive's top, hidden ones too: the sidebar's
+    /// section of folders, which leaves out what is hidden itself.
+    pub(super) folders: gio::ListStore,
     /// Whether the window closed: no work starts any more.
     pub(super) closed: Cell<bool>,
-    /// The controls of the operations running, the latest last: two may
-    /// overlap, a member opened while other work runs.
-    pub(super) controls: RefCell<Vec<Arc<Control>>>,
+    /// The controls of the operations running, the latest last, each with
+    /// its scope: two may overlap, a member opened while other work runs.
+    pub(super) controls: RefCell<Vec<(Arc<Control>, super::Scope)>>,
 }
 
 impl Default for Session {
@@ -83,8 +84,6 @@ impl Default for Session {
             title: RefCell::default(),
             loaded: Cell::default(),
             busy: Cell::default(),
-            fraction: Cell::default(),
-            message: RefCell::default(),
             modifiable: Cell::default(),
             location: RefCell::new("/".to_owned()),
             can_go_back: Cell::default(),
@@ -92,6 +91,7 @@ impl Default for Session {
             can_go_up: Cell::default(),
             all_files: Cell::default(),
             query: RefCell::default(),
+            show_hidden: Cell::default(),
             refused: Cell::default(),
             archive: RefCell::default(),
             pending: RefCell::default(),
@@ -100,6 +100,7 @@ impl Default for Session {
             forward: RefCell::default(),
             items: gio::ListStore::new::<crate::item::Item>(),
             roots: gio::ListStore::new::<crate::item::Item>(),
+            folders: gio::ListStore::new::<crate::item::Item>(),
             closed: Cell::default(),
             controls: RefCell::default(),
         }
@@ -119,7 +120,18 @@ impl Session {
     /// Lists every file, or one folder again.
     fn set_all_files(&self, all: bool) {
         if self.all_files.replace(all) != all {
+            // Listed first, so that what the notification tells of is there.
+            self.obj().shown();
             self.obj().notify_all_files();
+        }
+    }
+
+    /// Lists what is hidden, or leaves it out again.
+    fn set_show_hidden(&self, shown: bool) {
+        if self.show_hidden.replace(shown) != shown {
+            self.obj().notify_show_hidden();
+            // The sidebar filters its folders itself: its rows are kept,
+            // and with them where the person is.
             self.obj().shown();
         }
     }
@@ -128,8 +140,8 @@ impl Session {
     fn set_query(&self, query: String) {
         if *self.query.borrow() != query {
             self.query.replace(query);
-            self.obj().notify_query();
             self.obj().shown();
+            self.obj().notify_query();
         }
     }
 }

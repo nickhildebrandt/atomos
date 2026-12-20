@@ -97,14 +97,32 @@ msgstr "_Kiểm tra tính toàn vẹn"
 msgid "_Properties"
 msgstr "Th_uộc tính"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Xem tất cả tậ_p tin"
 
 msgid "View as a F_older"
 msgstr "Xem dạng thư _mục"
 
-msgid "Side_bar"
-msgstr "Khung _bên"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Giải nén…"
 msgid "_Rename…"
 msgstr "Đổ_i tên…"
 
-msgid "Extract Files"
-msgstr ""
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr ""
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Thêm tập tin"
-
 msgid "Main Menu"
 msgstr ""
-
-msgid "Search"
-msgstr ""
-
-msgid "Back"
-msgstr ""
-
-msgid "Forward"
-msgstr ""
-
-msgid "Up"
-msgstr ""
-
-msgid "Home"
-msgstr ""
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Vị trí:"
 
 msgid "No Archive Opened"
 msgstr ""
@@ -170,8 +158,25 @@ msgstr ""
 msgid "New Archive"
 msgstr "Kho mới"
 
-msgid "Folders"
-msgstr "Thư mục"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Thêm tập tin"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Vị trí"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Dừng thao tác"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr "Phím tắt bàn phím"
@@ -253,6 +260,32 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -583,6 +616,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Thư mục"
+
 msgid "An error occurred."
 msgstr "Có lỗi xảy ra."
 
@@ -665,11 +701,21 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Xem nội dung của tệp lưu trữ dưới dạng cấu trúc thư mục"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Cập nhật"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -761,6 +807,12 @@ msgstr "Hiện đường dẫn"
 
 msgid "Display the path column in the main window."
 msgstr "Hiển thị cột chứa đường dẫn ở cửa sổ chính."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Độ rộng của cột tên"

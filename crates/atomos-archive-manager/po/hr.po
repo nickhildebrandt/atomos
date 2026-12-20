@@ -97,14 +97,32 @@ msgstr "_Testiraj integritet"
 msgid "_Properties"
 msgstr "_Svojstva"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Prikaži _sve datoteke"
 
 msgid "View as a F_older"
 msgstr "Prikaži kao _mapu"
 
-msgid "Side_bar"
-msgstr "Bočna _traka"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Raspakiraj…"
 msgid "_Rename…"
 msgstr "_Preimenuj…"
 
-msgid "Extract Files"
-msgstr ""
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr ""
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Dodaj datoteke"
-
 msgid "Main Menu"
 msgstr ""
-
-msgid "Search"
-msgstr ""
-
-msgid "Back"
-msgstr ""
-
-msgid "Forward"
-msgstr ""
-
-msgid "Up"
-msgstr ""
-
-msgid "Home"
-msgstr ""
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Lokacija:"
 
 msgid "No Archive Opened"
 msgstr ""
@@ -170,8 +158,25 @@ msgstr ""
 msgid "New Archive"
 msgstr "Nova arhiva"
 
-msgid "Folders"
-msgstr "Mape"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr ""
+
+msgid "Forward"
+msgstr ""
+
+msgid "Extract Files"
+msgstr ""
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr ""
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Dodaj datoteke"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Lokacija"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Zaustavi radnju"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr "Prečaci tipkovnice"
@@ -264,6 +271,34 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr ""
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -598,6 +633,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Mape"
+
 msgid "An error occurred."
 msgstr "Dogodila se greška."
 
@@ -680,11 +718,21 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Prikaži sadržaj arhive kao strukturu mape"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Osvježi"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Home"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -776,6 +824,12 @@ msgstr "Prikaži putanju"
 
 msgid "Display the path column in the main window."
 msgstr "Prikaži stupac putanje u glavnom prozoru."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Širina stupca naziva"

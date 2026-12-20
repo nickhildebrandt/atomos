@@ -14,8 +14,10 @@
 //! that each say what breaks a rule, one sentence each, so that a test
 //! asserts the list empty: its primary [`menu`], its [`keys`], its
 //! [`layout`] -- the widths its breakpoints name, and its window at the
-//! smallest size with nothing GTK [`warnings`] of -- and its page of the
-//! [`manual`]; every app makes them all in one call, [`conformance`].
+//! smallest size with nothing GTK [`warnings`] of -- its page of the
+//! [`manual`], its long work's [`operations`] indicator, its [`sidebar`]
+//! and, in an app of locations, its path bar ([`location`]); every app
+//! makes them all in one call, [`conformance`].
 //!
 //! The harness is only ever a development dependency (§5d rule 3), as
 //! `atomos-testkit` is, whose timeouts it waits by; it says what failed by
@@ -30,8 +32,13 @@ pub mod display;
 pub mod harness;
 pub mod keys;
 pub mod layout;
+pub mod location;
 pub mod manual;
 pub mod menu;
+pub mod operations;
 pub mod picture;
+pub mod sidebar;
 pub mod translations;
 pub mod warnings;
+
+mod widgets;

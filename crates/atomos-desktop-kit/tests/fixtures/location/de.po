@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# The German catalogue of the path bar's and the view options' tests: the
+# kit's messages they say, as GNOME Files's German catalogue words them.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Search"
+msgstr "Suchen"
+
+msgid "Location"
+msgstr "Ort"
+
+msgid "View Options"
+msgstr "Ansichtsoptionen"

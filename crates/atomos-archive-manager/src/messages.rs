@@ -205,6 +205,8 @@ pub const FOLDER: Message = Message::new("Folder");
 /// The window's title of a read-only archive, after its name.
 pub const READ_ONLY: Message = Message::new("[read only]");
 
+/// The title of the sidebar's section of the archive's folders.
+pub const FOLDERS: Message = Message::new("Folders");
 /// The heading of an operation that failed for a reason upstream had no
 /// words for.
 pub const OPERATION_FAILED: Message = Message::new("An error occurred.");
@@ -345,8 +347,8 @@ pub const SHORTCUT_DESELECT_ALL: Message = Message::in_context(SHORTCUTS, "Desel
 /// Deleting.
 pub const SHORTCUT_DELETE: Message =
     Message::in_context(SHORTCUTS, "Delete files or folders from an archive");
-/// Stopping.
-pub const SHORTCUT_STOP: Message = Message::in_context(SHORTCUTS, "Stop the operation");
+/// Hidden files, as GNOME Files's shortcuts dialog says it.
+pub const SHORTCUT_HIDDEN: Message = Message::in_context(SHORTCUTS, "Show or hide hidden files");
 
 /// Every message of this module, for the translation template.
 #[must_use]
@@ -455,6 +457,7 @@ fn outcomes() -> Vec<Message> {
         UNLAUNCHED,
         MEMBER_IS_LINK,
         MEMBER_NOT_FILE,
+        FOLDERS,
         OPERATION_FAILED,
         ADD_FILES_TITLE,
         NEW_ARCHIVE_NAME,
@@ -485,6 +488,7 @@ fn shortcuts() -> Vec<Message> {
         SHORTCUT_SIDEBAR,
         SHORTCUT_FLAT,
         SHORTCUT_AS_FOLDER,
+        SHORTCUT_HIDDEN,
         SHORTCUT_RELOAD,
         SHORTCUT_LOCATION,
         SHORTCUT_BACK,
@@ -496,7 +500,6 @@ fn shortcuts() -> Vec<Message> {
         SHORTCUT_SELECT_ALL,
         SHORTCUT_DESELECT_ALL,
         SHORTCUT_DELETE,
-        SHORTCUT_STOP,
     ]
 }
 

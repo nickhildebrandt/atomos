@@ -97,14 +97,32 @@ msgstr "Correctheid _testen"
 msgid "_Properties"
 msgstr "Eigenscha_ppen"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "_Alle bestanden weergeven"
 
 msgid "View as a F_older"
 msgstr "Weergeven als een _map"
 
-msgid "Side_bar"
-msgstr "Zij_balk"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Uitpakken…"
 msgid "_Rename…"
 msgstr "_Hernoemen…"
 
-msgid "Extract Files"
-msgstr "Bestanden uitpakken"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Uitpakken…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Bestanden toevoegen"
-
 msgid "Main Menu"
 msgstr "Hoofdmenu"
-
-msgid "Search"
-msgstr "Zoeken"
-
-msgid "Back"
-msgstr "Terug"
-
-msgid "Forward"
-msgstr "Vooruit"
-
-msgid "Up"
-msgstr "Omhoog"
-
-msgid "Home"
-msgstr "Persoonlijke map"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Locatie:"
 
 msgid "No Archive Opened"
 msgstr "Geen archief geopend"
@@ -170,8 +158,25 @@ msgstr "Open een archief of maak een nieuw."
 msgid "New Archive"
 msgstr "Nieuw archief"
 
-msgid "Folders"
-msgstr "Mappen"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Terug"
+
+msgid "Forward"
+msgstr "Vooruit"
+
+msgid "Extract Files"
+msgstr "Bestanden uitpakken"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Uitpakken…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Bestanden toevoegen"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Locatie"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Bewerking stoppen"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -264,6 +271,33 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Zoeken"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -596,6 +630,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Mappen"
+
 msgid "An error occurred."
 msgstr "Er is een fout opgetreden."
 
@@ -678,12 +715,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Inhoud van archief als mappenstructuur bekijken"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Vernieuwen"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Locatie focussen"
+
+msgid "Up"
+msgstr "Omhoog"
+
+msgid "Home"
+msgstr "Persoonlijke map"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -774,6 +821,12 @@ msgstr "Pad tonen"
 
 msgid "Display the path column in the main window."
 msgstr "De kolom ‘pad’ tonen in het hoofdvenster."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Breedte van de naam-kolom"

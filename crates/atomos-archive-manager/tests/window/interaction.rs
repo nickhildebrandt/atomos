@@ -2,9 +2,10 @@
 
 //! The window held to the desktop's interaction patterns (the rulebook,
 //! §23): every check of the test kit at once -- its primary menu, its key
-//! table, its breakpoints, its page of the manual and its narrowest size,
-//! with the departures step 3 removes -- its pictures at that size, its
-//! about dialog and its remembered size.
+//! table, its breakpoints, its sidebar, its path bar, its long work, its
+//! page of the manual and its narrowest size -- empty and showing an
+//! archive, its pictures at that size, its about dialog and its remembered
+//! size.
 
 use std::path::Path;
 
@@ -20,7 +21,7 @@ use super::{dialog, dismissed, golden, made, opened, pictured, registered, said,
 pub(crate) fn interaction_tests() -> Vec<Test> {
     vec![
         Test::new(
-            "the_window_keeps_every_pattern_but_its_view_items_and_width",
+            "the_window_keeps_every_pattern_empty_and_with_an_archive",
             conforms,
         ),
         Test::new(
@@ -28,7 +29,7 @@ pub(crate) fn interaction_tests() -> Vec<Test> {
             primary_menu,
         ),
         Test::new(
-            "the_window_at_its_narrowest_is_drawn_as_it_is_today",
+            "the_window_at_its_narrowest_and_widest_fits_and_is_drawn",
             narrowest,
         ),
         Test::new("the_about_dialog_names_the_archive_manager", about),
@@ -56,35 +57,32 @@ fn groups(model: &gio::MenuModel) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The window keeps every rule the test kit checks but two, which step 3
-/// of the desktop's unification removes. The view items -- View All Files
-/// and View as a Folder, a radio pair, and Sidebar, a toggle -- are
-/// settings in the primary menu until step 3 moves them into the View
-/// Options menu beside the list (the design's K10). And the window has no
-/// breakpoint yet, so at the smallest size it is as wide as its content
-/// asks ([`narrowest_of`] says what). Its key table lists the kit's common
-/// keys, and its templates break at no width the kit does not give.
+/// The window keeps every rule the test kit checks, empty and showing an
+/// archive with its sidebar: the kit's checks resize it to its narrowest,
+/// where the sidebar collapses, and back.
 fn conforms() {
     let application = registered();
-    let window = super::window();
-    assert_eq!(
+    let checked = |window: &Window| {
         conformance::violations(
             &PROGRAM,
             &application,
-            &window,
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-        ),
-        [
-            "\"View All _Files\" is a setting, which belongs in Preferences or beside the content",
-            "\"View as a F_older\" is a setting, which belongs in Preferences or beside the content",
-            "\"Side_bar\" is a setting, which belongs in Preferences or beside the content",
-            "the window is drawn 431 by 294, larger than 360 by 294: its content asks for more",
-        ]
-    );
+            window,
+            Path::new(env!("CARGO_MANIFEST_DIR")),
+        )
+    };
+    let window = super::window();
+    assert_eq!(checked(&window), Vec::<String>::new());
+    window.destroy();
+    let root = scratch("conforms-");
+    let path = made(root.path(), "project.tar.gz");
+    let window = pictured();
+    opened(&window, &path);
+    assert_eq!(checked(&window), Vec::<String>::new());
     window.destroy();
 }
 
 /// The primary menu: the template's groups, then the kit's standard one.
+/// The view's items are the View Options'.
 fn primary_menu() {
     let window = super::window();
     let model = atomos_desktop_kit::menu::primary(&window)
@@ -95,15 +93,14 @@ fn primary_menu() {
         [
             vec!["app.new", "app.open"],
             vec!["win.save-as", "win.test-archive", "win.view-properties"],
-            vec!["win.list-mode", "win.list-mode", "win.view-sidebar"],
             vec!["app.shortcuts", "app.help", "app.about"],
         ]
     );
     window.destroy();
 }
 
-/// The window given the rulebook's smallest size, empty and showing an
-/// archive with its sidebar, drawn as it is.
+/// The window given the rulebook's smallest size and a wide screen's,
+/// empty and showing an archive with its sidebar, fitting both and drawn.
 fn narrowest() {
     let window = super::window();
     assert_eq!(
@@ -113,38 +110,47 @@ fn narrowest() {
             atomos_desktop_kit::layout::MINIMUM_HEIGHT
         )
     );
-    narrowest_of(&window, "empty", 431);
+    narrowest_of(&window, "empty");
+    widest_of(&window, "empty");
     window.destroy();
     let root = scratch("narrowest-");
     let path = made(root.path(), "project.tar.gz");
     let window = pictured();
     opened(&window, &path);
-    narrowest_of(&window, "archive", 431);
+    narrowest_of(&window, "archive");
+    widest_of(&window, "archive");
     window.destroy();
 }
 
-/// `window` at 360 by 294, held to what it reports -- drawn `width` wide,
-/// its content asking for more -- and its picture to the golden
-/// `<topic>/narrowest.png`.
+/// `window` at 360 by 294: it fits, its sidebar collapsed and hidden, its
+/// list narrow, and its picture is the golden `<topic>/narrowest.png`.
 #[track_caller]
-fn narrowest_of(window: &Window, topic: &str, width: i32) {
-    // The window has no breakpoint: nothing of it folds, and it is as wide
-    // as its content asks -- the header bar's labelled Extract button, Add,
-    // the title, Search, the menu and the window's controls, and with an
-    // archive the location bar and a sidebar that never collapses. Step 3 of
-    // the desktop's unification gives it the kit's breakpoints, the header's
-    // new layout and the narrow list; until then this is its one departure
-    // from R23.7, and the picture documents it.
+fn narrowest_of(window: &Window, topic: &str) {
     assert_eq!(
         layout::fits(window, 360, 294),
-        [format!(
-            "the window is drawn {width} by 294, larger than 360 by 294: its content asks for more"
-        )],
+        Vec::<String>::new(),
         "{topic}"
     );
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(window.narrow(), "{topic}");
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "narrowest.png"))
+        .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+}
+
+/// `window` at 1280 by 720, a wide screen's: it fits, its sidebar beside
+/// the list with every column, and its picture is the golden
+/// `<topic>/wide.png`.
+#[track_caller]
+fn widest_of(window: &Window, topic: &str) {
+    assert_eq!(
+        layout::fits(window, 1280, 720),
+        Vec::<String>::new(),
+        "{topic}"
+    );
+    assert!(!window.narrow(), "{topic}");
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, "wide.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
 }
 

@@ -12,6 +12,7 @@ use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::error::Error;
+use crate::ledger::Ledger;
 
 /// The cancel flag of one operation and how far it has come, shared between
 /// the thread that runs it and the program that shows it.
@@ -23,6 +24,10 @@ pub struct Control {
     done: AtomicU64,
     /// Bytes to do, where they are known.
     total: AtomicU64,
+    /// Where the partial files the operation writes are recorded, so that
+    /// a later start removes what a killed process left; none records
+    /// nothing.
+    ledger: Option<Ledger>,
 }
 
 impl Control {
@@ -30,6 +35,19 @@ impl Control {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The control, its partial files recorded in `ledger`.
+    #[must_use]
+    pub fn recorded_in(mut self, ledger: Ledger) -> Self {
+        self.ledger = Some(ledger);
+        self
+    }
+
+    /// Where the operation's partial files are recorded, if anywhere.
+    #[must_use]
+    pub fn ledger(&self) -> Option<&Ledger> {
+        self.ledger.as_ref()
     }
 
     /// Stops the operation at its next check.

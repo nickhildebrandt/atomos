@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Archive Manager's window: the archive's folders in a sidebar, its
-//! files in a list, the location bar, the search, the progress of the work
-//! running, and the dialogs every operation asks through (File Roller
-//! 44.8's `FrWindow`, `src/fr-window.c`).
+//! files in a list, the kit's path bar, which becomes the search, its View
+//! Options, the operations indicator, and the dialogs every operation asks
+//! through (File Roller 44.8's `FrWindow`, `src/fr-window.c`, laid out as
+//! the desktop's apps of locations are: the rulebook, R23.1, R23.4 and
+//! R23.5).
 //!
 //! The window is the view of its [`Session`](crate::session::Session):
 //! what the list shows, where it is, whether work runs, are the session's
-//! properties, bound here. The operations -- extract, add, delete, rename, save as, test, open a member
-//! -- are in [`operations`], each asking what it needs and running the
-//! engine through the session.
+//! properties, bound here. The operations -- extract, add, delete,
+//! rename, save as, test, open a member -- are in [`operations`], each
+//! asking what it needs and running the engine through the session.
 
 mod actions;
 mod imp;
@@ -18,10 +20,11 @@ pub mod operations;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_archive_manager_model::path::EntryPath;
+use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarSection};
 use atomos_desktop_kit::window_state;
 use gtk::gdk::{Key, ModifierType};
 
-use crate::item::Item;
+use crate::item::{Columns, Item};
 use crate::messages::{self, translated};
 use crate::session::probe_io;
 use crate::settings::{self, ListMode, SortMethod, SortType, keys};
@@ -34,8 +37,9 @@ glib::wrapper! {
             gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
 }
 
-/// Writes the column the list is sorted by, and which way.
-fn saved_sort(settings: &gio::Settings, sorter: &gtk::ColumnViewSorter) {
+/// The column the list is sorted by, and which way, as the settings write
+/// them.
+fn sort_of(sorter: &gtk::ColumnViewSorter) -> (SortMethod, SortType) {
     let method = sorter
         .primary_sort_column()
         .map_or(SortMethod::Name, |column| match column.id().as_deref() {
@@ -49,8 +53,7 @@ fn saved_sort(settings: &gio::Settings, sorter: &gtk::ColumnViewSorter) {
         gtk::SortType::Descending => SortType::Descending,
         _ => SortType::Ascending,
     };
-    settings::set_enumerated(settings, keys::SORT_METHOD, method);
-    settings::set_enumerated(settings, keys::SORT_TYPE, order);
+    (method, order)
 }
 
 /// The sections of the list: folders, then files.
@@ -100,6 +103,10 @@ impl Window {
         self.bound();
         self.keys();
         remembered(self, &settings);
+        settings
+            .bind(keys::SHOW_HIDDEN, &session, "show-hidden")
+            .get_only()
+            .build();
         imp.split_view
             .set_show_sidebar(settings.boolean(keys::VIEW_SIDEBAR));
         // The sidebar as wide as the settings say, as upstream's pane.
@@ -112,24 +119,14 @@ impl Window {
         session.set_all_files(
             settings::enumerated::<ListMode>(&settings, keys::LIST_MODE) == ListMode::AllFiles,
         );
-        for (column, key) in [
-            (&imp.size_column, keys::SHOW_SIZE),
-            (&imp.type_column, keys::SHOW_TYPE),
-            (&imp.time_column, keys::SHOW_TIME),
+        for key in [
+            keys::SHOW_SIZE,
+            keys::SHOW_TYPE,
+            keys::SHOW_TIME,
+            keys::SHOW_PATH,
         ] {
-            settings.bind(key, &**column, "visible").get_only().build();
-        }
-        settings.connect_changed(
-            Some(keys::SHOW_PATH),
-            glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |_, _| window.arranged()
-            ),
-        );
-        for property in ["loaded", "all-files"] {
-            session.connect_notify_local(
-                Some(property),
+            settings.connect_changed(
+                Some(key),
                 glib::clone!(
                     #[weak(rename_to = window)]
                     self,
@@ -137,6 +134,34 @@ impl Window {
                 ),
             );
         }
+        for property in ["all-files", "query"] {
+            session.connect_notify_local(
+                Some(property),
+                glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    move |_, _| {
+                        window.arranged();
+                        window.searched();
+                    }
+                ),
+            );
+        }
+        // An empty list stays empty without a word of the list's own:
+        // whether a search found nothing is asked again wherever it went.
+        session.connect_location_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.searched()
+        ));
+        session.items().connect_items_changed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |items, from, _, added| {
+                window.described(items, from, added);
+                window.searched();
+            }
+        ));
         self.arranged();
         self.sorted_as_saved();
         actions::stateful(self);
@@ -147,7 +172,12 @@ impl Window {
         // A menu button names itself, not the toggle inside it that takes
         // the focus and that a screen reader reads: the toggle is labelled
         // by its menu button.
-        for button in [&*imp.add_button, &*imp.menu_button] {
+        for button in [
+            &*imp.add_button,
+            &*imp.menu_button,
+            &*imp.empty_menu_button,
+            &*imp.content_menu_button,
+        ] {
             let mut child = button.first_child();
             while let Some(part) = child {
                 if part.is::<gtk::ToggleButton>() {
@@ -161,16 +191,61 @@ impl Window {
         self.update_actions();
     }
 
-    /// Shows the parts that depend on what is listed: the location bar for
-    /// a folder of an archive, the location column for every file, as
-    /// upstream.
+    /// Shows the columns the settings name ([`Window::columns`]) where the
+    /// window is wide; a narrow window shows the name column alone, with
+    /// the rest in a line under each name ([`Item::describe`]).
     fn arranged(&self) {
         let imp = self.imp();
+        let shown = self.columns();
+        let wide = !self.narrow();
+        imp.size_column.set_visible(wide && shown.size);
+        imp.type_column.set_visible(wide && shown.kind);
+        imp.time_column.set_visible(wide && shown.time);
+        imp.path_column.set_visible(wide && shown.location);
+        let items = self.session().items();
+        self.described(&items, 0, items.n_items());
+    }
+
+    /// The columns the settings show, the location only where files of
+    /// many folders are listed -- every file, as upstream, or what a
+    /// search found.
+    fn columns(&self) -> Columns {
         let session = self.session();
-        imp.location_bar
-            .set_visible(session.loaded() && !session.all_files());
-        imp.path_column
-            .set_visible(session.all_files() && self.settings().boolean(keys::SHOW_PATH));
+        let settings = self.settings();
+        Columns {
+            location: (session.all_files() || !session.query().is_empty())
+                && settings.boolean(keys::SHOW_PATH),
+            size: settings.boolean(keys::SHOW_SIZE),
+            kind: settings.boolean(keys::SHOW_TYPE),
+            time: settings.boolean(keys::SHOW_TIME),
+        }
+    }
+
+    /// Shows the list, or that a search found nothing (the rulebook,
+    /// R23.6): an empty folder is an empty list, an empty search is said.
+    fn searched(&self) {
+        let session = self.session();
+        let nothing = !session.query().is_empty() && session.items().n_items() == 0;
+        self.imp()
+            .found
+            .set_visible_child_name(if nothing { "none" } else { "list" });
+    }
+
+    /// Writes the narrow list's line of the `count` rows of `items` from
+    /// `from`: what the columns shown would show. A wide window shows no
+    /// such line, and writes none: going narrow writes every row's
+    /// ([`Window::arranged`]), so that a wide list of many rows costs
+    /// nothing for it (measurement 0129).
+    fn described(&self, items: &gio::ListStore, from: u32, count: u32) {
+        if !self.narrow() {
+            return;
+        }
+        let shown = self.columns();
+        for item in
+            (from..from + count).filter_map(|position| items.item(position).and_downcast::<Item>())
+        {
+            item.describe(shown);
+        }
     }
 
     /// Each column's order, by the property it shows; names and locations
@@ -205,72 +280,150 @@ impl Window {
             .set_sorter(Some(&then_name(text("location").upcast_ref())));
     }
 
-    /// Sorts the list as the settings say.
+    /// Sorts the list as the settings say, and has every later sort --
+    /// a column's header clicked, or the View Options -- written the
+    /// moment it changes and shown by the View Options' items.
     fn sorted_as_saved(&self) {
-        let imp = self.imp();
         let settings = self.settings();
-        let column = match settings::enumerated::<SortMethod>(&settings, keys::SORT_METHOD) {
+        self.sort(
+            settings::enumerated::<SortMethod>(&settings, keys::SORT_METHOD),
+            settings::enumerated::<SortType>(&settings, keys::SORT_TYPE),
+        );
+        // A column view always has its sorter.
+        let sorting = self
+            .imp()
+            .list
+            .sorter()
+            .and_downcast::<gtk::ColumnViewSorter>()
+            .map(|sorter| {
+                let handler = sorter.connect_changed(glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    move |sorter, _| window.sorted(sorter)
+                ));
+                (sorter, handler)
+            });
+        self.imp().sorting.replace(sorting);
+    }
+
+    /// Sorts the list by `method`, as `order` says.
+    pub(crate) fn sort(&self, method: SortMethod, order: SortType) {
+        let imp = self.imp();
+        let column = match method {
             SortMethod::Name => &imp.name_column,
             SortMethod::Size => &imp.size_column,
             SortMethod::Type => &imp.type_column,
             SortMethod::Time => &imp.time_column,
             SortMethod::Path => &imp.path_column,
         };
-        let order = match settings::enumerated::<SortType>(&settings, keys::SORT_TYPE) {
+        let order = match order {
             SortType::Ascending => gtk::SortType::Ascending,
             SortType::Descending => gtk::SortType::Descending,
         };
         imp.list.sort_by_column(Some(&**column), order);
     }
 
-    /// The sidebar: the archive's folders as a tree, its top the archive;
-    /// a folder chosen there is shown.
+    /// Writes the sort the list has now, and has the View Options show it.
+    fn sorted(&self, sorter: &gtk::ColumnViewSorter) {
+        let (method, order) = sort_of(sorter);
+        let settings = self.settings();
+        settings::set_enumerated(&settings, keys::SORT_METHOD, method);
+        settings::set_enumerated(&settings, keys::SORT_TYPE, order);
+        actions::sorted(self, method, order);
+    }
+
+    /// The sidebar, the kit's (R2.3): the archive, then the folders at its
+    /// top under "Folders", the hidden ones left out unless hidden files
+    /// are shown; an item chosen shows its folder, and the item of the
+    /// folder shown is the one selected.
     fn sidebar(&self) {
         let imp = self.imp();
         let session = self.session();
-        let tree = gtk::TreeListModel::new(
-            session.roots(),
-            false,
-            false,
-            glib::clone!(
-                #[weak]
-                session,
-                #[upgrade_or]
-                None,
-                move |item| {
-                    let folder = item.downcast_ref::<Item>()?.path();
-                    let rows = session.subfolders(&folder);
-                    (!rows.is_empty()).then(|| {
-                        let store = gio::ListStore::new::<Item>();
-                        store.extend_from_slice(&rows);
-                        store.upcast()
+        let sidebar = &*imp.sidebar;
+        let top = SidebarSection::new();
+        top.bind_model(Some(&session.roots()), |object| {
+            sidebar_item(object, "package-x-generic-symbolic")
+        });
+        let folders = SidebarSection::new();
+        folders.set_title(Some(translated(messages::FOLDERS).as_str()));
+        folders.bind_model(Some(&session.folders()), |object| {
+            sidebar_item(object, "folder-symbolic")
+        });
+        sidebar.append(&top);
+        sidebar.append(&folders);
+        let filter = gtk::CustomFilter::new(glib::clone!(
+            #[weak]
+            session,
+            #[weak]
+            folders,
+            #[upgrade_or]
+            true,
+            move |object| {
+                session.show_hidden()
+                    || object.downcast_ref::<SidebarItem>().is_none_or(|item| {
+                        item.section().as_ref() != Some(&folders)
+                            || !item.title().is_some_and(|title| title.starts_with('.'))
                     })
-                }
-            ),
-        );
-        let selection = gtk::SingleSelection::builder()
-            .model(&tree)
-            .autoselect(false)
-            .can_unselect(true)
-            .build();
-        imp.sidebar_view.set_model(Some(&selection));
-        imp.sidebar_view.connect_activate(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            move |view, position| {
-                let folder = view
-                    .model()
-                    .and_then(|model| model.item(position))
-                    .and_downcast::<gtk::TreeListRow>()
-                    .and_then(|row| row.item())
-                    .and_downcast::<Item>()
-                    .map(|item| item.path());
-                if let Some(folder) = folder {
-                    window.session().set_all_files(false);
-                    window.session().go_to(&folder);
-                }
             }
         ));
+        sidebar.set_filter(Some(filter.clone()));
+        session.connect_show_hidden_notify(move |_| filter.changed(gtk::FilterChange::Different));
+        sidebar.connect_activated(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |sidebar, index| window.chosen(sidebar, index)
+        ));
+        session.connect_location_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| window.marked()
+        ));
+        session.folders().connect_items_changed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_, _, _, _| window.marked()
+        ));
+    }
+
+    /// Shows the folder of the sidebar's item at `index`, and, where the
+    /// sidebar lies over the list, gives the list its place back.
+    fn chosen(&self, sidebar: &Sidebar, index: u32) {
+        let imp = self.imp();
+        let session = self.session();
+        if sidebar.item(index).is_none() {
+            return;
+        }
+        // The archive's item is the first, its folders' follow in order.
+        let folder = index
+            .checked_sub(1)
+            .and_then(|position| session.folders().item(position))
+            .and_downcast::<Item>()
+            .map_or_else(EntryPath::root, |item| item.path());
+        self.show_folder(&folder);
+        if imp.split_view.is_collapsed() {
+            imp.split_view.set_show_sidebar(false);
+        }
+    }
+
+    /// Selects the sidebar's item of the folder shown: the archive's at its
+    /// top, the folder's at the top the folder is in otherwise.
+    fn marked(&self) {
+        let imp = self.imp();
+        let session = self.session();
+        let folder = session.folder();
+        let folders = session.folders();
+        let position = (0..folders.n_items()).find(|&position| {
+            folders
+                .item(position)
+                .and_downcast::<Item>()
+                .is_some_and(|item| folder.starts_with(&item.path()))
+        });
+        let index = match position {
+            // The archive's item comes first, alone in its section.
+            Some(position) => position + 1,
+            None => 0,
+        };
+        imp.sidebar.set_selected(index);
     }
 
     /// Binds the window's parts to the session's properties.
@@ -294,19 +447,37 @@ impl Window {
             .sync_create()
             .build();
         session
-            .bind_property("busy", &*imp.progress_bar, "revealed")
+            .bind_property("location", &*imp.path_bar, "location")
             .sync_create()
             .build();
         session
-            .bind_property("fraction", &*imp.progress, "fraction")
+            .bind_property("title", &*imp.path_bar, "root-label")
             .sync_create()
             .build();
-        session
-            .bind_property("message", &*imp.progress_message, "label")
+        imp.path_bar
+            .bind_property("query", &session, "query")
             .sync_create()
             .build();
-        session
-            .bind_property("location", &*imp.location_entry, "text")
+        imp.path_bar.connect_navigate(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, location| {
+                let gone = window.session().go_to_location(location);
+                if gone {
+                    window.folders();
+                }
+                gone
+            }
+        ));
+        // Typing in the list searches, as in GNOME Files.
+        imp.path_bar.set_key_capture_widget(Some(&*imp.list));
+        // The primary menu and the operations indicator sit above the
+        // sidebar while it shows, above the content while it does not.
+        imp.split_view
+            .bind_property("show-sidebar", &*imp.unsided, "visible")
+            .invert_boolean()
             .sync_create()
             .build();
         session
@@ -321,32 +492,6 @@ impl Window {
             })
             .sync_create()
             .build();
-        imp.search_entry.connect_search_changed(glib::clone!(
-            #[weak]
-            session,
-            move |entry| session.set_query(entry.text().to_string())
-        ));
-        imp.search_bar
-            .connect_search_mode_enabled_notify(glib::clone!(
-                #[weak]
-                session,
-                move |bar| {
-                    if !bar.is_search_mode() {
-                        session.set_query(String::new());
-                    }
-                }
-            ));
-        imp.location_entry.connect_activate(glib::clone!(
-            #[weak]
-            session,
-            move |entry| {
-                if !session.go_to_location(&entry.text()) {
-                    entry.add_css_class("error");
-                }
-            }
-        ));
-        imp.location_entry
-            .connect_changed(|entry| entry.remove_css_class("error"));
         for property in [
             "busy",
             "loaded",
@@ -374,7 +519,7 @@ impl Window {
 
     /// The list's own keys and its context menu: Delete deletes, the menu
     /// key and Shift+F10 open the menu, a secondary click opens it where it
-    /// was clicked; and Escape stops the work running.
+    /// was clicked. Work running is cancelled in the operations indicator.
     fn keys(&self) {
         let imp = self.imp();
         let keys = gtk::EventControllerKey::new();
@@ -395,22 +540,6 @@ impl Window {
             move |_, _, x, y| window.show_menu(Some((x, y)))
         ));
         imp.list.add_controller(click);
-        let stop = gtk::EventControllerKey::new();
-        stop.set_propagation_phase(gtk::PropagationPhase::Capture);
-        stop.connect_key_pressed(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            #[upgrade_or]
-            glib::Propagation::Proceed,
-            move |_, key, _, _| {
-                if key == Key::Escape && window.session().busy() {
-                    window.session().stop();
-                    return glib::Propagation::Stop;
-                }
-                glib::Propagation::Proceed
-            }
-        ));
-        self.add_controller(stop);
     }
 
     /// What a key on the list does.
@@ -482,8 +611,7 @@ impl Window {
             return;
         };
         if item.folder() {
-            self.session().set_all_files(false);
-            self.session().go_to(&item.path());
+            self.show_folder(&item.path());
         } else {
             operations::open_member(self, &item, false);
         }
@@ -494,19 +622,18 @@ impl Window {
         actions::update(self);
     }
 
-    /// Writes whether the sidebar shows, the name column's width and the
-    /// sort, as upstream did as the window closed; the kit writes its size
-    /// ([`remembered`]).
+    /// Writes whether the sidebar shows and the name column's width, as
+    /// upstream did as the window closed; the kit writes its size
+    /// ([`remembered`]), and the sort is written as it changes. A window
+    /// narrow enough to collapse its sidebar hides it, which says nothing
+    /// of whether the person wants it shown, so the setting is kept.
     pub(crate) fn save(&self) {
         let imp = self.imp();
         let settings = self.settings();
-        let _ = settings.set_boolean(keys::VIEW_SIDEBAR, imp.split_view.shows_sidebar());
+        if !imp.split_view.is_collapsed() {
+            let _ = settings.set_boolean(keys::VIEW_SIDEBAR, imp.split_view.shows_sidebar());
+        }
         let _ = settings.set_int(keys::NAME_COLUMN_WIDTH, imp.name_column.fixed_width());
-        imp.list
-            .sorter()
-            .and_downcast::<gtk::ColumnViewSorter>()
-            .iter()
-            .for_each(|sorter| saved_sort(&settings, sorter));
     }
 
     /// The window's own folder, which members are opened from: made under
@@ -583,8 +710,31 @@ impl Window {
     /// Says `text` in a toast, as plain text: a name an archive holds
     /// (`Tom & Jerry.pdf`) is never read as markup.
     pub fn toast(&self, text: &str) {
-        let toast = adw::Toast::builder().title(text).use_markup(false).build();
-        self.imp().toasts.add_toast(toast);
+        self.toasted(adw::Toast::builder().title(text).use_markup(false).build());
+    }
+
+    /// Says a result in a toast with one action, the button `label` that
+    /// does `then` (the rulebook, R23.5): the files extracted a click
+    /// away, say.
+    pub fn toast_with(&self, text: &str, label: &str, then: impl Fn() + 'static) {
+        let toast = adw::Toast::builder()
+            .title(text)
+            .use_markup(false)
+            .button_label(label)
+            .build();
+        toast.connect_button_clicked(move |_| then());
+        self.toasted(toast);
+    }
+
+    /// Shows `toast` in place of the one shown, which is said and done
+    /// with: the latest result is the one a person wants to read, and is
+    /// never queued behind an older one.
+    fn toasted(&self, toast: adw::Toast) {
+        let imp = self.imp();
+        if let Some(shown) = imp.toast.replace(Some(toast.clone())) {
+            shown.dismiss();
+        }
+        imp.toasts.add_toast(toast);
     }
 
     /// Opens the archive at `path` in this window.
@@ -594,8 +744,17 @@ impl Window {
 
     /// Shows the folder of the archive at `path`.
     pub fn show_folder(&self, path: &EntryPath) {
-        self.session().set_all_files(false);
         self.session().go_to(path);
+        self.folders();
+    }
+
+    /// Lists the folder shown rather than every file, through the list
+    /// mode's action, so that the View Options and the settings say so.
+    pub(crate) fn folders(&self) {
+        self.change_action_state(
+            "list-mode",
+            &settings::nick_of(ListMode::AsFolder).to_variant(),
+        );
     }
 }
 
@@ -621,4 +780,15 @@ fn removed(application: Option<gtk::Application>, folder: tempfile::TempDir) {
         let _ = gio::spawn_blocking(move || drop(folder)).await;
         drop(held);
     });
+}
+
+/// The sidebar's item of `object`, an [`Item`] of the session's, by its
+/// name and `icon`.
+fn sidebar_item(object: &glib::Object, icon: &str) -> SidebarItem {
+    let name = object
+        .downcast_ref::<Item>()
+        .map_or_else(String::new, Item::name);
+    let item = SidebarItem::new(&name);
+    item.set_icon_name(Some(icon));
+    item
 }

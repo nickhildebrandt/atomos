@@ -26,15 +26,50 @@ named `.dat` opens as the ZIP it is. Archive Manager does not serve 7z,
 RAR, ISO images, cpio, Debian and RPM packages or other formats, nor
 encrypted archives or archives split into volumes.
 
+## The window
+
+With no archive open, the window shows **Open** and **New Archive**, and a
+header bar with the main menu.
+
+With an archive open, the window has two parts, as a file manager has:
+
+- The **sidebar** on the left shows the archive's folders as a tree. Its
+  header holds the main menu, and its bottom shows the work in progress
+  (see [Long work](#long-work-and-closing-the-window)).
+- The **list** on the right shows the files of the folder you are in. Over
+  it, the header bar holds, from the left, the button that shows or hides
+  the sidebar, **Back** and **Forward**, **Extract** and the add button. In
+  its middle is the **path bar**, which names the folder you are in, from
+  the archive's name down; each of its parts opens that folder. At its
+  right end are the **View Options** and, while the sidebar is hidden, the
+  main menu and the work in progress, which then have no other place.
+
+A narrow window rearranges itself, so that the same window works beside
+another one or on a phone's screen:
+
+- Narrower than about 720 pixels, the list shows the names alone, and the
+  size, type and date of each file in a line under its name, after the
+  folder it is in where the list shows files of several folders.
+- Narrower than about 600 pixels, the sidebar hides and opens over the
+  list when you ask for it, and **Back** and **Forward** leave the header
+  bar; Alt+Left and Alt+Right still go back and forward.
+- Narrower than about 400 pixels, **Extract** shows its icon alone, and
+  the add button and the sidebar's button leave the header bar; Ctrl++
+  still adds files, and F9 or **Show Sidebar** in the View Options shows
+  the sidebar.
+
+The widths are counted in units that grow with the text size you set, so
+that large text moves them.
+
 ## Open an archive
 
 Press **Open** or Ctrl+O, choose the archive, and its contents appear as
-folders, which you open as in a file manager. The location bar over the
-list goes back, forward, up and to the archive's top, and Ctrl+L puts the
-focus in it to type a path. **View All Files**, or Ctrl+1, lists every file
-with the folder it is in; **View as a Folder**, or Ctrl+2, shows one folder
-at a time. **Sidebar**, or F9, shows the archive's folders as a tree beside
-the list. Ctrl+F shows a search bar that filters the list by name.
+folders, which you open as in a file manager. A window shows one archive:
+opening another while one is shown opens a new window. Alt+Up goes up a
+folder, and Alt+Home to the archive's top. Ctrl+L turns the path bar into
+a text field, where you type the folder to go to, such as `docs/guide`;
+Escape returns the path bar. The sidebar shows the same folders as a
+tree; F9 shows or hides it.
 
 To look at one file, open it from the list: Archive Manager extracts it
 into a folder of its own and opens it with the app the system has for its
@@ -46,6 +81,49 @@ again.
 compression ratio and number of files. **Test Integrity** reads every file
 of the archive through to its end and says the first error it finds, or
 that it found none.
+
+## Search an archive
+
+Press Ctrl+F, or start typing while the list has the focus, and the path
+bar becomes a search field. The list then shows the files whose names
+contain what you type, in the folder you are in and every folder below it,
+whatever the case of the letters, each with the folder it is in. In the
+view of all files, the search covers the whole archive. Escape ends the
+search and returns the path bar and the folder.
+
+The search is the path bar's because both answer the same question, where
+a file is: a file manager searches the same way, so an archive is searched
+as a folder is.
+
+## Choose what the list shows
+
+The **View Options** button, at the right of the header bar, holds how the
+list shows the archive:
+
+- **Sort by Name**, **Size**, **Type** or **Modification Date**, and
+  **Reversed Order**. Clicking a column's heading sorts too. Folders always
+  come first.
+- **View All Files**, or Ctrl+1, lists every file of the archive with the
+  folder it is in. **View as a Folder**, or Ctrl+2, shows one folder at a
+  time.
+- **Show Hidden Files**, or Ctrl+H, lists the files and folders whose
+  names start with a dot. It is on at first: whatever an archive holds is
+  what gets extracted, so Archive Manager shows all of it. Turned off, the
+  list, the sidebar and the search leave those names out.
+- **Show Sidebar**, or F9, shows the archive's folders beside the list.
+
+Archive Manager remembers these choices, and shows the next archive the
+same way.
+
+Hidden files are hidden because of a convention of Linux and the other
+Unix systems: a name that starts with a dot, such as `.git` or `.config`,
+marks a file that programs keep for themselves, such as a version
+history, settings or caches, not a file a person made. An archive of a
+home folder or of a project holds many of them. A file manager hides them
+by the same rule, so an archive's folder shows what the same folder shows
+on the disk. Hidden is not left out: a hidden file is still in the
+archive, **Properties** counts it, and extracting all files, or a folder
+that holds it, extracts it too.
 
 ## Extract files
 
@@ -61,8 +139,17 @@ Press **Extract**, or Ctrl+E. The dialog chooses:
 
 Where a file of the same name is in the destination already, Archive
 Manager asks before it writes anything, and offers **Skip**, **Replace**,
-**Replace All** and **Replace Nothing**. When it is done, **Show the
-Files** opens the destination.
+**Replace All** and **Replace Nothing**. When it is done, a message at the
+bottom of the window says so, and its **Show the Files** button opens the
+destination.
+
+Each file is written under a hidden name in its folder, beginning with
+`.atomos-extract-`, and takes its own name only once all of it is written.
+An extraction that fails, that you stop, or that ends with the computer's
+power never leaves a cut-off file under a name that looks complete; a file
+it replaces stays as it was until the new one is whole and on the disk,
+and takes its place in one step. A hidden file that a stopped Archive
+Manager could not remove is removed the next time it starts.
 
 ## Make and change an archive
 
@@ -77,14 +164,57 @@ Where Archive Manager can change the archive, you can also:
   or those matching a pattern.
 - Save it under another name with **Save As**, or Shift+Ctrl+S; the
   extension you type chooses the type, so this also converts an archive
-  from one format to another.
+  from one format to another. A message at the bottom of the window says
+  when the new archive is written, and its **Open the Archive** button
+  opens it.
 
-A change writes a new archive beside the old one and puts it in the old
-one's place only once all of it is written and on the disk. A change that
-fails or that you stop leaves the archive as it was, never half-written.
+A change writes a new archive beside the old one, under a hidden name
+beginning with `.atomos-archive-`, and puts it in the old one's place only
+once all of it is written and on the disk. A change that fails, that you
+stop, or that ends with the computer's power leaves the archive as it was,
+never half-written.
 
-Work on a large archive runs with a progress bar, and **Cancel**, or Escape,
-ends it. A file being written when you stop is removed.
+## Long work and closing the window
+
+Work on a large archive takes time: opening it, testing it, extracting,
+adding, deleting, renaming, saving. Every app of the atomos Desktop shows
+such work in one place, the **operations indicator**:
+
+- With the sidebar shown, the indicator is at the sidebar's bottom and
+  lists the first three operations by name, with a small pie that fills
+  as each goes on. With the sidebar hidden, or with no archive open, it is
+  a button with one pie of all the work, in the header bar beside the main
+  menu.
+- Press it to see every operation, with what it is doing now and a
+  **Cancel** button each. A file being written when you cancel is removed,
+  and an archive being changed stays as it was.
+- An operation appears once it has run for a second, so that short work
+  never flickers past, and stays three seconds after it ends, saying
+  whether it finished or was cancelled, or why it failed.
+
+The window never freezes while work runs: you can scroll, look around and
+open the menus, and the commands that act on the archive wait until its
+work has ended. Nothing the work does brings the window to the front.
+
+Closing a window does not undo what you asked it to do. Work that writes
+your files (extracting, adding, deleting, renaming, saving under another
+name) goes on to its end after the window is closed: you asked for those
+files, and stopping half way would throw away the time spent and leave
+nothing usable, as a change stopped half way leaves the archive as it was.
+Work that only serves what the window shows (opening and reading an
+archive, testing it, opening a file from it) stops with the window,
+because nobody is left to see its result. This is how a file manager
+treats copying, too.
+
+While any work runs, Archive Manager keeps running even with no window
+open, and asks the session not to end while it runs: logging off then
+says that operations are running, so that no change is cut short
+unawares. When the last of the work ends while no window of Archive
+Manager is open, one notification says so: for one operation, its name
+and how it ended, a failure in words; for several, how many ended.
+
+Quitting is not closing. Ctrl+Q closes every window and cancels all the
+work still running, the work that writes included.
 
 ## How it keeps extraction safe
 
@@ -141,16 +271,17 @@ extracted.
 | Ctrl+1 | Lists every file |
 | Ctrl+2 | Shows one folder at a time |
 | Ctrl+R | Reads the archive again |
-| Ctrl+L | Puts the focus in the location |
+| Ctrl+H | Shows or hides hidden files |
+| Ctrl+L | Lets you type the folder to go to |
 | Alt+Left | Goes back |
 | Alt+Right | Goes forward |
 | Alt+Up | Goes up a folder |
 | Alt+Home | Goes to the archive's top |
-| Ctrl+F | Filters the list by name |
+| Ctrl+F | Searches the folder and the folders below it |
 | Ctrl+A | Selects every file |
 | Shift+Ctrl+A | Selects none |
 | Delete | Deletes the selected files from the archive |
-| Escape | Stops the work in progress |
+| Escape | Ends the search, or the typing of a folder |
 
 Archive Manager has no Preferences: it remembers the choices of its
 dialogs and its views by itself.

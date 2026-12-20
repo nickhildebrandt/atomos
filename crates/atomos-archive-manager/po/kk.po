@@ -97,14 +97,32 @@ msgstr "Бү_тіндігін тексеру"
 msgid "_Properties"
 msgstr "Қас_иеттері"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Барлық _файлдарды көрсету"
 
 msgid "View as a F_older"
 msgstr "Бума тү_рінде қарау"
 
-msgid "Side_bar"
-msgstr "Бүйір панелі"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Тарқату…"
 msgid "_Rename…"
 msgstr "Атын ауысты_ру…"
 
-msgid "Extract Files"
-msgstr "Файлдарды тарқату"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Тарқату…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Файлдарды қосу"
-
 msgid "Main Menu"
 msgstr "Басты мәзір"
-
-msgid "Search"
-msgstr "Іздеу"
-
-msgid "Back"
-msgstr "Артқа"
-
-msgid "Forward"
-msgstr "Алға"
-
-msgid "Up"
-msgstr "Жоғары"
-
-msgid "Home"
-msgstr "Үйге"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "Орна_ласуы:"
 
 msgid "No Archive Opened"
 msgstr "Ешбір архив ашылмаған"
@@ -170,8 +158,25 @@ msgstr "Архивті ашу немесе жаңа архивті жасау."
 msgid "New Archive"
 msgstr "Жаңа архив"
 
-msgid "Folders"
-msgstr "Бумалар"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Артқа"
+
+msgid "Forward"
+msgstr "Алға"
+
+msgid "Extract Files"
+msgstr "Файлдарды тарқату"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Тарқату…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Файлдарды қосу"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Орналасуы"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Әрекетті тоқтату"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -253,6 +260,32 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Іздеу"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -583,6 +616,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Бумалар"
+
 msgid "An error occurred."
 msgstr "Қате кетті."
 
@@ -665,12 +701,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Архив мазмұнын бумалар құрылысы ретінде қарау"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Жаңарту"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Орналасуға фокус орнату"
+
+msgid "Up"
+msgstr "Жоғары"
+
+msgid "Home"
+msgstr "Үйге"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -761,6 +807,12 @@ msgstr "Жолын көрсету"
 
 msgid "Display the path column in the main window."
 msgstr "Басты терезеде жол бағанын көрсету."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Атау бағанның ені"

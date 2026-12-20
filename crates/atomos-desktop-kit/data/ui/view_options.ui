@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The view options' button (src/location/view_options): a menu button
+     beside the content, with the app's menu of how the content is shown.
+     No text is written here: the code says it in the app's domain. -->
+<interface>
+  <requires lib="gtk" version="4.18"/>
+  <template class="AtomosKitViewOptions" parent="GtkWidget">
+    <child>
+      <object class="GtkMenuButton" id="button">
+        <property name="icon-name">view-sort-descending-symbolic</property>
+        <property name="primary">False</property>
+        <binding name="menu-model">
+          <lookup name="menu-model">AtomosKitViewOptions</lookup>
+        </binding>
+      </object>
+    </child>
+  </template>
+</interface>

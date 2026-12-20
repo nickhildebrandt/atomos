@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- A row of the kit's sidebar in page mode (src/sidebar/page_row/), as
+     libadwaita 1.9's AdwSidebar builds one: an action row that leads on,
+     the item's icon before its title and subtitle, its suffix before the
+     arrow. The row names itself by its title and is described by its
+     subtitle, as every action row is. -->
+<interface>
+  <template class="AtomosKitSidebarPageRow" parent="AdwActionRow">
+    <property name="use-markup">false</property>
+    <child type="prefix">
+      <object class="GtkImage" id="icon">
+        <property name="accessible-role">presentation</property>
+        <style>
+          <class name="icon"/>
+        </style>
+      </object>
+    </child>
+    <child type="suffix">
+      <object class="AdwBin" id="suffix">
+        <property name="valign">center</property>
+      </object>
+    </child>
+    <child type="suffix">
+      <object class="GtkImage">
+        <property name="accessible-role">presentation</property>
+        <property name="icon-name">go-next-symbolic</property>
+        <style>
+          <class name="arrow"/>
+        </style>
+      </object>
+    </child>
+  </template>
+</interface>

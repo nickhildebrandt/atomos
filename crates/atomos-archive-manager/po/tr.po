@@ -97,14 +97,32 @@ msgstr "Tümlüğü _Sına"
 msgid "_Properties"
 msgstr "_Özellikler"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Tü_m Dosyaları Görüntüle"
 
 msgid "View as a F_older"
 msgstr "Klas_ör Olarak Görüntüle"
 
-msgid "Side_bar"
-msgstr "Kenar _Çubuğu"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Çıkar…"
 msgid "_Rename…"
 msgstr "_Yeniden Adlandır…"
 
-msgid "Extract Files"
-msgstr "Dosyaları Çıkar"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Çıkar…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Dosya Ekle"
-
 msgid "Main Menu"
 msgstr "Ana Menü"
-
-msgid "Search"
-msgstr "Ara"
-
-msgid "Back"
-msgstr "Geri"
-
-msgid "Forward"
-msgstr "İleri"
-
-msgid "Up"
-msgstr "Yukarı"
-
-msgid "Home"
-msgstr "Ev"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Konum:"
 
 msgid "No Archive Opened"
 msgstr "Arşiv Açılmadı"
@@ -170,8 +158,25 @@ msgstr "Arşiv aç ya da yenisini oluştur."
 msgid "New Archive"
 msgstr "Yeni Arşiv"
 
-msgid "Folders"
-msgstr "Klasörler"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Geri"
+
+msgid "Forward"
+msgstr "İleri"
+
+msgid "Extract Files"
+msgstr "Dosyaları Çıkar"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Çıkar…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Dosya Ekle"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Konum"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "İşlemi durdur"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -257,6 +264,32 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Ara"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -587,6 +620,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Klasörler"
+
 msgid "An error occurred."
 msgstr "Hata oluştu."
 
@@ -669,12 +705,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Arşivin içeriğini klasör yapısı olarak gör"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Yenile"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Konuma odaklan"
+
+msgid "Up"
+msgstr "Yukarı"
+
+msgid "Home"
+msgstr "Ev"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -765,6 +811,12 @@ msgstr "Yolu görüntüle"
 
 msgid "Display the path column in the main window."
 msgstr "Ana pencerede yol sütununu görüntüle."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Ad sütununun genişliği"

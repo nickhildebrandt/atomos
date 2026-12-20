@@ -97,14 +97,32 @@ msgstr "_Tikrinti vientisumą"
 msgid "_Properties"
 msgstr "_Savybės"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Peržiūrėti _visus failus"
 
 msgid "View as a F_older"
 msgstr "Žiūrėti k_aip aplanką"
 
-msgid "Side_bar"
-msgstr "Šoninė _juosta"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Išskleisti…"
 msgid "_Rename…"
 msgstr "Pe_rvardinti…"
 
-msgid "Extract Files"
-msgstr "Išskleisti failus"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Išskleisti…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Įdėti failus"
-
 msgid "Main Menu"
 msgstr "Pagrindinis meniu"
-
-msgid "Search"
-msgstr "Ieškoti"
-
-msgid "Back"
-msgstr "Grįžti"
-
-msgid "Forward"
-msgstr "Pirmyn"
-
-msgid "Up"
-msgstr "Aukštyn"
-
-msgid "Home"
-msgstr "Namų aplankas"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Vieta:"
 
 msgid "No Archive Opened"
 msgstr "Nėra atverto archyvo"
@@ -170,8 +158,25 @@ msgstr "Atverkite archyvą arba sukurkite naują."
 msgid "New Archive"
 msgstr "Naujas archyvas"
 
-msgid "Folders"
-msgstr "Aplankai"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Grįžti"
+
+msgid "Forward"
+msgstr "Pirmyn"
+
+msgid "Extract Files"
+msgstr "Išskleisti failus"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Išskleisti…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Įdėti failus"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Vieta"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Stabdyti veiksmą"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -255,6 +262,34 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Ieškoti"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -589,6 +624,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Aplankai"
+
 msgid "An error occurred."
 msgstr "Įvyko klaida."
 
@@ -671,12 +709,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Rodyti archyvo turinį kaip aplankų struktūrą"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Atnaujinti"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Fokusuoti vietą"
+
+msgid "Up"
+msgstr "Aukštyn"
+
+msgid "Home"
+msgstr "Namų aplankas"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -767,6 +815,12 @@ msgstr "Rodyti kelią"
 
 msgid "Display the path column in the main window."
 msgstr "Rodyti kelio stulpelį pagrindiniame lange."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Pavadinimo stulpelio plotis"

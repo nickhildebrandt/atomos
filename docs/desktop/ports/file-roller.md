@@ -49,8 +49,8 @@ documentation is right and this page is the record of what was planned.
 | fr-application.c (751), main.c (62) | `AdwApplication`, options, batch mode | program `application.rs`, `batch.rs` | `--service` dropped |
 | fr-application-menu.c (261), preferences.c (72) | app actions, settings keys | program `application.rs`, `settings.rs` | |
 | fr-window.c (9258), fr-window-actions-callbacks.c (511), fr-window-actions-entries.h | the window, its 39 actions and 13 accelerators | program `window/` (template `data/ui/window.ui`), `session/` (ViewModel), `item/` (row object), `keys.rs`; every widget and GObject type a folder of its own, `mod.rs` and `imp.rs` (R3.5) | |
-| fr-location-bar.c (332), fr-location-button.c (271) | back, forward, up, home, location entry; a folder button | program `window/` (in the template), `GtkFileDialog` for folders | |
-| fr-places-sidebar.c (637) | folder tree sidebar (GtkTreeView) | program `window/` (`GtkTreeListModel` + `GtkListView`) | |
+| fr-location-bar.c (332), fr-location-button.c (271) | back, forward, up, home, location entry; a folder button | the kit's `location::PathBar` in the content header (crumbs, the location entry, the search), Back and Forward beside it, up and home as keys; `GtkFileDialog` for folders | D18 overruled by M12.18 |
+| fr-places-sidebar.c (637) | folder tree sidebar (GtkTreeView) | program `window/` on the kit's sidebar (K9, R2.3): the archive, then the folders at its top | upstream's tree becomes `AdwSidebar`'s sections, as GNOME Files' places; deeper folders through the list and the path bar |
 | fr-new-archive-dialog.c (996), new-archive-dialog.ui | new archive: name, extension, location, encryption, volumes | program `new_archive/`, `data/ui/new_archive.ui` (`AdwDialog`) | encryption and volumes dropped (D3, D4) |
 | dlg-extract.c (408), extract-dialog-options.ui | `GtkFileChooserDialog` with an options widget | program `extract_dialog/`, `data/ui/extract_dialog.ui` (`AdwDialog`, folder by `GtkFileDialog`) | D10 |
 | dlg-add.c (893), fr-file-selector-dialog.c (1266), file-selector.ui, add-dialog-options.ui, add-options.ui, dlg-batch-add.c (127) | own file browser with include/exclude options | `GtkFileDialog` (`open_multiple`, `select_multiple_folders`) | D11 |
@@ -61,7 +61,7 @@ documentation is right and this page is the record of what was planned.
 | dlg-open-with.c (172) | `GtkAppChooserDialog` | `GtkFileLauncher` with `always-ask` | |
 | dlg-package-installer.c (346), packages.match | PackageKit | dropped: nothing to install | |
 | gtk-utils.c (839) | `_gtk_dialog_run`, error dialogs | `adw::AlertDialog`, kit `journal::failed` | |
-| progress-dialog.ui, request-dialog.ui | progress, questions | in-window progress bar with Stop; `adw::AlertDialog` | |
+| progress-dialog.ui, request-dialog.ui | progress, questions | the kit's operations indicator, each operation with Cancel (R23.5, decision 0140); `adw::AlertDialog` | |
 | help-overlay.ui (159) | shortcuts window | kit `shortcuts::dialog` from `keys.rs` | |
 | gears-menu.ui, menus.ui | main menu, context menus | `data/ui/window.ui` menus | |
 | app.css (27) | five classes | `data/style.css` | |
@@ -121,43 +121,93 @@ on every machine (F21), read and written in the program's own process:
 
 ### 3.1 The window
 
-`AdwApplicationWindow`, 600 x 480 by its template as upstream's defaults,
-then as large as it last closed, maximised if it was (the kit's
-`window_state`, R23.13):
+`AdwApplicationWindow`, 960 x 480 by its template, then as large as it
+last closed, maximised if it was (the kit's `window_state`, R23.13), never
+smaller than 360 x 294 (R23.7). Its content is an `AdwToastOverlay` over a
+stack of two pages, laid out as the desktop's apps of locations are
+(R23.1, R23.4, R23.5; M12.18, step 3 of the unification):
 
-- header bar: **Extract…** (`win.extract-all-by-default`: every entry
-  chosen at first, the selection offered; `folder-download-symbolic` for
-  upstream's own `archive-extract-symbolic`, D12), **Add Files**
-  (`list-add-symbolic`, a menu of "Add _Files…" `win.add-files` and "Add
-  F_olders…" `win.add-folders`, D11), the main menu, search (`win.find`,
-  `edit-find-symbolic`);
-- location bar, shown while a folder of an archive is listed: back,
-  forward, up, home, the location entry ("_Location:");
-- an `AdwOverlaySplitView` whose sidebar is the archive's folders
-  (`GtkTreeListModel`, F33), shown by `win.view-sidebar` (F9);
-- the list: a `GtkColumnView` with Name, Size, Type, Modified, Location
-  (context "File"; Location only while every file is listed, as upstream),
-  sortable, folders first whichever way a column sorts (they are the
-  model's sections, which a column's order does not turn round), over the
-  archive's folder or all files (`win.list-mode`, Ctrl+1 / Ctrl+2);
-- a search bar filtering by name, case aside (upstream's
-  `fr-window.c` filter);
-- with no archive: `AdwStatusPage` "No Archive Opened", "Open an archive or
-  create a new one.", with Open (suggested) and New Archive side by side;
-- during work: a progress bar with its message and **Stop** (`win.stop`),
-  the window's actions off; nothing raises the window (F35);
-- an `AdwToastOverlay` for results, an `AdwBanner` for entries the archive
-  holds under names that were refused (F1, F5).
+- **with no archive**, a page of its own: a header bar with the primary
+  menu and, inside it, an operations indicator in its header placement
+  (opening an archive is this page's work), over `AdwStatusPage` "No
+  Archive Opened", "Open an archive or create a new one.", with Open
+  (suggested) and New Archive side by side;
+- **with an archive**, an `AdwOverlaySplitView`:
+  - its sidebar the kit's (K9, `AdwSidebar`'s shape, R2.3): the archive
+    itself, then the folders at its top under "Folders" -- the hidden ones
+    left out by the sidebar's filter while hidden files are not shown, so
+    that Ctrl+H keeps its items and the one selected -- the item of the
+    folder shown selected, an item chosen showing its folder and, where
+    the sidebar lies over the list, giving the list its place back; a page
+    of boxed lists below 600sp (`mode: page`); under a header bar that
+    holds the primary menu, with the operations indicator in its sidebar
+    placement at its bottom; shown by default (`view-sidebar`, Q-542),
+    toggled by `win.view-sidebar` (F9);
+  - its content header: at the start the sidebar's toggle, Back, Forward,
+    **Extract…** (`win.extract-all-by-default`: every entry chosen at
+    first, the selection offered; labelled, with `folder-download-symbolic`
+    for upstream's own `archive-extract-symbolic`, D12) and **Add Files**
+    (`list-add-symbolic`, a menu of "Add _Files…" `win.add-files` and "Add
+    F_olders…" `win.add-folders`, D11); in the centre the kit's path bar,
+    its root crumb the archive's name with `package-x-generic-symbolic`;
+    at the end the View Options and, only while the sidebar is hidden,
+    the primary menu with a header indicator inside it;
+  - an `AdwBanner` for entries the archive holds under names that were
+    refused (F1, F5);
+  - the list: a `GtkColumnView` with Name, Size, Type, Modified, Location
+    (context "File"; Location only where files of many folders are listed:
+    every file, as upstream, or what a search found), sortable, folders
+    first whichever way a column sorts (they are the model's sections,
+    which a column's order does not turn round), over the archive's folder
+    or all files (`win.list-mode`, Ctrl+1 / Ctrl+2), without the hidden
+    files below the folder shown where `win.show-hidden` (Ctrl+H) is
+    turned off -- it is on by default (Q-542: whatever is extracted is
+    shown);
+- **the breakpoints** (R23.7): at `max-width: 720sp` the list shows the
+  name column alone, with what the hidden columns would show -- Location
+  first where it is shown, Size, Type, Modified, as the settings show them
+  -- in a dimmed line under each name, joined by a middle dot as Files's
+  narrow list joins them; at `600sp` the sidebar collapses and hides, and
+  Back and Forward go (Alt+Left and Alt+Right stay); at `400sp` Extract is
+  its icon alone, and Add (Ctrl+plus) and the sidebar's toggle (F9, Show
+  Sidebar in the View Options) go;
+- **the View Options** (the kit's `location::ViewOptions`): Sort by Name,
+  Size, Type or Modification Date (`win.sort-by`, radio items), Reversed
+  Order (`win.sort-reversed`) · View All Files, View as a Folder
+  (`win.list-mode`) · Show Hidden Files (`win.show-hidden`), Show Sidebar
+  (`win.view-sidebar`); a column's header clicked sorts too, and the sort
+  is written to the settings the moment it changes;
+- **search** is the path bar's (R23.4): Ctrl+F, or typing in the list,
+  turns it into a search entry; it lists the files whose names hold what
+  is typed, case aside (upstream's `fr-window.c` filter), in the folder
+  shown and below it -- in the whole archive in the all-files view -- each
+  with its location; Ctrl+L turns the path bar into the location entry,
+  where a folder of the archive is typed; Escape returns the crumbs;
+- **long work** is the kit's: every operation runs as an `Operation` of
+  the application, shown in the indicator after a second with its
+  progress and Cancel; the window's actions on the archive are off while
+  its work runs; nothing raises the window (F30). Closing a window stops the work
+  of its view -- opening, testing, opening a member, looking for what an
+  extraction would replace -- and lets the work that writes run on --
+  extract, add, delete, rename, save as -- the application held, its end
+  said by the kit's notification alone (decision 0140);
+- **results** are toasts in the overlay, a newer one replacing the one
+  shown: "Extraction completed successfully" with "_Show the Files", and
+  after Save As "“%s” created successfully" with "_Open the Archive", where
+  upstream asked in a dialog.
 
 Context menus (menus.ui): on a file -- Open, Open With…, Open Item Location
 (all-files view), Extract…, Rename…, Delete; on a folder -- Open,
 Extract…, Rename…, Delete. Cut, Copy and Paste are dropped (D8), as is the
 sidebar's own menu (D9).
 
-Main menu (gears-menu.ui): New Archive…, Open…, Save As…, Test Integrity,
-Properties, View All Files, View as a Folder, Sidebar, then the kit's
-standard group, added when the window is realized: Keyboard Shortcuts,
-Help, About (R23.2). Password… is dropped (D3). "About File Roller" becomes
+Main menu (gears-menu.ui): New Archive…, Open… · Save As…, Test Integrity,
+Properties, then the kit's standard group, added when the window is
+realized: Keyboard Shortcuts, Help, About (R23.2). One menu, held by each
+of the window's three primary buttons -- the empty page's, the sidebar's
+and the content header's -- one shown at a time. Upstream's View All
+Files, View as a Folder and Sidebar are the View Options' (R23.2 keeps
+settings out of the primary menu). Password… is dropped (D3). "About File Roller" becomes
 "About Archive Manager" (generic name, rules §17). Help opens this app's
 page of the manual installed on the machine (R23.11), where upstream
 opened its Mallard pages (`help:file-roller`), which are not ported.
@@ -178,7 +228,7 @@ opened its Mallard pages (`help:file-roller`), which are not ported.
 | window.close | Ctrl+W | fr-window-actions-entries.h:180 |
 | win.add-files | Ctrl+plus | :192 |
 | win.extract-files | Ctrl+E | :183 |
-| win.find | Ctrl+F | :184 |
+| win.find | Ctrl+F | :184; the path bar's search |
 | win.reload | Ctrl+R | :185 |
 | win.rename | F2 | :186 |
 | win.save-as | Shift+Ctrl+S | :187 |
@@ -186,16 +236,19 @@ opened its Mallard pages (`help:file-roller`), which are not ported.
 | win.deselect-all | Shift+Ctrl+A | :181 |
 | win.view-properties | Alt+Return | :189 |
 | win.view-sidebar | F9 | :190 |
-| win.focus-location | Ctrl+L | :191 |
-| win.go-back, win.go-forward, win.go-up, win.go-home | Alt+Left, Alt+Right, Alt+Up, Alt+Home | the location bar's buttons |
+| win.focus-location | Ctrl+L | :191; the path bar's location entry, in the folder view |
+| win.show-hidden | Ctrl+H | new: the View Options' Show Hidden Files, the key Files gives it |
+| win.go-back, win.go-forward, win.go-up, win.go-home | Alt+Left, Alt+Right, Alt+Up, Alt+Home | the location bar's buttons; Back and Forward in the header |
 | win.delete | Delete | the list's key handler |
-| win.stop | Escape while working | the progress dialog's Stop |
 
 `win.edit-copy` (Ctrl+C), `edit-cut`, `edit-paste` and `edit-password` are
-dropped with D3 and D8. `win.test-archive`, `win.view-selection`,
+dropped with D3 and D8, and `win.stop` with the progress bar: work is
+cancelled in the operations indicator, and Escape is the path bar's, ending
+its search or its location entry. `win.test-archive`, `win.view-selection`,
 `win.open-with`, `win.open-folder` and `win.navigate-to` have no key, as
 upstream; nor do `win.add-folders` and `win.extract-all-by-default`, the
-Add menu's second item and the Extract button.
+Add menu's second item and the Extract button, nor `win.sort-by` and
+`win.sort-reversed`, the View Options' sort.
 
 ### 3.3 Dialogs
 
@@ -213,8 +266,8 @@ Add menu's second item and the Extract button.
   asks the same dialog, and what it chooses is what is extracted.
   Then the conflicts: "Replace file “%s”?" with "Another file with the same
   name already exists in “%s”.", answered _Skip, _Replace, Replace _All,
-  Replace _Nothing. Then "Extraction completed successfully" with
-  "_Show the Files".
+  Replace _Nothing. Then a toast "Extraction completed successfully" with
+  "_Show the Files", where upstream showed a dialog (R23.5).
 - **Delete** (`AdwAlertDialog`-shaped `AdwDialog`, "Delete"): all files,
   the selected files, or a pattern; "_Delete", the default only where the
   selection is chosen (F33).
@@ -226,7 +279,8 @@ Add menu's second item and the Extract button.
   Type, Compressed Size, Uncompressed Size, Compression Ratio, Number of
   Files (context "properties dialog").
 - **Save As**: `GtkFileDialog::save`, the type by the name typed; the new
-  archive written by conversion.
+  archive written by conversion, then a toast "“%s” created successfully"
+  with "_Open the Archive", where upstream showed a dialog (R23.5).
 - **Add**: `GtkFileDialog` for files and for folders (D11). Upstream's
   "Follow symbolic links" option is not ported: a link is always stored as
   a link, never followed, so that adding a folder never walks out of it.
@@ -244,8 +298,12 @@ Add menu's second item and the Extract button.
 
 `app.css`'s five classes: `locationbar` and `extra-widget` (spacing of the
 bars), `dialog-content`, `fr-sidebar`, `fr-sidebar-row`. Only `locationbar`
-is used by the port's templates, and only it is ported (`data/style.css`);
-the dialogs and the sidebar are libadwaita's own.
+was used by the port's templates, and only it was ported
+(`data/style.css`); since the location bar went into the kit's path bar
+(M12.18) no template uses it, and it was removed: `data/style.css` holds
+no rule, and stays as the rulebook's R10.1 place for one. The
+dialogs and the sidebar are libadwaita's own, the path bar, the View
+Options and the indicator the kit's.
 
 ## 4. Settings
 
@@ -259,11 +317,12 @@ Calculator's (rules §8). Kept, with upstream's defaults:
 | sort-type | enum ascending, descending | ascending | Listing |
 | list-mode | enum all-files, as-folder | as-folder | Listing |
 | show-type, show-size, show-time, show-path | b | true | Listing |
+| show-hidden | b | true | new: the View Options' Show Hidden Files (R23.4); on, unlike Files, as whatever is extracted must be visible (Q-542) |
 | name-column-width | i | 250 | Listing |
-| window-width, window-height | i | -1, -1: the template's 600 x 480 | UI; written by the kit (R23.13) |
+| window-width, window-height | i | -1, -1: the template's 960 x 480 | UI; written by the kit (R23.13) |
 | window-maximized | b | false | new: written by the kit (R23.13) |
 | sidebar-width | i | 200 | UI |
-| view-sidebar | b | false | UI |
+| view-sidebar | b | true | UI; upstream's default false: the folders are shown beside the list as GNOME Files shows its sidebar (M12.18). Written as the window closes, as upstream wrote it -- a departure from R8.3, which writes a setting when it changes -- and not where the narrow width collapsed the sidebar, which says nothing of whether the person wants it |
 | compression-level | enum very-fast, fast, normal, maximum | normal | General |
 | skip-newer | b | false | Dialogs.Extract |
 | recreate-folders | b | true | Dialogs.Extract |
@@ -420,7 +479,8 @@ decided. Numbers in brackets are upstream issues.
     is renamed over the archive unless all of it was read and written
     (`tests/archives.rs`).
 12. **F** No `fsync` before the archive is replaced [#71]: the new archive
-    is synced before the rename.
+    is synced before the rename, and its folder after it, so that a power
+    loss leaves the old archive or the new one, never neither.
 13. **F** A libarchive warning ends listing and extraction early, the
     remaining entries silently missing [#11] (`:485`, `:802`): a warning is
     not an end; a damaged entry is an error said.
@@ -454,15 +514,46 @@ decided. Numbers in brackets are upstream issues.
     where not (`fr-window.c:3286`, `:7649`): names are bytes end to end; a
     ZIP archive, whose names are UTF-8, refuses a name -- or a symbolic
     link's target -- that is not, rather than writing another.
-24. **F** A cancelled operation leaves a half-written file: the file being
-    written is removed, and the application waits for the work to end --
-    a window closed, or the application quit, while it runs stops it first
-    -- so that the process never ends under it. Every operation running is
-    stopped, two that overlap included (a member opened while other work
-    runs); the look for files already in the destination ends on Stop
-    before anything is asked; and no work starts once its window closed. A
-    dialog over a window takes the window's close request, and the window,
-    its work and its opened members stay.
+24. **F** A cancelled operation leaves a half-written file: every file is
+    written under a hidden name in its own folder -- an extracted one's
+    `.atomos-extract-<token>-<n>.partial`, a new archive's
+    `.atomos-archive-<token>-*.partial` -- and takes its own name by a
+    rename once whole; one it replaces stays until then (found in review:
+    the port removed the old file first and wrote the new one under its
+    final name, so that a kill, a power loss or a full disk in between lost
+    both, and an interrupted extraction left a truncated file that looked
+    complete). Extracted files are named in batches of 256 files or 256 MiB:
+    one `syncfs(2)` a file system puts their data on the disk -- through a
+    folder opened before the first file there, so that a write-back error
+    since is said -- then each is renamed, one that replaces nothing with
+    `RENAME_NOREPLACE`, by a second link where a file system refuses the
+    flag (NFS), and by a rename after a look where it knows no links
+    either (gvfs, rclone), and each folder is synced once after. On FUSE,
+    whose `syncfs` does nothing, each file's data is synced on its own. An
+    `fsync(2)` a file took 76 seconds for 5,000 small files on btrfs here,
+    batches 1.9, no sync 0.27. A link that replaces something waits in the
+    batch the same way, after every file is named, and one made over its
+    own file leaves the file; the whole files before an entry that fails
+    are named as they were before batches. Before the first hidden file in
+    a folder, the folder is written to the holder's mark in the cache
+    (`partials/<pid>.<64 random bits>`), which it keeps locked (`flock(2)`)
+    while it lives and keeps for the next start where a hidden file could
+    not be removed; the next start removes, in the folders of every mark
+    it can lock and no living holder of its own process has, the hidden
+    names of that mark's token and no other
+    (`atomos_archive_manager_model::ledger`). A stopped operation's hidden
+    file is removed at once, and the application is held while any work runs
+    (the kit's operations, decision 0140), so that the process never ends
+    under it. Closing a window stops every operation of its view, two that
+    overlap included (a member opened while other work runs) -- opening,
+    testing, opening a member, the look for files already in the
+    destination -- and lets the work that writes run to its end (changed by
+    M12.18: upstream, and the port before it, stopped everything); quitting
+    cancels every operation still running once no window is left, and the
+    application ends when the last has. The look for files already in the
+    destination ends on Cancel before anything is asked; and no work starts
+    once its window closed. A dialog over a window takes the window's close
+    request, and the window, its work and its opened members stay.
 25. **F** Extraction fills the disk before failing: the sizes the archive
     declares are held against the destination's free space first; an entry
     that holds more data than its header says is stopped at the header's
@@ -511,7 +602,8 @@ decided. Numbers in brackets are upstream issues.
 38. **F** A single compressed file is extracted into a temporary folder,
     then copied [#29]: written straight into the destination.
 39. **F** Opening or changing an archive blocks the window [#147, #61,
-    #205, #329]: all work off the main thread with progress and Stop, and
+    #205, #329]: all work off the main thread, with its progress and Cancel
+    in the kit's operations indicator (R23.5), and
     nothing on the main thread waits on the file system: whether a folder
     is there or may be written, a folder made, a window's folder removed,
     is done off it (R12.4).
@@ -544,7 +636,7 @@ is decided.
 | D15 | Compression level only as a hidden key [#89, 9 votes] | hidden key | a level row in New Archive |
 | D16 | ZIP names in a Windows OEM code page other than CP437 [#310, #211] | raw bytes | a "File name encoding" choice in Properties |
 | D17 | Status line of counts and sizes [#94, #143] | none | "N items, M selected, size" under the list |
-| D18 | Breadcrumb path bar instead of the location entry [#289] | entry with buttons | keep the entry |
+| D18 | Breadcrumb path bar instead of the location entry [#289] | entry with buttons | keep the entry; **overruled by M12.18** (the owner, 2026-12-20; R23.4): the kit's path bar -- crumbs, the location entry on Ctrl+L, the search on Ctrl+F or typing -- in the content header; Back and Forward beside it, up and home as keys |
 | D19 | Extracted members keep their times; "set to now" [#244] | kept | keep |
 | D20 | Close the window after a batch operation started from the file manager [#26] | stays | close when it was opened only for that |
 | D21 | An empty archive shows a blank list [#177] | blank | `AdwStatusPage` "Drop files here to add them" with D6 |
@@ -562,22 +654,29 @@ is decided.
 The window held to the rulebook's §23 and to upstream main's current
 layout (file-roller `b3b07ce`, 2026-12-07, as the design's HIG strand read
 it: its primary menu is 44.8's, Password… included), at step 1 of the
-desktop's unification (2026-12-20). The owner decided that archives become
-part of Files and that this app is interim until Files carries its
-features (the design, §5.4); its layout work is step 3, which this review
-names as the step that removes each departure below.
+desktop's unification and again at step 3 (both 2026-12-20), when the
+window was laid out on the kit's operations, path bar and View Options
+(M12.17, M12.18). The owner decided that archives become part of Files and
+that this app is interim until Files carries its features (the design,
+§5.4); what is left below waits for Files or for the row named. The test
+kit's `conformance::violations` is empty for the window with no archive and
+with one (`tests/window/interaction.rs`), and the window is drawn at
+360 x 294 (`narrowest.png`), at its default 960 x 480 (`window.png`) and at
+1280 x 720 (`wide.png`).
 
 | Topic | Now | Against §23 |
 |---|---|---|
-| Header bar | start: **Extract…** (labelled, with its icon), Add Files (a menu button); centre: the window's title; end, from the outside in: the primary menu, the search toggle. A second row under it while a folder is listed: back, forward, up, home and the "_Location:" entry | the labelled Extract is the app's single defining action, which R23.1 allows. **Departure**: the second row; step 3 moves its buttons into the header and the entry into a path bar (supersedes D18). The title is the window's, not an `AdwWindowTitle`; step 3 with the path bar |
-| Primary menu | New Archive…, Open… · Save As…, Test Integrity, Properties · View All Files, View as a Folder, Sidebar · the kit's Keyboard Shortcuts, Help, About Archive Manager: four groups, eleven items, every item with an access key, no Quit or Close | **Departure**: the view items are settings, two radio items and a toggle, which R23.2 keeps out; step 3 moves them into the View Options menu beside the list (the design's K10). The window test asserts exactly these three of `menu::violations`. No New Window, which the app never had, and no Undo group, which needs undo of member changes (the design, §5.4); both wait for step 3 or Files |
-| Keys | one table (`src/keys.rs`) of the kit's type, the kit's common keys in it with the kit's keys (Ctrl+Q, Ctrl+W, Ctrl+?, F1) and F10; Ctrl+N a new archive, Ctrl+O, Ctrl+E, Ctrl+plus, Shift+Ctrl+S, Alt+Return Properties, F2, F9 the sidebar, Ctrl+1 and Ctrl+2 the list's mode, Ctrl+R, Ctrl+L, Alt+Left/Right/Up/Home, Ctrl+F, Ctrl+A, Shift+Ctrl+A; Delete and Escape written out | kept: `keys::violations` is empty. Ctrl+1 and Ctrl+2 stay with the view items when they move |
-| Breakpoints | none; `width-request` 360 and `height-request` 294 are set, but the content asks for 431 pixels -- the header bar's labelled button, Add, the title, Search, the menu and the window's controls, and with an archive the location bar and a sidebar that never collapses -- so the window is drawn 431 wide at its narrowest (`tests/golden/empty/narrowest.png`, `tests/golden/archive/narrowest.png`) | **Departure** from R23.7; step 3 gives the window the kit's `max-width: 600sp` (the sidebar collapses) and `max-width: 400sp` (the labels fold, Size, Type and Modified fold into a line under the name). The window test asserts exactly this of `layout::fits` |
-| Search | a `GtkSearchBar` under the header bar, opened by its toggle and Ctrl+F, filtering the listing by name | **Departure**: R23.4 puts an app of locations' search in its path bar; step 3, with the path bar |
-| Long work | an in-window `GtkActionBar` with the operation's message, a progress bar and Cancel (`win.stop`, Escape); nothing raises the window (F30); a result is a toast | **Departure**: R23.5's operations indicator, which the kit does not have yet; step 3 |
+| Header bar | with an archive, the content's header: start, the sidebar's toggle, Back, Forward, **Extract…** (labelled, with its icon) and Add Files (a menu button); centre, the kit's path bar, its root crumb the archive's name; end, from the outside in, the primary menu and the operations indicator (both only while the sidebar is hidden), then the View Options. The sidebar's own header holds the primary menu, its bottom the indicator. With no archive, a header of the empty page's own with the primary menu and an indicator. File Roller's second row -- back, forward, up, home and the "_Location:" entry -- is gone: Back and Forward in the header, up and home as keys (Alt+Up, Alt+Home), the entry the path bar's (D18 overruled) | kept (R23.1); the labelled Extract is the app's single defining action, which R23.1 allows. Up and home have no button, as Files has none |
+| Sidebar | the kit's K9 sidebar: the archive, then the folders at its top under "Folders", the hidden ones filtered out while hidden files are not shown, the folder shown selected; in an `AdwOverlaySplitView`; shown by default (Q-542); collapsed, hidden and in its page mode below 600sp, shown over the list from its toggle or F9 and giving way once a folder is chosen | kept (R2.3, R23.1, R23.7; `sidebar::violations` empty, its page-mode check holding the collapsed sidebar). Upstream's folder tree is given up for `AdwSidebar`'s sections, as GNOME Files' places are sections: deeper folders are reached through the list and the path bar |
+| Primary menu | New Archive…, Open… · Save As…, Test Integrity, Properties · the kit's Keyboard Shortcuts, Help, About Archive Manager: three groups, eight items, every item with an access key, no Quit or Close, no setting; the same menu in each of the window's three primary buttons, one shown at a time | kept (R23.2; `menu::violations` empty). The view items went to the View Options. **Departure** from the design's §5.4: no New Window -- one archive a window, Ctrl+N is New Archive, and Open and New Archive make a window of their own where the window shows an archive -- and no Undo group, which waits for undo of member changes (M12.26) |
+| Keys | one table (`src/keys.rs`) of the kit's type, the kit's common keys in it with the kit's keys (Ctrl+Q, Ctrl+W, Ctrl+?, F1) and F10; Ctrl+N a new archive, Ctrl+O, Ctrl+E, Ctrl+plus, Shift+Ctrl+S, Alt+Return Properties, F2, F9 the sidebar, Ctrl+1 and Ctrl+2 the list's mode, Ctrl+H hidden files, Ctrl+R, Ctrl+L the location, Alt+Left/Right/Up/Home, Ctrl+F the search, Ctrl+A, Shift+Ctrl+A; Delete written out. Escape is the path bar's; the progress bar's Escape went with it | kept: `keys::violations` and `location::violations` are empty |
+| Breakpoints | `max-width: 720sp`, Size, Type, Modified and, where files of many folders are listed, Location fold into a line under each name; `600sp`, the sidebar collapses and hides, Back and Forward go; `400sp`, Extract is its icon alone, Add and the sidebar's toggle go, their keys and Show Sidebar staying. 360 x 294 is the smallest size, and nothing is drawn beyond it | kept (R23.7; `layout::fits` empty). The design's §2.7 gave the app 600sp and 400sp; the columns fold at the two-column width, where content set side by side -- the sidebar beside a list of five columns -- reflows into one, so that no column is cut before the sidebar collapses |
+| Search | the path bar's: Ctrl+F, or typing in the list, turns it into a search entry of the folder shown and below it (the whole archive in the all-files view), each result with its location; Ctrl+L the location entry; Escape returns the crumbs | kept (R23.4). **Departure**: a search that finds nothing shows an empty list, not R23.6's "No Results" status page |
+| View options | the kit's View Options: Sort by Name, Size, Type or Modification Date, Reversed Order · View All Files, View as a Folder · Show Hidden Files, Show Sidebar; each a stateful action, the sort written when it changes | kept (R23.4). A name starting with a dot below the folder shown is hidden unless Show Hidden Files is on, as in Files; a folder entered is shown whatever its name |
+| Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel; nothing raises the window (F30). Closing a window stops its view's work and lets writes run on, the application held, their end said by the kit's notification. Results are toasts with one action, "Show the Files" and "Open the Archive", where upstream showed dialogs | kept (R23.5, decision 0140; `operations::violations` empty). Not built: a thin `.osd` bar in the view beside the indicator, which R23.5 allows and does not require |
 | Empty state | `AdwStatusPage` "No Archive Opened", "Open an archive or create a new one.", Open (suggested) and New Archive | kept (R23.6); its icon is the app's own, the first empty state's illustration the HIG allows |
 | Help | F1 and the menu's Help open `desktop/archive-manager` of the manual installed on the machine; "The manual is not installed" where it is not | fixed: the port opened an online address before |
 | About | the kit's dialog: File Roller 44.8's developer and documenters as its about dialog lists them (`src/fr-application-menu.c`), its GPL-2.0-or-later beside the port's GPL-3.0-or-later, and the libraries the program links beyond the toolkit: liblzma (`liblzma5`), zlib (`zlib1g`), libbz2 (`libbz2-1.0`), libzstd (`libzstd1`) | kept (R23.12) |
 | Preferences | none | kept: the Archive Manager has no setting a person changes across sessions (R23.10); the compression level stays a hidden key until D15 is decided |
-| Window state | the kit's `window_state` | kept (R23.13) |
+| Window state | the kit's `window_state`; whether the sidebar shows and the name column's width written as the window closes, as upstream wrote them | kept (R23.13). **Departure** from R8.3, which writes a setting when it changes: the sidebar's state is written once, and not where the narrow width collapsed it (§4) |
 | Tabs | none; one archive a window | kept (R23.3) |

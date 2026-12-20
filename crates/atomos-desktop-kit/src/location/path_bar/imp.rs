@@ -1,0 +1,377 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The path bar's subclass: its template, its properties, its signal, and
+//! the crumbs it makes of the location.
+
+use std::cell::{Cell, RefCell};
+use std::sync::OnceLock;
+
+use glib::subclass::Signal;
+use gtk::accessible::{Property, State};
+use gtk::prelude::*;
+use gtk::subclass::prelude::*;
+
+use super::Mode;
+use crate::application::Watch;
+use crate::translation;
+
+/// The characters of a crumb's name shown whole; a longer name is
+/// ellipsized in the middle, and its tooltip is the whole name.
+const SHOWN_CHARACTERS: u16 = 20;
+
+/// The path bar's subclass.
+#[derive(Debug, gtk::CompositeTemplate, glib::Properties)]
+#[properties(wrapper_type = super::PathBar)]
+#[template(file = "../../../data/ui/path_bar.ui")]
+pub struct PathBar {
+    /// The root crumb's text: the archive's name, Files's "Home".
+    #[property(get, set = Self::set_root_label, explicit_notify)]
+    pub(super) root_label: RefCell<String>,
+    /// The root crumb's icon.
+    #[property(get, set = Self::set_root_icon_name, explicit_notify)]
+    pub(super) root_icon_name: RefCell<String>,
+    /// Where the app is: absolute, its components joined by `/`.
+    #[property(get, set = Self::set_location, explicit_notify)]
+    pub(super) location: RefCell<String>,
+    /// What is searched: empty unless the mode is the search.
+    #[property(get, set = Self::set_query, explicit_notify)]
+    pub(super) query: RefCell<String>,
+    /// What the bar shows.
+    #[property(get, set = Self::set_mode, explicit_notify, builder(Mode::Path))]
+    pub(super) mode: Cell<Mode>,
+    /// One page a mode.
+    #[template_child]
+    pub(super) stack: TemplateChild<gtk::Stack>,
+    /// What scrolls the crumbs, kept at their end.
+    #[template_child]
+    pub(super) scroller: TemplateChild<gtk::ScrolledWindow>,
+    /// The crumbs, a group named for the location.
+    #[template_child]
+    pub(super) crumbs: TemplateChild<gtk::Box>,
+    /// The location as text.
+    #[template_child]
+    pub(super) location_entry: TemplateChild<gtk::Entry>,
+    /// The search.
+    #[template_child]
+    pub(super) search_entry: TemplateChild<gtk::SearchEntry>,
+    /// The search's toggle, active exactly while the mode is the search.
+    #[template_child]
+    pub(super) search_button: TemplateChild<gtk::ToggleButton>,
+    /// The watch of its window's application, which a window made of a
+    /// template gets after it is rooted.
+    pub(super) watch: Watch,
+}
+
+impl Default for PathBar {
+    fn default() -> Self {
+        Self {
+            root_label: RefCell::default(),
+            root_icon_name: RefCell::new("folder-symbolic".to_owned()),
+            location: RefCell::new("/".to_owned()),
+            query: RefCell::default(),
+            mode: Cell::default(),
+            stack: TemplateChild::default(),
+            scroller: TemplateChild::default(),
+            crumbs: TemplateChild::default(),
+            location_entry: TemplateChild::default(),
+            search_entry: TemplateChild::default(),
+            search_button: TemplateChild::default(),
+            watch: Watch::default(),
+        }
+    }
+}
+
+#[glib::object_subclass]
+impl ObjectSubclass for PathBar {
+    const NAME: &'static str = "AtomosKitPathBar";
+    type Type = super::PathBar;
+    type ParentType = gtk::Widget;
+
+    fn class_init(class: &mut Self::Class) {
+        class.bind_template();
+        class.set_layout_manager_type::<gtk::BinLayout>();
+        class.set_css_name("pathbar");
+    }
+
+    fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
+        object.init_template();
+    }
+}
+
+#[glib::derived_properties]
+impl ObjectImpl for PathBar {
+    fn signals() -> &'static [Signal] {
+        static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
+        SIGNALS.get_or_init(|| {
+            vec![
+                // A location a person asks for; the handler answers whether
+                // the app went there.
+                Signal::builder("navigate")
+                    .param_types([String::static_type()])
+                    .return_type::<bool>()
+                    .build(),
+            ]
+        })
+    }
+
+    fn constructed(&self) {
+        self.parent_constructed();
+        let bar = self.obj();
+        // The toggle follows the mode; toggled by a person, it searches or
+        // leaves the search.
+        bar.bind_property("mode", &*self.search_button, "active")
+            .transform_to(|_, mode: Mode| Some(mode == Mode::Search))
+            .sync_create()
+            .build();
+        self.search_button.connect_toggled(glib::clone!(
+            #[weak]
+            bar,
+            move |button| match (button.is_active(), bar.mode() == Mode::Search) {
+                (true, false) => bar.search(),
+                (false, true) => bar.leave(),
+                // The toggle followed the mode.
+                _ => {}
+            }
+        ));
+        self.location_entry.connect_activate(glib::clone!(
+            #[weak]
+            bar,
+            move |entry| bar.imp().went_to(&entry.text())
+        ));
+        // An edit takes the error away.
+        self.location_entry.connect_changed(|entry| {
+            entry.remove_css_class("error");
+            entry.reset_state(gtk::AccessibleState::Invalid);
+        });
+        let escape = gtk::EventControllerKey::new();
+        escape.connect_key_pressed(glib::clone!(
+            #[weak]
+            bar,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if key == gtk::gdk::Key::Escape {
+                    bar.leave();
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            }
+        ));
+        self.location_entry.add_controller(escape);
+        self.search_entry.connect_search_changed(glib::clone!(
+            #[weak]
+            bar,
+            move |entry| bar.set_query(entry.text())
+        ));
+        self.search_entry.connect_stop_search(glib::clone!(
+            #[weak]
+            bar,
+            move |_| bar.leave()
+        ));
+        self.search_entry.connect_search_started(glib::clone!(
+            #[weak]
+            bar,
+            move |entry| {
+                bar.set_mode(Mode::Search);
+                entry.grab_focus();
+                entry.set_position(-1);
+            }
+        ));
+        // Kept at the end, the current crumb in view, whenever the crumbs
+        // or the room for them change. The viewport changes its adjustment
+        // while it is laid out, and a value set then would move the crumbs
+        // only in the adjustment: the end is scrolled to once the layout is
+        // done.
+        self.scroller.hadjustment().connect_changed(|adjustment| {
+            glib::idle_add_local_once(glib::clone!(
+                #[weak]
+                adjustment,
+                move || adjustment.set_value(adjustment.upper() - adjustment.page_size())
+            ));
+        });
+        self.show_crumbs();
+        self.translate();
+    }
+
+    fn dispose(&self) {
+        // The template's box, and with it every widget of the bar.
+        while let Some(child) = self.obj().first_child() {
+            child.unparent();
+        }
+    }
+}
+
+impl WidgetImpl for PathBar {
+    fn root(&self) {
+        self.parent_root();
+        // In an app's window now: its texts in the app's language, said
+        // again when the window gets its application.
+        self.translate();
+        self.watch
+            .watch(&*self.obj(), |bar: &super::PathBar| bar.imp().translate());
+    }
+
+    fn unroot(&self) {
+        self.watch.stop();
+        self.parent_unroot();
+    }
+}
+
+impl PathBar {
+    fn set_root_label(&self, label: String) {
+        if *self.root_label.borrow() != label {
+            self.root_label.replace(label);
+            self.show_crumbs();
+            self.obj().notify_root_label();
+        }
+    }
+
+    fn set_root_icon_name(&self, icon: String) {
+        if *self.root_icon_name.borrow() != icon {
+            self.root_icon_name.replace(icon);
+            self.show_crumbs();
+            self.obj().notify_root_icon_name();
+        }
+    }
+
+    fn set_location(&self, location: String) {
+        if *self.location.borrow() != location {
+            self.location.replace(location);
+            self.show_crumbs();
+            self.obj().notify_location();
+        }
+    }
+
+    fn set_query(&self, query: String) {
+        if *self.query.borrow() == query {
+            return;
+        }
+        let typed = self.search_entry.text() == query;
+        self.query.replace(query);
+        // Typed, the entry holds it already, and is not told again; set
+        // from outside, it is shown, the query already the entry's.
+        if !typed {
+            let query = self.query.borrow().clone();
+            self.search_entry.set_text(&query);
+        }
+        self.obj().notify_query();
+    }
+
+    fn set_mode(&self, mode: Mode) {
+        let left = self.mode.replace(mode);
+        if left == mode {
+            return;
+        }
+        if mode == Mode::Location {
+            let location = self.location.borrow().clone();
+            self.location_entry.set_text(&location);
+        }
+        self.stack.set_visible_child_name(mode.page());
+        let bar = self.obj();
+        if left == Mode::Search {
+            bar.set_query("");
+        }
+        bar.notify_mode();
+    }
+
+    /// Asks the app to go to `location`, typed in the location entry:
+    /// where it went, the crumbs are shown; where it did not, the entry
+    /// stays, marked as an error, and keeps the focus.
+    fn went_to(&self, location: &str) {
+        let bar = self.obj();
+        if bar.emit_by_name::<bool>("navigate", &[&location]) {
+            bar.set_mode(Mode::Path);
+        } else {
+            let entry = &self.location_entry;
+            entry.add_css_class("error");
+            entry.update_state(&[State::Invalid(gtk::AccessibleInvalidState::True)]);
+            entry.grab_focus();
+        }
+    }
+
+    /// Makes the crumbs anew: the root's, one a component, the last marked
+    /// as the current one. Where a crumb had the focus, the current one
+    /// takes it.
+    fn show_crumbs(&self) {
+        let focused = self.crumbs.focus_child().is_some();
+        while let Some(child) = self.crumbs.first_child() {
+            self.crumbs.remove(&child);
+        }
+        let root = self.root_label.borrow().clone();
+        let icon = self.root_icon_name.borrow().clone();
+        let mut current = self.crumb(&root, Some(&icon), "/".to_owned());
+        let location = self.location.borrow().clone();
+        for (name, reached) in super::crumbs(&location) {
+            let separator = gtk::Label::builder()
+                .label("/")
+                .accessible_role(gtk::AccessibleRole::Presentation)
+                .css_classes(["dimmed"])
+                .build();
+            self.crumbs.append(&separator);
+            current = self.crumb(name, None, reached);
+        }
+        current.add_css_class("current");
+        if focused {
+            current.grab_focus();
+        }
+    }
+
+    /// A crumb of the crumbs: a flat button with `name`, after `icon`
+    /// where it has one, that asks the app to go to `location`.
+    fn crumb(&self, name: &str, icon: Option<&str>, location: String) -> gtk::Button {
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        if let Some(icon) = icon {
+            // The root's icon tells nothing its name does not.
+            content.append(
+                &gtk::Image::builder()
+                    .icon_name(icon)
+                    .accessible_role(gtk::AccessibleRole::Presentation)
+                    .build(),
+            );
+        }
+        content.append(
+            &gtk::Label::builder()
+                .label(name)
+                .ellipsize(gtk::pango::EllipsizeMode::Middle)
+                .max_width_chars(i32::from(SHOWN_CHARACTERS))
+                .build(),
+        );
+        let button = gtk::Button::builder()
+            .child(&content)
+            .css_classes(["flat", "crumb"])
+            .build();
+        if name.chars().count() > usize::from(SHOWN_CHARACTERS) {
+            button.set_tooltip_text(Some(name));
+        }
+        button.update_property(&[Property::Label(name)]);
+        let bar = self.obj();
+        button.connect_clicked(glib::clone!(
+            #[weak]
+            bar,
+            move |_| {
+                // The app sets the location where it went; the crumbs stay.
+                let _went: bool = bar.emit_by_name("navigate", &[&location]);
+            }
+        ));
+        self.crumbs.append(&button);
+        button
+    }
+
+    /// Says the bar's texts in the language of the app it is in: English
+    /// until it is in one (`translation::in_app_of`).
+    fn translate(&self) {
+        let bar = self.obj();
+        let search = translation::in_app_of(&*bar, &translation::SEARCH);
+        let location = translation::in_app_of(&*bar, &translation::LOCATION);
+        self.crumbs.update_property(&[Property::Label(&location)]);
+        self.location_entry
+            .update_property(&[Property::Label(&location)]);
+        self.search_entry
+            .update_property(&[Property::Label(&search)]);
+        self.search_entry.set_placeholder_text(Some(&search));
+        self.search_button.set_tooltip_text(Some(&search));
+        self.search_button
+            .update_property(&[Property::Label(&search)]);
+    }
+}

@@ -27,7 +27,7 @@ use crate::{Errno, raw};
 
 pub use descriptor::{
     copy_file_range, fadvise, fallocate, fcntl_add_seals, fcntl_get_seals, fcntl_getfl,
-    fcntl_setfl, ioctl_blksszget, ioctl_ficlone, memfd_create, seek,
+    fcntl_setfl, ioctl_blksszget, ioctl_ficlone, memfd_create, seek, syncfs,
 };
 pub use directory::{Dir, DirEntry};
 pub use flags::{

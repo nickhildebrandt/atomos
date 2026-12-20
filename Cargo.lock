@@ -433,6 +433,7 @@ dependencies = [
  "glib",
  "gtk4",
  "libadwaita",
+ "proptest",
  "tempfile",
  "thiserror",
 ]

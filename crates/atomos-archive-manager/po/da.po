@@ -97,14 +97,32 @@ msgstr "_Test integritet"
 msgid "_Properties"
 msgstr "_Egenskaber"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Vis alle _filer"
 
 msgid "View as a F_older"
 msgstr "Vis som en _mappe"
 
-msgid "Side_bar"
-msgstr "_Sidebjælke"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Udpak …"
 msgid "_Rename…"
 msgstr "_Omdøb …"
 
-msgid "Extract Files"
-msgstr "Udpak filer"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Udpak …"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Tilføj filer"
-
 msgid "Main Menu"
 msgstr "Hovedmenu"
-
-msgid "Search"
-msgstr "Søg"
-
-msgid "Back"
-msgstr "Tilbage"
-
-msgid "Forward"
-msgstr "Frem"
-
-msgid "Up"
-msgstr "Op"
-
-msgid "Home"
-msgstr "Hjem"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Placering:"
 
 msgid "No Archive Opened"
 msgstr "Intet arkiv åbnet"
@@ -170,8 +158,25 @@ msgstr "Åbn et arkiv eller opret et nyt."
 msgid "New Archive"
 msgstr "Nyt arkiv"
 
-msgid "Folders"
-msgstr "Mapper"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Tilbage"
+
+msgid "Forward"
+msgstr "Frem"
+
+msgid "Extract Files"
+msgstr "Udpak filer"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Udpak …"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Tilføj filer"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Placering"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Stop handlingen"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -265,6 +272,33 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Søg"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -597,6 +631,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Mapper"
+
 msgid "An error occurred."
 msgstr "Der opstod en fejl."
 
@@ -679,12 +716,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Se indholdet af et arkiv som en mappestruktur"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Opdatér"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Giv placeringen fokus"
+
+msgid "Up"
+msgstr "Op"
+
+msgid "Home"
+msgstr "Hjem"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -775,6 +822,12 @@ msgstr "Vis sti"
 
 msgid "Display the path column in the main window."
 msgstr "Vis stikolonnen i hovedvinduet."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Bredde af navnekolonne"

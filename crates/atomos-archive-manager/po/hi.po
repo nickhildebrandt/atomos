@@ -97,14 +97,32 @@ msgstr "अखंडता जांचे (_T)"
 msgid "_Properties"
 msgstr "गुण (_P)"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "सभी फाइलें दिखाएं (_F)"
 
 msgid "View as a F_older"
 msgstr "फ़ोल्डर के रूप में देखें (_o)"
 
-msgid "Side_bar"
-msgstr "पार्श्वपट्टी (_b)"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "निष्कर्षित करें (_E)…"
 msgid "_Rename…"
 msgstr "नाम बदलें (_R)…"
 
-msgid "Extract Files"
-msgstr "फाइलें निष्कर्षित करें"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "निष्कर्षित करें (_E)…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "फाइलें जोड़ें"
-
 msgid "Main Menu"
 msgstr "मुख्य मेनू"
-
-msgid "Search"
-msgstr "खोजें"
-
-msgid "Back"
-msgstr "पीछे"
-
-msgid "Forward"
-msgstr "आगे"
-
-msgid "Up"
-msgstr "ऊपर"
-
-msgid "Home"
-msgstr "गृह"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "स्थान (_L):"
 
 msgid "No Archive Opened"
 msgstr "कोई पुरालेख नहीं खोला गया"
@@ -170,8 +158,25 @@ msgstr "एक पुरालेख खोलें या नया पुर�
 msgid "New Archive"
 msgstr "नया पुरालेख"
 
-msgid "Folders"
-msgstr "फोल्डर"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "पीछे"
+
+msgid "Forward"
+msgstr "आगे"
+
+msgid "Extract Files"
+msgstr "फाइलें निष्कर्षित करें"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "निष्कर्षित करें (_E)…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "फाइलें जोड़ें"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "स्थान"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "अभियान बंद करें"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -258,6 +265,33 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "खोजें"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -590,6 +624,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "फोल्डर"
+
 msgid "An error occurred."
 msgstr "एक त्रुटि हुई।"
 
@@ -672,12 +709,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "पुरालेख की सामग्री को फोल्डर संरचना के रूप में देखें"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "ताज़ा करें"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "स्थान पर केंद्रित करें"
+
+msgid "Up"
+msgstr "ऊपर"
+
+msgid "Home"
+msgstr "गृह"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -768,6 +815,12 @@ msgstr "पथ दिखाएं"
 
 msgid "Display the path column in the main window."
 msgstr "मुख्य खिड़की में पथ कॉलम प्रदर्शित करें।"
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "नाम कॉलम की चौड़ाई"

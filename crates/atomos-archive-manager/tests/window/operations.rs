@@ -2,8 +2,9 @@
 
 //! Every operation the window runs on an archive, as a person asks it:
 //! extract, add, delete, rename, save as, test, the properties and opening
-//! a member; the questions each asks, the way each is stopped, and how
-//! each failure is said.
+//! a member; the questions each asks, how each runs as an operation of
+//! the kit's indicator and is cancelled there, what runs on after its
+//! window closed, and how each result and failure is said.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -13,21 +14,20 @@ use atomos_archive_manager::delete_dialog::DeleteDialog;
 use atomos_archive_manager::extract_dialog::ExtractDialog;
 use atomos_archive_manager::messages;
 use atomos_archive_manager::properties::Properties;
-use atomos_archive_manager::session::Failure;
+use atomos_archive_manager::session::{Failure, Scope, Session};
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
 use atomos_archive_manager::window::operations::{self, Which};
 use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{Replace, Request};
 use atomos_archive_manager_model::path::EntryPath;
+use atomos_desktop_kit::operations::{Indicator, Operation, Operations, State};
 use atomos_desktop_testkit::harness::Test;
-use gtk::gdk::{Key, ModifierType};
 
-use super::navigation::key_pressed;
 use super::{
     act, activate_row, alert, close_chooser, dialog, dialog_compared, dismissed, enabled, laid_out,
-    made, made_of, names, opened, part, respond, said, scratch, select, settled, toasted, until,
-    window,
+    made, made_of, names, opened, part, registered, respond, said, scratch, select, settled,
+    toasted, until, window,
 };
 
 /// The tests of this module.
@@ -41,13 +41,28 @@ pub(crate) fn operation_tests() -> Vec<Test> {
         Test::new("an_extraction_s_failures_are_said", extraction_failures),
         Test::new("files_and_folders_are_added_to_the_archive", added),
         Test::new("the_delete_dialog_deletes_what_it_names", deleted),
+        Test::new(
+            "a_write_ends_in_the_folder_shown_by_then",
+            written_elsewhere,
+        ),
+        Test::new(
+            "a_newer_result_s_toast_takes_the_older_s_place",
+            toasts_replaced,
+        ),
         Test::new("a_row_is_renamed_unless_the_name_is_refused", renamed),
         Test::new("the_archive_is_saved_as_another_type", saved_as),
         Test::new("the_archive_is_tested_and_the_result_said", tested),
         Test::new("the_properties_describe_the_archive", properties),
         Test::new("a_member_is_opened_from_a_folder_of_its_own", members),
         Test::new("a_member_that_is_no_file_is_never_opened", unopened_members),
-        Test::new("work_is_stopped_and_a_panic_is_said", stopped),
+        Test::new(
+            "work_is_cancelled_in_the_indicator_and_a_panic_is_said",
+            stopped,
+        ),
+        Test::new(
+            "a_closed_window_s_views_stop_and_its_writes_run_on",
+            closed_with_work,
+        ),
         Test::new("a_read_only_archive_offers_no_change", read_only),
         Test::new(
             "entries_with_refused_names_are_left_out_and_said",
@@ -75,6 +90,15 @@ fn idle(window: &Window) {
     until("the work ends", || !window.session().busy());
 }
 
+/// Waits until the window says an extraction ended, and closes the toast,
+/// so that the next one said is a new one.
+#[track_caller]
+fn said_extracted(window: &Window) {
+    toasted(window, "Extraction completed successfully");
+    dismiss_toasts(window);
+    idle(window);
+}
+
 /// The extract dialog shown now.
 fn extract_dialog(window: &Window) -> ExtractDialog {
     dialog(window)
@@ -94,9 +118,7 @@ fn extracted() {
     switch.set_active(true);
     asked.chosen();
     respond(&window, "Create _Folder");
-    idle(&window);
-    assert_eq!(alert(&window).0, "Extraction completed successfully");
-    respond(&window, "_Close");
+    said_extracted(&window);
     for (name, _) in super::FILES {
         assert!(into.join(name).is_file(), "{name}");
     }
@@ -111,8 +133,7 @@ fn extracted() {
     std::fs::create_dir(&into).unwrap_or_else(|error| panic!("{}", said(&error)));
     asked.set_destination(&into);
     asked.chosen();
-    idle(&window);
-    respond(&window, "_Close");
+    said_extracted(&window);
     assert!(into.join("guide/intro.txt").is_file());
     assert!(!into.join("readme.txt").exists());
     // Rows of every file span folders: each keeps its whole path.
@@ -124,8 +145,7 @@ fn extracted() {
     std::fs::create_dir(&into).unwrap_or_else(|error| panic!("{}", said(&error)));
     asked.set_destination(&into);
     asked.chosen();
-    idle(&window);
-    respond(&window, "_Close");
+    said_extracted(&window);
     assert!(into.join("docs/guide/intro.txt").is_file());
     assert!(into.join("notes.txt").is_file());
     act(&window, "win.list-mode", Some(&"as-folder".to_variant()));
@@ -146,7 +166,7 @@ fn extracted() {
     asked.set_destination(&into);
     asked.chosen();
     idle(&window);
-    respond(&window, "_Show the Files");
+    toast_answered(&window, "_Show the Files");
     toasted(&window, "could not be opened");
     let mut found: Vec<String> = std::fs::read_dir(&into)
         .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -280,7 +300,7 @@ fn extract_answering(
     let place = destination.to_owned();
     glib::spawn_future_local(async move {
         held.set(Some(
-            operations::extract_into(&shown, request, &place, true).await,
+            operations::extract_into(&shown, request, &place, true, Scope::Write).await,
         ));
     });
     for answer in answers {
@@ -541,6 +561,69 @@ fn rename_dialog(window: &Window) -> adw::AlertDialog {
         .unwrap_or_else(|| panic!("no rename dialog"))
 }
 
+/// Asks a write by `ask` and goes to `folder` the moment it runs -- as the
+/// session says it is busy, before the write can end -- then waits for it
+/// to end: the folder gone to stays shown.
+fn moved_on_while_writing(window: &Window, folder: &str, ask: impl FnOnce()) {
+    let session = window.session();
+    let path = EntryPath::read(
+        folder.trim_start_matches('/').as_bytes(),
+        &atomos_archive_manager_model::control::Limits::default(),
+    )
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let moved = std::rc::Rc::new(std::cell::Cell::new(false));
+    let handler = session.connect_busy_notify({
+        let window = window.downgrade();
+        let moved = moved.clone();
+        move |session| {
+            if session.busy()
+                && !moved.replace(true)
+                && let Some(window) = window.upgrade()
+            {
+                window.show_folder(&path);
+            }
+        }
+    });
+    ask();
+    until("the write ends", || moved.get() && !session.busy());
+    session.disconnect(handler);
+    assert_eq!(session.location(), folder, "the folder moved on to");
+}
+
+/// A delete, an addition and a rename that end while another folder is
+/// shown than the one they started in leave that one shown, Back leading
+/// where it did.
+fn written_elsewhere() {
+    let (window, root, _path) = operated("project.tar.gz");
+    let session = window.session();
+    select(&window, &["notes.txt"]);
+    act(&window, "win.delete", None);
+    let asked: DeleteDialog = dialog(&window);
+    moved_on_while_writing(&window, "/docs", || asked.chosen());
+    assert!(session.can_go_back(), "Back is lost");
+    session.go_back();
+    assert_eq!(
+        names(&window),
+        ["docs", "src", "data.bin"].map(String::from),
+        "the file is deleted"
+    );
+    let more = root.path().join("more.txt");
+    std::fs::write(&more, "more").unwrap_or_else(|error| panic!("{}", said(&error)));
+    moved_on_while_writing(&window, "/src", || {
+        glib::spawn_future_local({
+            let window = window.clone();
+            async move { operations::add_paths(&window, vec![more]).await }
+        });
+    });
+    session.go_back();
+    assert!(names(&window).contains(&"more.txt".to_owned()), "added");
+    select(&window, &["more.txt"]);
+    moved_on_while_writing(&window, "/docs", || rename_to(&window, "most.txt"));
+    session.go_back();
+    assert!(names(&window).contains(&"most.txt".to_owned()), "renamed");
+    window.destroy();
+}
+
 /// Asks a rename of the row selected and answers it with `name`.
 fn rename_to(window: &Window, name: &str) {
     act(window, "win.rename", None);
@@ -583,6 +666,8 @@ fn renamed() {
             .to_vec();
         async move { operations::add_paths(&window, paths).await }
     }));
+    // A hidden file's name is selected whole as well, once it is shown.
+    let _ = window.settings().set_boolean(setting::SHOW_HIDDEN, true);
     for (name, bounds) in [
         ("docs", (0, 4)),
         ("old.tar.gz", (0, 3)),
@@ -661,11 +746,9 @@ fn saved_as() {
     );
     let target = root.path().join("copy.zip");
     operations::save_chosen(&window, Ok(gio::File::for_path(&target)));
-    until("the copy is written", || {
-        !window.session().busy() && window.visible_dialog().is_some()
-    });
-    assert_eq!(alert(&window).0, "“copy.zip” created successfully");
-    respond(&window, "_Open the Archive");
+    until("the copy is written", || !window.session().busy());
+    toasted(&window, "“copy.zip” created successfully");
+    toast_answered(&window, "_Open the Archive");
     until("the copy opens", || {
         window
             .session()
@@ -846,8 +929,10 @@ fn members() {
     window.close();
     until("the folder goes with its window", || !folder.exists());
     // Work asked once the window closed never starts.
-    let late = glib::MainContext::default().block_on(window.session().run("late", |_| Ok(())));
-    assert!(matches!(late, Err(Failure::Engine(Error::Cancelled))));
+    let late =
+        glib::MainContext::default()
+            .block_on(window.session().run(Scope::Write, "late", |_| Ok(())));
+    assert!(matches!(late, Err(Failure::Closed)));
     // A folder made as the window closed is removed, not kept.
     assert_eq!(
         glib::MainContext::default().block_on(window.opened_folder()),
@@ -1013,66 +1098,163 @@ fn dismiss_toasts(window: &Window) {
     });
 }
 
-/// Closes the toast the window shows now, by its close button.
+/// Closes the toast the window shows now, by its close button: the one
+/// without a label, the other being the toast's action.
 fn dismiss_shown(window: &Window) {
     toasts(window)
         .iter()
         .flat_map(super::descendants)
         .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .filter(|button| button.label().is_none())
         .for_each(|button| button.emit_clicked());
 }
 
-/// Work stopped by Escape and by the Stop button, said by nothing; other
-/// keys pass; a panic in the work said as a fault.
+/// A result's toast gives way to a newer result's at once, its action
+/// with it (decision 0140): the latest result is the one read, never queued
+/// behind an older one.
+fn toasts_replaced() {
+    let (window, _root, _path) = operated("project.tar.gz");
+    let followed = std::rc::Rc::new(std::cell::Cell::new(false));
+    window.toast_with("Extraction completed successfully", "Show the Files", {
+        let followed = followed.clone();
+        move || followed.set(true)
+    });
+    until("the first result shown", || {
+        toast_says(&window, "Extraction completed")
+    });
+    window.toast("\u{201c}new.zip\u{201d} created successfully");
+    until("the newer result alone", || {
+        toast_says(&window, "created successfully") && !toast_says(&window, "Extraction completed")
+    });
+    let actions: Vec<String> = toasts(&window)
+        .iter()
+        .flat_map(super::descendants)
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .filter(gtk::prelude::WidgetExt::is_visible)
+        .filter_map(|button| button.label().map(String::from))
+        .filter(|label| !label.is_empty())
+        .collect();
+    assert_eq!(
+        actions,
+        Vec::<String>::new(),
+        "the older result's action stays"
+    );
+    assert!(!followed.get());
+    dismiss_toasts(&window);
+    window.destroy();
+}
+
+/// Clicks the action of the toast the window shows, the button labelled
+/// `label`, once it shows.
+#[track_caller]
+fn toast_answered(window: &Window, label: &str) {
+    let action = || {
+        toasts(window)
+            .iter()
+            .flat_map(super::descendants)
+            .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+            .find(|button| button.label().as_deref() == Some(label))
+    };
+    until(&format!("a toast's {label:?}"), || action().is_some());
+    action()
+        .unwrap_or_else(|| panic!("no {label}"))
+        .emit_clicked();
+    settled();
+}
+
+/// The kit's operations of the application.
+fn operations_of_application() -> Operations {
+    Operations::of(&registered()).unwrap_or_else(|| panic!("no operations"))
+}
+
+/// The operation of the indicator titled `title`, once it shows: the kit
+/// shows work that runs on after its delay.
+#[track_caller]
+fn shown_operation(operations: &Operations, title: &str) -> Operation {
+    let found = || {
+        let model = operations.model();
+        (0..model.n_items())
+            .filter_map(|index| model.item(index).and_downcast::<Operation>())
+            .find(|operation| operation.title() == title)
+    };
+    until(&format!("the indicator shows {title:?}"), || {
+        found().is_some()
+    });
+    found().unwrap_or_else(|| panic!("no {title}"))
+}
+
+/// Runs `work` in `session`'s scope `scope` as `title`, its result put in
+/// the cell returned once it ends.
+fn started<T: Send + 'static>(
+    session: &atomos_archive_manager::session::Session,
+    scope: Scope,
+    title: &'static str,
+    work: impl FnOnce(&atomos_archive_manager_model::control::Control) -> Result<T, Error>
+    + Send
+    + 'static,
+) -> std::rc::Rc<std::cell::RefCell<Option<Result<T, Failure>>>> {
+    let ended = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let held = ended.clone();
+    let running = session.clone();
+    glib::spawn_future_local(async move {
+        held.replace(Some(running.run(scope, title, work).await));
+    });
+    ended
+}
+
+/// Work waiting until it is cancelled, a quarter of it done.
+fn waiting(control: &atomos_archive_manager_model::control::Control) -> Result<(), Error> {
+    control.begin(4);
+    control.advance(1);
+    while !control.is_cancelled() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    control.checked()
+}
+
+/// Work runs as an operation of the kit's indicator, at the sidebar's
+/// bottom while the sidebar shows: its progress read from the engine's
+/// control, the window's changes off while it runs, cancelled by the
+/// indicator's Cancel and said by nothing else. A panic in the work is
+/// said as a fault, by the alert and by the operation.
 fn stopped() {
     let (window, _root, _path) = operated("project.tar.gz");
     let session = window.session();
-    for stop in [
-        |window: &Window| assert!(key_pressed(window, Key::Escape, ModifierType::empty())),
-        |window: &Window| act(window, "win.stop", None),
-    ] {
-        let ended = std::rc::Rc::new(std::cell::RefCell::new(None));
-        let held = ended.clone();
-        let running = session.clone();
-        glib::spawn_future_local(async move {
-            let result = running
-                .run("waiting", |control| {
-                    while !control.is_cancelled() {
-                        std::thread::sleep(std::time::Duration::from_millis(5));
-                    }
-                    control.checked()
-                })
-                .await;
-            held.replace(Some(result));
-        });
-        until("the work runs", || session.busy());
-        assert_eq!(session.message(), "waiting");
-        let bar: gtk::ActionBar = part(&window, "progress_bar");
-        assert!(bar.is_revealed());
-        assert!(enabled(&window, "win.stop"));
-        // Waits for the progress to be read once.
-        std::thread::sleep(std::time::Duration::from_millis(150));
-        settled();
-        stop(&window);
-        until("the work ends", || ended.borrow().is_some());
-        let result = ended.take().unwrap_or_else(|| panic!("no result"));
-        assert!(matches!(result, Err(Failure::Engine(Error::Cancelled))));
-        operations::failed(
-            &window,
-            messages::TESTING_FAILED,
-            &[],
-            &Failure::Engine(Error::Cancelled),
-        );
-        settled();
-        assert!(window.visible_dialog().is_none(), "a stop is no failure");
-    }
-    assert!(!key_pressed(&window, Key::Escape, ModifierType::empty()));
-    session.stop();
+    let operations = operations_of_application();
+    let ended = started(&session, Scope::View, "waiting", waiting);
+    until("the work runs", || session.busy());
+    assert!(!enabled(&window, "win.delete"));
+    assert!(
+        enabled(&window, "win.find"),
+        "the archive is searched while work runs"
+    );
+    let operation = shown_operation(&operations, "waiting");
+    until("its progress is read", || operation.determinate());
+    assert!((operation.fraction() - 0.25).abs() < f64::EPSILON);
+    assert!(part::<Indicator>(&window, "sidebar_indicator").is_visible());
+    assert!(
+        !part::<Indicator>(&window, "content_indicator").is_visible(),
+        "the content's indicator is the sidebar's while it shows"
+    );
+    operation.cancel();
+    until("the work ends", || ended.borrow().is_some());
+    let result = ended.take().unwrap_or_else(|| panic!("no result"));
+    assert!(matches!(result, Err(Failure::Engine(Error::Cancelled))));
+    assert_eq!(operation.state(), State::Cancelled);
+    operations::failed(
+        &window,
+        messages::TESTING_FAILED,
+        &[],
+        &Failure::Engine(Error::Cancelled),
+    );
+    settled();
+    assert!(window.visible_dialog().is_none(), "a cancel is no failure");
+    assert!(enabled(&window, "win.delete"));
     let panicked = ran({
         let session = session.clone();
         async move {
             session
-                .run("panicking", |_| -> Result<(), Error> {
+                .run(Scope::View, "panicking", |_| -> Result<(), Error> {
                     panic!("on purpose")
                 })
                 .await
@@ -1089,7 +1271,111 @@ fn stopped() {
     assert_eq!(heading, "An error occurred while testing archive.");
     assert_eq!(body, "An error occurred.");
     respond(&window, "_Close");
+    // The engine's failure is said in the operation, in words.
+    let fail = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let failing = fail.clone();
+    let failed = started(
+        &session,
+        Scope::View,
+        "failing",
+        move |_| -> Result<(), Error> {
+            while !failing.load(std::sync::atomic::Ordering::SeqCst) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Err(Error::AddedToItself)
+        },
+    );
+    let operation = shown_operation(&operations, "failing");
+    fail.store(true, std::sync::atomic::Ordering::SeqCst);
+    until("the work fails", || failed.borrow().is_some());
+    assert!(matches!(
+        failed.take(),
+        Some(Err(Failure::Engine(Error::AddedToItself)))
+    ));
+    assert_eq!(operation.state(), State::Failed);
+    assert_eq!(
+        operation.status(),
+        messages::translated(messages::ADDED_TO_ITSELF)
+    );
+    panicked_said(&session, &operations);
     window.destroy();
+}
+
+/// Work that panicked fails its operation in the general words.
+fn panicked_said(session: &Session, operations: &Operations) {
+    let gate = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let opened = gate.clone();
+    let fell = started(
+        session,
+        Scope::View,
+        "falling",
+        move |_| -> Result<(), Error> {
+            while !opened.load(std::sync::atomic::Ordering::SeqCst) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            panic!("on purpose")
+        },
+    );
+    let operation = shown_operation(operations, "falling");
+    gate.store(true, std::sync::atomic::Ordering::SeqCst);
+    until("the work panics", || fell.borrow().is_some());
+    assert!(matches!(fell.take(), Some(Err(Failure::Panicked))));
+    assert_eq!(operation.state(), State::Failed);
+    assert_eq!(
+        operation.status(),
+        messages::translated(messages::OPERATION_FAILED)
+    );
+}
+
+/// A window closed while work runs: what it shows -- a look at the archive
+/// -- stops with it, what it writes runs on, the application held, until
+/// it ends; neither says anything in the closed window, and work asked
+/// after never starts.
+fn closed_with_work() {
+    let (window, _root, _path) = operated("project.tar.gz");
+    let session = window.session();
+    let operations = operations_of_application();
+    let release = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let released = release.clone();
+    let written = started(&session, Scope::Write, "writing", move |_| {
+        while !released.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        Ok(7)
+    });
+    let failing_release = release.clone();
+    let failed = started(&session, Scope::Write, "failing", move |_| {
+        while !failing_release.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        Err::<(), _>(Error::AddedToItself)
+    });
+    let looked = started(&session, Scope::View, "looking", waiting);
+    let writing = shown_operation(&operations, "writing");
+    let failing = shown_operation(&operations, "failing");
+    let looking = shown_operation(&operations, "looking");
+    window.close();
+    until("the look stops", || looked.borrow().is_some());
+    assert!(matches!(looked.take(), Some(Err(Failure::Closed))));
+    assert_eq!(looking.state(), State::Cancelled);
+    assert!(writing.running(), "the write runs on");
+    assert!(operations.holds(), "the application waits for it");
+    release.store(true, std::sync::atomic::Ordering::SeqCst);
+    until("the writes end", || {
+        written.borrow().is_some() && failed.borrow().is_some()
+    });
+    assert!(matches!(written.take(), Some(Err(Failure::Closed))));
+    assert_eq!(writing.state(), State::Finished);
+    // A write that failed after its window closed is said by the
+    // operation -- the notification's words -- and the journal, not by an
+    // alert nobody sees.
+    assert!(matches!(failed.take(), Some(Err(Failure::Closed))));
+    assert_eq!(failing.state(), State::Failed);
+    assert_eq!(
+        failing.status(),
+        messages::translated(messages::ADDED_TO_ITSELF)
+    );
+    assert!(!session.busy());
 }
 
 /// A read-only archive: nothing that would change it is on.
@@ -1218,7 +1504,7 @@ fn without_archive() {
     assert!(!ran({
         let window = window.clone();
         let place = place.clone();
-        async move { operations::extract_into(&window, request, &place, true).await }
+        async move { operations::extract_into(&window, request, &place, true, Scope::Write).await }
     }));
     assert!(!ran({
         let window = window.clone();

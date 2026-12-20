@@ -97,14 +97,32 @@ msgstr "_Comprova la integritat"
 msgid "_Properties"
 msgstr "_Propietats"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Visualitza tots els _fitxers"
 
 msgid "View as a F_older"
 msgstr "Visualitza-ho com una _carpeta"
 
-msgid "Side_bar"
-msgstr "_Barra lateral"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Extreu…"
 msgid "_Rename…"
 msgstr "_Canvia el nom…"
 
-msgid "Extract Files"
-msgstr "Extreu els fitxers"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Extreu…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Afegeix fitxers"
-
 msgid "Main Menu"
 msgstr "Menú principal"
-
-msgid "Search"
-msgstr "Cerca"
-
-msgid "Back"
-msgstr "Enrere"
-
-msgid "Forward"
-msgstr "Endavant"
-
-msgid "Up"
-msgstr "Amunt"
-
-msgid "Home"
-msgstr "Inici"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Ubicació:"
 
 msgid "No Archive Opened"
 msgstr "No s'ha obert cap arxiu"
@@ -170,8 +158,25 @@ msgstr "Obre un arxiu o en crea un de nou."
 msgid "New Archive"
 msgstr "Arxiu nou"
 
-msgid "Folders"
-msgstr "Carpetes"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Enrere"
+
+msgid "Forward"
+msgstr "Endavant"
+
+msgid "Extract Files"
+msgstr "Extreu els fitxers"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Extreu…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Afegeix fitxers"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Ubicació"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Atura l'operació"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -258,6 +265,33 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Cerca"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -590,6 +624,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Carpetes"
+
 msgid "An error occurred."
 msgstr "S'ha produït un error."
 
@@ -672,12 +709,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Visualitza el contingut d'un arxiu com a estructura de carpeta"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Refresca"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Posa el focus a la ubicació"
+
+msgid "Up"
+msgstr "Amunt"
+
+msgid "Home"
+msgstr "Inici"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -768,6 +815,12 @@ msgstr "Mostra el camí"
 
 msgid "Display the path column in the main window."
 msgstr "Mostra la columna del camí a la finestra principal."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Amplada de la columna nom"

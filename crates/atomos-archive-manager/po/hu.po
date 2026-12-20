@@ -97,14 +97,32 @@ msgstr "_Sértetlenség ellenőrzése"
 msgid "_Properties"
 msgstr "_Tulajdonságok"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Min_den fájl megjelenítése"
 
 msgid "View as a F_older"
 msgstr "Megjelenítés ma_ppaként"
 
-msgid "Side_bar"
-msgstr "Oldal_sáv"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Kibontás…"
 msgid "_Rename…"
 msgstr "Á_tnevezés…"
 
-msgid "Extract Files"
-msgstr "Fájlok kibontása"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Kibontás…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Fájlok hozzáadása"
-
 msgid "Main Menu"
 msgstr "Főmenü"
-
-msgid "Search"
-msgstr "Keresés"
-
-msgid "Back"
-msgstr "Vissza"
-
-msgid "Forward"
-msgstr "Előre"
-
-msgid "Up"
-msgstr "Fel"
-
-msgid "Home"
-msgstr "Saját mappa"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Hely:"
 
 msgid "No Archive Opened"
 msgstr "Nincs archívum megnyitva"
@@ -170,8 +158,25 @@ msgstr "Nyisson meg egy archívumot vagy hozzon létre egy újat."
 msgid "New Archive"
 msgstr "Új archívum"
 
-msgid "Folders"
-msgstr "Mappák"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Vissza"
+
+msgid "Forward"
+msgstr "Előre"
+
+msgid "Extract Files"
+msgstr "Fájlok kibontása"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Kibontás…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Fájlok hozzáadása"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Hely"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "A művelet leállítása"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -259,6 +266,33 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Keresés"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -591,6 +625,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Mappák"
+
 msgid "An error occurred."
 msgstr "Hiba történt."
 
@@ -673,12 +710,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Egy archívum tartalmának megtekintése mappaszerkezetként"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Frissítés"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Fókuszálás a helyre"
+
+msgid "Up"
+msgstr "Fel"
+
+msgid "Home"
+msgstr "Saját mappa"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -769,6 +816,12 @@ msgstr "Útvonal megjelenítése"
 
 msgid "Display the path column in the main window."
 msgstr "Az útvonal oszlop megjelenítése a főablakban."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Név oszlop szélessége"

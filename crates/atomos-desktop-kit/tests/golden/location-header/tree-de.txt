@@ -1,0 +1,46 @@
+Window AdwApplicationWindow
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Group AdwToolbarView
+          Generic GtkBox
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox
+                Group AdwHeaderBar
+                  Generic GtkWindowHandle
+                    Generic GtkCenterBox
+                      Generic AdwGizmo
+                        Generic GtkBox
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                          Button GtkButton [named]
+                            Presentation GtkImage
+                      Generic AdwBin
+                        Generic AtomosKitPathBar
+                          Generic GtkBox
+                            Group GtkStack
+                              TabPanel GtkStackPage
+                              TabPanel GtkStackPage
+                              TabPanel GtkStackPage
+                                SearchBox GtkSearchEntry "" [named]
+                                  Presentation GtkImage
+                                  None GtkText ""
+                                    Label GtkLabel "Suchen" [named]
+                            ToggleButton GtkToggleButton [named]
+                              Presentation GtkImage
+                      Generic AdwGizmo
+                        Generic GtkBox
+                          Generic AtomosKitViewOptions
+                            Button GtkMenuButton [named]
+                              ToggleButton GtkToggleButton [named]
+                                Generic GtkBox
+                                  Presentation GtkImage
+                          Group GtkWindowControls
+                            Button GtkButton [named] [described]
+                              Presentation GtkImage
+          Group GtkRevealer
+            Generic GtkWindowHandle
+              Generic GtkBox

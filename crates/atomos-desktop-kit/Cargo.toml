@@ -19,6 +19,21 @@ harness = false
 name = "help"
 harness = false
 
+# The operations indicator, with the work an app runs, on its own display.
+[[test]]
+name = "operations"
+harness = false
+
+# The sidebar in libadwaita 1.9's shape, on its own display.
+[[test]]
+name = "sidebar"
+harness = false
+
+# The path bar and the view options, on their own display.
+[[test]]
+name = "location"
+harness = false
+
 [dependencies]
 adw = { workspace = true }
 # The one message type of the desktop, which a key table and the kit's own
@@ -42,6 +57,9 @@ atomos-desktop-testkit = { workspace = true }
 # How long a test waits for the main loop: the categories every test of
 # atomos waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The operations model's and the pie's properties, over every fraction
+# (§5d's property tests).
+proptest = { workspace = true }
 # The directory the schema oracle compiles into (§5d rule 31).
 tempfile = { workspace = true }
 

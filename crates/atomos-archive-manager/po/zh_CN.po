@@ -97,14 +97,32 @@ msgstr "测试完整性(_T)"
 msgid "_Properties"
 msgstr "属性(_P)"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "查看全部文件(_F)"
 
 msgid "View as a F_older"
 msgstr "以文件夹查看(_O)"
 
-msgid "Side_bar"
-msgstr "侧边栏(_B)"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "提取(_E)…"
 msgid "_Rename…"
 msgstr "重命名(_R)…"
 
-msgid "Extract Files"
-msgstr "提取文件"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "提取(_E)…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "添加文件"
-
 msgid "Main Menu"
 msgstr "主菜单"
-
-msgid "Search"
-msgstr "搜索"
-
-msgid "Back"
-msgstr "后退"
-
-msgid "Forward"
-msgstr "前进"
-
-msgid "Up"
-msgstr "上"
-
-msgid "Home"
-msgstr "主目录"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "位置(_L)："
 
 msgid "No Archive Opened"
 msgstr "无打开的归档文件"
@@ -170,8 +158,25 @@ msgstr "打开归档文件或创建新归档。"
 msgid "New Archive"
 msgstr "新建归档文件"
 
-msgid "Folders"
-msgstr "文件夹"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "后退"
+
+msgid "Forward"
+msgstr "前进"
+
+msgid "Extract Files"
+msgstr "提取文件"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "提取(_E)…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "添加文件"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "位置"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "停止操作"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -262,6 +269,32 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "搜索"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -592,6 +625,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "文件夹"
+
 msgid "An error occurred."
 msgstr "出现了一个错误。"
 
@@ -674,12 +710,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "以文件夹结构查看归档内容"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "刷新"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "聚焦位置"
+
+msgid "Up"
+msgstr "上"
+
+msgid "Home"
+msgstr "主目录"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -770,6 +816,12 @@ msgstr "显示路径"
 
 msgid "Display the path column in the main window."
 msgstr "在主窗口中显示路径列。"
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "名称列宽度"

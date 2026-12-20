@@ -3,10 +3,12 @@
 //! A window's primary menu held to the desktop's rulebook (R23.2), so that
 //! a template that breaks it fails a test:
 //!
-//! - exactly one menu button is the window's primary menu (`primary`, which
-//!   F10 opens), with `open-menu-symbolic`, the tooltip "Main Menu" and
-//!   an accessible name; a tab overview's own button, which libadwaita
-//!   makes `primary` for the overview, shows that menu or none;
+//! - exactly one menu button shown is the window's primary menu
+//!   (`primary`, which F10 opens), with `open-menu-symbolic`, the tooltip
+//!   "Main Menu" and an accessible name; a window whose views each have a
+//!   header of their own has one in each, one shown at a time, all with
+//!   the one menu; a tab overview's own button, which libadwaita makes
+//!   `primary` for the overview, shows that menu or none;
 //! - its items are in groups, at most five, with 3 to 12 items in all, and
 //!   no submenu;
 //! - a row of controls drawn in it (a `custom` item: the zoom row) is the
@@ -20,6 +22,8 @@
 //!   any, Keyboard Shortcuts, Help, About.
 
 use gtk::prelude::*;
+
+use crate::widgets::descendants;
 
 /// The icon of a primary menu's button.
 pub const ICON: &str = "open-menu-symbolic";
@@ -56,27 +60,59 @@ struct Item {
     custom: Option<String>,
 }
 
+/// Whether `button` is shown in `window`: mapped in a window shown; in one
+/// not yet shown, visible and placed by its parent, as is every widget
+/// above it -- a stack's other pages and a hidden sidebar are not.
+fn shown(window: &gtk::Window, button: &gtk::MenuButton) -> bool {
+    if window.is_mapped() {
+        return button.is_mapped();
+    }
+    // Each widget's own flag (`gtk_widget_get_visible`), not
+    // `gtk_widget_is_visible`, which asks the window too; the window itself
+    // is not shown yet, and what is in it is weighed.
+    std::iter::successors(
+        Some(button.clone().upcast::<gtk::Widget>()),
+        gtk::Widget::parent,
+    )
+    .take_while(|widget| widget != window.upcast_ref::<gtk::Widget>())
+    .all(|widget| widget.get_visible() && widget.is_child_visible())
+}
+
 /// What breaks the rulebook in `window`'s primary menu, one sentence each;
 /// empty where nothing does.
 #[must_use]
 pub fn violations(window: &impl IsA<gtk::Window>) -> Vec<String> {
     let window = window.as_ref();
-    let (overviews, buttons): (Vec<gtk::MenuButton>, Vec<gtk::MenuButton>) =
+    let (overviews, primaries): (Vec<gtk::MenuButton>, Vec<gtk::MenuButton>) =
         descendants(window.upcast_ref())
             .into_iter()
             .filter_map(|widget| widget.downcast::<gtk::MenuButton>().ok())
             .filter(gtk::MenuButton::is_primary)
             .partition(atomos_desktop_kit::menu::in_tab_overview);
-    let [button] = buttons.as_slice() else {
+    let shown: Vec<gtk::MenuButton> = primaries
+        .iter()
+        .filter(|button| shown(window, button))
+        .cloned()
+        .collect();
+    let [button] = shown.as_slice() else {
         return vec![format!(
-            "the window has {} primary menu buttons, and has one",
-            buttons.len()
+            "the window shows {} primary menu buttons, and shows one",
+            shown.len()
         )];
     };
     let mut found = Vec::new();
+    let menu = atomos_desktop_kit::menu::model(button);
+    // A window whose views each have their header -- an empty page's, a
+    // sidebar's -- has a primary button in each, one shown at a time, all
+    // with the one menu.
+    if primaries
+        .iter()
+        .any(|other| atomos_desktop_kit::menu::model(other) != menu)
+    {
+        found.push("the window's primary menu buttons hold different menus".to_owned());
+    }
     // A tab overview's own button, which F10 opens while the overview is
     // shown, shows the window's primary menu or none.
-    let menu = atomos_desktop_kit::menu::model(button);
     if overviews
         .iter()
         .filter_map(atomos_desktop_kit::menu::model)
@@ -267,18 +303,6 @@ fn item(model: &gtk::gio::MenuModel, index: i32) -> Item {
             .item_attribute_value(index, "custom", None)
             .and_then(|value| value.get::<String>()),
     }
-}
-
-/// Every widget under `root`, depth first.
-fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
-    let mut found = Vec::new();
-    let mut child = root.first_child();
-    while let Some(widget) = child {
-        child = widget.next_sibling();
-        found.extend(descendants(&widget));
-        found.push(widget);
-    }
-    found
 }
 
 #[cfg(test)]

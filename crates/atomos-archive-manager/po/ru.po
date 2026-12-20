@@ -97,14 +97,32 @@ msgstr "_Проверить целостность"
 msgid "_Properties"
 msgstr "С_войства"
 
+msgid "Sort by _Name"
+msgstr ""
+
+msgid "Sort by _Size"
+msgstr ""
+
+msgid "Sort by _Type"
+msgstr ""
+
+msgid "Sort by _Modification Date"
+msgstr ""
+
+msgid "_Reversed Order"
+msgstr ""
+
 msgid "View All _Files"
 msgstr "Показывать _всё содержимое"
 
 msgid "View as a F_older"
 msgstr "Показывать тек_ущую папку"
 
-msgid "Side_bar"
-msgstr "_Боковая панель"
+msgid "Show _Hidden Files"
+msgstr ""
+
+msgid "Show Side_bar"
+msgstr ""
 
 msgid "Add _Files…"
 msgstr ""
@@ -128,38 +146,8 @@ msgstr "_Извлечь…"
 msgid "_Rename…"
 msgstr "Пере_именовать…"
 
-msgid "Extract Files"
-msgstr "Извлечь файлы"
-
-msgctxt "Action"
-msgid "_Extract…"
-msgstr "_Извлечь…"
-
-msgctxt "Action"
-msgid "Add Files"
-msgstr "Добавить файлы"
-
 msgid "Main Menu"
 msgstr "Главное меню"
-
-msgid "Search"
-msgstr "Поиск"
-
-msgid "Back"
-msgstr "Назад"
-
-msgid "Forward"
-msgstr "Вперёд"
-
-msgid "Up"
-msgstr "Вверх"
-
-msgid "Home"
-msgstr "Домашняя папка"
-
-#. Translators: after the colon there is a folder name.
-msgid "_Location:"
-msgstr "_Расположение:"
 
 msgid "No Archive Opened"
 msgstr "Отсутствует открытый архив"
@@ -170,8 +158,25 @@ msgstr "Откройте существующий архив или создай
 msgid "New Archive"
 msgstr "Новый архив"
 
-msgid "Folders"
-msgstr "Папки"
+msgid "Show Sidebar"
+msgstr ""
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Forward"
+msgstr "Вперёд"
+
+msgid "Extract Files"
+msgstr "Извлечь файлы"
+
+msgctxt "Action"
+msgid "_Extract…"
+msgstr "_Извлечь…"
+
+msgctxt "Action"
+msgid "Add Files"
+msgstr "Добавить файлы"
 
 msgctxt "File"
 msgid "Name"
@@ -193,9 +198,11 @@ msgctxt "File"
 msgid "Location"
 msgstr "Расположение"
 
-msgctxt "shortcut window"
-msgid "Stop the operation"
-msgstr "Остановить операцию"
+msgid "No Results Found"
+msgstr ""
+
+msgid "Try a different search."
+msgstr ""
 
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -257,6 +264,34 @@ msgid "The manual is not installed"
 msgstr ""
 
 msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Search"
+msgstr "Поиск"
+
+msgid "View Options"
 msgstr ""
 
 msgid "Archive Manager"
@@ -591,6 +626,9 @@ msgstr ""
 msgid "“%s” is not a file; extract it to see what it is."
 msgstr ""
 
+msgid "Folders"
+msgstr "Папки"
+
 msgid "An error occurred."
 msgstr "Произошла ошибка."
 
@@ -673,12 +711,22 @@ msgid "View the content of an archive as a folder structure"
 msgstr "Показывать содержимое архива как структуру папок"
 
 msgctxt "shortcut window"
+msgid "Show or hide hidden files"
+msgstr ""
+
+msgctxt "shortcut window"
 msgid "Refresh"
 msgstr "Обновить"
 
 msgctxt "shortcut window"
 msgid "Focus the location"
 msgstr "Фокус на адресной строке"
+
+msgid "Up"
+msgstr "Вверх"
+
+msgid "Home"
+msgstr "Домашняя папка"
 
 msgctxt "shortcut window"
 msgid "Common"
@@ -769,6 +817,12 @@ msgstr "Показывать путь"
 
 msgid "Display the path column in the main window."
 msgstr "Показывать столбец пути в главном окне."
+
+msgid "Show hidden files"
+msgstr ""
+
+msgid "Whether to list the files and folders whose names start with a dot."
+msgstr ""
 
 msgid "Name column width"
 msgstr "Ширина столбца имени"

@@ -11,8 +11,9 @@
 //!
 //! A key an action carries names the action, and the dialog shows the keys
 //! the application has for it at the time. A key the window or GTK handles
-//! itself (`F10` on the primary menu, `Delete` on the list, `Escape` while
-//! it works) is written out.
+//! itself (`F10` on the primary menu, `Delete` on the list) is written
+//! out. Escape is the path bar's, ending its search or its location entry,
+//! and work running is cancelled in the operations indicator.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_gettext::Message;
@@ -129,6 +130,12 @@ pub const TABLE: [Shortcut; 26] = [
     ),
     bound(
         messages::SECTION_VIEW,
+        messages::SHORTCUT_HIDDEN,
+        "win.show-hidden",
+        &["<Control>h"],
+    ),
+    bound(
+        messages::SECTION_VIEW,
         messages::SHORTCUT_RELOAD,
         "win.reload",
         &["<Control>r"],
@@ -181,19 +188,13 @@ pub const TABLE: [Shortcut; 26] = [
         "win.deselect-all",
         &["<Shift><Control>a"],
     ),
-    // Keys of the list and of the window while it works, not accelerators:
-    // an accelerator would take them from every entry.
+    // A key of the list, not an accelerator: an accelerator would take it
+    // from every entry.
     Shortcut {
         action: None,
         keys: &["Delete"],
         section: messages::SECTION_COMMON,
         title: messages::SHORTCUT_DELETE,
-    },
-    Shortcut {
-        action: None,
-        keys: &["Escape"],
-        section: messages::SECTION_COMMON,
-        title: messages::SHORTCUT_STOP,
     },
 ];
 

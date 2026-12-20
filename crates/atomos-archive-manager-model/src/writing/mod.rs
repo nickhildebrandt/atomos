@@ -22,7 +22,7 @@ mod sink;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::BufReader;
+use std::io::{self, BufReader};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
@@ -31,6 +31,7 @@ use crate::control::Control;
 use crate::entry::{Entry, EntryKind};
 use crate::error::Error;
 use crate::format::{Container, Format};
+use crate::ledger::{self, Ledger, Partial};
 use crate::naming;
 use crate::path::EntryPath;
 use crate::reading::{self, Archive, Stoppable, damaged};
@@ -66,7 +67,7 @@ pub fn create(
         else {
             return Err(Error::SingleFile { format });
         };
-        let (file, temporary) = beside(target)?;
+        let (file, temporary) = beside(target, control)?;
         sink::compressed(
             addition,
             *size,
@@ -78,7 +79,7 @@ pub fn create(
         )?;
         return settle(temporary, target, None);
     };
-    let (file, temporary) = beside(target)?;
+    let (file, temporary) = beside(target, control)?;
     let mut sink = sink::sink(holder, level, file, target, clock, control)?;
     put_additions(sink.as_mut(), additions)?;
     sink.finish()?;
@@ -275,7 +276,7 @@ fn rewrite(
         .map(|(entry, _)| entry.size.unwrap_or(0))
         .fold(0, u64::saturating_add);
     control.begin(kept_size.saturating_add(added_size(additions)));
-    let (file, temporary) = beside(target)?;
+    let (file, temporary) = beside(target, control)?;
     if archive.format.container == Container::Zip && holder == Holder::Zip {
         copy_zip(
             archive, file, target, level, &kept, additions, clock, control,
@@ -535,37 +536,97 @@ fn added_size(additions: &[Addition]) -> u64 {
 }
 
 /// A new file beside `target`, in its folder, removed again unless it is
-/// renamed over it.
-fn beside(target: &Path) -> Result<(File, tempfile::TempPath), Error> {
+/// renamed over it; its folder recorded in the control's ledger first
+/// ([`crate::ledger`]), so that a later start removes it where this process
+/// is killed before.
+fn beside<'a>(target: &Path, control: &'a Control) -> Result<(File, Beside<'a>), Error> {
     // A name without a folder is in the current one: the empty path
     // tempfile makes its file under.
     let folder = target.parent().unwrap_or(target);
+    let token = control
+        .ledger()
+        .and_then(|ledger| ledger.marked(folder).ok())
+        .unwrap_or_else(ledger::unrecorded);
     let temporary = tempfile::Builder::new()
-        .prefix(".atomos-archive-")
-        .suffix(".partial")
+        .prefix(&Partial::Archive.prefix(&token))
+        .suffix(ledger::SUFFIX)
         .tempfile_in(folder)
         .map_err(|source| Error::Write {
             path: target.to_owned(),
             source,
         })?;
     let (file, path) = temporary.into_parts();
-    Ok((file, path))
+    Ok((
+        file,
+        Beside {
+            path: Some(path),
+            ledger: control.ledger(),
+        },
+    ))
+}
+
+/// The new archive's file beside its target while it is written: removed
+/// when dropped unless it was renamed over the target, and where it
+/// cannot be, its mark kept for the next start to sweep.
+struct Beside<'a> {
+    /// The file's path, until it is renamed.
+    path: Option<tempfile::TempPath>,
+    /// The ledger its folder is recorded in.
+    ledger: Option<&'a Ledger>,
+}
+
+impl Beside<'_> {
+    /// The file's path.
+    fn path(&self) -> &Path {
+        self.path.as_deref().unwrap_or(Path::new(""))
+    }
+}
+
+impl Drop for Beside<'_> {
+    fn drop(&mut self) {
+        if let Some(path) = self.path.take()
+            && path.close().is_err()
+            && let Some(ledger) = self.ledger
+        {
+            ledger.keep();
+        }
+    }
 }
 
 /// Renames the written archive over `target`, with `permissions` where an
-/// old archive had them.
+/// old archive had them, and has the folder's own record of the new name
+/// written to the disk, so that a power loss after it leaves the new
+/// archive, not the old or none.
 fn settle(
-    temporary: tempfile::TempPath,
+    mut temporary: Beside<'_>,
     target: &Path,
     permissions: Option<fs::Permissions>,
 ) -> Result<(), Error> {
     let unwritable = writer_error(target);
     if let Some(permissions) = permissions {
-        fs::set_permissions(&temporary, permissions).map_err(&unwritable)?;
+        fs::set_permissions(temporary.path(), permissions).map_err(&unwritable)?;
     }
-    temporary
-        .persist(target)
-        .map_err(|error| unwritable(error.error))
+    let path = temporary
+        .path
+        .take()
+        .ok_or(io::Error::from(io::ErrorKind::NotFound))
+        .map_err(&unwritable)?;
+    // A file that cannot be renamed goes back, to be removed as it goes.
+    path.persist(target).map_err(|error| {
+        temporary.path = Some(error.path);
+        unwritable(error.error)
+    })?;
+    synced_folder(target).map_err(unwritable)
+}
+
+/// Has the folder `path` is in write its entries to the disk: what a rename
+/// in it changed.
+fn synced_folder(path: &Path) -> io::Result<()> {
+    let folder = match path.parent() {
+        Some(folder) if !folder.as_os_str().is_empty() => folder,
+        _ => Path::new("."),
+    };
+    File::open(folder)?.sync_all()
 }
 
 #[cfg(test)]
@@ -577,10 +638,11 @@ mod tests {
     use atomos_archive::zip;
 
     use super::sink::{self, Holder, Meta};
-    use super::{copy_failed, copy_zip, relink};
+    use super::{beside, copy_failed, copy_zip, relink, settle, synced_folder};
     use crate::codec::Level;
     use crate::control::{Control, Limits};
     use crate::error::Error;
+    use crate::ledger::{self, Ledger, Partial, SUFFIX};
     use crate::path::EntryPath;
     use crate::reading;
     use crate::sources::{Addition, AdditionKind};
@@ -719,5 +781,88 @@ mod tests {
             matches!(&result, Err(Error::Write { path, .. }) if *path == target),
             "{result:?}"
         );
+    }
+
+    #[test]
+    fn a_new_archive_s_folder_is_recorded_before_its_file_is_made() {
+        let folder =
+            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let ledger = folder.path().join("ledger");
+        let control = Control::new().recorded_in(Ledger::at(&ledger));
+        let target = folder.path().join("new.tar");
+        let (file, partial) = beside(&target, &control)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        drop(file);
+        let token = fs::read_dir(&ledger)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .next()
+            .unwrap_or_else(|| panic!("no mark"));
+        let mut listed = vec![0];
+        listed.extend_from_slice(folder.path().as_os_str().as_encoded_bytes());
+        listed.push(0);
+        assert_eq!(fs::read(ledger.join(&token)).ok(), Some(listed));
+        let name = partial
+            .path()
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        assert!(
+            name.starts_with(&Partial::Archive.prefix(&token)) && name.ends_with(SUFFIX),
+            "{name}"
+        );
+        let written = partial.path().to_path_buf();
+        settle(partial, &target, None)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert!(target.is_file());
+        assert!(!written.exists());
+        // With no ledger, or one that cannot be written, the file is made
+        // under a token no sweep takes.
+        for control in [
+            Control::new(),
+            Control::new().recorded_in(Ledger::at(&target)),
+        ] {
+            let (_, partial) = beside(&target, &control)
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+            let name = partial
+                .path()
+                .file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+            assert!(
+                name.starts_with(&Partial::Archive.prefix(&ledger::unrecorded())),
+                "{name}"
+            );
+        }
+        // One that cannot be removed as it goes keeps its mark for the next
+        // start; one renamed is gone from beside its target.
+        let ledger = Ledger::at(folder.path().join("kept"));
+        let kept = Control::new().recorded_in(ledger);
+        let shut = folder.path().join("shut");
+        fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let (_, partial) = beside(&shut.join("new.tar"), &kept)
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let left = partial.path().to_path_buf();
+        let permitted = |mode| {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&shut, fs::Permissions::from_mode(mode))
+                .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        };
+        permitted(0o555);
+        drop(partial);
+        permitted(0o755);
+        assert!(left.exists());
+        drop(kept);
+        assert_eq!(
+            Ledger::at(folder.path().join("kept")).swept().ok(),
+            Some(vec![left])
+        );
+        // A name without a folder is synced in the current one, the root in
+        // itself, and a folder that is not there cannot be.
+        for synced in ["new.tar", "/"] {
+            synced_folder(Path::new(synced))
+                .unwrap_or_else(|error| panic!("{synced}: {}", atomos_journal::said(&error)));
+        }
+        assert!(synced_folder(&folder.path().join("absent/new.tar")).is_err());
     }
 }

@@ -61,6 +61,11 @@
       <summary>Display path</summary>
       <description>Display the path column in the main window.</description>
     </key>
+    <key name="show-hidden" type="b">
+      <default>true</default>
+      <summary>Show hidden files</summary>
+      <description>Whether to list the files and folders whose names start with a dot.</description>
+    </key>
     <key name="name-column-width" type="i">
       <default>250</default>
       <summary>Name column width</summary>
@@ -85,7 +90,7 @@
       <default>200</default>
     </key>
     <key name="view-sidebar" type="b">
-      <default>false</default>
+      <default>true</default>
       <summary>View the sidebar</summary>
       <description>Whether to display the sidebar.</description>
     </key>

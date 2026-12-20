@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The kit's sidebar (src/sidebar/), libadwaita 1.9's AdwSidebar drawn of
+     libadwaita 1.7's widgets: in sidebar mode a navigation list, its
+     sections' headers between the rows; in page mode a preferences page of
+     boxed lists, a group per section; and the context menu of an item. The
+     sidebar keeps one of the two shown, and the rows only of that one. -->
+<interface>
+  <template class="AtomosKitSidebar" parent="GtkWidget">
+    <child>
+      <object class="GtkScrolledWindow" id="scrolled">
+        <property name="hscrollbar-policy">never</property>
+        <property name="propagate-natural-height">true</property>
+        <property name="child">
+          <object class="GtkListBox" id="list">
+            <property name="selection-mode">single</property>
+            <property name="tab-behavior">item</property>
+            <style>
+              <class name="navigation-sidebar"/>
+            </style>
+          </object>
+        </property>
+      </object>
+    </child>
+    <child>
+      <object class="AdwPreferencesPage" id="page">
+        <property name="visible">false</property>
+      </object>
+    </child>
+    <child>
+      <object class="GtkPopoverMenu" id="menu">
+        <property name="position">bottom</property>
+        <property name="has-arrow">false</property>
+        <property name="halign">start</property>
+      </object>
+    </child>
+  </template>
+</interface>
