@@ -5,7 +5,8 @@ by voice (extending Q-289, Q-318 and Q-343, M8.12); revised 2026-12-17
 after its review -- the reader by key, the machine an installation is for,
 an update refused only for what it adds, the processor by CPUID, Secure
 Boot's state, one disk rule, the risk analysis's tiers; built by the
-builder · **Paragraphs:** §3, §7, §12, §13, §15
+builder; amended 2026-12-20: Debian's kernel enables Intel's IOMMU by
+default, the integrated GPU excepted; the owner's order · **Paragraphs:** §3, §7, §12, §13, §15
 
 ## Context
 
@@ -185,8 +186,11 @@ journal's sealing). A new unit that lifts it unsaid fails the build.
     does not where the firmware disables VT-x or AMD-V, which `vmx` and
     `svm` in `/proc/cpuinfo` do not say alike.
   - an IOMMU: a group in `/sys/kernel/iommu_groups`. Debian's kernel
-    enables Intel's only with `intel_iommu=on`, which images that run
-    virtual machines add (M11.1).
+    enables Intel's by default (`CONFIG_INTEL_IOMMU_DEFAULT_ON_INTGPU_OFF`),
+    as it does AMD's, and leaves only Intel's integrated GPU -- a display
+    device on the root bus -- in a one-to-one domain, untranslated.
+    `intel_iommu=on` would translate that GPU too; whether images set it
+    is to be measured per hardware (the peripheral-security research, P5).
   - a TPM of `tpm_version_major` 2, and `/sys/firmware/efi`.
 - **Secure Boot** is one of four states, read from the data bytes of the
   firmware's `SecureBoot` and `SetupMode` variables:

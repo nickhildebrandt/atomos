@@ -177,8 +177,8 @@ pub static CONTRIBUTORS: &[Contributor] = &[
     },
     Contributor {
         name: "virtual machines",
-        basis: "VT-x or AMD-V and an IOMMU the kernel uses (`intel_iommu=on` on Intel) at the \
-                minimum, and each guest's memory and processors: KubeVirt in k3s",
+        basis: "VT-x or AMD-V and an IOMMU the kernel uses at the minimum, and each guest's \
+                memory and processors: KubeVirt in k3s",
         waits: Waits::Building("M11.1"),
         contributes: nothing,
     },
