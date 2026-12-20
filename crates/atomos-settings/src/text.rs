@@ -225,7 +225,9 @@ fn bonds(written: Vec<Bonded>, places: &Places) -> Result<Vec<Bond>, Refused> {
 }
 
 /// Text as YAML reads it back unchanged: in double quotes, with the quote, the
-/// backslash and every control character escaped.
+/// backslash, every control character and every other character atomos's
+/// YAML holds only escaped -- the byte order mark and the noncharacters
+/// U+FFFE and U+FFFF ([`atomos_yaml::events::holds`]) -- escaped.
 ///
 /// Every value that is text is written this way, whatever it holds: plain,
 /// a serial with a comma in it came back as two disks, one with ` #` in it came
@@ -242,8 +244,8 @@ fn quoted(text: &str) -> String {
                 out.push('\\');
                 out.push(character);
             }
-            control if control.is_control() => {
-                let _ = write!(out, "\\u{:04x}", u32::from(control));
+            held if held.is_control() || !atomos_yaml::events::holds(held) => {
+                let _ = write!(out, "\\u{:04x}", u32::from(held));
             }
             other => out.push(other),
         }

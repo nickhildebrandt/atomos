@@ -333,6 +333,16 @@ pub struct Document {
 /// flow collection, a block scalar of nothing but white space.
 pub fn read(text: &str) -> Result<Document, Error> {
     let body = &text[mark(text)..];
+    // atomos's YAML takes one byte order mark, as the first character
+    // alone: a second is a character it refuses where it stands, never one
+    // the reader of the body would take for its first.
+    if body.starts_with('\u{feff}') {
+        return Err(Error::Syntax {
+            line: 1,
+            column: 1,
+            why: atomos_yaml::Kind::Character('\u{feff}').to_string(),
+        });
+    }
     let layout = layout::read(body)?;
     let meaning = meaning::of(&layout);
     let style = Style::of(body, &layout);
@@ -431,6 +441,25 @@ impl Document {
             operation: operation.word(),
         };
         let new_body = &text[mark..];
+        // What atomos's YAML reads no text past -- nested too deep, too many
+        // values, too long -- is no edit to write, and no mistake of the
+        // plan's either.
+        let (depth, values) = planned.meaning.extent();
+        let past = if depth > atomos_yaml::MOST_DEPTH {
+            Some("lists and tables would be nested deeper than atomos's YAML reads them")
+        } else if values > atomos_yaml::MOST_VALUES {
+            Some("the file would hold more values than atomos's YAML reads in one")
+        } else if text.len() > atomos_yaml::MOST_BYTES {
+            Some("the file would be longer than atomos's YAML reads")
+        } else {
+            None
+        };
+        if let Some(why) = past {
+            return Err(Error::Unwritable {
+                path: operation.path().to_string(),
+                why,
+            });
+        }
         // A block scalar before what was written takes in the lines after
         // it that are indented as deep as its text, and white space -- or
         // is no YAML with them, where they hold a tab: the edit cannot be

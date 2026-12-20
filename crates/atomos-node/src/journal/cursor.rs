@@ -46,7 +46,10 @@ impl Cursor {
     /// hexadecimal digits and a count, or that names a file twice.
     pub fn read(text: &str) -> Result<Self, Malformed> {
         let mut shipped = BTreeMap::new();
-        for (number, line) in text.lines().enumerate() {
+        // Lines end at a line feed alone, as `written` ends them: `lines`
+        // would take a carriage return before it for part of the end, and
+        // read a cursor no shipper wrote.
+        for (number, line) in text.split_terminator('\n').enumerate() {
             let malformed = |why| Malformed {
                 line: number + 1,
                 why,
@@ -217,6 +220,12 @@ mod tests {
                 "a count that is no number",
             ),
             (&format!("{good}\n\n"), 2, "not an identity and a count"),
+            (&format!("{good}\r\n"), 1, "a count that is no number"),
+            (
+                &format!("02020202020202020202020202020202 1\n{good}\r"),
+                2,
+                "a count that is no number",
+            ),
             (&format!("{good}\n{good}"), 2, "a file named twice"),
             (
                 &format!(

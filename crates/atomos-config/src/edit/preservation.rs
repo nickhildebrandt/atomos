@@ -50,7 +50,7 @@ pub(super) struct Side<'s> {
 impl Side<'_> {
     /// The comment that begins at `at`, without the white space after it.
     fn comment(&self, at: usize) -> &str {
-        self.text[at..layout::line_end(self.text, at)].trim_end()
+        self.text[at..layout::line_end(self.text, at)].trim_end_matches(layout::BLANK)
     }
 }
 
@@ -89,9 +89,14 @@ pub(super) fn kept(before: Side<'_>, after: Side<'_>, bounds: &Bounds<'_>) -> bo
         .chain(old_after.iter().map(|at| (*at, moved(*at))));
     let changeable = changeable_lines(before.text, bounds);
     let header = header_end(before.text);
-    pairs
-        .into_iter()
-        .all(|(old, new)| beside_the_same(before, after, (old, new), (range, &changeable, header)))
+    pairs.into_iter().all(|(old, new)| {
+        beside_the_same(
+            before,
+            after,
+            (old, new),
+            (range, bounds.written, &changeable, header),
+        )
+    })
 }
 
 /// Where the document's header ends in `text`: the first line that is
@@ -99,7 +104,7 @@ pub(super) fn kept(before: Side<'_>, after: Side<'_>, bounds: &Bounds<'_>) -> bo
 fn header_end(text: &str) -> usize {
     let mut start = 0;
     for line in text.split_inclusive('\n') {
-        let trimmed = line.trim();
+        let trimmed = line.trim_matches(layout::BLANK);
         if !trimmed.is_empty() && !trimmed.starts_with('#') && !trimmed.starts_with("---") {
             break;
         }
@@ -152,18 +157,29 @@ fn changeable_lines(text: &str, bounds: &Bounds<'_>) -> Vec<usize> {
 /// separator or an empty collection, and one above an entry at its column
 /// above the same line -- unless that text is on the lines `changeable` or
 /// was itself replaced, inside `range` -- or the comment is of the header,
-/// which ends at `header`.
+/// which ends at `header`. A comment after text taken away before it on its
+/// line, `written` nothing, stands beside what it stood beside, where that
+/// is more than white space and a separator.
 fn beside_the_same(
     before: Side<'_>,
     after: Side<'_>,
     (old, new): (usize, usize),
-    (range, changeable, header): (&Range<usize>, &[usize], usize),
+    (range, written, changeable, header): (&Range<usize>, usize, &[usize], usize),
 ) -> bool {
     let old_line = layout::line_start(before.text, old);
     let new_line = layout::line_start(after.text, new);
     let old_prefix = &before.text[old_line..old];
-    if !old_prefix.trim().is_empty() {
-        return changeable.contains(&old_line)
+    if !old_prefix.trim_matches(layout::BLANK).is_empty() {
+        let taken_before = written == 0
+            && !range.is_empty()
+            && old_line <= range.start
+            && range.end <= old
+            && !before.text[range.end..old]
+                .trim_matches(layout::BLANK)
+                .trim_matches(',')
+                .is_empty();
+        return taken_before
+            || changeable.contains(&old_line)
             || bare(old_prefix) == bare(&after.text[new_line..new]);
     }
     let Some((anchor, anchored)) = anchor(before.text, old) else {
@@ -175,7 +191,7 @@ fn beside_the_same(
     let replaced = anchor < range.end && range.start <= anchor_end;
     let header = old_line < header;
     let column = old - old_line;
-    let above = anchored.len() - anchored.trim_start().len() == column;
+    let above = anchored.len() - anchored.trim_start_matches(layout::BLANK).len() == column;
     if !above || header || replaced || changeable.contains(&anchor) {
         return true;
     }
@@ -188,19 +204,19 @@ fn beside_the_same(
 /// line, or one after its collection's opening bracket, the last's text,
 /// which the comment is beside.
 fn bare(prefix: &str) -> &str {
-    let mut rest = prefix.trim();
+    let mut rest = prefix.trim_matches(layout::BLANK);
     while let Some(shorter) = rest.strip_prefix("- ") {
-        rest = shorter.trim_start();
+        rest = shorter.trim_start_matches(layout::BLANK);
     }
     while let Some(shorter) = rest
         .strip_suffix(',')
         .or_else(|| rest.strip_suffix("{}"))
         .or_else(|| rest.strip_suffix("[]"))
     {
-        rest = shorter.trim_end();
+        rest = shorter.trim_end_matches(layout::BLANK);
     }
     rest.rsplit_once([',', '[', '{'])
-        .map_or(rest, |(_, last)| last.trim_start())
+        .map_or(rest, |(_, last)| last.trim_start_matches(layout::BLANK))
 }
 
 /// The line the whole-line comment at `at` of `text` stands above, and where
@@ -211,7 +227,7 @@ fn anchor(text: &str, at: usize) -> Option<(usize, &str)> {
     while start < text.len() {
         let end = layout::line_end(text, start);
         let line = &text[start..end];
-        let trimmed = line.trim_start();
+        let trimmed = line.trim_start_matches(layout::BLANK);
         if !trimmed.is_empty() && !trimmed.starts_with('#') {
             return Some((start, line));
         }
@@ -297,6 +313,16 @@ mod tests {
         ));
         // But for the header, which stands above whatever comes first.
         assert!(held("# c\na: 1\n", "# c\nz: 0\na: 1\n", 4..4, 5));
+        // Text taken away before a comment on its line: beside what it was
+        // beside still, the empty list -- but not where only a blank is
+        // left between it and the text before what was taken.
+        assert!(held(
+            "[ i,   # a\nsai,[] # c\n]",
+            "[ i,   # a\n[] # c\n]",
+            11..15,
+            0
+        ));
+        assert!(!held("[a, b # c\n]", "[a # c\n]", 2..5, 0));
         // A comment moved in the text after the range.
         assert!(!held("a: 1\nb: 2 # c\n", "a: 12\nb: 2\n# c\n", 3..4, 2));
         // One after the range gone, or one before it moved: a range that is

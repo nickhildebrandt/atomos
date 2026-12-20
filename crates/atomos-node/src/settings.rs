@@ -12,7 +12,12 @@
 //! ```
 //!
 //! A line that is empty or begins with `#` is no setting: the build's
-//! header, as every file it writes into `/etc` carries one. Names only,
+//! header, as every file it writes into `/etc` carries one. A line ends at
+//! its line feed alone, as [`Settings::written`] ends it, and holds no
+//! control character: a carriage return is a character of the line, not
+//! part of its end, so that no value reads back other than it was written
+//! -- and a line that holds one is refused there, as the build refuses
+//! such an address at its line of the configuration. Names only,
 //! never a secret: the certificate the machine shows the
 //! receiver, and its key, are a credential the keyring gives the unit
 //! ([`CREDENTIAL`]).
@@ -79,15 +84,23 @@ pub enum Malformed {
         /// The key.
         key: String,
     },
+    /// A line that holds a control character: a carriage return, a tab,
+    /// or any other, which no setting has.
+    #[error("line {line}: a control character, which no setting has")]
+    Control {
+        /// Its number, from one.
+        line: usize,
+    },
     /// A setting left out.
     #[error("{key} is not said")]
     Missing {
         /// The key.
         key: &'static str,
     },
-    /// A receiver's address that is not `https://`.
+    /// A receiver's address that is no `https://` address: another scheme,
+    /// no host, or white space in it.
     #[error("{to:?} is no https:// address")]
-    Unencrypted {
+    Unaddressed {
         /// What was said.
         to: String,
     },
@@ -108,8 +121,13 @@ impl Settings {
     /// missing or not as it must be.
     pub fn read(text: &str) -> Result<Self, Malformed> {
         let (mut to, mut journal) = (None, None);
-        for (number, line) in text.lines().enumerate() {
+        // Lines end at a line feed alone, as `written` ends them: `lines`
+        // would take a carriage return before it for part of the end.
+        for (number, line) in text.split_terminator('\n').enumerate() {
             let line_number = number + 1;
+            if line.chars().any(char::is_control) {
+                return Err(Malformed::Control { line: line_number });
+            }
             // What atomos writes above the settings, and room between them.
             if line.is_empty() || line.starts_with('#') {
                 continue;
@@ -136,8 +154,11 @@ impl Settings {
         }
         let to = to.ok_or(Malformed::Missing { key: "to" })?;
         let journal = journal.ok_or(Malformed::Missing { key: "journal" })?;
-        if !to.starts_with("https://") || to.len() == "https://".len() {
-            return Err(Malformed::Unencrypted { to });
+        if !to.starts_with("https://")
+            || to.len() == "https://".len()
+            || to.chars().any(char::is_whitespace)
+        {
+            return Err(Malformed::Unaddressed { to });
         }
         if journal != PERSISTENT && journal != VOLATILE {
             return Err(Malformed::Elsewhere { journal });
@@ -190,6 +211,51 @@ mod tests {
     }
 
     #[test]
+    fn what_the_fuzzer_found_is_refused_at_its_line_rather_than_read_otherwise() {
+        // read_shipper_state's three crashes (2026-12-20): an address that
+        // ends in carriage returns, which `lines` read with one fewer than
+        // `written` wrote back -- refused now at the address's line, as the
+        // build refuses such an address at its line of the configuration.
+        for (text, line) in [
+            (
+                &b"to https://t.exa\x13\x0c\0\x13\x0c\x1b\x01904\r\r\r\r\r\r\r\r\r\
+                  \r\r\r\r\r\r\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\njournal /var/log/jou\
+                  rnal\n"[..],
+                1,
+            ),
+            (
+                b"to https://t.exampla,pvy<6202\r\r\r\r\r\r\r\r\r\r\n\n\n\n\n#\n\n\
+                  \n\n\n\n\n\n\njournal /var/log/journal\n",
+                1,
+            ),
+            (
+                b"to https://w-awfyakb,utz@F90/\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\r\
+                  \njournal /var/log/journal\n",
+                1,
+            ),
+        ] {
+            let text = String::from_utf8_lossy(text);
+            assert_eq!(
+                Settings::read(&text),
+                Err(Malformed::Control { line }),
+                "{text:?}"
+            );
+        }
+        // And what is read is written back as it was: a carriage return
+        // written within an address is refused as it is read again, never
+        // read as one fewer.
+        let written = Settings {
+            to: "https://t.example\r\r".to_owned(),
+            journal: PERSISTENT.to_owned(),
+        }
+        .written();
+        assert_eq!(
+            Settings::read(&written),
+            Err(Malformed::Control { line: 1 })
+        );
+    }
+
+    #[test]
     fn settings_that_are_not_are_refused_with_what_is_wrong() {
         for (text, refused, said) in [
             (
@@ -225,17 +291,46 @@ mod tests {
             ),
             (
                 "to http://a\njournal /var/log/journal",
-                Malformed::Unencrypted {
+                Malformed::Unaddressed {
                     to: "http://a".to_owned(),
                 },
                 "\"http://a\" is no https:// address",
             ),
             (
                 "to https://\njournal /var/log/journal",
-                Malformed::Unencrypted {
+                Malformed::Unaddressed {
                     to: "https://".to_owned(),
                 },
                 "\"https://\" is no https:// address",
+            ),
+            (
+                "to https://a b\njournal /var/log/journal",
+                Malformed::Unaddressed {
+                    to: "https://a b".to_owned(),
+                },
+                "\"https://a b\" is no https:// address",
+            ),
+            (
+                "to https://a\u{a0}\njournal /var/log/journal",
+                Malformed::Unaddressed {
+                    to: "https://a\u{a0}".to_owned(),
+                },
+                "\"https://a\\u{a0}\" is no https:// address",
+            ),
+            (
+                "to https://a\r\njournal /var/log/journal",
+                Malformed::Control { line: 1 },
+                "line 1: a control character, which no setting has",
+            ),
+            (
+                "# Written by atomos\u{85}\nto https://a\njournal /var/log/journal",
+                Malformed::Control { line: 1 },
+                "line 1: a control character, which no setting has",
+            ),
+            (
+                "to https://a\njournal\t/var/log/journal",
+                Malformed::Control { line: 2 },
+                "line 2: a control character, which no setting has",
             ),
             (
                 "to https://a\njournal /var/log",

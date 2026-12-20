@@ -241,7 +241,9 @@ pub(super) fn plan(document: &Document, operation: &Operation) -> Result<Planned
     // nothing but white space after them -- end with one: a block scalar
     // written last would otherwise lose its own.
     let text = editing.text;
-    if text[planned.range.end..].trim().is_empty()
+    if text[planned.range.end..]
+        .trim_matches(layout::BLANK)
+        .is_empty()
         && !text.ends_with('\n')
         && planned.text.contains('\n')
         && !planned.text.ends_with('\n')
@@ -297,7 +299,7 @@ impl Editing<'_> {
         if !self.text.is_empty() && !self.text.ends_with('\n') {
             written.push('\n');
         }
-        if !self.text.trim().is_empty() {
+        if !self.text.trim_matches(layout::BLANK).is_empty() {
             written.push('\n');
         }
         written.push_str(&lines.join("\n"));
@@ -334,9 +336,9 @@ impl Editing<'_> {
         // A comment after a block scalar's indicator stays on its line.
         let said = if node.is_block_scalar() {
             let header = &self.text[node.start..layout::line_end(self.text, node.start)];
-            header
-                .find('#')
-                .map_or("", |at| &header[header[..at].trim_end().len()..])
+            header.find('#').map_or("", |at| {
+                &header[header[..at].trim_end_matches(layout::BLANK).len()..]
+            })
         } else {
             ""
         };
@@ -545,7 +547,9 @@ impl Editing<'_> {
             // What follows its last line break, where the file ends without
             // one, is white space at most.
             if !header.contains('-')
-                && self.text[last.tail..].trim().is_empty()
+                && self.text[last.tail..]
+                    .trim_matches(layout::BLANK)
+                    .is_empty()
                 && !self.text.ends_with('\n')
             {
                 return Err(
@@ -557,13 +561,13 @@ impl Editing<'_> {
             let next_written = at < self.text.len() && {
                 let next = at + 1;
                 !self.text[next..layout::line_end(self.text, next)]
-                    .trim()
+                    .trim_matches(layout::BLANK)
                     .is_empty()
             };
             // Set apart, but where the line it follows is blank already:
             // the last of a block scalar's kept line breaks.
             let line = &self.text[layout::line_start(self.text, at)..at];
-            let blank = if apart && !keeps && !line.trim().is_empty() {
+            let blank = if apart && !keeps && !line.trim_matches(layout::BLANK).is_empty() {
                 "\n"
             } else {
                 ""
@@ -573,7 +577,10 @@ impl Editing<'_> {
         }
         let (start, _) = child(0);
         let line_start = layout::line_start(self.text, start);
-        if !self.text[line_start..start].trim().is_empty() {
+        if !self.text[line_start..start]
+            .trim_matches(layout::BLANK)
+            .is_empty()
+        {
             // The first child shares its line with a dash: the new one takes
             // its place behind the dash, and it moves to a line of its own.
             let text = format!("{}\n{}", &joined[indent..], " ".repeat(indent));
@@ -644,7 +651,7 @@ impl Editing<'_> {
         // The last child, a comment beside it: the comma goes before the
         // comment, where it has none, and the new child on a line after it.
         let rest = &self.text[previous..line_end];
-        if rest.trim_start().starts_with(',') {
+        if rest.trim_start_matches(layout::BLANK).starts_with(',') {
             (line_end..line_end, format!("\n{indent}{written}"))
         } else {
             (
@@ -657,7 +664,7 @@ impl Editing<'_> {
     /// Whether nothing but white space stands before `at` on its line.
     fn begins_line(&self, at: usize) -> bool {
         self.text[layout::line_start(self.text, at)..at]
-            .trim()
+            .trim_matches(layout::BLANK)
             .is_empty()
     }
 
@@ -666,8 +673,11 @@ impl Editing<'_> {
     /// its comma, where it has one -- and `end` otherwise.
     fn flow_own_end(&self, end: usize) -> usize {
         let line_end = layout::line_end(self.text, end);
-        let rest = self.text[end..line_end].trim_start();
-        let rest = rest.strip_prefix(',').unwrap_or(rest).trim_start();
+        let rest = self.text[end..line_end].trim_start_matches(layout::BLANK);
+        let rest = rest
+            .strip_prefix(',')
+            .unwrap_or(rest)
+            .trim_start_matches(layout::BLANK);
         if rest.starts_with('#') { line_end } else { end }
     }
 
@@ -721,6 +731,14 @@ impl Editing<'_> {
         let (indent, dash) = match parent.map(|step| step.children) {
             None => (0, 0),
             Some(Children::Entries(_)) => (column + self.style.step, column + self.style.dashes),
+            // Where the block begins at the null -- nothing beside it -- its
+            // later lines stand under its first: at the null's own column,
+            // which white space or a line break may put elsewhere than two
+            // past the dash, `-  ~` or `-\n ~`.
+            Some(Children::Items(_)) if rest.trim_start_matches(layout::BLANK).is_empty() => {
+                let at = self.column(node.start) + space.len();
+                (at, at)
+            }
             Some(Children::Items(_)) => (column + 2, column + 2),
         };
         let lines = new
@@ -729,7 +747,7 @@ impl Editing<'_> {
         let joined = lines.join("\n");
         // A comment beside the null stays on its line, and the block begins
         // on the line after it.
-        let said = rest.trim_start();
+        let said = rest.trim_start_matches(layout::BLANK);
         let said = if said.is_empty() {
             String::new()
         } else {
@@ -773,7 +791,7 @@ impl Editing<'_> {
             // The comment keeps its place, first on its line.
             None => (
                 node.start..line_end,
-                format!("{}\n{joined}", said.trim_start()),
+                format!("{}\n{joined}", said.trim_start_matches(layout::BLANK)),
             ),
         })
     }
@@ -869,14 +887,54 @@ impl Editing<'_> {
         index: usize,
         count: usize,
     ) -> (Range<usize>, String) {
+        let (mut range, mut written) = self.flow_removal(parent, index, count);
+        // A line a removal leaves beginning with `---` or `...` and a blank
+        // or its end reads as a document marker: what moves to the line's
+        // first column is written a space in; an item the removal leaves
+        // with blanks after it is followed by the comma they stood before,
+        // the blanks gone with the item, or keeps the comma after it, which
+        // a flow collection may end with.
+        let line_start = layout::line_start(self.text, range.start);
+        let line = format!(
+            "{}{written}{}",
+            &self.text[line_start..range.start],
+            &self.text[range.end..layout::line_end(self.text, range.end)]
+        );
+        if marks_a_document(&line) {
+            let after = &self.text[range.end..];
+            let blanks = after.len() - after.trim_start_matches(layout::BLANK).len();
+            if range.start == line_start {
+                written.insert(0, ' ');
+            } else if written.is_empty() && after[blanks..].starts_with(',') {
+                range.end += blanks;
+            } else {
+                written.insert(0, ',');
+            }
+        }
+        (range, written)
+    }
+
+    /// [`Self::flow_removed`]'s range and text, before its line is held to
+    /// read as no document marker.
+    fn flow_removal(
+        &self,
+        parent: &Step<'_>,
+        index: usize,
+        count: usize,
+    ) -> (Range<usize>, String) {
         let (start, end, _) = parent.child(index);
         let own = self.flow_own_end(end);
         let line_end = layout::line_end(self.text, own);
         let begins = self.begins_line(start);
         // On lines of its own: nothing after it on its last line but its
         // comma and its comment.
-        let rest = self.text[own..line_end].trim_start();
-        let alone = begins && rest.strip_prefix(',').unwrap_or(rest).trim().is_empty();
+        let rest = self.text[own..line_end].trim_start_matches(layout::BLANK);
+        let alone = begins
+            && rest
+                .strip_prefix(',')
+                .unwrap_or(rest)
+                .trim_matches(layout::BLANK)
+                .is_empty();
         let from = if begins {
             self.region_start(start, self.column(start))
         } else {
@@ -892,7 +950,7 @@ impl Editing<'_> {
                 let blank = self
                     .text
                     .get(through..next_start)
-                    .is_some_and(|between| between.trim().is_empty());
+                    .is_some_and(|between| between.trim_matches(layout::BLANK).is_empty());
                 let to = if blank { next_start } else { through };
                 return (from..to, String::new());
             }
@@ -916,13 +974,13 @@ impl Editing<'_> {
         let between_blank = self
             .text
             .get(previous_end + 1..from)
-            .is_some_and(|between| between.trim().is_empty());
+            .is_some_and(|between| between.trim_matches(layout::BLANK).is_empty());
         // A null written as nothing before it ends right after its key's
         // colon: a space stays after the colon, which the reader refuses
         // against a bracket or a comma as `{a:}`. What follows the comma
         // on the null's line is a comment after a blank, or nothing.
         let bare = self.text[..previous].ends_with(':');
-        match rest.trim_start().strip_prefix(',') {
+        match rest.trim_start_matches(layout::BLANK).strip_prefix(',') {
             Some(after) if alone && between_blank => (previous..line_end, after.to_owned()),
             _ if alone => (from..through, String::new()),
             // The bracket follows it on its line: its text goes, the line
@@ -980,7 +1038,7 @@ impl Editing<'_> {
                 // and the child's own lines stays as it is.
                 let colon = colon_end(self.text, &entries[index].key);
                 let key_line_end = layout::line_end(self.text, colon);
-                let said = self.text[colon..key_line_end].trim();
+                let said = self.text[colon..key_line_end].trim_matches(layout::BLANK);
                 let said = if said.is_empty() {
                     String::new()
                 } else {
@@ -1020,7 +1078,10 @@ impl Editing<'_> {
         let mut blank_before = from;
         while blank_before > floor {
             let previous = layout::line_start(self.text, blank_before - 1);
-            if !self.text[previous..blank_before].trim().is_empty() {
+            if !self.text[previous..blank_before]
+                .trim_matches(layout::BLANK)
+                .is_empty()
+            {
                 break;
             }
             blank_before = previous;
@@ -1028,7 +1089,10 @@ impl Editing<'_> {
         let mut blank_after = to;
         while blank_after < self.text.len() {
             let end = layout::line_end(self.text, blank_after);
-            if !self.text[blank_after..end].trim().is_empty() {
+            if !self.text[blank_after..end]
+                .trim_matches(layout::BLANK)
+                .is_empty()
+            {
                 break;
             }
             blank_after = (end + 1).min(self.text.len());
@@ -1053,7 +1117,7 @@ impl Editing<'_> {
         while from > 0 {
             let previous = layout::line_start(self.text, from - 1);
             let line = &self.text[previous..from - 1];
-            let trimmed = line.trim_start();
+            let trimmed = line.trim_start_matches(layout::BLANK);
             if trimmed.starts_with('#') && line.len() - trimmed.len() == column {
                 from = previous;
             } else {
@@ -1079,7 +1143,7 @@ impl Editing<'_> {
             let next = end + 1;
             let next_end = layout::line_end(self.text, next);
             let line = &self.text[next..next_end];
-            let trimmed = line.trim_start();
+            let trimmed = line.trim_start_matches(layout::BLANK);
             if trimmed.starts_with('#') && line.len() - trimmed.len() > column {
                 end = next_end;
             } else {
@@ -1095,8 +1159,10 @@ impl Editing<'_> {
         self.text[at..]
             .lines()
             .skip(1)
-            .find(|line| !line.trim().is_empty())
-            .map_or(0, |line| line.len() - line.trim_start().len())
+            .find(|line| !line.trim_matches(layout::BLANK).is_empty())
+            .map_or(0, |line| {
+                line.len() - line.trim_start_matches(layout::BLANK).len()
+            })
     }
 
     /// [`Operation::Rename`].
@@ -1119,8 +1185,20 @@ impl Editing<'_> {
                 key: key.to_owned(),
             });
         }
-        let written = render::key(key, site.context()).map_err(|why| unwritable(path, why))?;
         let old = &entries[index].key;
+        // A quoted key may have its `:` with no space after it, `{'a':1}`
+        // or `{'a' :1}`; a plain one written there would take the colon
+        // in, or be refused.
+        let colon_after = self.text[old.end..]
+            .trim_start_matches([' ', '\t'])
+            .strip_prefix(':')
+            .is_some_and(|after| !after.is_empty() && !after.starts_with([' ', '\t', '\n']));
+        let written = if colon_after {
+            render::key_before_a_colon(key, site.context())
+        } else {
+            render::key(key, site.context())
+        }
+        .map_err(|why| unwritable(path, why))?;
         let indices = site.indices();
         let mut planned = self.planned(
             old.start..old.end,
@@ -1152,7 +1230,10 @@ impl Editing<'_> {
             }
         };
         let line_start = layout::line_start(self.text, at);
-        if !self.text[line_start..at].trim().is_empty() {
+        if !self.text[line_start..at]
+            .trim_matches(layout::BLANK)
+            .is_empty()
+        {
             return Err(unwritable(
                 path,
                 "it shares its line with its item's dash: the comment is the item's",
@@ -1162,7 +1243,7 @@ impl Editing<'_> {
         if line_start > 0 {
             let previous = layout::line_start(self.text, line_start - 1);
             let line = &self.text[previous..line_start - 1];
-            let trimmed = line.trim_start();
+            let trimmed = line.trim_start_matches(layout::BLANK);
             if trimmed.starts_with('#') && line.len() - trimmed.len() == column {
                 return Err(Error::Commented {
                     path: path.to_string(),
@@ -1274,6 +1355,16 @@ fn position(placement: &Placement, keys: &[&str], key: &str) -> usize {
     keys.iter()
         .position(|other| rank(other).is_some_and(|ranked| ranked > own))
         .unwrap_or(keys.len())
+}
+
+/// Whether `line`, a line's text from its first column, begins with a
+/// document marker: `---` or `...`, and after it nothing, a blank or the
+/// line's end.
+fn marks_a_document(line: &str) -> bool {
+    ["---", "..."].iter().any(|marker| {
+        line.strip_prefix(marker)
+            .is_some_and(|after| after.is_empty() || after.starts_with(layout::BLANK))
+    })
 }
 
 #[cfg(test)]

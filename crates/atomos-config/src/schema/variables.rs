@@ -337,7 +337,7 @@ pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Spanned<Var
     // the block, and one may well mention a tag.
     let tagged = block
         .text
-        .lines()
+        .split_terminator('\n')
         .zip(block.line..)
         .filter(|(line, _)| !line.trim_start().starts_with('#'))
         .find(|(line, _)| line.contains("{{") || line.contains("{%"));
@@ -385,14 +385,17 @@ struct Block {
 ///
 /// Textual on purpose: the rest of the file is not YAML yet. The extent is
 /// YAML's own rule — a top-level key starts in column one — and neither a blank
-/// line nor a comment ends a block.
+/// line nor a comment ends a block. A line ends at its line feed alone, as
+/// atomos's YAML reads it: a carriage return before it stays in the slice,
+/// where the reader refuses it as it refuses it in the whole file -- before
+/// any variable is resolved, rather than after its command ran.
 fn slice_of(source: &str) -> Option<Block> {
-    let mut lines = source.lines().enumerate();
+    let mut lines = source.split_terminator('\n').enumerate();
     let (start, _) = lines
         .find(|(_, line)| line.starts_with("variables:") && line.trim_end() != "variables: |")?;
 
     let mut text = String::new();
-    for line in source.lines().skip(start) {
+    for line in source.split_terminator('\n').skip(start) {
         let ends = !text.is_empty()
             && !line.trim().is_empty()
             && !line.starts_with(' ')

@@ -46,6 +46,21 @@ pub(super) enum Reads {
 }
 
 impl Meaning {
+    /// How deep its lists and tables are nested, the outermost counted, and
+    /// how many values it is, each key among them: what atomos's YAML counts
+    /// against its bounds as it reads ([`atomos_yaml::MOST_DEPTH`],
+    /// [`atomos_yaml::MOST_VALUES`]).
+    pub(super) fn extent(&self) -> (usize, usize) {
+        let collection = matches!(self.reads, Reads::Mapping | Reads::Sequence);
+        let (mut deepest, mut values) = (0, 1);
+        for (_, child) in &self.children {
+            let (depth, count) = child.extent();
+            deepest = deepest.max(depth);
+            values += count + usize::from(self.reads == Reads::Mapping);
+        }
+        (deepest + usize::from(collection), values)
+    }
+
     /// A single value that reads as `reads`.
     fn scalar(reads: Reads) -> Self {
         Self {

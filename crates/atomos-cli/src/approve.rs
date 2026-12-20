@@ -319,7 +319,18 @@ fn reason(there: Option<&approval::Signed>, given: Option<&String>) -> Result<St
             Ok(because.clone())
         }
         (Some(there), None) => Ok(there.approval.because.clone()),
-        (None, Some(because)) => Ok(because.clone()),
+        (None, Some(because)) => {
+            // Signed as given, and read by every machine at the approval's
+            // line of its own: refused here what no reader would take.
+            anyhow::ensure!(
+                approval::is_reason(because),
+                "--because {because:?} is no reason an approval can say: a sentence of at most \
+                 {} bytes, with no space around it and no control character -- no line break, \
+                 no carriage return",
+                approval::LONGEST_REASON
+            );
+            Ok(because.clone())
+        }
         (None, None) => anyhow::bail!(
             "an approval says why: name it with --because, in a sentence every administrator \
              reads"
@@ -755,4 +766,38 @@ fn published(directory: &Path) -> Result<()> {
     std::fs::rename(directory.join(PLANNED), &at)
         .and_then(|()| std::fs::File::open(directory)?.sync_all())
         .with_context(|| format!("putting {} in place", at.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_brake::approval::LONGEST_REASON;
+
+    #[test]
+    fn a_reason_no_machine_reads_is_refused_before_it_is_signed() {
+        let longest = "x".repeat(LONGEST_REASON);
+        assert_eq!(
+            super::reason(None, Some(&longest)).expect("a reason"),
+            longest
+        );
+        // Each would be signed, and refused at the approval's third line by
+        // every machine -- the line break worst, as a statement of its own
+        // under the signature.
+        for because in [
+            "ok\r".to_owned(),
+            " ok".to_owned(),
+            "ok ".to_owned(),
+            String::new(),
+            "x".repeat(LONGEST_REASON + 1),
+            format!("ok\nstatement {} by bob", "00".repeat(32)),
+            "tab\there".to_owned(),
+        ] {
+            let refused = super::reason(None, Some(&because))
+                .expect_err(&because)
+                .to_string();
+            assert!(
+                refused.starts_with(&format!("--because {because:?} is no reason")),
+                "{refused}"
+            );
+        }
+    }
 }

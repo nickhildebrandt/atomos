@@ -75,6 +75,19 @@ pub const LARGEST: u64 = 1 << 20;
 /// The longest reason, in bytes.
 pub const LONGEST_REASON: usize = 500;
 
+/// Whether `because` is a reason an approval can say: a sentence of at
+/// most [`LONGEST_REASON`] bytes, with no white space around it and no
+/// control character -- what [`read`] takes at an approval's third line,
+/// and so what may be signed, so that what is signed reads back as it was
+/// and no reason reads as a line of its own.
+#[must_use]
+pub fn is_reason(because: &str) -> bool {
+    !because.is_empty()
+        && because.trim() == because
+        && because.len() <= LONGEST_REASON
+        && !because.chars().any(char::is_control)
+}
+
 /// What an approval says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Approval {
@@ -581,11 +594,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
         });
     }
     let because = line(3, "because", "why, `because <a sentence>`")?;
-    let sentence = !because.is_empty()
-        && because.trim() == because
-        && because.len() <= LONGEST_REASON
-        && !because.chars().any(char::is_control);
-    if !sentence {
+    if !is_reason(because) {
         return Err(Error::Line {
             line: 3,
             expected: "why, `because <a sentence>`",
