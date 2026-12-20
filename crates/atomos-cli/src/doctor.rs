@@ -179,7 +179,7 @@ fn record(built: &Path) -> Result<(std::path::PathBuf, String)> {
 /// # Errors
 ///
 /// A record that does not read, or one that says nothing of what the image
-/// needs: a build of an atomos before the requirements.
+/// needs: a build of another atomos.
 pub(crate) fn required(built: &Path) -> Result<Requirements> {
     let (at, record) = record(built)?;
     atomos_engine::manifest::requirements(&record).with_context(|| {

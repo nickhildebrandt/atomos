@@ -186,8 +186,8 @@ pub fn subjects(bill: &Bill) -> Result<Subjects, Error> {
             unassessed.push(Unassessed {
                 component: component.name.clone(),
                 reason: Reason::NoSource,
-                why: "its bill names no source package: it was built before atomos recorded \
-                      them, and is built again to be scanned"
+                why: "its bill names no source package, which every vulnerability of Debian's \
+                      is filed against"
                     .to_owned(),
             });
             continue;
@@ -269,8 +269,8 @@ fn built_from(
     let Some(address) = &component.source_distribution else {
         return Err(unassessed(
             Reason::NoSource,
-            "a package atomos built, whose bill names no release it was built from: it was \
-             built before atomos recorded them, and is built again to be scanned"
+            "a package atomos built, whose bill names no release it was built from, which its \
+             vulnerabilities are known by"
                 .to_owned(),
         ));
     };

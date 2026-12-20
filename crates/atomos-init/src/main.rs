@@ -587,6 +587,18 @@ fn laid_over(root: &Path) -> std::io::Result<Vec<String>> {
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         read => read?,
     };
+    // Emergency and rescue mode, which every image that carries the one
+    // drop-in carries what is laid over them for: read before anything is
+    // laid, so that an image without it lays nothing.
+    let rescued = std::fs::read(root.join(RESCUED_ON_TRIAL)).map_err(|error| {
+        std::io::Error::new(
+            error.kind(),
+            format!(
+                "reading /{RESCUED_ON_TRIAL}: {}",
+                atomos_journal::said(&error)
+            ),
+        )
+    })?;
     let mut laid = Vec::new();
     for entry in std::fs::read_dir(root.join(UNITS))? {
         let entry = entry?;
@@ -602,19 +614,10 @@ fn laid_over(root: &Path) -> std::io::Result<Vec<String>> {
         std::fs::write(directory.join(ON_TRIAL_NAMED), &drop_in)?;
         laid.push(name);
     }
-    // Emergency and rescue mode, where the image carries what is laid over
-    // them -- one built before it was does not.
-    let rescued = match std::fs::read(root.join(RESCUED_ON_TRIAL)) {
-        Err(why) if why.kind() == std::io::ErrorKind::NotFound => None,
-        read => Some(read?),
-    };
-    for name in rescued.iter().flat_map(|_| RESCUE_UNITS) {
+    for name in RESCUE_UNITS {
         let directory = root.join(RUNTIME_UNITS).join(format!("{name}.d"));
         std::fs::create_dir_all(&directory)?;
-        std::fs::write(
-            directory.join(ON_TRIAL_NAMED),
-            rescued.as_deref().unwrap_or_default(),
-        )?;
+        std::fs::write(directory.join(ON_TRIAL_NAMED), &rescued)?;
         laid.push(name.to_owned());
     }
     laid.sort();
@@ -1012,11 +1015,18 @@ mod tests {
         let on_trial = root.join(atomos_init::slot::ON_TRIAL);
         std::fs::create_dir_all(on_trial.parent().expect("a directory")).expect("made");
         std::fs::write(&on_trial, "FailureAction=reboot\n").expect("written");
-        // An image that carries nothing for emergency and rescue mode.
-        assert_eq!(
-            laid_over(root).expect("laid"),
-            ["atomos-early-key.service", "atomos-keyring.service"]
+        // An image that carries nothing for emergency and rescue mode is
+        // none atomos builds: nothing is laid, and the file is named.
+        let missing = laid_over(root).expect_err("no drop-in for rescue mode");
+        assert!(
+            missing.to_string().starts_with(&format!(
+                "reading /{}: ",
+                atomos_init::slot::RESCUED_ON_TRIAL
+            )),
+            "{}",
+            atomos_journal::said(&missing)
         );
+        assert!(!root.join(atomos_init::slot::RUNTIME_UNITS).exists());
         std::fs::write(
             root.join(atomos_init::slot::RESCUED_ON_TRIAL),
             "RuntimeMaxSec=15min\n",

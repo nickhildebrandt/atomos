@@ -901,57 +901,97 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
     assert!(!said(&asking).contains("ATOMOS_PERIODS"));
 }
 
-#[test]
-fn an_image_built_before_claims_carried_breakers_is_tested_all_the_same() {
-    // One without `.breaks`, as images were made before: a test image is made
-    // from it, with none either -- the same sections, laid out alike.
-    let (mut image, open) = atomos_image::uki::open(
-        &common::stub(),
-        &[
-            atomos_image::uki::Payload {
-                section: Section::OsRelease,
-                data: b"ID=atomos\n",
-            },
-            atomos_image::uki::Payload {
-                section: Section::Cmdline,
-                data: b"atomos.upper_size=50%",
-            },
-            atomos_image::uki::Payload {
-                section: Section::Uname,
-                data: VERSION.as_bytes(),
-            },
-            atomos_image::uki::Payload {
-                section: Section::Claims,
-                data: b"the claims\n",
-            },
-            atomos_image::uki::Payload {
-                section: Section::Networks,
-                data: b"",
-            },
-            atomos_image::uki::Payload {
-                section: Section::World,
-                data: b"",
-            },
-            atomos_image::uki::Payload {
-                section: Section::Linux,
-                data: b"a kernel",
-            },
-        ],
-        Section::Initrd,
-    )
-    .expect("opened");
+/// An image as a build lays one out, of the sections `claims` and
+/// `breakers` -- none where it is `None` -- and the others' least.
+fn laid_out(claims: &[u8], breakers: Option<&[u8]>) -> Vec<u8> {
+    let mut payloads = vec![
+        atomos_image::uki::Payload {
+            section: Section::OsRelease,
+            data: b"ID=atomos\n",
+        },
+        atomos_image::uki::Payload {
+            section: Section::Cmdline,
+            data: b"atomos.upper_size=50%",
+        },
+        atomos_image::uki::Payload {
+            section: Section::Uname,
+            data: VERSION.as_bytes(),
+        },
+        atomos_image::uki::Payload {
+            section: Section::Claims,
+            data: claims,
+        },
+        atomos_image::uki::Payload {
+            section: Section::Networks,
+            data: b"",
+        },
+        atomos_image::uki::Payload {
+            section: Section::World,
+            data: b"",
+        },
+    ];
+    if let Some(breakers) = breakers {
+        payloads.push(atomos_image::uki::Payload {
+            section: Section::Breakers,
+            data: breakers,
+        });
+    }
+    payloads.push(atomos_image::uki::Payload {
+        section: Section::Linux,
+        data: b"a kernel",
+    });
+    let (mut image, open) =
+        atomos_image::uki::open(&common::stub(), &payloads, Section::Initrd).expect("opened");
     image.extend_from_slice(b"an initrd");
-    let older = open.close(image).expect("an image");
+    open.close(image).expect("an image")
+}
+
+#[test]
+fn an_image_without_its_breakers_is_made_no_test_image() {
+    // Every image atomos builds carries `.breaks`; one without it is none
+    // this atomos built, and nothing before 1.0 is read (decision 0082).
+    let without = laid_out(b"the claims\n", None);
     assert!(
-        carried(&older, Section::Breakers).is_err(),
+        carried(&without, Section::Breakers).is_err(),
         "none, as it was made"
     );
-    let tested = deliver::tested(&older, b"a daemon", deliver::TestParts::default())
-        .expect("a test image all the same");
-    assert!(carried(&tested, Section::Breakers).is_err());
-    assert_eq!(
-        carried(&tested, Section::Claims).expect("its claims"),
-        b"the claims\n"
+    let refused = deliver::tested(&without, b"a daemon", deliver::TestParts::default());
+    let Err(refused) = refused else {
+        panic!("a test image made of an image without `.breaks`");
+    };
+    assert!(
+        matches!(refused, deliver::Error::Unbuilt(".breaks")),
+        "{refused:?}"
+    );
+    let said = atomos_journal::said(&refused);
+    assert!(
+        said.contains("no image this atomos built")
+            && said.contains("decision 0082")
+            && said.contains("build it again"),
+        "{said}"
+    );
+}
+
+#[test]
+fn an_image_whose_sections_do_not_read_is_made_no_test_image_and_said_so() {
+    // Neither is an image of another form: a section that is not text, and
+    // an image cut short after its stub, are said for what they are.
+    let parts = deliver::TestParts::default;
+    let laid = laid_out(&[0xff, 0xfe], Some(b""));
+    let refused = deliver::tested(&laid, b"a daemon", parts());
+    assert!(
+        matches!(&refused, Err(deliver::Error::Uki(atomos_image::uki::Error::Unreadable(why)))
+            if why == "its .claims section is not text"),
+        "{refused:?}"
+    );
+    let whole = laid_out(b"the claims\n", Some(b""));
+    let stub = atomos_image::uki::stub_of(&whole).expect("its stub");
+    let cut = whole.get(..=stub.len()).expect("longer than its stub");
+    let refused = deliver::tested(cut, b"a daemon", parts());
+    assert!(
+        matches!(&refused, Err(deliver::Error::Uki(atomos_image::uki::Error::Unreadable(why)))
+            if why.contains("past the end of the file")),
+        "{refused:?}"
     );
 }
 

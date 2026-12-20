@@ -582,12 +582,9 @@ fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), Error> {
     .at())
 }
 
-/// A login or group name, or a numeric id.
-///
-/// Numeric ids are passed through because there is nothing to check them
-/// against: an id is whatever the image says it is, and the configuration
-/// cannot know. A *name* can be cross-checked, and is — in
-/// [`crate::coherence`].
+/// A login or group name, and never a numeric id (C-4, Q-337): an id is
+/// whatever the image says it is, and the configuration cannot know. A
+/// *name* can be cross-checked, and is -- in [`crate::coherence`].
 fn validate_account(path: &str, value: &Spanned<String>, field: &str) -> Result<(), Error> {
     let text = &value.value;
 

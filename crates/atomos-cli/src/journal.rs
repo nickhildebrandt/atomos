@@ -872,7 +872,7 @@ mod tests {
         std::fs::write(&unread, ARCHIVED).expect("a file");
         std::fs::set_permissions(&unread, std::fs::Permissions::from_mode(0o000))
             .expect("unreadable");
-        let asking = Asking::holding(holder, None);
+        let asking = Asking::holding(holder);
         let run = || {
             verified(
                 &Asked {
@@ -919,7 +919,7 @@ mod tests {
                 &atomos_testkit::sealed::put_away_empty(ACTIVE),
             )],
         );
-        let asking = Asking::holding(holder, None);
+        let asking = Asking::holding(holder);
         let run = |recorded: &str| {
             verified(
                 &Asked {

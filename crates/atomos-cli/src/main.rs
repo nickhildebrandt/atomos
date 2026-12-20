@@ -272,10 +272,6 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
             config,
             fingerprint,
         } => vault::create(&found(config)?, fingerprint, &asking, output),
-        Secrets::Move {
-            config,
-            fingerprint,
-        } => vault::move_to_administrators(&found(config)?, fingerprint, &asking, output),
         Secrets::Set { words, file } => {
             let (config, words) = reading::with_words(words, 1)?;
             vault::set(&config, &words[0], file.as_deref(), &asking, output)

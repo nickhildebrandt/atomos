@@ -624,8 +624,8 @@ pub(crate) fn made_by(kind: atomos_config::accounts::Kind, name: &str) -> String
             "{} creates it when it is installed, and nothing installed it",
             atomos_config::near::either(&packages)
         ),
-        _ => "An account is created by the package that owns it or declared under `users`; a \
-              numeric id is taken as it is"
-            .to_owned(),
+        _ => {
+            "An account is created by the package that owns it or declared under `users`".to_owned()
+        }
     }
 }

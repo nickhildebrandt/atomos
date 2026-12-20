@@ -343,7 +343,8 @@ functions (991 in `src/`, 2,164 in `tests/`), 95 property tests.
       `atomos-testd/src/nft_answered.json`.
   - **Reads across crates:**
     - `cli/tests/vault.rs:1412` reads
-      `../../atomos-vault/tests/fixtures/before-openssl.vault`;
+      `../../atomos-vault/tests/fixtures/before-openssl.vault` (the
+      fixture and its test removed 2026-12-20, decision 0082);
     - `cli/tests/ssh_limit.rs:14` uses `include_str!` on
       `atomos-testd/src/probe.rs`;
     - the unit test in `engine/src/openpgp/key.rs:652` reads

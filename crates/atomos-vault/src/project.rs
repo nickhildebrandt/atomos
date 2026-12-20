@@ -224,13 +224,6 @@ pub struct Sealed {
 }
 
 impl Sealed {
-    /// Whether it keeps an [`Anchor`]: a vault written before it did keeps
-    /// none until it is written again.
-    #[must_use]
-    pub fn is_anchored(&self) -> bool {
-        self.anchor.is_some()
-    }
-
     /// The fingerprints of the keys it is encrypted to, in order.
     pub fn recipients(&self) -> impl Iterator<Item = &str> {
         self.recipients.keys().map(String::as_str)
@@ -253,7 +246,9 @@ impl Sealed {
 ///
 /// # Errors
 ///
-/// [`Error::Damaged`], saying what about the file is not a project's vault.
+/// [`Error::PassphraseForm`] for a vault sealed under a passphrase, as a
+/// project's was before decision 0057; [`Error::Damaged`], saying what about
+/// the file is not a project's vault, for anything else.
 pub fn read(written: &str) -> Result<Sealed, Error> {
     let damaged = |what: String| Error::Damaged { what };
     let mut start = 0;
@@ -267,6 +262,9 @@ pub fn read(written: &str) -> Result<Sealed, Error> {
         start += raw.len();
         let line = raw.strip_suffix('\n').unwrap_or(raw);
         if first {
+            if line == format::MAGIC {
+                return Err(Error::PassphraseForm);
+            }
             if line != MAGIC {
                 return Err(damaged(format!("the first line is not {MAGIC:?}")));
             }
@@ -465,7 +463,7 @@ impl Vault {
         })
     }
 
-    /// The [`Anchor`] it keeps; none for a vault written before it kept one.
+    /// The [`Anchor`] it keeps; none for an escrow, which keeps none.
     ///
     /// # Errors
     ///
@@ -611,29 +609,6 @@ impl Vault {
         Ok(vault)
     }
 
-    /// Every entry of the vault `written` once was -- a machine's form of it,
-    /// sealed under a passphrase, as a project's vault was before decision
-    /// 0057 -- opened with `passphrase` and put into a new vault for
-    /// `administrators`: the migration, which leaves the old file to its
-    /// caller.
-    ///
-    /// # Errors
-    ///
-    /// What [`crate::Vault::open`] says of the old one -- [`Error::Passphrase`]
-    /// above all -- and what [`Self::create`] says of the new.
-    pub fn migrated(
-        written: &str,
-        passphrase: &SecretBox<str>,
-        administrators: &[PublicKey],
-    ) -> Result<Self, Error> {
-        let old = crate::Vault::open(written, passphrase)?;
-        let mut vault = Self::create(administrators)?;
-        for name in crate::Vault::names(written)? {
-            vault.put(&name, &old.get(&name)?)?;
-        }
-        Ok(vault)
-    }
-
     /// The vault as it is written down: its recipients in the order of
     /// their fingerprints, its entries in the order of their names, and the
     /// seal over every line, made afresh.
@@ -711,7 +686,6 @@ fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::password::Cost;
     use secrecy::{ExposeSecret as _, SecretBox};
 
     use super::{Anchor, MAGIC, Vault, read, said};
@@ -887,7 +861,7 @@ mod tests {
         let seal = good.lines().last().expect("the seal").to_owned();
         for (text, said) in [
             (String::new(), "first line"),
-            ("atomos vault\n".to_owned(), "first line"),
+            ("atomos vault?\n".to_owned(), "first line"),
             (format!("{MAGIC}\n{seal}\nmore\n"), "after the seal"),
             (format!("{MAGIC}\nsealed !!\n"), "seal is not base64"),
             (
@@ -944,38 +918,38 @@ mod tests {
     }
 
     #[test]
-    fn what_a_key_could_not_do_is_said_as_it_said_it() {
-        let error = said(&crate::administrator::Error::Passphrase);
-        assert!(matches!(&error, Error::Unusable { what } if what.contains("passphrase")));
+    fn a_vault_sealed_under_a_passphrase_is_refused_as_a_former_form_and_not_as_damage() {
+        // The form a project's vault had before decision 0057: a machine's,
+        // sealed under a passphrase. Said for what it is, with decision 0082
+        // and what to do, whatever it holds and opened by nothing.
+        let mut machine = crate::Vault::create(
+            &SecretBox::new(Box::from("a passphrase")),
+            atomos_cryptography::password::Cost::FLOOR,
+        )
+        .expect("made");
+        machine.put("isp", &secret("line")).expect("put");
+        let written = machine.written().expect("written");
+        let refused = read(&written).expect_err("not a project's vault");
+        assert!(matches!(refused, Error::PassphraseForm), "{refused:?}");
+        let said = atomos_journal::said(&refused);
+        assert!(
+            said.contains("decision 0082")
+                && said.contains("move it away")
+                && said.contains("`atomos vault init`")
+                && !said.contains("not a vault that can be read"),
+            "{said}"
+        );
+        let admins = keys(1);
+        assert!(matches!(
+            Vault::open(&written, &admins[0]),
+            Err(Error::PassphraseForm)
+        ));
     }
 
     #[test]
-    fn a_passphrase_vault_is_migrated_whole_to_its_administrators() {
-        let admins = keys(2);
-        let passphrase = SecretBox::new(Box::from("the old passphrase"));
-        let mut old = crate::Vault::create(&passphrase, Cost::FLOOR).expect("made");
-        old.put("isp", &secret("line")).expect("put");
-        old.put("passphrase_gw", &secret("machine")).expect("put");
-        let written = old.written().expect("written");
-        let migrated = Vault::migrated(&written, &passphrase, &public(&admins)).expect("migrated");
-        let written = migrated.written().expect("written");
-        for admin in &admins {
-            let opened = Vault::open(&written, admin).expect("opens");
-            assert_eq!(opened.names().collect::<Vec<_>>(), ["isp", "passphrase_gw"]);
-            assert_eq!(
-                opened
-                    .get("passphrase_gw")
-                    .expect("held")
-                    .expose_secret()
-                    .as_slice(),
-                b"machine"
-            );
-        }
-        let wrong = SecretBox::new(Box::from("not the passphrase"));
-        assert!(matches!(
-            Vault::migrated(&old.written().expect("written"), &wrong, &public(&admins)),
-            Err(Error::Passphrase)
-        ));
+    fn what_a_key_could_not_do_is_said_as_it_said_it() {
+        let error = said(&crate::administrator::Error::Passphrase);
+        assert!(matches!(&error, Error::Unusable { what } if what.contains("passphrase")));
     }
 
     mod properties {
@@ -1053,9 +1027,8 @@ mod tests {
             .collect();
         let mut vault = Vault::create(&publics).expect("made");
         vault.put("isp", &secret("hunter2")).expect("put");
-        // A vault written before it kept one keeps none.
+        // One that keeps none, as an escrow, reads as one.
         let before = vault.written().expect("written");
-        assert!(!read(&before).expect("reads").is_anchored());
         assert_eq!(
             Vault::open(&before, &held[0])
                 .expect("opens")
@@ -1066,7 +1039,6 @@ mod tests {
         let anchor = anchor_of(&held, &recovery, 2);
         vault.anchored(&anchor).expect("anchored");
         let written = vault.written().expect("written");
-        assert!(read(&written).expect("reads").is_anchored());
         assert!(
             written
                 .lines()

@@ -68,9 +68,9 @@ pub struct Root {
     pub data_blocks: u64,
     /// Where the tree begins on its partition, in bytes.
     pub hash_offset: u64,
-    /// The parity, where there is one: its offset in bytes on the verity
-    /// partition, and its roots.
-    pub parity: Option<(u64, u8)>,
+    /// The parity: its offset in bytes on the verity partition, and its
+    /// roots.
+    pub parity: (u64, u8),
 }
 
 /// A command line that names a verified root and says it wrong.
@@ -137,7 +137,7 @@ pub fn read(cmdline: &str) -> Result<Option<Root>, Error> {
         salt: String::new(),
         data_blocks: 0,
         hash_offset: 0,
-        parity: None,
+        parity: (0, 0),
     };
     let (mut fec_offset, mut fec_roots) = (None, None);
     let number = |value: &str, what| value.parse::<u64>().map_err(|_| Error::Value(what));
@@ -174,8 +174,8 @@ pub fn read(cmdline: &str) -> Result<Option<Root>, Error> {
         return Err(Error::Value("hash-offset"));
     }
     root.parity = match (fec_offset, fec_roots) {
-        (Some(offset), Some(roots)) if offset.is_multiple_of(BLOCK) => Some((offset, roots)),
-        (None, None) => None,
+        (Some(offset), Some(roots)) if offset.is_multiple_of(BLOCK) => (offset, roots),
+        (None, None) => return Err(Error::Missing("fec-offset and fec-roots")),
         _ => return Err(Error::Value("fec-offset and fec-roots")),
     };
     Ok(Some(root))
@@ -216,16 +216,14 @@ impl Root {
             "1 {data} {hash} {BLOCK} {BLOCK} {} {start} sha256 {} {}",
             self.data_blocks, self.root_hash, self.salt
         );
-        match self.parity {
-            // The parity covers the image and the tree, which ends where it
-            // begins.
-            Some((offset, roots)) => format!(
-                "{line} 8 use_fec_from_device {hash} fec_roots {roots} fec_blocks {} fec_start {}",
-                self.data_blocks + offset / BLOCK - start,
-                offset / BLOCK
-            ),
-            None => line,
-        }
+        // The parity covers the image and the tree, which ends where it
+        // begins.
+        let (offset, roots) = self.parity;
+        format!(
+            "{line} 8 use_fec_from_device {hash} fec_roots {roots} fec_blocks {} fec_start {}",
+            self.data_blocks + offset / BLOCK - start,
+            offset / BLOCK
+        )
     }
 }
 
@@ -397,7 +395,7 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
         );
         assert_eq!(root.data_blocks, 60_251);
         assert_eq!(root.hash_offset, 4096);
-        assert_eq!(root.parity, Some((1_953_792, 2)));
+        assert_eq!(root.parity, (1_953_792, 2));
         assert_eq!(root.sectors(), 60_251 * 8);
         // Its slot is told by the salt and the top block hashing to it.
         let top = root.top(b"the top block");
@@ -515,9 +513,12 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
             "",
         );
         assert_eq!(read(&saltless), Err(Error::Missing("salt")));
-        // Without parity at all, a root still reads: an image made before it.
+        // Without parity at all: every image atomos builds has one.
         let plain = WRITTEN.replace(",fec-offset=1953792,fec-roots=2", "");
-        assert_eq!(read(&plain).expect("read").expect("a root").parity, None);
+        assert_eq!(
+            read(&plain),
+            Err(Error::Missing("fec-offset and fec-roots"))
+        );
     }
 
     #[test]
@@ -532,9 +533,6 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
              0909090909090909090909090909090909090909090909090909090909090909 \
              8 use_fec_from_device /dev/vda3 fec_roots 2 fec_blocks 60727 fec_start 477"
         );
-        let mut plain = root();
-        plain.parity = None;
-        assert!(plain.table("a", "b").ends_with("0909"));
     }
 
     #[test]

@@ -190,8 +190,7 @@ pub struct Package {
     /// The source package it was built from, by the name and version dpkg
     /// keeps (its `Source` field, or the package itself where it names
     /// none): what Debian's security tracker files a vulnerability against.
-    /// Absent in a record written before atomos kept it, and for a package
-    /// dpkg did not install.
+    /// Absent for a package dpkg did not install.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<Source>,
     /// The source packages whose code it carries beyond its own, each at

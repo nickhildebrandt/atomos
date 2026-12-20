@@ -620,88 +620,6 @@ fn the_key_of_the_pools_members_is_the_vault_s_own_and_no_pool_s() {
     assert!(members.iter().any(|byte| *byte != 0));
 }
 
-/// What the vaults of `fixtures/move/` were written with.
-const BEFORE_THE_MOVE: &str = "the passphrase of a vault written before the move";
-
-#[test]
-fn what_the_vault_sealed_and_derived_before_its_cryptography_moved_opens_as_it_was() {
-    // Written by the vault as it was at f5fd66de -- its seal, its Argon2id,
-    // its HKDF and its randomness its own -- by the generator its README
-    // holds, and read by atomos-cryptography's (decision 0074): every
-    // byte a vault, a runtime vault and an early key hold opens as it was
-    // written, and every key derived is the one derived then.
-    use secrecy::ExposeSecret as _;
-
-    let written = include_str!("fixtures/move/before-the-move.vault");
-    let runtime = include_str!("fixtures/move/before-the-move.runtime");
-    let early = include_str!("fixtures/move/before-the-move.early");
-    let keys: std::collections::BTreeMap<&str, &str> =
-        include_str!("fixtures/move/before-the-move.keys")
-            .lines()
-            .filter_map(|line| line.rsplit_once(' '))
-            .collect();
-    let vault = Vault::open(written, &phrase(BEFORE_THE_MOVE)).expect("it opens");
-    assert_eq!(seen(&vault, "wlan_office"), b"the wireless passphrase");
-    assert_eq!(seen(&vault, "pppoe-isp"), b"hunter2");
-    assert_eq!(
-        hex::encode(vault.pool_key("tank").expect("a key").expose_secret()),
-        keys["pool tank"]
-    );
-    assert_eq!(
-        hex::encode(vault.members_key().expect("a key").expose_secret()),
-        keys["members"]
-    );
-    let runtime = Runtime::open(runtime, vault.runtime_key().expect("a key")).expect("it opens");
-    assert_eq!(
-        runtime
-            .get("wireguard")
-            .expect("the entry")
-            .expose_secret()
-            .as_slice(),
-        b"a private key"
-    );
-    let early = atomos_vault::EarlyKey::open(early, &phrase(BEFORE_THE_MOVE)).expect("it opens");
-    assert_eq!(hex::encode(early.bytes()), keys["early"]);
-    // And what is written now is read back by the same code.
-    let again = vault.written().expect("written");
-    let reopened = Vault::open(&again, &phrase(BEFORE_THE_MOVE)).expect("it opens");
-    assert_eq!(seen(&reopened, "pppoe-isp"), b"hunter2");
-}
-
-#[test]
-fn the_project_vault_and_the_key_written_before_the_move_open_as_they_were() {
-    // A project vault for one administrator, and that administrator's key
-    // file, written by the vault at f5fd66de (fixtures/move/README.md): the
-    // key opens under its passphrase, and the vault's recipient wrapping and
-    // its seal under the key -- atomos-cryptography's seal now -- give every
-    // entry back, the generated one still said to be generated.
-    use atomos_vault::administrator::PrivateKey;
-    use atomos_vault::project;
-    use secrecy::ExposeSecret as _;
-
-    let key = PrivateKey::read(
-        include_str!("fixtures/move/before-the-move.administrator"),
-        &phrase("the administrator's passphrase before the move"),
-    )
-    .expect("the key opens");
-    let written = include_str!("fixtures/move/before-the-move.project");
-    let vault = project::Vault::open(written, &key).expect("it opens");
-    let entry = |name: &str| vault.get(name).expect("the entry").expose_secret().clone();
-    assert_eq!(entry("registry"), b"a registry's token");
-    assert_eq!(entry("backup"), b"a generated backup key");
-    assert!(vault.is_generated("backup") && !vault.is_generated("registry"));
-    // And what is written now is read back by the same code.
-    let again = project::Vault::open(&vault.written().expect("written"), &key).expect("it opens");
-    assert_eq!(
-        again
-            .get("registry")
-            .expect("the entry")
-            .expose_secret()
-            .as_slice(),
-        b"a registry's token"
-    );
-}
-
 #[test]
 fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
     // The shadow a test opens (Q-170): every entry, and the key the machine's
@@ -810,4 +728,94 @@ fn a_generated_secret_is_letters_and_digits_of_its_length_and_each_as_likely() {
             char::from(byte)
         );
     }
+}
+
+/// What the operator's vaults of `fixtures/known/` are sealed under.
+const KNOWN: &str = "the passphrase of a vault written before the move";
+
+#[test]
+fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
+    // Known answers in the format this atomos writes (fixtures/known/): an
+    // operator's vault, its runtime vault and an early key, written once and
+    // never by the tree they test. Every entry opens as it was sealed, and
+    // every key derived -- the passphrase's by Argon2id, the runtime key,
+    // each pool's and the members' by HKDF under their labels -- is the one
+    // pinned: a changed label, cost or derivation fails here.
+    use secrecy::ExposeSecret as _;
+
+    let keys: std::collections::BTreeMap<&str, &str> = include_str!("fixtures/known/operator.keys")
+        .lines()
+        .filter_map(|line| line.rsplit_once(' '))
+        .collect();
+    let vault = Vault::open(
+        include_str!("fixtures/known/operator.vault"),
+        &phrase(KNOWN),
+    )
+    .expect("it opens");
+    assert_eq!(seen(&vault, "wlan_office"), b"the wireless passphrase");
+    assert_eq!(seen(&vault, "pppoe-isp"), b"hunter2");
+    assert_eq!(
+        hex::encode(vault.pool_key("tank").expect("a key").expose_secret()),
+        keys["pool tank"]
+    );
+    assert_eq!(
+        hex::encode(vault.members_key().expect("a key").expose_secret()),
+        keys["members"]
+    );
+    let runtime = Runtime::open(
+        include_str!("fixtures/known/operator.runtime"),
+        vault.runtime_key().expect("a key"),
+    )
+    .expect("it opens");
+    assert_eq!(
+        runtime
+            .get("wireguard")
+            .expect("the entry")
+            .expose_secret()
+            .as_slice(),
+        b"a private key"
+    );
+    let early = atomos_vault::EarlyKey::open(
+        include_str!("fixtures/known/operator.early"),
+        &phrase(KNOWN),
+    )
+    .expect("it opens");
+    assert_eq!(hex::encode(early.bytes()), keys["early"]);
+}
+
+#[test]
+fn the_pinned_administrator_key_opens_the_pinned_project_vault_and_its_anchor() {
+    // An administrator's key file in encrypted PKCS#8 and a project's vault
+    // encrypted to that key and anchored to it (fixtures/known/): the key
+    // opens under its passphrase, the recipient's wrapping and the seal give
+    // every entry back -- the generated one said generated -- and the anchor
+    // names the key as founder and administrator.
+    use atomos_vault::administrator::PrivateKey;
+    use atomos_vault::project;
+    use secrecy::ExposeSecret as _;
+
+    let key = PrivateKey::read(
+        include_str!("fixtures/known/administrator.key"),
+        &phrase("the administrator's passphrase before the move"),
+    )
+    .expect("the key opens");
+    let fingerprint = key.public().expect("its public half").fingerprint();
+    assert_eq!(
+        fingerprint,
+        "SHA256:G7dt1Vb9/bm0etSkq8xoSvbJU8+rqUgqtGbiJI4W72s"
+    );
+    let vault =
+        project::Vault::open(include_str!("fixtures/known/project.vault"), &key).expect("it opens");
+    let entry = |name: &str| vault.get(name).expect("the entry").expose_secret().clone();
+    assert_eq!(entry("registry"), b"a registry's token");
+    assert_eq!(entry("backup"), b"a generated backup key");
+    assert!(vault.is_generated("backup") && !vault.is_generated("registry"));
+    assert_eq!(
+        vault.anchor().expect("it opens"),
+        Some(project::Anchor {
+            founder: Some(fingerprint.clone()),
+            administrators: [fingerprint].into(),
+            ..project::Anchor::default()
+        })
+    );
 }

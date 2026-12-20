@@ -144,8 +144,11 @@ project's configuration, who signs with their own personal key.**
   pinned release; devices refuse anything else it signs.
 - Every administrator can read every secret, offline, in the repository's
   history; leaving rotates what the leaver could read.
-- The vault's format changes; existing projects are translated
-  automatically (Q-331).
+- The vault's format changes. *Amended 2026-12-20 by [0082](0082-no-compatibility-before-1-0.md):*
+  nothing is translated -- the passphrase vault's move (`atomos vault
+  move`, and the first administrator's `admin init` taking one over) is
+  removed, and a vault of that form beside a project is opened by no
+  command.
 - Not decided here: how a device receives the secrets it needs -- the
   image's vault opened at boot ([0031](0031-the-vault-opened-at-boot.md),
   [0033](0033-the-runtime-vault.md)) or its own entries delivered after

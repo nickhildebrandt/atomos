@@ -32,10 +32,9 @@ would say of a member, it says itself, from a table of signatures of its own.
 The list of the members on the ESP, `/efi/EFI/atomos/members.id`, a line per
 member, `<pool>:<n> <partition GUID> <internal|external>`, written by
 whoever marked them — the `vm` target, `atomos install`, `atomos test`, the
-installer. None there — an image built before atomos wrote one — and it
-creates nothing, and says so; a line that is not a member, its GUID and what
-carried its disk, or one listed twice, and the same; and so does a list
-written before atomos wrote what carries each disk.
+installer. None there, and it creates nothing, and says so; a line that is
+not a member, its GUID and what carried its disk, or one listed twice, and
+the same.
 
 Then every disk's partition table, through sysfs — each partition's number,
 size and disk, the disk's table off its device. A member is a partition

@@ -60,10 +60,6 @@ pub const RUNNING_OPTIONS: &str = "umask=0077";
 /// (Q-130, V4).
 pub const ID_FILE: &str = "EFI/atomos/machine.id";
 
-/// Where it was kept before: a machine whose ID is there keeps it, moved to
-/// [`ID_FILE`] the first time it boots after.
-pub const EARLIER_ID_FILE: &str = "EFI/atomos/machine-id";
-
 /// The drivers that read the ESP once its disk is there: FAT, its long names,
 /// and the two character sets Debian's kernel mounts it with by default.
 pub const FAT_MODULES: &[&str] = &["nls_cp437", "nls_ascii", "fat", "vfat"];

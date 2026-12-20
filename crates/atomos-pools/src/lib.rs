@@ -884,11 +884,10 @@ pub enum Unanswered {
         /// Where it is read.
         path: PathBuf,
     },
-    /// The image was built before its members were listed on the ESP.
+    /// The list of its members is not on the ESP.
     #[error(
         "{} is not there: the machine was not given the list of the partitions it may create \
-         its pools on, as an image built before atomos wrote one is not, and creates none -- \
-         build and write it again",
+         its pools on, and creates none -- write the image to its disks again",
         path.display()
     )]
     NoList {
@@ -2675,7 +2674,7 @@ mod tests {
     }
 
     #[test]
-    fn a_list_written_before_the_transport_creates_and_imports_nothing() {
+    fn a_list_without_the_transport_creates_and_imports_nothing() {
         let faked = Faked::new();
         faked.disk("vdb", &[written_entry(MEMBER_TYPE_STORED, "data:1")]);
         faked.partition("vdb", ("vdb1", 1), 80 * MIB, &[]);
@@ -2691,7 +2690,7 @@ mod tests {
             matches!(
                 &why,
                 Unanswered::ListMalformed {
-                    source: super::members::Malformed::Old(old),
+                    source: super::members::Malformed::Line(old),
                     ..
                 } if *old == line
             ),
@@ -2779,7 +2778,7 @@ mod tests {
             why.starts_with("the list of this machine's members on its ESP names no data:2"),
             "{why}"
         );
-        // No list, as an image built before one was written: nothing created.
+        // No list: nothing created.
         std::fs::remove_file(other.machine().members).expect("removed");
         let why = answered(
             &arguments(&["data", "1", "single", "internal"]),

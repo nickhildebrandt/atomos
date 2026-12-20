@@ -77,7 +77,8 @@ the tests and the documentation move with every package.
 ### V3 — What round 14 left
 
 - **W2**: `atomos-https` on OpenSSL (Q-237); the vault on AES-256-GCM-SIV with
-  `atomos vault check` converting (Q-236); Argon2's default 128 MiB or the
+  `atomos vault check` converting (Q-236; the conversion removed
+  2026-12-20 by decision 0082); Argon2's default 128 MiB or the
   floor (Q-245); journal priorities through `tracing` (Q-238); every
   download listed for the owner.
 - **W4**: `libnss-systemd` (Q-232); echo on served networks and through

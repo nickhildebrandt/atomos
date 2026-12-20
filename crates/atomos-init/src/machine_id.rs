@@ -86,16 +86,6 @@ pub(crate) enum Error {
         /// What the system said.
         why: std::io::Error,
     },
-    /// The ID under its earlier name could not be moved.
-    #[error("moving {} to {}: {why}", from.display(), to.display())]
-    Unmoved {
-        /// Where it is.
-        from: PathBuf,
-        /// Where it goes.
-        to: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
     /// The file holds no machine ID.
     #[error("{} is not a machine ID, and is left as it is", path.display())]
     NotAnId {
@@ -400,7 +390,7 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
             why: error,
         });
     }
-    let read_or_made = moved_on(mounted).and_then(|()| read_or_make(&mounted.join(esp::ID_FILE)));
+    let read_or_made = read_or_make(&mounted.join(esp::ID_FILE));
     // Let go before anything else is said: what was written is on the disk
     // once the filesystem is unmounted, and not before.
     let unmounted = sys::unmount(mounted);
@@ -558,24 +548,6 @@ fn each_forgotten(
         }
     }
     done
-}
-
-/// The ID kept under its earlier name on the ESP mounted at `esp`, moved to
-/// where it is kept now -- a machine keeps its ID across the change -- where
-/// there is none there yet.
-fn moved_on(esp: &Path) -> Result<(), Error> {
-    let (earlier, now) = (esp.join(esp::EARLIER_ID_FILE), esp.join(esp::ID_FILE));
-    if now.exists() || !earlier.exists() {
-        return Ok(());
-    }
-    match std::fs::rename(&earlier, &now) {
-        Ok(()) => Ok(()),
-        Err(why) => Err(Error::Unmoved {
-            from: earlier,
-            to: now,
-            why,
-        }),
-    }
 }
 
 /// The ID in the file, or a new one written there where there is no file;
@@ -912,7 +884,7 @@ mod tests {
     use atomos_init::esp::medium::Medium;
     use atomos_init::esp::shared::Shared;
 
-    use super::{each_forgotten, esp, moved_on, repairs};
+    use super::{each_forgotten, esp, repairs};
 
     /// The size of the ESP the tests make.
     const BYTES: u64 = 1 << 30;
@@ -1093,38 +1065,5 @@ mod tests {
             done.left[0].1,
             atomos_init::esp::shared::Error::Io(_)
         ));
-    }
-
-    #[test]
-    fn an_id_under_its_earlier_name_is_moved_and_one_under_its_name_kept() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-init-moved-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let at = temporary.path();
-        std::fs::create_dir_all(at.join("EFI/atomos")).expect("a directory");
-        // Nothing there: nothing moved.
-        moved_on(at).expect("nothing to move");
-        assert!(!at.join(esp::ID_FILE).exists());
-        // Under its earlier name: moved, the ID as it was.
-        let id = "0123456789abcdef0123456789abcdef\n";
-        std::fs::write(at.join(esp::EARLIER_ID_FILE), id).expect("written");
-        moved_on(at).expect("moved");
-        assert_eq!(
-            std::fs::read_to_string(at.join(esp::ID_FILE)).expect("there"),
-            id
-        );
-        assert!(!at.join(esp::EARLIER_ID_FILE).exists());
-        // Both there: the one under its name is the machine's.
-        std::fs::write(
-            at.join(esp::EARLIER_ID_FILE),
-            "ffffffffffffffffffffffffffffffff\n",
-        )
-        .expect("written");
-        moved_on(at).expect("left");
-        assert_eq!(
-            std::fs::read_to_string(at.join(esp::ID_FILE)).expect("there"),
-            id
-        );
     }
 }

@@ -142,6 +142,12 @@ admitter's own check refuse it, and every command that reads the project
 says a key within thirty days of its day and refuses one past its `GRACE`,
 which nobody can renew any more and to which the vault is still encrypted.
 
+*Amended 2026-12-20 by [0082](0082-no-compatibility-before-1-0.md): the move below is removed --
+no command opens a vault sealed under a passphrase beside a project, and
+no first administrator takes one over; and a project's vault that keeps no
+anchor is refused where it is opened, the `vault-unanchored` warning gone.
+What follows records what was built.*
+
 **A vault sealed under a passphrase is moved by an explicit step**: by the
 first administrator's `atomos admin init`, to their own key alone, or by
 `atomos vault move`, to every administrator the project admits -- each

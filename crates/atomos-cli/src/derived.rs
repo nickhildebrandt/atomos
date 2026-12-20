@@ -590,9 +590,12 @@ mod tests {
         )
         .expect("a project");
         let key = PrivateKey::generate().expect("a key");
-        let vault = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        let mut vault = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        vault
+            .anchored(&crate::vault::anchor_now(&project).expect("an anchor"))
+            .expect("anchored");
         crate::vault::write_project(&crate::vault::beside(&project), &vault).expect("written");
-        (temporary, project, Asking::holding(key.clone(), None), key)
+        (temporary, project, Asking::holding(key.clone()), key)
     }
 
     /// The vault at `path`, opened with `key`.

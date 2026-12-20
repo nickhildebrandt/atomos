@@ -10,7 +10,7 @@ the configuration.
 it to any feed. It names how many components, and why for each kind:
 
 ```text
-warning[not-assessed]: gw: 212 packages name no source: the bill was written before atomos recorded sources -- build the image again to scan it
+warning[not-assessed]: gw: 212 packages name no source package, which every vulnerability of Debian's is filed against
 warning[not-assessed]: gw: 3 components of an ecosystem a scan has no feed for yet (roadmap M4.4): a, b, c
 warning[not-assessed]: gw: 1 package atomos built from a release of no upstream a scan knows: atomos-other
 ```
@@ -32,9 +32,9 @@ where that release is of no upstream a scan knows, or the bill names none.
 
 ## What to do
 
-For packages that name no source: build the image again with this atomos,
-whose bill names every package's source -- and, for a package atomos built,
-the release it was built from -- and scan the new bill. For components of
+For packages that name no source: the bill is none this atomos wrote, whose
+bill names every package's source -- and, for a package atomos built, the
+release it was built from; scan the bill of an image this atomos built. For components of
 another ecosystem: nothing yet; roadmap M4.4 brings their feeds. For a
 package atomos built from a release of no upstream a scan knows: that is a
 fault of atomos's, which a test of its own should have caught -- report it;

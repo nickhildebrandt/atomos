@@ -23,9 +23,6 @@
 //!   of the recorded state are what the extractor chooses from, and the image
 //!   is held to the record's list of them after the steps have run.
 //!
-//! A record that names a base image was written before Q-375, by an atomos
-//! whose images started from one; it is refused, saying so ([`Recorded::read`]).
-//!
 //! Wherever an input cannot be had as recorded, the build is refused, naming
 //! the input ([`Refusal`]): it is a build of other inputs, which is a new
 //! build, not this one again.
@@ -38,6 +35,7 @@ use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_oci::fetch::Wanted;
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 
 use crate::manifest::{Archive, Package, Variable};
 use crate::plan::Plan;
@@ -52,14 +50,12 @@ use crate::variables::Filled;
 pub struct Refusal(pub String);
 
 /// What a build from a record reads of it: its inputs.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recorded {
     /// The atomos that built it, by its version.
     pub atomos: String,
     /// The commit that atomos was built from, as it says it to `--version`;
-    /// none where it did not know it, or the record is older than that
-    /// (decision 0068).
-    #[serde(default)]
+    /// none where it did not know it (decision 0068).
     pub commit: Option<String>,
     /// The configuration's `name`.
     pub configuration: String,
@@ -73,6 +69,56 @@ pub struct Recorded {
     pub packages: Vec<Package>,
     /// Every package the initramfs carries something of.
     pub initramfs: Vec<Package>,
+}
+
+/// A record as the build writes it ([`crate::manifest::Manifest`]): every
+/// field it has named, and a field it has not refused -- no record of
+/// another form is read (decision 0082). What a build from it does not take
+/// is only held to be there.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Whole {
+    atomos: String,
+    commit: Option<String>,
+    configuration: String,
+    archive: Option<Archive>,
+    variables: Vec<Variable>,
+    steps: Vec<Step>,
+    packages: Vec<Package>,
+    initramfs: Vec<Package>,
+    #[serde(rename = "built")]
+    _built: IgnoredAny,
+    #[serde(rename = "version")]
+    _version: IgnoredAny,
+    #[serde(rename = "image")]
+    _image: IgnoredAny,
+    #[serde(rename = "outputs")]
+    _outputs: IgnoredAny,
+    #[serde(rename = "release")]
+    _release: IgnoredAny,
+    #[serde(rename = "tooling")]
+    _tooling: IgnoredAny,
+    #[serde(rename = "warnings")]
+    _warnings: IgnoredAny,
+    #[serde(rename = "requirements")]
+    _requirements: IgnoredAny,
+    #[serde(rename = "hardware_warnings")]
+    _hardware_warnings: IgnoredAny,
+}
+
+impl From<Whole> for Recorded {
+    fn from(whole: Whole) -> Self {
+        Self {
+            atomos: whole.atomos,
+            commit: whole.commit,
+            configuration: whole.configuration,
+            archive: whole.archive,
+            variables: whole.variables,
+            steps: whole.steps,
+            packages: whole.packages,
+            initramfs: whole.initramfs,
+        }
+    }
 }
 
 /// One step of the plan, as the record names it.
@@ -111,18 +157,7 @@ impl Recorded {
                 atomos_journal::said(&error)
             ))
         };
-        let value: serde_json::Value = serde_json::from_str(text).map_err(unread)?;
-        // The base image a record written before Q-375 names: none in one
-        // this atomos writes.
-        if value.get("base").is_some() {
-            return Err(Refusal(
-                "the record names the base image its build started from: it was written before \
-                 Q-375, by an atomos whose images started from one, and this atomos lays every \
-                 root from Debian's packages -- a build of other inputs, not this one again"
-                    .to_owned(),
-            ));
-        }
-        let recorded: Self = serde_json::from_value(value).map_err(unread)?;
+        let recorded = Self::from(serde_json::from_str::<Whole>(text).map_err(unread)?);
         if recorded.atomos != ATOMOS {
             return Err(Refusal(format!(
                 "the record was built by atomos {}, and this is atomos {ATOMOS}: the atomos that \
@@ -140,7 +175,7 @@ impl Recorded {
     /// no record that this atomos can read at all.
     #[must_use]
     pub fn earlier(text: &str) -> Option<Self> {
-        serde_json::from_str(text).ok()
+        serde_json::from_str::<Whole>(text).ok().map(Self::from)
     }
 
     /// The archive's state the record names, with the release files it is
@@ -295,8 +330,8 @@ fn identified(recorded: Option<&str>, this: Option<&str>) -> Result<(), Refusal>
     match (recorded, this) {
         (None, _) => Err(Refusal(format!(
             "the record names no commit of the atomos {ATOMOS} that built it: that atomos did \
-             not know it, or was older than decision 0068, and an atomos whose commit is unknown \
-             is an input no build can be held to"
+             not know it, and an atomos whose commit is unknown is an input no build can be held \
+             to"
         ))),
         (Some(recorded), None) => Err(Refusal(format!(
             "the record was built by atomos {ATOMOS} of {recorded}, and this is atomos {ATOMOS} \
@@ -715,22 +750,36 @@ mod tests {
     #[test]
     fn a_record_is_read_as_the_inputs_it_names() {
         assert_eq!(read(&written(|_| {})), Ok(recorded()));
-        // One written before Q-375 names the base image it started from: no
-        // build of it, saying why.
-        let based = read(&written(|value| {
-            value["base"] = serde_json::json!({
-                "reference": "debian:trixie-slim",
-                "digest": format!("sha256:{}", "c".repeat(64)),
-            });
-        }));
-        assert!(
-            based.is_err_and(|refused| refused.0.contains("written before Q-375")),
-            "a record that names a base image"
-        );
         // A build that installed nothing names no archive, and is one too.
         let nothing =
             read(&written(|value| value["archive"] = serde_json::Value::Null)).expect("read");
         assert_eq!(nothing.state(), Ok(None));
+    }
+
+    #[test]
+    fn a_record_with_a_field_of_another_form_or_without_one_is_refused() {
+        // Every field the build writes is named, and no other read: the
+        // base image's line of an atomos before, or a field left out, is a
+        // record of another form, which is not read (decision 0082).
+        assert_eq!(read(&written(|_| ())), Ok(recorded()));
+        let based = written(|value| value["base"] = "debian:trixie".into());
+        let refused = read(&based).expect_err("another form");
+        assert!(
+            refused.0.starts_with("it is not the record of a build: ")
+                && refused.0.contains("unknown field `base`"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
+        assert_eq!(Recorded::earlier(&based), None);
+        let without = written(|value| {
+            value.as_object_mut().expect("an object").remove("tooling");
+        });
+        let refused = read(&without).expect_err("another form");
+        assert!(
+            refused.0.contains("missing field `tooling`"),
+            "{}",
+            atomos_journal::said(&refused)
+        );
     }
 
     #[test]
@@ -761,22 +810,22 @@ mod tests {
                 )))
             );
         }
-        // A record that names no commit -- its atomos did not know it, or it
-        // is older than the field -- whatever this atomos knows of its own.
+        // A record that names no commit -- its atomos did not know it, or the
+        // key is left out -- whatever this atomos knows of its own.
         let unknown = Refusal(format!(
             "the record names no commit of the atomos {ATOMOS} that built it: that atomos did \
-             not know it, or was older than decision 0068, and an atomos whose commit is unknown \
-             is an input no build can be held to"
+             not know it, and an atomos whose commit is unknown is an input no build can be held \
+             to"
         ));
-        let older = written(|value| {
+        let without = written(|value| {
             value.as_object_mut().expect("an object").remove("commit");
         });
         let null = written(|value| value["commit"] = serde_json::Value::Null);
         for (text, reads) in [
             (&null, Some(BUILDER)),
-            (&older, Some(BUILDER)),
+            (&without, Some(BUILDER)),
             (&null, None),
-            (&older, None),
+            (&without, None),
         ] {
             assert_eq!(Recorded::read(text, reads), Err(unknown.clone()), "{text}");
         }

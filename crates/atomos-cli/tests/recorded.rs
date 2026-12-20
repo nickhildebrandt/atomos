@@ -219,29 +219,6 @@ fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_
 }
 
 #[test]
-fn a_record_that_names_a_base_image_is_refused_as_one_of_other_inputs() {
-    // Written before Q-375, when every image started from one.
-    let at = project_of("based", &["gw"]);
-    record(&at, env!("CARGO_PKG_VERSION"));
-    let written = at.join("gw.manifest.json");
-    let mut based: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&written).expect("the record"))
-            .expect("JSON");
-    based["base"] = serde_json::json!({
-        "reference": "debian:trixie-slim",
-        "digest": format!("sha256:{}", "c".repeat(64)),
-    });
-    std::fs::write(&written, based.to_string()).expect("a record");
-    let (ok, said) = build(
-        &at,
-        &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
-    );
-    assert!(!ok, "{said}");
-    assert!(said.contains("written before Q-375"), "{said}");
-    assert!(!at.join("cache").exists(), "nothing was opened: {said}");
-}
-
-#[test]
 fn a_record_is_of_one_machine_and_a_build_of_several_is_refused() {
     let at = project_of("several", &["gw", "desk"]);
     record(&at, env!("CARGO_PKG_VERSION"));

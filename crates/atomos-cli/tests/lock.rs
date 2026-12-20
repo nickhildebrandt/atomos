@@ -3,8 +3,7 @@
 //! The project's lock list through the binary: `atomos build --locked` and
 //! `atomos lock update` refuse what they cannot build from before anything
 //! is fetched -- no lock list, one that does not read, no project -- and a
-//! build held to one is refused an archive the lock list names no state of,
-//! and one that names a base image, as lock lists written before Q-375 did.
+//! build held to one is refused an archive the lock list names no state of.
 //! What a build takes of the archive by it is the engine's, tested there
 //! against snapshot.debian.org's fixtures; what it writes back and says, the
 //! command's own tests.
@@ -105,7 +104,10 @@ fn a_lock_list_that_does_not_read_is_refused_by_a_build_and_by_its_update() {
     assert!(said.contains("line 1"), "{said}");
     let (code, said) = exited_and_said(&at, &["lock", "update", "--cache", "cache"]);
     assert_eq!(code, Some(1), "{said}");
-    assert!(said.contains("reading the lock list "), "{said}");
+    assert!(
+        said.contains("reading the lock list ") && said.contains("move it away"),
+        "{said}"
+    );
     assert_eq!(
         std::fs::read_to_string(at.join("atomos.project.lock")).expect("there"),
         "package vim\n",
@@ -183,38 +185,6 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
         Lock::default().text()
     );
     assert!(!at.join("gw.efi").exists(), "{said}");
-}
-
-#[test]
-fn a_lock_list_that_names_a_base_image_is_refused_saying_how_to_write_it_again() {
-    // Written before Q-375, when every image started from one.
-    let at = project_saying(
-        "based",
-        &["gw"],
-        "users:\n  - name: nick\n    service: false\n",
-    );
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
-    let written = format!("{}base sha256:{}\n", Lock::default().text(), "c".repeat(64));
-    std::fs::write(at.join("atomos.project.lock"), &written).expect("written");
-    let (code, said) = exited_and_said(
-        &at,
-        &[
-            "build",
-            "gw.atomos.yaml",
-            "--locked",
-            "--init",
-            "program",
-            "--cache",
-            "cache",
-        ],
-    );
-    assert_eq!(code, Some(1), "{said}");
-    assert!(said.contains("atomos lock update"), "{said}");
-    assert_eq!(
-        std::fs::read_to_string(at.join("atomos.project.lock")).expect("there"),
-        written,
-        "and leaves it as it was"
-    );
 }
 
 #[test]

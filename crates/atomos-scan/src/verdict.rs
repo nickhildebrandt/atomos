@@ -106,8 +106,8 @@ fn unassessed(image: &Image) -> (Vec<Warning>, bool) {
     if unsourced > 0 {
         let (packages, verb) = counted(unsourced, "package");
         said.push(format!(
-            "{name}: {packages} {verb} no source: the bill was written before atomos recorded \
-             sources -- build the image again to scan it"
+            "{name}: {packages} {verb} no source package, which every vulnerability of \
+             Debian's is filed against"
         ));
     }
     let unversioned = named(Reason::NoVersion).len();
@@ -308,8 +308,8 @@ mod tests {
         assert_eq!(
             said(&unsourced),
             [
-                "not-assessed gw: 2 packages name no source: the bill was written before \
-                 atomos recorded sources -- build the image again to scan it",
+                "not-assessed gw: 2 packages name no source package, which every \
+                 vulnerability of Debian's is filed against",
                 "not-assessed gw: 1 Debian package names a source package with no version, \
                  which no feed can be held to",
             ]
@@ -359,8 +359,8 @@ mod tests {
         assert_eq!(
             said(&two),
             [
-                "not-assessed gw: 1 package names no source: the bill was written before \
-                 atomos recorded sources -- build the image again to scan it",
+                "not-assessed gw: 1 package names no source package, which every \
+                 vulnerability of Debian's is filed against",
                 "not-assessed gw: 2 Debian packages name a source package with no version, \
                  which no feed can be held to",
                 "not-assessed gw: 1 component of an ecosystem a scan has no feed for yet \

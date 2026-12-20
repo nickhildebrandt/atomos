@@ -181,10 +181,7 @@ pub enum Error {
     Unreadable(String),
 
     /// The image carries no section by that name.
-    #[error(
-        "uki: the image carries no {0} section, so it was built by an atomos from before \
-         images carried one, or not by atomos at all"
-    )]
+    #[error("uki: the image carries no {0} section")]
     Missing(&'static str),
 }
 

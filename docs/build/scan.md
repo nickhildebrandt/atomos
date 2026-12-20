@@ -83,8 +83,8 @@ reason, is roadmap M4.6.
 
 - any of an image's packages could not be assessed, or nothing of an image
   could be at all ([`not-assessed`](../warnings/not-assessed.md)) -- one
-  rule for every package, whatever the reason: a bill written before
-  sources were recorded, a package atomos built from a release of no
+  rule for every package, whatever the reason: a bill that names no
+  source package, a package atomos built from a release of no
   upstream the scan knows, a component of an ecosystem no feed covers yet;
 - a feed is older than a day: confirmed current by its publisher, as a fetch
   on this machine found it, more than a day before -- or never fetched here

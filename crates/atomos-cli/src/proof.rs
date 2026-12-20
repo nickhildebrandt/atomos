@@ -186,7 +186,7 @@ mod tests {
         let config = gw(Some(vec![nick.clone()]));
         let proving = of(
             &config,
-            (Path::new("."), &Asking::holding(key, None)),
+            (Path::new("."), &Asking::holding(key)),
             day("2026-12-14"),
         )
         .expect("admitted")
@@ -290,7 +290,7 @@ mod tests {
         let (other, _) = administrator("eve", "2026-12-01", "2027-12-01");
         let refused = of(
             &gw(Some(vec![nick.clone()])),
-            (Path::new("."), &Asking::holding(other, None)),
+            (Path::new("."), &Asking::holding(other)),
             day("2026-12-14"),
         )
         .expect_err("not admitted");
@@ -304,7 +304,7 @@ mod tests {
         );
         let expired = of(
             &gw(Some(vec![nick])),
-            (Path::new("."), &Asking::holding(key, None)),
+            (Path::new("."), &Asking::holding(key)),
             day("2027-12-01"),
         )
         .expect_err("past its days");

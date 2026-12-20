@@ -468,7 +468,8 @@ pub enum Exception {
     Ex5,
     /// Programs with a cryptography library of their own.
     Ex6,
-    /// Reads of what was written before, until 1.0.
+    /// Git's SHA-1 object names, which a repository in Git's SHA-1 object
+    /// format fixes.
     Ex7,
     /// Classical key agreement where the other side can do nothing else.
     Ex8,
@@ -969,11 +970,11 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
     },
     ExceptionRow {
         exception: Exception::Ex7,
-        place: "legacy reads: SSHSIG admissions and commits, PKCS#8 Ed25519 administrator \
-                keys, a converted project's SHA-1 history, and the SHA-1 object names of atomos's own repository, read at build time",
-        algorithm: "read-only, converted on contact",
-        constraint: "data written before",
-        ends: "1.0",
+        place: "Git's object names: atomos's own repository, read at build time, and the \
+                commits of a project's repository a push hook and `atomos publish` read",
+        algorithm: "SHA-1 with collision detection, read-only",
+        constraint: "Git's SHA-1 object format, in which the repositories are",
+        ends: "the repositories move to Git's SHA-256 object format",
     },
     ExceptionRow {
         exception: Exception::Ex8,

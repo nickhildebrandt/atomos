@@ -63,3 +63,72 @@ contract and roadmap M16's migration framework are the starting point.
   machines when atomos changes; the release notes say what changed.
 - The readers' compatibility, the API diff and M16 start at 1.0 with
   nothing behind them, which keeps them simple.
+
+## Carried out 2026-12-20
+
+A sweep of the whole repository -- crates, CI, the brain and the
+manual -- for migrations, versions with more than one accepted value,
+former spellings, repairs of what older images left, deprecated aliases
+and shims in atomos's own formats. Removed:
+
+- **The passphrase vault's move** (decision 0057, Q-350): `atomos vault
+  move`, `project::Vault::migrated`, and `atomos admin init` taking such a
+  vault over. A vault of that form beside a project is opened by no
+  command, and no first administrator takes it.
+- **The XChaCha20-Poly1305 read** (Q-236): `Vault::converted`,
+  `seal::unseal_before_q236` and the `chacha20poly1305` dependency. A vault
+  sealed so is refused by the size of its wrapped key, before any
+  passphrase is tried, never taken for a wrong one. EX-7 is Git's SHA-1
+  object names alone.
+- **A project's vault without its anchor**: refused where it is opened,
+  and the `vault-unanchored` warning gone. An escrow keeps none, as it
+  never did.
+- **The machine ID's earlier name on the ESP**, `EFI/atomos/machine-id`,
+  which PID 1 moved.
+- **The lock list's `base` line** (Q-375): `lock::translated`, its own
+  refusal and `atomos lock update`'s reading of it; a build's record
+  naming a base image, told apart before the check of its `atomos`.
+- **Optional parts of an image**: the dm-verity parity, the drop-in for
+  emergency and rescue mode on trial, the `.breaks` section of a UKI a
+  test image is made from, and a members list's line without its
+  transport -- each required now, as every image atomos builds carries it.
+- **A build's record without its `commit`** said as one older than
+  decision 0068: it names no commit, and is refused as that.
+- **Numeric account ids** said as taken as they are, in the files module's
+  page, a remedy and a check that passed them on: the schema refuses every
+  one (Q-337).
+- **`ci/run-all.sh --tier merge`**, the release tier's former name.
+- **`atomos lock update` on a list it cannot read**: refused as any
+  command refuses it, saying to move the file away.
+- **Texts that told of a former atomos** where the code keeps a present
+  case: the update's unproven version (`Unproven::Absent`, which a
+  manifest taken away before the first boot was marked good still
+  reaches), the bill of materials without its source packages, a UKI
+  without a section, `atomos admin recovery-key` for a project with none
+  -- the schema lets a project have none.
+
+Kept, and why:
+
+- **Refusals that name what was removed**: the configuration's removed
+  keys (`schema/removed.rs`), `target: network_boot`, acknowledgements of
+  warnings no longer raised, `address: pppoe` and `tests/spellings.rs`.
+  They read nothing and translate nothing; each refuses at its line with
+  the reason, the form CONTRIBUTING's configuration principles ask for.
+- **What another's format fixes**: Git's SHA-1, ZFS's
+  `mountpoint=legacy`, Debian's formats, Argon2's parameters in the
+  vault's header, cargo 1.99's build layout that `ci/build-sweep.py`
+  sweeps, upstream's own spellings in the desktop's ports.
+- **The update's rules for 1.0** (the N/N-1 rule, roadmap M16) and the
+  API standard's deprecation rules, which bind from 1.0.
+- **Version lines with one accepted value** in atomos's own formats:
+  Q-535 asks the owner whether they go too.
+- **The vault's known answers**: the files the vault at `f5fd66de` wrote,
+  in the format written today, pinning every key it derives
+  (`atomos-vault/tests/fixtures/known/`, with an anchored project vault
+  beside them). They read nothing of an atomos before: a vector the code
+  under test does not write again is what holds a derivation fixed.
+- **Every refusal of a former form says so**: a vault sealed under a
+  passphrase where a project's vault is, a master key wrapped in another
+  size, a record with a field no record has, an image without a section
+  every image carries -- each names this decision and what to do, never
+  "damaged".

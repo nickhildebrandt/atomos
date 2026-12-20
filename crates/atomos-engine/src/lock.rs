@@ -77,7 +77,7 @@ pub enum Error {
     /// The state it names is not the one its release files make.
     #[error(
         "the archive's state the lock list names, {named}, is not the one its release files make, \
-         {made}: it was changed by hand -- `atomos lock update` writes it again"
+         {made}: it was changed by hand"
     )]
     State {
         /// The state its `archive` line names.
@@ -88,8 +88,7 @@ pub enum Error {
     /// A line that is not where atomos writes it, or not as.
     #[error(
         "line {line} is not as atomos writes it: a lock list is written in one order, sorted, \
-         so that a change of what it pins is a change of its lines and nothing else -- `atomos \
-         lock update` writes it again"
+         so that a change of what it pins is a change of its lines and nothing else"
     )]
     Unordered {
         /// Which, counting from one.
@@ -103,14 +102,6 @@ pub enum Malformed {
     /// A line no lock list has.
     #[error("a line that is none of `archive`, `release`, `index`, `download` and `package`")]
     Unknown,
-    /// A `base` line: an OCI base image's digest, which a lock list written
-    /// before Q-375 names, and no image starts from any more.
-    #[error(
-        "a `base` line, naming a base image: no image starts from one any more, its root is \
-         laid from Debian's packages (Q-375). `atomos lock update` writes the lock list again \
-         without it, with the root's packages pinned"
-    )]
-    Base,
     /// A field that is empty, or holds white space or a control character.
     #[error("a field that is empty, or holds white space or a control character")]
     Field,
@@ -680,29 +671,6 @@ pub fn read(text: &str) -> Result<Lock, Error> {
     as_written(lock, text)
 }
 
-/// A lock list as an earlier atomos wrote it, read as atomos writes one now,
-/// for `atomos lock update` to write it again: its `base` lines -- an OCI base
-/// image's digest, which a list written before Q-375 names and no image
-/// starts from any more -- left out, and how many there were. A build reads
-/// with [`read`] alone, which refuses them: what it builds from is the file as
-/// it is.
-///
-/// # Errors
-///
-/// [`Error`], as [`read`] says it of the list without its `base` lines.
-pub fn translated(text: &str) -> Result<(Lock, usize), Error> {
-    let mut dropped = 0;
-    let mut kept = String::with_capacity(text.len());
-    for line in text.split_inclusive('\n') {
-        if line.split(' ').next() == Some("base") {
-            dropped += 1;
-        } else {
-            kept.push_str(line);
-        }
-    }
-    read(&kept).map(|lock| (lock, dropped))
-}
-
 /// The download a `download` line, `number`, pins -- its name, address,
 /// SHA-256 and size, and the `images` that download it -- where it follows
 /// what `lock` holds already as [`Lock::text`] writes it.
@@ -755,7 +723,6 @@ fn took(
         return Err(malformed(Malformed::Field));
     }
     match words.as_slice() {
-        ["base", ..] => return Err(malformed(Malformed::Base)),
         ["archive", state] => {
             if named.is_some() {
                 return Err(malformed(Malformed::Twice));
@@ -1124,7 +1091,7 @@ pub fn held(
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Error, Lock, Malformed, Pinned, plain, read, sha256, suite, translated, under};
+    use super::{Error, Lock, Pinned, plain, read, sha256, suite, under};
     use crate::upstream::{Named, ReleaseFile};
 
     #[test]
@@ -1245,37 +1212,5 @@ mod tests {
         );
         // Nothing at all: not even the header.
         assert_eq!(read(""), Err(Error::Unordered { line: 1 }));
-        // A lock list written before Q-375 names its base image: refused,
-        // saying what writes it again.
-        let based = read(&written.replacen(
-            "# repository. Not edited by hand.\n",
-            "# repository. Not edited by hand.\nbase sha256:x\n",
-            1,
-        ));
-        assert_eq!(
-            based,
-            Err(Error::Malformed {
-                line: written
-                    .lines()
-                    .position(|line| !line.starts_with('#'))
-                    .unwrap_or(0)
-                    + 1,
-                why: Malformed::Base
-            })
-        );
-        assert!(Malformed::Base.to_string().contains("atomos lock update"));
-        // And what does write it again reads it, the base line left out and
-        // counted; one with none it reads as `read` does.
-        let lock = read(&written).expect("read");
-        assert_eq!(
-            translated(&written.replacen(
-                "# repository. Not edited by hand.\n",
-                "# repository. Not edited by hand.\nbase sha256:x\n",
-                1,
-            )),
-            Ok((lock.clone(), 1))
-        );
-        assert_eq!(translated(&written), Ok((lock, 0)));
-        assert_eq!(translated(""), Err(Error::Unordered { line: 1 }));
     }
 }

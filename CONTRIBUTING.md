@@ -389,11 +389,11 @@ literal or a configuration line (the standard's item 21 adds the token
 audit), and one assembled at run time (the claims on a running machine).
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
-`sha2` and `base64ct`, `chacha20poly1305`, and `rustls` with `ring` are gone:
-HTTPS is OpenSSL's, through `atomos-https`
-([Q-237](docs/QUESTIONS.md#settled)), and so is the vault's cipher,
-AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)); a vault sealed before
-it is not read (no compatibility before 1.0).
+`sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
+through `atomos-https` ([Q-237](docs/QUESTIONS.md#settled)), and so is the
+vault's cipher, AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)) --
+and `chacha20poly1305`, which read a vault sealed before it, went with
+[decision 0082](docs/decisions/0082-no-compatibility-before-1-0.md).
 Every client offers the hybrid key exchange, and the claims of every TLS
 server hold the group it agrees; chrony's GnuTLS has no
 hybrid in Debian 13, and the internal CA is P-384 (Q-202) until roadmap
@@ -2502,7 +2502,7 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 | --- | --- |
 | `ci/run-all.sh` | stage 1, the commit tier, in order, stopping at the first failure; compiles nothing |
 | `ci/run-all.sh --tier feature` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
-| `ci/run-all.sh --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package and the release on the test laptop (`--tier merge` is still accepted, runs this, and says so) |
+| `ci/run-all.sh --tier release` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package and the release on the test laptop |
 | `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
 | `ci/run-all.sh --list` | the stages, in execution order, and the tiers that run each |
@@ -2687,16 +2687,11 @@ beyond the claims. `main` moves on a release run whose only skips are these
 (Q-322); the list only shrinks, a skip added to it needs the owner's consent,
 and every release names its gaps in its release notes.
 
-**The script today.** `ci/run-all.sh` still has Q-326's three tiers, and is
-reworked to the stages above (roadmap M0.38). Until then its `commit` tier
-also runs `contract` and `affected` -- the tests of the crates a change
-touches and of their dependents -- and takes up to nine minutes where a
-change reaches every crate; its `merge` tier (`--tier merge`) runs every
-test, coverage, short fuzz runs and the images booted in QEMU; its
-`release` tier (`--tier release`) adds the acceptance tests with nothing
-left out, ageing, `package` and the mutants of what changed. Where the
-script and this table disagree, the table is the rule and the script the
-debt.
+**The script today.** `ci/run-all.sh` names the three stages as its tiers
+-- `commit`, `feature` and `release` -- and runs each script stage in the
+tiers the table above gives it (`--list` says them); its rework to
+everything the table asks is roadmap M0.38. Where the script and this table
+disagree, the table is the rule and the script the debt.
 
 **What `affected` tests**, the scope of stage 2's tests. Everything since the last point that was tested:
 on a branch ahead of `develop`, since the two parted, so that a batch of
@@ -2721,9 +2716,10 @@ cases before every answer and fails the stage where one comes out wrong. A
 stage 1 past its three minutes is said and kept, not failed; the owner
 hears of it.
 
-**What the script's tiers set**, until the rework. In the merge tier an
-acceptance test leaves out what the release tier adds (`ATOMOS_TIER`,
-which the `effect` stage sets), the tests of ageing among them. A fuzz target runs `ATOMOS_FUZZ_SECONDS` in both,
+**What the script's tiers set**, until the rework. Outside the release
+tier -- the `effect` stage named alone -- an acceptance test leaves out
+what the release tier adds (`ATOMOS_TIER`, which the `effect` stage sets),
+the tests of ageing among them. A fuzz target runs `ATOMOS_FUZZ_SECONDS`,
 two minutes unless named. The `mutation` stage's scope is
 `ATOMOS_MUTATION_SCOPE`: `changed` in the release tier, against
 `ATOMOS_MUTATION_BASE` (`main`, which every release moves); `core` where the

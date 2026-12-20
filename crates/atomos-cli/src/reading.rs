@@ -253,7 +253,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
     let source = hand_written(&project)?;
     let (_, rendered) = resolved(&project, &display, &source)?;
     let read = atomos_config::project::read(&display, &rendered)?;
-    let reminders = reminded(&project, &display, &read)?;
+    let reminders = reminded(&display, &read)?;
     let directory = crate::directory_of(&project);
     let machines: Vec<Place> = read
         .machines
@@ -313,16 +313,12 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located> {
     }
 }
 
-/// What is said of the project at `project`, read as `read`, by every
+/// What is said of the project shown as `display`, read as `read`, by every
 /// command that reads its machines: an administrator's key near or past its
 /// day (Q-389) -- one past renewing itself refused before any is built --
-/// every use of the recovery key no administrator acknowledged yet (Q-384),
-/// and a vault that keeps no anchor yet.
-fn reminded(
-    project: &Path,
-    display: &str,
-    read: &atomos_config::project::Project,
-) -> Result<Vec<Warning>> {
+/// and every use of the recovery key no administrator acknowledged yet
+/// (Q-384).
+fn reminded(display: &str, read: &atomos_config::project::Project) -> Result<Vec<Warning>> {
     let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
     let mut reminders = atomos_config::schema::administrators::reminders(
         display,
@@ -335,7 +331,6 @@ fn reminded(
         (read.recovery.as_ref(), &read.administrators),
         today,
     )?);
-    reminders.extend(crate::vault::unanchored(project));
     reminders.extend(recovery_warnings());
     Ok(reminders)
 }

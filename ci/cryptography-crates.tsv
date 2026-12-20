@@ -24,7 +24,7 @@ rand_core	non-security	the interface of rand's and getrandom's generators
 sha2	non-security	mdBook's fingerprints of the manual's files, in the names a browser caches them under (atomos-xtask, never shipped)
 digest	non-security	sha2's interface
 crypto-common	non-security	digest's common types
-block-buffer	non-security	digest's buffering
+block-buffer	non-security	digest's buffering, under sha2
 chacha20	non-security	proptest's generator, no secret's
 const-oid	non-security	digest's object identifiers
 siphasher	non-security	phf's perfect hash of a table built at compile time

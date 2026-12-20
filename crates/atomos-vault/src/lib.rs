@@ -511,19 +511,15 @@ impl Keyed {
         })
     }
 
-    /// The entries of a file read, its master key unwrapped with `wrapping`
-    /// -- `wrong` where that does not -- and only if every line is the one
-    /// its seal was made over.
+    /// The entries of a file read -- its master key wrapped in the size
+    /// [`format::read`] holds it to -- unwrapped with `wrapping`, `wrong`
+    /// where that does not, and only if every line is the one its seal was
+    /// made over.
     fn open(file: format::File, wrapping: &Key, wrong: Error) -> Result<Self, Error> {
         let master = seal::unseal(wrapping, &file.wrapped, file.header.as_bytes())
             .map_err(|seal::Shut| wrong)?;
         // The same care as in the derivation: copied straight into the box,
         // never through an array on the stack.
-        if master.expose_secret().len() != KEY {
-            return Err(Error::Damaged {
-                what: "the master key is not the size a key is".to_owned(),
-            });
-        }
         let master = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
             key.copy_from_slice(master.expose_secret());
         });
@@ -610,13 +606,42 @@ mod tests {
         let file = crafted(&[1; 16], &another);
         let opened = Vault::open(&file, &phrase("the passphrase"));
         assert!(
-            matches!(&opened, Err(Error::Damaged { what }) if what.contains("size")),
+            matches!(&opened, Err(Error::Damaged { what })
+                if what.contains("not the size a key is: it is wrapped in 44 bytes")),
             "{opened:?}"
         );
     }
 
     #[test]
-    fn an_entry_sealed_with_another_key_is_damage_where_it_is_asked_for() {
+    fn a_key_wrapped_as_an_atomos_before_wrapped_one_is_refused_before_the_passphrase() {
+        // XChaCha20-Poly1305's 24-byte nonce, the key and the tag: 72 bytes,
+        // as every vault was sealed before Q-236. Said for what it is, under
+        // any passphrase, never as a wrong one.
+        let header = format::header(Cost::FLOOR, &random::public_array::<16>().expect("a salt"));
+        let wrapped = random::public_array::<72>().expect("bytes");
+        let lines = format::write(Half::Build, &header, &wrapped, &BTreeMap::new());
+        let file = format::with_seal(lines, &[0; 28]);
+        for passphrase in ["the passphrase", "another"] {
+            let opened = Vault::open(&file, &phrase(passphrase));
+            assert!(
+                matches!(&opened, Err(Error::Damaged { what })
+                    if what.contains("wrapped in 72 bytes, where this atomos wraps one in 60")
+                        && what.contains("decision 0082")),
+                "{opened:?}"
+            );
+        }
+        // Told as the file is read, before any key is derived: its names,
+        // which derive none, are refused alike.
+        let named = Vault::names(&file);
+        assert!(
+            matches!(&named, Err(Error::Damaged { what })
+                if what.contains("wrapped in 72 bytes")),
+            "{named:?}"
+        );
+    }
+
+    #[test]
+    fn an_entry_sealed_with_another_key_is_damage_where_it_is_opened() {
         // The vault opens, and the entry is said damaged when asked.
         let another = SecretBox::new(Box::new([7; KEY]));
         let file = crafted(&[3; KEY], &another);

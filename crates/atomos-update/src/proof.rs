@@ -61,8 +61,8 @@
 //! the minimum's anchor says so ([`atomos_image::floor::Floor::anchored`]):
 //! once a proven version raised it, none there is refused as a manifest
 //! refused is ([`Unproven::Required`]) -- on trial the machine falls back.
-//! Before ([`Unproven::Absent`]) -- a disk an older build laid, or a
-//! manifest taken away before any proven version was marked good -- the
+//! Before ([`Unproven::Absent`]) -- a manifest taken away before any
+//! proven version was marked good -- the
 //! name is all there is: held to the minimum, said at the highest priority
 //! at every start, raising nothing, and an update held to the minimum and
 //! that name.
@@ -153,9 +153,9 @@ pub enum Unproven {
     /// version raised it.
     #[error(
         "no manifest an administrator signed for {version} lies beside its UKI, at {}, and \
-         no version a manifest proves raised this machine's minimum yet: a disk an older \
-         build laid, which carries none, or a manifest taken away before the first boot was \
-         marked good -- nothing else may say which version it runs",
+         no version a manifest proves raised this machine's minimum yet: a manifest taken \
+         away before the first boot was marked good -- nothing else may say which version it \
+         runs",
         path.display()
     )]
     Absent {

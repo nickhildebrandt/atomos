@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The project's lock list, `atomos.project.lock`, as every build reads it
-//! (§7: every parser boundary): the base image's digest, the archive's
-//! state, each release file and the indexes it names, each download pinned
-//! -- name, address, SHA-256, size -- with the images whose steps download
-//! it, and each package pinned -- name, version, architecture, SHA-256,
-//! size, address -- with the images that install it.
+//! (§7: every parser boundary): the archive's state, each release file and
+//! the indexes it names, each download pinned -- name, address, SHA-256,
+//! size -- with the images whose steps download it, and each package pinned
+//! -- name, version, architecture, SHA-256, size, address -- with the images
+//! that install it.
 //!
 //! The reader answers or refuses, never panics, and stops; what it answers
 //! is written back as the very text it read, since a lock list is read only

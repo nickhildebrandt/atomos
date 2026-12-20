@@ -176,8 +176,9 @@ its GUID on no other partition; anything else is never one:
 - a list that names no member of a number the pool has refuses it at once; a
   listed member missing is waited for its minute, and then refuses it, as
   ever;
-- **an image without the list**, or with one written before atomos wrote the
-  transport, creates no pool, and says so: nothing is guessed.
+- **an image without the list**, or with a line of it that does not say
+  what carries the member's disk, creates no pool, and says so: nothing is
+  guessed.
 
 **GUIDs nobody foresees.** The list is only as good as the GUIDs on it: one
 anybody could work out is one anybody could write on a stick. So no member's
@@ -820,8 +821,7 @@ not named as ZFS names a kind of device — `mirror`, `raidz`, `draid`, `spare`,
 **A partition is a member only where the ESP lists it.** A disk put in later
 — a second disk added by hand, a replacement — is never taken, however it is
 marked: a person adds its line to `EFI/atomos/members.id`, or the installer
-writes it again. An image built before the list existed creates no pool until
-it is built and written again.
+writes it again.
 
 **A member listed as external is a member on a disk anybody can take out** —
 USB, an SD card, Thunderbolt, FireWire, or behind a port the firmware calls
