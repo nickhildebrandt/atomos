@@ -8,10 +8,11 @@ running machine that holds its vault open
 the image: **the libraries it is linked against**, as Debian's packages
 ([decision 0039](../decisions/0039-linked-against-debian.md)): OpenSSL,
 `libssl3t64`, which the vault derives, opens and seals with
-([decision 0040](../decisions/0040-openssl-everywhere.md)), and libdbus,
-`libdbus-1-3`, which NetworkManager is answered through
-([decision 0041](../decisions/0041-libdbus.md)); the C library is every
-image's.
+([decision 0040](../decisions/0040-openssl-everywhere.md)); the C library is
+every image's. NetworkManager is answered through atomos's own D-Bus
+client, which links nothing
+([decision 0150](../decisions/0150-atomos-dbus.md), amending
+[decision 0041](../decisions/0041-libdbus.md)).
 
 What the keyring issues and gives is said by the tables the build writes
 under `/etc/atomos/credentials.d/`, each line a rule -- `give`, `keep`,
@@ -87,7 +88,7 @@ one is in `keyring::LINKS` or the C library's own, which every image has. The
 ## Example
 
 A machine that dials its uplink with a password from the vault, and so carries
-the keyring, OpenSSL and libdbus:
+the keyring and OpenSSL:
 
 ```yaml
 # gw01.atomos.yaml

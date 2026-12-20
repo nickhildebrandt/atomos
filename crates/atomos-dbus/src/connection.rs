@@ -1,0 +1,669 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A synchronous connection to a bus, for every atomos program that links
+//! no GLib (decision 0041, amended by decision 0150): connected,
+//! authenticated with `EXTERNAL` and greeted with `Hello`, it sends
+//! messages and receives them, descriptors beside them, on the caller's
+//! thread, with no executor and no thread of its own.
+//!
+//! **Every wait is bounded.** Opening, sending, a call's answer and a
+//! receive each take how long they may wait, and the socket is never
+//! waited on beyond it: the socket does not block, and the connection
+//! waits on it with `poll(2)` for what remains -- made again with what is
+//! left where a signal interrupts it -- so no socket timeout is set and
+//! none is restarted wrongly.
+//!
+//! **Nothing that arrives is lost unsaid.** While a call waits for its
+//! answer, every other message that comes -- a signal, a call to this
+//! connection -- is kept, in order, and [`Connection::receive`] hands it on
+//! before it reads more. What is kept is bounded ([`QUEUED_BYTES`],
+//! [`QUEUED_FDS`], the first message whatever its length): past it a
+//! message is let go and counted ([`Connection::let_go`]), and the call and
+//! the connection go on, much as a bus refuses a message its receiver has
+//! no room for. A stranger's flood costs a waiting program the bound, not
+//! its memory and not its connection; a program that follows state by
+//! signals asks again where some were let go. A program with an event loop
+//! of its own waits on the connection's descriptor ([`AsFd`]) and asks
+//! [`Connection::pending`] after each call, since what came during it is
+//! already read.
+//!
+//! **Descriptors.** The connection asks to pass them (`NEGOTIATE_UNIX_FD`)
+//! and says whether the bus agreed ([`Connection::unix_fds`]). Those that
+//! come are taken in order, each message the number its header declares;
+//! one sent goes with its message's first byte, as unix(7) requires.
+//!
+//! A message the bus sends that breaks the protocol ends the connection:
+//! a bus that does is not one to trust with the next.
+
+use std::collections::VecDeque;
+use std::num::NonZeroU32;
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::time::{Duration, Instant};
+
+use atomos_syscall::Errno;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::fs::OFlags;
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
+use atomos_syscall::time::Timespec;
+
+use crate::address::{self, Place};
+use crate::authentication::{self, Client, GREETING};
+use crate::matching::{self, MatchRule};
+use crate::message::{self, Kind, Message};
+use crate::names::BusName;
+use crate::value::Value;
+
+/// The bus's own name, the destination of its methods.
+pub const BUS: &str = "org.freedesktop.DBus";
+
+/// The bus's own object.
+pub const BUS_PATH: &str = "/org/freedesktop/DBus";
+
+/// The interface of every object's properties.
+pub const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
+
+/// The error the bus answers `GetNameOwner` with for a name nobody holds.
+pub const NAME_HAS_NO_OWNER: &str = "org.freedesktop.DBus.Error.NameHasNoOwner";
+
+/// How much is read from the socket at once.
+const CHUNK: usize = 64 * 1024;
+
+/// The furthest a wait is waited, where it is given longer than a clock
+/// counts.
+const CENTURY: Duration = Duration::from_hours(100 * 365 * 24);
+
+/// The most bytes of messages a call's wait keeps for
+/// [`Connection::receive`], beyond the first, which is kept whatever its
+/// length: what a stranger's flood costs a waiting program, at most. What
+/// comes past it is let go ([`Connection::let_go`]).
+pub const QUEUED_BYTES: usize = 16 << 20;
+
+/// The most descriptors those messages may carry, beyond the first's.
+pub const QUEUED_FDS: usize = 256;
+
+/// The longest the connection waits between two attempts to connect to a
+/// socket whose queue of connections is full.
+const LONGEST_BACKOFF: Duration = Duration::from_millis(100);
+
+/// Why the connection could not be opened, or failed.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The address could not be read, or names nothing to connect to.
+    #[error("the bus's address names nothing to connect to")]
+    Address(#[source] address::Error),
+    /// No address could be connected to.
+    #[error("the bus at {address} could not be connected to")]
+    Connect {
+        /// The address, as written.
+        address: String,
+        /// What the kernel said of the last place tried.
+        #[source]
+        source: std::io::Error,
+    },
+    /// The socket failed.
+    #[error("the bus's socket failed")]
+    Socket(#[from] Errno),
+    /// The bus did not authenticate the connection.
+    #[error("the bus did not authenticate the connection")]
+    Authentication(#[source] authentication::Error),
+    /// A message that breaks the protocol, sent or received, or one made
+    /// of names that break their grammar.
+    #[error("a message broke the protocol")]
+    Message(#[from] message::Error),
+    /// A match rule made of names that break their grammar.
+    #[error("a match rule broke its grammar")]
+    Rule(#[from] matching::Error),
+    /// The bus closed the connection.
+    #[error("the bus closed the connection")]
+    Closed,
+    /// What was waited for did not come in time.
+    #[error("the bus did not answer within {0:?}")]
+    TimedOut(Duration),
+    /// The method's answer is an error.
+    #[error("the call was refused as {name}: {text}")]
+    Refused {
+        /// The error's name.
+        name: String,
+        /// What it says.
+        text: String,
+    },
+    /// An answer of another shape than its method's.
+    #[error("the answer to {method} is not of its method's shape")]
+    Unexpected {
+        /// The method.
+        method: &'static str,
+    },
+    /// Descriptors on a connection that does not pass them.
+    #[error("the connection does not pass descriptors, and the message carries some")]
+    NoUnixFds,
+    /// The stream lost its framing before -- a header that broke the
+    /// protocol, descriptors that did not come, half a message written --
+    /// and the connection is used no more.
+    #[error("the connection lost the framing of its stream before, and is used no more")]
+    Broken,
+}
+
+/// A connection to a bus.
+#[derive(Debug)]
+pub struct Connection {
+    wire: Wire,
+    unique_name: BusName,
+    unix_fds: bool,
+}
+
+/// The socket and what came on it: what a connection is before the bus
+/// named it.
+#[derive(Debug)]
+struct Wire {
+    socket: OwnedFd,
+    unix_fds: bool,
+    serial: u32,
+    incoming: Vec<u8>,
+    descriptors: VecDeque<OwnedFd>,
+    /// What came while a call waited, each message with its length.
+    queued: VecDeque<(usize, Message)>,
+    /// The bytes and the descriptors of what is queued.
+    queued_bytes: usize,
+    queued_fds: usize,
+    /// How many messages were let go, the queue full, since last asked.
+    let_go: u64,
+    /// What a read is made into, made once.
+    chunk: Vec<u8>,
+    /// Whether the stream lost its framing.
+    broken: bool,
+}
+
+impl Connection {
+    /// A connection to the bus at `address` -- the first of its addresses
+    /// that can be connected to -- authenticated and greeted, within
+    /// `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for what failed first.
+    pub fn open(address: &str, within: Duration) -> Result<Self, Error> {
+        let deadline = Deadline::after(within);
+        let mut wire = Wire {
+            socket: connected(address, deadline)?,
+            unix_fds: false,
+            serial: 0,
+            incoming: Vec::new(),
+            descriptors: VecDeque::new(),
+            queued: VecDeque::new(),
+            queued_bytes: 0,
+            queued_fds: 0,
+            let_go: 0,
+            chunk: vec![0_u8; CHUNK],
+            broken: false,
+        };
+        // The whole of the authentication and the greeting in one write,
+        // as sd-bus sends them: one round trip.
+        let serial = wire.next_serial();
+        let mut bytes = GREETING.to_vec();
+        bytes.extend(
+            driver("Hello", Vec::new())?
+                .encode(serial)
+                .map_err(Error::Message)?,
+        );
+        wire.write(&bytes, &[], deadline)?;
+        let mut client = Client::new();
+        let authenticated = loop {
+            let read = client
+                .receive(&wire.incoming)
+                .map_err(Error::Authentication)?;
+            wire.incoming.clear();
+            if let Some(authenticated) = read {
+                break authenticated;
+            }
+            if !wire.fill(deadline)? {
+                return Err(Error::TimedOut(within));
+            }
+        };
+        wire.incoming = authenticated.rest;
+        wire.unix_fds = authenticated.unix_fds;
+        let welcome = wire.answer(serial, deadline)?;
+        let unique_name = welcome
+            .body()?
+            .first()
+            .and_then(Value::string)
+            .and_then(|name| BusName::read(name).ok())
+            .ok_or(Error::Unexpected { method: "Hello" })?;
+        Ok(Self {
+            wire,
+            unique_name,
+            unix_fds: authenticated.unix_fds,
+        })
+    }
+
+    /// The name the bus gave the connection: `:1.42`.
+    #[must_use]
+    pub const fn unique_name(&self) -> &BusName {
+        &self.unique_name
+    }
+
+    /// Whether descriptors may be passed: the bus agreed.
+    #[must_use]
+    pub const fn unix_fds(&self) -> bool {
+        self.unix_fds
+    }
+
+    /// Whether a message is here already, read while a call waited or in
+    /// the bytes last read: [`Connection::receive`] answers without
+    /// waiting for the socket.
+    #[must_use]
+    pub fn pending(&self) -> bool {
+        !self.wire.queued.is_empty()
+            || Message::length(&self.wire.incoming)
+                .ok()
+                .flatten()
+                .is_some_and(|length| self.wire.incoming.len() >= length)
+    }
+
+    /// How many messages that came while a call waited were let go since
+    /// last asked, more having come than the connection keeps
+    /// ([`QUEUED_BYTES`], [`QUEUED_FDS`]). What they said is lost: a program
+    /// that follows state by signals asks for it again.
+    pub const fn let_go(&mut self) -> u64 {
+        std::mem::replace(&mut self.wire.let_go, 0)
+    }
+
+    /// `message` sent, within `within`: its serial.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Message`] for a message that breaks the protocol,
+    /// [`Error::NoUnixFds`] for one carrying descriptors the connection
+    /// does not pass, and what failed on the way.
+    pub fn send(&mut self, message: &Message, within: Duration) -> Result<NonZeroU32, Error> {
+        self.wire.send(message, Deadline::after(within))
+    }
+
+    /// `call` sent, and its answer, within `within`. What else arrives
+    /// meanwhile is kept for [`Connection::receive`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] where the answer is an error, [`Error::TimedOut`]
+    /// where none came in time, and what [`Connection::send`] fails with.
+    pub fn call(&mut self, call: &Message, within: Duration) -> Result<Message, Error> {
+        let deadline = Deadline::after(within);
+        let serial = self.wire.send(call, deadline)?;
+        self.wire.answer(serial, deadline)
+    }
+
+    /// The next message that came and no call took, within `within`:
+    /// `None` where none came in time.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Closed`] where the bus closed the connection, and what
+    /// failed on the way.
+    pub fn receive(&mut self, within: Duration) -> Result<Option<Message>, Error> {
+        self.wire.whole()?;
+        if let Some((length, message)) = self.wire.queued.pop_front() {
+            self.wire.queued_bytes -= length;
+            self.wire.queued_fds -= message.fds().len();
+            return Ok(Some(message));
+        }
+        Ok(self
+            .wire
+            .next(Deadline::after(within))?
+            .map(|(_, message)| message))
+    }
+
+    /// Asks the bus to send the connection what `rule` matches.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`].
+    pub fn add_match(&mut self, rule: &MatchRule, within: Duration) -> Result<(), Error> {
+        self.call(&driver("AddMatch", vec![rule.to_string().into()])?, within)
+            .map(drop)
+    }
+
+    /// Who holds `name` now: `None` where nobody does.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`], a refusal but the bus's that nobody holds
+    /// it.
+    pub fn name_owner(&mut self, name: &str, within: Duration) -> Result<Option<BusName>, Error> {
+        match self.call(&driver("GetNameOwner", vec![name.into()])?, within) {
+            Ok(answer) => answer
+                .body()?
+                .first()
+                .and_then(Value::string)
+                .and_then(|owner| BusName::read(owner).ok())
+                .map(Some)
+                .ok_or(Error::Unexpected {
+                    method: "GetNameOwner",
+                }),
+            Err(Error::Refused { name, .. }) if name == NAME_HAS_NO_OWNER => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Asks the bus for `name`, with the flags of `RequestName`: what it
+    /// answered (1 the primary owner, 2 queued, 3 exists, 4 already the
+    /// owner).
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`].
+    pub fn request_name(&mut self, name: &str, flags: u32, within: Duration) -> Result<u32, Error> {
+        let answer = self.call(
+            &driver("RequestName", vec![name.into(), flags.into()])?,
+            within,
+        )?;
+        answer
+            .body()?
+            .first()
+            .and_then(Value::uint32)
+            .ok_or(Error::Unexpected {
+                method: "RequestName",
+            })
+    }
+
+    /// The property `property` of `interface` on the object at `path` of
+    /// `destination` (`org.freedesktop.DBus.Properties.Get`), out of its
+    /// variant.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`].
+    pub fn property(
+        &mut self,
+        destination: &str,
+        path: &str,
+        interface: &str,
+        property: &str,
+        within: Duration,
+    ) -> Result<Value, Error> {
+        let get = Message::method_call(path, "Get")
+            .and_then(|get| get.with_interface(PROPERTIES))
+            .and_then(|get| get.with_destination(destination))
+            .and_then(|get| get.with_body(vec![interface.into(), property.into()]))
+            .map_err(Error::Message)?;
+        let answer = self.call(&get, within)?;
+        answer
+            .body()?
+            .first()
+            .and_then(Value::variant)
+            .cloned()
+            .ok_or(Error::Unexpected { method: "Get" })
+    }
+}
+
+impl Wire {
+    /// The serial of the next message sent: never 0.
+    fn next_serial(&mut self) -> NonZeroU32 {
+        self.serial = self.serial.checked_add(1).unwrap_or(1);
+        NonZeroU32::new(self.serial).unwrap_or(NonZeroU32::MIN)
+    }
+
+    /// `message` sent before `deadline`: its serial.
+    fn send(&mut self, message: &Message, deadline: Deadline) -> Result<NonZeroU32, Error> {
+        self.whole()?;
+        if !message.fds().is_empty() && !self.unix_fds {
+            return Err(Error::NoUnixFds);
+        }
+        let attached = message.fds().len();
+        if usize::try_from(message.unix_fds()) != Ok(attached) {
+            return Err(Error::Message(message::Error::Descriptors {
+                declared: message.unix_fds(),
+                attached,
+            }));
+        }
+        let serial = self.next_serial();
+        let bytes = message.encode(serial).map_err(Error::Message)?;
+        let fds: Vec<BorrowedFd<'_>> = message.fds().iter().map(AsFd::as_fd).collect();
+        self.write(&bytes, &fds, deadline)?;
+        Ok(serial)
+    }
+
+    /// The answer to the call of `serial`, before `deadline`, the rest kept.
+    fn answer(&mut self, serial: NonZeroU32, deadline: Deadline) -> Result<Message, Error> {
+        loop {
+            let Some((length, message)) = self.next(deadline)? else {
+                return Err(Error::TimedOut(deadline.within));
+            };
+            let answers = matches!(message.kind(), Kind::MethodReturn | Kind::Error)
+                && message.reply_serial() == Some(serial);
+            if !answers {
+                self.queue(length, message);
+                continue;
+            }
+            if message.kind() == Kind::Error {
+                return Err(Error::Refused {
+                    name: message
+                        .error_name()
+                        .map_or_else(String::new, ToString::to_string),
+                    text: message.error_text().unwrap_or_default().to_owned(),
+                });
+            }
+            return Ok(message);
+        }
+    }
+
+    /// `message`, of `length` bytes, kept for [`Connection::receive`]: where
+    /// it would take the queue past its bounds, and is not the first in it,
+    /// let go -- its descriptors closed -- and counted.
+    fn queue(&mut self, length: usize, message: Message) {
+        let bytes = self.queued_bytes + length;
+        let fds = self.queued_fds + message.fds().len();
+        if !self.queued.is_empty() && (bytes > QUEUED_BYTES || fds > QUEUED_FDS) {
+            self.let_go += 1;
+            return;
+        }
+        self.queued_bytes = bytes;
+        self.queued_fds = fds;
+        self.queued.push_back((length, message));
+    }
+
+    /// The next whole message and its length, its descriptors attached,
+    /// before `deadline`: `None` where none came in time.
+    fn next(&mut self, deadline: Deadline) -> Result<Option<(usize, Message)>, Error> {
+        self.whole()?;
+        loop {
+            // A message the stream cannot be read past breaks it.
+            if let Some(message) = self.framed().inspect_err(|_| self.broken = true)? {
+                return Ok(Some(message));
+            }
+            if !self.fill(deadline)? {
+                return Ok(None);
+            }
+        }
+    }
+
+    /// The first message of what came and its length, where all of it
+    /// came: its header read and its descriptors attached.
+    fn framed(&mut self) -> Result<Option<(usize, Message)>, Error> {
+        let Some(length) = Message::length(&self.incoming)? else {
+            return Ok(None);
+        };
+        if self.incoming.len() < length {
+            return Ok(None);
+        }
+        let bytes: Vec<u8> = self.incoming.drain(..length).collect();
+        let mut message = Message::read(&bytes)?;
+        let declared = usize::try_from(message.unix_fds()).unwrap_or(usize::MAX);
+        let count = declared.min(self.descriptors.len());
+        message.attach(self.descriptors.drain(..count).collect())?;
+        Ok(Some((length, message)))
+    }
+
+    /// Whether the stream still has its framing.
+    const fn whole(&self) -> Result<(), Error> {
+        if self.broken {
+            return Err(Error::Broken);
+        }
+        Ok(())
+    }
+
+    /// One read of what the socket has, before `deadline`: whether
+    /// anything came.
+    fn fill(&mut self, deadline: Deadline) -> Result<bool, Error> {
+        loop {
+            let (socket, chunk) = (&self.socket, &mut self.chunk);
+            let received = match retry_on_intr(|| {
+                atomos_syscall::net::recvmsg(socket, chunk, RecvFlags::DONTWAIT)
+            }) {
+                Ok(received) => received,
+                Err(Errno::AGAIN) => {
+                    if ready(&self.socket, PollFlags::IN, deadline)? {
+                        continue;
+                    }
+                    return Ok(false);
+                }
+                Err(error) => return Err(Error::Socket(error)),
+            };
+            if received.length == 0 {
+                return Err(Error::Closed);
+            }
+            self.incoming
+                .extend_from_slice(&self.chunk[..received.length]);
+            self.descriptors.extend(received.descriptors);
+            return Ok(true);
+        }
+    }
+
+    /// `bytes` written whole before `deadline`, `fds` beside the first.
+    /// Part of them written and the rest not in time breaks the stream.
+    fn write(
+        &mut self,
+        bytes: &[u8],
+        fds: &[BorrowedFd<'_>],
+        deadline: Deadline,
+    ) -> Result<(), Error> {
+        let mut sent = 0;
+        let mut fds = fds;
+        while sent < bytes.len() {
+            match retry_on_intr(|| {
+                atomos_syscall::net::sendmsg(
+                    &self.socket,
+                    &bytes[sent..],
+                    fds,
+                    SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
+                )
+            }) {
+                Ok(count) => {
+                    sent += count;
+                    fds = &[];
+                }
+                Err(Errno::AGAIN) => {
+                    if !ready(&self.socket, PollFlags::OUT, deadline)? {
+                        self.broken = sent > 0;
+                        return Err(Error::TimedOut(deadline.within));
+                    }
+                }
+                Err(error) => return Err(Error::Socket(error)),
+            }
+        }
+        Ok(())
+    }
+}
+
+impl AsFd for Connection {
+    /// The socket: readable when the bus sent something.
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.wire.socket.as_fd()
+    }
+}
+
+/// A call of the bus's own method `member` with `body`.
+fn driver(member: &str, body: Vec<Value>) -> Result<Message, Error> {
+    Message::method_call(BUS_PATH, member)
+        .and_then(|call| call.with_interface(BUS))
+        .and_then(|call| call.with_destination(BUS))
+        .and_then(|call| call.with_body(body))
+        .map_err(Error::Message)
+}
+
+/// The moment a wait ends, and how long it was given.
+#[derive(Debug, Clone, Copy)]
+struct Deadline {
+    at: Instant,
+    within: Duration,
+}
+
+impl Deadline {
+    /// The moment `within` from now, or a century from now where that
+    /// is further than a clock counts.
+    fn after(within: Duration) -> Self {
+        let now = Instant::now();
+        Self {
+            at: now.checked_add(within).unwrap_or_else(|| now + CENTURY),
+            within,
+        }
+    }
+
+    /// What is left of it.
+    fn left(self) -> Duration {
+        self.at.saturating_duration_since(Instant::now())
+    }
+}
+
+/// Whether `socket` became ready for `flags` before `deadline`; waited
+/// for again with what is left where a signal interrupts the wait.
+fn ready(socket: &OwnedFd, flags: PollFlags, deadline: Deadline) -> Result<bool, Error> {
+    let wait = || {
+        let left = deadline.left();
+        let timeout = Timespec {
+            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
+            tv_nsec: i64::from(left.subsec_nanos()),
+        };
+        atomos_syscall::event::poll(&mut [PollFd::new(socket, flags)], Some(&timeout))
+    };
+    // poll(2) fails only for arguments this makes right -- one descriptor
+    // that is open, a timeout of its own -- or the kernel's memory.
+    Ok(retry_on_intr(wait)? > 0)
+}
+
+/// A socket connected to the first of `address`'s addresses that takes
+/// it, not blocking, before `deadline`: each tried in order, one of a
+/// transport this does not speak passed over. What the last one failed
+/// with, where none did.
+fn connected(address: &str, deadline: Deadline) -> Result<OwnedFd, Error> {
+    let mut last = Error::Address(address::Error::Empty);
+    for one in address::read(address).map_err(Error::Address)? {
+        let place = match one.place() {
+            Ok(place) => place,
+            Err(error) => {
+                last = Error::Address(error);
+                continue;
+            }
+        };
+        let unix = match place {
+            Place::Path(path) => SocketAddrUnix::new(path),
+            Place::Abstract(name) => SocketAddrUnix::new_abstract_name(&name),
+        };
+        match unix.and_then(|unix| connect(&unix, deadline)) {
+            Ok(socket) => return Ok(socket),
+            Err(error) => {
+                last = Error::Connect {
+                    address: address.to_owned(),
+                    source: error.into(),
+                };
+            }
+        }
+    }
+    Err(last)
+}
+
+/// A socket connected to `unix` before `deadline`: tried again, after a
+/// growing pause, while its queue of connections is full.
+fn connect(unix: &SocketAddrUnix, deadline: Deadline) -> Result<OwnedFd, Errno> {
+    let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK)?;
+    let mut pause = Duration::from_millis(1);
+    loop {
+        match retry_on_intr(|| atomos_syscall::net::connect(&socket, unix)) {
+            Err(Errno::AGAIN) if deadline.left() > Duration::ZERO => {
+                std::thread::sleep(pause.min(deadline.left()));
+                pause = (pause * 2).min(LONGEST_BACKOFF);
+            }
+            connected => return connected.map(|()| socket),
+        }
+    }
+}

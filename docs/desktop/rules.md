@@ -557,27 +557,23 @@ reader integration.)*
   - The introspection XML is a `const`.
   - A test parses it and holds each method to its enum variant.
   - Errors are `glib::ErrorDomain` enums.
-- **R14.2 Proposed, not yet in force: an amendment to decision 0041.** 0041
-  gives atomos's D-Bus to `dbus` over Debian's libdbus, synchronous, for
+- **R14.2 In force: decision 0041 as amended by decision 0150.** 0041
+  gave atomos's D-Bus to `dbus` over Debian's libdbus, synchronous, for
   the keyring. Its reason was that atomos's daemons have no main loop. A
   desktop process has GLib's, and GDBus is part of GLib; a second D-Bus
   library in the same process would be a second connection and a second
   dispatcher.
 
-  The amendment proposes:
+  The amendment ([decision 0150](../decisions/0150-atomos-dbus.md)):
   - **GDBus for every process that runs a GLib main loop**: every desktop
     crate;
-  - **libdbus for the GLib-free daemons**, as 0041 has it;
+  - **`atomos-dbus` for every other atomos process**, the keyring first;
+    the codec is the one the bus broker reads every message with;
   - **zbus nowhere**.
 
-  It needs the owner's or the coordinator's acceptance, as a decision of
-  its own, before a desktop crate serves or asks anything on the bus. The
-  Calculator does neither beyond what `GApplication` does itself.
-
-  The desktop-quality research (§1.3 row 9) records that the owner
-  accepted the amendment on 2026-12-18, GDBus, libdbus and zbus as above.
-  The decision record is still to be written; until it is, this rule
-  stays marked proposed.
+  The owner accepted GDBus for GLib processes on 2026-12-18 (the
+  desktop-quality research, §1.3 row 9); the D-Bus broker design put
+  atomos's own client in libdbus's place for the rest (its section 7).
 
 ## 15. Tests
 

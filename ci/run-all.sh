@@ -627,8 +627,9 @@ check_no_async() {
 
     while IFS= read -r manifest; do
         case "$(dirname "$(rel "$manifest")")" in "$async_crate") continue ;; esac
-        # zbus and its executor among them: the keyring speaks D-Bus through
-        # libdbus, synchronous (decision 0041), and §15.8 is withdrawn.
+        # zbus and its executor among them: atomos speaks D-Bus through its
+        # own client, synchronous (decision 0150, amending decision 0041),
+        # and §15.8 is withdrawn.
         grep -qE '^[[:space:]]*(tokio|async-std|smol|futures|zbus|zvariant|async-io|async-executor)[[:space:]]*(=|\.)' "$manifest" || continue
         fail "$(rel "$manifest") pulls in an async runtime (§14 confines that to atomos-oci)"
     done < <(crate_manifests)
@@ -815,8 +816,9 @@ check_dependency_direction() {
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
-        # nothing from the build side.
-        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall"
+        # nothing from the build side; and NetworkManager and systemd asked
+        # over D-Bus through atomos's own client (decision 0150).
+        "atomos-keyring: atomos-vault atomos-journal atomos-version atomos-cryptography atomos-syscall atomos-dbus"
         "atomos-dyndns: atomos-https atomos-journal atomos-version atomos-cryptography atomos-syscall"
         # The fetcher of the DNS threat feeds (decision 0089): the HTTPS
         # client it fetches over, and the policy's SHA-256 a zone's serial is
@@ -911,6 +913,11 @@ check_dependency_direction() {
         # code makes them (§3, §15.1). A leaf any crate may reach, PID 1's
         # among them, depending on nothing of this project.
         "atomos-syscall:"
+        # D-Bus as atomos speaks it (decision 0150): the codec, the bus's
+        # grammar and the synchronous client, over the kernel's sockets and
+        # nothing else, so that every program that links no GLib -- the
+        # keyring, a broker -- may reach it.
+        "atomos-dbus: atomos-syscall"
         # What both sides of §5 need and no crate both may reach holds (§5d
         # rule 28): a journal line's priority and an error said as one line,
         # the kernel's mount table, read, and the world file a test hands the
@@ -6634,6 +6641,12 @@ oracle_groups() {
         # output the committed fixture the kit's settings are opened from
         # is held to (decision 0104).
         "atomos-gettext:msgfmt"
+        # The three implementations of D-Bus the machine speaks with besides
+        # atomos's own -- systemd's sd-bus, GLib's GDBus and libdbus -- each
+        # calling an object atomos-dbus serves and signalling it, through
+        # Debian's dbus-daemon and against atomos-dbus's own server side
+        # (decision 0150).
+        "atomos-dbus:dbus-daemon busctl gdbus dbus-send"
         "atomos-desktop-kit:/usr/bin/glib-compile-schemas"
         # Debian's GNOME Calculator, whose --solve the Calculator's engine is
         # held to on the expressions both releases answer alike (decision

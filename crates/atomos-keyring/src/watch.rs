@@ -35,10 +35,12 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
+use atomos_dbus::address::SYSTEM_BUS;
+use atomos_dbus::connection::{Connection, Error};
+use atomos_dbus::message::Message;
 use atomos_journal::Priority;
 use atomos_vault::Vault;
 use atomos_vault::authority::{SERVERS_CERTIFICATE, SERVERS_KEY, written};
-use dbus::blocking::LocalConnection;
 
 use crate::credentials::Table;
 use crate::issue::{self, Issued, Validity};
@@ -339,15 +341,15 @@ fn intermediate(entry: &str) -> bool {
 
 /// Asks systemd on the bus at `bus` -- the system's, where it is none -- to
 /// restart `unit` if it runs: one that does not takes the new intermediate
-/// when it next starts.
-fn restart(bus: Option<&str>, unit: &str) -> Result<(), dbus::Error> {
-    let connection = match bus {
-        Some(address) => LocalConnection::new_address(address)?,
-        None => LocalConnection::new_system()?,
-    };
-    let (_job,): (dbus::Path<'static>,) = connection
-        .with_proxy(SYSTEMD, SYSTEMD_PATH, PATIENCE)
-        .method_call(MANAGER, "TryRestartUnit", (unit, "replace"))?;
+/// when it next starts. systemd answers with the job it queued, which is
+/// not waited for.
+fn restart(bus: Option<&str>, unit: &str) -> Result<(), Error> {
+    let mut connection = Connection::open(bus.unwrap_or(SYSTEM_BUS), PATIENCE)?;
+    let call = Message::method_call(SYSTEMD_PATH, "TryRestartUnit")?
+        .with_interface(MANAGER)?
+        .with_destination(SYSTEMD)?
+        .with_body(vec![unit.into(), "replace".into()])?;
+    connection.call(&call, PATIENCE)?;
     Ok(())
 }
 

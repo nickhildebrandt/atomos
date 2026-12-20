@@ -5,8 +5,8 @@
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_dbus::connection::Connection;
 use atomos_testkit::timeout::Timeout;
-use dbus::blocking::LocalConnection;
 
 /// How long the bus is waited for.
 const PATIENCE: Duration = Timeout::Start.duration();
@@ -53,10 +53,9 @@ impl Bus {
     }
 }
 
-/// A connection to the bus at `address`: made on the thread that is to use
-/// it, as a connection stays on its thread.
-pub(crate) fn connected(address: &str) -> LocalConnection {
-    LocalConnection::new_address(address)
+/// A connection to the bus at `address`.
+pub(crate) fn connected(address: &str) -> Connection {
+    Connection::open(address, Timeout::Answer.duration())
         .unwrap_or_else(|error| panic!("a connection to the bus: {}", atomos_journal::said(&error)))
 }
 

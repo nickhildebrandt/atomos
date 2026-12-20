@@ -1,0 +1,181 @@
+# 0150 -- D-Bus as atomos speaks it: the `atomos-dbus` crate, its codec and its synchronous client
+
+**Date:** 2026-12-20 · **Status:** accepted (the D-Bus broker design's
+rows B1 and B7, assigned as M22.35 and M22.41) · **Paragraphs:** §3, §4,
+§5, §7, §14, §15 · amends [decision 0041](0041-libdbus.md) ·
+[measurement 0138](../measurements/0138-the-keyring-on-atomos-dbus.md) ·
+Q-552
+
+## Context
+
+Decision 0041 put the keyring's D-Bus on Debian's libdbus, through the
+`dbus` crate, synchronous: NetworkManager's secret agent, and since the
+expiry watch, systemd asked to restart a unit. The desktop's design of a
+bus broker of atomos's own (the research `dbus-broker.md`, sections 3, 4.2,
+4.6, 6 to 8) needs the wire itself -- every type, both byte orders, the
+validation `dbus-daemon` holds every message to, names, match rules,
+authentication -- in a crate the broker and every client share, fuzzed once.
+It also settled who speaks D-Bus with what: **GDBus in every process that
+links GLib, `atomos-dbus` in every other atomos process, zbus nowhere.**
+That amends 0041, whose libdbus leaves atomos's own code.
+
+## Decision
+
+**A crate of its own, `atomos-dbus`, no `unsafe` (`#![forbid(unsafe_code)]`),
+on `atomos-syscall`'s sockets and nothing else of atomos's.** Its modules:
+
+- **`signature`**: the type grammar of the D-Bus Specification 0.43 --
+  every single complete type, at most 255 bytes, arrays and structures each
+  nested at most 32 deep, a dictionary entry only as an array's element,
+  its key basic. A signature is written back as its very text.
+- **`value`**: a value of every type, `h` among them as an index into the
+  message's descriptors; an array holds elements of its type alone, which
+  its constructor checks, so that a value written is one that reads.
+- **`marshalling`**: both byte orders, every alignment, and the reading
+  `dbus-daemon` 1.16 does: padding zero, a boolean 0 or 1, text UTF-8
+  without NUL, an array at most 64 MiB, a message at most 128 MiB, at most
+  64 containers deep counting variants, a descriptor's index below the
+  number the message carries, nothing left over. The wire has one writing
+  of each value, so a value read is written as the very bytes it came from
+  -- what the property tests and the fuzz target `read_dbus_values` hold
+  the codec to.
+- **`message`**: the header, its fields by kind (a call's path and member,
+  a signal's interface, an error's name and reply serial), the local
+  interface and path refused, a field twice refused, a field or flag no
+  version names passed over, the descriptors the header declares attached
+  only when every one came. The header is read whole and checked at once;
+  a received body is kept as its bytes and read, against the header's
+  signature and descriptors, when it is first asked for -- a refusal then
+  is that message's, and the connection goes on. A program decodes only
+  what it has decided to look at: a stranger's signal costs its bytes, not
+  values of up to fifty times their size.
+- **`names`**: bus names (unique and well-known), interfaces, members,
+  errors and object paths, each by its grammar.
+- **`matching`**: match rules read, written in one canonical form and held
+  to a message as the spec says -- every argument named once, by whichever
+  of `argN`, `argNpath` and `arg0namespace`, as `dbus-daemon` refuses
+  `arg1='a',arg1path='/a'`. Whether a bus lets a connection eavesdrop is
+  the bus's to decide; the rule only says that it asks.
+- **`authentication`**: SASL `EXTERNAL` both ways -- the client's greeting
+  sent whole in one write with `NEGOTIATE_UNIX_FD`, `BEGIN` and `Hello`
+  after it, as sd-bus pipelines it (one round trip), and `OK` taken only
+  after the empty `DATA` challenge it asked for; the server's state
+  machine as the spec draws it, answering `AUTH` with no mechanism by the
+  list, `DATA` asked for an empty response, a line at most 16 KiB, at most
+  16 refusals before it ends the conversation.
+- **`address`**: a bus's address, `unix:path=` and `unix:abstract=`, a
+  list tried in order -- a transport other than `unix` passed over, empty
+  entries ignored as `dbus-daemon` ignores them -- values unescaped from
+  `%XX`. The system bus is
+  `/run/dbus/system_bus_socket`; no environment variable is read --
+  whoever wants another bus names it.
+- **`connection`**: the synchronous client. Every wait bounded -- opening,
+  sending, a call's answer and a receive each take how long they may wait
+  (`Duration::MAX` meaning a century, not an overflow), and the socket
+  is waited on with `poll(2)` for what is left, made again with what is
+  left where a signal interrupts it; no socket timeout is set.
+  What arrives while a call waits is kept in order for `receive`, up to
+  16 MiB and 256 descriptors beyond the first message. Past that a message
+  is let go, its descriptors closed, and counted (`let_go`); the call and
+  the connection go on. A bus does not bound this queue --
+  `dbus-daemon`'s `max_incoming_bytes` limits a sender, and a receiver
+  that reads as fast as it can empties its own queue in the bus -- so a
+  stranger's unicast flood during the keyring's registration would cost
+  the vault's process its memory. Ending the connection instead was the
+  first answer, and the review found it a lever: a stranger flooding each
+  new connection keeps the keyring from ever staying registered. Letting
+  go keeps the connection, at the price of a signal's news: a program
+  that follows state by signals asks again where `let_go` says some were
+  lost, as the keyring asks who holds NetworkManager's name -- once what
+  it kept is handled, so that a trickle after a burst cannot keep it
+  asking instead of answering.
+  Descriptors pass with `SCM_RIGHTS` (`atomos-syscall`'s `sendmsg` and
+  `recvmsg`, close-on-exec), each message taking the number its header
+  declares, and a message is sent only with the descriptors its header
+  declares. A message from the bus that breaks the framing ends the
+  connection: a bus that sends one is not trusted with the next, and every
+  later use says `Broken`, as does a write cut off by its deadline partway
+  through a message.
+
+**The keyring uses it** -- NetworkManager's secret agent and the watch's
+`TryRestartUnit` -- and links libdbus no more. `Peer.Ping` is answered
+for anybody, as every D-Bus peer answers it; any other method outside the
+agent's path and interface is answered
+`org.freedesktop.DBus.Error.UnknownMethod`, for anybody; the agent's own
+methods are answered only to NetworkManager, and a `GetSecrets` whose
+signature is not `a{sa{sv}}osasu` is answered `Failed` before its body is
+read.
+
+**What the crate does not do yet, by design**:
+
+- A body to be sent is held as values and written when it is sent. The
+  broker (row B2) forwards bodies it has validated without decoding them
+  into values; that validator, allocation-free, comes with the broker and
+  its measurement, on the same `Reader`.
+- `org.freedesktop.DBus.Peer.GetMachineId` is answered `UnknownMethod`:
+  the keyring has no reason to tell a peer the machine's identity.
+
+- **The licence**: atomos's own code, Apache-2.0. It reads `hex`, already
+  in the workspace, for the GUID and an address's escapes.
+- **What does not change**: whom the keyring tells a secret --
+  NetworkManager alone, by the bus's word on the sender. What changes:
+  `Ping` and `UnknownMethod` go to anybody, where libdbus's agent refused
+  a stranger before it looked at the method; neither says anything a
+  stranger could not learn from the bus.
+
+## The alternatives
+
+- **libdbus, kept** (0041): C, a second implementation beside the broker's,
+  its FFI and its buffers in the process that holds the vault; and it reads
+  `DBUS_SYSTEM_BUS_ADDRESS` from the environment.
+- **zbus**: async inside, an executor in the keyring, 115 crates (0041's
+  measurement); the reason 0041 left it stands.
+- **`rustbus` or another pure-Rust codec**: none validates as `dbus-daemon`
+  does, so the broker would need its own anyway -- two codecs, one fuzzed.
+- **A codec without I/O, and the client in each program**: one client is
+  the one way to speak it, and its waits are bounded once.
+
+## What it costs
+
+Measured in [measurement 0138](../measurements/0138-the-keyring-on-atomos-dbus.md):
+the keyring's release binary goes from 1 170 784 bytes to 955 600, and
+stops mapping `libdbus-1.so.3` (350 360 bytes); its build has one crate
+fewer (`dbus`, `libdbus-sys` and `pkg-config` out, `atomos-dbus` and `hex`
+in). A call through `dbus-daemon` takes 21 to 23 µs where libdbus took 25
+to 29 µs, `dbus-daemon` being most of either.
+
+The compositor's logind client stays on libdbus until a row of its own
+moves it -- `TakeDevice`'s descriptor and `ResumeDevice`'s are what the
+client passes already -- and libdbus leaves atomos's own code then. It
+stays on images for Debian's programs.
+
+## What checks it
+
+- **Unit and property tests** in every module: the spec's own example
+  message, every type in both byte orders, every limit at and past its
+  edge, every refusal with its reason; round trips of signatures, values,
+  names, rules, addresses and authentication lines.
+- **Against Debian's `dbus-daemon`**, ordinary tests (`tests/bus.rs`): names,
+  every type both ways, descriptors both ways, signals by a match rule,
+  errors, properties, what comes during a call, a 4 MiB message, a call's
+  deadline, the bus going away.
+- **Against a bus of the test's own** (`tests/refusals.rs`), made with the
+  crate's own server side: every way a bus can fail the client --
+  authentication rejected, silent or closed, a greeting of the wrong shape,
+  broken frames, descriptors declared and not sent, answers of the wrong
+  shape, a flood of messages or descriptors while a call waits, a socket
+  that fills, a reset, a full queue of connections, addresses that name
+  nothing.
+- **Oracles** (`tests/peers.rs`, §5d rule 33): systemd's sd-bus (`busctl`),
+  GLib's GDBus (`gdbus`) and libdbus (`dbus-send`), each calling an object
+  this crate serves -- answered in the byte order the machine does not use
+  -- each signalling it, and each authenticating against this crate's
+  server side directly.
+- **Fuzz targets**, one per parser: `read_dbus_message`,
+  `read_dbus_values`, `read_dbus_names`, `read_dbus_match_rule`,
+  `read_dbus_address`, `read_dbus_authentication`. The first campaign on
+  the match rule found two rules of one meaning unequal by the order of
+  their arguments; the rule's arguments are one ordered map since.
+- **The keyring's own tests**, on `dbus-daemon` with a NetworkManager and a
+  systemd played through `atomos-dbus`, and `tests/linked.rs`, which holds
+  the keyring to libc, OpenSSL and libgcc alone.

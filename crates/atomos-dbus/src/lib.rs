@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The D-Bus protocol as atomos speaks it ([decision
+//! 0150](../../../docs/decisions/0150-atomos-dbus.md)): its types and
+//! signatures, values written and read in either byte order and held to the
+//! wire's rules in full, messages and their headers, the grammars of names,
+//! paths, match rules and bus addresses, and SASL's `EXTERNAL`
+//! authentication from both ends -- the codec atomos's own broker and its
+//! clients share -- and a synchronous client ([`connection`]) for every
+//! atomos program that links no GLib.
+//!
+//! ## Why it is a crate of its own
+//!
+//! The owner decided on 2026-12-20 that atomos's own broker replaces
+//! `dbus-daemon` on every bus, the per-app policy inside it. The broker
+//! parses what every client sends, and a client parses what the broker
+//! sends: two sides of one grammar, which is written once, fuzzed once and
+//! shared, rather than a broker's parser beside a client library's.
+//! GLib's processes keep GDBus, the one stack GTK forces; every other
+//! atomos program speaks D-Bus through this crate, and none through
+//! libdbus or zbus (decision 0041, amended by decision 0150).
+//!
+//! It depends on nothing of this project but the kernel's interface, the
+//! one crate whose calls reach a socket's descriptors; the codec itself
+//! is pure -- no process, no file, no clock -- and only [`connection`]
+//! makes a system call.
+//!
+//! ## The standard
+//!
+//! The D-Bus Specification, version 0.43 (2024), protocol version 1. What
+//! the reference implementation, `dbus-daemon` 1.16, refuses, this crate
+//! refuses too, and each module says where it follows it; where the spec
+//! asks a reader to pass something over -- an unknown header field, an
+//! unknown flag -- it is passed over and not kept.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+pub mod address;
+pub mod authentication;
+pub mod connection;
+pub mod marshalling;
+pub mod matching;
+pub mod message;
+pub mod names;
+pub mod signature;
+pub mod value;

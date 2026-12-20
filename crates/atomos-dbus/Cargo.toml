@@ -1,0 +1,33 @@
+[package]
+name = "atomos-dbus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150)"
+
+[dependencies]
+# The connection's socket, its descriptors sent and received beside the
+# bytes (SCM_RIGHTS), and the waits on it (decision 0125).
+atomos-syscall = { workspace = true }
+# A message's flags, as atomos-syscall's calls take theirs.
+bitflags = { workspace = true }
+# A GUID, SASL's data and an address's escaped bytes, written and read as
+# hexadecimal (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-journal = { workspace = true }
+# The timeouts a test waits by (§5d rule 35).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

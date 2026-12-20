@@ -11,8 +11,8 @@ fn it_links_debian_s_libraries_and_no_others() {
     let linked =
         atomos_testkit::linked::read(env!("CARGO_BIN_EXE_atomos-keyring")).expect("the program");
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
-    // The C library, OpenSSL -- the vault's -- and libdbus, NetworkManager's
-    // way in: the packages the keyring module installs
-    // (atomos_modules::keyring::LINKS).
+    // The C library and OpenSSL, the vault's: the packages the keyring
+    // module installs (atomos_modules::keyring::LINKS). No libdbus:
+    // NetworkManager is answered through atomos-dbus (decision 0150).
     assert_eq!(linked.libraries, atomos_keyring::LINKED);
 }

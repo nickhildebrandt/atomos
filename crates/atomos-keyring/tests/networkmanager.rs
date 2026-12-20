@@ -7,27 +7,26 @@
 //! The bus is `dbus-daemon`, started for each test on a socket in a directory
 //! of its own; the NetworkManager is a connection that holds the name and
 //! answers `RegisterWithCapabilities`, as NetworkManager does, and asks
-//! `GetSecrets`, as it does -- on the test's own thread, which waits on the
-//! bus for the keyring to register before it asks.
+//! `GetSecrets`, as it does -- through atomos-dbus, on the test's own
+//! thread, which waits on the bus for the keyring to register before it
+//! asks.
 
 mod common;
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::rc::Rc;
 use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
+use std::thread::JoinHandle;
+use std::time::Duration;
 
 use atomos_cryptography::password::Cost;
+use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error, QUEUED_BYTES};
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::names::ObjectPath;
+use atomos_dbus::signature::Type;
+use atomos_dbus::value::{Array, Value};
 use atomos_keyring::networkmanager::{self, IDENTIFIER};
 use atomos_keyring::secrets::{self, Table};
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
-use dbus::Message;
-use dbus::arg::{RefArg, Variant};
-use dbus::blocking::LocalConnection;
-use dbus::channel::{MatchingReceiver as _, Sender as _};
-use dbus::message::MatchRule;
 use secrecy::SecretBox;
 
 use common::Bus;
@@ -42,65 +41,85 @@ const GONE: &str = "0f4e3c2a-1b2c-8d3e-9f40-0000000000ff";
 const AGENT: &str = "/org/freedesktop/NetworkManager/SecretAgent";
 const AGENT_INTERFACE: &str = "org.freedesktop.NetworkManager.SecretAgent";
 
+/// The secret agent's errors, by their names on the bus.
+const NO_SECRETS: &str = "org.freedesktop.NetworkManager.SecretAgent.NoSecrets";
+const FAILED: &str = "org.freedesktop.NetworkManager.SecretAgent.Failed";
+const PERMISSION_DENIED: &str = "org.freedesktop.NetworkManager.SecretAgent.PermissionDenied";
+
 /// How long anything here is waited for.
 const PATIENCE: Duration = Timeout::Answer.duration();
 
 /// A NetworkManager on `bus`: the name held, and the agent manager as much
-/// as an agent meets of it -- who registered, under which name.
+/// as an agent meets of it.
 struct NetworkManager {
-    connection: LocalConnection,
-    registered: Rc<RefCell<Vec<(String, String)>>>,
+    connection: Connection,
 }
 
 impl NetworkManager {
     fn start(bus: &Bus) -> Self {
-        let connection = common::connected(&bus.address);
-        connection
-            .request_name("org.freedesktop.NetworkManager", false, true, true)
-            .expect("the name");
-        let registered = Rc::new(RefCell::new(Vec::new()));
-        connection.start_receive(
-            MatchRule::new_method_call()
-                .with_path("/org/freedesktop/NetworkManager/AgentManager")
-                .with_interface("org.freedesktop.NetworkManager.AgentManager"),
-            {
-                let registered = Rc::clone(&registered);
-                Box::new(move |call: Message, connection| {
-                    let (identifier, capabilities) = call
-                        .read2::<String, u32>()
-                        .expect("an identifier and capabilities");
-                    assert_eq!(
-                        capabilities, 0,
-                        "an agent with no capabilities beyond secrets"
-                    );
-                    let sender = call.sender().map_or_default(|name| name.to_string());
-                    registered.borrow_mut().push((sender, identifier));
-                    let _ = connection.send(call.method_return());
-                    true
-                })
-            },
+        let mut connection = common::connected(&bus.address);
+        // Replacing whoever holds it, and not queued: the primary owner.
+        assert_eq!(
+            connection
+                .request_name("org.freedesktop.NetworkManager", 2 | 4, PATIENCE)
+                .expect("the name"),
+            1
         );
-        Self {
-            connection,
-            registered,
+        Self { connection }
+    }
+
+    /// The next agent to register: by its name on the bus and the
+    /// identifier it gave, answered as `answer` makes the answer to it.
+    fn registration_answered(
+        &mut self,
+        answer: impl Fn(&Message) -> Option<Message>,
+    ) -> (String, String) {
+        loop {
+            let call = self
+                .connection
+                .receive(PATIENCE)
+                .expect("the bus")
+                .expect("the keyring registers");
+            let registers = call.kind() == Kind::MethodCall
+                && call
+                    .path()
+                    .is_some_and(|path| *path == "/org/freedesktop/NetworkManager/AgentManager")
+                && call.interface().is_some_and(|interface| {
+                    *interface == "org.freedesktop.NetworkManager.AgentManager"
+                })
+                && call
+                    .member()
+                    .is_some_and(|member| *member == "RegisterWithCapabilities");
+            if !registers {
+                continue;
+            }
+            let [identifier, capabilities] = call.body().expect("its body") else {
+                panic!(
+                    "an identifier and capabilities: {:?}",
+                    call.body().expect("its body")
+                );
+            };
+            assert_eq!(
+                capabilities.uint32(),
+                Some(0),
+                "an agent with no capabilities beyond secrets"
+            );
+            if let Some(answer) = answer(&call) {
+                self.connection.send(&answer, PATIENCE).expect("answered");
+            }
+            return (
+                call.sender().map(ToString::to_string).expect("a sender"),
+                identifier.string().expect("an identifier").to_owned(),
+            );
         }
     }
 
-    /// The next agent to register, by its name on the bus and the identifier
-    /// it gave.
-    fn registration(&self) -> (String, String) {
-        let started = Instant::now();
-        loop {
-            if let Some(registered) = self.registered.borrow_mut().pop() {
-                return registered;
-            }
-            assert!(started.elapsed() < PATIENCE, "the keyring did not register");
-            self.connection
-                .process(Duration::from_millis(100))
-                .expect("the bus");
-        }
+    /// The next agent to register, taken.
+    fn registration(&mut self) -> (String, String) {
+        self.registration_answered(|call| Some(Message::method_return(call).expect("an answer")))
     }
 }
+
 /// A vault holding a PPPoE password, a WLAN's passphrase, and an entry that
 /// is not text.
 fn vault_of_secrets() -> Arc<Vault> {
@@ -132,92 +151,144 @@ fn secrets_table() -> Table {
 
 /// A monitor of `bus` for anybody asking it who holds a name: made before
 /// whoever asks starts, so that the question cannot go by unseen.
-struct Watching(dbus::channel::Channel);
+struct Watching(Connection);
 
 impl Watching {
     fn who_holds(bus: &Bus) -> Self {
-        let mut channel =
-            dbus::channel::Channel::open_private(&bus.address).expect("a connection to the bus");
-        channel.register().expect("on the bus");
-        let monitor = Message::new_method_call(
-            "org.freedesktop.DBus",
-            "/org/freedesktop/DBus",
-            "org.freedesktop.DBus.Monitoring",
-            "BecomeMonitor",
+        let mut connection = common::connected(&bus.address);
+        let rules = Array::new(
+            Type::String,
+            vec!["type='method_call',member='GetNameOwner'".into()],
         )
-        .expect("a call")
-        .append2(vec!["type='method_call',member='GetNameOwner'"], 0u32);
-        channel
-            .send_with_reply_and_block(monitor, PATIENCE)
+        .expect("rules");
+        let monitor = Message::method_call(BUS_PATH, "BecomeMonitor")
+            .and_then(|call| call.with_interface("org.freedesktop.DBus.Monitoring"))
+            .and_then(|call| call.with_destination(BUS))
+            .and_then(|call| call.with_body(vec![rules.into(), 0_u32.into()]))
+            .expect("a call");
+        connection
+            .call(&monitor, PATIENCE)
             .expect("a monitor of the bus");
-        Self(channel)
+        Self(connection)
     }
 
     /// Until somebody has asked who holds `name`.
-    fn asked(&self, name: &str) {
-        let started = Instant::now();
+    fn asked(&mut self, name: &str) {
         loop {
-            while let Some(message) = self.0.pop_message() {
-                if message.read1::<&str>().is_ok_and(|asked| asked == name) {
-                    return;
-                }
-            }
-            let left = PATIENCE
-                .checked_sub(started.elapsed())
+            let message = self
+                .0
+                .receive(PATIENCE)
+                .expect("the bus")
                 .unwrap_or_else(|| panic!("nobody asked who holds {name}"));
-            self.0.read_write(Some(left)).expect("the bus");
+            if message
+                .body()
+                .expect("its body")
+                .first()
+                .and_then(Value::string)
+                == Some(name)
+            {
+                return;
+            }
         }
     }
 }
 
 /// The keyring, answering on `bus` from its own thread; `known` is told each
-/// time NetworkManager took it.
-fn agent(bus: &Bus, known: mpsc::Sender<()>) {
+/// time NetworkManager took it. What ended it, once it ended.
+fn agent(bus: &Bus, known: mpsc::Sender<()>) -> JoinHandle<Error> {
     let address = bus.address.clone();
     std::thread::spawn(move || {
-        let _ =
+        let Err(ended) =
             networkmanager::answer(Some(&address), vault_of_secrets(), secrets_table(), &|| {
                 let _ = known.send(());
             });
-    });
+        ended
+    })
 }
 
-/// The secrets of an answer: by setting, then by key.
-type Secrets = HashMap<String, HashMap<String, Variant<String>>>;
+/// The `GetSecrets` call of `body` to the keyring at `agent`.
+fn get_secrets(agent: &str, body: Vec<Value>) -> Message {
+    Message::method_call(AGENT, "GetSecrets")
+        .and_then(|call| call.with_interface(AGENT_INTERFACE))
+        .and_then(|call| call.with_destination(agent))
+        .and_then(|call| call.with_body(body))
+        .expect("a call")
+}
 
-/// A connection's settings as NetworkManager sends them: by setting, then by
-/// key, each value as the bus carries it.
-type Settings<'a> = HashMap<&'a str, HashMap<&'a str, Variant<Box<dyn RefArg>>>>;
+/// A connection's settings as NetworkManager sends them, a{sa{sv}}: its
+/// identity, `id` and -- where there is one -- `uuid`.
+fn settings(uuid: Option<&str>) -> Value {
+    let mut identity = vec![("id".into(), Value::Variant(Box::new("a profile".into())))];
+    if let Some(uuid) = uuid {
+        identity.push(("uuid".into(), Value::Variant(Box::new(uuid.into()))));
+    }
+    let identity =
+        Value::from(Array::dictionary(Type::String, Type::Variant, identity).expect("an identity"));
+    Array::dictionary(
+        Type::String,
+        identity.type_of(),
+        vec![("connection".into(), identity)],
+    )
+    .expect("settings")
+    .into()
+}
+
+/// The profile's path, as NetworkManager names it.
+fn profile() -> Value {
+    ObjectPath::read("/org/freedesktop/NetworkManager/Settings/1")
+        .expect("a path")
+        .into()
+}
 
 /// What `asker` is answered when it asks the keyring at `agent` for the
-/// `setting` secrets of the profile `uuid`: the secrets, or the error's name.
-fn ask(asker: &LocalConnection, agent: &str, uuid: &str, setting: &str) -> Result<Secrets, String> {
-    let text = |text: &str| Variant(Box::new(text.to_owned()) as Box<dyn RefArg>);
-    let connection: Settings<'_> = HashMap::from([(
-        "connection",
-        HashMap::from([("uuid", text(uuid)), ("id", text("a profile"))]),
-    )]);
-    let path = dbus::Path::new("/org/freedesktop/NetworkManager/Settings/1").expect("a path");
-    asker
-        .with_proxy(agent, AGENT, PATIENCE)
-        .method_call(
-            AGENT_INTERFACE,
-            "GetSecrets",
-            (connection, path, setting, Vec::<String>::new(), 1_u32),
-        )
-        .map(|(answer,): (Secrets,)| answer)
-        .map_err(|error: dbus::Error| error.name().unwrap_or_default().to_owned())
+/// `setting` secrets of the profile `uuid`: the secrets, by setting and
+/// then by key -- or the error's name.
+fn ask(asker: &mut Connection, agent: &str, uuid: &str, setting: &str) -> Result<Value, String> {
+    let hints = Array::new(Type::String, Vec::new()).expect("no hints");
+    let call = get_secrets(
+        agent,
+        vec![
+            settings(Some(uuid)),
+            profile(),
+            setting.into(),
+            hints.into(),
+            1_u32.into(),
+        ],
+    );
+    called(asker, &call).map(|answer| answer.body().expect("its body")[0].clone())
+}
+
+/// What `asker` is answered to `call`: the answer, or the error's name.
+fn called(asker: &mut Connection, call: &Message) -> Result<Message, String> {
+    asker.call(call, PATIENCE).map_err(|error| match error {
+        Error::Refused { name, .. } => name,
+        other => panic!("an answer: {}", atomos_journal::said(&other)),
+    })
 }
 
 /// The one secret an answer holds, as text.
-fn secret(answer: &Secrets, setting: &str, key: &str) -> String {
+fn secret(answer: &Value, setting: &str, key: &str) -> String {
     answer
-        .get(setting)
-        .and_then(|keys| keys.get(key))
+        .array()
+        .and_then(|settings| settings.entry(setting))
+        .and_then(Value::array)
+        .and_then(|keys| keys.entry(key))
+        .and_then(Value::variant)
+        .and_then(Value::string)
         .map_or_else(
             || panic!("no {setting}.{key} in {answer:?}"),
-            |value| value.0.clone(),
+            ToOwned::to_owned,
         )
+}
+
+/// The call of `member` with `body` on the agent's interface, or on
+/// `interface`, to the keyring at `agent`.
+fn agent_call(agent: &str, interface: &str, member: &str, body: Vec<Value>) -> Message {
+    Message::method_call(AGENT, member)
+        .and_then(|call| call.with_interface(interface))
+        .and_then(|call| call.with_destination(agent))
+        .and_then(|call| call.with_body(body))
+        .expect("a call")
 }
 
 #[test]
@@ -226,92 +297,135 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     let (known, taken) = mpsc::channel();
     // The keyring is there before NetworkManager, as at boot: it asked who
     // holds the name, nobody did, and it waits.
-    let watching = Watching::who_holds(&bus);
+    let mut watching = Watching::who_holds(&bus);
     agent(&bus, known);
     watching.asked("org.freedesktop.NetworkManager");
-    let nm = NetworkManager::start(&bus);
+    let mut nm = NetworkManager::start(&bus);
     let (agent_name, identifier) = nm.registration();
     assert_eq!(identifier, IDENTIFIER);
     taken.recv_timeout(PATIENCE).expect("and says it was taken");
-    let nm = nm.connection;
+    let mut nm = nm.connection;
 
-    let answer = ask(&nm, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
-    assert_eq!(answer.len(), 1, "that setting alone: {answer:?}");
+    let answer = ask(&mut nm, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
+    assert_eq!(
+        answer.array().map(|settings| settings.items().len()),
+        Some(1),
+        "that setting alone: {answer:?}"
+    );
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
-    let answer =
-        ask(&nm, &agent_name, OFFICE, "802-11-wireless-security").expect("the wireless passphrase");
+    let answer = ask(&mut nm, &agent_name, OFFICE, "802-11-wireless-security")
+        .expect("the wireless passphrase");
     assert_eq!(
         secret(&answer, "802-11-wireless-security", "psk"),
         "a wireless passphrase"
     );
 
     // What the table does not name is nobody's here.
-    let no_secrets = "org.freedesktop.NetworkManager.SecretAgent.NoSecrets";
     assert_eq!(
-        ask(&nm, &agent_name, EXTERNAL, "802-11-wireless-security").expect_err("not its setting"),
-        no_secrets
+        ask(&mut nm, &agent_name, EXTERNAL, "802-11-wireless-security")
+            .expect_err("not its setting"),
+        NO_SECRETS
     );
     assert_eq!(
         ask(
-            &nm,
+            &mut nm,
             &agent_name,
             "0f4e3c2a-1b2c-8d3e-9f40-ffffffffffff",
             "pppoe"
         )
         .expect_err("a profile the table does not name"),
-        no_secrets
+        NO_SECRETS
     );
     assert_eq!(
-        ask(&nm, &agent_name, GONE, "pppoe").expect_err("no entry in the vault"),
-        no_secrets
+        ask(&mut nm, &agent_name, GONE, "pppoe").expect_err("no entry in the vault"),
+        NO_SECRETS
     );
     assert_eq!(
-        ask(&nm, &agent_name, BROKEN, "pppoe").expect_err("not text"),
-        "org.freedesktop.NetworkManager.SecretAgent.Failed"
+        ask(&mut nm, &agent_name, BROKEN, "pppoe").expect_err("not text"),
+        FAILED
     );
+}
+
+#[test]
+fn questions_the_agent_does_not_answer_are_refused_by_name() {
+    let bus = Bus::start("refusals");
+    let (known, _taken) = mpsc::channel();
+    agent(&bus, known);
+    let mut nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
+    let mut nm = nm.connection;
     // A connection with no uuid names no profile: nothing; a question that
     // is not the interface's is refused.
-    let no_uuid: Settings<'_> = HashMap::from([(
-        "connection",
-        HashMap::from([(
-            "id",
-            Variant(Box::new("a profile".to_owned()) as Box<dyn RefArg>),
-        )]),
-    )]);
-    let path = dbus::Path::new("/org/freedesktop/NetworkManager/Settings/1").expect("a path");
-    let proxy = nm.with_proxy(agent_name.as_str(), AGENT, PATIENCE);
-    let unnamed: Result<(Secrets,), dbus::Error> = proxy.method_call(
-        AGENT_INTERFACE,
-        "GetSecrets",
-        (no_uuid, &path, "pppoe", Vec::<String>::new(), 1_u32),
+    let hints = || Value::from(Array::new(Type::String, Vec::new()).expect("no hints"));
+    let unnamed = get_secrets(
+        &agent_name,
+        vec![
+            settings(None),
+            profile(),
+            "pppoe".into(),
+            hints(),
+            1_u32.into(),
+        ],
     );
-    assert_eq!(unnamed.expect_err("no uuid").name(), Some(no_secrets));
-    let failed = "org.freedesktop.NetworkManager.SecretAgent.Failed";
-    let malformed: Result<(Secrets,), dbus::Error> =
-        proxy.method_call(AGENT_INTERFACE, "GetSecrets", ("pppoe",));
+    assert_eq!(called(&mut nm, &unnamed).expect_err("no uuid"), NO_SECRETS);
+    let malformed = get_secrets(&agent_name, vec!["pppoe".into()]);
     assert_eq!(
-        malformed.expect_err("not its arguments").name(),
-        Some(failed)
+        called(&mut nm, &malformed).expect_err("not its arguments"),
+        FAILED
     );
-    let unknown: Result<(), dbus::Error> = proxy.method_call(AGENT_INTERFACE, "Forget", ());
-    assert_eq!(unknown.expect_err("no such method").name(), Some(failed));
+    let untyped = get_secrets(
+        &agent_name,
+        vec![
+            settings(Some(EXTERNAL)),
+            profile(),
+            7_u32.into(),
+            hints(),
+            1_u32.into(),
+        ],
+    );
+    assert_eq!(
+        called(&mut nm, &untyped).expect_err("a setting that is no text"),
+        FAILED
+    );
+    let unknown = agent_call(&agent_name, AGENT_INTERFACE, "Forget", Vec::new());
+    assert_eq!(
+        called(&mut nm, &unknown).expect_err("no such method"),
+        FAILED
+    );
+    // A method of another interface is none the keyring has.
+    let elsewhere = agent_call(
+        &agent_name,
+        "org.freedesktop.DBus.Introspectable",
+        "Introspect",
+        Vec::new(),
+    );
+    assert_eq!(
+        called(&mut nm, &elsewhere).expect_err("not the agent's"),
+        "org.freedesktop.DBus.Error.UnknownMethod"
+    );
 
     // Saving and deleting are refused; cancelling has nothing to cancel.
-    let empty: Settings<'_> = HashMap::new();
     for method in ["SaveSecrets", "DeleteSecrets"] {
-        let refused: Result<(), dbus::Error> =
-            proxy.method_call(AGENT_INTERFACE, method, (&empty, &path));
-        let error = refused.expect_err(method);
+        let call = agent_call(
+            &agent_name,
+            AGENT_INTERFACE,
+            method,
+            vec![settings(None), profile()],
+        );
         assert_eq!(
-            error.name(),
-            Some(failed),
-            "{method}: {}",
-            atomos_journal::said(&error)
+            called(&mut nm, &call).expect_err(method),
+            FAILED,
+            "{method}"
         );
     }
-    let cancelled: Result<(), dbus::Error> =
-        proxy.method_call(AGENT_INTERFACE, "CancelGetSecrets", (&path, "pppoe"));
-    cancelled.expect("nothing to cancel");
+    let cancel = agent_call(
+        &agent_name,
+        AGENT_INTERFACE,
+        "CancelGetSecrets",
+        vec![profile(), "pppoe".into()],
+    );
+    let cancelled = called(&mut nm, &cancel).expect("nothing to cancel");
+    assert_eq!(cancelled.body().expect("its body"), []);
 }
 
 #[test]
@@ -319,13 +433,144 @@ fn nobody_but_network_manager_is_answered() {
     let bus = Bus::start("stranger");
     let (known, _taken) = mpsc::channel();
     agent(&bus, known);
-    let nm = NetworkManager::start(&bus);
+    let mut nm = NetworkManager::start(&bus);
     let (agent_name, _) = nm.registration();
-    let stranger = common::connected(&bus.address);
+    let mut stranger = common::connected(&bus.address);
     assert_eq!(
-        ask(&stranger, &agent_name, EXTERNAL, "pppoe").expect_err("a stranger"),
-        "org.freedesktop.NetworkManager.SecretAgent.PermissionDenied"
+        ask(&mut stranger, &agent_name, EXTERNAL, "pppoe").expect_err("a stranger"),
+        PERMISSION_DENIED
     );
+    // A method of no interface the keyring serves is none it has, to
+    // anybody; and every peer's Ping is answered, as every connection
+    // answers it.
+    let elsewhere = agent_call(
+        &agent_name,
+        "org.freedesktop.DBus.Introspectable",
+        "Introspect",
+        Vec::new(),
+    );
+    assert_eq!(
+        called(&mut stranger, &elsewhere).expect_err("not the keyring's"),
+        "org.freedesktop.DBus.Error.UnknownMethod"
+    );
+    let ping = agent_call(&agent_name, "org.freedesktop.DBus.Peer", "Ping", Vec::new());
+    let answer = called(&mut stranger, &ping).expect("answered");
+    assert_eq!(answer.body().expect("its body"), []);
+}
+
+#[test]
+fn a_stranger_s_signal_of_a_body_that_breaks_the_rules_is_passed_over() {
+    let bus = Bus::start("junk");
+    let (known, _taken) = mpsc::channel();
+    agent(&bus, known);
+    let mut nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
+    // A signal to the keyring whose body is a descriptor's index, 5, and
+    // that carries none: the bus forwards it as it is.
+    let mut stranger = common::connected(&bus.address);
+    let signal = Message::signal("/a", "org.atomos.Junk", "Junk")
+        .and_then(|signal| signal.with_destination(&agent_name))
+        .and_then(|signal| signal.with_body(vec![Value::Uint32(5)]))
+        .expect("a signal");
+    let mut bytes = signal
+        .encode(std::num::NonZeroU32::new(7).expect("a serial"))
+        .expect("written");
+    // The signature `u` made `h`: one byte of the header's.
+    let at = bytes
+        .windows(3)
+        .position(|window| window == [1, b'u', 0])
+        .expect("the signature's field");
+    bytes[at + 1] = b'h';
+    atomos_syscall::net::sendmsg(
+        &stranger,
+        &bytes,
+        &[],
+        atomos_syscall::net::SendFlags::NOSIGNAL,
+    )
+    .expect("sent");
+    // The keyring is still there: it answers the stranger's Ping, which
+    // the bus hands it after the signal, and NetworkManager.
+    let ping = agent_call(&agent_name, "org.freedesktop.DBus.Peer", "Ping", Vec::new());
+    called(&mut stranger, &ping).expect("answered after the signal");
+    let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
+    assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
+}
+
+#[test]
+fn network_manager_there_first_is_registered_with_at_once() {
+    let bus = Bus::start("there-first");
+    let mut nm = NetworkManager::start(&bus);
+    let (known, taken) = mpsc::channel();
+    agent(&bus, known);
+    let (agent_name, identifier) = nm.registration();
+    assert_eq!(identifier, IDENTIFIER);
+    taken.recv_timeout(PATIENCE).expect("taken");
+    let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe").expect("answered");
+    assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
+}
+
+#[test]
+fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again() {
+    let bus = Bus::start("flood");
+    let mut watching = Watching::who_holds(&bus);
+    let mut nm = NetworkManager::start(&bus);
+    let (known, taken) = mpsc::channel();
+    agent(&bus, known);
+    watching.asked("org.freedesktop.NetworkManager");
+    // While NetworkManager holds back its answer, a stranger sends the
+    // keyring more than it keeps -- asking the bus something after, so that
+    // the bus has passed the flood on before the answer -- and goes on in
+    // small signals, from before the answer until NetworkManager has asked
+    // for a secret: what comes while the keyring asks the bus again.
+    let stranger = std::cell::RefCell::new(Some(common::connected(&bus.address)));
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let trickle = std::cell::RefCell::new(None);
+    let (agent_name, _) = nm.registration_answered(|call| {
+        let mut stranger = stranger.borrow_mut().take().expect("the stranger");
+        let agent_name = call.sender().map(ToString::to_string).expect("a sender");
+        let signal = |member: &str, body: Vec<Value>| {
+            Message::signal("/a", "org.atomos.Flood", member)
+                .and_then(|signal| signal.with_destination(&agent_name))
+                .and_then(|signal| signal.with_body(body))
+                .expect("a signal")
+        };
+        let mebibyte = signal("Flood", vec!["a".repeat(1 << 20).into()]);
+        for _ in 0..=QUEUED_BYTES >> 20 {
+            stranger.send(&mebibyte, PATIENCE).expect("sent");
+        }
+        stranger
+            .name_owner(BUS, PATIENCE)
+            .expect("the bus passed the flood on");
+        let small = signal("Trickle", Vec::new());
+        let (started, starting) = mpsc::channel();
+        let stop = Arc::clone(&stop);
+        *trickle.borrow_mut() = Some(std::thread::spawn(move || {
+            let mut sent = 0_u32;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                stranger.send(&small, PATIENCE).expect("sent");
+                sent += 1;
+                if sent == 100 {
+                    let _ = started.send(());
+                }
+            }
+        }));
+        starting.recv_timeout(PATIENCE).expect("the trickle runs");
+        Some(Message::method_return(call).expect("an answer"))
+    });
+    taken.recv_timeout(PATIENCE).expect("taken");
+    let answer = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe");
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    trickle
+        .into_inner()
+        .expect("the trickle")
+        .join()
+        .expect("the trickle ran");
+    assert_eq!(
+        secret(&answer.expect("answered"), "pppoe", "password"),
+        "the ISP's password"
+    );
+    // What was let go is asked again of the bus.
+    watching.asked("org.freedesktop.NetworkManager");
 }
 
 #[test]
@@ -333,7 +578,7 @@ fn network_manager_coming_back_is_registered_with_again() {
     let bus = Bus::start("restarted");
     let (known, taken) = mpsc::channel();
     agent(&bus, known);
-    let first = NetworkManager::start(&bus);
+    let mut first = NetworkManager::start(&bus);
     first.registration();
     taken.recv_timeout(PATIENCE).expect("taken the first time");
     let gone = first.connection.unique_name().to_string();
@@ -341,11 +586,52 @@ fn network_manager_coming_back_is_registered_with_again() {
 
     // Another NetworkManager -- a restart -- knows nothing of the keyring until
     // it registers again; the one that went is no longer answered.
-    let second = NetworkManager::start(&bus);
+    let mut second = NetworkManager::start(&bus);
     let (agent_name, _) = second.registration();
     taken.recv_timeout(PATIENCE).expect("taken again");
     assert_ne!(second.connection.unique_name().to_string(), gone);
     let answer =
-        ask(&second.connection, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
+        ask(&mut second.connection, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
+}
+
+#[test]
+fn a_registration_refused_is_said_and_the_next_network_manager_asked_again() {
+    let bus = Bus::start("refused");
+    let (known, taken) = mpsc::channel();
+    agent(&bus, known);
+    let mut first = NetworkManager::start(&bus);
+    first.registration_answered(|call| {
+        Some(
+            Message::error(
+                call,
+                "org.freedesktop.NetworkManager.AgentManager.Failed",
+                "no",
+            )
+            .expect("a refusal"),
+        )
+    });
+    drop(first);
+    let mut second = NetworkManager::start(&bus);
+    second.registration();
+    // Told once: the refusal was no taking.
+    taken.recv_timeout(PATIENCE).expect("taken by the second");
+    assert!(taken.try_recv().is_err());
+}
+
+#[test]
+fn the_bus_going_while_network_manager_is_asked_ends_the_answering() {
+    let bus = Bus::start("gone");
+    let (known, _taken) = mpsc::channel();
+    let answering = agent(&bus, known);
+    let mut nm = NetworkManager::start(&bus);
+    // Asked, and never answered: the bus goes first.
+    nm.registration_answered(|_| None);
+    drop(bus);
+    let ended = answering.join().expect("the keyring's thread");
+    assert!(
+        matches!(ended, Error::Closed | Error::Socket(_)),
+        "{}",
+        atomos_journal::said(&ended)
+    );
 }

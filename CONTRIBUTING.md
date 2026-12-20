@@ -97,7 +97,7 @@ module that cannot do its job without `unsafe`:
   makes beyond the standard library's -- PID 1's `finit_module`, `mount`,
   `MS_MOVE`, `chroot` and `execv` among them -- each a function that makes
   one call through the C library and nothing else, each `SAFETY:` comment
-  naming the preconditions (SC-1 to SC-9) it relies on. The crate is
+  naming the preconditions (SC-1 to SC-10) it relies on. The crate is
   rustix adopted: taken in, restructured, trimmed to what atomos calls, on
   its libc backend alone, and watched upstream (the owner's decision A-2 of
   2026-12-18; [decision 0125](docs/decisions/0125-atomos-syscall.md)). Every
@@ -443,13 +443,13 @@ named exception of this section (Q-500).
 
 ## §5 Workspace and dependency direction
 
-All sixty-six crates are created on day one, even while empty. Cutting a grown
+All sixty-seven crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, each time deliberately and with the reason written down
+twenty-three, then twenty-six, then twenty-seven, then twenty-nine, then thirty, then thirty-one, then thirty-two, then thirty-three, then thirty-four, then thirty-five, then thirty-six, then forty-three, then forty-six, then fifty-three, then fifty-five, then fifty-seven, then fifty-nine, then sixty, then sixty-one, then sixty-two, then sixty-three, then sixty-four, then sixty-six, then sixty-seven, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -525,7 +525,11 @@ GNU GMP, MPFR and MPC, its `unsafe` held to one module (§3); and [decision
 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md) of the same day,
 which made tar and ZIP atomos's own: one reader and writer of each, a leaf
 every reader of an archive reaches, in place of two crates and three
-implementations of atomos's own; and Q-366, which folded telemetry into one agent per
+implementations of atomos's own; and [decision
+0150](docs/decisions/0150-atomos-dbus.md), which made D-Bus as atomos speaks
+it -- the codec the bus broker and every client share, fuzzed once, and the
+synchronous client of every program that links no GLib -- a leaf of its own
+over the kernel's sockets; and Q-366, which folded telemetry into one agent per
 device, `atomos-node`, a program of its own on the target that reads the
 journal and asks over HTTPS --
 [decision 0122](docs/decisions/0122-the-journal-shipped-by-atomos-node.md); and [decision
@@ -607,6 +611,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives read, listed, extracted beneath their destination and written in the program's own process, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
 | `atomos-syscall` | The kernel's interface as atomos calls it: every system call atomos makes beyond the standard library's, safe to call, and the one crate whose unsafe code makes them |
+| `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: atomos's own trimmed fork of Smithay's protocol frontend |
 | `atomos-compositor` | The atomos Desktop's compositor: one program for the desktop, the login screen and the kiosk, drawing on the GPU |
@@ -663,6 +668,11 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   pulled by and the model check that holds both to their properties run
   one function each, and a successor, the holder and a copy weigh a
   generation alike (decision 0127).
+- `atomos-dbus` depends on `atomos-syscall` alone, whose sockets carry its
+  messages and their descriptors. It holds no `unsafe`, starts no process
+  and runs no executor, so that every program that links no GLib -- the
+  keyring now, the bus broker with it -- speaks D-Bus through the one codec
+  and the one client (decision 0150).
 - `atomos-feeds` depends on `atomos-https`, which it fetches the feeds
   over, on `atomos-cryptography`, whose SHA-256 numbers a zone's version, on
   `atomos-journal` and on `atomos-version`; of the libraries, on `flate2`
@@ -4431,9 +4441,10 @@ does (decisions [0034](docs/decisions/0034-apt-reaches-no-network.md) and
 [0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)).
 
 On a running machine the keyring speaks D-Bus with NetworkManager — and with
-systemd, where its expiry watch restarts a unit — through Debian's libdbus,
-synchronous, each on a thread of its own
-([decision 0041](docs/decisions/0041-libdbus.md), Q-152): outside the
+systemd, where its expiry watch restarts a unit — through atomos's own
+client, `atomos-dbus`, synchronous, each on a thread of its own, every wait
+bounded ([decision 0150](docs/decisions/0150-atomos-dbus.md), amending
+[decision 0041](docs/decisions/0041-libdbus.md), Q-152, Q-552): outside the
 desktop, no executor runs anywhere but inside `atomos-oci`.
 
 **The atomos Desktop is the other side of this paragraph, and says so.** A
@@ -4697,9 +4708,10 @@ narrowed to dpkg when apt left:
    writes a wrapper script we never see.
 
 8. *Withdrawn 2026-10-19.* The keyring spoke D-Bus through `zbus` and its
-   executor (Q-120). It speaks it through Debian's libdbus now, synchronous,
-   with nothing async in it (Q-152, [decision 0041](docs/decisions/0041-libdbus.md)),
-   and needs no exception.
+   executor (Q-120). It spoke it through Debian's libdbus from then (Q-152,
+   [decision 0041](docs/decisions/0041-libdbus.md)), and through atomos's own
+   `atomos-dbus` since 2026-12-20 ([decision 0150](docs/decisions/0150-atomos-dbus.md)),
+   synchronous, with nothing async in it, and needs no exception.
 
 9. **`atomos test` and `atomos build --test` may start QEMU** -- Debian's
    `qemu-system-x86_64`, on Debian's OVMF firmware built for Secure Boot

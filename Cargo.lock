@@ -356,6 +356,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-dbus"
+version = "0.1.0"
+dependencies = [
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-testkit",
+ "bitflags",
+ "hex",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-desktop-kit"
 version = "0.1.0"
 dependencies = [
@@ -605,12 +619,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-config",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-journal",
  "atomos-syscall",
  "atomos-testkit",
  "atomos-vault",
  "atomos-version",
- "dbus",
  "openssl",
  "proptest",
  "secrecy",
