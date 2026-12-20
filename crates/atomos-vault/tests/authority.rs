@@ -488,6 +488,24 @@ fn a_pair_member_s_certificate_is_its_chain_from_the_peers_intermediate() {
 }
 
 #[test]
+fn a_client_s_certificate_is_its_chain_and_ends_with_the_clients_intermediate() {
+    // Roadmap M7.5: what a machine shows the receiver its journal is
+    // shipped to -- the leaf for its name and the clients' intermediate
+    // after it, which is not the servers'.
+    let root = made();
+    let clients = root.clients(SystemTime::now()).expect("issued");
+    let servers = root.servers(SystemTime::now()).expect("issued");
+    let client = clients
+        .client("gw.office.example.com", SystemTime::now())
+        .expect("issued");
+    assert_eq!(client.certificate().matches("BEGIN CERTIFICATE").count(), 2);
+    assert!(client.certificate().ends_with(clients.certificate()));
+    assert_ne!(clients.certificate(), servers.certificate());
+    assert_eq!(client.ends(), clients.ends());
+    assert!(client.key().expose_secret().contains("BEGIN PRIVATE KEY"));
+}
+
+#[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() {
     // Kea's HA hook checks no name of its partner's (decision 0128): what it
@@ -553,5 +571,71 @@ fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() 
     assert!(
         !ok && said.contains("unsuitable certificate purpose"),
         "{said}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_verifies_a_client_for_its_purpose_and_not_for_a_server_s() {
+    let root = made();
+    let clients = root.clients(SystemTime::now()).expect("issued");
+    let client = clients
+        .client("gw.office.example.com", SystemTime::now())
+        .expect("issued");
+    let scratch = Scratch::new("client");
+    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
+    let by = scratch.file("clients.pem", clients.certificate());
+    let (leaf, _) = client
+        .certificate()
+        .split_once("-----END CERTIFICATE-----\n")
+        .expect("a leaf first");
+    let leaf = scratch.file("leaf.pem", &format!("{leaf}-----END CERTIFICATE-----\n"));
+    let verify = |purpose: &str| {
+        openssl(
+            &["verify", "-purpose", purpose, "-CAfile"],
+            &[&root_file, Path::new("-untrusted"), &by, &leaf],
+        )
+    };
+    let (ok, said) = verify("sslclient");
+    assert!(ok, "a client of the domain: {said}");
+    let (ok, said) = verify("sslserver");
+    assert!(
+        !ok && said.contains("unsuitable certificate purpose"),
+        "{said}"
+    );
+    let (_, text) = openssl(&["x509", "-noout", "-subject", "-in"], &[&by]);
+    assert!(text.contains("atomos gateway clients"), "{text}");
+}
+
+#[test]
+fn a_certificate_s_end_is_read_from_the_first_of_its_chain() {
+    // Roadmap M7.5: what a build reads of a machine's certificate beside
+    // the project's keys, to issue it again before it ends.
+    let root = made();
+    let lasting = root
+        .servers_lasting(SystemTime::now(), 3 * 24 * 60 * 60)
+        .expect("issued");
+    let client = root
+        .clients(SystemTime::now())
+        .expect("issued")
+        .client("gw.office.example.com", SystemTime::now())
+        .expect("issued");
+    // The leaf first, its intermediate after it: the leaf's end.
+    let chain = format!("{}{}", lasting.certificate(), client.certificate());
+    assert_eq!(
+        atomos_vault::authority::ends_of(chain.as_bytes()).expect("read"),
+        lasting.ends()
+    );
+    assert_eq!(
+        atomos_vault::authority::ends_of(client.certificate().as_bytes()).expect("read"),
+        client.ends()
+    );
+    let refused = atomos_vault::authority::ends_of(b"not a certificate\n").expect_err("refused");
+    assert!(
+        refused
+            .to_string()
+            .starts_with("the internal CA: reading a certificate: "),
+        "{}",
+        atomos_journal::said(&refused)
     );
 }

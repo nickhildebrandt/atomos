@@ -285,6 +285,9 @@ for a machine a backup hub pulls, `hub`, the network both are on, the hub's
 name and address, and the machine's own address there and its name, whose hub
 the prober stands for where no machine of the project is booted as it (Q-454,
 [the world's backup hub](#the-worlds-backup-hub));
+for a machine that ships its journal, `telemetry`, the receiver's address as
+the project names it, which a test of its own stands at
+([the world's receiver of the journal](#the-worlds-receiver-of-the-journal));
 for each WLAN it joins, `radio`, the network, the name it is broadcast under
 and the vault entry its passphrase is in -- never the passphrase -- whose
 access point [`atomos test`](../cli.md#a-wlan) stands for
@@ -1055,6 +1058,17 @@ it keeps. The fetcher is told the world's authority as the daemon is for the
 pages, in a drop-in of the test's own over its unit. A neighbour's feeds
 that need no key are served beside the image's own; one that needs a key is
 not, as its vault is not the test's to open.
+
+### The world's receiver of the journal
+
+A machine that ships its journal ([`telemetry`](../modules/telemetry.md),
+roadmap M7.5) sends it to the receiver its project names, which nothing of
+the prober's stands for: the acceptance test of the shipper stands up a
+receiver of its own on the host, certified by the world's authority for the
+address the guest reaches it at, and asking the machine for the certificate
+its project's CA issued it. The shipper is told the world's authority as the
+daemon is for the pages, in a drop-in of the test's own over its unit; a
+machine that ships nothing is told nothing.
 
 ### The world's backup hub
 

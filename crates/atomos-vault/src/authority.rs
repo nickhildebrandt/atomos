@@ -176,6 +176,20 @@ impl Issued {
         self.leaf(names, now, Purpose::Peering)
     }
 
+    /// A certificate for a machine as a client, under its `name` under the
+    /// instance's domain, issued by this intermediate -- the clients' one,
+    /// [`Root::clients`] -- at `now`, until it ends: what the machine shows
+    /// a receiver that asks it who it is, the shipper of its journal's
+    /// (roadmap M7.5). Its certificate is the chain the machine presents,
+    /// the leaf first and this intermediate after it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::server`].
+    pub fn client(&self, name: &str, now: SystemTime) -> Result<Self, Error> {
+        self.leaf(&[name], now, Purpose::Client)
+    }
+
     /// A leaf for `names`, used as `purpose` says, issued by this
     /// intermediate at `now` until it ends.
     fn leaf(&self, names: &[&str], now: SystemTime, purpose: Purpose) -> Result<Self, Error> {
@@ -196,7 +210,7 @@ impl Issued {
             (from, self.ends),
             &key,
             Some((&issuer, &issuing)),
-            Usage::Server,
+            Usage::Leaf,
             |builder| {
                 builder.append_extension(BasicConstraints::new().critical().build()?)?;
                 builder.append_extension(purpose.extended()?)?;
@@ -209,23 +223,14 @@ impl Issued {
                 builder.append_extension(alternative)
             },
         )
-        .map_err(failed("signing a server's certificate"))?;
+        .map_err(failed(doing))?;
         Ok(Self {
             certificate: format!(
                 "{}{}",
-                pem(&certificate).map_err(failed("writing a server's certificate"))?,
+                pem(&certificate).map_err(failed("writing a certificate"))?,
                 self.certificate
             ),
-            key: SecretString::from(
-                String::from_utf8(
-                    key.private_key_to_pem_pkcs8()
-                        .map_err(failed("writing a server's key"))?,
-                )
-                .map_err(|_| Error {
-                    what: "writing a server's key",
-                    why: "it is not text".to_owned(),
-                })?,
-            ),
+            key: secret_pem(&key, "writing a certificate's key")?,
             begins: from,
             ends: self.ends,
         })
@@ -233,7 +238,8 @@ impl Issued {
 }
 
 /// What an intermediate and the leaves it issues are for: a server's
-/// handshake alone, or both ends' of a connection between a pair's members.
+/// handshake alone, both ends' of a connection between a pair's members, or
+/// a client's alone.
 #[derive(Clone, Copy)]
 enum Purpose {
     /// TLS servers: `serverAuth`.
@@ -241,6 +247,8 @@ enum Purpose {
     /// A pair's members, each a server and a client to the other:
     /// `serverAuth` and `clientAuth`.
     Peering,
+    /// Machines proving who they are to a server that asks: `clientAuth`.
+    Client,
 }
 
 impl Purpose {
@@ -258,26 +266,53 @@ impl Purpose {
                 "reading the peers' intermediate",
                 "reading the peers' intermediate's key",
             ),
+            Self::Client => (
+                "issuing a client's certificate",
+                "reading the clients' intermediate",
+                "reading the clients' intermediate's key",
+            ),
+        }
+    }
+
+    /// What its intermediate is named for, after the instance's name.
+    fn group(self) -> &'static str {
+        match self {
+            Self::Serving => "servers",
+            Self::Peering => "peers",
+            Self::Client => "clients",
         }
     }
 
     /// The extended key usage it is.
     fn extended(self) -> Result<X509Extension, ErrorStack> {
         let mut usage = ExtendedKeyUsage::new();
-        usage.server_auth();
-        if matches!(self, Self::Peering) {
+        if matches!(self, Self::Serving | Self::Peering) {
+            usage.server_auth();
+        }
+        if matches!(self, Self::Peering | Self::Client) {
             usage.client_auth();
         }
         usage.build()
     }
 }
 
+/// `key`, as PKCS #8 in PEM, held as a secret.
+fn secret_pem(key: &PKey<Private>, what: &'static str) -> Result<SecretString, Error> {
+    let written = key.private_key_to_pem_pkcs8().map_err(failed(what))?;
+    String::from_utf8(written)
+        .map(SecretString::from)
+        .map_err(|_| Error {
+            what,
+            why: "it is not text".to_owned(),
+        })
+}
+
 /// What a certificate's key may be used for: signing certificates, or
-/// proving a server's handshake.
+/// proving a handshake -- a server's, a client's, or both.
 #[derive(Clone, Copy)]
 enum Usage {
     Authority,
-    Server,
+    Leaf,
 }
 
 impl Root {
@@ -415,6 +450,21 @@ impl Root {
         self.intermediate(now, lasts, Purpose::Peering)
     }
 
+    /// The clients' intermediate, issued now: for machines under the domain
+    /// to prove who they are to a receiver that asks -- the telemetry
+    /// receiver the journal is shipped to (roadmap M7.5) -- from an hour
+    /// ago for [`INTERMEDIATE_DAYS`], or until the root ends, where that is
+    /// sooner. An intermediate of its own, so that a receiver that trusts
+    /// it for clients trusts no server's certificate as a client's, and the
+    /// reverse.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::servers`].
+    pub fn clients(&self, now: SystemTime) -> Result<Issued, Error> {
+        self.intermediate(now, INTERMEDIATE_DAYS * DAY, Purpose::Client)
+    }
+
     /// An intermediate for `purpose`, issued now, lasting `lasts` seconds
     /// from an hour ago and never past the root.
     fn intermediate(&self, now: SystemTime, lasts: i64, purpose: Purpose) -> Result<Issued, Error> {
@@ -424,13 +474,7 @@ impl Root {
         let key = key()?;
         let until = (from + lasts).min(ends);
         let certificate = signed(
-            &format!(
-                "{name} {}",
-                match purpose {
-                    Purpose::Serving => "servers",
-                    Purpose::Peering => "peers",
-                }
-            ),
+            &format!("{name} {}", purpose.group()),
             (from, until),
             &key,
             Some((&self.certificate, &self.key)),
@@ -443,19 +487,10 @@ impl Root {
                 within(builder, &self.domain)
             },
         )
-        .map_err(failed("signing the servers' intermediate"))?;
+        .map_err(failed("signing an intermediate"))?;
         Ok(Issued {
             certificate: pem(&certificate).map_err(failed("writing an intermediate"))?,
-            key: SecretString::from(
-                String::from_utf8(
-                    key.private_key_to_pem_pkcs8()
-                        .map_err(failed("writing an intermediate's key"))?,
-                )
-                .map_err(|_| Error {
-                    what: "writing an intermediate's key",
-                    why: "it is not text".to_owned(),
-                })?,
-            ),
+            key: secret_pem(&key, "writing an intermediate's key")?,
             begins: from,
             ends: until,
         })
@@ -480,12 +515,26 @@ impl Root {
     ///
     /// [`Error`] where OpenSSL cannot read the certificate's end.
     pub fn ends(&self) -> Result<i64, Error> {
-        let epoch = Asn1Time::from_unix(0).map_err(failed("reading the root's lifetime"))?;
-        let difference = epoch
-            .diff(self.certificate.not_after())
-            .map_err(failed("reading the root's lifetime"))?;
-        Ok(i64::from(difference.days) * DAY + i64::from(difference.secs))
+        ending(&self.certificate).map_err(failed("reading the root's lifetime"))
     }
+}
+
+/// When the first certificate of `pem` ends, in seconds since 1970: what a
+/// build reads of a machine's certificate it keeps beside the project's
+/// keys, to issue it again before it does (roadmap M7.5).
+///
+/// # Errors
+///
+/// [`Error`] where `pem` holds no certificate OpenSSL reads.
+pub fn ends_of(pem: &[u8]) -> Result<i64, Error> {
+    let certificate = X509::from_pem(pem).map_err(failed("reading a certificate"))?;
+    ending(&certificate).map_err(failed("reading a certificate's lifetime"))
+}
+
+/// When `certificate` ends, in seconds since 1970.
+fn ending(certificate: &X509) -> Result<i64, ErrorStack> {
+    let difference = Asn1Time::from_unix(0)?.diff(certificate.not_after())?;
+    Ok(i64::from(difference.days) * DAY + i64::from(difference.secs))
 }
 
 /// A moment in seconds since 1970 as a certificate's times are written --
@@ -545,7 +594,7 @@ fn signed(
             .key_cert_sign()
             .crl_sign()
             .build()?,
-        Usage::Server => KeyUsage::new().critical().digital_signature().build()?,
+        Usage::Leaf => KeyUsage::new().critical().digital_signature().build()?,
     })?;
     let identifier = SubjectKeyIdentifier::new().build(
         &builder.x509v3_context(issuer.map(|(certificate, _)| certificate.as_ref()), None),

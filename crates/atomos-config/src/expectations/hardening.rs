@@ -200,6 +200,16 @@ pub const KEYRING_EXPOSURE: u32 = 12;
 /// systemd update moving a weight needs, as the other ceilings do.
 pub const DYNDNS_EXPOSURE: u32 = 20;
 
+/// The ceiling for `atomos-node-journal`, the shipper of the machine's
+/// journal to the project's telemetry receiver (roadmap M7.5), in tenths: a
+/// unit of atomos's own, written through the unit module and so under its
+/// baseline, scoring 1.7 -- its own account, in the journal's group, the
+/// internet, its state directory alone (systemd 257, `systemd-analyze
+/// security --offline`, 2026-12-20, the journal in memory and on a pool
+/// alike). 2.0 leaves the room a systemd update moving a weight needs, as
+/// the other ceilings do.
+pub const TELEMETRY_EXPOSURE: u32 = 20;
+
 /// The ceiling for `atomos-feeds`, the fetcher of the DNS threat feeds
 /// (decision 0089), in tenths: a unit of atomos's own, written through the
 /// unit module and so under its baseline, scoring 1.6 -- its own account,
@@ -617,6 +627,13 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // And the program that keeps the domain, where one is kept.
     if config.dyndns.is_some() {
         daemons.push((crate::schema::dyndns::UNIT.to_owned(), DYNDNS_EXPOSURE));
+    }
+    // And the shipper of the journal, where it is shipped.
+    if config.ships_its_journal() {
+        daemons.push((
+            crate::schema::telemetry::UNIT.to_owned(),
+            TELEMETRY_EXPOSURE,
+        ));
     }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));

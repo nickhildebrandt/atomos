@@ -220,6 +220,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-modules",
  "atomos-mounts",
+ "atomos-node",
  "atomos-oci",
  "atomos-output",
  "atomos-pools",
@@ -638,6 +639,7 @@ dependencies = [
  "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-node",
  "atomos-oci",
  "atomos-template",
  "atomos-testkit",
@@ -689,6 +691,27 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-node"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-syscall",
+ "atomos-testkit",
+ "atomos-vault",
+ "atomos-version",
+ "hex",
+ "liblzma",
+ "proptest",
+ "tempfile",
+ "thiserror",
+ "ureq",
+ "zeroize",
+ "zstd",
 ]
 
 [[package]]

@@ -263,6 +263,23 @@ fn dyndns_writes_its_goldens() {
 }
 
 #[test]
+fn telemetry_writes_its_goldens() {
+    // A machine of a project that names a receiver, whose vault opens at
+    // boot: its journal in memory, and on a pool -- the shipper's cursor
+    // kept beside it.
+    let project = "domain: office.example.com\ntelemetry:\n  to: \
+                   https://telemetry.office.example.com:4318\nnetworks:\n  - name: lan\n    \
+                   internet: outbound\n";
+    let shipping = "networks:\n  - network: lan\nvault:\n  unlock: passphrase\n";
+    built_on(project, shipping).golden("telemetry", "telemetry/in-memory");
+    let pooled = format!(
+        "{shipping}pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+         - name: srv\n        path: /srv\n"
+    );
+    built_on(project, &pooled).golden("telemetry", "telemetry/kept");
+}
+
+#[test]
 fn backup_writes_its_goldens() {
     // A site of two: `keeper`, whose pool holds the backups, and `files`,
     // which it pulls (Q-454) -- each public half of the backup's keys read

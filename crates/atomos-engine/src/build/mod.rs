@@ -328,6 +328,16 @@ pub enum Error {
     )]
     Dyndns(bool),
 
+    /// The configuration ships its journal to the project's telemetry
+    /// receiver and the build was handed no `atomos-node` to ship it with,
+    /// or the build was handed one for a configuration that does not.
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "ships its journal" } else { "ships no journal" },
+        if *.0 { "no atomos-node for it" } else { "an atomos-node for it" }
+    )]
+    Node(bool),
+
     /// The configuration's vault opens at boot and the build was handed no
     /// vault to carry, or the build was handed one for a configuration whose
     /// vault does not.
@@ -518,6 +528,7 @@ impl Prepared {
                     .as_ref()
                     .is_some_and(|vault| vault.value.unlock.value.opens_at_boot()),
                 config.dyndns.is_some(),
+                config.ships_its_journal(),
             ),
             &config.artefacts(),
         )
@@ -589,7 +600,7 @@ pub fn build(
                 (config, registry, sources),
                 (sandbox, cache),
                 (prepared, stages.at()),
-                delivery,
+                &delivery,
                 outputs,
             )
         },
@@ -625,7 +636,7 @@ fn held(
     (config, registry, sources): (&Config, &Registry, &Sources),
     (sandbox, cache): (&dyn Sandbox, &Cache),
     (prepared, at): (Prepared, &At),
-    delivery: Delivery<'_>,
+    delivery: &Delivery<'_>,
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
     let watching = delivery.progress;
@@ -644,7 +655,7 @@ fn held(
         deliver::take_the_kernel(&mut assembled.rootfs).map_err(Error::from)
     })?;
 
-    fit_out(config, &mut assembled.rootfs, &delivery, at)?;
+    fit_out(config, &mut assembled.rootfs, delivery, at)?;
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the vault is in, and nothing has been packed yet.
@@ -670,7 +681,7 @@ fn held(
     assembled.warnings.extend(told.into_iter().chain(moved));
     let entries = assembled.rootfs.len();
 
-    let (moment, booting) = booting(&delivery, &ingredients)?;
+    let (moment, booting) = booting(delivery, &ingredients)?;
     let (root, mut system) = progress::stage(watching, at.pack, || {
         packed(config, &mut assembled, cache, booting)
     })?;
@@ -679,13 +690,13 @@ fn held(
             config,
             &assembled,
             (ingredients, &kernel),
-            &delivery,
+            delivery,
             &system,
         )?;
         // Signed last, whole: the signature covers every byte the firmware
         // loads -- the command line with the system's root hash on it
         // (Q-137, decision 0061).
-        signed(&delivery, bootable)
+        signed(delivery, bootable)
     })?;
     // What it needs of a machine's hardware: recorded, and signed with it.
     let requirements = manifest::needed(config, &bootable);
@@ -728,7 +739,7 @@ fn held(
         (config, moment, &system.version),
         &assembled,
         &said,
-        &delivery,
+        delivery,
         (&bootable, &system.verity.verity),
         files.clone(),
         &release,
@@ -1255,6 +1266,18 @@ fn fit_the_vault(
         }
         (None, false) => {}
         (_, keeps) => return Err(Error::Dyndns(keeps)),
+    }
+    // The program that ships the journal, whose certificate the keyring
+    // gives it.
+    match (vaulted.node, config.ships_its_journal()) {
+        (Some(program), true) => {
+            deliver::loadable(rootfs, program, "atomos-node")?;
+            rootfs
+                .write(atomos_config::schema::telemetry::PROGRAM, program, 0o755)
+                .map_err(tree)?;
+        }
+        (None, false) => {}
+        (_, ships) => return Err(Error::Node(ships)),
     }
     // Root's alone: the entries are sealed, and the names are nobody else's
     // business either.
@@ -2469,7 +2492,17 @@ mod tests {
         }
 
         fn fitted(source: &str, dyndns: Option<&[u8]>) -> Result<Rootfs, Error> {
-            let config = on(KEPT, source);
+            fitted_with(KEPT, source, (dyndns, None))
+        }
+
+        /// The vault of the machine `source` of the project `blocks` fitted,
+        /// with `atomos-dyndns` and `atomos-node` where they are handed.
+        pub(super) fn fitted_with(
+            blocks: &str,
+            source: &str,
+            (dyndns, node): (Option<&[u8]>, Option<&[u8]>),
+        ) -> Result<Rootfs, Error> {
+            let config = on(blocks, source);
             let mut rootfs = Rootfs::new();
             fit_the_vault(
                 &config,
@@ -2477,6 +2510,7 @@ mod tests {
                 deliver::Vaulted {
                     keyring: &program(),
                     dyndns,
+                    node,
                     vault: "the vault",
                 },
             )
@@ -2504,6 +2538,65 @@ mod tests {
                 Err(Error::Dyndns(false))
             ));
             assert!(fitted(keeping_nothing, None).is_ok());
+        }
+    }
+
+    mod node {
+        //! `atomos-node`, put into the image with the vault whose keyring
+        //! gives it the machine's certificate -- and the build handed one
+        //! when, and only when, the machine ships its journal.
+
+        use atomos_config::schema::telemetry::PROGRAM;
+
+        use super::dyndns::{fitted_with, program};
+        use crate::build::Error;
+
+        /// A project that names a receiver.
+        const RECEIVED: &str = "domain: office.example.com\ntelemetry:\n  to: \
+                                https://telemetry.office.example.com:4318\nnetworks:\n  - \
+                                name: wan\n    internet: outbound\n";
+
+        /// Its machine, whose vault opens at boot.
+        const SHIPPING: &str = "networks:\n  - network: wan\nvault:\n  unlock: passphrase\n";
+
+        #[test]
+        fn the_program_is_where_its_unit_runs_it_and_runs() {
+            let rootfs = fitted_with(RECEIVED, SHIPPING, (None, Some(&program()))).expect("fitted");
+            assert_eq!(rootfs.read(PROGRAM), Some(&program()[..]));
+            assert_eq!(
+                rootfs.entries().get(&PROGRAM[1..]).map(|entry| entry.mode),
+                Some(0o755)
+            );
+        }
+
+        #[test]
+        fn a_build_handed_the_wrong_node_program_is_refused() {
+            let missing = fitted_with(RECEIVED, SHIPPING, (None, None)).expect_err("none");
+            assert!(matches!(missing, Error::Node(true)), "{missing:?}");
+            assert_eq!(
+                missing.to_string(),
+                "the configuration ships its journal, and the build was handed no atomos-node \
+                 for it"
+            );
+            // A vault that opens for a PPPoE password, and no receiver named.
+            let shipping_nothing = "networks:\n  - network: wan\n    pppoe:\n      \
+             username: atomos\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
+            let blocks = "domain: office.example.com\nnetworks:\n  - name: wan\n    internet: \
+                          outbound\n";
+            let handed = fitted_with(blocks, shipping_nothing, (None, Some(&program())))
+                .expect_err("not shipping");
+            assert!(matches!(handed, Error::Node(false)), "{handed:?}");
+            assert_eq!(
+                handed.to_string(),
+                "the configuration ships no journal, and the build was handed an atomos-node \
+                 for it"
+            );
+            assert!(fitted_with(blocks, shipping_nothing, (None, None)).is_ok());
+            // One the image cannot run is refused before the machine starts.
+            assert!(matches!(
+                fitted_with(RECEIVED, SHIPPING, (None, Some(b"no program"))),
+                Err(Error::Deliver(_))
+            ));
         }
     }
 

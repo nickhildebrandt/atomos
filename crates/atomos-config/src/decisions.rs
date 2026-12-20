@@ -833,11 +833,7 @@ fn trust(config: &Config) -> Option<Decision> {
         } else {
             "nothing of the instance's yet: its root is not made".to_owned()
         },
-        because: format!(
-            "the clock of {} is served with a certificate of the internal CA, and every \
-             machine of the project may ask it",
-            trust.for_clocks.join(", ")
-        ),
+        because: trust.because(),
     })
 }
 

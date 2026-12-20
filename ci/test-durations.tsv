@@ -18,6 +18,10 @@ crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	a window: no 
 crates/atomos-cli/src/write_image.rs	Duration::from_secs(1)	the time a progress line is said for
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	a window: the screen is never to show the colour within it
 crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	the claim: a build whose every step is kept takes less
+crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(10)	the outage's first part: how long the receiver is away before the machine's cable is pulled
+crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(3)	the outage's second part: how long the machine's cable stays pulled, which NetworkManager writes of
+crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(27)	the outage's last part: how long the receiver stays away after the cable is plugged in again
+crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(5)	a margin of the guest's clock against the host's at either end of the outage, which a record's time is held to
 crates/atomos-cli/tests/qemu/braked.rs	Duration::from_hours(48)	the claim: the wall clock set two days forward at a restart, past each window the brake counts in
 crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	the claim: silence runs out within it
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte
@@ -205,3 +209,15 @@ crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(3)	a send timeout s
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(20)	the receive timeout under test, whose end the receive is expected to return at, with EAGAIN
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_nanos(1)	a timeout shorter than a microsecond, the call's subject: rounded up, never to the zero the kernel reads as no bound
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(2)	what a timeout of a second and 999,999,999 nanoseconds is kept as, the call's subject: rounded up into the next second
+crates/atomos-node/src/program.rs	Duration::from_secs(7)	the receiver's Retry-After handed to the code, and the wait it is to come to
+crates/atomos-node/src/program.rs	Duration::from_millis(500)	the backoff's first wait at a draw of nought, which the round is to come to
+crates/atomos-node/src/program.rs	Duration::from_millis(2)	a pace and a watchdog handed to the code under test, so that its waits are short
+crates/atomos-node/src/program.rs	Duration::from_millis(1)	a pace, a beat and a receiver's wait handed to the code under test, so that its waits are short
+crates/atomos-node/src/program.rs	Duration::from_millis(3)	a poll handed to the code under test, whose beats are counted
+crates/atomos-node/src/program.rs	Duration::from_millis(5)	a linger handed to the code under test, whose beats are counted
+crates/atomos-node/src/program.rs	Duration::from_nanos(2)	a watchdog handed to the code under test so short that every entry read is a beat, which are counted
+crates/atomos-node/src/program.rs	Duration::from_secs(3)	WATCHDOG_USEC's value read as a duration, as the code reads it
+crates/atomos-node/src/shipping.rs	Duration::from_secs(7)	a Retry-After of seven seconds read as the wait it says
+crates/atomos-node/src/shipping.rs	Duration::from_secs(6)	an HTTP date six seconds after now read as the wait it says
+crates/atomos-node/src/shipping.rs	Duration::from_secs(4)	the backoff's third wait, doubled twice from its first
+crates/atomos-node/src/watching.rs	Duration::from_millis(10)	a window in which nothing is written, whose end the test expects

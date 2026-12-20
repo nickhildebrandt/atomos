@@ -125,8 +125,9 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // stands disks of the machine's own in for; the domain's
             // provider, which the test hands as `provider`; a WLAN's access
             // point, in the machine's own air, which its daemon stands for;
-            // and a DNS threat feed, whose page the test hands as a `page`
-            // line.
+            // a DNS threat feed, whose page the test hands as a `page`
+            // line; and the receiver the machine ships its journal to,
+            // which a test of its own stands up (roadmap M7.5).
             (
                 Kind::Provider
                 | Kind::Hub
@@ -135,7 +136,8 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                 | Kind::Pool
                 | Kind::Dyndns
                 | Kind::Radio
-                | Kind::Feed,
+                | Kind::Feed
+                | Kind::Telemetry,
                 _,
             ) => {}
             // A clock with no server, or a vault that opens in no way a
@@ -964,6 +966,7 @@ mod tests {
                 Kind::Radio => &["shop", "Shop Floor", "shop_wifi"],
                 Kind::Feed => &["urlhaus", "abuse-ch"],
                 Kind::Hub => &["lab", "keeper", "10.9.0.2", "10.9.0.20", "gw"],
+                Kind::Telemetry => &["https://telemetry.example.com:4318"],
             };
             let line = atomos_world::written(kind, fields);
             assert!(super::world(&line).is_ok(), "{line}");

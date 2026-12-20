@@ -27,6 +27,7 @@ mod reading;
 mod ssh;
 mod storage;
 mod system;
+mod telemetry;
 mod time;
 mod users;
 mod variables;

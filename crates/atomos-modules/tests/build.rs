@@ -400,6 +400,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         ("backup", Box::new(atomos_modules::backup::Backup)),
         ("identity", Box::new(atomos_modules::identity::Identity)),
         ("dyndns", Box::new(atomos_modules::dyndns::Dyndns)),
+        ("telemetry", Box::new(atomos_modules::telemetry::Telemetry)),
         ("trust", Box::new(atomos_modules::trust::TrustModule)),
         ("journal", Box::new(atomos_modules::journal::Journal)),
         ("wireguard", Box::new(atomos_modules::wireguard::WireGuard)),

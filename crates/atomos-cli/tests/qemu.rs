@@ -30,6 +30,10 @@ mod pushed;
 // The velocity brake on a machine pushed a burst (decision 0097).
 #[path = "qemu/braked.rs"]
 mod braked;
+// A machine's journal shipped to a receiver that refuses it, admits it,
+// goes away and comes back (decision 0122).
+#[path = "qemu/shipping.rs"]
+mod shipping;
 
 use std::path::Path;
 use std::process::Command;

@@ -120,14 +120,17 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
         owners.contains("d /var/lib/kea 0750 _kea _kea -\n"),
         "{owners}"
     );
-    // Kea's leases and the threat feeds', each once.
+    // Kea's leases and the threat feeds', each once: every place the
+    // flagship keeps, and no other.
     let rules: Vec<&str> = owners
         .lines()
         .filter(|line| !line.starts_with('#'))
         .collect();
-    assert_eq!(rules.len(), atomos_config::state::PLACES.len(), "{owners}");
-    for place in atomos_config::state::PLACES {
-        assert!(owners.contains(&owned_as(&place)), "{owners}");
+    let places = built.config.state_places();
+    assert_eq!(rules.len(), places.len(), "{owners}");
+    assert_eq!(places.len(), 2, "{places:?}");
+    for place in places {
+        assert!(owners.contains(&owned_as(place)), "{owners}");
         // Among the local filesystems, which the rule is applied after: a
         // mount that waited for a key of the vault's would be mounted over
         // it later.
@@ -167,7 +170,9 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
     std::fs::create_dir_all(root.join("var/lib")).expect("made");
     std::fs::write(&file, &owners).expect("written");
     let name = file.file_name().expect("a name").to_owned();
-    let places = atomos_config::state::PLACES;
+    // The places the flagship keeps: those its rule names.
+    let places: Vec<atomos_config::state::Place> =
+        built.config.state_places().into_iter().copied().collect();
     // Every place's account and group, or all but the first's.
     let read = |known: &[atomos_config::state::Place]| {
         let (mut accounts, mut groups) = (String::new(), String::new());
@@ -191,7 +196,7 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
         String::from_utf8_lossy(&read_it.stderr)
     );
     assert!(read_it.status.success(), "{said}");
-    for place in places {
+    for place in &places {
         assert!(
             said.contains(&format!(
                 "Would create directory {}{}",

@@ -22,11 +22,14 @@ mod common;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 /// The project of the machine that runs everything: a site, a network it
-/// hands addresses out on, an uplink, a `WireGuard` network, and a second
-/// machine whose pool holds the backups.
+/// hands addresses out on, an uplink, a `WireGuard` network, a receiver its
+/// journal is shipped to, and a second machine whose pool holds the
+/// backups.
 const PROJECT: &str = "\
 name: studio
 domain: studio.example.com
+telemetry:
+  to: https://telemetry.studio.example.com:4318
 sites:
   - name: hamburg
     timezone: Europe/Berlin

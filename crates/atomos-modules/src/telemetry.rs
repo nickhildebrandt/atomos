@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `telemetry` -- the machine's journal shipped to the project's telemetry
+//! receiver (roadmap M7.5), by `atomos-node ship-journal`, a program of
+//! atomos's own (`atomos_node::program`).
+//!
+//! What the build writes for it, where the machine ships its journal
+//! ([`Config::ships_its_journal`]):
+//!
+//! - **Its settings**, `/etc/atomos/telemetry`, written by the program's own
+//!   writer ([`atomos_node::settings::Settings::written`]): the receiver,
+//!   and the directory journald keeps the journal in -- on the pool where
+//!   the machine keeps it there, in memory otherwise. Names only, never a
+//!   secret.
+//! - **Its unit**, through the unit module and so under the baseline every
+//!   unit carries: an account of its own, in the journal's group to read
+//!   journald's files and the directory alone read-only, the internet to
+//!   reach the receiver, a state directory for its cursor -- which shares
+//!   the journal's fate, kept on the pool where the journal is
+//!   (`atomos_config::state::CURSOR`, decision 0094) -- and the
+//!   machine's certificate and key as the credential the keyring gives it
+//!   as it starts (decision 0033) -- read into the unit's own credential
+//!   directory, in memory. It tells systemd it is ready and that it is
+//!   alive, and is started again after it failed or hung.
+//! - **The keyring's table** for it: the unit's credential is the machine's
+//!   own entry of the project's vault (`telemetry_<machine>`), and nothing
+//!   else is given it.
+//! - **Debian's libraries and certificates**: the OpenSSL it speaks TLS
+//!   with, the two decompressors of what journald compressed, and the
+//!   authorities a receiver outside the project is checked against.
+//!
+//! The program itself is not written here: it is one of the programs atomos
+//! ships for the target, beside the keyring, and the build puts it into the
+//! image with the vault it needs.
+
+use atomos_config::schema::journal::GROUP;
+use atomos_config::schema::telemetry::{PROGRAM, UNIT, entry};
+use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
+use atomos_config::schema::{Config, at};
+use atomos_config::state::CURSOR;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
+use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
+
+use crate::account::{self, Account};
+use crate::apt::{self, Request};
+use crate::systemd::{self, Directories, Kind, Network, Recovery, Restart, Service, User};
+use crate::systemfile::{self, SystemFile};
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "telemetry";
+
+/// The libraries the program is linked against (decision 0039): Debian's
+/// OpenSSL, and its Zstandard and XZ, which journald compresses a field
+/// with -- and the certificates a receiver whose authority is not the
+/// project's own is checked against.
+const PACKAGES: [&str; 4] = ["libssl3t64", "libzstd1", "liblzma5", "ca-certificates"];
+
+/// How long the shipper may go without a sign of life before systemd takes
+/// it for hung: it says one at every round and every half of this while it
+/// waits, and the longest round sends one request, which its client gives
+/// up after a minute (`atomos_node::shipping::configuration`).
+const WATCHDOG: &str = "3min";
+
+/// How the shipper is started again after it failed or hung: soon, and
+/// never given up -- the journal waits on the machine meanwhile.
+const RECOVERY: Recovery = Recovery {
+    first: "1s",
+    steps: 6,
+    last: "1min",
+};
+
+/// The input naming the receiver.
+const TO: &str = "to";
+
+/// The input naming the journal's directory.
+const JOURNAL: &str = "journal";
+
+/// The input naming the vault's entry the keyring gives the unit.
+const ENTRY: &str = "entry";
+
+/// The program's part of the keyring's table.
+fn table() -> String {
+    format!("{CREDENTIAL_TABLES}/telemetry")
+}
+
+/// The shipper's unit, reading the journal in `journal`: the account that
+/// owns its cursor, in the journal's group, the directory read-only, the
+/// internet, and the credential the keyring gives it -- once journald moved
+/// what it kept in memory to the pool, once there is a way out and a name
+/// can be asked, and once the keyring answers.
+fn unit(journal: &str) -> Service {
+    Service {
+        kind: Kind::Notify,
+        watchdog: Some(WATCHDOG.to_owned()),
+        restart: Restart::Recovering(RECOVERY),
+        user: User::Fixed(CURSOR.user.to_owned()),
+        groups: vec![GROUP.to_owned()],
+        readable: vec![journal.to_owned()],
+        directories: Directories {
+            state: vec![CURSOR.directory().to_owned()],
+            ..Directories::default()
+        },
+        credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
+        after: vec![
+            "systemd-journal-flush.service".to_owned(),
+            "network-online.target".to_owned(),
+            "nss-lookup.target".to_owned(),
+            "atomos-keyring.service".to_owned(),
+        ],
+        wants: vec!["network-online.target".to_owned()],
+        ..Service::new(
+            UNIT.trim_end_matches(".service"),
+            "Ship the machine's journal to the project's telemetry receiver",
+        )
+        .running(&[PROGRAM, "ship-journal"])
+        .reaching(Network::Internet)
+        .wanted_by("multi-user.target")
+    }
+}
+
+/// The module.
+#[derive(Debug)]
+pub struct Telemetry;
+
+impl Module for Telemetry {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
+    }
+
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
+    fn after(&self) -> &'static [&'static str] {
+        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+    }
+
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
+        // A project that names a receiver, a machine whose vault opens at
+        // boot -- nothing else would give the program its certificate --
+        // and no class's device: elsewhere nothing of it is written, and
+        // the warning `unbuilt-telemetry` says so.
+        let Some(telemetry) = config
+            .telemetry
+            .as_ref()
+            .filter(|_| config.ships_its_journal())
+        else {
+            return Ok(Vec::new());
+        };
+        let to = &telemetry.value.to;
+        // Where journald keeps it: on the pool the machine keeps its journal
+        // on, or in memory (the journal module).
+        let journal = if config.journal_pool().is_some() {
+            PERSISTENT
+        } else {
+            VOLATILE
+        };
+        let mut step = Step::new(
+            ID,
+            format!("Ship the journal to {}", to.value),
+            crate::limits::WRITES,
+        )
+        .reads(Place::path(format!("{}/{UNIT}", systemd::PACKAGED)))
+        .writes(Place::path(FILE))
+        .writes(Place::path(table()))
+        .declared("telemetry.to", at(to))
+        .with(TO, to.value.as_str())
+        .with(JOURNAL, journal)
+        .with(ENTRY, entry(&config.name.value));
+        for place in systemd::written_by(&unit(journal)) {
+            step = step.writes(place);
+        }
+        // The packages in a step of their own, which the plan can put first:
+        // another receiver is not a package installed again (Q-106) -- and
+        // the account with them, whose files the step declares it writes.
+        Ok(vec![
+            apt::installing(
+                Step::new(
+                    ID,
+                    "Install the OpenSSL, Zstandard and XZ atomos-node links, and certificates \
+                     HTTPS is checked against, and make its account",
+                    crate::limits::INSTALLS,
+                ),
+                PACKAGES,
+            )
+            .declared("telemetry.to", at(to)),
+            step,
+        ])
+    }
+
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if !step.installs.is_empty() {
+            apt::install(build, &Request::declared(step)?)?;
+            account::install(build.image, &Account::service(CURSOR.user))?;
+            return Ok(());
+        }
+        let input = |name: &str| {
+            step.inputs.get(name).ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: format!("a step with no {name} in it, which the planner does not produce"),
+            })
+        };
+        let (to, journal, entry) = (input(TO)?, input(JOURNAL)?, input(ENTRY)?);
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: FILE.to_owned(),
+                contents: Settings {
+                    to: to.clone(),
+                    journal: journal.clone(),
+                }
+                .written(),
+                because:
+                    "where atomos-node ships the journal to, and where it reads it (telemetry)"
+                        .to_owned(),
+            },
+        )?;
+        // Root's alone, as every part of the table is: the names are nobody
+        // else's business.
+        build
+            .image
+            .write(
+                &table(),
+                format!(
+                    "# Written by atomos: atomos-node is given the machine's certificate for\n\
+                     # the telemetry receiver, its chain and its key, the machine's own entry\n\
+                     # of the project's vault (roadmap M7.5).\n\
+                     give\t{UNIT}\t{CREDENTIAL}\t{entry}\n"
+                )
+                .as_bytes(),
+                0o600,
+            )
+            .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
+        systemd::install(build.image, &unit(journal))
+    }
+}

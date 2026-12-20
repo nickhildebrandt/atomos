@@ -44,6 +44,7 @@ mod ssh;
 mod state;
 mod storage;
 mod system;
+mod telemetry;
 pub(crate) mod time;
 mod trust;
 mod updates;
@@ -60,8 +61,8 @@ pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DHCP_EXPOSURE,
     DYNDNS_EXPOSURE, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
     KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE, RESOLVER_EXPOSURE,
-    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE,
-    THREATS_SETS_EXPOSURE, ZED_EXPOSURE,
+    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE,
+    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, ZED_EXPOSURE,
 };
 pub use networks::{
     ASKING, Asking, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED, kea_configuration,
@@ -1488,6 +1489,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(wireguard::derive(config));
     out.extend(vault::derive(config));
     out.extend(dyndns::derive(config));
+    out.extend(telemetry::derive(config));
     out.extend(storage::derive(config));
     out.extend(state::derive(config));
     out.extend(backup::derive(config));

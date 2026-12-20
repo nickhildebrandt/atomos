@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `telemetry` (roadmap M7.5): what the build writes for `atomos-node
+//! ship-journal`, run against an in-memory image with a stand-in for the
+//! sandbox -- and read back by the program's own reader, so that what the
+//! build writes is what the program reads. Whether the journal arrives is
+//! the receiver's to say, on a booted machine.
+
+mod common;
+
+use atomos_config::expectations::{self, Check};
+use atomos_config::schema::telemetry::{PROGRAM, UNIT};
+use atomos_config::schema::vault::GIVE;
+use atomos_config::state::CURSOR;
+use atomos_modulekit::sources::Sources;
+use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
+
+use common::files::{line, text};
+use common::sandboxes::Recording;
+
+/// The project's blocks: its domain, the receiver it names, and the
+/// network its machine reaches the receiver over.
+const PROJECT: &str = "domain: office.example.com\ntelemetry:\n  to: \
+                       https://telemetry.office.example.com:4318\nnetworks:\n  - name: lan\n    \
+                       internet: outbound\n";
+
+/// A machine whose vault opens at boot and whose journal is in memory.
+const IN_MEMORY: common::Case<'static> = (
+    PROJECT,
+    "networks:\n  - network: lan\nvault:\n  unlock: passphrase\n",
+);
+
+/// The same machine with a pool, which keeps its journal -- and the
+/// shipper's cursor beside it.
+const KEPT: common::Case<'static> = (
+    PROJECT,
+    "networks:\n  - network: lan\nvault:\n  unlock: passphrase\npools:\n  - name: data\n    \
+     disks: 1\n    mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
+);
+
+/// Where the unit is written.
+fn shipper_unit() -> String {
+    format!("/etc/systemd/system/{UNIT}")
+}
+
+#[test]
+fn the_program_and_the_build_agree_on_every_name() {
+    assert_eq!(PROGRAM, "/usr/lib/atomos/atomos-node");
+    assert_eq!(atomos_modules::telemetry::ID, "telemetry");
+    // The cursor's directory is the one the state model keeps, by the
+    // account that owns it.
+    assert_eq!(CURSOR.directory(), atomos_config::schema::telemetry::STATE);
+    assert!(CURSOR.kept_by(UNIT));
+}
+
+#[test]
+fn what_the_build_writes_is_what_the_program_reads() {
+    for (source, journal) in [(IN_MEMORY, VOLATILE), (KEPT, PERSISTENT)] {
+        let image = common::build_case(source, &Recording::default());
+        let read = Settings::read(&text(&image, FILE)).unwrap_or_else(|why| {
+            panic!(
+                "the program reads its settings: {}",
+                atomos_journal::said(&why)
+            )
+        });
+        assert_eq!(
+            read,
+            Settings {
+                to: "https://telemetry.office.example.com:4318".to_owned(),
+                journal: journal.to_owned(),
+            }
+        );
+        // Every setting is the program's own writer's, under atomos's
+        // header, which the reader passes over.
+        let written = text(&image, FILE);
+        assert!(written.starts_with("# Written by atomos: "), "{written}");
+        assert!(written.ends_with(&read.written()), "{written}");
+    }
+}
+
+#[test]
+fn the_unit_reads_the_journal_ships_it_and_keeps_its_cursor_beside_it() {
+    for (source, journal) in [(IN_MEMORY, VOLATILE), (KEPT, PERSISTENT)] {
+        let image = common::build_case(source, &Recording::default());
+        let unit = text(&image, &shipper_unit());
+        for expected in [
+            format!("ExecStart={PROGRAM} ship-journal"),
+            format!("LoadCredential={CREDENTIAL}:{GIVE}"),
+            "Type=notify".to_owned(),
+            "WatchdogSec=3min".to_owned(),
+            "Restart=on-failure".to_owned(),
+            "StartLimitIntervalSec=0".to_owned(),
+            format!("User={}", CURSOR.user),
+            format!("Group={}", CURSOR.group),
+            "SupplementaryGroups=systemd-journal".to_owned(),
+            format!("StateDirectory={}", CURSOR.directory()),
+            format!("ReadOnlyPaths={journal}"),
+            "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6".to_owned(),
+            "Wants=network-online.target".to_owned(),
+            "After=systemd-journal-flush.service network-online.target nss-lookup.target \
+             atomos-keyring.service"
+                .to_owned(),
+            "ProtectSystem=strict".to_owned(),
+            "CapabilityBoundingSet=".to_owned(),
+        ] {
+            assert!(
+                unit.lines().any(|written| written == expected),
+                "{expected} in:\n{unit}"
+            );
+        }
+        assert!(!unit.contains("DynamicUser"), "{unit}");
+        assert!(image.exists(&format!(
+            "/etc/systemd/system/multi-user.target.wants/{UNIT}"
+        )));
+        // Its own account, which owns the cursor from one run to the next.
+        assert_eq!(line(&image, "/etc/passwd", CURSOR.user)[0], CURSOR.user);
+    }
+}
+
+#[test]
+fn the_cursor_is_kept_on_the_pool_where_the_journal_is_and_in_memory_where_it_is() {
+    let kept = common::assembled_case(KEPT);
+    assert_eq!(kept.state_places(), [&CURSOR]);
+    assert!(kept.journal_pool().is_some());
+    let in_memory = common::assembled_case(IN_MEMORY);
+    assert!(in_memory.journal_pool().is_none());
+    assert_eq!(
+        in_memory.state_places(),
+        Vec::<&atomos_config::state::Place>::new()
+    );
+}
+
+#[test]
+fn the_keyring_gives_the_unit_the_machine_s_own_entry_and_nothing_else() {
+    let image = common::build_case(IN_MEMORY, &Recording::default());
+    let table = text(&image, "/etc/atomos/credentials.d/telemetry");
+    let lines: Vec<&str> = table
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    let name = &common::assembled_case(IN_MEMORY).name.value;
+    assert_eq!(
+        lines,
+        [format!(
+            "give\t{UNIT}\t{CREDENTIAL}\t{}",
+            atomos_config::schema::telemetry::entry(name)
+        )]
+    );
+    let mode = image
+        .entries()
+        .get("etc/atomos/credentials.d/telemetry")
+        .map(|entry| entry.mode);
+    assert_eq!(mode, Some(0o600), "root's alone, as the rest of the table");
+}
+
+#[test]
+fn the_libraries_the_program_links_and_the_authorities_are_installed() {
+    // Whether the program then starts -- every library it needs in the image
+    // -- the build checks of the binary it puts there (`linked.rs` holds
+    // the list), and the booted machine runs it; this is the half the
+    // module decides.
+    let sandbox = Recording::default();
+    common::build_case(IN_MEMORY, &sandbox);
+    let asked = sandbox.installs();
+    let step = asked
+        .iter()
+        .find(|step| step.iter().any(|word| word == "libzstd1"))
+        .expect("the program's libraries asked for");
+    for package in ["libssl3t64", "libzstd1", "liblzma5", "ca-certificates"] {
+        assert!(step.contains(&package.to_owned()), "{package} in {step:?}");
+    }
+}
+
+#[test]
+fn a_machine_that_ships_nothing_has_none_of_it() {
+    // A project that names no receiver, whose machine then has no vault:
+    // nothing would be in it.
+    let without_a_receiver = (
+        "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: outbound\n",
+        "networks:\n  - network: lan\n",
+    );
+    // An installation, whose vault the installer seals to its TPM: not
+    // opened at boot until the installer is built, so nothing would give
+    // the program its certificate.
+    let machine = format!(
+        "target: installation\n{}",
+        IN_MEMORY.1.replace("unlock: passphrase", "unlock: tpm")
+    );
+    let sealed = (PROJECT, machine.as_str());
+    for source in [without_a_receiver, sealed] {
+        let image = common::build_case(source, &Recording::default());
+        assert!(!image.exists(FILE));
+        assert!(!image.exists(&shipper_unit()));
+        assert!(!image.exists("/etc/atomos/credentials.d/telemetry"));
+        let config = common::assembled_case(source);
+        assert!(!config.ships_its_journal());
+        assert!(
+            !expectations::derive(&config)
+                .iter()
+                .any(|claim| claim.id.ends_with(UNIT)),
+            "nothing claimed of a unit not there"
+        );
+    }
+}
+
+#[test]
+fn the_unit_is_claimed_confined_and_running() {
+    let config = common::assembled_case(IN_MEMORY);
+    let claims = expectations::derive(&config);
+    let confined = claims
+        .iter()
+        .find(|claim| claim.id == format!("hardening:confined/{UNIT}"))
+        .expect("claimed confined");
+    let Check::CommandSucceeds { argv } = &confined.check else {
+        panic!("{confined:?}");
+    };
+    assert_eq!(
+        argv[2],
+        format!(
+            "--threshold={}",
+            atomos_config::expectations::TELEMETRY_EXPOSURE
+        )
+    );
+    let running = claims
+        .iter()
+        .find(|claim| claim.id == format!("hardening:running/{UNIT}"))
+        .expect("claimed running");
+    assert!(
+        matches!(&running.check, Check::CommandOutputContains { needle, .. } if needle == "ActiveState=active"),
+        "{running:?}"
+    );
+}
+
+#[test]
+fn a_step_without_what_it_names_is_refused() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+    let sandbox = Recording::default();
+    let mut image = common::image();
+    let written = atomos_modulekit::written::Written::default();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+        written: &written,
+    };
+    let step = Step::new(
+        atomos_modules::telemetry::ID,
+        "Ship the journal",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .with("to", "https://telemetry.office.example.com")
+    .with("journal", VOLATILE);
+    let refused = atomos_modules::telemetry::Telemetry
+        .run(&step, &mut build)
+        .expect_err("no entry");
+    let said = atomos_journal::said(&refused);
+    assert!(said.contains("no entry"), "{said}");
+    assert!(said.contains("the planner does not produce"), "{said}");
+    // Whole, where the table's directory is a link: refused rather than
+    // followed, and said as the part it is.
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &sandbox,
+        written: &written,
+    };
+    build
+        .image
+        .link("/etc/atomos/credentials.d", "../../run/credentials")
+        .expect("a link");
+    let refused = atomos_modules::telemetry::Telemetry
+        .run(&step.with("entry", "telemetry_desk"), &mut build)
+        .expect_err("a link");
+    let said = atomos_journal::said(&refused);
+    assert!(said.contains("its part of the keyring's table"), "{said}");
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_unit_under_its_ceiling() {
+    // The ceiling the booted machine is held to
+    // (`hardening:confined/atomos-node-journal.service`), asked of both
+    // shapes the unit takes: the journal in memory, and on the pool.
+    use atomos_config::expectations::TELEMETRY_EXPOSURE;
+    for (name, source) in [("in-memory", IN_MEMORY), ("kept", KEPT)] {
+        let image = common::build_case(source, &Recording::default());
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-node-unit-{name}-"))
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let units = root.join("etc/systemd/system");
+        std::fs::create_dir_all(&units).expect("made");
+        std::fs::write(units.join(UNIT), text(&image, &shipper_unit())).expect("the unit");
+        let program = root.join(&PROGRAM[1..]);
+        std::fs::create_dir_all(program.parent().expect("a directory")).expect("made");
+        std::fs::write(&program, b"").expect("the program");
+        let out = std::process::Command::new("systemd-analyze")
+            .arg("security")
+            .arg("--offline=true")
+            .arg(format!("--root={}", root.display()))
+            .arg(format!("--threshold={TELEMETRY_EXPOSURE}"))
+            .arg(UNIT)
+            .env("LANG", "C")
+            .output()
+            .expect("systemd-analyze runs");
+        let said = String::from_utf8_lossy(&out.stdout);
+        let score = said
+            .lines()
+            .find(|line| line.contains("Overall exposure level"))
+            .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+        assert!(
+            out.status.success(),
+            "{name}: over {TELEMETRY_EXPOSURE}: {score}"
+        );
+        eprintln!("{name}: {score}");
+    }
+}

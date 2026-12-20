@@ -1,0 +1,482 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A machine that ships its journal (roadmap M7.5, decision 0122): its
+//! project naming a receiver the test stands up on the host, which asks the
+//! machine for a certificate of the project's internal CA -- and the records
+//! it took, read back with the shipper's own reader, each entry by the
+//! sequence journald numbered it in.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use atomos_node::otlp::{self, Record, Request, Value};
+use atomos_node::records::{UID, uid};
+use atomos_qemu::machine::{Card, Network};
+use atomos_testkit::qemu::{Machine, card, plain};
+use atomos_testkit::received::Received;
+use atomos_testkit::timeout::Timeout;
+
+use super::booted::tail;
+use super::building::built_answering;
+use super::kept::vault_secret;
+use super::login::logged_in_as;
+use super::vaulted::{PASSPHRASE, admitted};
+use crate::common::fixtures::edited;
+
+/// The project of a virtual machine whose vault opens at boot and which
+/// ships its journal.
+const SHIPPED: &str = "data/machines/shipped";
+
+/// Its machine's file.
+const MACHINE: &str = "shipped.atomos.yaml";
+
+/// The receiver the fixture's project names, in whose place the test
+/// writes its own.
+const NAMED: &str = "https://10.0.2.2:4318";
+
+/// Where a guest on QEMU's user network finds the host, which the
+/// receiver's certificate is for.
+const THE_HOST: &str = "10.0.2.2";
+
+/// What the shipper says, at a warning, when the receiver did not take a
+/// batch: once, as the receiver stops taking it.
+pub(crate) const WAITED: &str =
+    "the receiver did not take the journal, which waits on the machine until it does";
+
+/// What it says, at a notice, when the receiver takes the journal again.
+pub(crate) const RESUMED: &str = "the receiver takes the journal again";
+
+/// The journal's field naming the program an entry is from.
+const IDENTIFIER: &str = "SYSLOG_IDENTIFIER";
+
+/// The program the shipper says its own lines as.
+const SHIPPER: &str = "atomos-node";
+
+/// When, after the receiver went away, the machine's cable is pulled for
+/// [`PULLED`]: a line NetworkManager writes while the receiver is away.
+const PULLED_AFTER: Duration = Duration::from_secs(10);
+
+/// How long the cable stays pulled.
+const PULLED: Duration = Duration::from_secs(3);
+
+/// How long the receiver stays away after the cable is plugged in again:
+/// forty seconds away in all, for the shipper to ask it several times, its
+/// backoff doubling from a second.
+const AWAY_AFTER: Duration = Duration::from_secs(27);
+
+/// What tells the guest's clock from the host's at either end of the
+/// outage: the guest's is its hypervisor's.
+const MARGIN: Duration = Duration::from_secs(5);
+
+/// The shipping machine's one card, in the slot its file names: on QEMU's
+/// user network `network`, where the host is the receiver -- and a port of
+/// the host's forwarded to its sshd.
+pub(crate) fn shipped_card(network: Network) -> Card {
+    card("52:54:00:00:0b:01", Some(0x10), network)
+}
+
+/// The certificate the test's receiver presents, and its key: the test
+/// world's, for the address a guest reaches the host at -- the authority a
+/// test image's shipper is told beside the machine's own.
+pub(crate) fn presented() -> (String, String) {
+    let world = atomos_engine::world::signed(SystemTime::now(), &[THE_HOST.to_owned()])
+        .expect("the world's certificate");
+    let key = world
+        .clock
+        .find("-----BEGIN PRIVATE KEY-----")
+        .expect("the certificate's key beside it");
+    let (certificate, key) = world.clock.split_at(key);
+    (certificate.to_owned(), key.to_owned())
+}
+
+/// The root of another project's internal CA, made for the occasion: one
+/// that issued the machine nothing.
+pub(crate) fn another_project_s_root() -> String {
+    atomos_vault::authority::Root::made("elsewhere", "elsewhere.example.com", SystemTime::now())
+        .and_then(|root| root.certificate())
+        .expect("another project's root")
+}
+
+/// What a build of the shipping machine leaves a test: the machine's own
+/// passphrase, which its hypervisor is handed, and its project's root,
+/// which a receiver asks the machine's certificate to be issued by.
+pub(crate) struct Built {
+    /// The machine's passphrase.
+    pub(crate) own: String,
+    /// The root of the project's internal CA, PEM.
+    pub(crate) roots: String,
+}
+
+/// The fixture's project in `at`, shipping to `receiver` -- the test's
+/// own, at its port -- with an administrator admitted, built: the build
+/// makes the project's vault, its internal CA's root and the machine's
+/// certificate, which it keeps beside the project's keys, public.
+pub(crate) fn shipping_built(at: &Path, receiver: &str) -> Built {
+    std::fs::create_dir_all(at).expect("a directory for the project");
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(SHIPPED);
+    let project = std::fs::read_to_string(fixture.join(atomos_config::project::FILE))
+        .expect("the fixture's project");
+    std::fs::write(
+        at.join(atomos_config::project::FILE),
+        edited(
+            &project,
+            &format!("  to: {NAMED}\n"),
+            &format!("  to: {receiver}\n"),
+        ),
+    )
+    .expect("the project");
+    let machine = at.join(MACHINE);
+    std::fs::copy(fixture.join(MACHINE), &machine).expect("the machine");
+    admitted(at.as_os_str());
+    let disk = built_answering(
+        at,
+        &machine.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
+    let own = vault_secret(at, "passphrase_shipped");
+    assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
+    let keys = at.join("atomos.project.keys");
+    let issued = std::fs::read_to_string(keys.join("telemetry-shipped.crt"))
+        .expect("the machine's certificate");
+    assert!(issued.contains("-----BEGIN CERTIFICATE-----"), "{issued}");
+    Built {
+        own,
+        roots: std::fs::read_to_string(keys.join("ca-root.crt"))
+            .expect("the internal CA's root, which the build made"),
+    }
+}
+
+/// Every request `received` answered with 200, read as the shipper wrote
+/// it, in the order it took them.
+fn requests(received: &Received) -> Vec<Request> {
+    received
+        .bodies()
+        .iter()
+        .filter(|(status, _)| *status == 200)
+        .map(|(_, body)| otlp::request::read(body).expect("a request the shipper wrote"))
+        .collect()
+}
+
+/// Every record `received` took, in order.
+fn records(received: &Received) -> Vec<Record> {
+    requests(received)
+        .into_iter()
+        .flat_map(|request| request.records)
+        .collect()
+}
+
+/// The text of `record`'s attribute `key`, where it has one.
+fn attribute<'a>(record: &'a Record, key: &str) -> Option<&'a str> {
+    record
+        .attributes
+        .iter()
+        .find_map(|(name, value)| match value {
+            Value::String(text) if name == key => Some(text.as_str()),
+            _ => None,
+        })
+}
+
+/// Whether `record` is the shipper's own line.
+fn the_shipper_s(record: &Record) -> bool {
+    attribute(record, IDENTIFIER) == Some(SHIPPER)
+}
+
+/// The records of `records` the shipper said itself, whose text holds
+/// `text`.
+pub(crate) fn shipper_said<'a>(records: &'a [Record], text: &str) -> Vec<&'a Record> {
+    records
+        .iter()
+        .filter(|record| {
+            the_shipper_s(record)
+                && match &record.body {
+                    Value::String(said) => said.contains(text),
+                    Value::Bytes(said) => String::from_utf8_lossy(said).contains(text),
+                }
+        })
+        .collect()
+}
+
+/// `moment` in nanoseconds since 1970, as a record's times are.
+pub(crate) fn nanoseconds(moment: SystemTime) -> u64 {
+    moment.duration_since(UNIX_EPOCH).map_or(0, |since| {
+        u64::try_from(since.as_nanos()).unwrap_or(u64::MAX)
+    })
+}
+
+/// Every request `received` took is the machine's: the resource names it.
+pub(crate) fn every_request_names_the_machine(received: &Received) {
+    let named = Value::String("shipped".to_owned());
+    for request in requests(received) {
+        assert!(
+            request
+                .resource
+                .iter()
+                .any(|(name, value)| name == "host.name" && *value == named),
+            "{:?}",
+            request.resource
+        );
+    }
+}
+
+/// Waits until `enough` holds of what `received` took, or `patience` is
+/// over, and fails with what `machine` said then: what it took, and how
+/// long the wait was.
+pub(crate) fn taken_until(
+    received: &Received,
+    machine: &Machine,
+    patience: Duration,
+    (what, enough): (&str, impl Fn(&[Record]) -> bool),
+) -> (Vec<Record>, Duration) {
+    let started = Instant::now();
+    loop {
+        let records = records(received);
+        if enough(&records) {
+            return (records, started.elapsed());
+        }
+        assert!(
+            started.elapsed() < patience,
+            "{what} within {patience:?}: {} records taken, {} connections refused\n{}",
+            records.len(),
+            received.refused(),
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// Waits until `received` refused a connection, or `patience` is over, and
+/// fails with what `machine` said then: how long the wait was.
+pub(crate) fn refused_within(
+    received: &Received,
+    machine: &Machine,
+    patience: Duration,
+) -> Duration {
+    let started = Instant::now();
+    while received.refused() == 0 {
+        assert!(
+            started.elapsed() < patience,
+            "no connection refused within {patience:?}\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    started.elapsed()
+}
+
+/// The receiver `received` away, `machine` writing on
+/// meanwhile -- its cable pulled and plugged in again, which
+/// NetworkManager says, and the shipper's own warning -- and back on its
+/// port, `taken` the records it had taken before: once the shipper says it
+/// takes the journal again, what the machine wrote while it was away is
+/// among what was taken after. Answers how long it was away, and how long
+/// after it was back the shipper said it takes the journal again.
+pub(crate) fn away_and_back(
+    received: &mut Received,
+    machine: &Machine,
+    taken: usize,
+) -> (Duration, Duration) {
+    let away_at = SystemTime::now();
+    received.away();
+    std::thread::sleep(PULLED_AFTER);
+    machine.cable(0, false).expect("the cable pulled");
+    std::thread::sleep(PULLED);
+    machine.cable(0, true).expect("the cable plugged in again");
+    std::thread::sleep(AWAY_AFTER);
+    let back_at = SystemTime::now();
+    received.back();
+    let (after, caught_up) = taken_until(
+        received,
+        machine,
+        Timeout::Boot.duration(),
+        (
+            "the receiver takes the journal again, after it was away",
+            |records: &[_]| shipper_said(records, RESUMED).len() >= 2,
+        ),
+    );
+    let during = |record: &&Record| {
+        record.observed_time_unix_nano > nanoseconds(away_at + MARGIN)
+            && record.observed_time_unix_nano < nanoseconds(back_at - MARGIN)
+    };
+    let meanwhile: Vec<&Record> = after[taken..].iter().filter(during).collect();
+    let since = |records: &[Record]| {
+        format!(
+            "away {:?}, back after {:?}:\n{}",
+            nanoseconds(away_at),
+            back_at.duration_since(away_at).unwrap_or_default(),
+            said_since(records, away_at)
+        )
+    };
+    assert!(
+        meanwhile.iter().any(|record| !the_shipper_s(record)),
+        "nothing the machine wrote while the receiver was away was taken; {}",
+        since(&after[taken..])
+    );
+    // The shipper's warning, the first time it asked and was not answered:
+    // at once where it had something to send as the receiver went away,
+    // and so taken after its notice of the receiver that refused it --
+    // which is in what was taken before -- and said before it was back.
+    assert!(
+        shipper_said(&after[taken..], WAITED)
+            .iter()
+            .any(|record| record.observed_time_unix_nano < nanoseconds(back_at)),
+        "the shipper said nothing of the receiver that was away; {}",
+        since(&after[taken..])
+    );
+    (
+        back_at.duration_since(away_at).unwrap_or_default(),
+        caught_up,
+    )
+}
+
+/// `records` a line each, as a person reads what failed: when journald
+/// received each, in seconds from `since` by the host's clock, the program,
+/// and what it said.
+fn said_since(records: &[Record], since: SystemTime) -> String {
+    use std::fmt::Write as _;
+
+    let since = nanoseconds(since);
+    let mut out = String::new();
+    for record in records {
+        let at = i128::from(record.observed_time_unix_nano) - i128::from(since);
+        let said = match &record.body {
+            Value::String(said) => said.clone(),
+            Value::Bytes(said) => String::from_utf8_lossy(said).into_owned(),
+        };
+        let _ = writeln!(
+            out,
+            "{:+.1} s {}: {said}",
+            // Tenths of a second, for a person's eye.
+            f64::from(i32::try_from(at / 100_000_000).unwrap_or(i32::MAX)) / 10.0,
+            attribute(record, IDENTIFIER).unwrap_or("-")
+        );
+    }
+    out
+}
+
+/// The machine's journal as it holds it, read as root through `port` with
+/// `key`: each of journald's files in its directory -- in memory, under the
+/// machine's ID, where the shipper reads it -- each entry by its name, and
+/// whether the shipper's own selection lets it leave the machine. An entry
+/// journald is still writing at the end of a file is not among them.
+fn journal_held(port: u16, key: &Path) -> BTreeMap<String, bool> {
+    let directory = "/run/log/journal/$(cat /etc/machine-id)";
+    let (listed, names) = super::login::logged_in_as("root", port, key, &format!("ls {directory}"));
+    assert!(listed, "the journal's directory was not listed: {names}");
+    let mut held = BTreeMap::new();
+    for name in names
+        .split_whitespace()
+        .filter(|name| name.ends_with(".journal"))
+    {
+        let read = std::process::Command::new("ssh")
+            .args(["-q", "-n", "-i"])
+            .arg(key)
+            .args([
+                "-o",
+                "StrictHostKeyChecking=no",
+                "-o",
+                "UserKnownHostsFile=/dev/null",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=10",
+                "-p",
+                &port.to_string(),
+                "root@127.0.0.1",
+                &format!("cat {directory}/{name}"),
+            ])
+            .output()
+            .expect("ssh runs; the effect stage checks that it is installed");
+        assert!(
+            read.status.success(),
+            "{name} was not read: {}",
+            String::from_utf8_lossy(&read.stderr)
+        );
+        let mut file = atomos_node::journal::file::File::open(read.stdout.as_slice())
+            .unwrap_or_else(|why| panic!("{name} is no journal: {why}"));
+        for index in 0..file.entries() {
+            // The last, where journald was writing it as it was read.
+            let Ok(entry) = file.entry(index) else {
+                break;
+            };
+            held.insert(uid(&entry), atomos_node::selection::shipped(&entry));
+        }
+    }
+    held
+}
+
+/// What `received` took held to the machine's journal, read as root
+/// through `port` with `key`: every entry the shipper's own selection lets
+/// leave the machine, taken exactly once, up to the last of each sequence
+/// taken -- what journald wrote after it the shipper had not sent yet --
+/// none it keeps on the machine, and none the journal does not hold.
+/// Answers how many entries were taken, and how many the selection kept on
+/// the machine. Root is waited for until `machine` lets it in.
+pub(crate) fn as_the_journal_holds(
+    received: &Received,
+    machine: &Machine,
+    port: u16,
+    key: &Path,
+) -> (usize, usize) {
+    let until = Instant::now() + Timeout::Boot.duration();
+    while !logged_in_as("root", port, key, "true").0 {
+        assert!(
+            Instant::now() < until,
+            "root could not log in:\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    let records = records(received);
+    let mut taken: BTreeMap<String, usize> = BTreeMap::new();
+    let mut highest: BTreeMap<String, u64> = BTreeMap::new();
+    for record in &records {
+        let named =
+            attribute(record, UID).unwrap_or_else(|| panic!("a record without {UID}: {record:?}"));
+        *taken.entry(named.to_owned()).or_default() += 1;
+        let (sequence, number) = named
+            .split_once('-')
+            .unwrap_or_else(|| panic!("{named:?} is no sequence and number"));
+        let number = u64::from_str_radix(number, 16)
+            .unwrap_or_else(|_| panic!("{named:?}'s number is not hexadecimal"));
+        let last = highest.entry(sequence.to_owned()).or_default();
+        *last = (*last).max(number);
+    }
+    assert_ne!(taken.len(), 0, "nothing taken");
+    let held = journal_held(port, key);
+    let within = |named: &str| {
+        named.split_once('-').is_some_and(|(sequence, number)| {
+            u64::from_str_radix(number, 16)
+                .is_ok_and(|number| highest.get(sequence).is_some_and(|last| number <= *last))
+        })
+    };
+    let lost: Vec<&String> = held
+        .iter()
+        .filter(|(named, leaves)| **leaves && within(named) && !taken.contains_key(*named))
+        .map(|(named, _)| named)
+        .collect();
+    assert_eq!(lost, Vec::<&String>::new(), "lost of {} taken", taken.len());
+    let twice: Vec<(&String, &usize)> = taken.iter().filter(|(_, times)| **times > 1).collect();
+    assert_eq!(
+        twice,
+        Vec::<(&String, &usize)>::new(),
+        "taken more than once"
+    );
+    let kept: Vec<&String> = held
+        .iter()
+        .filter(|(_, leaves)| !**leaves)
+        .map(|(named, _)| named)
+        .collect();
+    let unheld: Vec<&String> = taken
+        .keys()
+        .filter(|named| held.get(*named) != Some(&true))
+        .collect();
+    assert_eq!(
+        unheld,
+        Vec::<&String>::new(),
+        "taken, and either kept on the machine by the selection or not in its journal at all"
+    );
+    (taken.len(), kept.len())
+}

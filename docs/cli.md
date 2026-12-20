@@ -1354,6 +1354,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--report junit=<file>` | The test's report for a CI, as [`atomos test`](#atomos-test-file) writes it; refused without `--test` |
 | `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
+| `--node` | The program that ships the machine's journal to the project's telemetry receiver, for a machine of a project with a `telemetry` block whose vault opens at boot. Defaults to `atomos-node` beside this program |
 | `--pools` | The program that looks at a pool's disks before the machine creates the pool at its first start, for a configuration with a pool ([atomos-pools](boot/atomos-pools.md)). Defaults to `atomos-pools` beside this program |
 | `--update` | The program that writes a newer version into the machine's free slot and receives what an administrator pushes, for a machine of a project that admits an administrator ([updates](modules/updates.md)). Defaults to `atomos-update` beside this program |
 
@@ -1454,13 +1455,13 @@ networked package test passed on each, with no AppArmor or SELinux denial.
 RHEL 9 and Arch are what their documentation and their kernels say.
 
 **Where `atomos-init` comes from**, and `atomos-testd`, `atomos-keyring`,
-`atomos-dyndns`, `atomos-pools` and `atomos-update` with it. They are this project's own programs, so they cannot
+`atomos-dyndns`, `atomos-node`, `atomos-pools` and `atomos-update` with it. They are this project's own programs, so they cannot
 come out of a Debian archive the way the kernel and the EFI stub do. The
 release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
 there; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--init`, `--testd`, `--keyring`, `--dyndns`, `--pools` or `--update`. Each is asked for
+and passes `--init`, `--testd`, `--keyring`, `--dyndns`, `--node`, `--pools` or `--update`. Each is asked for
 only by a configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather
 than at boot. They are linked against Debian's libraries, as everything is
@@ -1545,7 +1546,7 @@ atomos lock update examples/office
 | --- | --- |
 | `--cache` | Where the images are built, and results kept between builds, as `build`'s |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
-| `--init`, `--keyring`, `--dyndns`, `--pools`, `--update` | The programs the images carry, as `build`'s |
+| `--init`, `--keyring`, `--dyndns`, `--node`, `--pools`, `--update` | The programs the images carry, as `build`'s |
 
 ## `atomos scan --bill-of-materials <file>`
 
@@ -2030,7 +2031,7 @@ that is removed.
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with, which an image's test is refused without. Its db key's certificate is what the firmware enrols ([under Secure Boot](#atomos-test-file)). The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
-| `--keyring`, `--dyndns`, `--pools`, `--update`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
+| `--keyring`, `--dyndns`, `--node`, `--pools`, `--update`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, swtpm for every machine's
 TPM and swtpm-tools' `swtpm_setup`, which manufactures it as a PC's TPM is,
@@ -2326,6 +2327,7 @@ before anything is asked: update them by their installer stick.
 | `--init <program>` | The init that becomes PID 1 inside the image, for a build made here. Defaults to `atomos-init` beside this program |
 | `--keyring <program>` | The keyring that opens the vault at boot, for a build made here. Defaults to `atomos-keyring` beside this program |
 | `--dyndns <program>` | The program that keeps the instance's domain, for a build made here. Defaults to `atomos-dyndns` beside this program |
+| `--node <program>` | The program that ships the machine's journal, for a build made here. Defaults to `atomos-node` beside this program |
 | `--pools <program>` | The program that looks at a pool's disks, for a build made here. Defaults to `atomos-pools` beside this program |
 | `--update <program>` | The program that takes the version pushed into the machine's free slot, for a build made here. Defaults to `atomos-update` beside this program |
 | `--threats <program>` | The program that fetches the DNS threat feeds, for a build made here. Defaults to `atomos-feeds` beside this program |

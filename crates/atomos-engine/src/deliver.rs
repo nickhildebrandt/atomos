@@ -231,6 +231,10 @@ pub struct Vaulted<'a> {
     /// `atomos-dyndns`, for a configuration that keeps its domain (Q-135),
     /// which comes with the vault because the keyring gives it its secret.
     pub dyndns: Option<&'a [u8]>,
+    /// `atomos-node`, for a configuration that ships its journal (roadmap
+    /// M7.5), which comes with the vault because the keyring gives it the
+    /// machine's certificate.
+    pub node: Option<&'a [u8]>,
     /// The vault as it was written: every entry sealed, and only the names in
     /// the clear (decision 0012).
     pub vault: &'a str,
@@ -246,6 +250,10 @@ impl std::fmt::Debug for Vaulted<'_> {
             .field(
                 "dyndns",
                 &format_args!("{} bytes", self.dyndns.map_or(0, <[u8]>::len)),
+            )
+            .field(
+                "node",
+                &format_args!("{} bytes", self.node.map_or(0, <[u8]>::len)),
             )
             .field("vault", &format_args!("{} bytes", self.vault.len()))
             .finish()
@@ -1109,6 +1117,13 @@ const TESTD_TRUSTS: &str = "/etc/systemd/system/atomos-testd.service.d/95-atomos
 /// is certified by (decision 0089): a drop-in of the test's over its unit.
 const THREATS_TRUSTS: &str = "/etc/systemd/system/atomos-feeds.service.d/95-atomos-test-world.conf";
 
+/// Where `atomos-node`, shipping the journal to the receiver a test stands
+/// at the address the project names (roadmap M7.5), is told the authority
+/// the world certifies that receiver by: a drop-in of the test's over its
+/// unit.
+const TELEMETRY_TRUSTS: &str =
+    "/etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf";
+
 /// Where the resolver a machine that serves a network runs reads a fragment
 /// of the test's own, after what atomos wrote: Unbound's.
 const RESOLVER: &str = "/etc/unbound/atomos.d/90-atomos-test-world.conf";
@@ -1125,9 +1140,11 @@ const RESOLVER_TRUSTS: &str = "/etc/systemd/system/unbound.service.d/95-atomos-t
 /// authority the machine trusts; `atomos-dyndns`, where it asks its domain's
 /// provider over HTTPS, for the provider the world stands for (Q-135);
 /// `atomos-feeds`, for the DNS threat feeds the world serves (decision
-/// 0089); the daemon, where a claim asks a page the project's tests name,
-/// which the world serves (M1.7), or a resolver over TLS; and the resolver,
-/// where it asks the world's resolvers over TLS (RFC 7858). OpenSSL, which
+/// 0089); `atomos-node`, for the receiver it ships the journal to, which a
+/// test stands (roadmap M7.5); the daemon, where a claim asks a page the
+/// project's tests name, which the world serves (M1.7), or a resolver over
+/// TLS; and the resolver, where it asks the world's resolvers over TLS
+/// (RFC 7858). OpenSSL, which
 /// the program's HTTPS is (Q-237), the page's client, `dig`'s TLS and
 /// Unbound's, looks a certificate up there by the hash of its subject, and
 /// so finds the authority under that name too.
@@ -1214,7 +1231,14 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
             trusting("each resolver of the world's it asks over TLS"),
         ));
     }
-    if keeps || !asked.is_empty() || !read.feeds.is_empty() {
+    let ships = read.telemetry.is_some();
+    if ships {
+        out.push((
+            TELEMETRY_TRUSTS.to_owned(),
+            trusting("the receiver the journal is shipped to"),
+        ));
+    }
+    if keeps || ships || !asked.is_empty() || !read.feeds.is_empty() {
         out.push((
             format!("{directory}/{}", crate::world::authority_looked_up_as()?),
             authority.clone(),
@@ -1680,11 +1704,12 @@ mod tests {
         let vaulted = Vaulted {
             keyring: &[0; 3],
             dyndns: None,
+            node: Some(&[0; 5]),
             vault: "web-password: sealed",
         };
         assert_eq!(
             format!("{vaulted:?}"),
-            "Vaulted { keyring: 3 bytes, dyndns: 0 bytes, vault: 20 bytes }"
+            "Vaulted { keyring: 3 bytes, dyndns: 0 bytes, node: 5 bytes, vault: 20 bytes }"
         );
         let aired = Aired {
             network: "office",

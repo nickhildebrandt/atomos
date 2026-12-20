@@ -730,6 +730,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          tests vary them (decisions 0089, 0092, 0100)",
     ),
     (
+        "telemetry",
+        "the project's receiver, taken from it as it is assembled, never written by a machine's \
+         file: shipping needs a receiver a test stands up, which atomos-node's own tests and its \
+         acceptance test do (decision 0122)",
+    ),
+    (
         "file_cache",
         "written beside every pool as recommended, half: the ARC's own tests vary it",
     ),

@@ -329,6 +329,10 @@ pub struct World {
     /// from (Q-454), which the prober stands for where no machine of the
     /// project is booted as it.
     pub hub: Option<Pulling>,
+    /// The receiver it ships its journal to (roadmap M7.5), by the address
+    /// the project names: a test's own receiver stands there, and the
+    /// shipper is told the authority the world certifies it by.
+    pub telemetry: Option<String>,
 }
 
 /// The backup hub a machine is pulled by, as the prober stands for it: the
@@ -596,6 +600,7 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     pulled: pulled.clone(),
                 });
             }
+            (Kind::Telemetry, [to]) => read.telemetry = Some(to.clone()),
             (Kind::Vault, [way]) => {
                 read.vault = Some(match way.as_str() {
                     "hypervisor" => Unlock::Hypervisor,
@@ -704,7 +709,9 @@ fn page_read(
 /// key is in or `-`, which the world serves (decision 0089); for a machine a
 /// backup hub pulls, `hub`, the network, the hub's name and address, and the
 /// machine's address there and its name, whose hub the prober stands for
-/// (Q-454); for each name
+/// (Q-454); for a machine that ships its journal, `telemetry`, the
+/// receiver's address, which a test's own receiver stands at (roadmap
+/// M7.5); for each name
 /// an operator's test asks its resolver for, `name`, the name and the
 /// address the test names or `-`, which the world has (Q-186); for each
 /// page a test of the project asks it for over HTTPS, `page`, the host, the
@@ -767,6 +774,7 @@ pub fn world(config: &Config) -> String {
     kept_with(&mut out, config);
     fetched_by(&mut out, config);
     pulled_by(&mut out, config);
+    shipped_to(&mut out, config);
     for test in &config.tests {
         if let Some(name) = &test.resolves {
             let address = test
@@ -928,6 +936,19 @@ fn pulled_by(out: &mut String, config: &Config) {
             &config.name.value,
         ],
     );
+}
+
+/// The receiver `config` ships its journal to (roadmap M7.5), a `telemetry`
+/// line: where the machine ships it, which a vault opened at boot needs --
+/// nowhere else is the shipper built.
+fn shipped_to(out: &mut String, config: &Config) {
+    if let Some(telemetry) = config
+        .telemetry
+        .as_ref()
+        .filter(|_| config.ships_its_journal())
+    {
+        world_line(out, Kind::Telemetry, &[&telemetry.value.to.value]);
+    }
 }
 
 /// A `feed` line's fields, at `line`: the feed its word names, and the vault
@@ -1848,6 +1869,7 @@ mod tests {
                     entry: None,
                 }],
                 hub: None,
+                telemetry: None,
             })
         );
         // A fixed public address's router, where the world stands on its
@@ -1951,6 +1973,38 @@ mod tests {
                 .and_then(|read| read.keeper)
                 .and_then(|keeper| keeper.address_from),
             None
+        );
+    }
+
+    #[test]
+    fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() {
+        // Roadmap M7.5: a test's own receiver stands at the address, and the
+        // shipper is told the world's authority -- where it is built at all,
+        // which a vault opened at boot needs.
+        let shipping = |vault: &str| {
+            on(
+                "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: none\n\
+                 telemetry:\n  to: https://10.0.2.2:4318\n",
+                &format!("networks:\n  - network: lan\n{vault}"),
+            )
+            .expect("parses")
+        };
+        let shipped = super::world(&shipping("vault:\n  unlock: passphrase\n"));
+        assert!(
+            shipped
+                .lines()
+                .any(|line| line == "telemetry\thttps://10.0.2.2:4318"),
+            "{shipped}"
+        );
+        assert_eq!(
+            super::world_read(&shipped).map(|read| read.telemetry),
+            Ok(Some("https://10.0.2.2:4318".to_owned()))
+        );
+        let unshipped = super::world(&shipping(""));
+        assert!(!unshipped.contains("telemetry"), "{unshipped}");
+        assert_eq!(
+            super::world_read(&unshipped).map(|read| read.telemetry),
+            Ok(None)
         );
     }
 

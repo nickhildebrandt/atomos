@@ -19,11 +19,17 @@
 //!
 //! A serving loop's failures to accept are said the same way in every
 //! program that serves a socket, and waited out the same way: [`accepting`].
+//!
+//! The journal's files are read by one reader of their format, [`file`](mod@file):
+//! the verifier of a sealed journal holds a file whole, and the shipper of a
+//! machine's journal reads one journald is still writing, an object at a
+//! time; both are held to the checks systemd makes before it trusts a byte.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 pub mod accepting;
+pub mod file;
 pub mod notify;
 
 /// How much a line matters, as syslog and the journal count it: the prefix

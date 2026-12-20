@@ -123,6 +123,12 @@ pub enum Command {
         #[arg(long)]
         dyndns: Option<PathBuf>,
 
+        /// The program that ships the machine's journal to the project's
+        /// telemetry receiver, for a machine of a project that names one.
+        /// Defaults to `atomos-node` beside this program.
+        #[arg(long)]
+        node: Option<PathBuf>,
+
         /// The program that looks at a pool's disks before the machine creates
         /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
         /// this program.
@@ -317,6 +323,12 @@ pub enum Command {
         /// `atomos-dyndns` beside this program.
         #[arg(long)]
         dyndns: Option<PathBuf>,
+
+        /// The program that ships the machine's journal to the project's
+        /// telemetry receiver, for a machine of a project that names one.
+        /// Defaults to `atomos-node` beside this program.
+        #[arg(long)]
+        node: Option<PathBuf>,
 
         /// The program that looks at a pool's disks before the machine creates
         /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
@@ -988,6 +1000,12 @@ pub struct PublishArguments {
     #[arg(long)]
     pub dyndns: Option<PathBuf>,
 
+    /// The program that ships the machine's journal to the project's
+    /// telemetry receiver, for a machine of a project that names one.
+    /// Defaults to `atomos-node` beside this program.
+    #[arg(long)]
+    pub node: Option<PathBuf>,
+
     /// The program that looks at a pool's disks. Defaults to
     /// `atomos-pools` beside this program.
     #[arg(long)]
@@ -1221,6 +1239,12 @@ pub struct TestArguments {
     #[arg(long)]
     pub dyndns: Option<PathBuf>,
 
+    /// The program that ships the machine's journal to the project's
+    /// telemetry receiver, for a machine of a project that names one.
+    /// Defaults to `atomos-node` beside this program.
+    #[arg(long)]
+    pub node: Option<PathBuf>,
+
     /// The program that looks at a pool's disks before the machine creates
     /// it, for a configuration with a pool. Defaults to `atomos-pools` beside
     /// this program.
@@ -1403,6 +1427,12 @@ pub enum Pins {
         /// `atomos-dyndns` beside this program.
         #[arg(long)]
         dyndns: Option<PathBuf>,
+
+        /// The program that ships the machine's journal to the project's
+        /// telemetry receiver, for a machine of a project that names one.
+        /// Defaults to `atomos-node` beside this program.
+        #[arg(long)]
+        node: Option<PathBuf>,
 
         /// The program that looks at a pool's disks before the machine creates
         /// it, for a configuration with a pool. Defaults to `atomos-pools` beside

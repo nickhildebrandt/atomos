@@ -44,6 +44,11 @@
 //! honour one -- the threat feeds' fetcher and the build's fetch scheduler.
 //! The agents themselves wait for nothing: a request is made when it is
 //! asked for.
+//!
+//! A service that admits its clients by a certificate -- mutual TLS -- is
+//! asked by an agent presenting one ([`agent_presenting`]): a
+//! [`tls::Certified`] certificate and key an authority of the operator's
+//! issued, shown to every server that asks for it.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -207,14 +212,59 @@ pub fn refused_by_proxy(error: &ureq::Error) -> bool {
 ///
 /// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
 pub fn agent_trusting_only(config: Configuration, pem: &str) -> Result<ureq::Agent, tls::Error> {
-    let client = tls::Client::trusting_only(pem.as_bytes())?;
-    Ok(ureq::Agent::with_parts(
+    Ok(agent_connecting(
+        config,
+        tls::Client::trusting_only(pem.as_bytes())?,
+    ))
+}
+
+/// [`agent`], presenting `certified` to every server that asks for a
+/// certificate: the agent of a service that admits its clients by a
+/// certificate an authority of the operator's issued. The machine's store
+/// is read as the agent is made.
+///
+/// # Errors
+///
+/// [`tls::Error`] where the machine has no trust store, or OpenSSL would
+/// not make the client.
+pub fn agent_presenting(
+    config: Configuration,
+    certified: &tls::Certified,
+) -> Result<ureq::Agent, tls::Error> {
+    Ok(agent_connecting(
+        config,
+        tls::Client::machine_presenting(certified)?,
+    ))
+}
+
+/// [`agent_trusting_only`], presenting `certified` to every server that
+/// asks for a certificate: for a world a test stands up itself, whose
+/// servers admit a client by a certificate its authority issued.
+///
+/// # Errors
+///
+/// [`tls::Error`] where `pem` holds no certificate OpenSSL reads.
+pub fn agent_trusting_only_presenting(
+    config: Configuration,
+    pem: &str,
+    certified: &tls::Certified,
+) -> Result<ureq::Agent, tls::Error> {
+    Ok(agent_connecting(
+        config,
+        tls::Client::trusting_only_presenting(pem.as_bytes(), certified)?,
+    ))
+}
+
+/// An agent with `config`, asking the machine's resolver, its connections
+/// over TLS made by `client` where the address is `https`.
+fn agent_connecting(config: Configuration, client: tls::Client) -> ureq::Agent {
+    ureq::Agent::with_parts(
         finished(config),
         TcpConnector::default().chain(TlsConnector {
             client: OnceLock::from(client),
         }),
         Patient::default(),
-    ))
+    )
 }
 
 /// The TLS step: a connection to an `https` address, wrapped in TLS as
@@ -1759,6 +1809,164 @@ mod tests {
         assert!(
             matches!(failed, ureq::Error::Timeout(ureq::Timeout::Resolve)),
             "{failed:?}"
+        );
+    }
+
+    /// A client certificate for `shipper`, of a P-256 key, which the root
+    /// of [`certificates`] in `at` issues for TLS's clients alone, read as
+    /// a client presents it.
+    fn client_certificate(at: &Path) -> tls::Certified {
+        openssl(
+            at,
+            &[
+                "req",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-keyout",
+                "client.key",
+                "-out",
+                "client.csr",
+                "-subj",
+                "/CN=shipper",
+            ],
+        );
+        std::fs::write(at.join("client.ext"), "extendedKeyUsage=clientAuth\n").expect("written");
+        openssl(
+            at,
+            &[
+                "x509",
+                "-req",
+                "-in",
+                "client.csr",
+                "-CA",
+                "root.crt",
+                "-CAkey",
+                "root.key",
+                "-CAcreateserial",
+                "-out",
+                "client.crt",
+                "-days",
+                "2",
+                "-extfile",
+                "client.ext",
+            ],
+        );
+        tls::Certified::read(
+            &std::fs::read(at.join("client.crt")).expect("the certificate"),
+            &atomos_cryptography::secret::bytes(
+                &std::fs::read(at.join("client.key")).expect("the key"),
+            ),
+        )
+        .expect("read")
+    }
+
+    /// A server of the test's own over TLS, for one connection, showing
+    /// `server.crt` in `at` and asking every client for a certificate its
+    /// `root.crt` issued: the request it was sent, head and body, answered
+    /// with [`OK`] -- or why it made no connection.
+    fn asking_once(at: &Path) -> (u16, std::thread::JoinHandle<Result<String, String>>) {
+        let read = |name: &str| std::fs::read(at.join(name)).expect("a fixture");
+        let server = tls::Server::presenting_and_asking(
+            &read("server.crt"),
+            &read("server.key"),
+            &read("root.crt"),
+        )
+        .expect("a server");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let thread = std::thread::spawn(move || {
+            let (client, _) = listener.accept().expect("a connection");
+            let mut stream = server
+                .accept(Uninterrupted::new(client, Timeout::Answer.duration()))
+                .map_err(|error| atomos_journal::said(&error))?;
+            let head = head_of(&mut stream);
+            let length = head
+                .lines()
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("content-length")
+                        .then(|| value.trim().parse::<usize>().ok())?
+                })
+                .unwrap_or(0);
+            let mut body = vec![0; length];
+            std::io::Read::read_exact(&mut stream, &mut body)
+                .map_err(|error| atomos_journal::said(&error))?;
+            std::io::Write::write_all(&mut stream, OK.as_bytes())
+                .map_err(|error| atomos_journal::said(&error))?;
+            stream.close();
+            Ok(format!("{head}{}", String::from_utf8_lossy(&body)))
+        });
+        (port, thread)
+    }
+
+    #[test]
+    fn an_agent_presenting_a_certificate_posts_to_a_server_that_asks_for_one() {
+        let temporary = directory("presenting");
+        let at = temporary.path();
+        certificates(at, "localhost");
+        let certified = client_certificate(at);
+        let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
+        let (port, serving) = asking_once(at);
+        let mut answer = super::agent_trusting_only_presenting(config(), &root, &certified)
+            .expect("an agent")
+            .post(&format!("https://localhost:{port}/v1/logs"))
+            .send("a record")
+            .expect("answered");
+        assert_eq!(answer.status().as_u16(), 200);
+        assert_eq!(answer.body_mut().read_to_string().expect("its body"), "ok");
+        let heard = serving
+            .join()
+            .expect("the server's thread")
+            .expect("the agent admitted");
+        assert!(heard.starts_with("POST /v1/logs HTTP/1.1\r\n"), "{heard}");
+        assert!(heard.ends_with("\r\n\r\na record"), "{heard}");
+        // The machine's agent presenting it trusts no root of a test's: the
+        // server is refused before anything is presented.
+        let (port, serving) = asking_once(at);
+        let refused = super::agent_presenting(config(), &certified)
+            .expect("an agent")
+            .post(&format!("https://localhost:{port}/v1/logs"))
+            .send("a record")
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            refused.contains("TLS with localhost: certificate verify failed"),
+            "{refused}"
+        );
+        assert!(serving.join().expect("the server's thread").is_err());
+        // No root given: no agent.
+        let none = super::agent_trusting_only_presenting(config(), "", &certified)
+            .map(|_| ())
+            .expect_err("no root");
+        assert_eq!(none.to_string(), "the roots given hold no certificate");
+    }
+
+    #[test]
+    fn a_server_asking_for_a_certificate_refuses_an_agent_presenting_none() {
+        let temporary = directory("unpresented");
+        let at = temporary.path();
+        certificates(at, "localhost");
+        let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
+        let (port, serving) = asking_once(at);
+        let refused = super::agent_trusting_only(config(), &root)
+            .expect("an agent")
+            .post(&format!("https://localhost:{port}/v1/logs"))
+            .send("a record");
+        // TLS 1.3: the agent's handshake ends before the server judged it,
+        // and the server has closed the connection by the time the request
+        // is written: the refusal is the server's to say.
+        assert!(refused.is_err(), "{refused:?}");
+        let why = serving
+            .join()
+            .expect("the server's thread")
+            .expect_err("refused");
+        assert!(
+            why.starts_with("TLS with a client: ")
+                && why.contains("peer did not return a certificate"),
+            "{why}"
         );
     }
 }

@@ -1140,6 +1140,7 @@ mod tests {
             init: Some(&init),
             keyring: Some(&other),
             dyndns: Some(&other),
+            node: Some(&other),
             pools: Some(&other),
             update: Some(&other),
             threats: Some(&other),
@@ -1164,6 +1165,7 @@ mod tests {
             (
                 prober.keyring,
                 prober.dyndns,
+                prober.node,
                 prober.pools,
                 prober.update,
                 prober.threats,
@@ -1171,7 +1173,7 @@ mod tests {
                 prober.manual,
                 prober.settings
             ),
-            (None, None, None, None, None, None, None, None)
+            (None, None, None, None, None, None, None, None, None)
         );
         assert!(!prober.new_policy_key);
     }

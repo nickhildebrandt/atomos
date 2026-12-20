@@ -2,8 +2,8 @@
 //
 // `sethostname` follows rustix 1.1.6's libc backend (`backend/libc/system`)
 // by Dan Gohman and the rustix contributors, under the Apache License 2.0
-// (ATTRIBUTION.md); the rest is atomos's own, taken from atomos-init's
-// system calls (decision 0125).
+// (ATTRIBUTION.md); the rest is atomos's own: `uname` written here, the
+// others taken from atomos-init's system calls (decision 0125).
 
 //! The machine's own calls: its name, its kernel's modules, its buffers
 //! written out, and its end.
@@ -11,13 +11,22 @@
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd};
 
-use super::{checked, checked_long};
+use super::{checked, checked_long, zeroed};
 use crate::Errno;
 
 /// `sethostname(2)`.
 pub(crate) fn sethostname(name: &[u8]) -> Result<(), Errno> {
     // SAFETY: a slice the call reads and its length; the name needs no NUL.
     checked(unsafe { libc::sethostname(name.as_ptr().cast(), name.len()) }).map(drop)
+}
+
+/// `uname(2)`: the kernel's and the machine's names.
+pub(crate) fn uname() -> Result<libc::utsname, Errno> {
+    let mut names: libc::utsname = zeroed();
+    // SAFETY: SC-4 -- a `struct utsname` the kernel only writes, all zero
+    // until then, borrowed mutably for the call and read after it.
+    checked(unsafe { libc::uname(&raw mut names) })?;
+    Ok(names)
 }
 
 /// `finit_module(2)`, through `syscall(2)`: glibc has no wrapper.

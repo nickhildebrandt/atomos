@@ -161,20 +161,26 @@ struct Pooled {
     members: Option<atomos_engine::outputs::MembersKey>,
 }
 
-/// The vault an image carries, and the keyring that opens it at boot (Q-115) --
-/// with `atomos-dyndns`, whose secret the keyring gives it, where the
-/// configuration keeps its domain (Q-135).
+/// The vault an image carries, and the programs that come with it: the
+/// keyring that opens it at boot (Q-115), and those the keyring gives a
+/// secret ([`Programs`]).
 struct Carried {
-    keyring: Vec<u8>,
-    dyndns: Option<Vec<u8>>,
+    programs: Programs,
     vault: String,
     /// A machine of a project's own vault, which the image carries.
     own: Option<crate::vault::MachineVault>,
 }
 
-/// The keyring's program, and the dyndns program where the image keeps its
-/// domain pointing at itself.
-type Programs = (Vec<u8>, Option<Vec<u8>>);
+/// The programs an image whose vault opens at boot carries: the keyring;
+/// `atomos-dyndns`, whose secret the keyring gives it, where the
+/// configuration keeps its domain (Q-135); and `atomos-node`, whose
+/// certificate the keyring gives it, where the machine ships its journal
+/// (roadmap M7.5).
+struct Programs {
+    keyring: Vec<u8>,
+    dyndns: Option<Vec<u8>>,
+    node: Option<Vec<u8>>,
+}
 
 impl Carried {
     /// What an image whose vault opens at boot by `way` carries: the
@@ -184,23 +190,23 @@ impl Carried {
         way: atomos_config::schema::vault::Unlock,
         own: Option<crate::vault::MachineVault>,
         place: &Place,
-        (keyring, dyndns): Programs,
+        programs: Programs,
     ) -> Result<Self> {
         Ok(Self {
-            keyring,
+            programs,
             vault: match &own {
                 Some(own) => own.written.clone(),
                 None => crate::vault::carried(place.home(), way.word())?,
             },
-            dyndns,
             own,
         })
     }
 
     /// The programs an image whose vault opens at boot carries -- the
-    /// keyring, and the program that keeps the domain pointing at the
-    /// machine where it has one -- read before anybody is asked for a
-    /// passphrase: one that is not there is said first, asking nothing.
+    /// keyring, the program that keeps the domain pointing at the machine
+    /// where it has one, and the one that ships its journal where it ships
+    /// it -- read before anybody is asked for a passphrase: one that is not
+    /// there is said first, asking nothing.
     fn programs(
         config: &atomos_config::schema::Config,
         asked: &Where<'_>,
@@ -212,21 +218,26 @@ impl Carried {
         {
             return Ok(None);
         }
-        Ok(Some((
-            crate::shipped_program(asked.keyring, crate::KEYRING)?,
-            config
+        Ok(Some(Programs {
+            keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
+            dyndns: config
                 .dyndns
                 .as_ref()
                 .map(|_| crate::shipped_program(asked.dyndns, crate::DYNDNS))
                 .transpose()?,
-        )))
+            node: config
+                .ships_its_journal()
+                .then(|| crate::shipped_program(asked.node, crate::NODE))
+                .transpose()?,
+        }))
     }
 
     /// As the engine takes it.
     fn delivered(&self) -> atomos_engine::deliver::Vaulted<'_> {
         atomos_engine::deliver::Vaulted {
-            keyring: &self.keyring,
-            dyndns: self.dyndns.as_deref(),
+            keyring: &self.programs.keyring,
+            dyndns: self.programs.dyndns.as_deref(),
+            node: self.programs.node.as_deref(),
             vault: &self.vault,
         }
     }
@@ -1637,6 +1648,7 @@ mod tests {
             (crate::POOLS, "--pools"),
             (crate::THREATS, "--threats"),
             (crate::INGRESS, "--ingress"),
+            (crate::NODE, "--node"),
         ] {
             let error = crate::shipped_program(None, program).expect_err("not beside a test");
             let said = atomos_journal::said(error.as_ref());
@@ -1819,6 +1831,53 @@ mod tests {
                 .expect("none")
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_machine_that_ships_its_journal_carries_atomos_node_with_its_vault_and_one_that_does_not_carries_none()
+     {
+        let program = std::path::PathBuf::from("/bin/true");
+        let asked = crate::Where {
+            keyring: Some(&program),
+            node: Some(&program),
+            ..crate::Where::default()
+        };
+        let received = "domain: office.example.com\ntelemetry:\n  to: \
+                        https://telemetry.office.example.com:4318\n";
+        let vaulted = "target: vm\noutputs: [qcow2]\nvault:\n  unlock: passphrase\n";
+        let shipping = atomos_config::recommended::on(received, vaulted).expect("it reads");
+        let carried = super::Carried::programs(&shipping, &asked)
+            .expect("read")
+            .expect("a vault opened at boot");
+        let read = std::fs::read(&program).expect("a program");
+        assert_eq!(carried.node.as_ref(), Some(&read));
+        assert_eq!(carried.dyndns, None);
+        // Not there: said, naming it.
+        let missing = std::path::PathBuf::from("/nonexistent/atomos-node");
+        let lacking = crate::Where {
+            node: Some(&missing),
+            ..asked
+        };
+        let Err(said) = super::Carried::programs(&shipping, &lacking) else {
+            panic!("a program that is not there was read");
+        };
+        assert!(
+            atomos_journal::said(said.as_ref()).contains("/nonexistent/atomos-node"),
+            "{}",
+            atomos_journal::said(said.as_ref())
+        );
+        // A machine of a project that names no receiver, whose vault opens
+        // for its PPPoE password, ships nothing, and carries nothing of it.
+        let unreceived = atomos_config::recommended::on(
+            "domain: office.example.com\nnetworks:\n  - name: wan\n    internet: exposed\n",
+            "networks:\n  - network: wan\n    pppoe:\n      username: atomos\n      password: \
+             vault:isp\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("it reads");
+        let carried = super::Carried::programs(&unreceived, &lacking)
+            .expect("nothing of it read")
+            .expect("a vault opened at boot");
+        assert_eq!(carried.node, None);
     }
 
     #[test]

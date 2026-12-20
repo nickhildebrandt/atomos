@@ -1,0 +1,26 @@
+# The project of the machine that ships its journal (roadmap M7.5): one
+# machine, on a network somebody else runs, which the internet is not on --
+# and the receiver its journal is shipped to, which the acceptance test
+# stands up on the host, where a guest on QEMU's user network reaches it at
+# 10.0.2.2: on a port of its own, which the test writes in place of this
+# one.
+
+name: shipped
+domain: shipped.example.com
+
+sites:
+  - name: lab
+    timezone: UTC
+
+networks:
+  - name: lan
+    internet: none
+
+machines:
+  - name: shipped
+    instances: one
+
+telemetry:
+  to: https://10.0.2.2:4318
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
