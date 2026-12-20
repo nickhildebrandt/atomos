@@ -17,21 +17,24 @@ use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::credentials::Table;
 
-/// What was issued, by the name a table gives it under, and when it ends.
+/// What was issued, by the name a table gives it under, and when it is
+/// valid.
 #[derive(Debug, Default)]
 pub struct Issued {
     given: BTreeMap<String, SecretBox<Vec<u8>>>,
-    ends: Option<Ends>,
+    validity: Option<Validity>,
 }
 
-/// When the intermediate issued ends, and the root it was issued from: in
-/// seconds since 1970.
+/// When the intermediate issued begins and ends, and when the root it was
+/// issued from ends: in seconds since 1970.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Ends {
-    /// The servers' intermediate.
-    pub intermediate: i64,
-    /// The root.
-    pub root: i64,
+pub struct Validity {
+    /// When the servers' intermediate begins.
+    pub begins: i64,
+    /// When it ends.
+    pub ends: i64,
+    /// When the root ends.
+    pub root_ends: i64,
 }
 
 impl Issued {
@@ -47,10 +50,10 @@ impl Issued {
         self.given.is_empty()
     }
 
-    /// When it ends; nothing where nothing was issued.
+    /// When it is valid; nothing where nothing was issued.
     #[must_use]
-    pub fn ends(&self) -> Option<Ends> {
-        self.ends
+    pub fn validity(&self) -> Option<Validity> {
+        self.validity
     }
 }
 
@@ -133,9 +136,10 @@ pub fn issued_lasting(
     }
     Ok(Issued {
         given,
-        ends: Some(Ends {
-            intermediate: servers.ends(),
-            root: root.ends().map_err(unissued)?,
+        validity: Some(Validity {
+            begins: servers.begins(),
+            ends: servers.ends(),
+            root_ends: root.ends().map_err(unissued)?,
         }),
     })
 }

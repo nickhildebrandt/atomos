@@ -134,7 +134,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
         Some(bus.address.clone()),
     );
     let (first, first_key) = given(&issued);
-    let first_ends = issued.read().expect("read").ends().expect("ends");
+    let first_ends = issued.read().expect("read").validity().expect("valid");
 
     // At start, and through the year until thirty days before: nothing.
     for day in [0, 1, 300, 334] {
@@ -161,9 +161,9 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     let (second, second_key) = given(&issued);
     assert_ne!(second_key, first_key, "a new key");
     assert!(second.not_after() > first.not_after(), "lasting longer");
-    let second_ends = issued.read().expect("read").ends().expect("ends");
-    assert!(second_ends.intermediate > first_ends.intermediate);
-    assert_eq!(second_ends.root, root.ends().expect("its end"));
+    let second_ends = issued.read().expect("read").validity().expect("valid");
+    assert!(second_ends.ends > first_ends.ends);
+    assert_eq!(second_ends.root_ends, root.ends().expect("its end"));
     assert!(
         second
             .verify(
@@ -218,12 +218,7 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
         issue::issued(&watched_table(), &vault, after(made, ten_years - 70)).expect("issued"),
     ));
     assert_eq!(
-        issued
-            .read()
-            .expect("read")
-            .ends()
-            .expect("ends")
-            .intermediate,
+        issued.read().expect("read").validity().expect("valid").ends,
         ends
     );
     let mut watch = Watch::new(watched_table(), vault, issued, None);
@@ -292,7 +287,7 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
     // run's periods, nothing ten minutes in -- by an image's, which issue
     // again a month before the end, it is due at once.
     let issued = lasting(&vault);
-    let first = issued.read().expect("read").ends().expect("ends");
+    let first = issued.read().expect("read").validity().expect("valid");
     let mut watch = Watch::new(
         watched_table(),
         Arc::clone(&vault),
@@ -313,8 +308,101 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
     // Five minutes before it ends, the long run's issue again too.
     let said = lines(watch.look(minutes(56)));
     assert!(said[0].starts_with(again), "{said:?}");
-    let second = issued.read().expect("read").ends().expect("ends");
-    assert!(second.intermediate > first.intermediate);
+    let second = issued.read().expect("read").validity().expect("valid");
+    assert!(second.ends > first.ends);
+}
+
+#[test]
+fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_units_restarted() {
+    // The long run's router (measurement 0108): its clock ran hours ahead
+    // between two of chrony's starts, issued by it, and was stepped back --
+    // and every client found what it served not yet valid.
+    let bus = Bus::start("watch-set-back");
+    let (restarted, restarts) = mpsc::channel();
+    systemd(&bus, restarted);
+    let set = SystemTime::now();
+    let ahead = set + Duration::from_hours(3);
+    let seconds = |time: SystemTime| {
+        i64::try_from(
+            time.duration_since(SystemTime::UNIX_EPOCH)
+                .expect("after 1970")
+                .as_secs(),
+        )
+        .expect("in range")
+    };
+    let (vault, _) = vault_with_root(set);
+    let issued = Arc::new(RwLock::new(
+        issue::issued_lasting(&watched_table(), &vault, ahead, Periods::SHORT.lasts)
+            .expect("issued"),
+    ));
+    let first = issued.read().expect("read").validity().expect("valid");
+    assert_eq!(first.begins, seconds(ahead) - 60 * 60);
+    let mut watch = Watch::new(
+        watched_table(),
+        Arc::clone(&vault),
+        Arc::clone(&issued),
+        Some(bus.address.clone()),
+    )
+    .keeping(Periods::SHORT);
+
+    // By the clock it was issued by, it serves on.
+    assert_eq!(lines(watch.look(ahead)), Vec::<String>::new());
+
+    // Set back, with no root to issue from: said as critical, and the one
+    // there given on.
+    let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
+    let rootless = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
+    let mut unissuing =
+        Watch::new(watched_table(), rootless, Arc::clone(&issued), None).keeping(Periods::SHORT);
+    let said = lines(unissuing.look(set));
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with(&format!(
+            "<2>atomos-keyring: the internal CA's servers' intermediate begins only on {}: this \
+             machine's clock was set back before it since it was issued, and another could not \
+             be issued: ",
+            atomos_vault::authority::written(first.begins)
+        )),
+        "{said:?}"
+    );
+    assert_eq!(issued.read().expect("read").validity(), Some(first));
+
+    // Set back three hours, the clock finds it beginning in two: issued
+    // again, by the clock as it is, and the unit given it restarted.
+    let said = lines(watch.look(set));
+    assert_eq!(
+        said,
+        vec![
+            format!(
+                "<5>atomos-keyring: issued the internal CA's servers' intermediate again, as the \
+                 one before begins only on {}: this machine's clock was set back before it since \
+                 it was issued",
+                atomos_vault::authority::written(first.begins)
+            ),
+            "<5>atomos-keyring: asked systemd to restart signer.service, which takes the new \
+             intermediate as it starts"
+                .to_owned(),
+        ]
+    );
+    assert_eq!(
+        restarts.recv_timeout(PATIENCE).expect("asked"),
+        ("signer.service".to_owned(), "replace".to_owned())
+    );
+    let second = issued.read().expect("read").validity().expect("valid");
+    assert_eq!(second.begins, seconds(set) - 60 * 60);
+    let (certificate, _) = given(&issued);
+    assert!(
+        certificate.not_before()
+            < openssl::asn1::Asn1Time::from_unix(seconds(set)).expect("a time"),
+        "what is given is valid by the clock as it is"
+    );
+
+    // And a minute on, nothing.
+    assert_eq!(
+        lines(watch.look(set + Duration::from_mins(1))),
+        Vec::<String>::new()
+    );
+    assert!(restarts.try_recv().is_err());
 }
 
 #[test]

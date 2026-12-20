@@ -115,23 +115,41 @@ fn two_roots_share_nothing_and_each_boot_issues_another_intermediate() {
 }
 
 #[test]
-fn the_root_and_its_intermediate_say_when_they_end_as_their_certificates_do() {
+fn the_root_and_its_intermediate_say_when_they_begin_and_end_as_their_certificates_do() {
     // What the keyring's watch counts down to is what a client reads.
-    let ends = |pem: &str| {
-        let certificate = X509::from_pem(pem.as_bytes()).expect("a certificate");
+    let seconds = |time: &openssl::asn1::Asn1TimeRef| {
         let epoch = Asn1Time::from_unix(0).expect("1970");
-        let since = epoch.diff(certificate.not_after()).expect("a lifetime");
+        let since = epoch.diff(time).expect("a lifetime");
         i64::from(since.days) * 86_400 + i64::from(since.secs)
     };
+    let read = |pem: &str| X509::from_pem(pem.as_bytes()).expect("a certificate");
+    let ends = |pem: &str| seconds(read(pem).not_after());
+    let begins = |pem: &str| seconds(read(pem).not_before());
     let root = made();
     let root_ends = root.ends().expect("its end");
     assert_eq!(
         root_ends,
         ends(&root.certificate().expect("its certificate"))
     );
-    let servers = root.servers(SystemTime::now()).expect("issued");
+    let now = SystemTime::now();
+    let servers = root.servers(now).expect("issued");
     assert_eq!(servers.ends(), ends(servers.certificate()));
     assert!(servers.ends() < root_ends);
+    // Each begins an hour before the clock it was issued by: what a clock
+    // set back past it since finds not yet valid.
+    let issued_at = i64::try_from(
+        now.duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs(),
+    )
+    .expect("in range");
+    assert_eq!(servers.begins(), begins(servers.certificate()));
+    assert_eq!(servers.begins(), issued_at - 3600);
+    let server = servers
+        .server(&["gw.office.example.com"], now)
+        .expect("issued");
+    assert_eq!(server.begins(), begins(server.certificate()));
+    assert_eq!(server.begins(), issued_at - 3600);
     // One issued in the root's last hundred days ends with it.
     let near_its_end = SystemTime::now()
         + Duration::from_secs(u64::try_from((ROOT_DAYS - 100) * 86_400).expect("positive"));

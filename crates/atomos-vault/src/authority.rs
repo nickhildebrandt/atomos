@@ -101,6 +101,7 @@ impl std::fmt::Debug for Root {
 pub struct Issued {
     certificate: String,
     key: SecretString,
+    begins: i64,
     ends: i64,
 }
 
@@ -125,6 +126,14 @@ impl Issued {
     #[must_use]
     pub fn key(&self) -> &SecretString {
         &self.key
+    }
+
+    /// When it begins, in seconds since 1970: an hour before the clock it
+    /// was issued by said it was issued. A clock set back past it since
+    /// finds it not yet valid, and the keyring's watch issues another.
+    #[must_use]
+    pub fn begins(&self) -> i64 {
+        self.begins
     }
 
     /// When it ends, in seconds since 1970: what the keyring's watch issues
@@ -193,6 +202,7 @@ impl Issued {
                     why: "it is not text".to_owned(),
                 })?,
             ),
+            begins: from,
             ends: self.ends,
         })
     }
@@ -358,6 +368,7 @@ impl Root {
                     why: "it is not text".to_owned(),
                 })?,
             ),
+            begins: from,
             ends: until,
         })
     }

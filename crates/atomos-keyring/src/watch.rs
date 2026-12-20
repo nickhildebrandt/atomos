@@ -18,6 +18,13 @@
 //! take it as they start. Nothing is renewed by hand. Not where the root ends
 //! first, as another would end with it: the root's line is the one to heed
 //! then. A unit systemd did not restart is asked for again at the next look.
+//!
+//! Nor is one served that has not begun: an intermediate begins an hour
+//! before the clock it was issued by, and a clock set back past that since --
+//! one that ran ahead before chrony set it, as on the virtual clock of the
+//! long run (measurement 0108) -- finds it not yet valid, as every client
+//! does. The watch issues another at its next look: a minute later in the
+//! long run, as shipped a day, as a clock step does not wake it.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, RwLock};
@@ -29,7 +36,7 @@ use atomos_vault::authority::{SERVERS_CERTIFICATE, SERVERS_KEY, written};
 use dbus::blocking::LocalConnection;
 
 use crate::credentials::Table;
-use crate::issue::{self, Ends, Issued};
+use crate::issue::{self, Issued, Validity};
 use crate::periods::Periods;
 
 /// How many days before the root ends the watch begins to say so: two months,
@@ -103,11 +110,11 @@ impl Watch {
     /// Looks once, at `now`: what there is to say, each line for the journal
     /// with its priority -- nothing where all is well.
     pub fn look(&mut self, now: SystemTime) -> Vec<(Priority, String)> {
-        let Some(ends) = self
+        let Some(validity) = self
             .issued
             .read()
             .unwrap_or_else(PoisonError::into_inner)
-            .ends()
+            .validity()
         else {
             return Vec::new();
         };
@@ -116,11 +123,11 @@ impl Watch {
             .ok()
             .and_then(|since| i64::try_from(since.as_secs()).ok())
             .unwrap_or_default();
-        let mut said: Vec<(Priority, String)> = root(ends.root, at)
+        let mut said: Vec<(Priority, String)> = root(validity.root_ends, at)
             .map(|line| (Priority::Critical, line))
             .into_iter()
             .collect();
-        if due(ends, at, self.periods.renewed) {
+        if let Some(because) = due(validity, at, self.periods.renewed) {
             match issue::issued_lasting(&self.table, &self.vault, now, self.periods.lasts) {
                 Ok(again) => {
                     *self.issued.write().unwrap_or_else(PoisonError::into_inner) = again;
@@ -128,20 +135,18 @@ impl Watch {
                         Priority::Notice,
                         format!(
                             "issued the internal CA's servers' intermediate again, as the one \
-                             before ends on {}",
-                            written(ends.intermediate)
+                             before {because}"
                         ),
                     ));
                     for unit in self.table.units_given(intermediate) {
-                        self.unrestarted.insert(unit.to_owned(), ends.intermediate);
+                        self.unrestarted.insert(unit.to_owned(), validity.ends);
                     }
                 }
                 Err(why) => said.push((
                     Priority::Critical,
                     format!(
-                        "the internal CA's servers' intermediate ends on {}, and another could \
-                         not be issued: {why}",
-                        written(ends.intermediate)
+                        "the internal CA's servers' intermediate {because}, and another could \
+                         not be issued: {why}"
                     ),
                 )),
             }
@@ -213,11 +218,21 @@ fn root(ends: i64, now: i64) -> Option<String> {
     })
 }
 
-/// Whether another intermediate is to be issued, at `now`: `renewed`
-/// seconds before the one there is ends -- [`RENEWED`] days, as shipped --
-/// unless the root ends with it, which another would too.
-fn due(ends: Ends, now: i64, renewed: i64) -> bool {
-    ends.intermediate - now <= renewed && ends.root > ends.intermediate
+/// Why another intermediate is to be issued at `now`, in words for the
+/// journal; nothing where the one there serves on. Either of two: it begins
+/// after `now` -- the clock was set back past it since it was issued, and no
+/// client takes it -- whenever the root ends; or it ends within `renewed`
+/// seconds -- [`RENEWED`] days, as shipped -- unless the root ends with it,
+/// which another would too.
+fn due(validity: Validity, now: i64, renewed: i64) -> Option<String> {
+    if now < validity.begins {
+        return Some(format!(
+            "begins only on {}: this machine's clock was set back before it since it was issued",
+            written(validity.begins)
+        ));
+    }
+    (validity.ends - now <= renewed && validity.root_ends > validity.ends)
+        .then(|| format!("ends on {}", written(validity.ends)))
 }
 
 /// Whether `entry` is the intermediate or a server's certificate issued
@@ -245,7 +260,7 @@ fn restart(bus: Option<&str>, unit: &str) -> Result<(), dbus::Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{DAY, Ends, due, root};
+    use super::{DAY, Validity, due, root};
     use crate::periods::Periods;
 
     #[test]
@@ -267,22 +282,58 @@ mod tests {
 
     #[test]
     fn another_intermediate_is_issued_thirty_days_before_unless_the_root_ends_with_it() {
-        let ends = Ends {
-            intermediate: 1_000 * DAY,
-            root: 4_000 * DAY,
+        let validity = Validity {
+            begins: 635 * DAY,
+            ends: 1_000 * DAY,
+            root_ends: 4_000 * DAY,
         };
         let renewed = Periods::SHIPPED.renewed;
-        assert!(!due(ends, 969 * DAY, renewed));
-        assert!(due(ends, 970 * DAY, renewed));
-        assert!(due(ends, 1_001 * DAY, renewed), "and after it ended");
-        let with_the_root = Ends {
-            intermediate: 1_000 * DAY,
-            root: 1_000 * DAY,
+        assert_eq!(due(validity, 969 * DAY, renewed), None);
+        assert_eq!(
+            due(validity, 970 * DAY, renewed).as_deref(),
+            Some("ends on Sep 27 00:00:00 1972 GMT")
+        );
+        assert!(
+            due(validity, 1_001 * DAY, renewed).is_some(),
+            "and after it ended"
+        );
+        let with_the_root = Validity {
+            root_ends: 1_000 * DAY,
+            ..validity
         };
-        assert!(!due(with_the_root, 990 * DAY, renewed));
+        assert_eq!(due(with_the_root, 990 * DAY, renewed), None);
         // The long run's: five minutes before.
         let short = Periods::SHORT.renewed;
-        assert!(!due(ends, 1_000 * DAY - 301, short));
-        assert!(due(ends, 1_000 * DAY - 300, short));
+        assert_eq!(due(validity, 1_000 * DAY - 301, short), None);
+        assert!(due(validity, 1_000 * DAY - 300, short).is_some());
+    }
+
+    #[test]
+    fn another_intermediate_is_issued_where_the_clock_was_set_back_before_the_one_there_begins() {
+        let validity = Validity {
+            begins: 635 * DAY,
+            ends: 1_000 * DAY,
+            root_ends: 4_000 * DAY,
+        };
+        let renewed = Periods::SHORT.renewed;
+        assert_eq!(
+            due(validity, 635 * DAY - 1, renewed).as_deref(),
+            Some(
+                "begins only on Sep 28 00:00:00 1971 GMT: this machine's clock was set back \
+                 before it since it was issued"
+            )
+        );
+        assert_eq!(
+            due(validity, 635 * DAY, renewed),
+            None,
+            "from when it begins"
+        );
+        // Even where the root ends with it: one issued by the clock as it is
+        // now begins before it.
+        let with_the_root = Validity {
+            root_ends: 1_000 * DAY,
+            ..validity
+        };
+        assert!(due(with_the_root, 1, renewed).is_some());
     }
 }

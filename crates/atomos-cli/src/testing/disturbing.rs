@@ -27,8 +27,8 @@ use super::report;
 pub(crate) enum Disturbance {
     /// The long run (Q-266): left alone for [`LIVED`] of the host's on the
     /// virtual clock, which a machine's own time races ahead on while it
-    /// idles -- a day and a half of its own, every short period of it run
-    /// dozens of times.
+    /// idles -- some eight hours of its own (measurement 0108), every short
+    /// period of it run several times.
     Time,
     /// Every cable pulled out, and plugged back after
     /// [`PULLED`](failing_over::PULLED).
@@ -128,7 +128,7 @@ impl Disturbance {
     /// Its step, as the route names it.
     fn step(self) -> &'static str {
         match self {
-            Self::Time => "Leave it a day and a half of its own, and ask every claim again",
+            Self::Time => "Leave it some eight hours of its own, and ask every claim again",
             Self::Cables => "Pull every cable out and plug it back, and ask every claim again",
             Self::Provider => {
                 "Hang its provider up, leave the line dead a while, and ask every claim again"
@@ -151,7 +151,7 @@ impl Disturbance {
     /// What was done, as the summary says it.
     fn done(self) -> &'static str {
         match self {
-            Self::Time => "a day and a half of its own passed",
+            Self::Time => "some eight hours of its own passed",
             Self::Cables => "every cable pulled out and plugged back",
             Self::Provider => "its provider hung up, its line dead",
             Self::Air => "its access points off the air",
@@ -172,7 +172,9 @@ const RECOVERING: Duration = Duration::from_mins(5);
 /// How long the long run leaves a machine to itself (Q-266): three
 /// quarters of the hour it is given, the rest its boot and its answers. On
 /// the virtual clock a machine's hour of idling passes in about two minutes
-/// (measurement 0061): some thirty of its hours, a day and a half.
+/// (measurement 0061), but the router of the long run, never idle for long,
+/// lives some ten of its seconds to one of the host's: eight to nine of its
+/// hours (measurement 0108).
 const LIVED: Duration = Duration::from_mins(45);
 
 /// How long an operator's own test is given, asked once more.
@@ -257,7 +259,7 @@ pub(crate) fn disturbed(
 /// claim again -- the prober's clock set to the image's first, which raced
 /// ahead of it: on a network, the world keeps the time the machine serves,
 /// and a certificate the machine issued by its own is not yet valid by a
-/// clock a day and a half behind it, as the first long run found.
+/// clock hours behind it, as the first long run found.
 fn lived(image: &mut Running, prober: Option<&mut Running>) -> Result<()> {
     std::thread::sleep(LIVED);
     if let Some(prober) = prober {
