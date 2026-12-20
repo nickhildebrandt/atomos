@@ -82,6 +82,7 @@ use std::process::{Command, Stdio};
 
 use atomos_journal::said;
 use atomos_modulekit::rootfs::{Mark, Rootfs};
+use atomos_syscall::fs::Locked;
 use atomos_syscall::process::{WaitId, WaitIdOptions};
 
 use tree::empty;
@@ -382,8 +383,10 @@ pub struct Sandbox {
     /// Where Debian's packages are kept between builds, if anywhere.
     packages: Option<PathBuf>,
     /// Held for as long as this sandbox exists: what tells another build that
-    /// the directory is in use rather than left behind.
-    held: std::fs::File,
+    /// the directory is in use rather than left behind -- let go by name as
+    /// it goes, never left to a copy a program it started still carries
+    /// (§5d rule 42).
+    _held: Locked,
     /// Which image the tree on disk is, and as of when -- or nothing, and it
     /// is written whole at the next run.
     kept: std::sync::Mutex<Option<Mark>>,
@@ -519,7 +522,7 @@ impl Sandbox {
         // sees another's directory between being made and being locked, and
         // takes it for left behind.
         let door = lock_file(&beside.join(LOCK), &beside)?;
-        door.lock().map_err(|source| Error::Io {
+        let door = Locked::exclusive(door).map_err(|source| Error::Io {
             path: beside.display().to_string(),
             source,
         })?;
@@ -531,7 +534,7 @@ impl Sandbox {
             helper,
             sentinel: sentinel.into(),
             packages: None,
-            held,
+            _held: held,
             kept: std::sync::Mutex::new(None),
             running: std::sync::Arc::default(),
         };
@@ -959,21 +962,21 @@ impl Drop for Sandbox {
         };
         // Opened, never made: a directory somebody already removed is not one
         // to bring back just to leave a lock file in it.
-        let door = std::fs::OpenOptions::new()
+        let _door = std::fs::OpenOptions::new()
             .write(true)
-            .open(beside.join(LOCK));
-        let _ = door.as_ref().map(std::fs::File::lock);
+            .open(beside.join(LOCK))
+            .and_then(Locked::exclusive);
         // The tree kept from run to run belongs to ids that exist only in a
         // namespace: taken away from inside one, or it would be left for the
         // next build to clear.
         let _ = self.clear(&self.work.join(ROOT));
         let _ = std::fs::remove_dir_all(&self.work);
-        let _ = self.held.unlock();
+        // `_held` is let go after this, by name, as it is dropped.
     }
 }
 
 /// A directory of its own in `beside`, and the lock that says it is taken.
-fn claim(beside: &Path) -> Result<(PathBuf, std::fs::File), Error> {
+fn claim(beside: &Path) -> Result<(PathBuf, Locked), Error> {
     let at = |source| Error::Io {
         path: beside.display().to_string(),
         source,
@@ -995,8 +998,7 @@ fn claim(beside: &Path) -> Result<(PathBuf, std::fs::File), Error> {
     // the machine that could reach one could run it as that id.
     std::fs::set_permissions(&work, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .map_err(at)?;
-    let held = lock_file(&work.join(LOCK), &work)?;
-    held.try_lock().map_err(|error| {
+    let held = Locked::try_exclusive(lock_file(&work.join(LOCK), &work)?).map_err(|error| {
         at(std::io::Error::other(format!(
             "{} was locked the moment it was made: {}",
             work.display(),
@@ -1017,10 +1019,9 @@ fn in_use(directory: &Path) -> bool {
         Ok(file) => file,
         Err(error) => return error.kind() != std::io::ErrorKind::NotFound,
     };
-    match file.try_lock() {
-        Ok(()) => false,
-        Err(std::fs::TryLockError::WouldBlock | std::fs::TryLockError::Error(_)) => true,
-    }
+    // Asked, and let go by name at once: a build that takes it back finds
+    // it free, whatever copy a program started meanwhile carries.
+    Locked::try_exclusive(file).is_err()
 }
 
 /// Say something to the build that started this sandbox, which it says as

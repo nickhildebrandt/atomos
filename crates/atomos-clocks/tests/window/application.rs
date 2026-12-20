@@ -186,17 +186,16 @@ fn translations() {
 
 /// The program, run with `arguments` and the environment's settings.
 fn program(arguments: &[&str], schemas: Option<&Path>) -> std::process::Output {
-    let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_atomos-clocks"));
-    command
+    let run = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-clocks"))
         .args(arguments)
         .env_remove("DISPLAY")
         .env_remove("WAYLAND_DISPLAY");
-    if let Some(schemas) = schemas {
-        command.env("GSETTINGS_SCHEMA_DIR", schemas);
+    match schemas {
+        Some(schemas) => run.env("GSETTINGS_SCHEMA_DIR", schemas),
+        None => run,
     }
-    command
-        .output()
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .output()
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// `--version` says the program and its version, and opens nothing.

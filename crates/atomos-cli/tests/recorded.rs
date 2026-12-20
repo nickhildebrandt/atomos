@@ -13,7 +13,9 @@
 mod common;
 
 use std::path::Path;
-use std::process::Command;
+
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
 
 use common::Workspace;
 
@@ -82,7 +84,7 @@ fn recorded_by(at: &Path, atomos: &'static str, commit: Option<&str>) {
 }
 
 fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
-    let produced = Command::new(env!("CARGO_BIN_EXE_atomos"))
+    let produced = Run::new(env!("CARGO_BIN_EXE_atomos"))
         .env(
             "ATOMOS_ADMIN_KEY",
             concat!(
@@ -94,8 +96,9 @@ fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
         .args(arguments)
         .args(["--init", "program", "--cache", "cache"])
         .current_dir(at)
+        .timeout(Timeout::Start)
         .output()
-        .expect("the binary this test was built beside");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
     said.push_str(&String::from_utf8_lossy(&produced.stderr));
     (produced.status.success(), said)

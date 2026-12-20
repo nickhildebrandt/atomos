@@ -42,12 +42,9 @@ static SEQUENCE: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug)]
 pub struct Lease {
     path: PathBuf,
-    /// Held locked for as long as the lease is.
-    #[expect(
-        dead_code,
-        reason = "held for its lock alone, released by being closed"
-    )]
-    file: std::fs::File,
+    /// Held locked for as long as the lease is, let go by name once its
+    /// file is taken away (§5d rule 42).
+    _file: atomos_syscall::fs::Locked,
 }
 
 impl Lease {
@@ -73,20 +70,21 @@ impl Lease {
             SEQUENCE.fetch_add(1, Ordering::Relaxed)
         );
         let (temporary, path) = (directory.join(format!(".{name}")), directory.join(&name));
-        let made = || -> std::io::Result<std::fs::File> {
-            let mut file = std::fs::OpenOptions::new()
+        let made = || -> std::io::Result<atomos_syscall::fs::Locked> {
+            let file = std::fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .open(&temporary)?;
             // Waited for: a collection may hold it shared for a moment,
             // asking whether anybody holds it.
-            file.lock()?;
+            let file = atomos_syscall::fs::Locked::exclusive(file)?;
             if let Some(anchor) = anchor {
                 let anchor = match anchor {
                     Anchor::File(path) => Anchor::File(std::path::absolute(path)?),
                     named @ Anchor::Named(_) => named.clone(),
                 };
-                file.write_all(format!("{}\n", roots::anchor_line(&anchor)).as_bytes())?;
+                file.file()
+                    .write_all(format!("{}\n", roots::anchor_line(&anchor)).as_bytes())?;
             }
             std::fs::rename(&temporary, &path)?;
             Ok(file)
@@ -95,13 +93,13 @@ impl Lease {
             let _ = std::fs::remove_file(&temporary);
             unusable(source)
         })?;
-        Ok(Self { path, file })
+        Ok(Self { path, _file: file })
     }
 }
 
 impl Drop for Lease {
-    /// Taken away, then unlocked by being closed: a collection that opened
-    /// it before it went finds it locked, one after finds nothing.
+    /// Taken away, then let go: a collection that opened it before it went
+    /// finds it locked, one after finds nothing.
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);
     }
@@ -132,8 +130,10 @@ pub(crate) fn held(cache: &Path, now: std::time::SystemTime) -> Vec<Held> {
         let Ok(file) = std::fs::File::open(&path) else {
             continue;
         };
-        match file.try_lock_shared() {
-            Err(std::fs::TryLockError::WouldBlock) if !dotted => {
+        // Asked shared, and let go at once: a build's lease that a program
+        // started meanwhile carries a copy of is the build's to take again.
+        match atomos_syscall::fs::Locked::try_shared(file) {
+            Err(atomos_syscall::fs::Untaken::Held(_)) if !dotted => {
                 let anchor = std::fs::read_to_string(&path).ok().and_then(|text| {
                     text.strip_suffix('\n')
                         .and_then(|line| roots::anchor_read(line, 1).ok())
@@ -143,7 +143,7 @@ pub(crate) fn held(cache: &Path, now: std::time::SystemTime) -> Vec<Held> {
                     anchor,
                 });
             }
-            Ok(()) if !dotted || crate::abandoned_by(&metadata, now) => {
+            Ok(_asked) if !dotted || crate::abandoned_by(&metadata, now) => {
                 let _ = std::fs::remove_file(&path);
             }
             // Being made, or not to be asked about: not this collection's to

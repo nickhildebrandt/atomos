@@ -1389,7 +1389,25 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     a literal; a test without one gets the strictest (§7). A category's value
     is never shorter than a bound a test of it had: a test that passes is
     not slowed, and one that fails may take up to its category's value to
-    say so.
+    say so. A program of the workspace a test runs to its end -- `atomos`,
+    which derives keys, builds and signs -- is run by
+    `atomos_testkit::run`, its category counted on its own time -- the
+    clock less what its main thread waited for a processor -- not on the
+    clock alone: a category bounds what the program does, not the
+    machine's load, and the clock still ends the wait, at ten times the
+    category and ten minutes past it at the most. One that overran says
+    its delay accounting -- major page faults, the time it waited for
+    block I/O, what it had in swap -- so that a wait for memory or a disk,
+    which counts as its own, is read rather than guessed. A program a test
+    drives while it runs is waited for to its end by
+    `atomos_testkit::run::ended`, on the same terms.
+    This is a mechanism, not a cause found: reproduced on one processor
+    beside forty busy loops, `atomos admin init`, an Argon2id derivation
+    of a second and a half, waited out the 60 s of `Timeout::Start` for a
+    processor and failed as a program that never ended; the gate's run
+    that failed so is not explained by it -- its five to seven programs a
+    processor predict about ten seconds, and its swap was full
+    ([measurement 0123](docs/measurements/0123-a-close-is-not-the-moment-and-a-timeout-is-the-program-s.md), Q-536).
 36. **A file a test starts is written by a process of its own** --
     `atomos_testkit::executable::write` -- never through a descriptor of the
     test process; so is a file the test hands a program to start. Every
@@ -1558,11 +1576,33 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     is taken away by `atomos_removal::taken_away`, the one way: renamed out
     of its name first, the rename synced, and only then removed; what such
     a removal left is removed before the next decision.
+42. **A close is not the moment a file is let go.** `close(2)` takes a
+    descriptor out of the process's table before it returns; the open file
+    -- a lock, a socket, a pipe's end -- is let go with its last reference,
+    and others hold some: a program another thread starts carries a copy of
+    every descriptor until its exec (rule 36), and a process that reads
+    `/proc/<pid>/fd` holds the file for the length of its call -- Microsoft
+    Defender's agent reads the tests' descriptors as they connect
+    ([measurement 0123](docs/measurements/0123-a-close-is-not-the-moment-and-a-timeout-is-the-program-s.md)).
+    So a lock that anything may ask for again at once is let go by name,
+    `flock(2)`'s `LOCK_UN`, never by its close alone:
+    `atomos_syscall::fs::Locked`, the one way a lock of the workspace is
+    taken -- the cache's, the material's, the vault's, the store's, the
+    build sandbox's, the configuration journal's, the pools' record's. A test asserts what a
+    close does on the process's own descriptors
+    (`atomos_testkit::held::descriptors`), or waits for the event the last
+    reference sends -- the peer's end of file, a lock taken -- never on the
+    kernel's word on the file the moment the close returned; and the
+    connections a client holds are counted by its descriptors
+    (`atomos_testkit::hosted`, Q-536). Two tests failed so, a run in
+    hundreds, in three lanes' gates on 2026-12-20.
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
 outside the tests that needs the system's temporary directory says why in an
-`expect`; in `contract`, `check_test_modules` fails a test function outside the
+`expect` -- and for `File::lock`, `lock_shared`, `try_lock`,
+`try_lock_shared` and `unlock` everywhere but `atomos_syscall::fs::Locked`,
+which lets a lock go by name on drop (rule 42); in `contract`, `check_test_modules` fails a test function outside the
 `#[cfg(test)] mod tests` of a file in `src/` -- clippy's
 `tests_outside_test_module` cannot be used, since it fires on every test of an
 integration test, which no such module holds -- a second or misnamed test
@@ -1602,6 +1642,16 @@ with a block its port leaves -- and asks itself its `FIXED` cases first.
 A server told port 0 and read for the port it got is no socket the test
 binds, and is not a finding, and neither is a fixed port in a network
 namespace of the server's own: a `FIXED` case holds the check to each. And
+`check_bounded_programs` (rule 35): `ci/bounded-programs.py` reads every
+Rust file of a crate for `Command::new` handed a program of the workspace --
+Cargo's `env!("CARGO_BIN_EXE_<name>")`, the acceptance tests'
+`released::alone()`, or a `let`, `const` or `static` of the file bound to
+either -- which `atomos_testkit::run::Run` runs instead; a program a test
+drives while it runs is a row of `ci/bounded-programs.tsv`, its file, its
+count, met exactly, and how each wait for its end is bounded, a list that
+only shrinks; it asks itself its `FIXED` cases first. A path handed to a
+function and started there under another name is beyond the reading, and
+review holds it. And
 `check_uninterrupted_streams` (rule 38): `ci/uninterrupted-streams.py`
 reads every Rust file of a crate -- product, tests, harness, a test module
 of any form -- for a call that sets a socket's timeout

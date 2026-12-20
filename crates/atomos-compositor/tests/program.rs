@@ -8,9 +8,10 @@ mod common;
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::os::unix::net::UnixStream;
 use std::process::{ChildStderr, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_syscall::process::{Pid, Resource, Rlimit, Signal, getrlimit, kill_process, prlimit};
+use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 
 use common::logind::{Bus, FakeLogind, Keeping};
@@ -24,13 +25,13 @@ const NO_BUS: &str = "unix:path=/nonexistent/atomos-compositor/bus";
 /// `bus`, in logind's session 31; its exit code and its line at error
 /// priority, which is what it ended on.
 fn refused_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
-    let output = Command::new(PROGRAM)
+    let output = Run::new(PROGRAM)
         .args(arguments)
         .env_remove("XDG_RUNTIME_DIR")
         .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
         .env("XDG_SESSION_ID", "31")
         .output()
-        .expect("the program run");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let said = String::from_utf8_lossy(&output.stderr);
     let last = said
         .lines()
@@ -178,17 +179,11 @@ fn stopped(started: Started) -> (bool, String, tempfile::TempDir) {
     } = started;
     let pid = Pid::from_raw(i32::try_from(child.id()).expect("a pid")).expect("a pid");
     kill_process(pid, Signal::TERM).expect("SIGTERM sent");
-    let start = Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().expect("the program's state") {
-            break status;
-        }
-        assert!(
-            start.elapsed() < Timeout::Answer.duration(),
-            "the program did not stop"
-        );
-        std::thread::sleep(Duration::from_millis(10));
-    };
+    assert!(
+        run::ended(&child, Timeout::Answer).expect("its end waited for"),
+        "the program did not stop"
+    );
+    let status = child.wait().expect("its status");
     let mut said = String::new();
     lines.read_to_string(&mut said).expect("its lines read");
     (status.success(), said, runtime)

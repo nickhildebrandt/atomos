@@ -29,6 +29,8 @@ use std::io::Write as _;
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 
+use atomos_syscall::fs::Locked;
+
 use super::Error;
 use super::journal::{self, Journal, PREFIX, Recorded};
 use super::key::{JournalKey, Keyring};
@@ -126,8 +128,9 @@ struct Unowned {
 /// What a write asks of the file system: the seam a test fails at will.
 pub(super) trait Disk {
     /// `contents` written to `path`, a new file, at `access`, synced, and
-    /// locked for as long as the answer is held.
-    fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<File>;
+    /// locked for as long as the answer is held, let go by name as it is
+    /// dropped (§5d rule 42).
+    fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<Locked>;
     /// `from` renamed to `to`.
     fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()>;
     /// `path` taken away; nothing where it is not there.
@@ -140,7 +143,7 @@ pub(super) trait Disk {
 pub(super) struct System;
 
 impl Disk for System {
-    fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<File> {
+    fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<Locked> {
         // Made new, never opened where something is: a link there would be
         // followed. Its owner alone may read it until it has its mode.
         let file = std::fs::OpenOptions::new()
@@ -148,30 +151,35 @@ impl Disk for System {
             .create_new(true)
             .mode(0o600)
             .open(path)?;
-        let made = (|| {
-            file.try_lock()?;
-            (&file).write_all(contents)?;
-            if let Some((uid, gid)) = access.owner {
-                let own = file.metadata()?;
-                if (own.uid(), own.gid()) != (uid, gid) {
-                    std::os::unix::fs::fchown(&file, Some(uid), Some(gid)).map_err(|error| {
-                        std::io::Error::new(
-                            error.kind(),
-                            Unowned {
-                                uid,
-                                gid,
-                                source: error,
-                            },
-                        )
-                    })?;
+        // Nobody else can hold a file made new; one that cannot be locked
+        // is refused as the kernel said.
+        let made = Locked::try_exclusive(file)
+            .map_err(std::io::Error::from)
+            .and_then(|held| {
+                let mut file = held.file();
+                file.write_all(contents)?;
+                if let Some((uid, gid)) = access.owner {
+                    let own = file.metadata()?;
+                    if (own.uid(), own.gid()) != (uid, gid) {
+                        std::os::unix::fs::fchown(file, Some(uid), Some(gid)).map_err(|error| {
+                            std::io::Error::new(
+                                error.kind(),
+                                Unowned {
+                                    uid,
+                                    gid,
+                                    source: error,
+                                },
+                            )
+                        })?;
+                    }
                 }
-            }
-            // After the owner: a change of owner may clear bits of the mode.
-            file.set_permissions(std::fs::Permissions::from_mode(access.mode))?;
-            file.sync_all()
-        })();
+                // After the owner: a change of owner may clear bits of the mode.
+                file.set_permissions(std::fs::Permissions::from_mode(access.mode))?;
+                file.sync_all()?;
+                Ok(held)
+            });
         match made {
-            Ok(()) => Ok(file),
+            Ok(held) => Ok(held),
             Err(error) => {
                 let _ = std::fs::remove_file(path);
                 Err(error)
@@ -290,7 +298,7 @@ struct Held {
     /// Where it is once its write has begun.
     path: PathBuf,
     /// The lock that says its writer runs.
-    _file: File,
+    _file: Locked,
 }
 
 /// The journal of `replacements`, whose new texts are written under
@@ -551,10 +559,10 @@ fn restored(
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-    use std::fs::File;
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::{Path, PathBuf};
 
+    use atomos_syscall::fs::Locked;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Access, Disk, Replacement, System, directory, kept, replaced, replaced_on};
@@ -834,7 +842,7 @@ mod tests {
     }
 
     impl Disk for Failing {
-        fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<File> {
+        fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<Locked> {
             self.fails(0)?;
             System.written(path, contents, access)
         }
@@ -1207,7 +1215,7 @@ mod tests {
     }
 
     impl Disk for Stopping {
-        fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<File> {
+        fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<Locked> {
             System.written(path, contents, access)
         }
 

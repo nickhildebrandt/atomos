@@ -11,11 +11,9 @@
 )]
 mod common;
 
-use std::io::Read as _;
-use std::os::unix::process::CommandExt as _;
-use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::process::Output;
 
+use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use common::Workspace;
@@ -23,14 +21,14 @@ use common::Workspace;
 const EXAMPLE: &str = "../../examples/office/gw01.atomos.yaml";
 
 fn ran(arguments: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_atomos"))
+    Run::new(env!("CARGO_BIN_EXE_atomos"))
         .args(arguments)
         .env(
             "ATOMOS_ADMIN_KEY",
             concat!(env!("CARGO_TARGET_TMPDIR"), "/says-administrator/id_atomos"),
         )
         .output()
-        .expect("run")
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 fn stderr(out: &Output) -> String {
@@ -232,12 +230,14 @@ fn manual_pages(
     environment: &[(&str, &str)],
 ) -> std::collections::BTreeMap<String, Vec<u8>> {
     let pages = Workspace::new(name);
-    let out = Command::new(env!("CARGO_BIN_EXE_atomos"))
-        .arg("__manual")
-        .arg(&*pages)
-        .envs(environment.iter().copied())
+    let out = environment
+        .iter()
+        .fold(
+            Run::new(env!("CARGO_BIN_EXE_atomos")).args(["__manual".as_ref(), pages.as_os_str()]),
+            |run, (key, value)| run.env(key, value),
+        )
         .output()
-        .expect("run");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(out.status.success(), "{}", stderr(&out));
     assert!(out.stdout.is_empty(), "the pages go into their files alone");
     std::fs::read_dir(&*pages)
@@ -449,55 +449,34 @@ fn with_verbose_everything_is_logged_between_the_steps() {
 }
 
 /// Run `atomos` in `at` with nobody there: no terminal to read, standard
-/// input closed, in a process group of its own so that a read of the terminal
-/// it was started from would stop it rather than wait. Answers whether it
-/// ended in time, and what it said -- read while it runs, so that an answer
-/// larger than a pipe holds (the completion script for bash is) is not
-/// taken for a wait; past the deadline its whole process group is ended,
-/// so that nothing it started holds what it said open.
+/// input at its end, in a process group of its own so that a read of the
+/// terminal it was started from would stop it rather than wait
+/// ([`Run`]). Answers whether it ended in time -- within [`Timeout::Start`]
+/// of its own time, its whole process group ended otherwise -- and what it
+/// said, read while it runs, so that an answer larger than a pipe holds
+/// (the completion script for bash is) is not taken for a wait.
 fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+    let ran = Run::new(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", at.join(".administrator/id_atomos"))
         .args(arguments)
-        .arg("--yes")
+        .args(["--yes"])
         .current_dir(at)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()
-        .expect("the binary this test was built beside");
-    let reading = |pipe: Option<Box<dyn std::io::Read + Send>>| {
-        std::thread::spawn(move || {
-            let mut text = String::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_string(&mut text);
-            }
-            text
-        })
-    };
-    let out = reading(child.stdout.take().map(|pipe| Box::new(pipe) as _));
-    let error = reading(child.stderr.take().map(|pipe| Box::new(pipe) as _));
-    let started = Instant::now();
-    let ended = loop {
-        if let Some(status) = child.try_wait().expect("waitable") {
-            break Some(status.success());
+        .timeout(Timeout::Start)
+        .output();
+    match ran {
+        Ok(ran) => (
+            Some(ran.status.success()),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&ran.stdout),
+                String::from_utf8_lossy(&ran.stderr)
+            ),
+        ),
+        Err(error @ atomos_testkit::run::Error::TimedOut { .. }) => {
+            (None, atomos_journal::said(&error))
         }
-        if started.elapsed() > Timeout::Start.duration() {
-            // Its whole group: a child of its own that holds its output
-            // open would keep the readers waiting past the deadline.
-            let _ = atomos_syscall::process::kill_process_group(
-                atomos_syscall::process::Pid::from_child(child.id()).expect("a child's ID"),
-                atomos_syscall::process::Signal::KILL,
-            );
-            let _ = child.wait();
-            break None;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    let mut said = out.join().expect("its answer");
-    said.push_str(&error.join().expect("what it said"));
-    (ended, said)
+        Err(error) => panic!("atomos could not be run: {}", atomos_journal::said(&error)),
+    }
 }
 
 #[test]

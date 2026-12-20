@@ -4,7 +4,8 @@
 //! it says.
 
 use std::path::Path;
-use std::process::Command;
+
+use atomos_testkit::run::Run;
 
 /// The program cargo built for these tests.
 const XTASK: &str = env!("CARGO_BIN_EXE_atomos-xtask");
@@ -18,12 +19,12 @@ fn the_manual_is_built_where_asked_from_the_working_directory() {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let program = laid_out(directory.path());
-    let ran = Command::new(&program)
+    let ran = Run::new(&program)
         .args(["manual", "build", "--into", "html"])
         .env_remove("CARGO_TARGET_DIR")
         .current_dir(directory.path())
         .output()
-        .expect("it runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(
         ran.status.success(),
         "{}",
@@ -37,11 +38,11 @@ fn the_manual_is_never_built_over_its_own_sources() {
     // From the manual's directory: above it, it, in it, and a directory in
     // it a build would make.
     for into in ["..", ".", "src", "out"] {
-        let ran = Command::new(XTASK)
+        let ran = Run::new(XTASK)
             .args(["manual", "build", "--into", into])
             .current_dir(MANUAL)
             .output()
-            .expect("it runs");
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert_eq!(ran.status.code(), Some(1), "{into}");
         let said = String::from_utf8_lossy(&ran.stderr);
         assert!(
@@ -96,12 +97,12 @@ fn the_manual_is_built_into_a_target_directory_without_a_tag() {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let program = laid_out(directory.path());
-    let ran = Command::new(&program)
+    let ran = Run::new(&program)
         .args(["manual", "build"])
         .env_remove("CARGO_TARGET_DIR")
         .current_dir(directory.path())
         .output()
-        .expect("it runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(
         ran.status.success(),
         "{}",
@@ -121,12 +122,12 @@ fn nothing_is_emptied_outside_the_target_directory_cargo_states() {
     let mine = directory.path().join("mine");
     std::fs::create_dir(&mine).expect("made");
     std::fs::write(mine.join("notes.txt"), "mine").expect("written");
-    let ran = Command::new(&program)
+    let ran = Run::new(&program)
         .args(["manual", "build", "--into", "mine"])
         .env_remove("CARGO_TARGET_DIR")
         .current_dir(directory.path())
         .output()
-        .expect("it runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(ran.status.code(), Some(1));
     assert!(
         String::from_utf8_lossy(&ran.stderr).contains("the manual is not built into mine: "),
@@ -137,12 +138,12 @@ fn nothing_is_emptied_outside_the_target_directory_cargo_states() {
 
     // A program not in the target directory CARGO_TARGET_DIR names builds
     // nothing anywhere.
-    let ran = Command::new(&program)
+    let ran = Run::new(&program)
         .args(["manual", "build"])
         .env("CARGO_TARGET_DIR", "mine")
         .current_dir(directory.path())
         .output()
-        .expect("it runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(ran.status.code(), Some(1));
     let said = String::from_utf8_lossy(&ran.stderr);
     assert!(
@@ -189,13 +190,16 @@ fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
         lock
     };
     let lay = |lock: &Path| {
-        Command::new(XTASK)
-            .args(["oracles", "lay", "--lock"])
-            .arg(lock)
-            .arg("--into")
-            .arg(directory.path().join("laid"))
+        Run::new(XTASK)
+            .args([
+                "oracles".as_ref(),
+                "lay".as_ref(),
+                "--lock".as_ref(),
+                lock.as_os_str(),
+            ])
+            .args(["--into".as_ref(), directory.path().join("laid").as_os_str()])
             .output()
-            .expect("it runs")
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
     };
 
     let ran = lay(&listed("served.lock", at("greeting.deb")));

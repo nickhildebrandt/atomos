@@ -15,7 +15,8 @@
 mod common;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+use atomos_testkit::run::Run;
 
 use common::Workspace;
 
@@ -26,11 +27,10 @@ fn written(at: &Path, contents: &str) -> PathBuf {
 }
 
 fn check(path: &Path) -> (bool, String) {
-    let produced = Command::new(env!("CARGO_BIN_EXE_atomos"))
-        .args(["settings", "check"])
-        .arg(path)
+    let produced = Run::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(["settings".as_ref(), "check".as_ref(), path.as_os_str()])
         .output()
-        .expect("the binary this test was built beside");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
     said.push_str(&String::from_utf8_lossy(&produced.stderr));
     (produced.status.success(), said)

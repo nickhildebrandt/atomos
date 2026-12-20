@@ -7,6 +7,17 @@ doc-valid-idents = ["OpenPGP", "VMware", "VirtualBox", "NetworkManager", "PPPoE"
 # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
 # rule 31, decision 0052). Code outside the tests that needs the system's
 # temporary directory says why in an `expect`.
+#
+# A lock on a file is taken and let go through atomos_syscall::fs::Locked,
+# which lets it go by name the moment it is dropped: a close lets it go only
+# with the last copy of its descriptor, which a program another thread
+# starts carries until its exec (CONTRIBUTING.md §5d rule 42, measurement
+# 0123).
 disallowed-methods = [
     { path = "std::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31)" },
+    { path = "std::fs::File::lock", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
+    { path = "std::fs::File::lock_shared", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
+    { path = "std::fs::File::try_lock", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
+    { path = "std::fs::File::try_lock_shared", reason = "a lock is taken through atomos_syscall::fs::Locked, let go by name on drop (§5d rule 42)" },
+    { path = "std::fs::File::unlock", reason = "a lock is let go by atomos_syscall::fs::Locked's drop (§5d rule 42)" },
 ]

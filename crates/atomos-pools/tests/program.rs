@@ -14,10 +14,10 @@ fn arguments_that_ask_about_no_pool_are_said_and_fail() {
         &["data", "2", "single", "usb"][..],
         &["data", "2", "single", "internal", "017"][..],
     ] {
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_atomos-pools"))
+        let output = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-pools"))
             .args(arguments)
             .output()
-            .expect("it runs");
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
         assert_eq!(output.status.code(), Some(1), "{arguments:?}");
         assert!(output.stdout.is_empty(), "{output:?}");
         let said = String::from_utf8_lossy(&output.stderr);

@@ -154,10 +154,11 @@ fn archives_given() {
 /// The program run as a person runs it, for a batch that asks nothing:
 /// its exit code.
 fn program(arguments: &[&str]) -> Option<i32> {
-    std::process::Command::new(env!("CARGO_BIN_EXE_atomos-archive-manager"))
+    atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-archive-manager"))
         .args(arguments)
-        .status()
+        .output()
         .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .status
         .code()
 }
 

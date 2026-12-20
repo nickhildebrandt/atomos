@@ -31,12 +31,12 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall::fs::{Locked, Mode, OFlags, Untaken};
 
 /// The lock of one stem's names, held.
 #[derive(Debug)]
 pub struct Lock {
-    file: File,
+    file: Locked,
     path: PathBuf,
 }
 
@@ -63,14 +63,14 @@ impl Lock {
     /// `file`, opened at `path`, locked: none where another holds it, or
     /// where the name no longer names it once it is locked.
     fn locked(file: File, path: &Path) -> std::io::Result<Option<Self>> {
-        match file.try_lock().map_err(std::io::Error::from) {
-            Err(held) if held.kind() == std::io::ErrorKind::WouldBlock => return Ok(None),
+        let file = match Locked::try_exclusive(file) {
+            Err(Untaken::Held(_)) => return Ok(None),
             locked => locked?,
-        }
-        if !still_named(&file, path) {
+        };
+        if !still_named(file.file(), path) {
             return Ok(None);
         }
-        file.set_modified(SystemTime::now())?;
+        file.file().set_modified(SystemTime::now())?;
         Ok(Some(Self {
             file,
             path: path.to_owned(),
@@ -84,13 +84,13 @@ impl Lock {
     /// renamed into a place.
     #[must_use]
     pub fn held(&self) -> bool {
-        still_named(&self.file, &self.path)
+        still_named(self.file.file(), &self.path)
     }
 }
 
 impl Drop for Lock {
-    /// Its name taken away while it is held, then let go as its file
-    /// closes, after this.
+    /// Its name taken away while it is held, then let go by name, after
+    /// this.
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.path);
     }

@@ -1771,14 +1771,14 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // hold a db key.
     signing_keys(&at.join("keys"));
     let report = at.join("report.xml");
+    // A build and a test of what it built: within a scenario's time.
     let out = atomos_build(&at, &configuration.display().to_string(), None)
-        .arg("--test")
+        .args(["--test"])
         // Its claims broken by the tests that boot it as it ships.
         .args(["--leave-out", "breaking"])
-        .arg("--testd")
-        .arg(shipped("atomos-testd"))
-        .arg("--report")
-        .arg(format!("junit={}", report.display()))
+        .args(["--testd".into(), shipped("atomos-testd")])
+        .args(["--report".into(), format!("junit={}", report.display())])
+        .timeout(Timeout::Scenario)
         .output()
         .expect("atomos runs");
     let said = format!(
@@ -2265,7 +2265,7 @@ fn pushed_started_and_marked_good(name: &str, sector: atomos_image::sector::Size
         tail(&booted)
     );
     assert_eq!(writes_said(&plain(&said)), 1);
-    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(
         publication.contains(&format!(
@@ -2290,7 +2290,7 @@ fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     fell_back_after_three_tries(&update, &machine);
-    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
         publication.contains(&format!("flipped fell back to {}", update.before)),

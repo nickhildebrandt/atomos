@@ -51,15 +51,14 @@ fn every_variant_is_read_as_atomos_test_reads_it() {
 /// `variant` made ready in `directory` and validated: what refused it.
 fn read(directory: &Path, variant: &atomos_testkit::variants::Variant) -> Result<(), String> {
     let configuration = common::variants::prepared(directory, variant, Path::new(KEY), PASSPHRASE)?;
-    let validated = std::process::Command::new(env!("CARGO_BIN_EXE_atomos"))
+    let validated = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos"))
         .env("ATOMOS_ADMIN_KEY", KEY)
-        .arg("validate")
-        .arg(&configuration)
-        .stdin(std::process::Stdio::null())
+        .args(["validate".as_ref(), configuration.as_os_str()])
+        .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()
         .map_err(|error| {
             format!(
-                "{}: atomos validate could not start: {}",
+                "{}: atomos validate did not run to its end: {}",
                 variant.name,
                 atomos_journal::said(&error)
             )

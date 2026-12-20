@@ -36,28 +36,6 @@ fn directory() -> tempfile::TempDir {
         .expect("a directory of the test's own")
 }
 
-/// Held by the one test of this binary that starts a program, from before
-/// its start until the program is seen at work, and shared by the tests that
-/// hold the most connections open at once to a bound. A program is started
-/// by a fork, whose child carries a copy of every descriptor of the process
-/// until it executes the program (rust-lang/rust#114554,
-/// [`atomos_testkit::executable`]): a connection the scheduler closes in that
-/// window stays open, truly, until the child's descriptors marked close on
-/// exec are closed -- and the host counts it beside the next. `spawn` may
-/// return a moment before that (`posix_spawn`'s parent is woken as the
-/// child's exec begins), so the lock is held until the child has written
-/// what only its program writes. No other code of this binary forks, the
-/// scheduler's and the client's included.
-static FORKING: std::sync::RwLock<()> = std::sync::RwLock::new(());
-
-/// The tests that hold connections to a bound, beside each other and never
-/// beside a fork ([`FORKING`]).
-fn counting() -> std::sync::RwLockReadGuard<'static, ()> {
-    FORKING
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
 /// Settings a test waits little under: a short pause before asking again.
 fn quick() -> Settings {
     Settings {
@@ -127,7 +105,6 @@ fn had(fetcher: &Fetcher, wanted: &Wanted) -> Vec<u8> {
 
 #[test]
 fn files_asked_for_ahead_arrive_at_once_each_kept_by_its_hash_and_once() {
-    let _counting = counting();
     let host = Hosted::start();
     let cache = directory();
     let contents: Vec<Vec<u8>> = (0..24u8)
@@ -263,7 +240,6 @@ fn a_large_file_s_other_ranges_are_asked_as_soon_as_the_first_answers_as_one() {
     // range's answer says the host gives ranges, while its body still
     // arrives -- four connections open at once -- and not once it is in,
     // which would open three.
-    let _counting = counting();
     let host = Hosted::start();
     let cache = directory();
     let large = bytes(2, 256 << 10);
@@ -803,7 +779,6 @@ proptest! {
         reset in proptest::collection::vec(any::<bool>(), 12),
         ranges_for in proptest::collection::vec(proptest::option::of(0usize..4), 12),
     ) {
-        let _counting = counting();
         let host = Hosted::start();
         let cache = directory();
         let contents: Vec<Vec<u8>> = sizes
@@ -850,7 +825,14 @@ proptest! {
         expected.sort();
         expected.dedup();
         prop_assert_eq!(held(cache.path()), expected);
-        prop_assert!(host.most_open() <= 2 * most, "{} open at once", host.most_open());
+        // Counted, not vacuous: the fetchers are this process's, and each
+        // connection's end is theirs while it waits for its answer.
+        prop_assert!(
+            (1..=2 * most).contains(&host.most_open()) || host.accepted() == 0,
+            "{} open at once of {} accepted",
+            host.most_open(),
+            host.accepted()
+        );
     }
 }
 
@@ -1613,8 +1595,9 @@ fn a_build_killed_with_the_files_lock_leaves_it_for_the_next_to_go_on_with() {
         Fault::default(),
     );
     let lock = cache.path().join(format!(".{}.lock", one.sha256));
-    let holder = std::fs::File::create(&lock).expect("its lock");
-    holder.try_lock().expect("held");
+    let holder =
+        atomos_syscall::fs::Locked::try_exclusive(std::fs::File::create(&lock).expect("its lock"))
+            .expect("held");
     std::fs::write(
         cache.path().join(format!(".{}.0.partial", one.sha256)),
         &large[..100_000],
@@ -1669,9 +1652,6 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
         ..Fault::default()
     };
     let one = hosted(&host, cache.path(), "/pool/firmware.deb", &large, slow);
-    let forking = FORKING
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut child = std::process::Command::new(std::env::current_exe().expect("this test"))
         .args([
             "--exact",
@@ -1694,8 +1674,6 @@ fn a_build_process_killed_mid_write_leaves_its_lock_and_bytes_for_the_next_to_go
         );
         std::thread::sleep(Duration::from_millis(10));
     }
-    // Its program at work: its exec, and the closes it made, are behind it.
-    drop(forking);
     child.kill().expect("killed");
     let _ = child.wait().expect("ended");
     let partly = written();

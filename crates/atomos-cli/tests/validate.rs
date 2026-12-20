@@ -5,7 +5,8 @@
 //! These run the built binary rather than calling the library, because the
 //! thing being tested is what a person sees: the exit code and the text.
 
-use std::process::Command;
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
 
 #[expect(
     dead_code,
@@ -14,16 +15,18 @@ use std::process::Command;
 )]
 mod common;
 
-fn atomos() -> Command {
-    let mut atomos = Command::new(env!("CARGO_BIN_EXE_atomos"));
-    atomos.env(
-        "ATOMOS_ADMIN_KEY",
-        concat!(
-            env!("CARGO_TARGET_TMPDIR"),
-            "/validate-administrator/id_atomos"
-        ),
-    );
-    atomos
+/// `atomos` as the shared administrator, within [`Timeout::Start`]: what
+/// opens the administrator's key derives it first, an Argon2id derivation.
+fn atomos() -> Run {
+    Run::new(env!("CARGO_BIN_EXE_atomos"))
+        .env(
+            "ATOMOS_ADMIN_KEY",
+            concat!(
+                env!("CARGO_TARGET_TMPDIR"),
+                "/validate-administrator/id_atomos"
+            ),
+        )
+        .timeout(Timeout::Start)
 }
 
 /// A project of one machine, `name`, in `at`: its file says `text`, and the
@@ -124,8 +127,8 @@ fn a_site_s_backup_is_pulled_by_the_machine_whose_pool_holds_it() {
         Some(&administrator),
     );
     let out = atomos()
-        .arg("validate")
-        .arg(&project)
+        .args(["validate"])
+        .args([&project])
         .output()
         .expect("run");
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -205,7 +208,11 @@ fn copied(
 /// `atomos validate` of the project in `project`, which holds `machines`
 /// machines: each said valid, or what it said.
 fn validates(project: &std::path::Path, machines: usize) -> Result<(), String> {
-    let out = atomos().arg("validate").arg(project).output().expect("run");
+    let out = atomos()
+        .args(["validate"])
+        .args([project])
+        .output()
+        .expect("run");
     let stdout = String::from_utf8_lossy(&out.stdout);
     if out.status.success() && stdout.matches("Configuration valid").count() == machines {
         Ok(())
@@ -691,7 +698,7 @@ fn a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one() {
     let at = temporary.path();
     let validated = |arguments: &[&str]| {
         let out = atomos()
-            .arg("validate")
+            .args(["validate"])
             .args(arguments)
             .current_dir(at)
             .output()
@@ -763,7 +770,7 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
     let temporary = office_project("named");
     let at = temporary.path();
     let every = atomos()
-        .arg("validate")
+        .args(["validate"])
         .current_dir(at)
         .output()
         .expect("run");
@@ -886,7 +893,7 @@ fn a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused() {
     .expect("written");
     let out = atomos()
         .args(["validate"])
-        .arg(&file)
+        .args([&file])
         .output()
         .expect("it runs");
     let said = format!(
@@ -921,7 +928,7 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     .expect("written");
     let validated = |named: &[&str]| {
         let out = atomos()
-            .arg("validate")
+            .args(["validate"])
             .args(named)
             .current_dir(at)
             .output()
@@ -1001,7 +1008,7 @@ fn a_router_pair_is_refused_until_something_holds_its_addresses() {
     }
     for arguments in [&["gw"][..], &["gw-b"], &[]] {
         let out = atomos()
-            .arg("validate")
+            .args(["validate"])
             .args(arguments)
             .current_dir(at)
             .output()

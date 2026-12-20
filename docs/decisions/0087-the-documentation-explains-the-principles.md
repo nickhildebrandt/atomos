@@ -69,8 +69,9 @@ commit.
   drawing's clusters, nodes and edges and writes the diagram in words beside
   it, so the two cannot disagree; Vale reads them as the manual's prose.
 - **One rule for every transcript** (built 2026-12-14, amending 0072): the
-  generated pages show what moves with every change as `[..]`, and snapbox
-  reads `[..]` as any characters to the end of a line -- `error: [..]`
+  generated pages show what moves with every change as `[..]`, and snapbox,
+  the transcripts' runner until 2026-12-20, read `[..]` as any characters to
+  the end of a line -- `error: [..]`
   passed any error, and `[..]  2 min` would pass a line whose count is
   another. `[..]` is one field now, the white space beside it any run of
   it, in one implementation, `atomos_testkit::transcript`, by which the

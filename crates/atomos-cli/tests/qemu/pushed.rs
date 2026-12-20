@@ -66,7 +66,7 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() 
     let booted = after_the_last(&said, &ended);
     held_with_the_updater(booted, &["updates:slot", "updates:blessed"]);
     broke_as_it_should(booted, &[]);
-    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     let (first, then) = (
         publication.find(&format!("Push {barrier} to flipped")),
@@ -113,7 +113,7 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     let booted = after_the_last(&said, &ended);
     held_with_the_updater(booted, &["updates:slot", "updates:blessed"]);
     broke_as_it_should(booted, &[]);
-    let (published, publication) = again.ended(Timeout::Scenario.duration());
+    let (published, publication) = again.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(
         publication.contains(&format!(
@@ -144,9 +144,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
         "TESTD broken summary",
         Timeout::Scenario.duration(),
     );
-    let (published, publication) = update
-        .publishing_elsewhere(port)
-        .ended(Timeout::Scenario.duration());
+    let (published, publication) = update.publishing_elsewhere(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
         publication.contains("where the project made"),
@@ -159,7 +157,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     assert!(!publication.contains("Push "), "{publication}");
     let (published, publication) = update
         .publishing_elsewhere_unpinned(port)
-        .ended(Timeout::Scenario.duration());
+        .ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
         // Named as the client knows the machine it addressed: the one the

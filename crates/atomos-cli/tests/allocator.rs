@@ -2,7 +2,7 @@
 
 //! The allocator the program runs on, as the dynamic loader binds it.
 
-use std::process::Command;
+use atomos_testkit::run::Run;
 
 #[test]
 fn the_program_allocates_through_debian_s_jemalloc() {
@@ -10,11 +10,11 @@ fn the_program_allocates_through_debian_s_jemalloc() {
     // only loaded, and not where `malloc` and `free` resolve, gives nothing
     // back -- which is what a library named after the C library would be. The
     // loader says where it binds each symbol when asked to.
-    let out = Command::new(env!("CARGO_BIN_EXE_atomos"))
-        .arg("--version")
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(["--version"])
         .env("LD_DEBUG", "bindings")
         .output()
-        .expect("the program runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(out.status.success());
     let said = String::from_utf8_lossy(&out.stderr);
     for symbol in ["malloc", "free"] {

@@ -5,14 +5,14 @@
 //! 0068); and to anything but the ways its units and Kea's start it, or to
 //! one of those ways given nothing to work on, the ways it is started.
 
-use std::process::Command;
+use atomos_testkit::run::Run;
 
 #[test]
 fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Command::new(env!("CARGO_BIN_EXE_atomos-ingress"))
-        .arg("--version")
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-ingress"))
+        .args(["--version"])
         .output()
-        .expect("the program runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
@@ -24,10 +24,10 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 /// The program run with `words`, which it refuses as asked wrongly: exit 2,
 /// nothing on its output, and on its journal the ways it is started.
 fn refuses(words: &[&str]) {
-    let out = Command::new(env!("CARGO_BIN_EXE_atomos-ingress"))
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-ingress"))
         .args(words)
         .output()
-        .expect("the program runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "");
     let said = String::from_utf8_lossy(&out.stderr);

@@ -555,6 +555,7 @@ name = "atomos-installer"
 version = "0.1.0"
 dependencies = [
  "atomos-output",
+ "atomos-testkit",
  "atomos-version",
 ]
 
@@ -746,6 +747,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-init",
  "atomos-journal",
+ "atomos-syscall",
  "atomos-testkit",
  "atomos-version",
  "proptest",

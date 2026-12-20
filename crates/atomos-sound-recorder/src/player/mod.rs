@@ -184,6 +184,21 @@ impl Player {
                 .property("audio-sink", &sink)
                 .build(),
         )?;
+        // GStreamer 1.26's `uridecodebin3` starts its source on its way to
+        // PAUSED before it brings its `decodebin3` there: a stream that
+        // reaches the decoder first finds the element it is handed to still
+        // READY, its push is refused as flushing, and the source's queue
+        // stops for good -- the recording never prerolls, and nothing is
+        // said (measurement 0123: 6 plays in 1280 under load, its pipeline
+        // graph read). The source is set up before it starts, so the
+        // decoder beside it is brought to PAUSED then.
+        playbin.connect("source-setup", false, |arguments| {
+            let source = arguments
+                .get(1)
+                .and_then(|source| source.get::<gstreamer::Element>().ok());
+            decoding_first(source.as_ref());
+            None
+        });
         let watch = playbin.bus().and_then(|bus| {
             bus.add_watch_local(glib::clone!(
                 #[weak(rename_to = player)]
@@ -250,10 +265,68 @@ impl Player {
     }
 }
 
+/// Brings the decoder beside `source` to PAUSED, where the bins around it
+/// hold one, before the source starts.
+fn decoding_first(source: Option<&gstreamer::Element>) {
+    if let Some(decoder) = source.and_then(decoder_beside) {
+        let _ = decoder.set_state(gstreamer::State::Paused);
+    }
+}
+
+/// The `decodebin3` the bins around `source` hold: the decoder its stream
+/// is handed to.
+fn decoder_beside(source: &gstreamer::Element) -> Option<gstreamer::Element> {
+    std::iter::successors(source.parent(), gstreamer::prelude::GstObjectExt::parent)
+        .filter_map(|ancestor| ancestor.downcast::<gstreamer::Bin>().ok())
+        .flat_map(|bin| bin.children())
+        .find(|child| {
+            child
+                .factory()
+                .is_some_and(|factory| factory.name() == "decodebin3")
+        })
+}
+
 /// The element `made`, or why the one named `element` could not be made.
 fn named(
     element: &'static str,
     made: Result<gstreamer::Element, glib::BoolError>,
 ) -> Result<gstreamer::Element, Error> {
     made.map_err(|source| Error::Element { element, source })
+}
+
+#[cfg(test)]
+mod tests {
+    use gstreamer::prelude::*;
+
+    #[test]
+    fn the_decoder_beside_a_source_is_found_in_the_bins_around_it() {
+        gstreamer::init().expect("GStreamer");
+        let made = |factory| {
+            gstreamer::ElementFactory::make(factory)
+                .build()
+                .expect("made")
+        };
+        // As `uridecodebin3` holds them: the source in a bin of its own,
+        // beside the decoder.
+        let (outer, inner) = (gstreamer::Bin::new(), gstreamer::Bin::new());
+        let (source, decoder) = (made("fakesrc"), made("decodebin3"));
+        inner.add(&source).expect("added");
+        outer
+            .add_many([inner.upcast_ref(), &decoder])
+            .expect("added");
+        assert_eq!(super::decoder_beside(&source), Some(decoder.clone()));
+        // A source in no bin has none, and none is given in the signal's
+        // stead: nothing is changed.
+        assert_eq!(super::decoder_beside(&made("fakesrc")), None);
+        super::decoding_first(Some(&made("fakesrc")));
+        super::decoding_first(None);
+        assert_eq!(decoder.current_state(), gstreamer::State::Null);
+        // Brought to PAUSED, alone of the bins: the source is left as it is.
+        super::decoding_first(Some(&source));
+        assert_eq!(decoder.current_state(), gstreamer::State::Paused);
+        assert_eq!(source.current_state(), gstreamer::State::Null);
+        decoder
+            .set_state(gstreamer::State::Null)
+            .expect("stopped again");
+    }
 }

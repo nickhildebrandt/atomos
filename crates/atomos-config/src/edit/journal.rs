@@ -48,13 +48,14 @@
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
-use std::fs::{File, TryLockError};
+use std::fs::File;
 use std::io::Read as _;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::digest::{SHA256, Sha256, sha256};
+use atomos_syscall::fs::{Locked, Untaken};
 
 use super::Error;
 use super::key::{JournalKey, Keyring, SEALED};
@@ -436,7 +437,7 @@ enum Found {
     /// No regular file, or another user's.
     Foreign,
     /// A regular file of the running user's own, opened and locked.
-    Own(File),
+    Own(Locked),
 }
 
 /// What is at `path`, a name the editor writes.
@@ -454,18 +455,17 @@ fn found(path: &Path) -> Result<Found, Error> {
         return Ok(Found::Foreign);
     }
     let began = std::time::Instant::now();
-    loop {
-        match file.try_lock() {
-            Err(TryLockError::WouldBlock) if began.elapsed() < HELD => {
+    let mut file = file;
+    let file = loop {
+        match Locked::try_exclusive(file) {
+            Err(Untaken::Held(again)) if began.elapsed() < HELD => {
+                file = again;
                 std::thread::sleep(HELD / 20);
             }
-            Err(TryLockError::WouldBlock) => return Ok(Found::Held),
-            taken => {
-                taken.map_err(|error| unrecovered(path, error.into()))?;
-                break;
-            }
+            Err(Untaken::Held(_)) => return Ok(Found::Held),
+            taken => break taken.map_err(|error| unrecovered(path, error.into()))?,
         }
-    }
+    };
     // A writer that ran still took its name away as it ended: what is
     // opened is no longer what the name says.
     let same = std::fs::symlink_metadata(path)
@@ -508,7 +508,11 @@ fn larger() -> std::io::Error {
 
 /// Each part of what `file` holds, to its end, given to `part` in order:
 /// refused past `limit` bytes, read no further.
-fn read_within(file: File, limit: u64, mut part: impl FnMut(&[u8])) -> std::io::Result<()> {
+fn read_within(
+    file: impl std::io::Read,
+    limit: u64,
+    mut part: impl FnMut(&[u8]),
+) -> std::io::Result<()> {
     let mut read = file.take(limit + 1);
     let mut buffer = vec![0; 64 << 10];
     let mut total: u64 = 0;
@@ -527,7 +531,7 @@ fn read_within(file: File, limit: u64, mut part: impl FnMut(&[u8])) -> std::io::
 
 /// What `file` holds, where it is no larger than [`LARGEST`] bytes: none
 /// where it is.
-fn contents(file: File) -> std::io::Result<Option<Vec<u8>>> {
+fn contents(file: &File) -> std::io::Result<Option<Vec<u8>>> {
     if file.metadata()?.len() > LARGEST {
         return Ok(None);
     }
@@ -639,7 +643,7 @@ pub(super) fn recovered_on(
             removed(disk, &path)?;
             continue;
         }
-        let bytes = contents(file).map_err(|error| unrecovered(&path, error))?;
+        let bytes = contents(file.file()).map_err(|error| unrecovered(&path, error))?;
         let text = bytes
             .as_deref()
             .and_then(|bytes| Journal::authenticated(key, directory, id, bytes));
@@ -791,6 +795,7 @@ mod tests {
     use std::ffi::OsString;
     use std::path::{Path, PathBuf};
 
+    use atomos_syscall::fs::Locked;
     use proptest::prelude::*;
 
     use super::{Journal, Kind, Recorded, Recovered, kind, recovered_on, sealed_text};
@@ -1509,9 +1514,11 @@ mod tests {
             after: Some([0; 32]),
         });
         user.wrote(at.path(), (&id, "journal.partial"), &Journal::of(files));
-        let held = std::fs::File::open(at.path().join(format!(".atomos-edit.{id}.joined.c")))
-            .expect("opened");
-        held.lock().expect("locked");
+        let held = Locked::exclusive(
+            std::fs::File::open(at.path().join(format!(".atomos-edit.{id}.joined.c")))
+                .expect("opened"),
+        )
+        .expect("locked");
         assert_eq!(user.finished(at.path()), Vec::<PathBuf>::new());
         assert_eq!(
             names(at.path()),
@@ -1592,12 +1599,10 @@ mod tests {
             .join(format!(".atomos-edit.{}.staged.a", user.id()));
         std::fs::write(&journal, "atomos edit journal 2\n").expect("written");
         std::fs::write(&staged, "new").expect("written");
-        let held: Vec<std::fs::File> = [&journal, &staged]
+        let held: Vec<Locked> = [&journal, &staged]
             .into_iter()
             .map(|path| {
-                let file = std::fs::File::open(path).expect("opened");
-                file.lock().expect("locked");
-                file
+                Locked::exclusive(std::fs::File::open(path).expect("opened")).expect("locked")
             })
             .collect();
         assert_eq!(user.finished(at.path()), Vec::<PathBuf>::new());
@@ -1609,6 +1614,8 @@ mod tests {
         });
         both.sort();
         assert_eq!(names(at.path()), both);
+        // Its writer gone, its locks with it -- let go by name as they are
+        // dropped (§5d rule 42).
         drop(held);
         std::fs::remove_file(&journal).expect("removed");
         // Its writer gone, a file written beside its place is a crash's.
@@ -1617,8 +1624,8 @@ mod tests {
         // A writer that ends while its lock is waited for takes its journal
         // away: what was opened is no journal any more, and is left.
         std::fs::write(&journal, "no journal\n").expect("written");
-        let file = std::fs::File::open(&journal).expect("opened");
-        file.lock().expect("locked");
+        let file =
+            Locked::exclusive(std::fs::File::open(&journal).expect("opened")).expect("locked");
         let ending = {
             let journal = journal.clone();
             std::thread::spawn(move || {

@@ -318,7 +318,7 @@ pub(crate) fn high_contrast() {
 /// The program without its schema says so and fails, before any window.
 pub(crate) fn without_settings() {
     let empty = super::scratch("schemas-");
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_atomos-calculator"))
+    let output = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-calculator"))
         .env("GSETTINGS_SCHEMA_DIR", empty.path())
         .output()
         .unwrap_or_else(|error| panic!("{}", said(&error)));

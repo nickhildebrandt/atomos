@@ -238,9 +238,7 @@ impl Updated {
             "{}",
             tail(&said)
         );
-        let (published, publication) = self
-            .publishing(started.port)
-            .ended(Timeout::Scenario.duration());
+        let (published, publication) = self.publishing(started.port).ended(Timeout::Scenario);
         assert!(!published, "{publication}");
         assert!(
             publication.contains(&format!("flipped refused {}: ", self.after))
@@ -320,23 +318,22 @@ impl Publishing {
     }
 
     /// Whether it ended well, and what it said, once it ends within
-    /// `patience` -- ended then otherwise, and said so.
-    pub(crate) fn ended(mut self, patience: Duration) -> (bool, String) {
-        let until = std::time::Instant::now() + patience;
-        loop {
-            if let Some(status) = self.child.try_wait().expect("it is asked") {
-                return (status.success(), self.said());
-            }
-            if std::time::Instant::now() > until {
-                let _ = self.child.kill();
-                let _ = self.child.wait();
-                return (
-                    false,
-                    format!("{}\n(cut off after {patience:?})", self.said()),
-                );
-            }
-            std::thread::sleep(Duration::from_millis(200));
+    /// `within` of its own time ([`atomos_testkit::run::ended`]) -- ended then
+    /// otherwise, and said so.
+    pub(crate) fn ended(mut self, within: Timeout) -> (bool, String) {
+        let ended = atomos_testkit::run::ended(&self.child, within).expect("it is waited for");
+        let status = self.child.wait().expect("it is asked");
+        if !ended {
+            return (
+                false,
+                format!(
+                    "{}\n(cut off after {:?} of its own time)",
+                    self.said(),
+                    within.duration()
+                ),
+            );
         }
+        (status.success(), self.said())
     }
 
     /// Ended now, as an administrator's interrupt ends it.
@@ -1636,9 +1633,7 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
     let machine = &started.machine;
     let cause = "its owner hierarchy has an authorization value";
     until_said(machine, "TESTD summary", Timeout::Scenario.duration());
-    let (published, publication) = update
-        .publishing(started.port)
-        .ended(Timeout::Scenario.duration());
+    let (published, publication) = update.publishing(started.port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
         publication.contains(&format!("flipped refused {}", update.after))
@@ -1708,7 +1703,7 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
     let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
         after_the_last(&plain(said), &running).contains("TESTD summary")
     }));
-    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(said.contains("after tomorrow"), "{}", tail(&said));
     assert!(
@@ -1932,7 +1927,7 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
         "{}",
         tail(first)
     );
-    let (published, publication) = publishing.ended(Timeout::Scenario.duration());
+    let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     let booted = after_the_last(&said, &started).to_owned();
     assert!(

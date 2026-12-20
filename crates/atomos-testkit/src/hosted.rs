@@ -14,8 +14,10 @@
 //! with a `Retry-After` where one is to be named. Every request is
 //! heard, with the range it named and how it was answered; how many
 //! connections its clients held open at once is counted, by the client's
-//! end of each as the kernel has it ([`crate::held`]), never by when the
-//! host noticed an end. It stops when it is dropped.
+//! end of each as the kernel and the client's descriptors have it
+//! ([`crate::held`]), never by when the host noticed an end -- for a client
+//! in the test's own process, the code under test, whose descriptors are
+//! this process's. It stops when it is dropped.
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -195,12 +197,17 @@ impl Hosted {
     }
 
     /// The most connections its clients held open at once, as the kernel
-    /// said of the client's end of each when the host accepted the next.
+    /// and this process's descriptors said of the client's end of each when
+    /// the host accepted the next. A client in another process holds no
+    /// descriptor of this one: its connections are counted as none, and a
+    /// bound from above alone (`<=`) holds of it vacuously -- a test asserts
+    /// a count of its own process's clients, and one at least where any was
+    /// accepted.
     ///
     /// # Panics
     ///
-    /// If the kernel's socket diagnostics could not be asked: then nothing
-    /// was counted.
+    /// If the kernel's socket diagnostics or this process's descriptors
+    /// could not be asked: then nothing was counted.
     #[must_use]
     pub fn most_open(&self) -> usize {
         let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
@@ -252,18 +259,20 @@ struct Serving {
 /// The connections a host counts as its clients hold them.
 #[derive(Debug, Default)]
 struct Held {
-    /// The clients' ends not yet found closed: each connection's peer, and
-    /// the inode of its socket when the host accepted it.
+    /// The clients' ends whose sockets were not yet found closed: each
+    /// connection's peer, and the inode of its socket when the host
+    /// accepted it.
     peers: Vec<(SocketAddr, u32)>,
     /// The kernel's socket diagnostics, once proven.
     diagnostics: Option<Diagnostics>,
-    /// Why the kernel could not be asked, the first time it could not.
+    /// Why the kernel or this process's descriptors could not be asked,
+    /// the first time they could not.
     failed: Option<String>,
 }
 
 impl Held {
-    /// The ends held open now, each asked of `inode`, which names the
-    /// socket of a peer's end where it is held open: [`Held::peers`] still
+    /// The ends whose sockets are open now, each asked of `inode`, which
+    /// names the socket of a peer's end where it is open: [`Held::peers`] still
     /// the socket each was when it was accepted -- a port the kernel gave a
     /// new connection is not the old end -- and `accepted`'s, where it is
     /// held open and not counted already: an end reset, and its port given
@@ -289,20 +298,42 @@ impl Held {
         Ok(still)
     }
 
-    /// What a look found kept: an end found closed is not asked again.
-    /// How many were open; none where the kernel could not be asked, which
-    /// is kept for [`Hosted::most_open`] to say.
+    /// What a look found kept: an end whose socket was found closed is not
+    /// asked again. How many sockets were open; none where the kernel could
+    /// not be asked, which is kept for [`Hosted::most_open`] to say.
     fn counted(&mut self, looked: std::io::Result<Vec<(SocketAddr, u32)>>) -> Option<usize> {
-        match looked {
-            Ok(still) => {
-                self.peers = still;
-                Some(self.peers.len())
-            }
-            Err(error) => {
-                self.failed.get_or_insert_with(|| error.to_string());
-                None
-            }
-        }
+        let counted = looked.map(|still| {
+            self.peers = still;
+            self.peers.len()
+        });
+        self.kept(counted)
+    }
+
+    /// How many of the ends whose sockets are open a descriptor among
+    /// `descriptors` -- this process's, as [`crate::held::descriptors`]
+    /// reads them -- names: those its client holds; none where they could
+    /// not be read, which is kept for [`Hosted::most_open`] to say.
+    fn held_of(
+        &mut self,
+        descriptors: std::io::Result<std::collections::BTreeSet<u64>>,
+    ) -> Option<usize> {
+        let counted = descriptors.map(|ours| {
+            self.peers
+                .iter()
+                .filter(|(_, inode)| ours.contains(&u64::from(*inode)))
+                .count()
+        });
+        self.kept(counted)
+    }
+
+    /// `counted`, or why it could not be: the first such reason kept.
+    fn kept(&mut self, counted: std::io::Result<usize>) -> Option<usize> {
+        counted
+            .map_err(|error| {
+                self.failed
+                    .get_or_insert_with(|| atomos_journal::said(&error));
+            })
+            .ok()
     }
 }
 
@@ -362,12 +393,17 @@ impl Serving {
     }
 
     /// The connections its clients hold open now, `peer`'s just accepted
-    /// among them, as the kernel says of the client's end of each (see
-    /// [`crate::held`]): the most counted so far raised to it. Every end
-    /// the client closed before it asked for `peer`'s connection is closed
-    /// at this look, and every one counted was open when the look began --
-    /// the very socket accepted before it, and open when asked -- so the
-    /// count is never more than were open at once.
+    /// among them, as the kernel and this process's descriptors say of the
+    /// client's end of each (see [`crate::held`]): the most counted so far
+    /// raised to it. Every end the client closed before it asked for
+    /// `peer`'s connection is no descriptor of its at this look, whoever
+    /// still holds its socket -- a program another thread started, an agent
+    /// reading /proc -- and every one counted was open when the look began:
+    /// accepted before it, its socket open since, and named by a descriptor
+    /// of the client's ever since its connect, a descriptor once closed
+    /// never naming it again. So the count is never more than were open at
+    /// once. The descriptors are read only where the sockets open could
+    /// raise the count: no more than [`Held::peers`] can be held.
     fn count(&self, peer: Option<SocketAddr>) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         let held = &mut *held;
@@ -376,12 +412,17 @@ impl Serving {
             None => Diagnostics::new(self.address),
         }
         .and_then(|mut diagnostics| {
-            let still = held.looked(peer, |asked| diagnostics.held(asked, self.address));
+            let still = held.looked(peer, |asked| diagnostics.open(asked, self.address));
             held.diagnostics = Some(diagnostics);
             still
         });
-        if let Some(open) = held.counted(looked) {
-            self.most_open.fetch_max(open, Ordering::SeqCst);
+        let Some(open) = held.counted(looked) else {
+            return;
+        };
+        if open > self.most_open.load(Ordering::SeqCst)
+            && let Some(ours) = held.held_of(crate::held::descriptors())
+        {
+            self.most_open.fetch_max(ours, Ordering::SeqCst);
         }
     }
 
@@ -976,6 +1017,78 @@ mod tests {
     }
 
     #[test]
+    fn a_connection_its_client_closed_is_never_counted_beside_its_next_however_late_the_host_notices()
+     {
+        // The flake of the fetch scheduler's concurrency test (2026-12-18),
+        // made to happen every time. A client gives a connection up while the
+        // host's thread of it is busy -- here held, as a burst's first answer
+        // is, which reads nothing meanwhile -- and opens the next at once. The
+        // host's thread notices the first one's end only once the second's
+        // request has released it: counted from when the host noticed, the two
+        // were open at once, which the client never had.
+        let hosted = Hosted::start();
+        hosted.host(
+            "/held",
+            vec![7; 64],
+            Fault {
+                gathered: Some(2),
+                ..Fault::default()
+            },
+        );
+        let mut first = TcpStream::connect(hosted.address).expect("the host is there");
+        first
+            .write_all(b"GET /held HTTP/1.1\r\n\r\n")
+            .expect("asked");
+        drop(first);
+        let mut second = TcpStream::connect(hosted.address).expect("the host is there");
+        second
+            .write_all(b"GET /held HTTP/1.1\r\n\r\n")
+            .expect("asked");
+        second
+            .shutdown(std::net::Shutdown::Write)
+            .expect("nothing more to ask");
+        let mut answer = Vec::new();
+        second.read_to_end(&mut answer).expect("answered");
+        assert!(answer.starts_with(b"HTTP/1.1 200 OK\r\n"), "{answer:?}");
+        assert_eq!(hosted.accepted(), 2);
+        assert_eq!(
+            hosted.most_open(),
+            1,
+            "the first was closed before the second was asked for"
+        );
+    }
+
+    #[test]
+    fn a_connection_another_process_still_holds_is_not_counted_beside_its_client_s_next() {
+        // The flake of the test above, the 2026-12-20 one, made to happen
+        // every time: the client's close returned, and its socket stays open
+        // while another process holds a copy of the descriptor -- a program
+        // another thread started, until its exec; an agent reading /proc, for
+        // its call. Held still here: `cat`'s standard output.
+        let hosted = Hosted::start();
+        hosted.host("/file", vec![1; 64], Fault::default());
+        let first = kept(&hosted, "/file", 64);
+        let mut carrying = std::process::Command::new("/bin/cat")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::os::fd::OwnedFd::from(
+                first.try_clone().expect("a copy"),
+            ))
+            .spawn()
+            .expect("cat runs");
+        drop(first);
+        let second = kept(&hosted, "/file", 64);
+        assert_eq!(hosted.accepted(), 2);
+        assert_eq!(
+            hosted.most_open(),
+            1,
+            "the first was its client's no more when the second was asked for"
+        );
+        drop(carrying.stdin.take());
+        assert!(carrying.wait().expect("cat ends").success());
+        drop(second);
+    }
+
+    #[test]
     fn a_look_counts_each_end_as_the_socket_accepted_and_a_kernel_unasked_is_said() {
         let peer = |port| SocketAddr::from(([127, 0, 0, 1], port));
         let mut held = Held {
@@ -995,6 +1108,11 @@ mod tests {
         });
         assert_eq!(held.counted(looked), Some(2));
         assert_eq!(held.peers, [(peer(1), 11), (peer(4), 14)]);
+        // Of those two sockets open, the one a descriptor of the client's
+        // names is held: the other's file another process holds a moment
+        // longer, its client's close returned.
+        assert_eq!(held.held_of(Ok([11, 99].into())), Some(1));
+        assert_eq!(held.held_of(Ok([11, 14].into())), Some(2));
         // One accepted that its client closed already, and none at all.
         let looked = held.looked(Some(peer(5)), |asked| Ok((asked.port() == 1).then_some(11)));
         assert_eq!(held.counted(looked), Some(1));
@@ -1015,6 +1133,16 @@ mod tests {
             Some("permission denied"),
             "the first"
         );
+        // Descriptors that could not be read: no count, and why kept.
+        let mut unread = Held {
+            peers: vec![(peer(1), 11)],
+            ..Held::default()
+        };
+        assert_eq!(
+            unread.held_of(Err(std::io::Error::from(ErrorKind::NotFound))),
+            None
+        );
+        assert_eq!(unread.failed.as_deref(), Some("entity not found"));
         // A host that could not ask says so, rather than a count of nothing.
         let hosted = Hosted::start();
         *hosted.held.lock().unwrap_or_else(PoisonError::into_inner) = held;

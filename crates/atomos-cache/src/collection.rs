@@ -466,7 +466,7 @@ impl Domain {
             .write(true)
             .open(roots.directory().join(COLLECTING))
             .ok()?;
-        lock.try_lock().ok()?;
+        let _collecting = atomos_syscall::fs::Locked::try_exclusive(lock).ok()?;
         let now = SystemTime::now();
         let Sorted {
             mut found,

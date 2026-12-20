@@ -4,10 +4,11 @@
 //! first told, the providers it stood in front of, and what a breaking run broke.
 
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use atomos_pppoe::{Concentrator, Proof};
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
 use super::building::{every_machine_keyed, every_program, signing_keys};
@@ -173,31 +174,26 @@ pub(crate) fn atomos_test_run(
     (arguments, typed): (&[&str], &[&str]),
     clock: &str,
 ) -> (String, bool) {
-    use std::io::Write as _;
     shared_with_every_test(&at.join("cache"));
     keyed(image, arguments);
-    let mut child = Command::new(crate::common::released::alone())
+    // A command that needed nothing has stopped listening, which is no
+    // failure of its: a run takes no unread input for one.
+    let out = Run::new(crate::common::released::alone())
         .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .env("ATOMOS_TEST_CLOCK", clock)
-        .arg("test")
-        .arg(image)
-        .arg("--cache")
-        .arg(at.join("cache"))
+        .args(["test".as_ref(), image.as_os_str()])
+        .args(["--cache".as_ref(), at.join("cache").as_os_str()])
         .args(every_program("test"))
         .args(arguments)
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("atomos runs");
-    let mut input = child.stdin.take().expect("a pipe");
-    for line in typed {
-        // A command that needed nothing has stopped listening, which is no
-        // failure of its.
-        let _ = writeln!(input, "{line}");
-    }
-    drop(input);
-    let out = child.wait_with_output().expect("it finishes");
+        .stdin(
+            typed
+                .iter()
+                .flat_map(|line| [*line, "\n"])
+                .collect::<String>(),
+        )
+        .timeout(Timeout::Scenario)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     (
         format!(
             "{}{}",

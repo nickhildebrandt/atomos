@@ -17,6 +17,8 @@ atomos-hardware = { workspace = true }
 # A GPT's entries, read by PID 1's own reader, which finds the ESP with it.
 atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
+# The record's lock, let go by name the moment it is dropped (§5d rule 42).
+atomos-syscall = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

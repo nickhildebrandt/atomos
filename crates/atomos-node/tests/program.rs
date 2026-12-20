@@ -4,15 +4,15 @@
 //! atomos program says (decision 0068); its usage, asked anything else; and
 //! `ship-journal` where its unit gave it nothing, which does not start.
 
-use std::process::Command;
+use atomos_testkit::run::Run;
 
 fn run(arguments: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_atomos-node"))
+    Run::new(env!("CARGO_BIN_EXE_atomos-node"))
         .args(arguments)
         .env_remove("CREDENTIALS_DIRECTORY")
         .env_remove("STATE_DIRECTORY")
         .output()
-        .expect("the program runs")
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
 }
 
 #[test]

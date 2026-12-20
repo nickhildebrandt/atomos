@@ -70,6 +70,19 @@ pub(crate) fn started(window: &Window) -> RecorderPage {
     page
 }
 
+/// Waits until the recording the recorder kept is the list's first, with
+/// the recorder's own peaks: a listing that read the directory while the
+/// file was being written may have listed it before, as it was then.
+pub(crate) fn kept(window: &Window) {
+    until("the kept recording is listed", || {
+        window
+            .recordings()
+            .recordings()
+            .first()
+            .is_some_and(|recording| !recording.peaks().is_empty())
+    });
+}
+
 /// Waits until the recorder is idle again.
 pub(crate) fn finished(window: &Window) {
     until("the recording is finished", || {
@@ -100,7 +113,7 @@ fn paused_kept_named() {
     assert!(!bin.has_css_class("paused"));
     act(&window, "recorder.stop", None);
     finished(&window);
-    until("the recording is listed", || names(&window).len() == 1);
+    kept(&window);
     assert_eq!(names(&window), ["Recording 1"]);
     assert_eq!(window.page(), "recordings");
     assert!(window.header_shown());
@@ -166,9 +179,14 @@ fn cancelled() {
     act(&window, "recorder.cancel", None);
     respond(&alert(&window), "Delete");
     finished(&window);
-    let left = std::fs::read_dir(places.recordings()).map_or(0, Iterator::count);
-    assert_eq!(left, 0, "the cancelled recording is deleted");
-    assert_eq!(window.page(), "empty");
+    // Deleted as the recorder goes idle, by GIO's own thread: waited for.
+    until("the cancelled recording is deleted", || {
+        std::fs::read_dir(places.recordings()).map_or(0, Iterator::count) == 0
+    });
+    // The list hears of the deletion from its directory's monitor, whose
+    // event the main context is handed when GLib's own thread has read it:
+    // waited for, never assumed come.
+    until("the empty page shows again", || window.page() == "empty");
     window.destroy();
 }
 
@@ -189,7 +207,9 @@ fn failed() {
     act(&window, "recorder.start", None);
     toasted(&window, "The recording failed");
     finished(&window);
-    assert_eq!(window.page(), "empty");
+    // Its file made and removed again: as a cancelled one's, heard of by
+    // the list's monitor.
+    until("the empty page shows again", || window.page() == "empty");
     window.destroy();
 }
 
@@ -201,8 +221,11 @@ fn closed_while_recording() {
     let window = window(&places);
     started(&window);
     window.close();
-    settled();
+    // Refused as it is asked, the recording stopping: whether its end is
+    // heard before the main context next idles is the pipeline's timing,
+    // not the window's.
     assert!(window.is_visible(), "the window waits for the recording");
+    assert_ne!(window.recorder().status(), Status::Idle);
     let gone = window.downgrade();
     drop(window);
     until("the window closes", || {

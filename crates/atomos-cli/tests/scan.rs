@@ -16,11 +16,11 @@ mod common;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taking};
 use atomos_testkit::published::{Published, YEARS};
+use atomos_testkit::run::Run;
 
 use common::Workspace;
 use common::summary::report_line;
@@ -87,11 +87,11 @@ fn write_report(path: &Path, feeds: &[Kept]) {
 
 /// What `atomos <arguments>` in `at` exits with, answers and says.
 fn scanned(at: &Path, arguments: &[&str]) -> (Option<i32>, String, String) {
-    let produced = Command::new(env!("CARGO_BIN_EXE_atomos"))
+    let produced = Run::new(env!("CARGO_BIN_EXE_atomos"))
         .args(arguments)
         .current_dir(at)
         .output()
-        .expect("the binary this test was built beside");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     (
         produced.status.code(),
         String::from_utf8_lossy(&produced.stdout).into_owned(),

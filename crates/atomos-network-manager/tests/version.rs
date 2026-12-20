@@ -6,16 +6,16 @@
 //! and to none, in a network namespace of its own, where it serves, that
 //! the plan the image holds is not there.
 
-use std::process::Command;
+use atomos_testkit::run::Run;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-network-manager");
 
 #[test]
 fn the_program_says_its_version_and_the_commit_it_was_built_from() {
-    let out = Command::new(PROGRAM)
-        .arg("--version")
+    let out = Run::new(PROGRAM)
+        .args(["--version"])
         .output()
-        .expect("the program runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
@@ -29,10 +29,10 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 
 #[test]
 fn the_program_takes_no_other_argument() {
-    let out = Command::new(PROGRAM)
-        .arg("run")
+    let out = Run::new(PROGRAM)
+        .args(["run"])
         .output()
-        .expect("the program runs");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
@@ -44,10 +44,10 @@ fn the_program_takes_no_other_argument() {
 fn the_program_serves_the_plan_the_image_holds_and_says_where_it_is_not() {
     // In a namespace of its own: were the plan there, the links it wrote
     // would be the namespace's, and gone with it.
-    let out = Command::new("timeout")
-        .args(["30", "unshare", "--map-root-user", "--net", PROGRAM])
+    let out = Run::new("unshare")
+        .args(["--map-root-user", "--net", PROGRAM])
         .output()
-        .expect("timeout and unshare are installed");
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),

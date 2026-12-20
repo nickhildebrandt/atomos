@@ -13,12 +13,12 @@
 //! [`published`] over HTTPS, as a feed's publisher publishes them. And
 //! Debian's programs an oracle test asks, laid over the machine's own:
 //! [`oracle`]. And whether the client's end of a TCP connection is
-//! [`held`] open, as the kernel says. And the log of a test's process,
-//! [`heard`]. And what a page's [`transcript`] shows, held to what the
-//! program printed. And a sealed journal file changed where only its seal
-//! notices, [`sealed`]. And a program a test [`run`]s to its end, typed
-//! its input, what it says kept, within a deadline that ends its whole
-//! process group.
+//! [`held`] open, as the kernel and the client's descriptors say. And the
+//! log of a test's process, [`heard`]. And what a page's [`transcript`]
+//! shows, held to what the program printed. And a sealed journal file
+//! changed where only its seal notices, [`sealed`]. And a program a test
+//! [`run`]s to its end, typed its input, what it says kept, within a
+//! timeout of its own time that ends its whole process group.
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
 //! [`systemd`].

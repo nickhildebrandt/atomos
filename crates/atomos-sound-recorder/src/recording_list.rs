@@ -17,7 +17,7 @@
 //! deleted with the recording rather than put in the person's trash.
 
 use std::cell::{Cell, RefCell};
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -62,6 +62,9 @@ pub enum Error {
     /// A waveform's cache could not be written, moved or deleted.
     #[error("the cache file could not be changed")]
     Cache(#[source] std::io::Error),
+    /// The recordings directory could not be made.
+    #[error("the recordings directory could not be made")]
+    Directory(#[source] std::io::Error),
 }
 
 /// The list's state that its callbacks share.
@@ -75,6 +78,12 @@ struct Shared {
     cancellable: gio::Cancellable,
     /// The directory's monitor, from the listing until the list closes.
     monitor: RefCell<Option<gio::FileMonitor>>,
+    /// Whether the directory is being listed.
+    listing: Cell<bool>,
+    /// The files the monitor saw leave the directory while it was being
+    /// listed, not listed then: a listing that read one before it left
+    /// does not list it after.
+    left: RefCell<BTreeSet<PathBuf>>,
     /// The recordings whose durations are to be discovered, in order.
     undiscovered: RefCell<VecDeque<Recording>>,
     /// Whether a duration is being discovered.
@@ -134,6 +143,8 @@ impl RecordingList {
                 store: gio::ListStore::new::<Recording>(),
                 cancellable: gio::Cancellable::new(),
                 monitor: RefCell::new(None),
+                listing: Cell::new(false),
+                left: RefCell::new(BTreeSet::new()),
                 undiscovered: RefCell::new(VecDeque::new()),
                 discovering: Cell::new(false),
                 waiting: RefCell::new(VecDeque::new()),
@@ -167,8 +178,9 @@ impl RecordingList {
     }
 
     /// Lists the recordings directory, watches it for recordings moved in
-    /// and out, and discovers each recording's duration. A directory not
-    /// made yet is an empty list.
+    /// and out, and discovers each recording's duration: once, as the
+    /// window opens. The directory is made where it is not there yet, and
+    /// one that cannot be made is said and an empty list.
     pub fn load(&self) {
         // GStreamer reads its registry as it starts: on a worker thread,
         // after the window's first frame, so that the first recording or
@@ -180,21 +192,27 @@ impl RecordingList {
         let directory = gio::File::for_path(self.shared.places.recordings());
         let list = self.clone();
         glib::spawn_future_local(async move {
-            if let Err(error) = list.watched(&directory).await
-                && !error.matches(gio::IOErrorEnum::NotFound)
-                && !error.matches(gio::IOErrorEnum::Cancelled)
-            {
-                atomos_desktop_kit::journal::failed(
-                    atomos_journal::Priority::Error,
-                    "the recordings could not be listed",
-                    &error,
-                );
-            }
+            listing_ended(list.watched(&directory).await);
         });
     }
 
-    /// Watches `directory` for recordings moved in and out, and lists it.
+    /// Watches `directory` for recordings moved in and out, and lists it:
+    /// made first where it is not there yet, since a monitor of a directory
+    /// that is not there sees it made but not what is then put in it, for
+    /// as long as GLib takes to look for it again (seconds) -- the window
+    /// of a person's first recording. One that cannot be made is said, and
+    /// nothing is listed.
     async fn watched(&self, directory: &gio::File) -> Result<(), glib::Error> {
+        let made = self.shared.places.recordings().to_owned();
+        let making = move || std::fs::create_dir_all(made).map_err(Error::Directory);
+        if let Err(error) = joined(gio::spawn_blocking(making).await) {
+            atomos_desktop_kit::journal::failed(
+                atomos_journal::Priority::Error,
+                "the recordings could not be watched",
+                &error,
+            );
+            return Ok(());
+        }
         let monitor = directory.monitor_directory(
             gio::FileMonitorFlags::WATCH_MOVES,
             Some(&self.shared.cancellable),
@@ -207,8 +225,21 @@ impl RecordingList {
         self.listed(directory).await
     }
 
-    /// Lists `directory` in batches, each recording placed as it comes.
+    /// Lists `directory` in batches, each recording placed as it comes,
+    /// but for one the monitor saw leave meanwhile -- what a batch says is
+    /// what the directory held as it was read, and the monitor's word of a
+    /// file that left since may come first, at its higher priority -- and
+    /// one listed meanwhile, as the recorder's kept recording is.
     async fn listed(&self, directory: &gio::File) -> Result<(), glib::Error> {
+        self.shared.listing.set(true);
+        let listed = self.enumerated(directory).await;
+        self.shared.listing.set(false);
+        self.shared.left.borrow_mut().clear();
+        listed
+    }
+
+    /// [`Self::listed`]'s reading of `directory`.
+    async fn enumerated(&self, directory: &gio::File) -> Result<(), glib::Error> {
         let enumerator = directory
             .enumerate_children_future(
                 ATTRIBUTES,
@@ -225,7 +256,9 @@ impl RecordingList {
             }
             for info in infos {
                 let path = self.shared.places.recordings().join(info.name());
-                self.add(&recording(&path, &info));
+                if !self.shared.left.borrow().contains(&path) && self.find(&path).is_none() {
+                    self.add(&recording(&path, &info));
+                }
             }
         }
     }
@@ -235,7 +268,12 @@ impl RecordingList {
     fn changed(&self, file: &gio::File, event: gio::FileMonitorEvent) {
         let Some(path) = file.path() else { return };
         match event {
+            // Made again after it left: a listing that reads it lists it.
+            gio::FileMonitorEvent::Created => {
+                self.shared.left.borrow_mut().remove(&path);
+            }
             gio::FileMonitorEvent::MovedIn if self.find(&path).is_none() => {
+                self.shared.left.borrow_mut().remove(&path);
                 let list = self.clone();
                 glib::spawn_future_local(async move {
                     if let Ok(info) = gio::File::for_path(&path)
@@ -254,8 +292,12 @@ impl RecordingList {
             // Gone, by a move or a deletion elsewhere -- or by a recording
             // cancelled that a listing caught while it was being written.
             gio::FileMonitorEvent::MovedOut | gio::FileMonitorEvent::Deleted => {
-                if let Some(index) = self.find(&path) {
-                    self.shared.store.remove(index);
+                match self.find(&path) {
+                    Some(index) => self.shared.store.remove(index),
+                    None if self.shared.listing.get() => {
+                        self.shared.left.borrow_mut().insert(path);
+                    }
+                    None => {}
                 }
             }
             _ => {}
@@ -673,6 +715,29 @@ fn joined<T>(result: Result<Result<T, Error>, Box<dyn std::any::Any + Send>>) ->
     result.unwrap_or(Err(Error::Panicked))
 }
 
+/// Whether the recordings were listed: where they were not, the journal
+/// says why -- but for a directory gone meanwhile, which is an empty list,
+/// and a listing the window's close cancelled.
+fn listing_ended(result: Result<(), glib::Error>) -> bool {
+    match result {
+        Ok(()) => true,
+        Err(error)
+            if error.matches(gio::IOErrorEnum::NotFound)
+                || error.matches(gio::IOErrorEnum::Cancelled) =>
+        {
+            false
+        }
+        Err(error) => {
+            atomos_desktop_kit::journal::failed(
+                atomos_journal::Priority::Error,
+                "the recordings could not be listed",
+                &error,
+            );
+            false
+        }
+    }
+}
+
 /// Whether `GStreamer` started on its worker thread; where it did not, the
 /// journal says why, and each recording, playback or file read that needs
 /// it fails and says so.
@@ -704,7 +769,9 @@ fn tidied(what: &str, result: Result<(), Error>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, joined, started};
+    use super::{Error, RecordingList, joined, listing_ended, started};
+    use crate::places::Places;
+    use crate::recording::Recording;
 
     #[test]
     fn a_worker_s_panic_is_an_error_and_its_value_comes_through() {
@@ -724,5 +791,59 @@ mod tests {
         assert!(!started(Err(Box::new("a test panics"))));
         let refused = glib::Error::new(glib::FileError::Failed, "a test refuses");
         assert!(!started(Ok(Err(Error::Started(refused)))));
+    }
+
+    #[test]
+    fn a_listing_that_failed_is_said_but_for_a_directory_gone_or_a_close() {
+        assert!(listing_ended(Ok(())));
+        for quiet in [gio::IOErrorEnum::NotFound, gio::IOErrorEnum::Cancelled] {
+            assert!(!listing_ended(Err(glib::Error::new(quiet, "a test's"))));
+        }
+        let refused = glib::Error::new(gio::IOErrorEnum::PermissionDenied, "a test refuses");
+        assert!(!listing_ended(Err(refused)));
+    }
+
+    #[test]
+    fn a_file_seen_leaving_while_the_directory_is_listed_is_not_listed_after() {
+        let root = tempfile::tempdir().expect("a directory");
+        let list = RecordingList::new(Places::under(
+            &root.path().join("data"),
+            &root.path().join("cache"),
+        ));
+        let directory = list.places().recordings().to_owned();
+        std::fs::create_dir_all(&directory).expect("the recordings directory");
+        for name in ["Gone", "Kept", "Made again"] {
+            std::fs::write(directory.join(name), b"").expect("a file");
+        }
+        let file = |name: &str| gio::File::for_path(directory.join(name));
+        // Not being listed: a file that left unlisted is no matter.
+        list.changed(&file("Gone"), gio::FileMonitorEvent::Deleted);
+        assert!(list.shared.left.borrow().is_empty());
+        list.shared.listing.set(true);
+        list.changed(&file("Gone"), gio::FileMonitorEvent::Deleted);
+        list.changed(&file("Made again"), gio::FileMonitorEvent::MovedOut);
+        list.changed(&file("Made again"), gio::FileMonitorEvent::Created);
+        assert_eq!(
+            list.shared.left.borrow().iter().collect::<Vec<_>>(),
+            [&directory.join("Gone")]
+        );
+        // What a listing read that left meanwhile is not listed, nor what
+        // is listed already.
+        let context = glib::MainContext::default();
+        context.block_on(async {
+            list.changed(&file("Gone"), gio::FileMonitorEvent::MovedOut);
+            let info = gio::FileInfo::new();
+            info.set_attribute_uint64("time::modified", 1);
+            list.add(&super::recording(&directory.join("Kept"), &info));
+            list.listed(&gio::File::for_path(&directory))
+                .await
+                .expect("listed");
+        });
+        let mut names: Vec<String> = list.recordings().iter().map(Recording::name).collect();
+        names.sort();
+        assert_eq!(names, ["Kept", "Made again"]);
+        assert!(!list.shared.listing.get());
+        assert!(list.shared.left.borrow().is_empty());
+        list.close();
     }
 }

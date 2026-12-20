@@ -8,8 +8,9 @@
 //! Upstream made both directories once, at start-up, and ignored a
 //! directory that existed as a dangling link, so that every recording then
 //! failed (#164). Here the recordings directory is made as each recording
-//! starts, and a failure is said; the cache directory as each cache is
-//! written.
+//! starts, and a failure is said; and as the list is first read, so that
+//! its monitor watches what is put in it from the start (a failure is said
+//! as the listing fails); the cache directory as each cache is written.
 
 use std::path::{Path, PathBuf};
 

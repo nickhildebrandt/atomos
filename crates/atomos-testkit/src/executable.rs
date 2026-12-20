@@ -53,6 +53,8 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use atomos_syscall::fs::{Locked, Untaken};
+
 /// The writer: GNU coreutils' `install`, where Debian installs it, so that
 /// no `PATH` decides which program writes.
 const WRITER: &str = "/usr/bin/install";
@@ -121,7 +123,7 @@ const MAKING: &str = "making.lock";
 pub struct Alone {
     program: PathBuf,
     /// Held shared: no process takes the directory away while it is.
-    _using: std::fs::File,
+    _using: Locked,
 }
 
 impl Alone {
@@ -191,11 +193,7 @@ pub fn alone(source: &Path, under: &Path) -> Alone {
 /// first where it is not there, by the one process that holds the lock of
 /// its making -- unless another made it while this one waited for that.
 /// None where the directory was taken away meanwhile.
-fn made(
-    directory: &Path,
-    program: &Path,
-    (content, bytes): (&str, &[u8]),
-) -> Option<std::fs::File> {
+fn made(directory: &Path, program: &Path, (content, bytes): (&str, &[u8])) -> Option<Locked> {
     std::fs::create_dir_all(directory).expect("the copy's directory");
     let using = held(&directory.join(USING), Held::Shared, WAITED)?;
     if std::fs::symlink_metadata(program).is_err() {
@@ -233,8 +231,8 @@ const WAITED: std::time::Duration = crate::timeout::Timeout::Start.duration();
 /// # Panics
 ///
 /// If it is not held within `waited`, or cannot be.
-fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<std::fs::File> {
-    let lock = match std::fs::OpenOptions::new()
+fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<Locked> {
+    let mut lock = match std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
@@ -244,13 +242,14 @@ fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<std::fs::
         opened => opened.expect("the lock of a copy's directory"),
     };
     let began = std::time::Instant::now();
-    loop {
+    let lock = loop {
         match match how {
-            Held::Alone => lock.try_lock(),
-            Held::Shared => lock.try_lock_shared(),
+            Held::Alone => Locked::try_exclusive(lock),
+            Held::Shared => Locked::try_shared(lock),
         } {
-            Ok(()) => break,
-            Err(std::fs::TryLockError::WouldBlock) if began.elapsed() < waited => {
+            Ok(held) => break held,
+            Err(Untaken::Held(again)) if began.elapsed() < waited => {
+                lock = again;
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
             Err(error) => panic!(
@@ -259,8 +258,8 @@ fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<std::fs::
                 atomos_journal::said(&error)
             ),
         }
-    }
-    is_at(&lock, path).then_some(lock)
+    };
+    is_at(lock.file(), path).then_some(lock)
 }
 
 /// Whether the open `lock` is still the file at `path`: one a process
@@ -282,7 +281,7 @@ fn taken_away_beside(under: &Path, kept: &str) {
             continue;
         }
         if let Ok(lock) = std::fs::File::open(path.join(USING)) {
-            taken_away(&path, &lock, under);
+            taken_away(&path, lock, under);
         }
     }
 }
@@ -297,10 +296,12 @@ fn taken_away_beside(under: &Path, kept: &str) {
 /// the lock before waits, and then finds it no file there; one that asks
 /// after finds no directory, and makes one of its own -- never a lock of
 /// its own in the directory being removed, which no lock would keep.
-fn taken_away(path: &Path, lock: &std::fs::File, under: &Path) {
+fn taken_away(path: &Path, lock: std::fs::File, under: &Path) {
     /// How many directories this process took away, for a name of each.
     static TAKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    if lock.try_lock().is_ok() && is_at(lock, &path.join(USING)) {
+    if let Ok(lock) = Locked::try_exclusive(lock)
+        && is_at(lock.file(), &path.join(USING))
+    {
         let removed = under.join(format!(
             ".{}.{}.removed",
             std::process::id(),
@@ -819,12 +820,12 @@ mod tests {
         let orphaned = std::fs::File::create(copy.join(super::USING)).expect("a lock");
         std::fs::remove_file(copy.join(super::USING)).expect("unlinked");
         std::fs::File::create(copy.join(super::USING)).expect("the new lock");
-        super::taken_away(&copy, &orphaned, under);
+        super::taken_away(&copy, orphaned, under);
         assert!(copy.join("atomos").exists(), "a directory made since stays");
         // Its own lock, held alone at once: the directory is gone, and
         // nothing of it is left under another name.
         let own = std::fs::File::open(copy.join(super::USING)).expect("its lock");
-        super::taken_away(&copy, &own, under);
+        super::taken_away(&copy, own, under);
         assert!(!copy.exists(), "taken away");
         assert_eq!(
             std::fs::read_dir(under).expect("listed").count(),
@@ -836,7 +837,7 @@ mod tests {
         let user = super::held(&copy.join(super::USING), super::Held::Shared, super::WAITED)
             .expect("held");
         let sweeping = std::fs::File::open(copy.join(super::USING)).expect("its lock");
-        super::taken_away(&copy, &sweeping, under);
+        super::taken_away(&copy, sweeping, under);
         assert!(copy.exists(), "a directory in use stays");
         drop(user);
     }

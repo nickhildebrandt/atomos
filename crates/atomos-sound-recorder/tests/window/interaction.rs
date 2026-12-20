@@ -21,7 +21,7 @@ use atomos_sound_recorder::settings::{AudioChannel, AudioProfile, keys as settin
 use atomos_sound_recorder::window::{self, Window};
 use atomos_sound_recorder_model::profile::Profile;
 
-use super::recording::{finished, respond, started};
+use super::recording::{finished, kept, respond, started};
 use super::rows::opened;
 use super::{
     TONE, act, descendants, fresh_settings, golden, names, part, places, registered, said, scratch,
@@ -320,7 +320,13 @@ fn recorder_keys() {
         .unwrap_or_else(|| panic!("no alert dialog"));
     respond(&dialog, "Delete");
     finished(&window);
-    assert_eq!(window.page(), "empty");
+    // GIO's thread deletes the file, and the list hears of it from its
+    // directory's monitor: each waited for, as the cancel test waits
+    // (measurement 0123), never taken as done when the recorder is.
+    until("the cancelled recording is deleted", || {
+        std::fs::read_dir(places.recordings()).map_or(0, Iterator::count) == 0
+    });
+    until("the empty page shows again", || window.page() == "empty");
     window.destroy();
 }
 
@@ -378,7 +384,7 @@ fn preferences_chosen() {
     settled();
     started(&window);
     act(&window, "recorder.stop", None);
-    until("the recording is listed", || names(&window).len() == 1);
+    kept(&window);
     let recording = &window.recordings().recordings()[0];
     assert_eq!(recording.profile(), Some(Profile::Flac));
     fresh_settings();

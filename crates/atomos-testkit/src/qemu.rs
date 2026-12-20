@@ -758,20 +758,18 @@ fn manufacture(tpm: &Tpm) {
     );
 }
 
-/// How `program` ended, waited for at most `patience`: nothing where it did
-/// not end by then, and it is stopped.
+/// How `program` ended, waited for at most `patience` of its own time
+/// ([`crate::run::ended`]): nothing where it did not end by then, and it is
+/// stopped.
 fn waited(mut program: Child, patience: Duration) -> Option<std::process::ExitStatus> {
-    let until = Instant::now() + patience;
-    loop {
-        if let Some(status) = program.try_wait().expect("asked whether it ended") {
-            return Some(status);
-        }
-        if Instant::now() > until {
-            stopped(&mut program);
-            return None;
-        }
-        std::thread::sleep(Duration::from_millis(20));
+    let ended = crate::run::ended_within(&program, patience);
+    if !matches!(ended, Ok(Ok(()))) {
+        // Reaped before a wait that failed is said.
+        stopped(&mut program);
+        let _overrun = ended.expect("waited for");
+        return None;
     }
+    Some(program.wait().expect("its status"))
 }
 
 /// The log of `tpm`, open to be added to.

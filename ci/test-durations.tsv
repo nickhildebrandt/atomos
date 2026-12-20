@@ -220,3 +220,6 @@ crates/atomos-node/src/shipping.rs	Duration::from_secs(7)	a Retry-After of seven
 crates/atomos-node/src/shipping.rs	Duration::from_secs(6)	an HTTP date six seconds after now read as the wait it says
 crates/atomos-node/src/shipping.rs	Duration::from_secs(4)	the backoff's third wait, doubled twice from its first
 crates/atomos-node/src/watching.rs	Duration::from_millis(10)	a window in which nothing is written, whose end the test expects
+crates/atomos-testkit/src/run.rs	Duration::from_secs(2)	the bound of its own time handed to the waiting under test, which a program that never ends is to pass
+crates/atomos-testkit/src/run.rs	Duration::from_millis(6080)	a wait on the run queue, read from a schedstat line
+crates/atomos-testkit/src/run.rs	Duration::from_millis(2500)	a wait for block I/O, read from a stat line in hundredths of a second
