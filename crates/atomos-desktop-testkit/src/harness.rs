@@ -95,6 +95,9 @@ pub enum Error {
     /// The display could not be started.
     #[error("the headless display could not be started")]
     Display(#[from] display::Error),
+    /// The display could not be ended whole.
+    #[error("the headless display could not be ended")]
+    End(#[source] display::Error),
     /// The test binary could not be found to start again.
     #[error("the test binary could not be found to start it again")]
     Binary(#[source] io::Error),
@@ -165,9 +168,9 @@ impl Harness {
     ///
     /// # Errors
     ///
-    /// When the display or the child cannot be started, or the child does
-    /// not end in time or ends by a signal -- not when a test fails, which
-    /// the exit code says.
+    /// When the display or the child cannot be started, the child does not
+    /// end in time or ends by a signal, or the display cannot be ended whole
+    /// -- not when a test fails, which the exit code says.
     pub fn run(self) -> Result<ExitCode, Error> {
         let mut arguments = Arguments::from_args();
         let child = std::env::var_os(CHILD).is_some();
@@ -189,6 +192,18 @@ impl Harness {
             return Ok(libtest_mimic::run(&arguments, trials(&self.tests)).exit_code());
         }
         let display = Display::start()?;
+        // The display ends however the tests did -- passed, failed, late or
+        // never started -- and what it could not take away is said; where
+        // the tests' run went wrong as well, that is said first.
+        let code = self.ran(&display).and_then(exit_code);
+        let ended = display.end().map_err(Error::End);
+        let code = code?;
+        ended?;
+        Ok(code)
+    }
+
+    /// Starts the test binary again on `display`, and waits for it to end.
+    fn ran(&self, display: &Display) -> Result<ExitStatus, Error> {
         let binary = std::env::current_exe().map_err(Error::Binary)?;
         // Under setpriv too: a harness killed past its deadline takes the
         // test process with it, as it takes the display.
@@ -207,9 +222,7 @@ impl Harness {
             data_directories(&self.data, &display.data()),
         );
         let mut started = command.spawn().map_err(Error::Start)?;
-        let status = waited(&mut started, Timeout::Scenario.duration())?;
-        drop(display);
-        exit_code(status)
+        waited(&mut started, Timeout::Scenario.duration())
     }
 }
 
@@ -289,6 +302,20 @@ mod tests {
     use std::time::Duration;
 
     use super::{CHILD, Error, Test, data_directories, exit_code, kept, trials, waited};
+    use crate::display;
+
+    #[test]
+    fn a_display_left_behind_fails_the_run_with_its_cause() {
+        let left = Error::End(display::Error::Removal {
+            directory: "/tmp/atomos-display-left".into(),
+            source: std::io::Error::from(std::io::ErrorKind::ResourceBusy),
+        });
+        assert_eq!(
+            atomos_journal::said(&left),
+            "the headless display could not be ended: the display's runtime directory \
+             /tmp/atomos-display-left could not be removed: resource busy"
+        );
+    }
 
     #[test]
     fn the_child_is_given_a_run_s_switches_and_nothing_of_a_session() {

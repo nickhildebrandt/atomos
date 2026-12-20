@@ -64,9 +64,20 @@ including what a person sees and what a screen reader reads.
      `dbus-daemon` in a runtime directory of its own, then starts itself
      again with an environment written whole. A process cannot change its
      own environment once it has threads.
+   - The bus has a configuration of its own that names no service
+     directory, so it activates nothing. On the system's `session.conf` it
+     started the machine's portals, outside the harness's processes; the
+     document portal's file system then kept the runtime directory after
+     every run, until a build machine's `/tmp` ran out of inodes
+     (2026-12-20).
+   - When the tests have run, the display kills and reaps both programs
+     and removes the directory whole. A directory it cannot remove fails
+     the run. Only a harness killed by a signal, which unwinds nothing,
+     leaves its directory.
    - In that environment:
      - GTK draws with its Cairo renderer (the same pixels run after run);
-     - its default settings and no portal;
+     - its default settings and no portal, asked neither by GTK
+       (`GDK_DEBUG=default-settings:no-portals`) nor by libadwaita (`ADW_DISABLE_PORTAL`);
      - its test accessibility backend;
      - GSettings in memory;
      - one pinned font family;

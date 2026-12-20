@@ -17,6 +17,15 @@ use gtk::prelude::*;
 /// `ATOMOS_BLESS=1`.
 const REFERENCE: &str = "ATOMOS_DESKTOP_TEST_REFERENCE";
 
+/// The variable that makes this target's test of what a run leaves behind
+/// end as it names -- `passes`, `fails` or `exits` -- in a run of its own,
+/// on a display of its own.
+const OUTCOME: &str = "ATOMOS_DESKTOP_TEST_OUTCOME";
+
+/// What the test that ends as [`OUTCOME`] names writes first: the runtime
+/// directory its display made, after this.
+const RUNTIME: &str = "runtime directory ";
+
 fn main() -> ExitCode {
     let tests = vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
@@ -35,6 +44,8 @@ fn main() -> ExitCode {
         Test::new("a_tree_is_held_to_its_golden", tree_golden),
         Test::new("a_language_is_compiled_for_the_test_s_locale", compiled),
         Test::new("a_catalogue_that_cannot_be_compiled_is_said", uncompiled),
+        Test::new("the_bus_starts_no_program_of_the_machine", unactivated),
+        Test::new("a_run_leaves_no_display_behind", nothing_left),
     ];
     Harness::new(tests)
         .run()
@@ -78,6 +89,12 @@ fn headless() {
     assert_eq!(display.type_().name(), "GdkWaylandDisplay");
     let runtime =
         std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| panic!("no runtime directory"));
+    // The runtime directory is its owner's alone (XDG Base Directory
+    // Specification).
+    let metadata = std::fs::metadata(&runtime)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let mode = std::os::unix::fs::PermissionsExt::mode(&metadata.permissions());
+    assert_eq!(mode & 0o7777, 0o700, "{mode:o}");
     let home = std::env::var_os("HOME").unwrap_or_else(|| panic!("no home"));
     assert!(
         Path::new(&home).starts_with(&runtime),
@@ -89,6 +106,12 @@ fn headless() {
         std::env::var_os("LC_MESSAGES"),
         Some(display::LOCALE.into())
     );
+    // Neither GTK nor libadwaita asks a portal for its settings.
+    assert_eq!(
+        std::env::var_os("GDK_DEBUG"),
+        Some("default-settings:no-portals".into())
+    );
+    assert_eq!(std::env::var_os("ADW_DISABLE_PORTAL"), Some("1".into()));
     assert_eq!(std::env::var_os("LANGUAGE"), None);
     assert_eq!(
         gtk::glib::language_names()
@@ -398,5 +421,132 @@ fn tree_golden() {
             "{tree:?}"
         );
         assert!(atomos_journal::said(&differs).contains("ATOMOS_BLESS=1"));
+    }
+}
+
+/// The error of a call to the desktop portal's settings, which a bus that
+/// activated the machine's services answered by starting the portal -- and
+/// with it the document portal, whose file system kept the display's
+/// directory.
+fn portal_asked() -> gtk::glib::Error {
+    let bus = gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    bus.call_sync(
+        Some("org.freedesktop.portal.Desktop"),
+        "/org/freedesktop/portal/desktop",
+        "org.freedesktop.portal.Settings",
+        "ReadOne",
+        Some(&("org.freedesktop.appearance", "color-scheme").to_variant()),
+        None,
+        gtk::gio::DBusCallFlags::NONE,
+        -1,
+        gtk::gio::Cancellable::NONE,
+    )
+    .map(|answer| answer.to_string())
+    .expect_err("no portal on the display's bus")
+}
+
+fn unactivated() {
+    let bus = gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    let activatable = bus
+        .call_sync(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "ListActivatableNames",
+            None,
+            Some(
+                gtk::glib::VariantTy::new("(as)")
+                    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error))),
+            ),
+            gtk::gio::DBusCallFlags::NONE,
+            -1,
+            gtk::gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+        .child_value(0)
+        .get::<Vec<String>>();
+    assert_eq!(activatable, Some(vec!["org.freedesktop.DBus".to_owned()]));
+    let refused = portal_asked();
+    assert!(
+        refused.matches(gtk::gio::DBusError::ServiceUnknown),
+        "{}",
+        atomos_journal::said(&refused)
+    );
+}
+
+/// Ends as [`OUTCOME`] names, in the run this test starts; and in this one,
+/// starts the target again for this test alone, once for each way a test
+/// ends, each run on a display of its own under a temporary directory of
+/// its own, and holds that the run made its display there and left
+/// nothing behind.
+fn nothing_left() {
+    if let Some(outcome) = std::env::var_os(OUTCOME) {
+        let runtime =
+            std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| panic!("no runtime directory"));
+        println!("{RUNTIME}{}", Path::new(&runtime).display());
+        // What a test's process leaves in the directory, and what started
+        // the services that kept it.
+        let home = std::env::var_os("HOME").unwrap_or_else(|| panic!("no home"));
+        std::fs::write(Path::new(&home).join("written"), "a test's file")
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let _ = portal_asked();
+        match outcome.to_str() {
+            Some("passes") => {}
+            Some("fails") => assert_eq!(outcome, "passes", "the test fails as asked"),
+            _ => std::process::exit(3),
+        }
+        return;
+    }
+    let binary =
+        std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+    for (outcome, code, said) in [
+        ("passes", 0, "1 passed"),
+        ("fails", 101, "the test fails as asked"),
+        ("exits", 3, RUNTIME),
+    ] {
+        // Under the system's temporary directory, not CARGO_TARGET_TMPDIR
+        // (§5d rule 31): the display's sockets are bound by path under it,
+        // and a socket's path is cut at 108 bytes.
+        let temporary = tempfile::Builder::new()
+            .prefix("display-")
+            .tempdir()
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        // The environment written whole: this process is a child of the
+        // harness, and the run it starts is a harness's own -- under
+        // setpriv, so that it dies with this one.
+        let output = Command::new(display::SETPRIV)
+            .args(["--pdeathsig", "KILL", "--"])
+            .arg(&binary)
+            .args(["--exact", "a_run_leaves_no_display_behind"])
+            .env_clear()
+            .envs(std::env::vars_os().filter(|(name, _)| name == "LLVM_PROFILE_FILE"))
+            .env("TMPDIR", temporary.path())
+            .env(OUTCOME, outcome)
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        let written = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(output.status.code(), Some(code), "{outcome}: {written}");
+        assert!(written.contains(said), "{outcome}: {written}");
+        let runtime = written
+            .lines()
+            // After libtest's own `test ... ` on the line.
+            .find_map(|line| line.split_once(RUNTIME).map(|(_, path)| path))
+            .unwrap_or_else(|| panic!("{outcome}: no display: {written}"));
+        assert!(
+            Path::new(runtime).starts_with(temporary.path()),
+            "{outcome}: {runtime}"
+        );
+        let left: Vec<_> = std::fs::read_dir(temporary.path())
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<Result<_, _>>()
+            .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)));
+        assert!(left.is_empty(), "{outcome}: left {left:?}: {written}");
     }
 }
